@@ -11,6 +11,7 @@ import type {
 import { normalizeCadence } from "@/lib/sprints/cadence";
 import { cadenceDoc } from "@/lib/sprints/use-ceremony-cadence";
 import { designSprintToday } from "@/lib/design-sprint/day";
+import { DESIGN_SPRINT_ACTIONS } from "@/lib/history/event-actions";
 import {
   DEFAULT_DESIGN_SPRINT_TASKS,
   buildDesignSprintDays,
@@ -66,6 +67,7 @@ import {
   statusText,
   updateDay,
   withLegacyNotes,
+  withTaskPatch,
 } from "@/app/(tools)/design-sprint/doc";
 import { HYPOTHESIS_TRACKER_ID, buildHypothesis } from "@/lib/handoffs/targets/hypothesis";
 import { buildBacklogStory } from "@/lib/handoffs/targets/backlog-story";
@@ -345,6 +347,164 @@ describe("Design Sprint: starting a sprint", () => {
     expect(stored()).toMatchObject({ startDate: "2026-10-16", currentDay: 4 });
     expect(screen.getByText("Day 4 of 5 · Prototype")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit sprint details" })).toHaveFocus();
+  });
+});
+
+/** The stored plan changed as another tab would, while a form is open here. */
+const inAnotherTab = (change: (plan: DesignSprintPlan) => DesignSprintPlan) =>
+  act(() => store(change(stored()!)));
+
+describe("Design Sprint: a form saves only what it changed", () => {
+  it("keeps the decider another tab named while the description was being edited", () => {
+    setToday(21);
+    store(makePlan());
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit sprint details" }));
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "Will it sell?" } });
+    inAnotherTab((p) => ({ ...p, decider: "Sara", startDate: "2026-10-20" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect(stored()).toMatchObject({
+      description: "Will it sell?",
+      decider: "Sara",
+      startDate: "2026-10-20",
+    });
+  });
+
+  it("keeps the signal and the count another tab gave a finding while its text was edited", () => {
+    setToday(23);
+    const late: DesignSprintOutput = {
+      id: "f1",
+      kind: "finding",
+      text: "Fee came too late",
+      createdAt: "2026-10-23T08:00:00.000Z",
+    };
+    store(withOutputs(makePlan(), 5, [late]));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit finding: Fee came too late" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Finding/ }), {
+      target: { value: "The fee came too late" },
+    });
+    inAnotherTab((p) => withOutputs(p, 5, [{ ...late, signal: "negative", seenIn: 4 }]));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(storedDay(5).outputs![0]).toMatchObject({
+      text: "The fee came too late",
+      signal: "negative",
+      seenIn: 4,
+    });
+  });
+
+  it("keeps a goal being typed when another tab sets one", () => {
+    setToday(19);
+    store(makePlan());
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Set the long-term goal" }));
+    const goal = () => screen.getByRole("textbox", { name: /^Long-term goal/ });
+    fireEvent.change(goal(), { target: { value: "Twice as many finish checkout" } });
+    inAnotherTab((p) =>
+      withOutputs(p, 1, [{ id: "g1", kind: "long-term-goal", text: "Their goal" }])
+    );
+    expect(goal()).toHaveValue("Twice as many finish checkout");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: /^Edit .*Their goal/ })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Set the long-term goal" })).toBeNull();
+  });
+
+  it("keeps the owner another tab gave a task while its text was edited", () => {
+    setToday(21);
+    store(makePlan());
+    renderPage();
+    const task = storedDay(3).tasks[0];
+    fireEvent.click(screen.getByRole("button", { name: `Edit task: ${task.text}` }));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Task/ }), {
+      target: { value: "Art museum" },
+    });
+    inAnotherTab((p) => ({
+      ...p,
+      days: p.days.map((d) =>
+        d.day === 3
+          ? { ...d, tasks: d.tasks.map((t, i) => (i === 0 ? { ...t, owner: "Dev" } : t)) }
+          : d
+      ),
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(storedDay(3).tasks[0]).toMatchObject({ text: "Art museum", owner: "Dev" });
+  });
+
+  it("saves a detail set back to what it was before another tab changed it", () => {
+    setToday(21);
+    store(makePlan());
+    renderPage();
+    const edit = () => fireEvent.click(screen.getByRole("button", { name: "Edit sprint details" }));
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    edit();
+    inAnotherTab((p) => ({ ...p, name: "Payments", description: "Will it sell?" }));
+    expect(screen.getByLabelText(/Sprint name/)).toHaveValue("Payments");
+    fireEvent.change(screen.getByLabelText(/Sprint name/), { target: { value: "Checkout" } });
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "" } });
+    save();
+    expect(stored()).toMatchObject({ name: "Checkout" });
+    expect(stored()).not.toHaveProperty("description");
+    // Saved with nothing typed, the other tab's change stays.
+    edit();
+    inAnotherTab((p) => ({ ...p, name: "Payments" }));
+    save();
+    expect(stored()).toMatchObject({ name: "Payments" });
+  });
+
+  it("clears the owner another tab gave a task, and logs only the owner set here", () => {
+    setToday(21);
+    store(makePlan());
+    renderPage();
+    const task = storedDay(3).tasks[0];
+    const owned = (owner: string) =>
+      inAnotherTab((p) =>
+        updateDay(p, 3, (d) => withTaskPatch(d, task.id, (t) => ({ ...t, owner })))
+      );
+    const edit = () =>
+      fireEvent.click(screen.getByRole("button", { name: `Edit task: ${task.text}` }));
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    edit();
+    owned("Dev");
+    expect(screen.getByRole("combobox", { name: /^Owner/ })).toHaveValue("Dev");
+    fireEvent.change(screen.getByRole("combobox", { name: /^Owner/ }), { target: { value: "" } });
+    save();
+    expect(storedDay(3).tasks[0]).not.toHaveProperty("owner");
+    expect(logged(DESIGN_SPRINT_ACTIONS.TASK_OWNER_ASSIGNED)).toEqual([
+      { sprintId: "p1", day: 3, taskId: task.id, text: task.text, owner: null },
+    ]);
+    // Saved with nothing typed, the other tab's owner stays, and it isn't logged as set here.
+    edit();
+    owned("Dev");
+    save();
+    expect(storedDay(3).tasks[0]).toMatchObject({ owner: "Dev" });
+    expect(logged(DESIGN_SPRINT_ACTIONS.TASK_OWNER_ASSIGNED)).toHaveLength(1);
+  });
+
+  it("saves a finding set back to what it was before another tab changed it", () => {
+    setToday(23);
+    const late: DesignSprintOutput = {
+      id: "f1",
+      kind: "finding",
+      text: "Fee came too late",
+      createdAt: "2026-10-23T08:00:00.000Z",
+    };
+    store(withOutputs(makePlan(), 5, [late]));
+    renderPage();
+    const edit = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Edit finding: Fee came too late" }));
+    const text = () => screen.getByRole("textbox", { name: /^Finding/ });
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    edit();
+    inAnotherTab((p) => withOutputs(p, 5, [{ ...late, text: "Fee was a surprise" }]));
+    expect(text()).toHaveValue("Fee was a surprise");
+    fireEvent.change(text(), { target: { value: "Fee came too late" } });
+    save();
+    expect(storedDay(5).outputs![0].text).toBe("Fee came too late");
+    // Saved with nothing typed, the other tab's change stays.
+    edit();
+    inAnotherTab((p) => withOutputs(p, 5, [{ ...late, text: "Fee was a surprise" }]));
+    save();
+    expect(storedDay(5).outputs![0].text).toBe("Fee was a surprise");
   });
 });
 
@@ -787,6 +947,20 @@ describe("Design Sprint: reset and complete", () => {
     toast.undo();
     expect(stored()).toEqual(plan);
     expect(logged("sprint_reset")).toHaveLength(1);
+  });
+
+  it("says that a reset isn't undone over a sprint started since", () => {
+    setToday(21);
+    store(makePlan());
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset sprint" }));
+    const toast = lastToast();
+    const since = { ...makePlan(), id: "plan-2", name: "Checkout week" };
+    act(() => store(since));
+    toast.undo();
+    expect(stored()).toEqual(since);
+    expect(lastToast().label).toBe("Not undone: “Checkout week” was started since.");
   });
 
   it("Complete can be undone, and Reopen clears it later", () => {

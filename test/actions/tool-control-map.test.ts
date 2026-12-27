@@ -6,12 +6,24 @@
  *   2. add_control + list_state — byFramework/byStatus/implementedCount/coverage.
  *   3. set_status — updates by row id; unknown → {updated:false}.
  *   4. add_evidence — appends a link to a control.
+ *   5. evidence links — kept as the page's own box keeps them (https added to
+ *      one without a scheme), anything but http(s) refused with a reason, in
+ *      the browser and over MCP.
  */
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { ControlMap } from "@/lib/stores/workspace-types";
+
+const server = vi.hoisted(() => ({ doc: null as unknown }));
+vi.mock("@/lib/actions/server-store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/actions/server-store")>()),
+  serverGetEntity: async () => server.doc,
+  serverUpsertEntity: async (_user: string, _kind: string, doc: unknown) => {
+    server.doc = doc;
+  },
+}));
 
 import "@/lib/actions/tools/control-map";
 
@@ -115,5 +127,60 @@ describe("tool.control_map.set_status + add_evidence", () => {
       .get("tool.control_map.set_status")!
       .handler({ id: "nope", status: "verified" }, ctx())) as { updated: boolean };
     expect(r.updated).toBe(false);
+  });
+});
+
+describe("tool.control_map evidence links", () => {
+  const MAP: ControlMap = {
+    id: CM_ID,
+    controls: [
+      {
+        id: "row1",
+        controlId: "CC6.1",
+        framework: "soc2",
+        title: "Access control",
+        status: "not_started",
+        evidenceLinks: [],
+      },
+    ],
+  };
+  const SOC2 = { controlId: "CC6.2", framework: "soc2", title: "Provisioning" };
+
+  beforeEach(() => {
+    useWorkspaceStore.setState({ controlMaps: [structuredClone(MAP)] });
+    server.doc = structuredClone(MAP);
+  });
+
+  describe.each(["handler", "mcpHandler"] as const)("%s", (side) => {
+    const call = (verb: string, params: Record<string, unknown>) =>
+      registry.get(`tool.control_map.${verb}`)![side]!(params, ctx());
+    const controls = () =>
+      (side === "handler"
+        ? useWorkspaceStore.getState().controlMaps![0]
+        : (server.doc as ControlMap)
+      ).controls;
+
+    it("adds https to a link written without it, so it leaves this site", async () => {
+      await call("add_evidence", { id: "row1", link: "wiki.acme.com/access-review" });
+      await call("add_control", { ...SOC2, evidenceLinks: ["drive.acme.com/audit.pdf"] });
+      expect(controls().map((c) => c.evidenceLinks)).toEqual([
+        ["https://wiki.acme.com/access-review"],
+        ["https://drive.acme.com/audit.pdf"],
+      ]);
+    });
+
+    it("refuses a link that isn't a web address, and says which", async () => {
+      expect(await call("add_evidence", { id: "row1", link: "javascript:void(0)" })).toEqual({
+        updated: false,
+        reason: "bad_link",
+      });
+      expect(
+        await call("add_control", {
+          ...SOC2,
+          evidenceLinks: ["https://example.com/ok", "file:///etc/hosts"],
+        })
+      ).toEqual({ added: false, reason: "bad_link", badLinks: ["file:///etc/hosts"] });
+      expect(controls()).toEqual(MAP.controls);
+    });
   });
 });

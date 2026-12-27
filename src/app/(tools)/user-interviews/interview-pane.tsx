@@ -17,6 +17,7 @@ import { DayInput } from "@/components/shared/day-input";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { CONTEXT_MAX, PARTICIPANT_MAX, type RenameChoice } from "@/lib/interviews/model";
 import type { Interview, InterviewQuote, TreeNode } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -233,7 +234,7 @@ function ParticipantInPlace({
   preview: (v: string) => RenamePreview;
   onCommit: (v: string, choice: RenameChoice) => void;
 }) {
-  const [draft, setDraft] = useState(value);
+  const [draft, setDraft] = useTypedDraft(value);
   const [error, setError] = useState<string | null>(null);
   const [replaceText, setReplaceText] = useState(true);
   const [renameTags, setRenameTags] = useState(true);
@@ -242,12 +243,14 @@ function ParticipantInPlace({
     setReplaceText(true);
     setRenameTags(true);
   };
+  // Once the box reads as the saved name there is no rename to choose for. A
+  // name still being typed keeps its choices when another device renames.
   useEffect(() => {
-    setDraft(value);
+    if (draft !== value) return;
     setError(null);
     setReplaceText(true);
     setRenameTags(true);
-  }, [value]);
+  }, [draft, value]);
   const found = draft.trim() && draft !== value ? preview(draft) : null;
   const commit = () => {
     if (draft === value) {

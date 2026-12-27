@@ -6,7 +6,7 @@
  * open questions, Add to calendar and the 4Cs credit.
  */
 
-import { useRef, useState } from "react";
+import { useRef, useState, type Ref } from "react";
 import {
   AlertTriangle,
   CalendarPlus,
@@ -54,6 +54,7 @@ import type { PlanHandle, PlanWrite } from "./plan-handle";
 import { Timeline, WhatToCheck } from "./plan-checks";
 import { Questions } from "./questions";
 import { Sessions } from "./sessions";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 /** The page's ROTI panel, which "Ask the room for a ROTI" opens. */
 export const ROTI_PANEL_ID = "training-roti-panel";
@@ -70,6 +71,8 @@ export interface PlanViewProps {
   onRemove: () => void;
   /** Open (or close) the page's ROTI panel on this plan, or go to the one a live room holds open. */
   onAskRoti: () => void;
+  /** Its button, which closing the panel goes back to. */
+  rotiRef: Ref<HTMLButtonElement>;
   rotiOpen: boolean;
   onRun: (module: TrainingModule) => void;
   /** Why a module can't be run now (another run is on), if anything. */
@@ -85,6 +88,7 @@ export function PlanView({
   today,
   onRemove,
   onAskRoti,
+  rotiRef,
   rotiOpen,
   onRun,
   runBlocked,
@@ -228,11 +232,13 @@ export function PlanView({
 
   const addToCalendar = async () => {
     if (calendarWhy) return;
-    const [{ trainingCalendarEntry }, { icsFile }, { exportToICS }] = await Promise.all([
+    const code = await Promise.all([
       import("@/lib/training/calendar"),
       import("@/lib/sprints/ics"),
       import("@/lib/utils/export"),
-    ]);
+    ]).catch(cantLoad("the calendar file"));
+    if (!code) return;
+    const [{ trainingCalendarEntry }, { icsFile }, { exportToICS }] = code;
     const entry = trainingCalendarEntry(
       plan,
       typeof window === "undefined" ? "" : window.location.origin
@@ -411,6 +417,7 @@ export function PlanView({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <Button
+              ref={rotiRef}
               type="button"
               variant="outline"
               size="sm"

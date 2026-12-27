@@ -34,6 +34,7 @@ import {
   MAX_PERIODS,
 } from "@/lib/analytics/periods";
 import { isExampleId } from "@/lib/utils/example-id";
+import { latinCommas } from "@/lib/utils/typed-list";
 
 export type SurveyKind = NpsResponse["kind"];
 
@@ -187,7 +188,7 @@ export function npsAnswerSwing(n: number): number | null {
 function splitTags(raw: string | readonly string[]): string[] {
   const parts = typeof raw === "string" ? [raw] : raw;
   return parts
-    .flatMap((p) => (typeof p === "string" ? p.split(",") : []))
+    .flatMap((p) => (typeof p === "string" ? latinCommas(p).split(",") : []))
     .map((t) => t.trim().replace(/\s+/g, " ").toLowerCase())
     .filter((t) => t.length > 0);
 }

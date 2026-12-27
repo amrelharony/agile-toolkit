@@ -72,9 +72,8 @@ export interface ScopeRowProps {
 }
 
 export function ScopeRow(props: ScopeRowProps) {
-  const { scope, editing } = props;
-  if (editing) return <ScopeEditor {...props} />;
-  return <ScopeView {...props} key={`${scope.id}:${scope.position}`} />;
+  if (props.editing) return <ScopeEditor {...props} />;
+  return <ScopeView {...props} />;
 }
 
 function ScopeView({
@@ -96,6 +95,13 @@ function ScopeView({
 }: ScopeRowProps) {
   const [typed, setTyped] = useState(String(scope.position));
   const [error, setError] = useState<string | null>(null);
+  // The box follows the dot. The row stays as it is, so focus stays in the box (or where Tab took it).
+  const [shown, setShown] = useState(scope.position);
+  if (shown !== scope.position) {
+    setShown(scope.position);
+    setTyped(String(scope.position));
+    setError(null);
+  }
   const inputId = useId();
   const errorId = useId();
   const side = sideOf(scope.position);
@@ -168,6 +174,7 @@ function ScopeView({
             label={`Edit ${scope.title}`}
             icon={<Pencil className="h-4 w-4" />}
             className="text-sub hover:text-text"
+            data-scope-edit={scope.id}
             onClick={() => onEdit(true)}
           />
           <IconButton
@@ -261,6 +268,22 @@ function ScopeEditor({ scope, stories, epics, onSave, onEdit }: ScopeRowProps) {
     },
     resetOnSave: false,
   });
+  // A box nobody touched follows the scope: its dot can be moved on the hill
+  // while this form is open, and saving a new title must not send it back.
+  const shown = useRef(scopeDraftFrom(scope));
+  const latest = useRef(form);
+  latest.current = form;
+  useEffect(() => {
+    const before = shown.current;
+    const now = scopeDraftFrom(scope);
+    shown.current = now;
+    const { draft, update } = latest.current;
+    const patch: Partial<ScopeDraft> = {};
+    for (const key of Object.keys(now) as ScopeField[]) {
+      if (now[key] !== before[key] && draft[key] === before[key]) patch[key] = now[key];
+    }
+    if (Object.keys(patch).length > 0) update(patch);
+  }, [scope]);
   const { formRef } = form;
   const focused = useRef(false);
   useEffect(() => {

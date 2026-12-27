@@ -12,12 +12,13 @@
  *   becomes a session, Going its upvotes + 1 (the wall refuses an upvote
  *   on your own post, and the proposer is going). The page keeps which post
  *   (its id and its text key) made which session in memory only, for this
- *   round, never stored.
+ *   round, never stored. A post whose session was merged or deleted since
+ *   isn't new.
  * - "Update Going from the board": those sessions' Going from the posts'
  *   upvotes now. A post merged away or hidden keeps its session's Going.
  * - Save round (again once the round changed): the posts not on the agenda yet are added.
- *   A saved round has no post ids, so the posts this round collected are
- *   matched by their text key: their sessions refresh their Going, and a
+ *   A saved round has no post ids, so the posts this round collected (with
+ *   the button, or by an earlier save) are matched by their text key: their sessions refresh their Going, and a
  *   post whose session the host merged or deleted is never added again. A
  *   session typed by hand keeps its Going. With no room for one new post,
  *   it is refused, and the round stays unsaved.
@@ -59,7 +60,7 @@ import {
   OPEN_SPACE_BOARD_NOTE,
   OPEN_SPACE_GOING_NOTE,
 } from "@/lib/site/workshop-disclosure";
-import type { OpenSpaceEvent } from "@/lib/stores/workspace-types";
+import type { OpenSpaceEvent, OpenSpaceSession } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
 import { OPEN_SPACE_GONE, type OpenSpaceHandle } from "./event-handle";
 
@@ -70,7 +71,10 @@ export interface LiveBoardState {
   end: () => Promise<void>;
 }
 
-/** Which post made which session, for one round: by the post's id, and by its text key. */
+/**
+ * Which post made which session, for one round: by the post's id (the Add
+ * button's; a saved round has no ids), and by its text key.
+ */
 interface PostMap {
   round: string | null;
   ids: Map<string, string>;
@@ -84,12 +88,23 @@ const postsText = (n: number) => `${n} new ${n === 1 ? "post" : "posts"}`;
 /** Why no new post went in: the event holds as many sessions as it can. */
 const MARKETPLACE_FULL = `The marketplace is full: an open space holds ${OPEN_SPACE_MAX.sessions} sessions.`;
 
-/** The event's sessions with the ones in `ids` taken out and Going put back for the rest. */
-function undoOf(ids: readonly string[], going: ReadonlyMap<string, number | undefined>) {
+/** Each session's Going before a change and right after it, by session id. */
+type GoingChange = ReadonlyMap<string, { was?: number; put?: number }>;
+const goingChange = (before: readonly OpenSpaceSession[], after: readonly OpenSpaceSession[]) =>
+  new Map(
+    before.map((s) => [s.id, { was: s.interest, put: after.find((x) => x.id === s.id)?.interest }])
+  );
+
+/**
+ * The event's sessions with the ones in `ids` taken out and Going put back
+ * for the rest, where nobody has changed it since.
+ */
+function undoOf(ids: readonly string[], going: GoingChange) {
   return (e: OpenSpaceEvent): OpenSpaceEvent => {
     const kept = removeCards(e.sessions, ids, layoutOf(e)).map((s) => {
-      if (!going.has(s.id)) return s;
-      const was = going.get(s.id);
+      const change = going.get(s.id);
+      if (!change || change.put !== s.interest) return s;
+      const { was } = change;
       if (was === s.interest) return s;
       const { interest: _now, ...rest } = s;
       void _now;
@@ -138,7 +153,8 @@ export function LiveBoard({
       return false;
     }
     const map = mapRef.current;
-    const collected = map.round === result.roundId ? map.keys : new Map<string, string>();
+    const mine = map.round === result.roundId;
+    const collected = mine ? map.keys : new Map<string, string>();
     const { sessions, added, updated, left } = sessionsFromRound(cur, result.posts, collected);
     // Not one new post fits: refuse, even with Going to refresh (Update Going
     // from the board still does that), so the round stays unsaved and New
@@ -157,12 +173,19 @@ export function LiveBoard({
       setNote(OPEN_SPACE_TOO_BIG);
       return false;
     }
-    const going = new Map(cur.sessions.map((s) => [s.id, s.interest] as const));
+    const going = goingChange(cur.sessions, sessions);
     const w = handle.write(() => next);
     if (!w.ok) {
       setNote(w.message ?? "The posts couldn't be added.");
       return false;
     }
+    // These posts are collected now, as with the Add button: saving again
+    // refreshes their sessions' Going, and never brings a deleted one back.
+    const saved = sessions
+      .filter((s) => added.includes(s.id))
+      .map((s) => [lineKey(s.text), s.id] as const);
+    if (mine) for (const [key, id] of saved) map.keys.set(key, id);
+    changed();
     if (added.length > 0) {
       handle.log(OPEN_SPACE_ACTIONS.SESSIONS_COLLECTED, { eventId: cur.id, count: added.length });
     }
@@ -177,6 +200,8 @@ export function LiveBoard({
     );
     return () => {
       handle.write(undoOf(added, going));
+      for (const [key, id] of saved) if (map.keys.get(key) === id) map.keys.delete(key);
+      changed();
     };
   };
 
@@ -286,13 +311,14 @@ function BoardControls({
     [mapRef]
   );
 
-  const ids = mapRef.current.round === roundId ? mapRef.current.ids : new Map<string, string>();
+  const { ids, keys: collected } =
+    mapRef.current.round === roundId ? mapRef.current : emptyMap(roundId);
   const posts = (room.round?.posts ?? []).filter((p) => !p.hidden);
   const keys = new Set(handle.event.sessions.map((s) => lineKey(s.text)));
   const fresh = posts.filter((p) => {
     if (ids.has(p.id)) return false;
     const key = lineKey(titleFromPost(p));
-    if (!key || keys.has(key)) return false;
+    if (!key || keys.has(key) || collected.has(key)) return false;
     keys.add(key);
     return true;
   });
@@ -352,9 +378,7 @@ function BoardControls({
       onNote("Going already matches the board.");
       return;
     }
-    const going = new Map(
-      cur.sessions.filter((s, i) => sessions[i] !== s).map((s) => [s.id, s.interest] as const)
-    );
+    const going = goingChange(cur.sessions, sessions);
     const posted = mapped.map((p) => ({ id: p.id, votes: p.votes }));
     const map = new Map(ids);
     undoable({

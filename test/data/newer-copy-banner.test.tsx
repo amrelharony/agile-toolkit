@@ -29,6 +29,7 @@ import { NewerCopyBanner } from "@/components/data/newer-copy-banner";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useNewerCopy } from "@/lib/stores/newer-copy";
 import type { UndoableAction } from "@/lib/utils/undoable";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 const KEY = "agile-toolkit:workspace";
 const SIDE = `${KEY}:newer-copy`;
@@ -151,4 +152,25 @@ describe("the newer copy notice (DATA-09)", () => {
     render(<NewerCopyBanner />);
     expect(screen.queryByRole("status")).toBeNull();
   });
+
+  it.each([
+    ["Africa/Cairo", CAIRO_NEW_YEAR, "2027-01-01"],
+    ["America/New_York", NEW_YORK_EVENING, "2026-12-24"],
+  ])("names the download with today's date in %s", (zone, now, day) =>
+    inZone(zone, async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+      try {
+        localStorage.setItem(KEY, saved(2, { teamName: "Future", stories: [] }));
+        await useWorkspaceStore.persist.rehydrate();
+        render(<NewerCopyBanner />);
+        fireEvent.click(screen.getByRole("button", { name: "Download the newer copy" }));
+        expect(saveAs).toHaveBeenCalledWith(
+          expect.anything(),
+          `agile-toolkit-newer-copy-${day}.json`
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    })
+  );
 });

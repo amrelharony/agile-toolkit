@@ -25,6 +25,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
 import { SectionCard } from "@/components/shared/section-card";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { RunPromptData } from "@/lib/ai-prompts/liberating-structures";
@@ -71,23 +72,37 @@ import { RunHeader } from "./run-header";
 import { runToMarkdown } from "./run-markdown";
 import { RunSection } from "./run-section";
 import { lineSource, sendRunBatch, type RunBatchItem } from "./run-send";
+import { cantLoad } from "@/lib/utils/cant-load";
+import { focusSoon } from "@/lib/utils/focus-soon";
 
-const RunCollectRoom = dynamic(() => import("./run-rooms").then((m) => m.RunCollectRoom), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Loading the room…</p>,
-});
-const RunVoteRoom = dynamic(() => import("./run-rooms").then((m) => m.RunVoteRoom), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Loading the room…</p>,
-});
-const RunReframe = dynamic(() => import("./run-reframe").then((m) => m.RunReframe), {
-  ssr: false,
-  loading: () => <p className="text-xs text-sub">Loading Ask Amr…</p>,
-});
-const EffortImpactMatrix = dynamic(() => import("./run-matrix").then((m) => m.EffortImpactMatrix), {
-  ssr: false,
-  loading: () => <p className="text-xs text-sub">Loading the grid…</p>,
-});
+const RunCollectRoom = dynamic(
+  part(() => import("./run-rooms").then((m) => m.RunCollectRoom)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Loading the room…</p>,
+  }
+);
+const RunVoteRoom = dynamic(
+  part(() => import("./run-rooms").then((m) => m.RunVoteRoom)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Loading the room…</p>,
+  }
+);
+const RunReframe = dynamic(
+  part(() => import("./run-reframe").then((m) => m.RunReframe)),
+  {
+    ssr: false,
+    loading: () => <p className="text-xs text-sub">Loading Ask Amr…</p>,
+  }
+);
+const EffortImpactMatrix = dynamic(
+  part(() => import("./run-matrix").then((m) => m.EffortImpactMatrix)),
+  {
+    ssr: false,
+    loading: () => <p className="text-xs text-sub">Loading the grid…</p>,
+  }
+);
 
 /** The labels guides and tests name. */
 export const COLLECT_LABEL = "Collect from the room";
@@ -318,7 +333,7 @@ export function RunPanel({
   };
 
   /** How-Now-Wow: send every idea of a colour on one route, one Undo. */
-  const sendColour = async (colour: "now" | "wow") => {
+  const sendColour = async (colour: "now" | "wow", button: HTMLButtonElement) => {
     const route = colour === "now" ? "backlog-story" : "hypothesis";
     const def = format.sections.find((d) => d.id === "ideas");
     if (!def) return;
@@ -353,7 +368,8 @@ export function RunPanel({
     }));
     const label =
       colour === "now" ? "Sent the Now ideas to the backlog" : "Added the Wow ideas as hypotheses";
-    const out = await sendRunBatch(route, items, label);
+    const out = await sendRunBatch(route, items, label).catch(cantLoad("what sends these ideas"));
+    if (!out) return;
     if (out.sent > 0) {
       handle.log(LIBERATING_STRUCTURES_ACTIONS.ITEM_SENT, {
         structureId: run.structureId,
@@ -361,6 +377,17 @@ export function RunPanel({
         route,
       });
       setBatchNote(null);
+      // All sent, the button greys out: on to the other batch, else to the last idea's own menu.
+      focusSoon(() => {
+        if (!button.disabled) return null;
+        const own = button
+          .closest("section")
+          ?.querySelectorAll<HTMLElement>('li button[aria-label^="Send to"]:enabled');
+        return (
+          button.parentElement?.querySelector<HTMLElement>("button:enabled") ??
+          own?.[own.length - 1]
+        );
+      });
     } else {
       setBatchNote(out.problem ?? BATCH_ALL_SENT);
     }
@@ -439,7 +466,7 @@ export function RunPanel({
               variant="outline"
               disabled={example || now.count === 0}
               aria-describedby={now.held ? heldId : undefined}
-              onClick={() => void sendColour("now")}
+              onClick={(e) => void sendColour("now", e.currentTarget)}
             >
               {SEND_NOW_LABEL} ({now.count})
             </Button>
@@ -449,7 +476,7 @@ export function RunPanel({
               variant="outline"
               disabled={example || wow.count === 0}
               aria-describedby={wow.held ? heldId : undefined}
-              onClick={() => void sendColour("wow")}
+              onClick={(e) => void sendColour("wow", e.currentTarget)}
             >
               {TEST_WOW_LABEL} ({wow.count})
             </Button>

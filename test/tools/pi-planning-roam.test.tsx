@@ -125,6 +125,9 @@ const undoLast = () => act(() => lastToast()[1].action.onClick());
 /** A SectionCard of the page, by its title. */
 const section = (name: string) =>
   screen.getByRole("heading", { name }).closest(".panel") as HTMLElement;
+/** The paragraph or list line whose whole text is this: a name in it has its own element. */
+const saying = (text: RegExp) => (_: string, el: Element | null) =>
+  (el?.matches("p, li > span") ?? false) && text.test(el?.textContent ?? "");
 const logged = (action: string) => logs.calls.filter(([a]) => a === action).map(([, p]) => p);
 
 beforeEach(() => {
@@ -170,6 +173,68 @@ describe("Risks: ROAM", () => {
       target: { value: "" },
     });
     expect(stored().items[0]).not.toHaveProperty("roam");
+  });
+
+  it("keeps focus on the picker as its risk moves to another group", () => {
+    seedBoard(board({ items: [risk("Vendor late")] }));
+    renderBoard();
+    const picker = () => screen.getByLabelText("ROAM status for Vendor late");
+    picker().focus();
+    fireEvent.change(picker(), { target: { value: "owned" } });
+    expect(screen.getByRole("heading", { name: "Owned (1)" })).toBeInTheDocument();
+    expect(picker()).toHaveFocus();
+    fireEvent.change(picker(), { target: { value: "mitigated" } });
+    expect(picker()).toHaveFocus();
+  });
+
+  it("follows the moved risk for a keyboard only, so a tap stays by the next one to sort", () => {
+    seedBoard(board({ items: [risk("Vendor late")] }));
+    renderBoard();
+    const picker = () => screen.getByLabelText("ROAM status for Vendor late");
+    fireEvent.pointerDown(picker());
+    fireEvent.change(picker(), { target: { value: "owned" } });
+    expect(picker()).not.toHaveFocus();
+    fireEvent.keyDown(picker(), { key: "ArrowDown" });
+    fireEvent.change(picker(), { target: { value: "mitigated" } });
+    expect(picker()).toHaveFocus();
+  });
+
+  it("puts focus by a deleted vote without scrolling away from the tap", async () => {
+    seedBoard(
+      board({
+        confidence: [
+          {
+            id: "v1",
+            at: "2026-10-10T10:00:00.000Z",
+            scope: "train",
+            scopeName: "Whole train",
+            counts: [0, 0, 0, 1, 0],
+            ballots: 1,
+            source: "facilitator",
+          },
+        ],
+      })
+    );
+    renderBoard();
+    const del = await screen.findByRole("button", { name: /^Delete the vote for/ });
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    fireEvent.pointerDown(del);
+    fireEvent.click(del);
+    expect(screen.getByText(/^No vote saved yet/)).toHaveFocus();
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    focus.mockRestore();
+  });
+
+  it("puts focus in the owner and note form, and in the rating form, as it opens", () => {
+    seedBoard(board({ items: [risk("Vendor late", { roam: "owned" })] }));
+    renderBoard();
+    fireEvent.click(screen.getByRole("button", { name: "Owner and note for Vendor late" }));
+    expect(screen.getByLabelText(/^Owner/)).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Log Vendor late in the Risk Register" }));
+    expect(screen.getByRole("radiogroup", { name: "Likelihood" })).toContainElement(
+      document.activeElement as HTMLElement
+    );
   });
 
   it("keeps an owner and a note on a risk", () => {
@@ -306,6 +371,22 @@ describe("Risks: ROAM", () => {
     expect(stored().items[1]).not.toHaveProperty("roam");
   });
 
+  it("leaves a risk given another ROAM since alone when the suggestion is undone", async () => {
+    seedBoard(board({ items: [risk("Search might be slower")] }));
+    renderBoard();
+    fireEvent.click(screen.getByRole("button", { name: "Suggest from keywords" }));
+    const list = await screen.findByRole("region", { name: "ROAM to check" });
+    fireEvent.click(
+      within(list).getByRole("button", { name: "Set: Search might be slower: Accepted" })
+    );
+    fireEvent.change(screen.getByLabelText("ROAM status for Search might be slower"), {
+      target: { value: "mitigated" },
+    });
+    expect(stored().items[0].roam).toBe("mitigated");
+    undoLast();
+    expect(stored().items[0].roam).toBe("mitigated");
+  });
+
   it("says how to start when the board has no risks", () => {
     seedBoard(board());
     renderBoard();
@@ -352,7 +433,7 @@ describe("Confidence vote", () => {
     ]);
     const card = section("Confidence vote");
     expect(
-      within(card).getByText(/Whole train · .* · 11 votes · average 3\.7 of 5/)
+      within(card).getByText(saying(/Whole train · .* · 11 votes · average 3\.7 of 5/))
     ).toBeInTheDocument();
     expect(
       within(card).getByText("1 vote under 3: talk it through before you commit.")
@@ -479,7 +560,7 @@ describe("Confidence vote", () => {
     expect(stored().items).toEqual([]);
     expect(stored().confidence?.map((v) => v.id)).toEqual(["v1"]);
     expect(stored().history?.map((r) => r.id)).toEqual(["h1"]);
-    expect(await screen.findByText(/^Checkout · .* · 4 votes/)).toBeInTheDocument();
+    expect(await screen.findByText(saying(/^Checkout · .* · 4 votes/))).toBeInTheDocument();
   });
 
   it("still shows, exports and deletes the kept votes and closed PIs once the last team goes", async () => {
@@ -512,7 +593,7 @@ describe("Confidence vote", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove team Checkout" }));
     expect(stored().teams).toEqual([]);
     expect(screen.getByText(/^No teams on the board yet/)).toBeInTheDocument();
-    expect(await screen.findByText(/^Checkout · .* · 4 votes/)).toBeInTheDocument();
+    expect(await screen.findByText(saying(/^Checkout · .* · 4 votes/))).toBeInTheDocument();
     expect(
       within(section("Predictability")).getByRole("list", { name: "Closed PIs" })
     ).toHaveTextContent("PI 2026.2");
@@ -562,6 +643,7 @@ describe("Confidence vote", () => {
       await screen.findByRole("button", { name: /^Delete the vote for the whole train from / })
     );
     expect(stored().confidence).toEqual([]);
+    expect(screen.getByText(/^No vote saved yet/)).toHaveFocus();
     expect(lastToast()[0]).toBe("Deleted the vote for the whole train");
     undoLast();
     expect(stored().confidence?.map((v) => v.id)).toEqual(["v1"]);
@@ -760,6 +842,30 @@ describe("Predictability", () => {
     expect(within(form).getByLabelText(/^Aim to/)).toHaveValue(100);
   });
 
+  it("keeps a PI name being typed when another tab saves the aim, and follows the rest", () => {
+    seedBoard(scoredBoard());
+    renderBoard();
+    const form = screen.getByRole("button", { name: "Save name and aim" }).closest("form")!;
+    const name = within(form).getByLabelText(/^PI name/);
+    const otherTabSaves = (patch: Partial<PiState>) =>
+      act(() => {
+        const newValue = JSON.stringify({ ...stored(), ...patch });
+        localStorage.setItem(PI_STORAGE_KEY, newValue);
+        window.dispatchEvent(new StorageEvent("storage", { key: PI_STORAGE_KEY, newValue }));
+      });
+    otherTabSaves({ name: "PI 7" });
+    expect(name).toHaveValue("PI 7");
+    fireEvent.change(name, { target: { value: "PI 7 payments and refunds" } });
+    otherTabSaves({ band: { low: 70, high: 100 } });
+    expect(within(form).getByLabelText(/^Aim from/)).toHaveValue(70);
+    expect(name).toHaveValue("PI 7 payments and refunds");
+    fireEvent.submit(form);
+    expect(stored()).toMatchObject({
+      name: "PI 7 payments and refunds",
+      band: { low: 70, high: 100 },
+    });
+  });
+
   it("deletes a closed PI with Undo, and averages from three", () => {
     const rec = (id: string, actual: number) => ({
       id,
@@ -773,6 +879,7 @@ describe("Predictability", () => {
     expect(within(card).getByText("Average over 3 closed PIs: 90%.")).toBeInTheDocument();
     fireEvent.click(within(card).getByRole("button", { name: "Delete PI b from the history" }));
     expect(stored().history?.map((r) => r.id)).toEqual(["a", "c"]);
+    expect(within(card).getByRole("heading", { name: "Closed PIs" })).toHaveFocus();
     expect(within(card).getByText("The average shows once 3 PIs are closed.")).toBeInTheDocument();
     undoLast();
     expect(stored().history?.map((r) => r.id)).toEqual(["a", "b", "c"]);

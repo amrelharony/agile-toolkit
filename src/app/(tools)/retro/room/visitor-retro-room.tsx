@@ -29,14 +29,19 @@
  * listed under the notice and an "Add again" button for each. A card added
  * again leaves the list, and focus moves to the next one's button, or to
  * the notice once none is left.
+ *
+ * Once the host's connection is back the room is theirs again: they get what
+ * was done meanwhile, this screen follows them, and says so.
  */
 
 import { useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { Check, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { VisitorRoomChip } from "@/components/collab/visitor-room-chip";
 import { TypedCodeHint } from "@/components/collab/typed-code-hint";
+import { RoomClosedWords, type RoomClosedCopy } from "@/components/collab/room-closed-panel";
 import { RoomReactions } from "@/components/collab/room-reactions";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { useRoomExtras } from "@/lib/realtime/use-room-extras";
@@ -46,6 +51,10 @@ import {
   visitorRoomsEnabled,
   type VisitorIdentity,
 } from "@/lib/realtime/visitor-rooms";
+import { AMR_HIDDEN_UNTIL_REVEAL } from "@/lib/mascot/pictures/hidden-until-reveal";
+import { AMR_LEFT_ROOM } from "@/lib/mascot/pictures/left-room";
+import { AMR_THAT_IS_A_WRAP } from "@/lib/mascot/pictures/that-is-a-wrap";
+import { AMR_WRONG_FIT } from "@/lib/mascot/pictures/wrong-fit";
 import { exportToMarkdown } from "@/lib/utils/export";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { toast } from "@/lib/utils/toast";
@@ -109,6 +118,9 @@ export const HOST_LEFT_CARDS_LOST =
 /** The same moment, for the member who now hosts (its own cards came with it). */
 export const HOST_LEFT_CARDS_LOST_HOSTING =
   "The host left. Cards the others wrote were not shared, so they need to add them again. Yours are still here.";
+/** The host is back, and some of this person's cards never reached their board. */
+export const HOST_BACK_CARDS_LOST =
+  "The host is back, but these cards of yours didn't reach them; add them again.";
 
 function addCardError(result: AddCardResult): string | null {
   switch (result) {
@@ -116,7 +128,7 @@ function addCardError(result: AddCardResult): string | null {
     case "sent":
       return null;
     case "bad-text":
-      return "That card is empty or contains hidden formatting characters.";
+      return "That card is empty. Write something first.";
     case "member-cap":
       return `You've added ${MEMBER_CARD_CAP} cards, the most one person can add.`;
     case "board-full":
@@ -134,12 +146,13 @@ function closedCopy(
   status: RetroRoomStatus,
   reason: EndReason | null,
   wasHost: boolean
-): { title: string; body: string } {
+): RoomClosedCopy {
   switch (status) {
     case "expired":
       return {
         title: "The room has closed",
         body: "Live rooms close after 3 hours. Save a copy if you want to keep the board.",
+        picture: AMR_LEFT_ROOM,
       };
     case "kicked":
       return {
@@ -164,11 +177,13 @@ function closedCopy(
               ? "The room ended after 30 minutes without activity"
               : "You ended the room",
           body: "The board isn't stored anywhere. Save a copy if you want to keep it.",
+          picture: reason === "idle" ? AMR_LEFT_ROOM : AMR_THAT_IS_A_WRAP,
         };
       }
       return {
         title: "The host ended the room",
         body: "The board below is the last version you saw. Save a copy if you want to keep it.",
+        picture: AMR_THAT_IS_A_WRAP,
       };
   }
 }
@@ -185,7 +200,8 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
   const [confirmEnd, setConfirmEnd] = useState(false);
   const countdown = useRoomCountdown(room.timer);
 
-  const { status, isHost, promoted, hostId, hostName, endReason, votesPerPerson } = room;
+  const { status, isHost, promoted, hostId, hostName, founderHosts, endReason, votesPerPerson } =
+    room;
   // What this screen shows: while cards are hidden, only this person's own.
   const shownCards = room.shownCards;
   const board: BoardState | null = useMemo(
@@ -257,10 +273,14 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
     if (prev === null || hostId === null || prev === hostId) return;
     if (hostId === room.selfId) {
       announce("The host left. You are hosting the room now.");
+    } else if (founderHosts) {
+      // The person who just hosted reads it in a toast, which is announced too.
+      if (prev !== room.selfId)
+        announce(`${hostName ?? "The host"} is back and hosts the room again.`);
     } else {
       announce(hostName ? `The host left. ${hostName} is hosting now.` : "The host changed.");
     }
-  }, [hostId, hostName, room.selfId, announce]);
+  }, [hostId, hostName, founderHosts, room.selfId, announce]);
 
   // ── Actions ──────────────────────────────────────────────────────
   // One toast id: a pasted list that fails line after line shows one message.
@@ -271,7 +291,7 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
 
   const handleEdit = (cardId: string, text: string) => {
     if (!room.editCard(cardId, text)) {
-      toast.error("Couldn't save the card. It may contain hidden formatting characters.");
+      toast.error("Couldn't save the card. Check that it still has some text.");
     }
   };
 
@@ -379,13 +399,22 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
   const phaseInfo = PHASES.find((p) => p.key === phase);
   const phaseIndex = PHASES.findIndex((p) => p.key === phase);
   const cardsHiddenNow = room.hiddenCounts !== null;
+  const phaseLine = phaseInfo && (
+    <p className="text-xs text-sub px-1">
+      {phaseDescription(phaseInfo.key, room.votesPerPerson)}
+      {cardsHiddenNow &&
+        (hosting
+          ? ". Everyone's cards stay hidden until you move to Vote, on this screen too."
+          : ". Everyone's cards stay hidden until the host moves to Vote. You see only yours.")}
+    </p>
+  );
   const columnLabel = (key: string) =>
     board?.format.columns.find((c) => c.key === key)?.label ?? key;
 
   return (
     <main className="mx-auto min-h-screen-dvh w-full max-w-6xl space-y-5 px-4 py-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-1">
           <h1 className="text-xl font-bold text-text">
             Live retro{board ? ` — ${board.format.name}` : ""}
           </h1>
@@ -415,6 +444,7 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
         <ClosedPanel
           title={copy.title}
           body={copy.body}
+          picture={copy.picture}
           onLeave={onLeave}
           onSave={canSave ? saveCopy : undefined}
           onDownload={canSave ? downloadMarkdown : undefined}
@@ -430,7 +460,12 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
               : "Connecting to the room…"}
           </p>
           {!room.otherVersion && (
-            <TypedCodeHint code={code} toolName="Retro" afterMs={TYPED_CODE_HINT_MS} />
+            <TypedCodeHint
+              code={code}
+              toolName="Retro"
+              afterMs={TYPED_CODE_HINT_MS}
+              picture={AMR_WRONG_FIT}
+            />
           )}
           <Button type="button" variant="outline" onClick={handleLeave}>
             Leave
@@ -483,19 +518,18 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
             ) : null}
           </div>
 
-          {phaseInfo && (
-            <p className="text-xs text-sub px-1">
-              {phaseDescription(phaseInfo.key, room.votesPerPerson)}
-              {cardsHiddenNow &&
-                (hosting
-                  ? ". Everyone's cards stay hidden until you move to Vote, on this screen too."
-                  : ". Everyone's cards stay hidden until the host moves to Vote. You see only yours.")}
-            </p>
+          {/* Small, so the columns stay where they are when the cards show. */}
+          {cardsHiddenNow && active ? (
+            <AmrBeside picture={AMR_HIDDEN_UNTIL_REVEAL} size="xs">
+              {phaseLine}
+            </AmrBeside>
+          ) : (
+            phaseLine
           )}
 
           {active && room.cardsLost && board.phase === "write" && (
             <section
-              aria-label="The host left"
+              aria-label={founderHosts ? "Cards to add again" : "The host left"}
               className="space-y-2 rounded-md border border-warning/60 bg-warning/10 px-3 py-2"
             >
               <p
@@ -504,14 +538,20 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
                 tabIndex={-1}
                 className="text-sm text-text outline-none"
               >
-                {hosting ? HOST_LEFT_CARDS_LOST_HOSTING : HOST_LEFT_CARDS_LOST}
+                {hosting
+                  ? HOST_LEFT_CARDS_LOST_HOSTING
+                  : founderHosts
+                    ? HOST_BACK_CARDS_LOST
+                    : HOST_LEFT_CARDS_LOST}
               </p>
               {!hosting && room.unsharedCards.length > 0 && (
                 <ul aria-label="Your cards from before" className="space-y-1.5">
                   {room.unsharedCards.map((c) => (
                     <li key={c.id} className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="min-w-0 flex-1 break-words text-text">{c.text}</span>
-                      <span className="text-xs text-sub">{columnLabel(c.columnKey)}</span>
+                      <span className="min-w-0 flex-1 basis-40 break-words text-text">
+                        {c.text}
+                      </span>
+                      <span className="min-w-0 text-xs text-sub">{columnLabel(c.columnKey)}</span>
                       <Button
                         ref={(el) => {
                           if (el) addAgainButtons.current.set(c.id, el);
@@ -659,14 +699,13 @@ function DownloadButton({ onDownload }: { onDownload?: () => void }) {
 function ClosedPanel({
   title,
   body,
+  picture,
   onLeave,
   onSave,
   onDownload,
   saved = false,
   headingLevel = 2,
-}: {
-  title: string;
-  body: string;
+}: RoomClosedCopy & {
   onLeave: () => void;
   /** Into Past retros, through the snapshot importer. */
   onSave?: () => void;
@@ -686,14 +725,16 @@ function ClosedPanel({
   }, [title, announce]);
   return (
     <section className="space-y-3 rounded-lg border border-border bg-card p-4">
-      <Heading
-        ref={headingRef}
-        tabIndex={-1}
-        className="text-base font-semibold text-text outline-none"
-      >
-        {title}
-      </Heading>
-      <p className="text-sm text-sub">{body}</p>
+      <RoomClosedWords picture={picture}>
+        <Heading
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-base font-semibold text-text outline-none"
+        >
+          {title}
+        </Heading>
+        <p className="text-sm text-sub">{body}</p>
+      </RoomClosedWords>
       <div className="flex flex-wrap gap-2">
         {onSave && (
           <Button type="button" variant="toolkit" onClick={onSave} disabled={saved}>

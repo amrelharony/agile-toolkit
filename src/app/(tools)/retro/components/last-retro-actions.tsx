@@ -12,17 +12,20 @@
  */
 
 import { useId, useMemo } from "react";
-import { Check, CheckCircle2, History } from "lucide-react";
+import { Check, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { isExampleId } from "@/components/tool-frame/example-data";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
+import { AMR_CHECK_LAST_TIME } from "@/lib/mascot/pictures/check-last-time";
 import { isActionDone } from "@/lib/retro/actions";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroCard as StoredRetroCard } from "@/lib/stores/workspace-types";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import type { RetroCard } from "../types";
 import { pastRetros, retroActionItems } from "../archive";
+import { focusSoon } from "../../sprint-goal/focus";
 import { ExampleNotSent, RETRO_ACTION_ROUTES } from "./retro-card-item";
 
 /** Whether a hand-off target (an impediment, a Kanban card, a story) is finished. */
@@ -87,19 +90,20 @@ export function LastRetroActions({
       aria-labelledby={headingId}
       className="rounded-lg border border-border bg-card p-3 space-y-2"
     >
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <History className="h-4 w-4 text-accent" aria-hidden="true" />
-        <h2 id={headingId} className="text-sm font-semibold text-text">
-          Actions from the last retro
-        </h2>
-        <span className="text-xs text-sub">
-          {previous.format?.name}
-          {day ? ` · ${day}` : ""}
-        </span>
-      </div>
-      <p className="text-xs text-sub">
-        Check how each one went. Carry over the ones that are still open.
-      </p>
+      <AmrBeside picture={AMR_CHECK_LAST_TIME}>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <h2 id={headingId} className="text-sm font-semibold text-text">
+            Actions from the last retro
+          </h2>
+          <span className="min-w-0 text-xs text-sub">
+            {previous.format?.name}
+            {day ? ` · ${day}` : ""}
+          </span>
+        </div>
+        <p className="mt-1 text-xs text-sub">
+          Check how each one went. Carry over the ones that are still open.
+        </p>
+      </AmrBeside>
       <ul className="space-y-1.5">
         {actions.map((action) => {
           const done = isActionDone(action, targetDone);
@@ -108,8 +112,12 @@ export function LastRetroActions({
               key={action.id}
               className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-cardH px-2.5 py-1.5"
             >
-              <span className="min-w-0 flex-1 break-words text-sm text-text">{action.text}</span>
-              {action.assignee && <span className="text-xs text-sub">{action.assignee}</span>}
+              <span className="min-w-0 flex-1 basis-40 break-words text-sm text-text">
+                {action.text}
+              </span>
+              {action.assignee && (
+                <span className="min-w-0 text-xs text-sub">{action.assignee}</span>
+              )}
               {done && (
                 <span className="inline-flex items-center gap-1 text-xs text-success">
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -118,7 +126,11 @@ export function LastRetroActions({
               )}
               {/* A done action isn't carried: its copy would be open work again. */}
               {carried.has(action.id) ? (
-                <span className="inline-flex items-center gap-1 text-xs text-success">
+                <span
+                  data-carried=""
+                  tabIndex={-1}
+                  className="inline-flex items-center gap-1 rounded-sm text-xs text-success focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   Carried over
                 </span>
@@ -127,7 +139,12 @@ export function LastRetroActions({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={() => onCarryOver(action)}
+                  onClick={(e) => {
+                    // "Carried over" takes the button's place, and its focus.
+                    const row = e.currentTarget.closest("li");
+                    onCarryOver(action);
+                    focusSoon(() => row?.querySelector<HTMLElement>("[data-carried]"));
+                  }}
                   aria-label={`Carry over ${action.text}`}
                   className="min-touch-coarse h-7 px-2 text-xs text-sub hover:text-accent"
                 >

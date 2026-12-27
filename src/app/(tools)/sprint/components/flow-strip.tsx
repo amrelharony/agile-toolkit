@@ -43,7 +43,7 @@ export function FlowStrip({ cards }: { cards: FlowCard[] }) {
               >
                 <Icon className="h-3 w-3" aria-hidden="true" />
               </span>
-              <span className="truncate">
+              <span className="min-w-0">
                 {i + 1}. {card.label}
               </span>
               <span className="sr-only">, {STATE_WORD[card.state]}</span>

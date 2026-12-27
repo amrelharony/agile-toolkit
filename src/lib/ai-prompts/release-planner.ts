@@ -1,5 +1,6 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble } from "./prompt-utils";
+import { latinCommas } from "@/lib/utils/typed-list";
 
 interface ReleasePlannerData {
   config: {
@@ -14,7 +15,7 @@ interface ReleasePlannerData {
 }
 
 export function generateReleasePlannerPrompts(data: ReleasePlannerData): PromptDefinition[] {
-  const velocities = data.config.velocityInput
+  const velocities = latinCommas(data.config.velocityInput)
     .split(/[,\n]+/)
     .map((v) => parseFloat(v.trim()))
     .filter((v) => !isNaN(v));

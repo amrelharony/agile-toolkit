@@ -144,6 +144,44 @@ describe("the check list", () => {
     const vision = goalChecks({ statement: "x", measures: [] }).find((c) => c.id === "vision");
     expect(vision?.hint).toMatch(/Write the product vision/);
   });
+
+  it("compares a vision in any script with the goal, and never says a written one is missing", () => {
+    const check = (statement: string, vision: string) =>
+      goalChecks({ statement, measures: [] }, vision).find((c) => c.id === "vision")!;
+    const VISION = "كل متجر يقبل المدفوعات من العملاء بسهولة";
+    expect(check("نسهّل للعملاء الدفع بالهاتف", VISION).met).toBe(true);
+    expect(check("المرضى يحجزون الطبيب بسرعة", VISION)).toMatchObject({
+      met: false,
+      hint: expect.stringMatching(/^It shares no words with the vision/),
+    });
+    // "that" in both is no word in common.
+    expect(check("المرضى الذين يحجزون الطبيب", `${VISION} الذين`).met).toBe(false);
+    expect(check("Les équipes livrent chaque jour", "Une equipe, des ÉQUIPES sereines").met).toBe(
+      true
+    );
+    // Only short words: nothing to compare, but the vision is there.
+    const short = check("Customers can pay by phone", "Pay in a tap");
+    expect(short.met).toBeNull();
+    expect(short.hint).toBe(
+      "Only the team can say: talk through whether it is a step towards the vision."
+    );
+    expect(check("Customers can pay by phone", "  ").hint).toMatch(/^Write the product vision/);
+  });
+
+  it("leaves an Arabic goal's outcome to the team, never calling it missing", () => {
+    expect(met("المتاجر تقبل الدفع بالهاتف خلال عشر ثوان").outcome).toBeNull();
+    // A brand in Latin letters doesn't make it English.
+    expect(met("متاجر Shopify تقبل الدفع بالهاتف").outcome).toBeNull();
+    // An English list of things to build still reads as one, whatever it names.
+    expect(met("Build the متجر app").outcome).toBe(false);
+    expect(met("The payments app").outcome).toBe(false);
+    expect(met("").outcome).toBe(false);
+  });
+
+  it("reads a number in Arabic digits as one", () => {
+    expect(met("المتاجر تقبل الدفع", ["٧٠٪ من المتاجر"]).measurable).toBe(true);
+    expect(met("المتاجر تقبل الدفع", ["متاجر أكثر"]).measurable).toBe(false);
+  });
 });
 
 describe("the form's checks", () => {
@@ -202,6 +240,15 @@ describe("the form's checks", () => {
       expect(next.updatedAt).toBe("2026-11-12T00:00:00.000Z");
     }
     expect(measureLines(" a \n\n - b")).toEqual(["a", "b"]);
+  });
+
+  it("keeps a minus and drops a list mark, and a saved measure keeps its minus through an edit", () => {
+    expect(
+      measureLines("-20% support calls\n- 70% of shops\n-Checkout\n• -5 days\n* x\n-$2k\n-٢٠٪")
+    ).toEqual(["-20% support calls", "70% of shops", "Checkout", "-5 days", "x", "-$2k", "-٢٠٪"]);
+    const saved = goal({ measures: ["-20% support calls"] });
+    const v = validateGoalDraft(goalDraftFor(saved));
+    expect(v.ok && v.values.measures).toEqual(["-20% support calls"]);
   });
 });
 

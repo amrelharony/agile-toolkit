@@ -10,12 +10,14 @@ import { isInlineEditable } from "./use-contextual-shortcuts";
  * Whether `e` types something: a character, or the start of one (a dead
  * key, an input method's). Not Space, which holds the board to pan, nor
  * a chord. AltGr is Ctrl+Alt on Windows and types "@" and "€", so it
- * counts.
+ * counts, and so does an Arabic keyboard's "لا", two letters on one key.
  */
 export function isTypingKey(e: KeyboardEvent): boolean {
   if (e.metaKey) return false;
   if ((e.ctrlKey || e.altKey) && !e.getModifierState?.("AltGraph")) return false;
   if (e.key === " ") return false;
+  // A key that types nothing has an English name ("Enter").
+  if (e.key.charCodeAt(0) > 0x7f) return true;
   return e.key.length === 1 || e.key === "Dead" || e.key === "Process";
 }
 
@@ -27,8 +29,9 @@ export function isTypingKey(e: KeyboardEvent): boolean {
  * its first typed letters used to be read as single-key shortcuts, so
  * "Review" armed the Rectangle, then the Triangle, and wrote nothing.
  *
- * Only for what was just placed: once the selection moves, or anything is
- * pressed, letters are shortcuts again, on a selected shape too.
+ * Only for what was just placed: once the selection moves, anything is
+ * pressed, or it's been edited (Enter), letters are shortcuts again, on a
+ * selected shape too.
  *
  * Returns the call that says `id` was just placed.
  */
@@ -44,6 +47,13 @@ export function useTypeAfterPlacing(params: {
   const latest = useRef(params);
   latest.current = params;
   const placedRef = useRef<string | null>(null);
+
+  // Opened by Enter, its words are written: a letter after Esc would open
+  // it again with them all selected, and type over them.
+  const { editingObjectId } = params;
+  useEffect(() => {
+    if (editingObjectId !== null) placedRef.current = null;
+  }, [editingObjectId]);
 
   useEffect(() => {
     const onPress = () => {

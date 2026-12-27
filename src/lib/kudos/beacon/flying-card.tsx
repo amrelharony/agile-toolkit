@@ -70,10 +70,10 @@ function centerOf(rect: DOMRect | null): { x: number; y: number } | null {
 function fallbackTarget(): { x: number; y: number } {
   if (typeof document !== "undefined") {
     const beacon = document.getElementById(HEADER_BEACON_ID);
-    if (beacon) {
-      const c = centerOf(beacon.getBoundingClientRect());
-      if (c) return c;
-    }
+    const rect = beacon?.getBoundingClientRect();
+    // No width: the header hides the beacon where it doesn't fit.
+    const c = rect && rect.width > 0 ? centerOf(rect) : null;
+    if (c) return c;
   }
   if (typeof window === "undefined") return { x: 0, y: 0 };
   // Top-right is where the header beacon lives even when its DOM node

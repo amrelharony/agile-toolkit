@@ -198,6 +198,27 @@ describe("<MascotSprite />", () => {
   const shotOf = (c: HTMLElement) =>
     c.querySelector<HTMLElement>("[data-amr-shot]")!.dataset.amrShot;
 
+  it("shows a small first frame on untouched pages and wakes on a tap", () => {
+    vi.stubGlobal("navigator", { ...navigator, userActivation: { hasBeenActive: false } });
+    const images = stubImage();
+    const { container } = render(<MascotSprite />);
+    expect(images[0].src).toBe("");
+    expect(images[1].src).toContain("/mascot/amr-faces.");
+    act(() => images[1].onload?.());
+    expect(useMascotStore.getState().ready).toBe(true);
+    expect(container.innerHTML).not.toContain("/mascot/amr.");
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+    });
+    expect(images[0].src).toBe("");
+    act(() => {
+      window.dispatchEvent(new Event("pointerdown"));
+    });
+    expect(images[0].src).toContain("/mascot/amr.");
+    act(() => images[0].onload?.());
+    expect(container.innerHTML).toContain("/mascot/amr.");
+  });
+
   it("calls setReady once the sheet loads, and clears it on unmount", () => {
     const images = stubImage();
     const { unmount } = render(<MascotSprite />);
@@ -696,10 +717,33 @@ describe("<MascotSprite /> with the packs", () => {
   it("stands in a live-sheet pose for a clip whose pack isn't in yet, and fetches it", () => {
     const { container, images } = mountLoaded();
     const before = images.length;
-    act(() => useMascotStore.getState().queueReaction("bow"));
+    act(() => useMascotStore.getState().queueReaction("highFive"));
     expect(shotOf(container)).toMatch(/^waving/);
-    expect(images.length).toBe(before + 1);
-    expect(images.at(-1)!.src).toMatch(/amr-social\./);
+    expect(images.slice(before).map((image) => image.src)).toEqual([
+      expect.stringMatching(/amr-v004\./),
+      expect.stringMatching(/amr-social\./),
+    ]);
+  });
+
+  it("finishes a poke before using the new artwork and keeps both in rotation", () => {
+    const { container, images } = mountLoaded();
+    const poke = () => act(() => useMascotStore.getState().playNow("poke"));
+    poke();
+    expect(shotOf(container)).toBe("clip:poke");
+    const pack = images.find((image) => /amr-v010\./.test(image.src))!;
+    act(() => pack.onload?.());
+    expect(shotOf(container)).toBe("clip:poke");
+    act(() => vi.advanceTimersByTime(1200));
+    expect(shotOf(container)).toMatch(/^idle/);
+    poke();
+    expect(shotOf(container)).toBe("clip:scene:v010");
+    expect(clipLayer(container).style.backgroundImage).toMatch(/amr-v010\./);
+    expect(useMascotStore.getState().acting).toBe("poke");
+    act(() => vi.advanceTimersByTime(reactionSeconds("scene:v010") * 1000 + 1));
+    expect(shotOf(container)).toMatch(/^idle/);
+    poke();
+    expect(shotOf(container)).toBe("clip:poke");
+    expect(images.filter((image) => image.src === pack.src)).toHaveLength(1);
   });
 
   it("dangles while carried", () => {

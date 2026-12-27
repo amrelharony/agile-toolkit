@@ -14,6 +14,7 @@ import { roundFor } from "@/lib/quick-vote/sheets";
 import {
   MAX_RESULTS,
   guessVerdict,
+  withUnit,
   latestVerdict,
   normalizeResults,
   normalizeRoundResult,
@@ -30,6 +31,7 @@ import {
   composerSources,
   handCountResult,
   resultHandoff,
+  resultHeadline,
   savedFromRound,
   savedResultMarkdown,
   validateHandCounts,
@@ -236,10 +238,44 @@ describe("reading a result", () => {
     expect(guessVerdict(base, 11)).toBe(
       "The real answer was 11 days: the median guess was 3 days low (27%). It sits inside the middle half of the guesses."
     );
+    // One of a unit is said as one.
+    expect(guessVerdict({ ...base, spread: null }, base.median + 1)).toContain(" 1 day low");
+    expect([1, 2].map((n) => withUnit(n, "people"))).toEqual(["1 person", "2 people"]);
+    expect(["%", "ms", "fps", "s", "stories", "bus"].map((u) => withUnit(1, u))).toEqual([
+      "1%",
+      "1 ms",
+      "1 fps",
+      "1 s",
+      "1 story",
+      "1 bus",
+    ]);
     expect(guessVerdict(base, 30)).toMatch(/Nobody guessed that far out\.$/);
     expect(guessVerdict({ ...base, spread: null }, 8)).toBe(
       "The real answer was 8 days: the median guess was spot on."
     );
+  });
+
+  it("never says a guess that missed was 0 high or 0 low", () => {
+    const guess = (median: number, unit = "days") =>
+      ({
+        ...toNumberResult(
+          (setupOf("guess-number") as { sheet: Parameters<typeof toNumberResult>[0] }).sheet,
+          { count: 3, median, spread: null },
+          { ...META, ballots: 3 }
+        ),
+        unit,
+      }) as unknown as StoredNumberResult;
+    expect(guessVerdict(guess(1.27), 1.25)).toBe(
+      "The real answer was 1.25 days: the median guess was 0.02 days high (2%)."
+    );
+    expect(guessVerdict(guess(12.34, "s"), 12.3)).toBe(
+      "The real answer was 12.3 s: the median guess was 0.04 s high (less than 1%)."
+    );
+    // The real answer may have more decimals than the round.
+    expect(guessVerdict(guess(12, "s"), 12.04)).toContain("0.04 s low");
+    expect(guessVerdict(guess(1.25), 1.254)).toContain("less than 0.01 days low");
+    // A median of two guesses can miss by a floating point error: that is no miss.
+    expect(guessVerdict(guess(0.1 + 0.2), 0.3)).toContain("spot on");
   });
 
   it("gives value poker's most-picked value, or every tied one", () => {

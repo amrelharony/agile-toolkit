@@ -39,6 +39,8 @@ import {
   scopeColor,
   setCellColor,
 } from "@/app/(tools)/canvas/lib/table-edit";
+import { useEditSessionStore } from "@/app/(tools)/canvas/hooks/use-edit-session";
+import { dismissBoardNote, getBoardNote } from "@/app/(tools)/canvas/lib/board-note";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardTable } from "@/lib/stores/workspace-types";
@@ -71,6 +73,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  act(() => dismissBoardNote());
   cleanup();
   restore();
 });
@@ -120,6 +123,69 @@ describe("a mouse on a table", () => {
     expect(field()).toHaveAccessibleName("Row 2, column 1");
     expect(now().rows[1]).toEqual(["1", "two"]);
     expect(now()).toMatchObject({ x: 100, y: 100 });
+  });
+
+  it("saves nothing for cells opened and left as they were: one undo step for one change", () => {
+    const edit = renderBoard();
+    const tab = () => fireEvent.keyDown(field(), { key: "Tab" });
+    click(1, 0);
+    click(1, 0);
+    // Through three cells and out, nothing typed.
+    tab();
+    tab();
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(now()).toEqual(table);
+
+    click(1, 0);
+    fireEvent.change(field(), { target: { value: "Sara" } });
+    tab();
+    tab();
+    tab();
+    tab();
+    expect(now().rows[1]).toEqual(["Sara", "2"]);
+    expect(now().version).toBe(table.version + 1);
+    fireEvent.keyDown(screen.queryByRole("textbox", { name: /column \d$/ }) ?? board(), {
+      key: "Escape",
+    });
+    act(() => edit().undo());
+    expect(now().rows).toEqual(ROWS);
+  });
+
+  it("keeps a teammate's words in a cell this person opened and typed nothing in", () => {
+    renderBoard();
+    click(1, 0);
+    click(1, 0);
+    const theirs = [["A", "B"], ["Sara", "2"], ROWS[2]];
+    act(() =>
+      useWorkspaceStore.setState({ whiteboardObjects: [{ ...table, rows: theirs, version: 5 }] })
+    );
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(now()).toMatchObject({ rows: theirs, version: 5 });
+    // Typed in, it says what was typed; put back to how it was opened too.
+    click(1, 1);
+    for (const words of ["two", "2"]) {
+      fireEvent.change(field(), { target: { value: words } });
+      fireEvent.keyDown(field(), { key: "Tab" });
+      fireEvent.keyDown(field(), { key: "Tab", shiftKey: true });
+      expect(now().rows[1]).toEqual(["Sara", words]);
+    }
+  });
+
+  it("fills out a short row once, so Tab has the next cell to go to", () => {
+    act(() =>
+      useWorkspaceStore.setState({
+        whiteboardObjects: [{ ...table, rows: [["A", "B"], ["1"], ["3", "4"]] }],
+      })
+    );
+    renderBoard();
+    click(1, 0);
+    click(1, 0);
+    fireEvent.keyDown(field(), { key: "Tab" });
+    expect(field()).toHaveAccessibleName("Row 1, column 2");
+    fireEvent.keyDown(field(), { key: "Tab" });
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(now().rows[1]).toEqual(["1", ""]);
+    expect(now().version).toBe(table.version + 1);
   });
 
   it("opens nothing with Shift, which takes it out of the selection", () => {
@@ -207,6 +273,59 @@ describe("the bar's Row, Column and Cell colour", () => {
     act(() => state().setSelection(["t"]));
     expect(screen.queryByRole("button", { name: /^Row: / })).toBeNull();
     expect(document.querySelector("[data-table-add]")).toBeNull();
+  });
+});
+
+describe("a table with all the rows and columns a shared board takes", () => {
+  const grid = (rows: number, cols: number) =>
+    Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => `${r}.${c}`));
+  const strip = (side: "bottom" | "right") =>
+    document.querySelector<HTMLElement>(`[data-table-add="${side}"]`)!;
+
+  // A note shows once the task that said it is done.
+  const press = (el: HTMLElement) => act(async () => void fireEvent.click(el));
+
+  it("takes no 501st row, and says so", async () => {
+    useWorkspaceStore.setState({ whiteboardObjects: [{ ...table, rows: grid(500, 1) }] });
+    renderBoard();
+    act(() => state().setSelection(["t"]));
+    await press(strip("bottom"));
+    expect(now().rows).toHaveLength(500);
+    expect(isValidObject(now())).toBe(true);
+    expect(getBoardNote()?.text).toBe("A table holds 500 rows at most");
+    fireEvent.click(screen.getByRole("button", { name: /^Row: / }));
+    expect(screen.getByRole("button", { name: "Add row below" })).toBeDisabled();
+    // The other way there is room.
+    fireEvent.click(strip("right"));
+    expect(now().rows[0]).toEqual(["0.0", ""]);
+  });
+
+  it("keeps the text typed in a cell, open still, when the edit bar's Add row finds no room", async () => {
+    const rows = grid(500, 1);
+    useWorkspaceStore.setState({ whiteboardObjects: [{ ...table, rows }] });
+    renderBoard();
+    act(() => state().setSelection(["t"]));
+    act(() => state().setEditingObjectId("t"));
+    const cell = document.activeElement as HTMLInputElement;
+    expect(cell).toHaveAccessibleName("Header, column 1");
+    fireEvent.change(cell, { target: { value: "Name" } });
+    await act(async () => useEditSessionStore.getState().session!.table!.addRow());
+    expect(now().rows).toEqual([["Name"], ...rows.slice(1)]);
+    expect(getBoardNote()?.text).toBe("A table holds 500 rows at most");
+    expect(document.activeElement).toBe(cell);
+  });
+
+  it("nor a 51st column", async () => {
+    useWorkspaceStore.setState({ whiteboardObjects: [{ ...table, rows: grid(2, 50) }] });
+    renderBoard();
+    act(() => state().setSelection(["t"]));
+    await press(strip("right"));
+    expect(now().rows[0]).toHaveLength(50);
+    expect(getBoardNote()?.text).toBe("A table holds 50 columns at most");
+    fireEvent.click(screen.getByRole("button", { name: /^Column: / }));
+    for (const name of ["Add column left", "Add column right"]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
   });
 });
 

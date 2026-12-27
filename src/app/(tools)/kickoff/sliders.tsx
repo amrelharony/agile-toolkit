@@ -43,6 +43,8 @@ import {
   type KickoffSlider,
 } from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
+import { focusSoon } from "@/lib/utils/focus-soon";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { undoable } from "@/lib/utils/undoable";
 import type { KickoffHandle } from "./kickoff-handle";
 import { KickoffSendMenu } from "./send-menu";
@@ -246,7 +248,14 @@ export function SlidersCard({ handle }: { handle: KickoffHandle }) {
                   label={`Remove ${s.label}`}
                   icon={<Trash2 className="h-4 w-4" />}
                   variant="danger-ghost"
-                  onClick={() => remove(s)}
+                  data-remove-row
+                  onClick={(e) =>
+                    removeFocusedRow(
+                      e.currentTarget,
+                      () => remove(s),
+                      () => document.getElementById(addId)
+                    )
+                  }
                 />
               </div>
             </li>
@@ -275,7 +284,8 @@ export function SlidersCard({ handle }: { handle: KickoffHandle }) {
           This order is right
         </Button>
         <span className="text-xs text-sub" role="status">
-          {k.slidersSetAt ? "The order is set." : "Nobody has set the order yet."}
+          {list.length > 1 &&
+            (k.slidersSetAt ? "The order is set." : "Nobody has set the order yet.")}
         </span>
       </div>
       <div className="space-y-2 border-t border-border pt-3">
@@ -323,7 +333,16 @@ export function SlidersCard({ handle }: { handle: KickoffHandle }) {
                 variant="outline"
                 size="sm"
                 aria-label={`Add “${s}”`}
-                onClick={() => add(s)}
+                onClick={(e) => {
+                  const row = e.currentTarget.parentElement;
+                  if (!add(s)) return;
+                  // This one goes: on to the next, or the box once none is left.
+                  focusSoon(() =>
+                    row?.isConnected
+                      ? row.querySelector<HTMLElement>("button")
+                      : document.getElementById(addId)
+                  );
+                }}
               >
                 {s}
               </Button>

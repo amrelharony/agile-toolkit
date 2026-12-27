@@ -16,10 +16,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
+import { AMR_THAT_IS_A_WRAP } from "@/lib/mascot/pictures/that-is-a-wrap";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { sprintHref, useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { entryFor, previousEntry } from "@/lib/standup/entries";
@@ -475,10 +477,11 @@ export function BoardWalk({
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/30 bg-success/5 p-3">
-          <p className="flex items-center gap-2 text-sm text-text" role="status">
-            <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
-            Everyone has had a turn.
-          </p>
+          <AmrBeside picture={AMR_THAT_IS_A_WRAP}>
+            <p className="text-sm text-text" role="status">
+              Everyone has had a turn.
+            </p>
+          </AmrBeside>
           <Button type="button" variant="outline" size="sm" onClick={end} data-focus-key="walk:end">
             End standup
           </Button>
@@ -542,16 +545,31 @@ export function BoardWalk({
               <li
                 key={name}
                 className={cn(
-                  "flex min-w-0 items-center gap-2 rounded-md border px-3 py-1",
+                  "flex min-w-0 items-center gap-x-2 rounded-md border px-3 py-1",
+                  // Beside the walk's chip and buttons a phone has room for two
+                  // letters of a name, so there the name has the first line.
+                  walk && "max-sm:flex-wrap max-sm:pt-2",
                   state === "speaking" ? "border-accent/40 bg-accent/10" : "border-border bg-card"
                 )}
               >
                 <span className="w-5 shrink-0 font-data text-xs text-sub" aria-hidden="true">
                   {i + 1}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-sm text-text">{name}</span>
+                <span
+                  className={cn(
+                    "min-w-0 flex-1 text-sm text-text [overflow-wrap:anywhere]",
+                    walk && "max-sm:basis-[calc(100%-2rem)]"
+                  )}
+                >
+                  {name}
+                </span>
                 {posted && (
-                  <span className="inline-flex shrink-0 items-center gap-1 text-xs text-success">
+                  <span
+                    className={cn(
+                      "inline-flex shrink-0 items-center gap-1 text-xs text-success",
+                      walk && "max-sm:w-5"
+                    )}
+                  >
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span className="max-sm:sr-only">Update posted</span>
                   </span>
@@ -560,6 +578,9 @@ export function BoardWalk({
                   <span
                     className={cn(
                       "shrink-0 rounded-full border px-2 py-0.5 text-xs",
+                      // Under the name, with the buttons at the far end.
+                      "max-sm:mr-auto",
+                      !posted && "max-sm:ml-7",
                       CHIP[state].className
                     )}
                   >

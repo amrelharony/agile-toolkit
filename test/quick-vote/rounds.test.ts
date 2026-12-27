@@ -222,6 +222,8 @@ describe("checking the round (validateRoundDraft)", () => {
     expect(hasDecimalComma("12,000.5")).toBe(false);
     expect(hasDecimalComma("2.5")).toBe(false);
     expect(typedNumber("14,5")).toBeNaN();
+    // No thousands mark can follow a leading 0: an eighth, never 125.
+    expect(typedNumber("0,125")).toBeNaN();
     expect(typedNumber("1,500")).toBe(1500);
     expect(typedNumber(" ")).toBeUndefined();
   });

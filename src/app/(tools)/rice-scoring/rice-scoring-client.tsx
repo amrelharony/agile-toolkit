@@ -11,11 +11,13 @@ import { ChartSketch } from "@/components/charts/chart-sketch";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { generateRicePrompts } from "@/lib/ai-prompts/rice-scoring";
 import type { ChartText } from "@/lib/charts/chart-text";
 import { RICE_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_BRICK_TOWER } from "@/lib/mascot/pictures/brick-tower";
 import { RICE } from "@/lib/prioritization/methods";
 import { toChoice, toNumber } from "@/lib/prioritization/methods/fields";
 import {
@@ -25,6 +27,7 @@ import {
 } from "@/lib/prioritization/methods/rice";
 import type { RankedRow } from "@/lib/prioritization/rank";
 import { leadSentence, leaders, sameRank } from "@/lib/prioritization/ties";
+import { cutText } from "@/lib/utils/cut-text";
 import { OUTLIER_MIN, outliersOf, scoredRows } from "./analysis";
 import { buildExample } from "./example";
 import { toMarkdown } from "./markdown";
@@ -33,10 +36,13 @@ import { riceVerdict } from "./verdict";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
 // chart's fixed-height box while it does.
-const RiceScoreChart = dynamic(() => import("./charts").then((m) => m.RiceScoreChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const RiceScoreChart = dynamic(
+  part(() => import("./charts").then((m) => m.RiceScoreChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 /** The chart shows this many initiatives, highest first. */
 const CHART_TOP = 10;
@@ -92,7 +98,7 @@ function RicePanels({ rows }: { rows: readonly RankedRow[] }) {
               data={top.map((r) => {
                 // Rank-prefixed, so two initiatives with the same (or the
                 // same truncated) title stay two bars.
-                const t = r.row.title.length > 16 ? `${r.row.title.slice(0, 16)}…` : r.row.title;
+                const t = r.row.title.length > 16 ? `${cutText(r.row.title, 16)}…` : r.row.title;
                 return {
                   title: `#${r.rank} ${t}`,
                   score: Number((r.result.score as number).toFixed(1 + r.extraPlaces)),
@@ -102,9 +108,10 @@ function RicePanels({ rows }: { rows: readonly RankedRow[] }) {
           </ChartFigure>
         ) : (
           <NotEnoughData
+            amr
             have={scored.length}
             need={2}
-            unit={["scored initiative", "scored initiatives"]}
+            unit={["initiative", "initiatives"]}
             action="Score"
             what="them side by side"
           />
@@ -115,7 +122,7 @@ function RicePanels({ rows }: { rows: readonly RankedRow[] }) {
           <NotEnoughData
             have={scored.length}
             need={OUTLIER_MIN}
-            unit={["scored initiative", "scored initiatives"]}
+            unit={["initiative", "initiatives"]}
             action="Score"
             what="which scores sit far from the rest"
           />
@@ -179,6 +186,7 @@ export const RICE_TOOL: MethodToolConfig = {
   description:
     "Score initiatives by Reach × Impact × Confidence ÷ Effort. Reach counts per week, month, quarter or year and is compared per quarter.",
   icon: Calculator,
+  picture: AMR_BRICK_TOWER,
   noun: { one: "initiative", many: "initiatives" },
   titleLabel: "Initiative title",
   titlePlaceholder: "e.g. Saved searches",

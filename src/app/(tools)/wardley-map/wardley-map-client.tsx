@@ -21,14 +21,21 @@ import {
 } from "@/components/ui/select";
 import { Plus, Trash2, Map as MapIcon, GitBranch, TrendingUp } from "lucide-react";
 import { generateWardleyMapPrompts } from "@/lib/ai-prompts/wardley-map";
+import { NO_VALUE } from "@/lib/charts/chart-text";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { WARDLEY_ACTIONS } from "@/lib/history/event-actions";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { focusFirstInvalid, parseNumber } from "@/lib/utils/form";
+import { itemKey } from "@/lib/utils/put-back-doc";
+import { putBackList } from "@/lib/utils/put-back-list";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { toast } from "@/lib/utils/toast";
+import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { isMetric, metricProblem } from "@/lib/metrics/validate";
-import { labelSpots } from "./labels";
+import { labelSpots, type LabelSpot } from "./labels";
 
 interface Component {
   id: string;
@@ -118,12 +125,15 @@ interface NumDraftInputProps {
  * 0-1 numeric input with string draft + commit-on-blur. Keeps NaN/partial
  * typing out of state. A blank or out-of-range draft is not committed: it
  * stays, with the reason under the field, until it is fixed (the message
- * follows the typing) or the stored value changes.
+ * follows the typing) or the stored value changes. Only what was typed here is
+ * committed: passing through with Tab would round 0.249 to the 0.25 shown, and
+ * log a move nobody made.
  */
 function NumDraftInput({ value, onCommit, ariaLabel }: NumDraftInputProps) {
   const [draft, setDraft] = useState(value.toFixed(2));
   const [refused, setRefused] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const typedRef = useRef(false);
   const lastCommittedRef = useRef(value);
   const errorId = useId();
   useEffect(() => {
@@ -136,6 +146,7 @@ function NumDraftInput({ value, onCommit, ariaLabel }: NumDraftInputProps) {
     if (value === lastCommittedRef.current) return;
     setDraft(value.toFixed(2));
     setRefused(false);
+    typedRef.current = false;
     lastCommittedRef.current = value;
   }, [value]);
   const error = refused ? coordinateError(draft) : null;
@@ -148,16 +159,25 @@ function NumDraftInput({ value, onCommit, ariaLabel }: NumDraftInputProps) {
         max={1}
         step={0.05}
         value={draft}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => {
+          typedRef.current = true;
+          setDraft(e.target.value);
+        }}
         onBlur={() => {
+          if (!typedRef.current) {
+            lastCommittedRef.current = value;
+            setDraft(value.toFixed(2));
+            return;
+          }
           const next = parseNumber(draft);
           if (!isMetric("fraction", next)) {
             setRefused(true);
             return;
           }
           setRefused(false);
+          typedRef.current = false;
           lastCommittedRef.current = next;
-          onCommit(next);
+          if (next !== value) onCommit(next);
           setDraft(next.toFixed(2));
         }}
         className="h-8 w-20 bg-bg border-border text-xs font-data"
@@ -207,6 +227,8 @@ export function WardleyMapClient() {
   // can't be stored, the messages follow the typing, and the first such
   // field has focus.
   const addFormRef = useRef<HTMLDivElement>(null);
+  const linkFromRef = useRef<HTMLButtonElement>(null);
+  const nameBox = () => addFormRef.current?.querySelector("input");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (attempt > 0) focusFirstInvalid(addFormRef.current);
@@ -255,14 +277,39 @@ export function WardleyMapClient() {
       description: "",
     });
     setAttempt(0);
+    // The button is off until the next name is typed: go to the box for it.
+    focusSoon(nameBox);
   };
 
   const removeComponent = (id: string) => {
     const c = state.components.find((x) => x.id === id);
-    setState((s) => ({
-      components: s.components.filter((x) => x.id !== id),
-      // Drop any links that reference the deleted component.
-      links: s.links.filter((l) => l.fromId !== id && l.toId !== id),
+    const linked = validLinks.filter((l) => l.fromId === id || l.toId === id).length;
+    let was = DEFAULT_STATE;
+    let left = DEFAULT_STATE;
+    undoable({
+      label: `Removed “${c?.name ?? ""}”${
+        linked > 0 ? ` and its ${linked === 1 ? "link" : `${linked} links`}` : ""
+      }`,
+      apply: () =>
+        setState((s) => {
+          was = s;
+          left = {
+            components: s.components.filter((x) => x.id !== id),
+            // Drop any links that reference the deleted component.
+            links: s.links.filter((l) => l.fromId !== id && l.toId !== id),
+          };
+          return left;
+        }),
+      revert: () =>
+        setState((s) => ({
+          components: putBackList(s.components, was.components, left.components, itemKey),
+          links: putBackList(s.links, was.links, left.links, itemKey),
+        })),
+    });
+    // A link being made with it can't be: it would join nothing.
+    setLinkDraft((d) => ({
+      fromId: d.fromId === id ? "" : d.fromId,
+      toId: d.toId === id ? "" : d.toId,
     }));
     log(WARDLEY_ACTIONS.COMPONENT_REMOVED, {
       componentId: id,
@@ -293,6 +340,9 @@ export function WardleyMapClient() {
     const { fromId, toId } = linkDraft;
     if (!fromId || !toId || fromId === toId) return;
     if (state.links.some((l) => l.fromId === fromId && l.toId === toId)) {
+      toast.error(
+        `“${componentById(fromId)?.name ?? ""}” is already linked to “${componentById(toId)?.name ?? ""}”.`
+      );
       return;
     }
     const l: Link = { id: newId(), fromId, toId };
@@ -303,10 +353,17 @@ export function WardleyMapClient() {
       toId,
     });
     setLinkDraft({ fromId: "", toId: "" });
+    focusSoon(() => linkFromRef.current);
   };
 
   const removeLink = (id: string) => {
-    setState((s) => ({ ...s, links: s.links.filter((l) => l.id !== id) }));
+    const l = state.links.find((x) => x.id === id);
+    const nameOf = (end: string | undefined) => (end && componentById(end)?.name) ?? "";
+    removeWithUndo<Link>({
+      label: `Removed the link “${nameOf(l?.fromId)}” → “${nameOf(l?.toId)}”`,
+      update: (fn) => setState((s) => ({ ...s, links: fn(s.links) })),
+      match: (x) => x.id === id,
+    });
     log(WARDLEY_ACTIONS.LINK_REMOVED, { linkId: id });
   };
 
@@ -363,8 +420,9 @@ export function WardleyMapClient() {
   const componentById = (id: string) => state.components.find((c) => c.id === id);
 
   // Where each name is drawn: components at the same spot get their names
-  // stacked a line apart instead of printed over each other (T075). Their
-  // dots and stored coordinates don't move.
+  // stacked a line apart instead of printed over each other (T075), and a
+  // name with no room before the right edge goes left of its dot. The dots
+  // and stored coordinates don't move.
   const labels = useMemo(
     () =>
       labelSpots(
@@ -374,7 +432,8 @@ export function WardleyMapClient() {
           cx: toX(c.evolution),
           cy: toY(c.visibility),
         })),
-        SVG_H
+        SVG_H,
+        SVG_W
       ),
     [state.components]
   );
@@ -450,7 +509,7 @@ export function WardleyMapClient() {
           variant="compact"
           icon={TrendingUp}
           label="Avg evolution"
-          value={stats.avgEvo.toFixed(2)}
+          value={stats.total === 0 ? NO_VALUE : stats.avgEvo.toFixed(2)}
         />
       </KpiGrid>
 
@@ -567,7 +626,7 @@ export function WardleyMapClient() {
               {state.components.map((c) => {
                 const cx = toX(c.evolution);
                 const cy = toY(c.visibility);
-                const label = labels.get(c.id) ?? { x: cx + 8, y: cy + 3 };
+                const label: LabelSpot = labels.get(c.id) ?? { x: cx + 8, y: cy + 3 };
                 return (
                   <g key={c.id}>
                     <circle
@@ -578,8 +637,14 @@ export function WardleyMapClient() {
                       stroke="var(--bg)"
                       strokeWidth={2}
                     />
-                    <text x={label.x} y={label.y} fontSize={10} fill="var(--text)">
-                      {c.name}
+                    <text
+                      x={label.x}
+                      y={label.y}
+                      textAnchor={label.anchor}
+                      fontSize={10}
+                      fill="var(--text)"
+                    >
+                      {label.text ?? c.name}
                     </text>
                   </g>
                 );
@@ -688,9 +753,9 @@ export function WardleyMapClient() {
         <Card className="bg-surface border-border mb-6">
           <CardContent className="p-4">
             <div className="text-sm font-semibold text-text mb-2">Components</div>
-            <div className="space-y-2">
+            <ul className="space-y-2">
               {state.components.map((c) => (
-                <div
+                <li
                   key={c.id}
                   className="flex flex-wrap items-center gap-2 rounded border border-border bg-bg p-2"
                 >
@@ -723,15 +788,18 @@ export function WardleyMapClient() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    onClick={() => removeComponent(c.id)}
+                    data-remove-row
+                    onClick={(e) =>
+                      removeFocusedRow(e.currentTarget, () => removeComponent(c.id), nameBox)
+                    }
                     className="text-sub hover:text-danger md:h-7 md:w-7 p-0 flex-shrink-0"
                     aria-label={`Remove ${c.name}`}
                   >
                     <Trash2 className="w-4 h-4 md:w-3.5 md:h-3.5" aria-hidden="true" />
                   </Button>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           </CardContent>
         </Card>
       )}
@@ -741,12 +809,16 @@ export function WardleyMapClient() {
         <Card className="bg-surface border-border mb-6">
           <CardContent className="p-4 space-y-2">
             <div className="text-sm font-semibold text-text">Add link</div>
-            <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-2">
+            <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2">
               <Select
                 value={linkDraft.fromId || undefined}
                 onValueChange={(v) => setLinkDraft((p) => ({ ...p, fromId: v }))}
               >
-                <SelectTrigger className="bg-bg border-border" aria-label="From component">
+                <SelectTrigger
+                  ref={linkFromRef}
+                  className="bg-bg border-border"
+                  aria-label="From component"
+                >
                   <SelectValue placeholder="From..." />
                 </SelectTrigger>
                 <SelectContent>
@@ -784,17 +856,24 @@ export function WardleyMapClient() {
               </Button>
             </div>
             {validLinks.length > 0 && (
-              <div className="space-y-1 pt-2">
+              <ul className="space-y-1 pt-2">
                 {validLinks.map((l) => (
-                  <div key={l.id} className="flex items-center gap-2 text-xs text-text">
-                    <span>
+                  <li key={l.id} className="flex items-center gap-2 text-xs text-text">
+                    <span className="min-w-0">
                       {componentById(l.fromId)?.name} → {componentById(l.toId)?.name}
                     </span>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
-                      onClick={() => removeLink(l.id)}
+                      data-remove-row
+                      onClick={(e) =>
+                        removeFocusedRow(
+                          e.currentTarget,
+                          () => removeLink(l.id),
+                          () => linkFromRef.current
+                        )
+                      }
                       className="text-sub hover:text-danger md:h-6 md:w-6 p-0 ml-auto flex-shrink-0"
                       aria-label={`Remove link ${componentById(l.fromId)?.name ?? ""} to ${
                         componentById(l.toId)?.name ?? ""
@@ -802,9 +881,9 @@ export function WardleyMapClient() {
                     >
                       <Trash2 className="w-4 h-4 md:w-3 md:h-3" aria-hidden="true" />
                     </Button>
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </CardContent>
         </Card>

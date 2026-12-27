@@ -6,6 +6,7 @@ import { ChartGantt, ListTree, Milestone, Pencil, Plus, Trash2 } from "lucide-re
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { ResortChip } from "@/components/shared/resort-chip";
@@ -40,7 +41,11 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { EPIC_ROADMAP_ACTIONS } from "@/lib/history/event-actions";
 import { selectEvents } from "@/lib/history/selectors";
 import { useHistoryStore } from "@/lib/history/history-store";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_ROAD_MAP } from "@/lib/mascot/pictures/road-map";
+import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { cn } from "@/lib/utils";
 import {
   EpicAddForm,
@@ -51,6 +56,7 @@ import {
   withEpicValues,
   type EpicValues,
 } from "./epic-form";
+import { useNow } from "../kanban/use-now";
 import { EpicStories } from "./epic-stories";
 import { buildExample } from "./example";
 import { toMarkdown } from "./markdown";
@@ -127,6 +133,15 @@ function setStoryEpic(storyId: string, epicId: string | undefined) {
   ws.upsertStory(next);
 }
 
+/** The Undo of a link or an unlink: only while the story is still where that put it. */
+function takeStoryBack(story: Story, put: string | undefined, before: string | undefined) {
+  const now = useWorkspaceStore.getState().stories.find((s) => s.id === story.id);
+  if (!now) return;
+  if (stillSaved(now.epicId, put, `the epic of “${short(now.title)}”`, before)) {
+    setStoryEpic(story.id, before);
+  }
+}
+
 /** Ids of the workspace stories already waiting in the Planning Poker queue. */
 function queuedStoryIds(queue: readonly PokerQueueItem[] | undefined): Set<string> {
   return new Set(
@@ -164,6 +179,7 @@ export function EpicRoadmapClient() {
   const { log } = useHistoryLogger("epic-roadmap");
   const exportRef = useRef<HTMLDivElement>(null);
   const focusAfter = useFocusAfter(exportRef);
+  const viewFromRef = useRef<HTMLSelectElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [openStories, setOpenStories] = useState<ReadonlySet<string>>(new Set());
   // The view range: fitted to the epics until the user picks quarters.
@@ -171,11 +187,7 @@ export function EpicRoadmapClient() {
 
   // "Now" moves on hourly, so a tab left open past a quarter's end (or the
   // 14-day window below) catches up without a reload.
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 60 * 60 * 1000);
-    return () => clearInterval(id);
-  }, []);
+  const now = useNow();
 
   // Timeline or Now, Next, Later: remembered on this device, the timeline until it loads.
   const view = readRoadmapView(useRoadmapView((s) => s.view));
@@ -284,7 +296,7 @@ export function EpicRoadmapClient() {
         setStoryEpic(story.id, epic.id);
         log(EPIC_ROADMAP_ACTIONS.EPIC_UPDATED, { epicId: epic.id, fields: ["stories"] });
       },
-      revert: () => setStoryEpic(story.id, previous),
+      revert: () => takeStoryBack(story, epic.id, previous),
     });
   }
 
@@ -300,7 +312,7 @@ export function EpicRoadmapClient() {
         setStoryEpic(story.id, undefined);
         log(EPIC_ROADMAP_ACTIONS.EPIC_UPDATED, { epicId: epic.id, fields: ["stories"] });
       },
-      revert: () => setStoryEpic(story.id, epic.id),
+      revert: () => takeStoryBack(story, undefined, epic.id),
     });
   }
 
@@ -357,6 +369,11 @@ export function EpicRoadmapClient() {
         }
       },
       revert: () => {
+        // Moved again since: that move stays.
+        const now = (useWorkspaceStore.getState().epicRoadmaps ?? [])
+          .find((d) => d.id === ER_ID)
+          ?.epics.find((e) => e.id === epic.id);
+        if (now && !stillSaved(now.horizon, horizon, `the place of “${name}”`, before)) return;
         focusAfter(`horizon:${epic.id}`);
         place(before);
       },
@@ -498,7 +515,11 @@ export function EpicRoadmapClient() {
         )}
 
         {epics.length === 0 ? (
-          <EmptyState icon={Milestone} action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            picture={AMR_ROAD_MAP}
+            icon={Milestone}
+            action={<LoadExampleButton onLoad={loadExample} />}
+          >
             No epics yet. Add one below (it starts in this quarter), or load an example roadmap.
           </EmptyState>
         ) : (
@@ -519,7 +540,16 @@ export function EpicRoadmapClient() {
                 </>
               }
             >
-              <p className="mb-3 text-sm font-medium text-text">{verdict}</p>
+              <div className="mb-3 flex items-center gap-3">
+                {anyOverdue ? (
+                  <AmrStill picture={AMR_WAITING_TOO_LONG} size="sm" decorative />
+                ) : (
+                  views.every((v) => v.schedule === "done") && (
+                    <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />
+                  )
+                )}
+                <p className="min-w-0 text-sm font-medium text-text">{verdict}</p>
+              </div>
               <ToggleGroup<RoadmapView>
                 label="Roadmap view"
                 size="sm"
@@ -545,6 +575,7 @@ export function EpicRoadmapClient() {
                       onChange={(q) => setRange({ from: q, to })}
                       now={now}
                       also={allQuarters}
+                      selectRef={viewFromRef}
                       className="w-full sm:w-44"
                     />
                     <QuarterPicker
@@ -562,7 +593,11 @@ export function EpicRoadmapClient() {
                         variant="ghost"
                         size="sm"
                         className="self-end"
-                        onClick={() => setRange(null)}
+                        onClick={() => {
+                          setRange(null);
+                          // The button goes with the range it cleared.
+                          viewFromRef.current?.focus();
+                        }}
                       >
                         Fit to epics
                       </Button>

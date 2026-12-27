@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -71,7 +71,7 @@ import {
 import { refinementVerdict } from "@/app/(tools)/refinement/verdict";
 import { toMarkdown } from "@/app/(tools)/refinement/markdown";
 import { passRateAnalysis, trendSentence } from "@/app/(tools)/refinement/analysis";
-import { buildExample } from "@/app/(tools)/refinement/example";
+import { buildExample, buildExampleSession } from "@/app/(tools)/refinement/example";
 import { validateCriterion } from "@/app/(tools)/refinement/criteria-list";
 import { POKER_LOG_ID } from "@/lib/handoffs/targets/poker-queue";
 
@@ -611,6 +611,19 @@ describe("walking the backlog", () => {
     expect(wsStory("b")?.readiness).toMatchObject({ checked: ["c1"], ready: false });
   });
 
+  it("leaves a story checked again since alone on Undo", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /Partly checked/ }));
+    fireEvent.click(within(panel()).getByRole("checkbox", { name: C[1].label }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Mark ready" }));
+    const { undo } = lastUndo();
+    const b = wsStory("b")!;
+    const newer = { ...b.readiness!, checked: ["c1", "c2", "c3"] };
+    act(() => useWorkspaceStore.getState().upsertStory({ ...b, readiness: newer }));
+    undo();
+    expect(wsStory("b")?.readiness).toEqual(newer);
+  });
+
   it("re-checking a story updates its readiness instead of adding a row", () => {
     useWorkspaceStore
       .getState()
@@ -688,6 +701,31 @@ describe("walking the backlog", () => {
     expect(queue()).toEqual([]);
   });
 
+  it("moves focus to the Planning Poker link that takes the queue button's place", async () => {
+    renderPage();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Queue for Poker" }));
+    await waitFor(() =>
+      expect(within(panel()).getByRole("link", { name: "Open Planning Poker" })).toHaveFocus()
+    );
+  });
+
+  it("says 1 pt, and gives a check made in another year its year", () => {
+    const year = new Date().getFullYear();
+    useWorkspaceStore.setState({
+      stories: [
+        story("one", {
+          points: 1,
+          readiness: readiness(["c1", "c2"], true, `${year - 1}-08-12T10:00:00.000Z`),
+        }),
+      ],
+    });
+    renderPage();
+    const row = within(screen.getByRole("list", { name: "Ready stories" })).getByRole("listitem");
+    expect(row).toHaveTextContent("1 pt");
+    expect(row).not.toHaveTextContent("1 pts");
+    expect(row).toHaveTextContent(`Checked 12 Aug ${year - 1}`);
+  });
+
   it("queues every unsized story in one go", () => {
     useWorkspaceStore.getState().upsertStory(story("e", { title: "Another unsized" }));
     renderPage();
@@ -755,6 +793,18 @@ describe("the Definition of Ready", () => {
     expect(useRefinementStore.getState().criteria[0].id).toBe("c1");
   });
 
+  it("keeps focus on the list as criteria are deleted, then on the form", async () => {
+    renderPage();
+    const del = (label: string) =>
+      fireEvent.click(screen.getByRole("button", { name: `Delete ${label}` }));
+    del(C[0].label);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: `Edit ${C[1].label}` })).toHaveFocus()
+    );
+    del(C[1].label);
+    await waitFor(() => expect(screen.getByLabelText(/New criterion/)).toHaveFocus());
+  });
+
   it("resets criteria and earlier checks only after confirming, with Undo", () => {
     useRefinementStore.setState({ history: [save("h1")] });
     useWorkspaceStore.setState({
@@ -773,6 +823,44 @@ describe("the Definition of Ready", () => {
     lastUndo().undo();
     expect(useRefinementStore.getState().criteria).toEqual(C);
     expect(useRefinementStore.getState().history.map((h) => h.id)).toEqual(["h1"]);
+  });
+
+  it("keeps a check saved and a criterion added since when the reset is undone", () => {
+    useRefinementStore.setState({ history: [save("h1")] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reset checklist" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Reset checklist" })
+    );
+    act(() =>
+      useRefinementStore.setState((s) => ({
+        history: [save("h2")],
+        criteria: [...s.criteria, { id: "new", label: "Added since" }],
+      }))
+    );
+    lastUndo().undo();
+    // Newest first, as a check saves.
+    expect(useRefinementStore.getState().history.map((h) => h.id)).toEqual(["h2", "h1"]);
+    expect(useRefinementStore.getState().criteria.map((c) => c.id)).toEqual([
+      ...C.map((c) => c.id),
+      "new",
+    ]);
+  });
+
+  it("keeps a name typed since the reset when it is undone, and says so", () => {
+    useRefinementStore.setState({ history: [save("h1")], storyName: "Typed before" });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reset checklist" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Reset checklist" })
+    );
+    const { undo } = lastUndo();
+    act(() => useRefinementStore.setState({ storyName: "Typed since" }));
+    undo();
+    expect(useRefinementStore.getState()).toMatchObject({ storyName: "Typed since", criteria: C });
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the checklist since.", {
+      kind: "warning",
+    });
   });
 
   it("has nothing to reset on the defaults", () => {
@@ -812,6 +900,22 @@ describe("earlier checks", () => {
     expect(useRefinementStore.getState().history).toEqual([]);
     lastUndo().undo();
     expect(useRefinementStore.getState().history.map((h) => h.id)).toEqual(["h1"]);
+  });
+
+  it("keeps focus on the page as checks and the form go", async () => {
+    useRefinementStore.setState({ history: [save("h1"), save("h2")] });
+    renderPage();
+    const byName = () => screen.getByRole("button", { name: "Check a story by name" });
+    fireEvent.click(within(checks()).getByRole("button", { name: "Delete Check h1" }));
+    await waitFor(() =>
+      expect(document.activeElement?.closest("li")).toHaveTextContent("Check h2")
+    );
+    fireEvent.click(within(checks()).getByRole("button", { name: "Delete Check h2" }));
+    await waitFor(() => expect(byName()).toHaveFocus());
+    act(() => byName().blur());
+    fireEvent.click(byName());
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(byName()).toHaveFocus();
   });
 
   it("still checks a story by name, backdated, with nothing saved until it's valid", () => {
@@ -1351,5 +1455,113 @@ describe("review fixes: the page", () => {
     fireEvent.change(title, { target: { value: "Fits in a Sprint" } });
     fireEvent.keyDown(title, { key: "Enter" });
     expect(useRefinementStore.getState().criteria[1].label).toBe("Fits in a Sprint");
+  });
+});
+
+describe("Refinement open in two tabs", () => {
+  const KEY = "agile-toolkit:refinement";
+  const disk = () => JSON.parse(localStorage.getItem(KEY)!).state;
+  /** The other tab saves the stored copy with `patch` over it. */
+  const otherTabSaves = (patch: Record<string, unknown>) => {
+    const now = JSON.parse(localStorage.getItem(KEY)!);
+    localStorage.setItem(KEY, JSON.stringify({ ...now, state: { ...now.state, ...patch } }));
+    fireEvent(window, new StorageEvent("storage", { key: KEY, storageArea: localStorage }));
+  };
+  const openForm = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Check a story by name" }));
+    return screen.getByRole("button", { name: "Save check" }).closest("form")!;
+  };
+  const nameIn = (form: HTMLElement) => within(form).getByLabelText(/Story name or ID/);
+  const added: Criterion = { id: "c3", label: "Dependencies known" };
+
+  it("keeps the criteria and earlier checks saved in the other tab", () => {
+    renderPage();
+    otherTabSaves({ criteria: [...C, added], history: [save("h1", { storyName: "Theirs" })] });
+    expect(screen.getByText("Theirs")).toBeInTheDocument();
+
+    act(() => {
+      useRefinementStore.getState().addCheck({ storyName: "Mine", date: "", checked: ["c3"] });
+    });
+    expect(disk().criteria).toEqual([...C, added]);
+    expect(disk().history.map((h: StorySave) => h.storyName)).toEqual(["Mine", "Theirs"]);
+  });
+
+  it("follows a check being typed in the other tab, and doesn't write it back", () => {
+    renderPage();
+    const form = openForm();
+    const writes = vi.spyOn(Storage.prototype, "setItem");
+    otherTabSaves({ storyName: "PAY", currentChecks: { c1: true } });
+    otherTabSaves({ storyName: "PAY-7", currentChecks: { c1: true } });
+    expect(nameIn(form)).toHaveValue("PAY-7");
+    expect(within(form).getByRole("checkbox", { name: C[0].label })).toBeChecked();
+    // The two writes are the other tab's own.
+    expect(writes.mock.calls.filter(([k]) => k === KEY)).toHaveLength(2);
+    writes.mockRestore();
+
+    // Saved there, it's gone from here too.
+    otherTabSaves({ storyName: "", currentChecks: {}, history: [save("h1")] });
+    expect(nameIn(form)).toHaveValue("");
+  });
+
+  it("leaves a check being typed here alone when the other tab saves", () => {
+    renderPage();
+    const form = openForm();
+    fireEvent.change(nameIn(form), { target: { value: "Half typed" } });
+    fireEvent.click(within(form).getByRole("checkbox", { name: C[0].label }));
+
+    otherTabSaves({
+      storyName: "",
+      currentChecks: {},
+      history: [save("h1", { storyName: "Theirs" })],
+    });
+    expect(nameIn(form)).toHaveValue("Half typed");
+    expect(within(form).getByRole("checkbox", { name: C[0].label })).toBeChecked();
+    fireEvent.click(within(form).getByRole("button", { name: "Save check" }));
+    expect(disk().history.map((h: StorySave) => h.storyName)).toEqual(["Half typed", "Theirs"]);
+  });
+
+  it("saves the ticks made here together with the ones another tab saved", () => {
+    const criteria = [...C, added];
+    useRefinementStore.setState({ criteria });
+    useWorkspaceStore.setState({
+      stories: [story("a", { points: 3, readiness: readiness(["c3"], false) })],
+    });
+    renderPage();
+    const box = (c: Criterion) => within(panel()).getByRole("checkbox", { name: c.label });
+    fireEvent.click(box(C[0]));
+    // Elsewhere: the second ticked, the third unticked.
+    act(() =>
+      useWorkspaceStore.setState({
+        stories: [story("a", { points: 3, readiness: readiness(["c2"], false) })],
+      })
+    );
+    expect(box(C[0])).toBeChecked();
+    expect(box(C[1])).toBeChecked();
+    expect(box(added)).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Save checks" }));
+    expect(wsStory("a")?.readiness?.checked).toEqual(["c1", "c2"]);
+
+    // One unticked here stays so, whatever is ticked elsewhere.
+    fireEvent.click(box(C[0]));
+    act(() =>
+      useWorkspaceStore.setState({
+        stories: [story("a", { points: 3, readiness: readiness(["c1", "c2", "c3"], false) })],
+      })
+    );
+    expect(box(C[0])).not.toBeChecked();
+    expect(box(added)).toBeChecked();
+  });
+
+  it("ends the example here when the other tab clears it", () => {
+    const example = buildExample(C);
+    useRefinementStore.setState({
+      exampleStories: example,
+      exampleSession: buildExampleSession(example),
+    });
+    otherTabSaves({ exampleStories: [], exampleSession: null });
+    expect(useRefinementStore.getState()).toMatchObject({
+      exampleStories: [],
+      exampleSession: null,
+    });
   });
 });

@@ -14,6 +14,7 @@ export function LineLabel({
   label,
   color,
   editing,
+  onPointerDown,
   onEdit,
   onCommit,
 }: {
@@ -25,6 +26,8 @@ export function LineLabel({
   label: string | undefined;
   color: string;
   editing: boolean;
+  /** A press on the words, where the object they're in doesn't hear it itself. */
+  onPointerDown?: (e: React.PointerEvent) => void;
   onEdit?: () => void;
   onCommit?: (text: string) => void;
 }) {
@@ -52,7 +55,12 @@ export function LineLabel({
         paintOrder: "stroke",
         stroke: "var(--wb-ground, #0b0f17)",
         strokeWidth: 3,
+        // They're part of the line, above its hit stroke: a press on them
+        // picks it and a double-click edits them, as on the line.
+        pointerEvents: "auto",
+        cursor: onPointerDown ? "pointer" : "inherit",
       }}
+      onPointerDown={onPointerDown}
       onDoubleClick={onEdit}
     >
       {label}
@@ -114,6 +122,7 @@ function LineLabelEditor({
       <input
         ref={handleRef}
         type="text"
+        dir="auto"
         aria-label={`${name} label`}
         defaultValue={initial}
         onKeyDown={(e) => {

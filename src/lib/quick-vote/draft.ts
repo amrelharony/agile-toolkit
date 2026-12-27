@@ -19,6 +19,7 @@
 
 import { VOTE_LIMITS } from "@/lib/realtime/vote-room/protocol";
 import type { Validation } from "@/lib/utils/form";
+import { hasDecimalComma } from "@/lib/utils/typed-number";
 import { DEFAULT_BACKDROP, isPinBackdrop, type PinBackdrop } from "./backdrop-ids";
 import {
   QUICK_VOTE_MODES,
@@ -183,15 +184,7 @@ export function parseLines(text: string, max: number): string[] {
     .filter((line) => line.length > 0);
 }
 
-/**
- * Whether a typed number has a comma that isn't a thousands separator
- * ("2,5", "14,5"): a decimal comma, refused rather than read as 25 or 145.
- * "1,500" and "12,000.5" are thousands, and fine.
- */
-export function hasDecimalComma(raw: string): boolean {
-  const t = raw.trim();
-  return t.includes(",") && !/^[-+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(t);
-}
+export { hasDecimalComma };
 
 /** A number typed in a box: undefined when blank, NaN when it isn't one (a decimal comma too). */
 export function typedNumber(raw: string): number | undefined {

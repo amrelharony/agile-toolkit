@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, formatTable, latestNote } from "./prompt-utils";
 import type { Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 // The map's own definitions (pure, server-safe): the prompt counts as the page does.
@@ -74,6 +74,7 @@ export function generateStakeholderMapPrompts(
         (s.description ?? "—").slice(0, 60),
       ])
   );
+  const stakeholderNote = latestNote(20, stakeholders.length, "stakeholders");
 
   const blockerTable =
     blockers.length > 0
@@ -91,6 +92,7 @@ export function generateStakeholderMapPrompts(
             ])
         )
       : "_No blockers logged._";
+  const blockerNote = latestNote(15, blockers.length, "blockers");
 
   const standing = [
     `- ${stakeholderVerdict(stakeholders, today)}`,
@@ -106,7 +108,7 @@ export function generateStakeholderMapPrompts(
       description: "Critique each quadrant's engagement plan and surface mismatches.",
       prompt:
         buildPreamble("Stakeholder Map", `${total}. ${counts.join(", ")}.`) +
-        `## Where things stand\n\n${standing}\n\n## Stakeholders\n\n${stakeholderTable}${wsContext}\n\n## Questions\n\n1. Which stakeholders are misclassified (e.g., a high-authority blocker only being "monitored")? Where would you place the ones not placed yet?\n2. Are the documented strategies generic or tailored to each person's interest/authority?\n3. Suggest a 2-week engagement plan for the "Manage Closely" quadrant.`,
+        `## Where things stand\n\n${standing}\n\n## Stakeholders\n\n${stakeholderTable}${stakeholderNote}${wsContext}\n\n## Questions\n\n1. Which stakeholders are misclassified (e.g., a high-authority blocker only being "monitored")? Where would you place the ones not placed yet?\n2. Are the documented strategies generic or tailored to each person's interest/authority?\n3. Suggest a 2-week engagement plan for the "Manage Closely" quadrant.`,
     },
     {
       id: "stakeholder-blockers",
@@ -117,7 +119,7 @@ export function generateStakeholderMapPrompts(
           "Stakeholder Map",
           `${blockers.length} blocker(s) currently logged. Conversion is high-leverage but slow.`
         ) +
-        `## Blockers\n\n${blockerTable}\n\n## All stakeholders\n\n${stakeholderTable}${wsContext}\n\n## Questions\n\n1. For each blocker, infer the most likely root cause (lost autonomy, surprise, missed credit, …) and a counter-move.\n2. Which supporter is best positioned to peer-influence each blocker?\n3. What 1-page leadership communication would shift the highest-authority blocker?`,
+        `## Blockers\n\n${blockerTable}${blockerNote}\n\n## All stakeholders\n\n${stakeholderTable}${stakeholderNote}${wsContext}\n\n## Questions\n\n1. For each blocker, infer the most likely root cause (lost autonomy, surprise, missed credit, …) and a counter-move.\n2. Which supporter is best positioned to peer-influence each blocker?\n3. What 1-page leadership communication would shift the highest-authority blocker?`,
     },
   ];
 }

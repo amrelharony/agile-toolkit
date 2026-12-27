@@ -1,4 +1,5 @@
 import type { PromptDefinition } from "./types";
+import { targetPercent } from "@/lib/slo/budget";
 import { buildPreamble, formatTable } from "./prompt-utils";
 
 interface SloRow {
@@ -39,7 +40,7 @@ export function generateSloPrompts(data: { slos: SloRow[] }): PromptDefinition[]
     ],
     data.slos.map((s) => [
       s.name,
-      `${(s.target * 100).toFixed(2)}%`,
+      `${targetPercent(s.target)}%`,
       s.windowDays,
       s.errorBudgetMinutes.toFixed(1),
       s.consumedMinutes.toFixed(1),

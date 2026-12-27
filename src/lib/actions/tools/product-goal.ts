@@ -117,7 +117,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Read the Product Goal as the page shows it. Returns {active: ProductGoal & {checks: {id: outcome|measurable|single|vision, label, hint, met: boolean | null (vision: null with no vision)}[]} | null, vision (what the goal was checked against: the page's saved vision unless given), history: ProductGoal[] (achieved or abandoned, newest closed first), extraActive: {id, statement}[] (another goal still active after a sync; close it)}. Example goals are left out.",
+    "Read the Product Goal as the page shows it. Returns {active: ProductGoal & {checks: {id: outcome|measurable|single|vision, label, hint, met: boolean | null (null: only the team can say)}[]} | null, vision (what the goal was checked against: the page's saved vision unless given), history: ProductGoal[] (achieved or abandoned, newest closed first), extraActive: {id, statement}[] (another goal still active after a sync; close it)}. Example goals are left out.",
   paramsSchema: ListParams,
   handler: async (p) => listState(browserStore, p),
   mcpHandler: async (p, ctx) => listState(serverStore(ctx.userId), p),

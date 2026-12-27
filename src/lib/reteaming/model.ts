@@ -113,6 +113,13 @@ export function isDay(v: unknown): v is string {
   return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
 }
 
+/** What's wrong with a day someone typed, or null. A year typed in part ("0202") reads as a day too. */
+export function typedDayProblem(day: string): string | null {
+  if (!day) return null;
+  if (!isDay(day)) return "Pick a day.";
+  return day < "2000-01-01" ? "Check the year." : null;
+}
+
 /** `day` moved by `n` days (UTC calendar arithmetic, so no clock shift). */
 export function addDays(day: string, n: number): string {
   const t = Date.parse(`${day}T00:00:00Z`);
@@ -241,6 +248,14 @@ export function normalizeReteaming(raw: unknown): Reteaming | null {
     ...(notes ? { notes } : {}),
     ...(status === "done" && typeof raw.appliedAt === "string" && raw.appliedAt
       ? { appliedAt: raw.appliedAt }
+      : {}),
+    ...(status === "done" && isRow(raw.dayMoved) && isDay(raw.dayMoved.to)
+      ? {
+          dayMoved: {
+            ...(isDay(raw.dayMoved.from) ? { from: raw.dayMoved.from } : {}),
+            to: raw.dayMoved.to,
+          },
+        }
       : {}),
     ...(isDay(raw.checkInOn) ? { checkInOn: raw.checkInOn } : {}),
     ...(sentTo ? { sentTo } : {}),
@@ -662,11 +677,18 @@ export function doneDateProblem(date: string | undefined, today: string): string
   return null;
 }
 
+/** Whether a done change's check-in is the one done worked out: four weeks on from its day. */
+const ownCheckIn = (r: Reteaming) =>
+  r.status === "done" && !!r.date && r.checkInOn === addDays(r.date, CHECK_IN_DAYS);
+
 /**
  * The change with its new status, or why not. Done takes `date` (or the
  * change's own day, or today) and refuses a day after today; it sets the
- * check-in day (28 days on) unless one is set. Leaving done drops the
- * team map stamp.
+ * check-in day (28 days on) unless one is set, and done again on another day
+ * moves the one it worked out. Leaving done drops the team map stamp and takes
+ * back what done worked out: the day it moved (while it's still that day) and
+ * its own check-in. So picking Done by mistake, or passing it with the arrow
+ * keys on the way to Dropped, keeps the plan.
  */
 export function withStatus(
   r: Reteaming,
@@ -680,18 +702,49 @@ export function withStatus(
     // A day still to come was the plan: it happened today.
     const planned = date ?? r.date;
     const when = planned && (!today || planned <= today) ? planned : today;
+    // Done again, on another day: the plan it had before done stays noted.
+    const was = r.status === "done" ? r.dayMoved : r.date ? { from: r.date } : {};
     return {
       reteaming: {
         ...r,
         status,
         ...(when ? { date: when } : {}),
-        ...(r.checkInOn || !when ? {} : { checkInOn: addDays(when, CHECK_IN_DAYS) }),
+        ...(was && when && when !== r.date ? { dayMoved: { ...was, to: when } } : {}),
+        ...((r.checkInOn && !ownCheckIn(r)) || !when
+          ? {}
+          : { checkInOn: addDays(when, CHECK_IN_DAYS) }),
       },
     };
   }
-  const next: Reteaming = { ...r, status, ...(date ? { date } : {}) };
+  const next: Reteaming = { ...r, status };
   delete next.appliedAt;
+  delete next.dayMoved;
+  if (ownCheckIn(r)) delete next.checkInOn;
+  if (r.status === "done" && r.dayMoved && r.dayMoved.to === r.date) {
+    if (r.dayMoved.from) next.date = r.dayMoved.from;
+    else delete next.date;
+  }
+  if (date) next.date = date;
   return { reteaming: next };
+}
+
+/**
+ * For a change that slipped out of done and is done again (the arrow keys
+ * change the status at each press): `r` with the day it happened, its check-in
+ * and its team map stamp from `was`, as it was done. Null when its days, teams
+ * or people aren't as they were when it left done (`left`): then it's a new plan.
+ */
+export function withDoneBack(r: Reteaming, was: Reteaming, left: Reteaming): Reteaming | null {
+  const plan = (x: Reteaming) => JSON.stringify([x.date, x.checkInOn, x.teams, x.people]);
+  if (plan(r) !== plan(left)) return null;
+  return {
+    ...r,
+    status: "done",
+    ...(was.date ? { date: was.date } : {}),
+    ...(was.dayMoved ? { dayMoved: was.dayMoved } : {}),
+    ...(was.checkInOn ? { checkInOn: was.checkInOn } : {}),
+    ...(was.appliedAt ? { appliedAt: was.appliedAt } : {}),
+  };
 }
 
 /* ── Starting one ─────────────────────────────────────────────────── */
@@ -730,7 +783,8 @@ export function validateReteaming(
   if (why.length > RETEAMING_MAX.why) {
     errors.why = `Why is ${RETEAMING_MAX.why} characters at most.`;
   }
-  if (date && !isDay(date)) errors.date = "Pick a day.";
+  const dateProblem = typedDayProblem(date);
+  if (dateProblem) errors.date = dateProblem;
   if (teams.length === 0) errors.teams = "Add at least one team the change is about.";
   else if (teams.length > RETEAMING_MAX.teams) {
     errors.teams = `A change holds ${RETEAMING_MAX.teams} teams at most.`;

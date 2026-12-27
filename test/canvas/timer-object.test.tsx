@@ -494,6 +494,20 @@ describe("a timer on the board", () => {
     expect(timerEl()).toHaveTextContent("5:00");
   });
 
+  it("shows its own time at once as it starts or resumes, not the wait before it added on", () => {
+    renderBoard([timer({})]);
+    expect(timerEl()).toHaveTextContent("5:00");
+    // The board talks for ten minutes first; the display never read the clock.
+    shiftMs += 600_000;
+    press("Start timer");
+    expect(timerEl()).toHaveTextContent(/[45]:(00|59)/);
+    expect(timerEl()).not.toHaveTextContent("15:00");
+    press("Pause timer");
+    shiftMs += 60_000;
+    press("Start timer");
+    expect(timerEl()).toHaveTextContent(/[45]:(00|59)/);
+  });
+
   it("still starts, pauses and resets when locked; nothing else of it changes", () => {
     renderBoard([timer({ locked: true })]);
     press("Start timer");
@@ -508,12 +522,15 @@ describe("a timer on the board", () => {
   it("a locked running timer still takes +1m and a new length from its bar, and nothing else", () => {
     const startedAt = Date.now() - 60_000;
     renderBoard([timer({ locked: true, running: true, startedAt })]);
+    const before = live();
     act(() => useCanvasStore.getState().setSelection(["t1"]));
     // Locked: the notice, and the clock's controls with it.
     expect(screen.getByRole("group", { name: "Locked" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "+1m, add a minute" }));
     expect(live()).toMatchObject({ running: true, locked: true, x: 100, y: 100 });
-    expect(Math.round(timerRemaining(live(), Date.now()))).toBe(300);
+    // A minute more than it would have had by now, however long that took.
+    const now = Date.now();
+    expect(timerRemaining(live(), now) - timerRemaining(before, now)).toBeCloseTo(60);
     const length = screen.getByRole("textbox", { name: /^Timer length/ });
     fireEvent.change(length, { target: { value: "10" } });
     fireEvent.keyDown(length, { key: "Enter" });

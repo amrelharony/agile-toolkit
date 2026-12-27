@@ -448,6 +448,23 @@ describe("scorecards", () => {
     expect(logged(HIRING_KIT_ACTIONS.SCORECARD_SUBMITTED)).toEqual([]);
   });
 
+  it("keeps the score given on another device while this card was open here", async () => {
+    const ben = { id: "hsc_ben", interviewer: "Ben", submittedAt: undefined };
+    seed([plan()], [candidate({ scorecards: [card({ ...ben, scores: {}, evidence: {} })] })]);
+    await openCandidate("C-01");
+    fireEvent.click(screen.getByRole("button", { name: "Continue Ben's scorecard for Panel" }));
+    act(() =>
+      useHiringCandidates.setState({
+        candidates: [
+          candidate({ scorecards: [card({ ...ben, scores: { q1: 3 }, evidence: {} })] }),
+        ],
+      })
+    );
+    score(2, "2, Some evidence, with gaps");
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(stored()[0].scorecards[0].scores).toEqual({ q1: 3, q2: 2 });
+  });
+
   it("leaves a submitted scorecard unmarked when Save changes changes nothing", async () => {
     seed([plan()], [candidate({ scorecards: [card()] })]);
     await openCandidate("C-01");
@@ -713,6 +730,9 @@ describe("the debrief", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Change decision" })).toHaveFocus()
     );
+    // The button goes as the form opens: focus is on the decision made.
+    fireEvent.click(screen.getByRole("button", { name: "Change decision" }));
+    await waitFor(() => expect(screen.getByRole("radio", { name: "No hire" })).toHaveFocus());
   });
 
   it("names the stage on two notes from one interviewer on a question in two stages, each its own row", async () => {

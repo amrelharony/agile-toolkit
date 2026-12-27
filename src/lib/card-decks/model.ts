@@ -19,6 +19,7 @@
 
 import type { Rng } from "@/lib/utils/random";
 import type { Validation } from "@/lib/utils/form";
+import { sameStored } from "@/lib/utils/put-back";
 import {
   BUILT_IN_DECKS,
   DEFAULT_DECK_ID,
@@ -93,9 +94,8 @@ export const CARD_DECKS_STORE_KEY = `agile-toolkit:${CARD_DECKS_STORE}`;
  * Controls, bidi marks and zero-width characters: the live room's own list
  * (CONTROL_OR_BIDI_RE in lib/realtime/sanitize) plus U+200B–U+200D and
  * U+FEFF, from `\u` escapes so the source stays ASCII. Written out here
- * because Amr's action modules, which import this one, may not import
- * realtime code (test/agent/actions-visitor-safe); test/card-decks/model
- * holds the two lists together.
+ * so the action files, which import this one, load no realtime code;
+ * test/card-decks/model holds the two lists together.
  */
 const HIDDEN_CHARS = new RegExp(
   "[\\u0000-\\u001F\\u007F\\u061C\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\uFEFF]",
@@ -362,6 +362,35 @@ export function backOne(round: readonly (readonly string[])[]): string[][] {
   return round.slice(0, -1).map((d) => [...d]);
 }
 
+/**
+ * For Undo of taking cards out of a deck, which also took them out of the
+ * round `before`: they count as dealt again, each in its old deal or in the
+ * place that had; deals made since stay. `cards` are the deck's own until this
+ * Undo: another card taken out since doesn't stand in the way, whichever of
+ * the two is undone first. A round shuffled or taken back since stays as it
+ * is `now`.
+ */
+export function withDealsBack(
+  now: readonly (readonly string[])[],
+  before: readonly (readonly string[])[],
+  cards: readonly DeckCard[]
+): string[][] {
+  const out = now.map((d) => [...d]);
+  const held = new Set(cards.map((c) => c.id));
+  const dealt = new Set(dealtIds(now));
+  if (dealtIds(before).some((id) => held.has(id) && !dealt.has(id))) return out;
+  let at = 0;
+  for (const deal of before) {
+    const i = out.findIndex((d) => d.some((id) => deal.includes(id)));
+    if (i < 0) out.splice(at++, 0, [...deal]);
+    else {
+      out[i] = [...deal, ...out[i].filter((id) => !deal.includes(id))];
+      at = i + 1;
+    }
+  }
+  return out;
+}
+
 /** The cards of the last deal, in the deck's current form (a removed card drops out). */
 export function handOf(deck: Deck, round: readonly (readonly string[])[]): DeckCard[] {
   const last = round[round.length - 1];
@@ -519,6 +548,64 @@ export function mergeCards(
     const prev = byText.get(text.toLowerCase());
     return prev ? { id: prev.id, text } : { id: newId(), text };
   });
+}
+
+/**
+ * The deck as it is `now` with an edit saved over it. The form holds the deck
+ * as it was `opened`, so only what it changed is written: a card added or
+ * taken out, or a name given, in another tab meanwhile stays that way.
+ */
+export function withEditSaved(
+  now: CustomDeck,
+  opened: CustomDeck,
+  values: DeckValues,
+  newId: () => string
+): CustomDeck {
+  const was = new Set(opened.cards.map((c) => c.id));
+  const nowById = new Map(now.cards.map((c) => [c.id, c]));
+  const kept = mergeCards(opened.cards, values.cards, newId).flatMap((c) => {
+    if (!was.has(c.id)) return [c];
+    const card = nowById.get(c.id);
+    // Same words but another case is an edit of the card; else its words now.
+    const typed = opened.cards.some((o) => o.id === c.id && o.text === c.text);
+    return card ? [typed ? card : c] : [];
+  });
+  const since = now.cards.filter((c) => !was.has(c.id));
+  const texts = new Set(since.map((c) => c.text.toLowerCase()));
+  // The card list wasn't touched in the form: it stays as it is now, its order too.
+  const untouched = sameStored(
+    values.cards,
+    opened.cards.map((c) => c.text)
+  );
+  return {
+    ...now,
+    name: values.name === opened.name ? now.name : values.name,
+    cards: untouched
+      ? now.cards
+      : [...kept.filter((c) => was.has(c.id) || !texts.has(c.text.toLowerCase())), ...since],
+  };
+}
+
+/**
+ * A deck with one edit taken back: `old` as it was before the edit made it
+ * `edited`, keeping what was done to the deck since (`now`): cards added stay,
+ * cards removed stay out, and so do a name or a card's words changed again.
+ */
+export function withEditUndone(now: CustomDeck, old: CustomDeck, edited: CustomDeck): CustomDeck {
+  const byId = (d: CustomDeck) => new Map(d.cards.map((c) => [c.id, c]));
+  const [nowCards, oldCards, editedCards] = [byId(now), byId(old), byId(edited)];
+  const back = old.cards.flatMap((c) => {
+    const mine = editedCards.get(c.id);
+    if (!mine) return [c];
+    const card = nowCards.get(c.id);
+    return card ? [card.text === mine.text ? c : card] : [];
+  });
+  const since = now.cards.filter((c) => !editedCards.has(c.id) && !oldCards.has(c.id));
+  return {
+    ...now,
+    name: now.name === edited.name ? old.name : now.name,
+    cards: [...back, ...since],
+  };
 }
 
 // ── The nearest built-in deck (the AI fallback) ─────────────────────

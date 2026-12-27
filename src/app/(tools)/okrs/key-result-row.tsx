@@ -81,7 +81,8 @@ export function KeyResultRow({
 }: {
   kr: KeyResult;
   today: string;
-  onEdit: (values: KeyResultValues) => void;
+  /** `was` is the key result as its form last read it: what the values are held against. */
+  onEdit: (was: KeyResult, values: KeyResultValues) => void;
   onDelete: () => void;
   onCheckIn: (values: Omit<KeyResultCheckIn, "id">) => void;
   onRemoveCheckIn: (checkIn: KeyResultCheckIn) => void;
@@ -126,7 +127,7 @@ export function KeyResultRow({
           autoFocus
           submitLabel="Save key result"
           onSave={(values) => {
-            onEdit(values);
+            onEdit(kr, values);
             close("edit");
           }}
           onCancel={() => close("edit")}
@@ -138,7 +139,7 @@ export function KeyResultRow({
   return (
     <li className="space-y-2 rounded-md border border-border bg-bg p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-40">
           <p className="break-words text-sm font-medium text-text">{title}</p>
           {kr.description && (
             <p className="mt-0.5 break-words text-xs text-sub">{kr.description}</p>
@@ -184,14 +185,14 @@ export function KeyResultRow({
         <span className="font-data text-sm text-text">{pct}%</span>
       </div>
       <p className="text-xs text-sub">
-        <span className="inline-flex items-center gap-1">
+        <span className="inline-flex max-w-full items-center gap-1">
           {direction === "decrease" ? (
-            <ArrowDown className="h-3 w-3" aria-hidden="true" />
+            <ArrowDown className="h-3 w-3 shrink-0" aria-hidden="true" />
           ) : (
-            <ArrowUp className="h-3 w-3" aria-hidden="true" />
+            <ArrowUp className="h-3 w-3 shrink-0" aria-hidden="true" />
           )}
           <span className="sr-only">{direction === "decrease" ? "Going down:" : "Going up:"}</span>
-          <span className="text-text">{krProgressText(kr)}</span>
+          <span className="min-w-0 text-text">{krProgressText(kr)}</span>
         </span>
       </p>
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -243,14 +244,16 @@ export function KeyResultRow({
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs"
               >
                 <span className="font-data text-text">{dayLabel(c.date)}</span>
-                <span className="font-data text-text">{withUnit(kr, c.value)}</span>
+                <span className="min-w-0 font-data text-text">{withUnit(kr, c.value)}</span>
                 <span className="text-sub">
                   {krPercent({ ...kr, current: c.value })}% of the way
                 </span>
                 <span className="text-sub">
                   {isConfidence(c.confidence) ? `Confidence ${fmt(c.confidence)}/10` : "Not scored"}
                 </span>
-                {c.note && <span className="min-w-0 flex-1 break-words text-sub">“{c.note}”</span>}
+                {c.note && (
+                  <span className="min-w-0 flex-1 basis-40 break-words text-sub">“{c.note}”</span>
+                )}
                 <IconButton
                   // The value tells two check-ins of one day apart.
                   label={`Delete the check-in of ${dayLabel(c.date)} (${withUnit(kr, c.value)}) on ${title}`}

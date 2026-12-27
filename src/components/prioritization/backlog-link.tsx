@@ -182,12 +182,12 @@ export function ImportFromBacklog({
   const { items, pending, pick, clear, scoredIds, routesToEdit } = link;
   const routed = useRef(false);
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
       <div aria-live="polite" className="flex min-w-0 items-center">
         {pending && (
           <span className="inline-flex min-w-0 items-center gap-1 rounded-full border border-accent/30 bg-accent/10 py-0.5 pl-2 pr-0.5 text-xs text-accent">
             <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-            <span className="max-w-[14rem] truncate">Linked to {itemName(pending)}</span>
+            <span className="min-w-0 max-w-[14rem] truncate">Linked to {itemName(pending)}</span>
             <IconButton
               label={`Don't link to ${itemName(pending)}`}
               icon={<X />}
@@ -231,7 +231,8 @@ export function ImportFromBacklog({
                   routed.current = pick(item) === "edit";
                 }}
               >
-                <span className="min-w-0 flex-1 truncate">{itemName(item)}</span>
+                {/* Whole: stories often share their first words ("As a customer I want…"). */}
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{itemName(item)}</span>
                 {scoredIds.has(item.id) && (
                   <span className="text-xs text-sub">
                     {routesToEdit ? "Already scored · Edit" : "scored"}
@@ -247,9 +248,16 @@ export function ImportFromBacklog({
 }
 
 /** Shows that a row is linked to a backlog item; opens the Backlog Prioritizer. */
-export function LinkedChip({ name }: { name: string }) {
+export function LinkedChip({
+  name,
+  linkRef,
+}: {
+  name: string;
+  linkRef?: (el: HTMLAnchorElement | null) => void;
+}) {
   return (
     <Link
+      ref={linkRef}
       href={BACKLOG_PATH}
       title={`Linked to ${name} in the backlog`}
       className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-xs text-accent hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring min-touch-coarse"
@@ -262,7 +270,13 @@ export function LinkedChip({ name }: { name: string }) {
 }
 
 /** Create a backlog item from this row (its title and mapped inputs) and link the row. */
-export function AddToBacklogButton({ row }: { row: PrioritizationItem }) {
+export function AddToBacklogButton({
+  row,
+  onAdded,
+}: {
+  row: PrioritizationItem;
+  onAdded?: () => void;
+}) {
   return (
     // The app root has a provider; this one keeps the tooltip working
     // wherever the button renders on its own.
@@ -270,7 +284,10 @@ export function AddToBacklogButton({ row }: { row: PrioritizationItem }) {
       <IconButton
         label={`Add ${row.title} to the backlog`}
         icon={<ListPlus />}
-        onClick={() => addRowToBacklog(row)}
+        onClick={() => {
+          addRowToBacklog(row);
+          onAdded?.();
+        }}
         className="h-7 w-7 md:h-7 md:w-7 text-sub hover:text-accent min-touch-coarse"
       />
     </TooltipProvider>
@@ -283,9 +300,23 @@ export function AddToBacklogButton({ row }: { row: PrioritizationItem }) {
  */
 export function BacklogRowLink({ row }: { row: PrioritizationItem | undefined }) {
   const items = useWorkspaceStore((s) => s.backlogItems) ?? NO_ITEMS;
+  // The chip takes the button's place, and the focus the button had.
+  const added = useRef(false);
+  const chipRef = useCallback((el: HTMLAnchorElement | null) => {
+    if (!el || !added.current) return;
+    added.current = false;
+    el.focus();
+  }, []);
   if (!row) return null;
   const linked = linkedBacklogItem(row, items);
-  if (linked) return <LinkedChip name={itemName(linked)} />;
+  if (linked) return <LinkedChip name={itemName(linked)} linkRef={chipRef} />;
   if (isExampleId(row.id)) return null;
-  return <AddToBacklogButton row={row} />;
+  return (
+    <AddToBacklogButton
+      row={row}
+      onAdded={() => {
+        added.current = true;
+      }}
+    />
+  );
 }

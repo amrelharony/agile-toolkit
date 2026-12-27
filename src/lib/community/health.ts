@@ -17,6 +17,7 @@
  */
 
 import type { CommunitySession, PracticeCommunity } from "@/lib/stores/workspace-types";
+import { savedDay } from "@/lib/utils/formatters";
 import { CADENCE_DAYS } from "./cadence";
 import { CADENCE_LABELS, dayLabel, daysBetween, plural, roleCounts, shortText } from "./model";
 import { PULSE_DROP, orderedPulses, pulseMoves } from "./pulse";
@@ -93,7 +94,7 @@ export function communityHealth(
   if (today) {
     const waiting = (c.topics ?? [])
       .filter((t) => t.status === "open" && t.createdAt)
-      .map((t) => ({ t, days: daysBetween(t.createdAt.slice(0, 10), today) }))
+      .map((t) => ({ t, days: daysBetween(savedDay(t.createdAt), today) }))
       .filter((x) => Number.isFinite(x.days) && x.days > TOPIC_WAIT_DAYS)
       .sort((a, b) => b.days - a.days)[0];
     if (waiting) {

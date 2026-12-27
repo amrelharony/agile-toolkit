@@ -37,10 +37,19 @@ import type {
   WhiteboardKanbanFrame,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { useAlarmPrefs } from "@/lib/celebrate/alarm-prefs";
+import { shortcutLabel } from "@/lib/whiteboard/keyboard";
 import { MAX_SHORT_LEN } from "@/lib/whiteboard/object-validator";
 import { cn } from "@/lib/utils";
-import { TOUCH, patchAll, sharedValue, type PatchStyles, type SectionProps } from "./shared";
+import {
+  TOUCH,
+  patchAll,
+  sharedValue,
+  useFieldKey,
+  type PatchStyles,
+  type SectionProps,
+} from "./shared";
 import {
   BarPopover,
   ChipButton,
@@ -114,7 +123,7 @@ export function CardDetailsSection({
     <button
       type="button"
       onClick={() => onOpenCardDetail(sel.cards[0].id)}
-      title="Open full card details (Cmd+E)"
+      title={`Open full card details (${shortcutLabel("Mod+e")})`}
       className={cn(
         sheet ? "min-h-11 px-3" : `${TOUCH} px-2 py-1`,
         "shrink-0 text-xs uppercase font-mono rounded border border-accent/40 text-accent hover:bg-accent/10 transition-colors"
@@ -144,6 +153,7 @@ const TIMER_PRESET_OPTIONS: readonly SegmentedOption<string>[] = TIMER_PRESETS.m
  */
 export function TimerSection({ sel, onPatch }: SectionProps) {
   const { timers } = sel;
+  const fieldKey = useFieldKey(timers);
   const sheet = useBarLayout() === "sheet";
   const duration = sharedValue(timers, (o) => String(o.durationSec));
   const setLength = (sec: number) =>
@@ -170,6 +180,7 @@ export function TimerSection({ sel, onPatch }: SectionProps) {
         className="font-mono"
       />
       <TimerLengthField
+        key={fieldKey}
         seconds={duration === null ? null : Number(duration)}
         onLength={setLength}
       />
@@ -230,12 +241,16 @@ function TimerLengthField({
 }) {
   const layout = useBarLayout();
   const shown = seconds === null ? "" : formatClock(seconds);
-  const [draft, setDraft] = useState(shown);
-  useEffect(() => setDraft(shown), [shown]);
+  const [draft, setDraft] = useTypedDraft(shown);
   const commit = () => {
     const sec = parseClock(draft);
-    if (sec === null || sec === seconds) setDraft(shown);
-    else onLength(sec);
+    if (sec === null || sec === seconds) {
+      setDraft(shown);
+      return;
+    }
+    // Enter keeps the cursor here: "7" reads as the 7:00 it set.
+    setDraft(formatClock(sec));
+    onLength(sec);
   };
   return (
     <input
@@ -367,6 +382,7 @@ export function VoteRoundSection({ sel, onPatch }: SectionProps) {
  */
 export function VotingSection({ sel, onPatch }: SectionProps) {
   const { votings } = sel;
+  const fieldKey = useFieldKey(votings);
   const sheet = useBarLayout() === "sheet";
   const [open, setOpen] = useState(false);
   // Escape closes the popover before the field in it blurs: that blur
@@ -414,9 +430,14 @@ export function VotingSection({ sel, onPatch }: SectionProps) {
         </PresetRow>
       )}
       {kind === "choice" && options !== null ? (
-        <VoteLinesField options={options} onOptions={setOptions} escaped={escaped} />
+        <VoteLinesField key={fieldKey} options={options} onOptions={setOptions} escaped={escaped} />
       ) : kind === "yesNo" ? null : (
-        <VoteOptionsField options={options} onOptions={setOptions} escaped={escaped} />
+        <VoteOptionsField
+          key={fieldKey}
+          options={options}
+          onOptions={setOptions}
+          escaped={escaped}
+        />
       )}
     </>
   );
@@ -474,8 +495,7 @@ function VoteOptionsField({
 }) {
   const layout = useBarLayout();
   const shown = options === null ? "" : options.join(", ");
-  const [draft, setDraft] = useState(shown);
-  useEffect(() => setDraft(shown), [shown]);
+  const [draft, setDraft] = useTypedDraft(shown);
   const commit = () => {
     if (escaped?.current) {
       escaped.current = false;
@@ -483,8 +503,13 @@ function VoteOptionsField({
       return;
     }
     const next = parseVoteOptions(draft);
-    if (next.length === 0 || (options !== null && sameOptions(next, options))) setDraft(shown);
-    else onOptions(next);
+    if (next.length === 0 || (options !== null && sameOptions(next, options))) {
+      setDraft(shown);
+      return;
+    }
+    // Enter keeps the cursor here (in the sheet): the list reads as it was set.
+    setDraft(next.join(", "));
+    onOptions(next);
   };
   return (
     <input
@@ -529,8 +554,7 @@ function VoteLinesField({
   escaped?: MutableRefObject<boolean>;
 }) {
   const shown = options.join("\n");
-  const [draft, setDraft] = useState(shown);
-  useEffect(() => setDraft(shown), [shown]);
+  const [draft, setDraft] = useTypedDraft(shown);
   const commit = () => {
     if (escaped?.current) {
       escaped.current = false;
@@ -538,8 +562,12 @@ function VoteLinesField({
       return;
     }
     const next = parseVoteOptions(draft, "line");
-    if (next.length === 0 || sameOptions(next, options)) setDraft(shown);
-    else onOptions(next);
+    if (next.length === 0 || sameOptions(next, options)) {
+      setDraft(shown);
+      return;
+    }
+    setDraft(next.join("\n"));
+    onOptions(next);
   };
   return (
     <label className="flex w-full flex-col gap-1 text-xs text-sub">
@@ -641,7 +669,13 @@ export function KanbanSection({
         className="font-mono"
       />
       {kanbans.length === 1 && (
-        <KanbanColumnsEditor kanban={kanbans[0]} onPatch={onPatch} onAddCard={onAddCard} />
+        // By the kanban: a name or a limit typed for one's column is not another's.
+        <KanbanColumnsEditor
+          key={kanbans[0].id}
+          kanban={kanbans[0]}
+          onPatch={onPatch}
+          onAddCard={onAddCard}
+        />
       )}
     </div>
   );
@@ -885,17 +919,27 @@ function ColumnLimitField({
 }) {
   const limit = columnLimit(k, i);
   const shown = limit === null ? "" : String(limit);
-  const [draft, setDraft] = useState(shown);
-  useEffect(() => setDraft(shown), [shown]);
-  const commit = () => {
+  const [draft, setDraft] = useTypedDraft(shown);
+  const commit = (field: HTMLInputElement) => {
+    // "3-" reads as "" here, as a blank does: it's no number, not no limit.
+    if (field.validity.badInput) {
+      field.value = shown;
+      setDraft(shown);
+      return;
+    }
     const typed = draft.trim();
     const n = typed === "" ? null : Number(typed);
     const patch =
       cancelledRef.current || (n !== null && !(Number.isFinite(n) && n >= 1))
         ? null
         : limitPatch(k, i, n);
-    if (patch) onPatch([{ id: k.id, patch: patch as Partial<WhiteboardObject> }]);
-    else setDraft(shown);
+    if (!patch) {
+      setDraft(shown);
+      return;
+    }
+    // Enter keeps the cursor here: the field reads as the whole number set.
+    setDraft(String(columnLimit({ ...k, ...patch }, i) ?? ""));
+    onPatch([{ id: k.id, patch: patch as Partial<WhiteboardObject> }]);
   };
   return (
     <input
@@ -912,9 +956,9 @@ function ColumnLimitField({
       onKeyDown={(e) => {
         if (e.key !== "Enter") return;
         e.preventDefault();
-        commit();
+        commit(e.currentTarget);
       }}
-      onBlur={commit}
+      onBlur={(e) => commit(e.currentTarget)}
       className={cn(COLUMN_FIELD, "w-[3.75rem] flex-none px-1.5 text-center")}
     />
   );

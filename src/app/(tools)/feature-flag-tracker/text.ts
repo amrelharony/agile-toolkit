@@ -30,7 +30,7 @@ const PURPOSE_NOUN: Record<FeatureFlagPurpose, string> = {
 /**
  * Why a flag is or isn't stale, in words: "Past its removal date by 12
  * days", "Over 30 days for a rollout (by 5 days)", "Exempt: kill switch",
- * "Due by 30 Nov".
+ * "Due by 30 Nov 2027": with the year, as a day years away read as one gone by.
  */
 export function stalenessText(st: FlagStaleness, purpose: FeatureFlagPurpose): string {
   if (st.exempt) {
@@ -44,7 +44,7 @@ export function stalenessText(st: FlagStaleness, purpose: FeatureFlagPurpose): s
   if (st.reason === "over-typical-lifetime" && st.stale) {
     return `Over ${TYPICAL_LIFETIME_DAYS[purpose]} days for ${PURPOSE_NOUN[purpose]} (by ${plural(st.daysOver, "day")})`;
   }
-  if (st.dueOn) return `Due by ${dayLabel(st.dueOn)}`;
+  if (st.dueOn) return `Due by ${dayLabel(st.dueOn, true)}`;
   return NO_VALUE;
 }
 

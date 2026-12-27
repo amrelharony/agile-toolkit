@@ -59,7 +59,9 @@ import {
   setEdgeStatus,
   unlink,
 } from "@/app/(tools)/dependency-map/link";
-import { dayFrom, dayLabel } from "@/app/(tools)/dependency-map/format";
+import { dayFrom, dayLabel, dayNear } from "@/app/(tools)/dependency-map/format";
+import { graphTable } from "@/app/(tools)/dependency-map/graph-view";
+import { CAIRO_NEW_YEAR, inZone } from "../utils/in-zone";
 
 const TODAY = "2026-10-23";
 
@@ -572,6 +574,16 @@ describe("date labels", () => {
     expect(dayLabel("not a date")).toBe("not a date");
     expect(dayFrom(new Date(2026, 9, 30), 3)).toBe("2026-11-02");
   });
+
+  it("names the year of a day that isn't this year's", () => {
+    expect(dayNear("2026-11-02", "2026-10-30")).toBe("2 Nov");
+    expect(dayNear("2031-11-30", "2026-10-30")).toBe("30 Nov 2031");
+    expect(dayNear("1990-11-02", "2026-10-30")).toBe("2 Nov 1990");
+    const nodes = [n("a", "Checkout"), n("b", "Payments")];
+    const old = e("x", "a", "b", "needs", { due: "1990-11-02" });
+    expect(dependencyVerdict({ nodes, edges: [old] }, TODAY)).toContain("due 2 Nov 1990.");
+    expect(graphTable(nodes, [old], TODAY).rows[0]).toContain("2 Nov 1990");
+  });
 });
 
 /* ── The page ─────────────────────────────────────────────────────────── */
@@ -692,6 +704,17 @@ describe("Dependency Map page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reopen Checkout needs Payments" }));
     expect(map().edges[0]).toMatchObject({ status: "open" });
     expect(map().edges[0].resolvedAt).toBeUndefined();
+  });
+
+  it("gives the day a dependency was resolved on the reader's clock", async () => {
+    await inZone("Africa/Cairo", () => {
+      seed(
+        [n("a", "Checkout"), n("b", "Payments")],
+        [e("1", "a", "b", "needs", { status: "resolved", resolvedAt: CAIRO_NEW_YEAR })]
+      );
+      renderMap();
+      expect(screen.getByText("Resolved 1 Jan 2027")).toBeInTheDocument();
+    });
   });
 
   it("filters by status and overdue", () => {
@@ -922,6 +945,30 @@ describe("Dependency Map page, after review", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
     expect(map().nodes.map((x) => x.id)).toEqual(["mine"]);
     expect(toastSpy).not.toHaveBeenCalled();
+  });
+
+  it("moves focus to the row that takes a removed one's place, else to the add form", () => {
+    seed([n("a"), n("b"), n("c")], [e("ab", "a", "b"), e("bc", "b", "c")]);
+    renderMap();
+    const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    press("Remove dependency A needs B");
+    expect(screen.getByRole("button", { name: "Remove dependency B needs C" })).toHaveFocus();
+    press("Remove dependency B needs C");
+    expect(screen.getByLabelText(/^From/)).toHaveFocus();
+    press("Remove node C");
+    expect(screen.getByRole("button", { name: "Remove node B" })).toHaveFocus();
+    press("Remove node B");
+    press("Remove node A");
+    expect(screen.getByLabelText(/^Name/)).toHaveFocus();
+  });
+
+  it("keeps focus on the filters after Show all", () => {
+    seed([n("a"), n("b")], [e("ab", "a", "b")]);
+    renderMap();
+    fireEvent.click(screen.getByRole("radio", { name: "Resolved" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(screen.getByRole("radio", { name: "All" })).toHaveFocus();
+    expect(screen.getByRole("radio", { name: "All" })).toBeChecked();
   });
 
   it("puts focus back on the Edit button after saving or cancelling an edit", () => {

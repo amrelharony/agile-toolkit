@@ -9,7 +9,9 @@
  * - Practise: rehearse a hard conversation (loaded on first use).
  * - Agreements: agree how you'll work with one person you coach.
  * - Stances: where your time goes across the Scrum Master stances (loaded
- *   on first use; kept mounted while its team round is live).
+ *   on first use).
+ * A tab stays mounted, hidden, once it has been shown: a half-filled form
+ * survives a look at another tab, and a tab switch never ends a team round.
  *
  * Records live in the workspace (coachingSessions, coachingAgreements,
  * stanceReadings, practicePlans), read through lib/coaching's readers.
@@ -28,6 +30,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParams } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import {
@@ -39,9 +42,12 @@ import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-e
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useClientToday } from "@/hooks/use-client-today";
+import { useKeptTabs } from "@/hooks/use-kept-tabs";
 import { modelName } from "@/lib/coaching/models";
 import {
   COACHING_TOO_BIG,
+  EMPTY_AGREEMENT,
+  EMPTY_SESSION,
   blankAgreement,
   blankSession,
   dayLabel,
@@ -53,12 +59,16 @@ import {
   readSessions,
   sessionWho,
   shortText,
+  type AgreementDraft,
   type AgreementValues,
+  type SessionDraft,
   type SessionValues,
 } from "@/lib/coaching/model";
 import { readPracticePlans, readStanceReadings } from "@/lib/coaching/rows";
 import { COACHING_STUDIO_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_CHARTER } from "@/lib/mascot/pictures/charter";
+import { AMR_LOW_MOOD } from "@/lib/mascot/pictures/low-mood";
 import { COACHING_RECORDS_NOTICE } from "@/lib/site/coaching-disclosure";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -69,6 +79,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { findRosterMember, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { AgreementForm } from "./agreement-form";
@@ -77,6 +88,7 @@ import type { AgreementHandle, CoachingLog, RecordHandle, SessionHandle } from "
 import { agreementToMarkdown, coachingStudioToMarkdown, sessionToMarkdown } from "./markdown";
 import { SessionForm } from "./session-form";
 import { SessionView } from "./session-view";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TOOL_ID = "coaching-studio";
 const NONE: readonly unknown[] = [];
@@ -93,14 +105,20 @@ const loadingTab = () => (
   </p>
 );
 /** Practise and Stances load the first time they show. */
-const PractiseTabLazy = dynamic(() => import("./practise-tab").then((m) => m.PractiseTab), {
-  ssr: false,
-  loading: loadingTab,
-});
-const StancesTabLazy = dynamic(() => import("./stances-tab").then((m) => m.StancesTab), {
-  ssr: false,
-  loading: loadingTab,
-});
+const PractiseTabLazy = dynamic(
+  part(() => import("./practise-tab").then((m) => m.PractiseTab)),
+  {
+    ssr: false,
+    loading: loadingTab,
+  }
+);
+const StancesTabLazy = dynamic(
+  part(() => import("./stances-tab").then((m) => m.StancesTab)),
+  {
+    ssr: false,
+    loading: loadingTab,
+  }
+);
 
 /**
  * One of the four tabs: 44 px on touch, the selected one outlined in the
@@ -112,6 +130,10 @@ const COACHING_TAB =
 
 const ws = () => useWorkspaceStore.getState();
 const nowIso = () => new Date().toISOString();
+
+/** Whether anything is typed or picked in a new form: opening a saved record leaves that form open. */
+const begun = <D extends object>(typed: { current: D | null }, empty: D) =>
+  typed.current !== null && JSON.stringify(typed.current) !== JSON.stringify(empty);
 
 /** Newest day first, then newest made. */
 const byNewest =
@@ -174,13 +196,17 @@ export function CoachingStudioClient() {
   const [practiceId, setPracticeId] = useState<string | null>(null);
   const [creatingSession, setCreatingSession] = useState(false);
   const [creatingAgreement, setCreatingAgreement] = useState(false);
-  /** The Stances tab's team round is live: the tab stays mounted while another shows. */
-  const [stancesLive, setStancesLive] = useState(false);
+  const sessionTyped = useRef<SessionDraft | null>(null);
+  const agreementTyped = useRef<AgreementDraft | null>(null);
+  const kept = useKeptTabs(tab);
 
   const sessionHeading = useRef<HTMLSpanElement>(null);
   const agreementHeading = useRef<HTMLSpanElement>(null);
   const newSessionRef = useRef<HTMLDivElement>(null);
   const newAgreementRef = useRef<HTMLDivElement>(null);
+  // Cancel takes the form away: back to the button that opened it.
+  const newSessionButton = useRef<HTMLButtonElement>(null);
+  const newAgreementButton = useRef<HTMLButtonElement>(null);
   const focus = useRef<"session" | "agreement" | "new-session" | "new-agreement" | null>(null);
 
   const session = sessions.find((s) => s.id === sessionId) ?? sessions[0] ?? null;
@@ -222,12 +248,12 @@ export function CoachingStudioClient() {
     if (sid) {
       setTab("sessions");
       setSessionId(sid);
-      setCreatingSession(false);
+      setCreatingSession((open) => open && begun(sessionTyped, EMPTY_SESSION));
       focus.current = "session";
     } else if (aid) {
       setTab("agreements");
       setAgreementId(aid);
-      setCreatingAgreement(false);
+      setCreatingAgreement((open) => open && begun(agreementTyped, EMPTY_AGREEMENT));
       focus.current = "agreement";
     } else if (pid) {
       setTab("practise");
@@ -376,12 +402,13 @@ export function CoachingStudioClient() {
       for (const a of ex.agreements) w.upsertCoachingAgreement(a);
       for (const r of ex.readings) w.upsertStanceReading(r);
       for (const p of ex.plans) w.upsertPracticePlan(p);
-      setCreatingSession(false);
-      setCreatingAgreement(false);
+      // What is typed in a new form moves up beside the example.
+      setCreatingSession(begun(sessionTyped, EMPTY_SESSION));
+      setCreatingAgreement(begun(agreementTyped, EMPTY_AGREEMENT));
       setSessionId(ex.sessions[0]?.id ?? null);
       setAgreementId(ex.agreements[0]?.id ?? null);
       announce("Loaded the example.");
-    });
+    }, cantLoad("the example"));
 
   const clearExample = () => {
     let removed = {
@@ -426,7 +453,7 @@ export function CoachingStudioClient() {
   const showAgreement = (id: string) => {
     setTab("agreements");
     setAgreementId(id);
-    setCreatingAgreement(false);
+    setCreatingAgreement((open) => open && begun(agreementTyped, EMPTY_AGREEMENT));
     focus.current = "agreement";
   };
 
@@ -443,9 +470,18 @@ export function CoachingStudioClient() {
     <SectionCard title="New session" icon={Plus}>
       <div ref={newSessionRef}>
         <SessionForm
+          typed={sessionTyped}
           agreements={realAgreements}
           onStart={startSession}
-          onCancel={sessions.length > 0 ? () => setCreatingSession(false) : undefined}
+          onCancel={
+            sessions.length > 0
+              ? () => {
+                  sessionTyped.current = null;
+                  setCreatingSession(false);
+                  focusSoon(() => newSessionButton.current);
+                }
+              : undefined
+          }
         />
       </div>
     </SectionCard>
@@ -454,8 +490,17 @@ export function CoachingStudioClient() {
     <SectionCard title="New agreement" icon={Plus}>
       <div ref={newAgreementRef}>
         <AgreementForm
+          typed={agreementTyped}
           onStart={startAgreement}
-          onCancel={agreements.length > 0 ? () => setCreatingAgreement(false) : undefined}
+          onCancel={
+            agreements.length > 0
+              ? () => {
+                  agreementTyped.current = null;
+                  setCreatingAgreement(false);
+                  focusSoon(() => newAgreementButton.current);
+                }
+              : undefined
+          }
         />
       </div>
     </SectionCard>
@@ -500,10 +545,11 @@ export function CoachingStudioClient() {
             </TabsList>
             <p className="mt-3 text-xs text-sub">{COACHING_RECORDS_NOTICE}</p>
 
-            <TabsContent value="sessions" className="mt-4 space-y-4">
+            <TabsContent value="sessions" className="mt-4 space-y-4" {...kept("sessions")}>
               {sessions.length === 0 ? (
                 <>
                   <EmptyState
+                    picture={AMR_LOW_MOOD}
                     icon={Sprout}
                     action={
                       hasExample ? undefined : (
@@ -531,7 +577,9 @@ export function CoachingStudioClient() {
                               sessionWho(s),
                             ].join(" · ")}
                             onClick={() => {
-                              setCreatingSession(false);
+                              setCreatingSession(
+                                (open) => open && begun(sessionTyped, EMPTY_SESSION)
+                              );
                               setSessionId(s.id);
                               focus.current = "session";
                             }}
@@ -541,6 +589,7 @@ export function CoachingStudioClient() {
                     </ul>
                     {!creatingSession && (
                       <Button
+                        ref={newSessionButton}
                         type="button"
                         variant="outline"
                         size="sm"
@@ -595,7 +644,7 @@ export function CoachingStudioClient() {
               )}
             </TabsContent>
 
-            <TabsContent value="practise" className="mt-4">
+            <TabsContent value="practise" className="mt-4" {...kept("practise")}>
               <PractiseTabLazy
                 openId={practiceId}
                 onOpened={() => setPracticeId(null)}
@@ -603,10 +652,11 @@ export function CoachingStudioClient() {
               />
             </TabsContent>
 
-            <TabsContent value="agreements" className="mt-4 space-y-4">
+            <TabsContent value="agreements" className="mt-4 space-y-4" {...kept("agreements")}>
               {agreements.length === 0 ? (
                 <>
                   <EmptyState
+                    picture={AMR_CHARTER}
                     icon={Handshake}
                     action={
                       hasExample ? undefined : (
@@ -635,7 +685,9 @@ export function CoachingStudioClient() {
                                   : "Draft"
                             }
                             onClick={() => {
-                              setCreatingAgreement(false);
+                              setCreatingAgreement(
+                                (open) => open && begun(agreementTyped, EMPTY_AGREEMENT)
+                              );
                               setAgreementId(a.id);
                               focus.current = "agreement";
                             }}
@@ -645,6 +697,7 @@ export function CoachingStudioClient() {
                     </ul>
                     {!creatingAgreement && (
                       <Button
+                        ref={newAgreementButton}
                         type="button"
                         variant="outline"
                         size="sm"
@@ -695,14 +748,8 @@ export function CoachingStudioClient() {
               )}
             </TabsContent>
 
-            {/* Kept mounted while its team round is live: switching tabs would end it. */}
-            <TabsContent
-              value="stances"
-              className="mt-4"
-              forceMount={stancesLive || undefined}
-              hidden={stancesLive ? tab !== "stances" : undefined}
-            >
-              <StancesTabLazy log={pageLog} onLiveChange={setStancesLive} />
+            <TabsContent value="stances" className="mt-4" {...kept("stances")}>
+              <StancesTabLazy log={pageLog} />
             </TabsContent>
           </Tabs>
 

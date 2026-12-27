@@ -47,11 +47,13 @@ import {
   categoriesOf,
   causesIn,
   cleanCount,
+  cleanLine,
   type NewCause,
 } from "@/lib/root-cause/model";
 import { cn } from "@/lib/utils";
 import { undoable } from "@/lib/utils/undoable";
 import { setCategoryHidden, useHiddenCategories } from "./checks-store";
+import { markRootFrom } from "./mark-root";
 
 /** A native select the size of the other fields: 44 px and 16 px text on a phone (no iOS zoom). */
 const SELECT_CLASS =
@@ -207,7 +209,11 @@ function CauseRow({
           </Button>
         </div>
         {isRoot ? (
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
+          <span
+            data-root-mark=""
+            tabIndex={-1}
+            className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             <Target className="h-3.5 w-3.5" aria-hidden="true" />
             Root cause
           </span>
@@ -217,7 +223,7 @@ function CauseRow({
             size="sm"
             variant="ghost"
             className="h-7 gap-1 px-2 text-xs"
-            onClick={onMarkRoot}
+            onClick={(e) => markRootFrom(e.currentTarget, onMarkRoot)}
             aria-label={`Mark “${cause.text}” as the root cause`}
           >
             <Target className="h-3.5 w-3.5" aria-hidden="true" />
@@ -358,6 +364,15 @@ export function Fishbone({
     target?.focus();
   });
   const [draft, setDraft] = useState<CauseDraft>({ category: "Process", text: "", count: "1" });
+  /**
+   * The category the form shows, and files under: the draft's in the list's
+   * spelling, or the first one listed when the draft's was renamed or removed.
+   * A list shows its first option for a value it doesn't have, so the cause
+   * would go somewhere the form never said.
+   */
+  const wanted = cleanLine(draft.category, CATEGORY_MAX).toLowerCase();
+  const formCategory =
+    categories.find((c) => c.toLowerCase() === wanted) ?? categories[0] ?? "Other";
   const [errors, setErrors] = useState<Partial<Record<keyof CauseDraft, string>>>({});
   const [newCategory, setNewCategory] = useState("");
   const [suggested, setSuggested] = useState<{
@@ -373,7 +388,7 @@ export function Fishbone({
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const checked = validateCause(draft);
+    const checked = validateCause({ ...draft, category: formCategory });
     if (!checked.ok) {
       setErrors(checked.errors);
       if (checked.errors.text) textRef.current?.focus();
@@ -555,7 +570,7 @@ export function Fishbone({
           </p>
         ))}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {categories.map((category) => {
           const list = causesIn(analysis.causes, category);
           return (
@@ -618,7 +633,7 @@ export function Fishbone({
               </label>
               <select
                 id={`${formId}-cat`}
-                value={draft.category}
+                value={formCategory}
                 onChange={(e) => setDraft((d) => ({ ...d, category: e.target.value }))}
                 aria-invalid={errors.category ? true : undefined}
                 className={SELECT_CLASS}

@@ -6,6 +6,7 @@ import {
   controlsUnder,
   otherSideLeft,
   placeRect,
+  shownControl,
   type NudgeInput,
   type Rect,
 } from "@/components/agent/mascot/mascot-nudge";
@@ -141,6 +142,48 @@ describe("controlsUnder", () => {
     // A full-width field whose last few px reach under his box: under 5% of it.
     control("input", { left: 16, top: 610, width: 271, height: 44 });
     expect(controlsUnder(HOME_BOX, input())).toEqual([]);
+  });
+
+  it("finds a small focused button that lies between the sampled points", () => {
+    setup();
+    // An "x" of 14 px, below one row of points and above the next.
+    const remove = control("button", { left: 288, top: 572, width: 14, height: 14 });
+    expect(controlsUnder(HOME_BOX, input())).toEqual([]);
+    const looking = { counts: (el: Element) => el === remove, look: remove };
+    const found = controlsUnder(HOME_BOX, input(looking));
+    expect(found.map((c) => c.control)).toEqual([remove]);
+    expect(found[0].share).toBeCloseTo(1);
+    expect(chooseNudge(input(looking))).not.toEqual(HOME);
+  });
+
+  it("steps aside for a colour or a pill whose own box is hidden", () => {
+    setup();
+    const label = control("label", { left: 290, top: 560, width: 28, height: 28 }) as HTMLElement;
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    place(radio, { left: 290, top: 560, width: 1, height: 1 }, label);
+    const found = controlsUnder(HOME_BOX, input());
+    expect(found.map((c) => c.control)).toEqual([label]);
+    expect(shownControl(radio)).toBe(label);
+    radio.disabled = true;
+    expect(controlsUnder(HOME_BOX, input())).toEqual([]);
+  });
+
+  it("leaves the text of a field's label alone when the field itself is drawn", () => {
+    setup();
+    const label = control("label", { left: 290, top: 560, width: 28, height: 28 }) as HTMLElement;
+    const box = document.createElement("input");
+    place(box, { left: 20, top: 560, width: 200, height: 40 }, label);
+    expect(controlsUnder(HOME_BOX, input())).toEqual([]);
+    expect(shownControl(box)).toBe(box);
+  });
+
+  it("doesn't look for a focused button that isn't under him", () => {
+    setup();
+    const far = control("button", { left: 20, top: 100, width: 14, height: 14 });
+    elementsFromPoint.mockClear();
+    expect(controlsUnder(HOME_BOX, input({ look: far }))).toEqual([]);
+    expect(elementsFromPoint).toHaveBeenCalledTimes(15);
   });
 
   describe("what's stacked above him", () => {

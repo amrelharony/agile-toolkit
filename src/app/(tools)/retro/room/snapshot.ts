@@ -56,7 +56,7 @@ import {
 import { readRoomPoll } from "./thumbs";
 
 /** Longest timer a snapshot may carry (a day). */
-const MAX_TIMER_SECONDS = 24 * 60 * 60;
+export const MAX_TIMER_SECONDS = 24 * 60 * 60;
 /** Assignee names, as `readRetro` caps them. */
 const MAX_ASSIGNEE_CHARS = 200;
 
@@ -74,7 +74,7 @@ export interface SnapshotMeta {
   endsAt: number;
   /** The members the host admits. */
   members: readonly RoomMember[];
-  /** Votes spent through the room, by member id. */
+  /** Votes spent through the room, by member id: also by who is out right now. */
   votesUsed: Readonly<Record<string, number>>;
   /** The timer now: seconds left and whether it's counting down. */
   timer: { running: boolean; remaining: number };
@@ -86,6 +86,8 @@ export interface SnapshotMeta {
   votesPerPerson: number;
   /** Revision 2: the thumbs vote running, as the room shares it (`toRoomPoll`). */
   poll?: RoomPoll | null;
+  /** Revision 3: a host going on from the last snapshot names the one who started the room. */
+  founder?: string | null;
 }
 
 function toRoomCard(c: RetroCard): RoomCard | null {
@@ -153,9 +155,15 @@ export function toRoomSnapshot(board: BoardState, meta: SnapshotMeta): RoomSnaps
     .slice(0, VISITOR_LIMITS.maxMembers)
     .map(({ id, name }) => ({ id, name }));
   const votesUsed: Record<string, number> = {};
-  for (const m of members) {
-    const n = Object.prototype.hasOwnProperty.call(meta.votesUsed, m.id) ? meta.votesUsed[m.id] : 0;
-    if (Number.isInteger(n) && n > 0) votesUsed[m.id] = Math.min(n, budget);
+  const present = new Set(members.map((m) => m.id));
+  const spent = Object.entries(meta.votesUsed).filter(([, n]) => Number.isInteger(n) && n > 0);
+  // Someone out for a moment too: a stand-in goes on from this, and would
+  // count their votes again when they are back.
+  for (const [id, n] of [
+    ...spent.filter(([id]) => present.has(id)),
+    ...spent.filter(([id]) => !present.has(id)),
+  ].slice(0, VISITOR_LIMITS.maxMembers)) {
+    votesUsed[id] = Math.min(n, budget);
   }
   return {
     v: RETRO_ROOM_PROTOCOL_VERSION,
@@ -180,13 +188,14 @@ export function toRoomSnapshot(board: BoardState, meta: SnapshotMeta): RoomSnaps
     votesUsed,
     votesPerPerson: budget,
     ...(meta.poll ? { poll: meta.poll } : {}),
+    ...(meta.founder ? { founder: meta.founder } : {}),
   };
 }
 
 /**
  * What a snapshot depends on, as a string: a change means "send one". The
- * timer counts only by its running flag while it runs, so the 1 s tick never
- * triggers a broadcast; starting, pausing, resetting or a preset does, and
+ * timer counts only by its end while it runs, so the seconds going by never
+ * trigger a broadcast; a new end, starting, pausing, resetting or a preset does, and
  * so does switching "Hide cards while writing" or "Votes each".
  */
 export function roomSignature(board: BoardState, hideWhileWriting = false): string {
@@ -198,7 +207,7 @@ export function roomSignature(board: BoardState, hideWhileWriting = false): stri
     hideWhileWriting,
     retroVotes(board),
     board.timerRunning,
-    board.timerRunning ? -1 : board.timerSeconds,
+    board.timerRunning ? (board.timerEndsAt ?? -1) : board.timerSeconds,
     board.cards.map((c) => [
       c.id,
       c.columnKey,
@@ -391,6 +400,8 @@ export function readRoomSnapshot(raw: unknown): RoomSnapshot | null {
     votesUsed,
     votesPerPerson: budget,
     ...(poll ? { poll } : {}),
+    // Revision 3: absent from the host with the board the room started with.
+    ...(isVisitorMemberId(s.founder) ? { founder: s.founder } : {}),
   };
 }
 

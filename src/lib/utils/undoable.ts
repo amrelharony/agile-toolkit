@@ -1,4 +1,7 @@
+import { itemKey } from "@/lib/utils/put-back-doc";
+import { putBackList } from "@/lib/utils/put-back-list";
 import { toast } from "@/lib/utils/toast";
+import { withoutUndoNotes } from "@/lib/utils/undo-note";
 
 export interface UndoableAction {
   /** What happened, past tense: "Deleted “Late standups”", "Cleared 12 cards". */
@@ -30,6 +33,12 @@ export interface UndoableAction {
    * one change ("Saved your answers"), where two saves are two rounds.
    */
   chain?: boolean;
+  /**
+   * Keep the toast when the page changes (default false: see
+   * `dismissUndoToasts`). Only for a `revert` that writes to a store and so
+   * works from any page, and a change that moves to another page itself.
+   */
+  keepOnNavigate?: boolean;
 }
 
 /**
@@ -57,6 +66,7 @@ export function undoable({
   kind = "undo",
   id: toastId,
   chain = true,
+  keepOnNavigate = false,
 }: UndoableAction) {
   apply();
   let undone = false;
@@ -72,7 +82,7 @@ export function undoable({
     prev && now - prev.at < CHAIN_MAX_AGE_MS
       ? () => {
           revert();
-          prev.revert();
+          withoutUndoNotes(prev.revert);
         }
       : revert;
   if (chainKey !== undefined) revertChains.set(chainKey, { revert: fullRevert, at: now });
@@ -110,7 +120,7 @@ export function undoable({
       },
     },
   });
-  if (id !== undefined) openUndoToasts.add(id);
+  if (id !== undefined && !keepOnNavigate) openUndoToasts.add(id);
   return id;
 }
 
@@ -118,10 +128,10 @@ export function undoable({
  * Remove the items `match` picks from a list held in state, with Undo.
  *
  * `update` is a functional setter (a useState / usePersisted setter, or a
- * wrapper around a store action). Undo puts each removed item back at its
- * old position in the list as it is then, so an edit made to another item
+ * wrapper around a store action). Undo puts each removed item back beside its
+ * old neighbours in the list as it is then, so an edit made to another item
  * in the meantime survives — restoring a snapshot of the whole list would
- * silently throw that edit away.
+ * silently throw that edit away. One that is there again already stays single.
  *
  *   removeWithUndo({
  *     label: `Deleted “${step.title}”`,
@@ -142,32 +152,23 @@ export function removeWithUndo<T>({
   match: (item: T) => boolean;
   durationMs?: number;
 }) {
-  let removed: { item: T; index: number }[] = [];
+  let was: readonly T[] = [];
+  let left: T[] = [];
   return undoable({
     label,
     description,
     durationMs,
     apply: () =>
       update((list) => {
-        // Reset first: React may run an updater twice (StrictMode).
-        removed = [];
-        const kept: T[] = [];
-        list.forEach((item, index) => {
-          if (match(item)) removed.push({ item, index });
-          else kept.push(item);
-        });
-        return kept;
+        was = list;
+        left = list.filter((item) => !match(item));
+        return left;
       }),
-    revert: () =>
-      update((list) => {
-        const next = [...list];
-        for (const { item, index } of removed) next.splice(Math.min(index, next.length), 0, item);
-        return next;
-      }),
+    revert: () => update((list) => putBackList(list, was, left, itemKey)),
   });
 }
 
-/** Undo toasts still on screen. */
+/** Undo toasts still on screen, but for those kept across pages (`keepOnNavigate`). */
 const openUndoToasts = new Set<string | number>();
 
 /**
@@ -179,9 +180,10 @@ const revertChains = new Map<string, { revert: () => void; at: number }>();
 const CHAIN_MAX_AGE_MS = 60_000;
 
 /**
- * Close every open Undo toast. The app shell calls this on navigation: a
- * revert that restores a page's local state can't work once that page has
- * unmounted, and an Undo that silently does nothing is worse than none.
+ * Close every open Undo toast that belongs to its page. The app shell calls
+ * this on navigation: a revert that restores a page's local state can't work
+ * once that page has unmounted, and an Undo that silently does nothing is
+ * worse than none.
  */
 export function dismissUndoToasts(): void {
   openUndoToasts.forEach((id) => toast.dismiss(id));

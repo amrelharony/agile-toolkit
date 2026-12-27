@@ -15,12 +15,17 @@
  * exponential backoff up to 4 attempts, then drop. The backfill module
  * sweeps anything that didn't land on a subsequent owner login.
  *
+ * A removal goes through the same queue (`removeKudosFromCloud`), so it
+ * can't be overtaken by the POST of the kudos it removes. It is never given
+ * up on: a row left in the table would come back.
+ *
  * Owner-only by design. Guest pages do NOT mount this — guest writes
  * go through `/api/guest/kudos` directly from the form submit handler
  * (no optimistic store, no debounce — guests want immediate confirm so
  * the wall doesn't appear empty for them).
  */
 
+import { onKudosRemoved } from "@/lib/kudos/removed";
 import { subscribeSignals, type Signal } from "@/lib/signals/signal-bus";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Kudos } from "@/lib/stores/workspace-types";
@@ -32,15 +37,20 @@ interface PendingPost {
   attempt: number;
   /** Earliest wall-clock ms at which the post may run. */
   notBefore: number;
+  /** Set when the row is to be deleted from the table, not posted. */
+  remove?: true;
 }
 
 const MAX_ATTEMPTS = 4;
 const BASE_BACKOFF_MS = 500;
+/** A removal keeps trying; this is the longest it waits in between. */
+const MAX_BACKOFF_MS = 60_000;
 const TICK_MS = 250;
 const STORAGE_KEY = "agile-toolkit:kudos:pending-sync";
 
 let installed = false;
 let unsubscribe: (() => void) | null = null;
+let stopRemovals: (() => void) | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
 let broadcastChannel: BroadcastChannel | null = null;
 const pending = new Map<string, PendingPost>();
@@ -99,6 +109,10 @@ function rehydrate(): void {
       const wrapped = "kudos" in entry && entry.kudos && typeof entry.kudos === "object";
       const kudos = (wrapped ? entry.kudos : entry) as Kudos;
       if (typeof kudos.id !== "string") continue;
+      if (wrapped && entry.remove === true) {
+        pending.set(kudos.id, { kudos, attempt: 1, notBefore: now, remove: true });
+        continue;
+      }
       const attempt =
         wrapped && typeof entry.attempt === "number" && entry.attempt >= 1
           ? Math.min(entry.attempt, MAX_ATTEMPTS)
@@ -115,6 +129,14 @@ function rehydrate(): void {
 
 async function attemptOne(post: PendingPost): Promise<"ok" | "retry" | "drop"> {
   try {
+    if (post.remove) {
+      const res = await fetch(`/api/kudos/${encodeURIComponent(post.kudos.id)}`, {
+        method: "DELETE",
+      });
+      if (res.ok) return "ok";
+      // 400: an id the table could never hold.
+      return res.status === 400 ? "drop" : "retry";
+    }
     const res = await fetch("/api/kudos", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -147,6 +169,10 @@ async function tick(): Promise<void> {
     if (p.notBefore > now) return;
     // Skip rows whose POST hasn't come back yet — see `inFlight`.
     if (inFlight.has(p.kudos.id)) return;
+    // A reply waits for its card: there before it, it is saved without the
+    // link (api/kudos).
+    const card = p.kudos.replyTo ? pending.get(p.kudos.replyTo) : undefined;
+    if (card && card !== p && !card.remove && !p.remove) return;
     if (batch.length >= 8) return;
     batch.push(p);
   });
@@ -166,7 +192,8 @@ async function tick(): Promise<void> {
         inFlight.delete(post.kudos.id);
       }
       if (result === "ok" || result === "drop") {
-        pending.delete(post.kudos.id);
+        // Not a removal (or a card put back) queued while this was out.
+        if (pending.get(post.kudos.id) === post) pending.delete(post.kudos.id);
         if (result === "ok") {
           // Tell sibling tabs the id has landed so they can prune
           // their queues. Without this every owner tab would re-POST
@@ -178,8 +205,13 @@ async function tick(): Promise<void> {
         return;
       }
       // retry
+      if (post.remove) {
+        post.attempt += 1;
+        post.notBefore = Date.now() + Math.min(backoffMs(post.attempt), MAX_BACKOFF_MS);
+        return;
+      }
       if (post.attempt >= MAX_ATTEMPTS) {
-        pending.delete(post.kudos.id);
+        if (pending.get(post.kudos.id) === post) pending.delete(post.kudos.id);
         // eslint-disable-next-line no-console
         console.warn(
           "[kudos/cloud-sync] gave up after",
@@ -200,10 +232,30 @@ function enqueue(k: Kudos): void {
   // If the same id is already pending, leave the older attempt alone —
   // the payloads are identical (workspace store rows are immutable
   // after upsert) and resetting attempt would extend a stale row's
-  // retry budget.
-  if (pending.has(k.id)) return;
+  // retry budget. A queued removal gives way: the card was put back.
+  const queued = pending.get(k.id);
+  if (queued && !queued.remove) return;
   pending.set(k.id, { kudos: k, attempt: 1, notBefore: Date.now() });
   persist();
+}
+
+/**
+ * Delete a kudos the owner removed from the kudos table too, which the
+ * header's Recent kudos reads. Does nothing for a visitor, whose kudos never
+ * leave the browser, or for an example, which was never posted.
+ */
+export function removeKudosFromCloud(kudos: Kudos): void {
+  if (!installed || isExampleId(kudos.id)) return;
+  pending.set(kudos.id, { kudos, attempt: 1, notBefore: Date.now(), remove: true });
+  persist();
+  // Sibling tabs drop their own copy of its POST.
+  broadcastChannel?.postMessage(kudos.id);
+  void tick();
+}
+
+/** A removal of this kudos hasn't reached the table yet. */
+export function isKudosRemovalPending(id: string): boolean {
+  return pending.get(id)?.remove === true;
 }
 
 function lookupKudos(id: string): Kudos | undefined {
@@ -223,10 +275,9 @@ export function installKudosCloudSync(): void {
     broadcastChannel = new BroadcastChannel("agile-toolkit:kudos:cloud-sync");
     broadcastChannel.onmessage = (e) => {
       const id = typeof e.data === "string" ? e.data : null;
-      if (id) {
-        pending.delete(id);
-        persist();
-      }
+      // Saved only when it changes: every tab saves its queue under one key,
+      // and a needless save here would wipe a removal another tab has waiting.
+      if (id && !isKudosRemovalPending(id) && pending.delete(id)) persist();
     };
   }
 
@@ -256,6 +307,8 @@ export function installKudosCloudSync(): void {
     void tick();
   });
 
+  stopRemovals = onKudosRemoved(removeKudosFromCloud);
+
   timer = setInterval(() => {
     void tick().then(() => {
       // Tell sibling tabs about every successful drain so they can
@@ -267,9 +320,11 @@ export function installKudosCloudSync(): void {
 
 export function uninstallKudosCloudSync(): void {
   unsubscribe?.();
+  stopRemovals?.();
   if (timer) clearInterval(timer);
   broadcastChannel?.close();
   unsubscribe = null;
+  stopRemovals = null;
   timer = null;
   broadcastChannel = null;
   installed = false;

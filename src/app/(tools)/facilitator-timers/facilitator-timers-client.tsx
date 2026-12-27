@@ -68,6 +68,7 @@ import {
 import { FACILITATOR_TIMERS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
+import { AMR_HOURGLASS } from "@/lib/mascot/pictures/hourglass";
 import { useTeamRoster } from "@/lib/team/use-team-roster";
 import {
   timerRemaining,
@@ -77,6 +78,7 @@ import {
   type DockedTimer,
 } from "@/lib/timer/dock-timer";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { undoNote } from "@/lib/utils/undo-note";
 import {
   AGENDA_IDS,
   MAX_AGENDA_MINUTES,
@@ -427,7 +429,13 @@ export function FacilitatorTimersClient() {
   // Undo puts back the clock this render showed.
   const shownClock: CostClock | null = cost.clock;
   const resetCost = () => useCostTicker.setState({ clock: null });
-  const undoResetCost = () => useCostTicker.setState({ clock: shownClock });
+  const undoResetCost = () => {
+    if (useCostTicker.getState().clock) {
+      undoNote("Not undone: the clock has been started again since.");
+      return;
+    }
+    useCostTicker.setState({ clock: shownClock });
+  };
 
   // ---------------------------------------------------------------------------
   // The agenda draft, for the Ceremony Timer
@@ -628,6 +636,7 @@ export function FacilitatorTimersClient() {
           {timer ??
             (!stage && (
               <EmptyState
+                picture={AMR_HOURGLASS}
                 icon={Hourglass}
                 action={untouched ? <LoadExampleButton onLoad={loadExample} /> : undefined}
               >

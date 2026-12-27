@@ -2,7 +2,7 @@
 
 import React, { createContext, memo, useContext, useLayoutEffect, useMemo, useRef } from "react";
 import { CANVAS_BOARD_ATTR } from "@/lib/whiteboard/keyboard";
-import { stripRichHtmlTags } from "@/lib/whiteboard/search";
+import { noteText } from "@/lib/whiteboard/search";
 import type { Rect } from "@/lib/geometry/bbox";
 import { WORLD_FOOT_PAIR_FIRST_CLASS, WORLD_FOOT_TOUCH_HIT_CLASS } from "../../lib/touch-hit";
 
@@ -98,7 +98,7 @@ export function stickyDotBox(o: Rect): Rect {
 
 /** A note's text as its dot buttons name it: one short line. */
 function shortTitle(content: string): string {
-  const flat = stripRichHtmlTags(content).replace(/\s+/g, " ").trim();
+  const flat = noteText(content).replace(/\s+/g, " ").trim();
   if (!flat) return "an empty sticky";
   return flat.length > 40 ? `${flat.slice(0, 39)}…` : flat;
 }

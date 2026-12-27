@@ -310,6 +310,24 @@ describe("age in sprints and the score", () => {
     expect(survivalChartText(five).summary).toMatch(/^Half the items are paid down within 6 days/);
   });
 
+  it("gives the interval of the same median, open items included", () => {
+    // Quick ones paid down and old ones still open: over the paid-down items
+    // alone the interval was 0–21 days, below the 45 it belongs to.
+    const paid = [1, 2, 3, 20, 45, 60].map((days, i) =>
+      debt({ id: `p${i}`, raisedAt: ago(days + 1), resolvedAt: ago(1) })
+    );
+    const open = [50, 70, 80].map((days, i) => debt({ id: `o${i}`, raisedAt: ago(days) }));
+    const s = timeToResolve([...paid, ...open], TODAY);
+    expect(s.medianDays).not.toBeNull();
+    if (s.interval) {
+      expect(s.interval.low).toBeLessThanOrEqual(s.medianDays!);
+      expect(s.interval.high).toBeGreaterThanOrEqual(s.medianDays!);
+    }
+    const { interval, medianDays } = timeToResolve(paid, TODAY);
+    expect(interval!.low).toBeLessThanOrEqual(medianDays!);
+    expect(interval!.high).toBeGreaterThanOrEqual(medianDays!);
+  });
+
   it("counts the team's items, or the example's while it is all there is", () => {
     const example = buildExample(new Date(2026, 9, 27));
     expect(debtVerdict(example, 14, TODAY)).toBe("No tech debt logged yet.");
@@ -439,6 +457,47 @@ describe("the list", () => {
     expect(find("a")?.resolvedAt).toBe(ago(3));
   });
 
+  it("Undo of a resolve or a reopen keeps what was changed since", () => {
+    seed([debt({ id: "a", title: "Alpha", raisedAt: ago(30) })]);
+    renderPage();
+    const setArea = (area: string) =>
+      act(() =>
+        useWorkspaceStore.setState({
+          techDebt: ws().techDebt.map((t) => (t.id === "a" ? { ...t, area } : t)),
+        })
+      );
+    fireEvent.click(within(row("a")).getByRole("button", { name: "Mark resolved: Alpha" }));
+    const day = within(row("a")).getByLabelText("Paid down on, Alpha");
+    fireEvent.change(day, { target: { value: ago(3) } });
+    fireEvent.blur(day);
+    setArea("Payments");
+    undoLast();
+    expect(find("a")).not.toHaveProperty("resolvedAt");
+    expect(find("a")?.area).toBe("Payments");
+
+    fireEvent.click(within(row("a")).getByRole("button", { name: "Mark resolved: Alpha" }));
+    fireEvent.click(within(row("a")).getByRole("button", { name: "Reopen: Alpha" }));
+    setArea("Billing");
+    undoLast();
+    expect(find("a")).toMatchObject({ resolvedAt: TODAY, area: "Billing" });
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+
+    // Resolved again since the reopen: that day stays, and the page says so.
+    fireEvent.click(within(row("a")).getByRole("button", { name: "Reopen: Alpha" }));
+    act(() =>
+      useWorkspaceStore.setState({
+        techDebt: ws().techDebt.map((t) => (t.id === "a" ? { ...t, resolvedAt: ago(1) } : t)),
+      })
+    );
+    undoLast();
+    expect(find("a")?.resolvedAt).toBe(ago(1));
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Alpha” since.", {
+      kind: "warning",
+    });
+  });
+
   it("deletes with Undo, the canvas card unpinned and pinned back", () => {
     seed([debt({ id: "a", title: "Alpha" }), debt({ id: "b", title: "Beta" })], {
       whiteboardObjects: [card("o1", "a")],
@@ -508,7 +567,7 @@ describe("the statistics on the page", () => {
     seed([debt({ id: "a", title: "Alpha", resolvedAt: ago(1) })]);
     renderPage();
     expect(
-      screen.getByText("Pay down 4 more paid-down items to see how long debt takes to pay down.")
+      screen.getByText("Pay down 4 more items to see how long debt takes to pay down.")
     ).toBeInTheDocument();
   });
 
@@ -898,8 +957,10 @@ describe("the conflict notice reads the tracker as it is now", () => {
       })
     );
     expect(find("x")?.impact).toBe(5);
+    // What is written on the item after that isn't part of the Undo.
+    setItem({ description: "Ask the platform team" });
     undoLast();
-    expect(find("x")?.impact).toBe(4);
+    expect(find("x")).toMatchObject({ impact: 4, description: "Ask the platform team" });
   });
 
   it("drops a value that now matches the old page's", async () => {

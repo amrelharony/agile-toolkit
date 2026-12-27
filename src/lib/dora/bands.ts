@@ -69,8 +69,17 @@ const HOURS_PER_DAY = 24;
 const HOURS_PER_WEEK = 7 * HOURS_PER_DAY;
 /** A month of lead time, as the scorecard always counted it. */
 const HOURS_PER_MONTH = 30 * HOURS_PER_DAY;
-/** Once a month, in deploys a week. */
+/** Once a week, and once a month, in deploys a week. */
+const WEEKLY = 1;
 const MONTHLY = 12 / 52;
+/**
+ * The least a quarter's own count gives a team that keeps to that pace. A
+ * quarter isn't whole weeks or months: every Monday can be 12 ships in 90
+ * days (0.93 a week) or 13 in 92 (0.99), and one a month is 3 in 92 days
+ * (0.228). One ship fewer is below both.
+ */
+const WEEKLY_IN_A_QUARTER = 0.93;
+const MONTHLY_IN_A_QUARTER = 0.22;
 
 export const DORA_BANDS: DoraBandTable = {
   report: "Accelerate State of DevOps Report",
@@ -84,7 +93,7 @@ export const DORA_BANDS: DoraBandTable = {
   },
   cut: {
     // On demand (several a day) from daily up; at least weekly; at least monthly.
-    deployFreqPerWeek: { elite: 7, high: 1, medium: MONTHLY },
+    deployFreqPerWeek: { elite: 7, high: WEEKLY, medium: MONTHLY },
     leadTimeHours: { elite: HOURS_PER_DAY, high: HOURS_PER_WEEK, medium: HOURS_PER_MONTH },
     changeFailRate: { elite: 0.05, high: 0.1, medium: 0.15 },
     mttrHours: { elite: 1, high: HOURS_PER_DAY, medium: HOURS_PER_WEEK },
@@ -115,8 +124,18 @@ export const DORA_BANDS: DoraBandTable = {
       mttrHours: "a month to six months",
     },
   },
-  note: "Each band starts where the cluster's range in the report's table does; a value slower than every cluster is Low. Change failure: at or under the cluster's rate. A boundary value goes to the better band.",
+  note: "Each band starts where the cluster's range in the report's table does; a value slower than every cluster is Low. Change failure: at or under the cluster's rate. A boundary value goes to the better band. A release every week can count as 0.93 a week over a quarter and one every month as 0.23, so those are High and Medium.",
 };
+
+/**
+ * The value a band's cut takes: a deploy pace, as a quarter's count can show
+ * it. The chart draws its lines here too, so no dot reads High under High's.
+ */
+export function reachedAt(metric: DoraMetric, cut: number): number {
+  if (metric !== "deployFreqPerWeek") return cut;
+  if (cut === WEEKLY) return WEEKLY_IN_A_QUARTER;
+  return cut === MONTHLY ? MONTHLY_IN_A_QUARTER : cut;
+}
 
 /**
  * The band of `value` for `metric`, or null when it isn't a number of that
@@ -131,9 +150,9 @@ export function doraBand(
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
   const c = table.cut[metric];
   if (table.higherIsBetter[metric]) {
-    if (value >= c.elite) return "Elite";
-    if (value >= c.high) return "High";
-    if (value >= c.medium) return "Medium";
+    if (value >= reachedAt(metric, c.elite)) return "Elite";
+    if (value >= reachedAt(metric, c.high)) return "High";
+    if (value >= reachedAt(metric, c.medium)) return "Medium";
     return "Low";
   }
   if (value <= c.elite) return "Elite";

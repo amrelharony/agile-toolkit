@@ -35,7 +35,9 @@ import { forwardRef, useCallback, useEffect, useId, useMemo, useRef, useState } 
 import { Dices, Eye, Lock, Play, RotateCcw, Square } from "lucide-react";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
 import { SectionItemsCard } from "@/components/sectioned/section-items-card";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { cheer } from "@/lib/celebrate/cheer";
@@ -64,6 +66,7 @@ import {
 } from "@/lib/know-each-other/game";
 import type { KnowSettings } from "@/lib/know-each-other/state";
 import { plural } from "@/lib/know-each-other/words";
+import { AMR_WELL_PLAYED } from "@/lib/mascot/pictures/well-played";
 import { QUIZ_CAPS } from "@/lib/quiz/limits";
 import { liveQuiz } from "@/lib/quiz/live";
 import type { PracticeState, PracticeSummary } from "@/lib/quiz/practice";
@@ -91,11 +94,11 @@ const loading = (what: string) =>
 // The runner pulls in the vote kit's answer forms, and the room host the
 // consent and realtime checks: both load on first use.
 const PracticeRunner = dynamic(
-  () => import("@/components/quiz/practice-runner").then((m) => m.PracticeRunner),
+  part(() => import("@/components/quiz/practice-runner").then((m) => m.PracticeRunner)),
   { ssr: false, loading: loading("the game") }
 );
 const QuizRoomHost = dynamic(
-  () => import("@/components/collab/quiz-room/quiz-room-host").then((m) => m.QuizRoomHost),
+  part(() => import("@/components/collab/quiz-room/quiz-room-host").then((m) => m.QuizRoomHost)),
   { ssr: false, loading: loading("the room") }
 );
 
@@ -641,21 +644,25 @@ const GameOver = forwardRef<
   const { deck, cards, score } = stage;
   return (
     <section aria-labelledby={headingId} className="min-w-0 space-y-2">
-      <h3
-        ref={ref}
-        id={headingId}
-        tabIndex={-1}
-        className="text-lg font-semibold text-text outline-none"
-      >
-        Game over
-      </h3>
-      <p className="text-sm text-text">
-        {score
-          ? score.of > 0
-            ? `The room got ${score.right} of ${score.of} right.`
-            : "Nothing was scored this time."
-          : `${plural(cards.length, "fact")} played.`}
-      </p>
+      <AmrBeside picture={AMR_WELL_PLAYED}>
+        <div className="space-y-2">
+          <h3
+            ref={ref}
+            id={headingId}
+            tabIndex={-1}
+            className="text-lg font-semibold text-text outline-none"
+          >
+            Game over
+          </h3>
+          <p className="text-sm text-text">
+            {score
+              ? score.of > 0
+                ? `The room got ${score.right} of ${score.of} right.`
+                : "Nothing was scored this time."
+              : `${plural(cards.length, "fact")} played.`}
+          </p>
+        </div>
+      </AmrBeside>
       {deck.example ? (
         <>
           <p className="text-sm text-sub">
@@ -731,7 +738,7 @@ function GameFacts({
           className={SELECT_CLASS}
         >
           {profiles.map((p) => (
-            <option key={p.id} value={p.id}>
+            <option key={p.id} value={p.id} dir="auto">
               {p.name}
               {isExampleId(p.id) ? " (example)" : ""}
             </option>
@@ -747,7 +754,7 @@ function GameFacts({
             size="sm"
             className={cn(
               // A name runs to 80 characters: the label wraps rather than push the page sideways.
-              "min-touch-coarse h-auto max-w-full gap-1.5 whitespace-normal break-words text-left md-fine:h-auto",
+              "min-touch-coarse h-auto max-w-full gap-1.5 whitespace-normal text-left [overflow-wrap:anywhere] md-fine:h-auto",
               shown && "border-accent font-semibold"
             )}
             aria-pressed={shown}

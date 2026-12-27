@@ -12,9 +12,11 @@ import { ConnectorLayer } from "./connector-layer";
 import { ObjectRenderer } from "./object-renderer";
 import { MindMapEdges } from "./mind-map-edges";
 import { BOARD_ZOOM_VAR } from "../lib/thin-stroke-hit";
+import { drawnTurn } from "../lib/turn";
 import { stickyDrawnTextTooSmall } from "../lib/fit-text";
 import { connectorTargetAt } from "../lib/connector-pick";
 import { dropTargets, frameCounts, isHoldingFrame } from "../lib/frame-membership";
+import { cardStatusLabel } from "../lib/kanban-columns";
 import type { Side } from "../lib/next-shape";
 import type { DotVoteView } from "../hooks/use-dot-vote";
 import { DotVoteContext, type DotVoteKeys } from "./objects/sticky-dot-vote";
@@ -59,7 +61,7 @@ const SentBadge = memo(function SentBadge({
         top: 0,
         width: Math.abs(o.w),
         height: Math.abs(o.h),
-        transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
+        transform: `translate3d(${o.x}px, ${o.y}px, 0)${drawnTurn(o) ? ` rotate(${drawnTurn(o)}deg)` : ""}`,
         zIndex: o.z,
       }}
     >
@@ -134,7 +136,7 @@ function ConnectorEndRing({
         top: 0,
         width: Math.abs(o.w),
         height: Math.abs(o.h),
-        transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
+        transform: `translate3d(${o.x}px, ${o.y}px, 0)${drawnTurn(o) ? ` rotate(${drawnTurn(o)}deg)` : ""}`,
         // As wide on screen at any zoom, just outside the object.
         outline: `${3 / zoom}px solid var(--accent)`,
         outlineOffset: 4 / zoom,
@@ -298,6 +300,12 @@ export function CanvasWorldLayer(props: {
       ? { childCount: frameHeld.get(o.id) ?? 0, dropTarget: dropInto?.has(o.id) ?? false }
       : undefined;
 
+  // A card's tag names its column, which the kanban has: its own string, as
+  // above, so a column renamed draws only the cards in it again.
+  const kanbans = useMemo(() => objects.filter((o) => o.type === "kanban"), [objects]);
+  const cardProps = (o: WhiteboardObject) =>
+    o.type === "card" ? { statusLabel: cardStatusLabel(o, kanbans) } : undefined;
+
   // A stroke the Eraser's drag has crossed fades: its own boolean, as above.
   const strokeProps = (o: WhiteboardObject) =>
     erasing && o.type === "freehand" && erasing.has(o.id) ? { erasing: true } : undefined;
@@ -400,6 +408,7 @@ export function CanvasWorldLayer(props: {
                 lowDetail={brief(o)}
                 {...topicProps(o)}
                 {...frameProps(o)}
+                {...cardProps(o)}
                 {...strokeProps(o)}
                 {...dotProps(o)}
                 selfId={selfId}
@@ -427,6 +436,7 @@ export function CanvasWorldLayer(props: {
                 lowDetail={brief(o)}
                 {...topicProps(o)}
                 {...frameProps(o)}
+                {...cardProps(o)}
                 {...strokeProps(o)}
                 {...dotProps(o)}
                 selfId={selfId}

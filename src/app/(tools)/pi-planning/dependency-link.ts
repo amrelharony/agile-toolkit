@@ -166,48 +166,86 @@ export function syncDependencyEdge(
 }
 
 /**
- * A team was renamed on the board: rename its node on the map too, so its
- * dependencies keep showing under the new name (Scrum of Scrums finds a
- * team by name) and the next edit doesn't split the team into two nodes.
- * The node is the one the team's linked dependencies wait from. When the
- * map already has a node with the new name, the edges this team's items
- * drew move onto that one instead.
+ * A team was renamed on the board: rename its node on the map too, so the
+ * dependencies it waits with, and those that wait on it, keep showing under
+ * the new name (Scrum of Scrums finds a team by name) and the next edit
+ * doesn't split the team into two nodes, where it could wait on itself. The
+ * node is the one with the old name at either end of the board's linked
+ * dependencies; the example's and the user's are renamed apart.
+ *
+ * When the map already has a node with the new name, the edges the board's
+ * items drew move onto that one instead. One that would then repeat an open
+ * edge fills that edge's gaps and gives way to it, as a moved item's does.
+ * Returns those: the edge ids to store in place of the old ones.
  */
 export function renameTeamOnMap(
   items: readonly PiItem[],
-  teamId: string,
   from: string,
   to: string
-): void {
+): ReadonlyMap<string, string> {
+  const replaced = new Map<string, string>();
   const name = to.trim();
-  const linked = items.filter((i) => i.teamId === teamId && i.kind === "dependency" && i.edgeId);
-  if (!name || name === from.trim() || linked.length === 0) return;
+  const linked = items.filter((i) => i.kind === "dependency" && i.edgeId);
+  if (!name || name === from.trim() || linked.length === 0) return replaced;
   updateDependencyMap((map) => {
-    const edges = map.edges.filter((e) => linked.some((i) => i.edgeId === e.id));
-    const node = map.nodes.find(
-      (n) => key(n.label) === key(from) && edges.some((e) => e.from === n.id)
+    const ends = new Set(
+      map.edges.filter((e) => linked.some((i) => i.edgeId === e.id)).flatMap((e) => [e.from, e.to])
     );
-    if (!node) return map;
-    const scope = nodeInScope(
-      node.id.startsWith(EXAMPLE_MAP_PREFIX) ? EXAMPLE_MAP_PREFIX : undefined
-    );
-    const clash = map.nodes.find((n) => n.id !== node.id && scope(n) && key(n.label) === key(name));
-    if (!clash) {
-      return {
-        nodes: map.nodes.map((n) => (n.id === node.id ? { ...n, label: name } : n)),
-        edges: map.edges,
-      };
-    }
-    const own = new Set(
-      edges
+    const drawn = new Set(
+      map.edges
         .filter((e) => linked.some((i) => i.edgeId === e.id && sameRef(e.sourceRef, itemRef(i))))
         .map((e) => e.id)
     );
-    return {
-      nodes: map.nodes,
-      edges: map.edges.map((e) =>
-        own.has(e.id) && e.from === node.id && e.to !== clash.id ? { ...e, from: clash.id } : e
-      ),
-    };
+    let { nodes, edges } = map;
+    for (const node of map.nodes.filter((n) => ends.has(n.id) && key(n.label) === key(from))) {
+      const inScope = nodeInScope(
+        node.id.startsWith(EXAMPLE_MAP_PREFIX) ? EXAMPLE_MAP_PREFIX : undefined
+      );
+      const clash = nodes.find((n) => n.id !== node.id && inScope(n) && key(n.label) === key(name));
+      if (!clash) {
+        nodes = nodes.map((n) => (n.id === node.id ? { ...n, label: name } : n));
+        continue;
+      }
+      const onto = (id: string) => (id === node.id ? clash.id : id);
+      for (const e of edges.filter((x) => drawn.has(x.id))) {
+        const moved = { ...e, from: onto(e.from), to: onto(e.to) };
+        if ((moved.from === e.from && moved.to === e.to) || moved.from === moved.to) continue;
+        const twin = edges.find(
+          (x) =>
+            x.id !== e.id &&
+            x.from === moved.from &&
+            x.to === moved.to &&
+            x.kind === moved.kind &&
+            edgeStatus(x) !== "resolved" &&
+            edgeStatus(e) !== "resolved"
+        );
+        if (!twin) {
+          edges = edges.map((x) => (x.id === e.id ? moved : x));
+          continue;
+        }
+        edges = edges
+          .filter((x) => x.id !== e.id)
+          .map((x) => (x.id === twin.id ? withGapsFilled(x, e) : x));
+        replaced.set(e.id, twin.id);
+      }
+    }
+    return { nodes, edges };
   });
+  // An edge that gave way to one that gave way in turn leads to the last.
+  replaced.forEach((id, old) => {
+    let last = id;
+    while (replaced.has(last)) last = replaced.get(last) as string;
+    replaced.set(old, last);
+  });
+  return replaced;
+}
+
+/** `edge` with the owner, due date and note it lacks from `other`, and its at-risk flag. */
+function withGapsFilled(edge: DependencyEdge, other: DependencyEdge): DependencyEdge {
+  const next = { ...edge };
+  if (!next.owner && other.owner) next.owner = other.owner;
+  if (!next.due && other.due) next.due = other.due;
+  if (!next.note && other.note) next.note = other.note;
+  if (edgeStatus(other) === "at-risk") next.status = "at-risk";
+  return next;
 }

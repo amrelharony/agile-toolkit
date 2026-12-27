@@ -642,6 +642,21 @@ describe("autosave", () => {
     expect(loadDraft(41)).toBeNull();
   });
 
+  it("saves a restored new story without a warning about its own save", async () => {
+    h.auth = owner;
+    saveDraft(NEW_STORY_KEY, { ...draft, title: "Half a story" });
+    rememberOpenStory(NEW_STORY_KEY);
+    render(<ComicsPortal />);
+    expect(await screen.findByDisplayValue("Half a story")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save draft" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Saved.");
+    await screen.findByRole("heading", { name: /Episode 41/ });
+    expect(screen.queryByText(/changed on the server/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Use the server/ })).toBeNull();
+    expect(title().value).toBe("Half a story");
+  });
+
   it("clears the draft once the server has the story, and keeps the form", async () => {
     h.auth = owner;
     render(<ComicsPortal />);

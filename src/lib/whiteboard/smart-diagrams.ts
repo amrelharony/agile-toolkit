@@ -365,6 +365,10 @@ export function diagramToObjects(
         toId: idFor(child),
         stroke: "#94a3b8",
         strokeWidth: 1.5,
+        // Down the tree, as the OKR import: left to themselves they leave by
+        // the sides and run behind the cards.
+        fromAnchor: "bottom",
+        toAnchor: "top",
         routing: "orthogonal",
         arrowEnd: true,
         createdAt: now,

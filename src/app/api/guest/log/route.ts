@@ -20,6 +20,7 @@ import { getGuestSession } from "@/lib/auth/guest-session";
 import { resolveGuestInvite } from "@/lib/squads/invites";
 import { getSquadAdminClient, touchProfileLastSeen } from "@/lib/squads/server";
 import { GuestPayloadError, sanitizeGuestPayload } from "@/lib/history/sanitize";
+import { storableJson } from "@/lib/utils/well-formed";
 import { consumeGuestRateToken } from "../_rate-limit";
 import { readBoundedText, PayloadTooLargeError } from "@/lib/mcp/read-bounded";
 
@@ -230,7 +231,7 @@ export async function POST(req: NextRequest) {
     squad_profile_id: session.profileId,
     tool_id: toolId,
     action,
-    payload,
+    payload: storableJson(payload),
     is_milestone: isMilestone,
     client_id: clientId,
     client_event_id: clientEventId,

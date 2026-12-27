@@ -83,7 +83,7 @@ const nowIso = () => new Date().toISOString();
  * change with no day given is dated the caller's own today.
  */
 const latestDay = (now = Date.now()) => new Date(now + 14 * 3_600_000).toISOString().slice(0, 10);
-/** Today (UTC) for the warnings and the check-in. */
+/** Today (UTC) for a change sent over MCP, its warnings and its check-in. */
 const todayUtc = () => new Date().toISOString().slice(0, 10);
 
 /** Where the verbs read and write: the browser's store, or the user's rows on the server. */
@@ -147,7 +147,7 @@ async function listState(store: Store) {
   const orgTeams = await store.orgTeams();
   const sent = all.some((r) => (r.sentTo ?? []).some((l) => l.route === "decision"));
   const decisions = new Set(sent ? await store.decisionIds() : []);
-  const today = todayUtc();
+  const today = store.today();
   return {
     total: all.filter((r) => !isExampleId(r.id)).length,
     reteamings: all.map((r) => {

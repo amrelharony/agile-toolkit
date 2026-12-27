@@ -573,6 +573,25 @@ describe("deleting the story being refined", () => {
     expect(within(panel()).queryByText(/so it can't be deleted/)).toBeNull();
   });
 
+  it("keeps what was written after a story left the sprint when Undo puts it back", () => {
+    const planned: Story = {
+      ...STORIES[1],
+      status: "todo",
+      sprintId: "s1",
+      sprintHistory: [{ sprintId: "s1", at: "2026-10-05T08:00:00.000Z" }],
+    };
+    useWorkspaceStore.setState({ sprints: [sprint("s1", "active")], stories: [planned] });
+    renderPage();
+    fireEvent.click(
+      within(panel()).getByRole("button", { name: "Remove Refund flow from the sprint" })
+    );
+    act(() =>
+      useWorkspaceStore.getState().upsertStory({ ...story("b")!, title: "Refund flow for guests" })
+    );
+    undoLast();
+    expect(story("b")).toMatchObject({ ...planned, title: "Refund flow for guests" });
+  });
+
   it("offers no bin on a story a closed sprint's left-over became, and says why", () => {
     const carried: Story = {
       ...STORIES[1],

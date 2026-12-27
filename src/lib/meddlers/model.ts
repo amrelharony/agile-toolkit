@@ -1298,6 +1298,25 @@ export function withoutAddedChallenges(
   return left.length === 0 ? null : left.reduce((g, a) => withoutChallenge(g, a.id), game);
 }
 
+/**
+ * The ratings a round saved taken out again, each giving way to the one it
+ * replaced in `before`. One rated again since stays; null when none is left.
+ */
+export function withRatingsUndone(
+  game: MeddlersGame,
+  saved: readonly MeddlersRating[],
+  before: MeddlersGame
+): MeddlersGame | null {
+  const still = saved.filter((r) => {
+    const now = ratingOf(game, r.structureId, r.challengeId);
+    return now?.score === r.score && now.source === r.source && now.answers === r.answers;
+  });
+  if (still.length === 0) return null;
+  const was = still.flatMap((r) => ratingOf(before, r.structureId, r.challengeId) ?? []);
+  const gone = new Set(still.map((r) => ratingOf(game, r.structureId, r.challengeId)));
+  return { ...game, ratings: [...game.ratings.filter((r) => !gone.has(r)), ...was] };
+}
+
 /** The people a spread placed taken out of those teams again (each still there); null when none is. */
 export function withoutPlacements(
   game: MeddlersGame,

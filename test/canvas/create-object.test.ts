@@ -159,14 +159,15 @@ describe("the builders", () => {
     expect(bare).toMatchObject({ stroke: "#00f0ff", strokeWidth: 4, dashed: true });
   });
 
-  it("make text at the bar's M size, left aligned", () => {
+  it("make text at the bar's M size, on its own language's side", () => {
     expect(makeText(ctx(), RECT)).toMatchObject({
       type: "text",
       fontSize: TEXT_DEFAULT_FONT_SIZE,
       color: "#e5e7eb",
-      align: "left",
       content: "",
     });
+    // Unset: an Arabic text starts on the right (text-direction.test).
+    expect(makeText(ctx(), RECT)).not.toHaveProperty("align");
     expect(makeText(ctx(), RECT, { style: { color: "#fca5a5", fontSize: 40 } })).toMatchObject({
       fontSize: 40,
       color: "#fca5a5",

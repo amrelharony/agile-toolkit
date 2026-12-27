@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { nanoid } from "nanoid";
 import { Archive, ArchiveRestore, Mountain, Plus, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
@@ -25,6 +25,7 @@ import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { generateHillChartPrompts } from "@/lib/ai-prompts/hill-chart";
 import { hillChartUpdateNoteTask, updateNoteInput } from "@/lib/ai/tasks/hill-chart.lite";
+import { useToday } from "@/hooks/use-today";
 import type { UpdateNoteOutput } from "@/lib/ai/tasks/hill-chart.lite";
 import type { AiSource } from "@/lib/ai/task-types";
 import { cheer } from "@/lib/celebrate/cheer";
@@ -55,6 +56,8 @@ import {
   sideOf,
   type ScopeValues,
 } from "@/lib/hill-chart/model";
+import { AMR_HILL_CHART } from "@/lib/mascot/pictures/hill-chart";
+import { AMR_SHELF } from "@/lib/mascot/pictures/shelf";
 import { EPIC_ROADMAP_ID } from "@/lib/roadmap/epic-source";
 import { STORY_STATUS_LABEL, epicRollup, linkedStories, rollupLabel } from "@/lib/roadmap/rollup";
 import { sprintsNewestFirst } from "@/lib/sprints/series";
@@ -68,6 +71,7 @@ import {
   type Story,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { undoNote } from "@/lib/utils/undo-note";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { buildExample } from "./example";
 import { ChartFields, SELECT_CLASS, ScopeFields, type LinkOption } from "./fields";
@@ -108,6 +112,8 @@ const byData = (attr: string, id: string) =>
   Array.from(document.querySelectorAll<HTMLElement>(`[${attr}]`)).find(
     (e) => e.getAttribute(attr) === id
   );
+const focusAddScope = () =>
+  focusSoon(() => document.querySelector<HTMLElement>("[data-hill-add] input"));
 /** Once the chart in view goes: the chart picker, or the example button when none is left. */
 const focusChartPicker = () =>
   focusSoon(
@@ -140,15 +146,20 @@ export function HillChartClient() {
   const announce = useAnnounce();
 
   const charts = useMemo(() => readHillCharts(raw), [raw]);
-  // "Now" moves on with each write, so days since a move stay true without a ticking clock.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `raw` is the trigger, on purpose.
-  const now = useMemo(() => new Date(), [raw]);
+  // "Now" moves on with each write and each new day, so days since a move, and
+  // whether today has a check-in, stay true without a ticking clock.
+  const day = useToday();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `raw` and `day` are the triggers, on purpose.
+  const now = useMemo(() => new Date(), [raw, day]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [creating, setCreating] = useState(false);
+  const newChartRef = useRef<HTMLButtonElement>(null);
   const [editingScope, setEditingScope] = useState<string | null>(null);
   const [sinceId, setSinceId] = useState<string | null>(null);
-  const [checkNote, setCheckNote] = useState("");
+  // The note being typed for each chart, by its id: one chart's words must not
+  // be checked in on another.
+  const [checkNotes, setCheckNotes] = useState<Readonly<Record<string, string>>>({});
   const [update, setUpdate] = useState<
     (UpdateNoteOutput & { chartId: string; source: AiSource }) | null
   >(null);
@@ -156,6 +167,12 @@ export function HillChartClient() {
   const visible = charts.filter((c) => showArchived || !c.archived || c.id === selectedId);
   const chart = charts.find((c) => c.id === selectedId) ?? charts.find((c) => !c.archived) ?? null;
   const hasExample = hasExampleItems(charts);
+  // Stay on the chart that is shown: one started in a second tab comes first in
+  // the list, and would take the words being typed here.
+  const shownId = chart?.id;
+  useEffect(() => {
+    if (shownId && shownId !== selectedId) setSelectedId(shownId);
+  }, [shownId, selectedId]);
 
   const epics = (roadmaps ?? []).find((d) => d.id === EPIC_ROADMAP_ID)?.epics ?? NO_EPICS;
   const storyById = useMemo(() => new Map(stories.map((s) => [s.id, s])), [stories]);
@@ -238,34 +255,38 @@ export function HillChartClient() {
     setSelectedId(id);
     setCreating(false);
     announce(`Started the hill chart “${short(v.title)}”`);
-  };
-
-  /** A change to the chart with Undo (the chart as it was comes back). */
-  const changeChart = (c: HillChart, label: string, fn: (x: HillChart) => HillChart) => {
-    const before = findChart(c.id);
-    if (!before) return;
-    undoable({
-      label,
-      apply: () => {
-        patchChart(c.id, fn);
-        record(c.id, HILL_CHART_ACTIONS.CHART_UPDATED, {});
-      },
-      revert: () => saveChart(before),
-    });
-    announce(label);
+    focusAddScope();
   };
 
   const toggleArchive = (c: HillChart) => {
     const archiving = !c.archived;
-    changeChart(c, `${archiving ? "Archived" : "Restored"} “${short(c.title)}”`, (x) => {
-      const next = { ...x };
-      if (archiving) next.archived = true;
-      else delete next.archived;
-      return next;
+    const label = `${archiving ? "Archived" : "Restored"} “${short(c.title)}”`;
+    /** Only the flag, both ways: a scope moved since stays where it is. */
+    const setArchived = (on: boolean) =>
+      patchChart(c.id, (x) => {
+        const next = { ...x };
+        if (on) next.archived = true;
+        else delete next.archived;
+        return next;
+      });
+    undoable({
+      label,
+      apply: () => {
+        setArchived(archiving);
+        record(c.id, HILL_CHART_ACTIONS.CHART_UPDATED, {});
+      },
+      revert: () => {
+        setArchived(!archiving);
+        if (archiving) setSelectedId(c.id);
+      },
     });
+    announce(label);
     if (archiving && !showArchived) {
       setSelectedId(null);
       focusChartPicker();
+    } else {
+      // The list shows archived charts: this one stays open, also when no one had picked it.
+      setSelectedId(c.id);
     }
   };
 
@@ -279,7 +300,9 @@ export function HillChartClient() {
         record(c.id, HILL_CHART_ACTIONS.CHART_REMOVED, {});
       },
       revert: () => {
-        if (removed) saveChart(removed);
+        if (!removed) return;
+        saveChart(removed);
+        setSelectedId(removed.id);
       },
     });
     setSelectedId(null);
@@ -353,7 +376,6 @@ export function HillChartClient() {
     }
     record(c.id, HILL_CHART_ACTIONS.CHART_UPDATED, {});
     announce(`Saved “${short(values.title)}”`);
-    focusSoon(() => byData("data-scope-title", scope.id));
   };
 
   const removeScope = (c: HillChart, scope: HillScope) => {
@@ -369,7 +391,8 @@ export function HillChartClient() {
     record(c.id, HILL_CHART_ACTIONS.SCOPE_REMOVED, { scopeId: scope.id });
     if (editingScope === scope.id) setEditingScope(null);
     announce(label);
-    focusSoon(() => (near ? byData("data-scope-delete", near.id) : null));
+    if (near) focusSoon(() => byData("data-scope-delete", near.id));
+    else focusAddScope();
   };
 
   const doCheckIn = (c: HillChart) => {
@@ -379,23 +402,41 @@ export function HillChartClient() {
     const moved = movement(before, lastCheckIn(before)).filter(
       (m) => m.direction === "forward" || m.direction === "back"
     ).length;
+    const note = checkNotes[c.id] ?? "";
+    const at = new Date();
     undoable({
       label: replacing ? "Replaced today's check-in" : "Checked in",
       apply: () => {
-        patchChart(c.id, (x) =>
-          checkIn(x, new Date(), checkNote, `${HILL_CHECK_IN_ID_PREFIX}${nanoid(8)}`)
-        );
+        patchChart(c.id, (x) => checkIn(x, at, note, `${HILL_CHECK_IN_ID_PREFIX}${nanoid(8)}`));
         record(c.id, HILL_CHART_ACTIONS.CHECKED_IN, {
           scopes: before.scopes.length,
           moved,
         });
       },
-      revert: () => saveChart(before),
+      revert: () => {
+        // Only this check-in: what was moved or added since stays, and so
+        // does a later check-in that took its place.
+        const current = findChart(c.id);
+        if (!current) return;
+        const mine = current.checkIns.find((k) => k.at === at.toISOString());
+        if (!mine) {
+          undoNote("Not undone: this chart was checked in again since.");
+          return;
+        }
+        patchChart(c.id, (x) => {
+          const rest = x.checkIns.filter((k) => k.id !== mine.id);
+          const back = before.checkIns.filter((k) => !rest.some((r) => r.id === k.id));
+          const checkIns = [...back, ...rest].sort((a, b) => a.at.localeCompare(b.at));
+          return { ...x, checkIns };
+        });
+        // The words go back in the box, unless a new note was begun there.
+        setCheckNotes((all) => (all[c.id] ? all : { ...all, [c.id]: note }));
+      },
     });
-    setCheckNote("");
+    setCheckNotes((all) => ({ ...all, [c.id]: "" }));
     setSinceId(null);
     announce(
-      `${replacing ? "Replaced today's check-in" : "Checked in"}: ${before.scopes.length} scopes saved, ${moved} moved since the last one`
+      `${replacing ? "Replaced today's check-in" : "Checked in"}: ${before.scopes.length} ${before.scopes.length === 1 ? "scope" : "scopes"} saved, ${moved} moved since the last one`
     );
   };
 
@@ -430,6 +471,7 @@ export function HillChartClient() {
     setSelectedId(ex.id);
   };
   const clearExample = () => {
+    const shown = selectedId;
     let removed: HillChart[] = [];
     undoable({
       label: "Cleared the example",
@@ -439,7 +481,10 @@ export function HillChartClient() {
           .map((c) => removeChart(c.id))
           .filter((c): c is HillChart => c !== null);
       },
-      revert: () => removed.forEach(saveChart),
+      revert: () => {
+        removed.forEach(saveChart);
+        if (removed.some((c) => c.id === shown)) setSelectedId(shown);
+      },
     });
     setSelectedId(null);
   };
@@ -491,7 +536,14 @@ export function HillChartClient() {
       <ItemForm
         form={chartForm}
         submitLabel="Start chart"
-        onCancel={charts.length > 0 ? () => setCreating(false) : undefined}
+        onCancel={
+          charts.length > 0
+            ? () => {
+                setCreating(false);
+                focusSoon(() => newChartRef.current);
+              }
+            : undefined
+        }
       >
         <ChartFields form={chartForm} sprints={sprintOptions} epics={epicOptions} />
       </ItemForm>
@@ -522,7 +574,11 @@ export function HillChartClient() {
           <>
             {newChartCard}
             <div data-hill-empty>
-              <EmptyState icon={Mountain} action={<LoadExampleButton onLoad={loadExample} />}>
+              <EmptyState
+                picture={AMR_HILL_CHART}
+                icon={Mountain}
+                action={<LoadExampleButton onLoad={loadExample} />}
+              >
                 No hill charts yet. Start one for a sprint or an epic above, add its pieces of work,
                 and place each on the hill: uphill while you are still working it out, downhill once
                 it only needs doing.
@@ -565,6 +621,7 @@ export function HillChartClient() {
                 Show archived
               </label>
               <Button
+                ref={newChartRef}
                 type="button"
                 variant="outline"
                 size="sm"
@@ -591,8 +648,10 @@ export function HillChartClient() {
             </ActionRow>
 
             {!chart ? (
-              <EmptyState icon={Mountain}>
-                Every chart is archived. Tick Show archived to open one, or start a new chart.
+              <EmptyState picture={AMR_SHELF} icon={Mountain}>
+                {showArchived
+                  ? "Every chart is archived. Pick one under Chart to open it, or start a new chart."
+                  : "Every chart is archived. Tick Show archived to open one, or start a new chart."}
               </EmptyState>
             ) : (
               <ChartBody
@@ -610,8 +669,8 @@ export function HillChartClient() {
                 since={since}
                 moveById={moveById}
                 checkedToday={checkedToday}
-                checkNote={checkNote}
-                setCheckNote={setCheckNote}
+                checkNote={checkNotes[chart.id] ?? ""}
+                setCheckNote={(note) => setCheckNotes((all) => ({ ...all, [chart.id]: note }))}
                 setSinceId={setSinceId}
                 update={update && update.chartId === chart.id ? update : null}
                 setUpdate={(u) => setUpdate(u ? { ...u, chartId: chart.id } : null)}
@@ -625,7 +684,7 @@ export function HillChartClient() {
                 onDelete={() => removeWholeChart(chart)}
                 scopeLinks={(id) => scopeLinks(chart, id)}
                 scopeForm={
-                  <section aria-label="Add a scope">
+                  <section aria-label="Add a scope" data-hill-add="">
                     <SectionCard title="Add a scope" icon={Plus}>
                       {hasRoomForScope(chart) ? (
                         <ItemForm form={scopeForm} submitLabel="Add scope">
@@ -736,7 +795,9 @@ function ChartBody({
   return (
     <div className="space-y-4">
       <SectionCard
-        title={chart.title}
+        title={
+          <span className="block whitespace-normal [overflow-wrap:anywhere]">{chart.title}</span>
+        }
         icon={Mountain}
         titleSize="lg"
         actions={
@@ -779,8 +840,8 @@ function ChartBody({
           ) : (
             <>
               <p className="text-sm font-medium text-text">
-                {over} of {chart.scopes.length}{" "}
-                {chart.scopes.length === 1 ? "scope is" : "scopes are"} over the hill
+                {over} of {chart.scopes.length} {chart.scopes.length === 1 ? "scope" : "scopes"}{" "}
+                {over === 1 || chart.scopes.length === 1 ? "is" : "are"} over the hill
                 {stuckIds.size > 0 ? `; ${stuckIds.size} stuck uphill` : ""}.
               </p>
               <HillView scopes={chart.scopes} stuckIds={stuckIds} onMove={onMove} />
@@ -966,7 +1027,10 @@ function ChartBody({
                   getLinks={links.getLinks}
                   onLinksChange={links.onLinksChange}
                   onMove={(p) => onMove(s.id, p)}
-                  onEdit={(on) => setEditingScope(on ? s.id : null)}
+                  onEdit={(on) => {
+                    setEditingScope(on ? s.id : null);
+                    if (!on) focusSoon(() => byData("data-scope-edit", s.id));
+                  }}
                   onSave={(v) => onEdit(s, v)}
                   onRemove={() => onRemove(s)}
                 />

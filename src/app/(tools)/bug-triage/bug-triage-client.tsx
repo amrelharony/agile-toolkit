@@ -35,16 +35,18 @@ import {
   hasExampleItems,
   isExampleId,
 } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { generateBugTriagePrompts } from "@/lib/ai-prompts/bug-triage";
 import { cheer } from "@/lib/celebrate/cheer";
 import { sendHandoff, type HandoffLinkStore } from "@/lib/handoffs/send";
 import { activeSprintOf } from "@/lib/handoffs/targets/interrupt";
 import { BUG_TRIAGE_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
-import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BugCloseReason, BugReport, InterruptItem } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { putBack } from "@/lib/utils/put-back";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import {
   CELL_ADVICE,
@@ -72,6 +74,7 @@ import {
   type BugRoute,
   type BugValues,
 } from "@/lib/bug-triage/model";
+import { AMR_BUG_TRIAGE } from "@/lib/mascot/pictures/bug-triage";
 import { AllBugs } from "./all-bugs";
 import { BugDetail, EXAMPLE_NOT_SENT, NO_SPRINT, SendButtons, type BugActions } from "./bug-detail";
 import { BugGrid, type GridCell } from "./bug-grid";
@@ -99,7 +102,7 @@ export function BugTriageClient() {
   const sprints = useWorkspaceStore((s) => s.sprints);
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [cell, setCell] = useState<GridCell | null>(null);
   const logRef = useRef<HTMLInputElement>(null);
@@ -196,7 +199,17 @@ export function BugTriageClient() {
     const moves = list.flatMap((s) => {
       const prev = findBug(s.id);
       return prev && needsTriage(prev)
-        ? [{ prev, placed: { severity: s.severity, priority: s.priority } }]
+        ? [
+            {
+              prev,
+              next: triageBug(
+                prev,
+                { severity: s.severity, priority: s.priority, checks: prev.checks },
+                nowIso()
+              ),
+              placed: { severity: s.severity, priority: s.priority },
+            },
+          ]
         : [];
     });
     const first = moves[0];
@@ -207,11 +220,24 @@ export function BugTriageClient() {
           ? `Placed “${short(first.prev.title)}” at ${placeText(first.placed)}`
           : `Placed ${moves.length} bugs`,
       kind: "success",
-      apply: () =>
-        moves.forEach(({ prev, placed }) =>
-          saveBug(triageBug(prev, { ...placed, checks: prev.checks }, nowIso()))
-        ),
-      revert: () => moves.forEach(({ prev }) => saveBug(prev)),
+      apply: () => moves.forEach(({ next }) => saveBug(next)),
+      // Back in the queue with what was written since; one moved to another
+      // cell since stays there.
+      revert: () => {
+        let moved = 0;
+        moves.forEach(({ prev, next }) =>
+          patchBug(prev.id, (b) => {
+            if (b.severity === next.severity && b.priority === next.priority) {
+              return putBack(b, prev, next);
+            }
+            if (!needsTriage(b)) moved++;
+            return b;
+          })
+        );
+        if (moved > 0) {
+          undoNote(`Not undone for ${moved} ${moved === 1 ? "bug" : "bugs"}: moved again since.`);
+        }
+      },
     });
     for (const { prev, placed } of moves)
       record(prev, BUG_TRIAGE_ACTIONS.BUG_TRIAGED, {
@@ -253,11 +279,17 @@ export function BugTriageClient() {
   const close = (bug: BugReport, reason: BugCloseReason, duplicateOf?: string) => {
     const prev = findBug(bug.id);
     if (!prev) return;
+    const next = closeBug(prev, reason, nowIso(), duplicateOf);
     const label = `Closed “${short(prev.title)}” as ${CLOSE_REASON_LABEL[reason].toLowerCase()}`;
     undoable({
       label,
-      apply: () => saveBug(closeBug(prev, reason, nowIso(), duplicateOf)),
-      revert: () => saveBug(prev),
+      apply: () => saveBug(next),
+      // Only the closing: what was edited or sent since stays.
+      revert: () => {
+        patchBug(prev.id, (b) =>
+          putBack(b, prev, next, undefined, keptNote(`“${short(prev.title)}”`))
+        );
+      },
     });
     record(bug, BUG_TRIAGE_ACTIONS.BUG_CLOSED, { bugId: bug.id, reason });
     announce(label);
@@ -441,7 +473,11 @@ export function BugTriageClient() {
           )}
 
           {bugs.length === 0 ? (
-            <EmptyState icon={BugPlay} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_BUG_TRIAGE}
+              icon={BugPlay}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No bugs yet. Log one above in a line: it waits here to be triaged, then goes to the
               sprint, the backlog or gets closed.
             </EmptyState>

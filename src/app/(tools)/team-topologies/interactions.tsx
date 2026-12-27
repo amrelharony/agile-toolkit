@@ -38,6 +38,7 @@ import {
   type LinkField,
 } from "@/lib/team-topologies/model";
 import { cn } from "@/lib/utils";
+import { focusInView } from "@/lib/utils/form";
 import { SELECT_CLASS } from "./fields";
 
 /** A link row's element id, for What to look at's links. */
@@ -58,6 +59,7 @@ export function Interactions({ teams, links, today, onSave, onEnd, onRemove }: I
   const [formKey, setFormKey] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
   const headRef = useRef<HTMLParagraphElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
   const [focusAfter, setFocusAfter] = useState<number | null>(null);
   const ordered = linksInOrder(links, today);
   const nameOf = (id: string) => teams.find((t) => t.id === id)?.name ?? "";
@@ -83,6 +85,12 @@ export function Interactions({ teams, links, today, onSave, onEnd, onRemove }: I
     (target ?? row ?? headRef.current)?.focus();
   }, [focusLink]);
 
+  // Edit opens the form above the list, off a phone's screen from most rows: go to it.
+  useEffect(() => {
+    const first = editing && formRef.current?.querySelector("select");
+    if (first) focusInView(first);
+  }, [editing]);
+
   if (teams.length < 2) {
     return (
       <p className="text-sm text-sub">Add two teams first, then say how they work together.</p>
@@ -91,26 +99,29 @@ export function Interactions({ teams, links, today, onSave, onEnd, onRemove }: I
 
   return (
     <div className="min-w-0 space-y-4">
-      <LinkForm
-        key={`${editing?.id ?? "new"}-${formKey}`}
-        link={editing}
-        teams={teams}
-        links={links}
-        onSave={(link, added) => {
-          onSave(link, added);
-          setEditing(null);
-          setFormKey((k) => k + 1);
-          setFocusLink({ id: link.id });
-        }}
-        onCancel={
-          editing
-            ? () => {
-                setFocusLink({ id: editing.id, edit: true });
-                setEditing(null);
-              }
-            : undefined
-        }
-      />
+      <div ref={formRef}>
+        <LinkForm
+          key={`${editing?.id ?? "new"}-${formKey}`}
+          // As it is now, not as it was when Edit was pressed.
+          link={editing && (links.find((l) => l.id === editing.id) ?? editing)}
+          teams={teams}
+          links={links}
+          onSave={(link, added) => {
+            onSave(link, added);
+            setEditing(null);
+            setFormKey((k) => k + 1);
+            setFocusLink({ id: link.id });
+          }}
+          onCancel={
+            editing
+              ? () => {
+                  setFocusLink({ id: editing.id, edit: true });
+                  setEditing(null);
+                }
+              : undefined
+          }
+        />
+      </div>
 
       <p ref={headRef} tabIndex={-1} className="text-sm font-semibold text-text outline-none">
         {links.length === 0 ? "No links between teams yet." : "Links between teams"}
@@ -170,7 +181,8 @@ export function Interactions({ teams, links, today, onSave, onEnd, onRemove }: I
                       className="min-touch-coarse gap-1"
                       aria-label={`Edit: ${text}`}
                       data-link-edit
-                      onClick={() => setEditing(l)}
+                      // A copy, so that a second press goes to the form again.
+                      onClick={() => setEditing({ ...l })}
                     >
                       <Pencil aria-hidden="true" />
                       Edit

@@ -1,3 +1,4 @@
+import { withTimerStopped } from "@/lib/retro/board-timer";
 import type { HandoffLink, RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
 
 /**
@@ -26,7 +27,7 @@ export const RETRO_ARCHIVE_LIMIT = 52;
 
 export function archivedRetroCopy(board: RetroBoard, now = new Date()): RetroBoard {
   const at = now.toISOString();
-  return { ...board, id: `retro:${at}`, archivedAt: at, timerRunning: false };
+  return { ...withTimerStopped(board), id: `retro:${at}`, archivedAt: at };
 }
 
 /** Whether a board holds anything worth keeping. */
@@ -115,7 +116,7 @@ export function boardBeforeNewRetro(
       : cards.map((c) =>
           c.groupedWith && folded.has(c.groupedWith) ? { ...c, groupedWith: null } : c
         );
-  return { ...before, cards: out, timerRunning: false };
+  return { ...withTimerStopped(before), cards: out };
 }
 
 export function retroActionItems(board: RetroBoard): RetroCard[] {

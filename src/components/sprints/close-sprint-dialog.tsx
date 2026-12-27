@@ -14,6 +14,7 @@ import {
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { useItemForm } from "@/components/shared/item-form";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Sprint, SprintSeries, Story } from "@/lib/stores/workspace-types";

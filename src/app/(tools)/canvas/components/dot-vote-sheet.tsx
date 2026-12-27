@@ -291,7 +291,7 @@ export function DotVoteSheet({
             </div>
           </fieldset>
           <div className="flex flex-wrap items-center gap-3">
-            <div role="group" aria-label="Dots each" className="flex items-center gap-1">
+            <div role="group" aria-label="Dots each" className="flex flex-wrap items-center gap-1">
               <span className="mr-1 text-sm text-sub">Dots each</span>
               <button
                 type="button"

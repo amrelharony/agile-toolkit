@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AlertTriangle, Clock, TrendingUp, UserPlus } from "lucide-react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -11,20 +11,27 @@ import { ActionRow } from "@/components/shared/action-row";
 import { StatCard } from "@/components/shared/stat-card";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { CalloutAlert } from "@/components/shared/callout-alert";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { ResetButton } from "@/components/shared/reset-button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { usePersisted } from "@/lib/utils/use-persisted";
 import { removeWithUndo } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
+import { focusBeside } from "@/lib/utils/focus-soon";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { ONBOARDING_TRACKER_ACTIONS } from "@/lib/history/event-actions";
 import { generateOnboardingTrackerPrompts } from "@/lib/ai-prompts/onboarding-tracker";
-import { todayIso } from "@/lib/sprints/series";
+import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
+import { AMR_WELCOME_IN } from "@/lib/mascot/pictures/welcome-in";
 import { addToRoster, findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -40,7 +47,6 @@ import {
 import {
   STORAGE_KEY,
   TEMPLATES_KEY,
-  daysToComplete,
   memberFor,
   milestonesFrom,
   normalizeOnboardees,
@@ -60,10 +66,13 @@ import { PersonForm, type PersonValues } from "./person-form";
 import { TemplateSection } from "./template-section";
 
 // Recharts loads with the ramp curve, not the page.
-const RampCurveChart = dynamic(() => import("./charts").then((m) => m.RampCurveChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const RampCurveChart = dynamic(
+  part(() => import("./charts").then((m) => m.RampCurveChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 type ListUpdate<T> = (list: readonly T[]) => T[];
 
@@ -115,12 +124,7 @@ export function OnboardingTrackerClient() {
     )
   );
 
-  // Today, re-read every minute so a page left open over midnight moves on.
-  const [today, setToday] = useState(() => todayIso());
-  useEffect(() => {
-    const i = setInterval(() => setToday(todayIso()), 60_000);
-    return () => clearInterval(i);
-  }, []);
+  const today = useToday();
 
   // The example lives here only: nothing in it reaches the saved people,
   // nor the saved template (it gets a copy to try edits on).
@@ -191,7 +195,10 @@ export function OnboardingTrackerClient() {
     announce(`Saved ${values.name}`);
   };
 
-  const removePerson = (person: Onboardee) => {
+  /** Around the Add form: where focus goes once the last person is removed. */
+  const addRef = useRef<HTMLDivElement>(null);
+  const removePerson = (person: Onboardee, button: HTMLElement) => {
+    focusBeside(button.closest("[data-person]"), () => addRef.current?.querySelector("input"));
     removeWithUndo<Onboardee>({
       label: `Removed ${person.name}`,
       update: writePeople,
@@ -250,20 +257,35 @@ export function OnboardingTrackerClient() {
   };
 
   // Clear all: the people go (the template stays); Undo puts them back.
-  const resetSnapshot = useRef<unknown>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: unknown = null;
   const reset = () => {
-    resetSnapshot.current = stored;
+    resetSnapshot = stored;
     setStored([]);
     log(ONBOARDING_TRACKER_ACTIONS.ONBOARDING_RESET, { people: onboardees.length });
   };
-  const undoReset = () => setStored(resetSnapshot.current ?? []);
+  // Someone added since the clear stays.
+  const undoReset = () => setStored((now: unknown) => putBackDoc(now, resetSnapshot ?? [], []));
 
-  const templateSnapshot = useRef<unknown>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let templateSnapshot: unknown = null;
   const restoreBuiltIns = () => {
-    templateSnapshot.current = storedTemplates;
+    templateSnapshot = storedTemplates;
     setStoredTemplates(null);
   };
-  const undoRestoreBuiltIns = () => setStoredTemplates(templateSnapshot.current);
+  // A milestone added to the built-ins since stays, beside the ones that come back.
+  const undoRestoreBuiltIns = () =>
+    setStoredTemplates((now: unknown) =>
+      now === null
+        ? templateSnapshot
+        : putBackDoc(
+            templatesOf(now),
+            templatesOf(templateSnapshot),
+            templatesOf(null),
+            // After the write: this runs while the page renders.
+            () => queueMicrotask(keptNote("the template"))
+          )
+    );
 
   /* ── Numbers ──────────────────────────────────────────────────────── */
 
@@ -312,20 +334,7 @@ export function OnboardingTrackerClient() {
               "Days to complete",
               "Notes",
             ],
-            rows: onboardees.flatMap((p) =>
-              p.milestones.map((m) => [
-                p.name,
-                p.role ?? "",
-                p.buddy ?? "",
-                p.startDate,
-                p.description ?? "",
-                m.name,
-                m.targetDays,
-                m.completedAt ?? "",
-                daysToComplete(p, m) ?? "",
-                m.notes ?? "",
-              ])
-            ),
+            rows: onboardingCsvRows(onboardees),
           }}
           jsonData={onboardees}
         />
@@ -395,19 +404,27 @@ export function OnboardingTrackerClient() {
       )}
 
       <SectionCard title="Add a new joiner" icon={UserPlus} className="mb-4">
-        <PersonForm
-          initial={{ name: "", role: "", buddy: "", startDate: today, description: "" }}
-          submitLabel="Add onboardee"
-          onSave={addOnboardee}
-          offerAddToRoster={!preview}
-        />
+        <div ref={addRef}>
+          <PersonForm
+            initial={{ name: "", role: "", buddy: "", startDate: today, description: "" }}
+            submitLabel="Add onboardee"
+            onSave={addOnboardee}
+            offerAddToRoster={!preview}
+          />
+        </div>
         <p className="mt-2 text-xs text-sub">
-          They start with the {templates.length} milestones of the template below.
+          {templates.length === 0
+            ? "They start with no milestones: the template below is empty."
+            : `They start with the ${templates.length} ${plural(templates.length, "milestone", "milestones")} of the template below.`}
         </p>
       </SectionCard>
 
       {onboardees.length === 0 ? (
-        <EmptyState icon={UserPlus} action={<LoadExampleButton onLoad={loadExample} />}>
+        <EmptyState
+          picture={AMR_WELCOME_IN}
+          icon={UserPlus}
+          action={<LoadExampleButton onLoad={loadExample} />}
+        >
           No onboardees yet. Add your first new joiner above to start tracking their ramp.
         </EmptyState>
       ) : (
@@ -423,18 +440,14 @@ export function OnboardingTrackerClient() {
               onPatchMilestone={(m, patch) => patchMilestone(p, m.id, patch)}
               onSaveDetails={(values) => saveDetails(p, values)}
               onAddToRoster={() => linkToRoster(p)}
-              onRemove={() => removePerson(p)}
+              onRemove={(button) => removePerson(p, button)}
             />
           ))}
         </div>
       )}
 
       {onboardees.length > 0 && (
-        <SectionCard
-          title="Ramp curve (milestones reached over time)"
-          icon={TrendingUp}
-          className="mb-4"
-        >
+        <SectionCard title="Ramp curve" icon={TrendingUp} className="mb-4">
           {rampHasPoint ? (
             <ChartFigure
               label="Ramp curve"
@@ -447,6 +460,8 @@ export function OnboardingTrackerClient() {
             </ChartFigure>
           ) : (
             <NotEnoughData
+              // One of him on the page: the overdue notice above has him first.
+              amr={stats.overdue === 0}
               have={mostReached}
               need="average"
               unit={["new joiner", "new joiners"]}

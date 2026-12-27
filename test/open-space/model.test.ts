@@ -34,7 +34,13 @@ import {
   sessionsFromPosts,
   sessionsFromRound,
 } from "@/lib/open-space/board";
-import { blankSetup, setupOf, validateOpenSpace, withStoredLanes } from "@/lib/open-space/setup";
+import {
+  blankSetup,
+  setupOf,
+  validateOpenSpace,
+  withSetup,
+  withStoredLanes,
+} from "@/lib/open-space/setup";
 import { layoutProblems } from "@/lib/boards/model";
 import type { OpenSpaceEvent, OpenSpaceSession } from "@/lib/stores/workspace-types";
 import { buildExample } from "@/app/(tools)/open-space/example";
@@ -487,6 +493,11 @@ describe("now and next, status, setup", () => {
     if (!ok.ok) return;
     expect(ok.values.spaces.map((s) => s.id)).toEqual(["space-1", "space-2", "space-3", "space-4"]);
     expect(ok.values.title).toBe("Guild day");
+    // A year left half typed is a real day too.
+    expect(validateOpenSpace({ ...blank, title: "A", theme: "B?", date: "0202-12-30" })).toEqual({
+      ok: false,
+      errors: { date: "Check the year." },
+    });
     // An event's own lanes keep their ids.
     const again = validateOpenSpace(setupOf(event()));
     expect(again.ok && again.values.spaces.map((s) => s.id)).toEqual(["big", "small"]);
@@ -546,6 +557,34 @@ describe("now and next, status, setup", () => {
     ]);
     // Without a stored event the draft is checked as it is.
     expect(withStoredLanes(draft, null)).toBe(draft);
+  });
+
+  it("keeps the lanes another tab added, changed or removed while the form was open", () => {
+    const opened = event({ spaces: spacesFrom(["A", "B", "C"].map((name) => ({ name }))) });
+    const [a, b] = opened.spaces;
+    // Elsewhere: seats for A, C taken out, Garden and a 12:00 added, a session placed there.
+    const now = event({
+      spaces: [{ ...a, seats: 12 }, b, { id: "space-9", name: "Garden" }],
+      slots: [...opened.slots, { id: "s9", label: "12:00", start: "12:00" }],
+      sessions: [session("x", "Outside", { col: "space-9", row: "s9" })],
+    });
+    // In the form: A gets another name, B goes, Hall comes; the slots aren't touched.
+    const d = setupOf(opened);
+    const draft = {
+      ...d,
+      spaces: [{ ...d.spaces[0], name: "Atrium" }, d.spaces[2], { name: "Hall", seats: "" }],
+    };
+    const out = validateOpenSpace(withStoredLanes(draft, now));
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    const saved = withSetup(now, opened, out.values);
+    expect(saved.spaces).toEqual([
+      { id: "space-1", name: "Atrium", seats: 12 },
+      { id: "space-4", name: "Hall" },
+      { id: "space-9", name: "Garden" },
+    ]);
+    expect(saved.slots).toEqual(now.slots);
+    expect(saved.sessions).toMatchObject([{ id: "x", col: "space-9", row: "s9" }]);
   });
 
   it("makes lanes from names, without blanks or repeats", () => {

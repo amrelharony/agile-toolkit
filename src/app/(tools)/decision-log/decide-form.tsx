@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PersonPicker } from "@/components/team/person-picker";
+import { useDraftDay } from "@/hooks/use-today";
 import type { Decision, TeamMember } from "@/lib/stores/workspace-types";
 import {
   DECISION_TEXT_MAX,
@@ -16,6 +17,7 @@ import {
 } from "@/lib/decisions/model";
 import { TEMPLATES } from "@/lib/decisions/templates";
 import { findRosterMember } from "@/lib/team/names";
+import { followUntouched } from "@/lib/utils/follow-untouched";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { decidedDayError } from "./view";
 
@@ -110,8 +112,23 @@ export function DecideForm({
     validate: (draft) => validateDecide(d, draft, today, roster, rejecting),
     onSave: (input) => onSave(input),
     resetOnSave: false,
+    // The words and the option they pick are one answer: another tab's option
+    // never lands beside the words typed here.
+    follow: (typed, was, now) => {
+      const next = followUntouched(typed, was, now);
+      const same = typed.outcome === was.outcome && typed.chosenOptionId === was.chosenOptionId;
+      return same
+        ? next
+        : { ...next, outcome: typed.outcome, chosenOptionId: typed.chosenOptionId };
+    },
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, "date", today);
+  // Opened by its button, which gives way to it: focus goes to the first field.
+  const { formRef } = form;
+  useEffect(() => {
+    formRef.current?.querySelector("textarea")?.focus();
+  }, [formRef]);
 
   return (
     <ItemForm

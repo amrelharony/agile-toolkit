@@ -46,7 +46,12 @@ export function StickyShapePicker({
     pick(SHAPES[next]);
   };
   return (
-    <div role="radiogroup" aria-label="Sticky size" className={cn("flex gap-1", className)}>
+    // Wraps: in the narrow sheet at a board's side, Wide was out of sight.
+    <div
+      role="radiogroup"
+      aria-label="Sticky size"
+      className={cn("flex flex-wrap gap-1", className)}
+    >
       {SHAPES.map((id, i) => {
         const on = id === shape;
         const { w, h } = STICKY_SHAPES[id];

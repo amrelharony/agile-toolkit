@@ -1,4 +1,5 @@
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
+import { redirectHere } from "@/lib/server/redirect-here";
 import { getSquadAdminClient } from "@/lib/squads/server";
 import {
   VIP_COOKIE,
@@ -48,12 +49,7 @@ async function countActivation(): Promise<void> {
 export async function GET(request: NextRequest, { params }: { params: { key: string } }) {
   const valid = await isVipKey(params.key);
 
-  const target = request.nextUrl.clone();
-  target.pathname = VIP_ROUTE;
-  target.search = "";
-  if (!valid) target.searchParams.set("link", "invalid");
-
-  const response = NextResponse.redirect(target);
+  const response = redirectHere(valid ? VIP_ROUTE : `${VIP_ROUTE}?link=invalid`);
   response.headers.set("Cache-Control", "no-store");
   response.headers.set("Referrer-Policy", "no-referrer");
   response.headers.set("X-Robots-Tag", "noindex, nofollow");

@@ -5,6 +5,7 @@ import {
   clampCurrentStoryIdx,
   redactVotesForBroadcast,
   electNewHost,
+  hostMissesOwnVote,
   REDACTED_VOTE,
 } from "@/app/(tools)/planning-poker/merge";
 import type { Session } from "@/app/(tools)/planning-poker/types";
@@ -154,7 +155,7 @@ describe("mergePokerState — guest defense (C2)", () => {
     // guest-2 maliciously crafts a snapshot with everything changed,
     // including flipping revealed=true and rewriting other peers' votes.
     const malicious = session({
-      stories: [{ id: "evil", title: "evil", finalEstimate: null }],
+      stories: [{ id: "s1", title: "evil", finalEstimate: "8" }],
       revealed: true,
       participants: [
         { id: "host-id", name: "Alice", vote: "999" },
@@ -285,6 +286,99 @@ describe("mergePokerState — vote scale bounds (H8)", () => {
       receiverId: "guest-1",
     });
     expect(merged?.participants.find((p) => p.id === "guest-1")?.vote).toBe("5");
+  });
+});
+
+describe("mergePokerState — a vote and the host's state crossing on the way", () => {
+  const seats = (own: string | null, host: string | null = null) => [
+    { id: "host-id", name: "Alice", vote: host },
+    { id: "guest-1", name: "Bob", vote: own },
+  ];
+  const story = (id: string, rounds?: string[][]) => ({
+    id,
+    title: id,
+    finalEstimate: null,
+    ...(rounds ? { rounds } : {}),
+  });
+  /** guest-1 applies the host's snapshot. */
+  const fromHost = (prev: Session, next: Session) =>
+    mergePokerState({
+      prev,
+      next,
+      envBy: "host-id",
+      trustedHostId: "host-id",
+      presentMemberIds: presence("host-id", "guest-1"),
+      receiverId: "guest-1",
+    })!;
+  const own = (s: Session) => s.participants.find((p) => p.id === "guest-1")?.vote;
+
+  it("keeps the receiver's card when the host hasn't heard it yet, and asks for it to be sent again", () => {
+    const prev = session({ participants: seats("5") });
+    const next = session({ participants: seats(null, "3") });
+    const merged = fromHost(prev, next);
+    expect(own(merged)).toBe("5");
+    expect(hostMissesOwnVote(next, merged, "guest-1")).toBe(true);
+    // Once the host has it (as a dot), there is nothing to send.
+    const heard = session({ participants: seats(REDACTED_VOTE, "3") });
+    const after = fromHost(merged, heard);
+    expect(own(after)).toBe("5");
+    expect(hostMissesOwnVote(heard, after, "guest-1")).toBe(false);
+  });
+
+  it("keeps the card when the host revealed before it arrived: a late vote still counts", () => {
+    const next = session({ participants: seats(null, "3"), revealed: true });
+    const merged = fromHost(session({ participants: seats("5") }), next);
+    expect(merged.revealed).toBe(true);
+    expect(own(merged)).toBe("5");
+    expect(hostMissesOwnVote(next, merged, "guest-1")).toBe(true);
+  });
+
+  it("keeps the card when the host dropped the row over a short disconnect", () => {
+    const next = session({ participants: [{ id: "host-id", name: "Alice", vote: null }] });
+    const merged = fromHost(session({ participants: seats("5") }), next);
+    expect(merged.participants).toEqual(seats("5"));
+    expect(hostMissesOwnVote(next, merged, "guest-1")).toBe(true);
+  });
+
+  it("still clears the card on Next story and on Vote Again", () => {
+    const prev = session({ participants: seats("5") });
+    expect(own(fromHost(prev, session({ participants: seats(null), currentStoryIdx: 1 })))).toBe(
+      null
+    );
+    const again = session({
+      participants: seats(null),
+      stories: [story("s1", [["3", "5"]]), story("s2")],
+    });
+    expect(own(fromHost(prev, again))).toBeNull();
+    // A round nobody voted in leaves no trace on the story, but it was revealed.
+    const revealed = session({ participants: seats("5"), revealed: true });
+    expect(own(fromHost(revealed, session({ participants: seats(null) })))).toBeNull();
+  });
+
+  it("ignores a card for a story, or a round, the host has left", () => {
+    const received = (host: Session, sent: Session) =>
+      own(
+        mergePokerState({
+          prev: host,
+          next: sent,
+          envBy: "guest-1",
+          trustedHostId: "host-id",
+          presentMemberIds: presence("host-id", "guest-1"),
+          receiverId: "host-id",
+        })!
+      );
+    const late = session({ participants: seats("8") });
+    const moved = session({ participants: seats(null), currentStoryIdx: 1 });
+    expect(received(moved, late)).toBeNull();
+    // A vote already there for the new story stays.
+    expect(received({ ...moved, participants: seats("2") }, late)).toBe("2");
+    const again = session({
+      participants: seats(null),
+      stories: [story("s1", [["3", "5"]]), story("s2")],
+    });
+    expect(received(again, late)).toBeNull();
+    // Just after Reveal, on the same round, it counts.
+    expect(received(session({ participants: seats(null), revealed: true }), late)).toBe("8");
   });
 });
 

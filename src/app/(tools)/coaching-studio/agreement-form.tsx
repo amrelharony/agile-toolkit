@@ -7,6 +7,7 @@
  * agreement belongs in Working Agreement or Kickoff's Team Canvas.
  */
 
+import { useEffect, type MutableRefObject } from "react";
 import Link from "@/components/motion/transition-link";
 import { Plus } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
@@ -24,18 +25,27 @@ import {
 import { COACHING_MAX } from "@/lib/stores/workspace-types";
 
 export function AgreementForm({
+  typed,
   onStart,
   onCancel,
 }: {
+  /** What is typed so far, held by the page: the form can close and open again without losing it. */
+  typed: MutableRefObject<AgreementDraft | null>;
   onStart: (values: AgreementValues) => void;
   onCancel?: () => void;
 }) {
   const form = useItemForm<AgreementDraft, AgreementValues, AgreementField>({
-    initial: EMPTY_AGREEMENT,
+    initial: () => typed.current ?? EMPTY_AGREEMENT,
     validate: validateAgreement,
-    onSave: onStart,
+    onSave: (values) => {
+      typed.current = null;
+      onStart(values);
+    },
   });
   const { draft, update, errors } = form;
+  useEffect(() => {
+    typed.current = draft;
+  }, [draft, typed]);
   const wa = getToolById("working-agreement");
   const kickoff = getToolById("kickoff");
 

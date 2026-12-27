@@ -13,9 +13,11 @@ import { NO_VALUE, fmt, listAnd } from "@/lib/charts/chart-text";
 import {
   averagePlace,
   rankStanding,
+  sharedPlace,
   type RankSheet,
   type RevealedRank,
 } from "@/lib/realtime/vote-room/rank";
+import { ResultsIntro } from "./results-intro";
 
 export interface RankResultsProps {
   sheet: RankSheet;
@@ -23,6 +25,8 @@ export interface RankResultsProps {
   ballots: number;
   /** Move focus to the "Results" heading on mount: Reveal just replaced the control that had it. */
   focusHeading?: boolean;
+  /** Amr beside the heading: a round just revealed. */
+  amr?: boolean;
 }
 
 interface Row {
@@ -43,7 +47,13 @@ export function rankSummary(rows: readonly Row[], ballots: number, n: number): s
   return `Top: ${leaders[0]} (${top} points, average place ${avg === null ? NO_VALUE : fmt(avg, 1)}).`;
 }
 
-export function RankResults({ sheet, revealed, ballots, focusHeading = false }: RankResultsProps) {
+export function RankResults({
+  sheet,
+  revealed,
+  ballots,
+  focusHeading = false,
+  amr = false,
+}: RankResultsProps) {
   const headingId = useId();
   const chartId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -59,16 +69,16 @@ export function RankResults({ sheet, revealed, ballots, focusHeading = false }: 
   const most = Math.max(1, ballots * (n - 1));
   const table = {
     columns: ["Place", "Option", "Points", "Average place"],
-    rows: rows.map((r, i) => {
+    rows: rows.map((r) => {
       const avg = averagePlace(r.points, ballots, n);
-      return [i + 1, r.text, r.points, avg === null ? NO_VALUE : fmt(avg, 1)];
+      return [sharedPlace(r.points, rows), r.text, r.points, avg === null ? NO_VALUE : fmt(avg, 1)];
     }),
     caption: sheet.title,
   };
 
   return (
     <section aria-labelledby={headingId} className="space-y-3">
-      <div className="space-y-1">
+      <ResultsIntro amr={amr}>
         <h2
           ref={headingRef}
           id={headingId}
@@ -81,20 +91,21 @@ export function RankResults({ sheet, revealed, ballots, focusHeading = false }: 
           {ballots} {ballots === 1 ? "person" : "people"} ranked {n} options. Points: {n - 1} for
           each first place, down to 0 for each last.
         </p>
-      </div>
+      </ResultsIntro>
       <div className="rounded-lg border border-border bg-card p-3">
         <h3 id={chartId} className="mb-2 text-sm font-medium text-text">
           {sheet.title}
         </h3>
         <ChartFigure labelledBy={chartId} summary={rankSummary(rows, ballots, n)} table={table}>
           <ol className="space-y-2">
-            {rows.map((r, i) => {
+            {rows.map((r) => {
               const avg = averagePlace(r.points, ballots, n);
               return (
                 <li key={r.id} className="space-y-1 text-xs">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="min-w-0 break-words text-text">
-                      <span className="font-data text-sub">{i + 1}.</span> {r.text}
+                      <span className="font-data text-sub">{sharedPlace(r.points, rows)}.</span>{" "}
+                      {r.text}
                     </span>
                     <span className="shrink-0 font-data text-text">
                       {r.points}

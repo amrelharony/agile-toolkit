@@ -34,15 +34,6 @@ vi.mock("@/lib/utils/toast", () => ({
     message: vi.fn(),
   }),
 }));
-vi.mock("@/lib/agent/client", () => ({
-  abortInFlight: vi.fn(),
-  sendUserMessage: vi.fn(async () => {}),
-  generateTitle: vi.fn(async () => null),
-  retryLastTurn: vi.fn(async () => true),
-  goOn: vi.fn(async () => true),
-  canRetryLastTurn: vi.fn(() => false),
-}));
-vi.mock("@/lib/actions/register-all", () => ({}));
 vi.mock("@/components/agent/mascot/mascot-sprite", () => ({
   default: () => <div data-testid="mascot-sprite" />,
 }));
@@ -151,8 +142,6 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  if (typeof Element.prototype.scrollTo !== "function") Element.prototype.scrollTo = () => {};
-  useAgentStore.getState().reset();
   useAgentStore.getState().closeSheet();
   useActivityUiStore.setState({ activityOpen: false, trophyOpen: false });
 });
@@ -287,7 +276,7 @@ describe("the toast stack beside the open panel", () => {
     expect(useMascotStore.getState().panel).toBe(layout);
     await waitFor(() => expect(stack()).toBe(at));
 
-    fireEvent.click(screen.getByRole("button", { name: "Close assistant" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
     expect(useMascotStore.getState().panel).toBeNull();
     await waitFor(() => expect(stack()).toBe("bottom-center"));
   });

@@ -32,6 +32,7 @@ import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SIX_HATS_ACTIONS } from "@/lib/history/event-actions";
 import { plural } from "@/lib/charts/chart-text";
+import { AMR_HATS } from "@/lib/mascot/pictures/hats";
 import { claimDock, useDockTimer, type DockedTimer } from "@/lib/timer/dock-timer";
 import { formatDate } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
@@ -42,6 +43,7 @@ import { RoundsCard, useRoundClock } from "./rounds-card";
 import {
   adoptedSession,
   byHat,
+  changedValues,
   closed,
   currentHat,
   currentIndex,
@@ -110,9 +112,12 @@ export function SixHatsClient() {
   // Pin the session on screen once it shows: closing it, an agent starting
   // another one, a sync or a clock never switches the view, or the drafts
   // in it, to a different session. Only "Open a session", a new one or a
-  // delete do.
+  // delete do. The form of a session deleted in another tab goes with it: it
+  // never opens on the next one.
   useEffect(() => {
-    if (sessionId && sessionId !== pickedId) setPickedId(sessionId);
+    if (!sessionId || sessionId === pickedId) return;
+    setPickedId(sessionId);
+    setMode((m) => (m === "edit" ? "view" : m));
   }, [sessionId, pickedId]);
   const sorted = useMemo(() => sortSessions(sessions), [sessions]);
   const own = useMemo(
@@ -145,10 +150,13 @@ export function SixHatsClient() {
     focusSoon('[data-focus="edit-session"]');
   }
 
-  function saveEdit(values: SessionValues) {
+  function saveEdit(typed: SessionValues) {
     closeEdit();
-    const cur = sessionId ? freshSession(sessionId) : undefined;
-    if (!cur || sameSessionValues(cur, values)) return;
+    const cur = session ? freshSession(session.id) : undefined;
+    if (!session || !cur) return;
+    // Held against the session as the form last read it, the one on screen.
+    const values = changedValues(cur, session, typed);
+    if (sameSessionValues(cur, values)) return;
     const next = editedSession(cur, values);
     const i = currentIndex(cur);
     const removed = i !== null && editedRound(cur, values) === null;
@@ -386,11 +394,20 @@ export function SixHatsClient() {
         log(SIX_HATS_ACTIONS.SESSION_STARTED, { id: s.id, earlierThoughts: list.length });
       },
       revert: () => {
+        // The thoughts leave the session as they read now: an edit made since
+        // stays, and one deleted since stays deleted.
+        const now = (ws().sixHatsThoughts ?? []).filter((t) => t.sessionId === s.id);
         removeSession(s.id);
-        list.forEach(upsertThought);
+        for (const t of now) {
+          const { sessionId: _s, ...rest } = t;
+          void _s;
+          const old = list.find((x) => x.id === t.id)?.sessionId;
+          upsertThought(old ? { ...rest, sessionId: old } : rest);
+        }
       },
     });
     setPickedId(s.id);
+    setMode((m) => (m === "edit" ? "view" : m));
     // The Earlier thoughts card goes; the session they became is up top.
     focusSoon('[data-focus="edit-session"]');
   }
@@ -531,7 +548,7 @@ export function SixHatsClient() {
                   )}
                 </Field>
               )}
-              {mode === "edit" ? (
+              {mode === "edit" && session.id === pickedId ? (
                 <SessionForm
                   key={session.id}
                   session={session}
@@ -638,6 +655,7 @@ export function SixHatsClient() {
 
         {firstRun && earlier.length === 0 && (
           <EmptyState
+            picture={AMR_HATS}
             icon={Brain}
             action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
           >
@@ -661,9 +679,14 @@ function SessionVerdict({
   sent: boolean;
 }) {
   const clock = useRoundClock(session);
+  const text = sixHatsVerdict(session, thoughts, { remainingSeconds: clock.remaining, sent });
+  // The topic keeps to itself: after an Arabic one the count of thoughts moved to its other side.
+  const topic = `“${session.topic}”`;
+  const led = text.startsWith(topic);
   return (
     <p className="mt-2 text-sm font-medium text-text">
-      {sixHatsVerdict(session, thoughts, { remainingSeconds: clock.remaining, sent })}
+      {led && <bdi>{topic}</bdi>}
+      {led ? text.slice(topic.length) : text}
     </p>
   );
 }

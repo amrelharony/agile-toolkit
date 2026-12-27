@@ -60,6 +60,7 @@ import { CEREMONY_KINDS, type CeremonyKind } from "@/lib/sprints/cadence";
 import { LS_DOC_ID } from "@/lib/liberating-structures/doc";
 import { captureFormat } from "@/lib/liberating-structures/capture";
 import { isRunDay } from "@/lib/liberating-structures/run-head";
+import { linkedCardIds } from "@/lib/retro/carried";
 import { runStarted } from "@/lib/liberating-structures/run-events";
 import {
   RUN_PEOPLE_MAX,
@@ -294,13 +295,9 @@ const isRow = (r: unknown): r is { id: string } =>
 const rowIds = (rows: unknown): string[] =>
   Array.isArray(rows) ? rows.filter(isRow).map((r) => r.id) : [];
 
-/** Every card id on every retro board (an action and a topic are both cards). */
+/** Every card id on every retro board (an action and a topic are both cards), carried ones too. */
 const retroCardIds = (boards: unknown): string[] =>
-  Array.isArray(boards)
-    ? boards.flatMap((b) =>
-        b && typeof b === "object" ? rowIds((b as { cards?: unknown }).cards) : []
-      )
-    : [];
+  Array.from(linkedCardIds(boards as Parameters<typeof linkedCardIds>[0]));
 
 /** The agreement's rule ids, read as its route reads them (none when there is none). */
 const ruleIds = (raw: unknown): string[] =>

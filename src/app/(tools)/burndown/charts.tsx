@@ -110,18 +110,41 @@ function offDayAreas(spans: readonly OffDaySpan[] | undefined) {
   ));
 }
 
-function dayAxis(label = "Sprint day") {
+/** Days a chart takes with Recharts choosing which of them to name: two sprints at their longest. */
+const MOST_DAYS_MEASURED = 120;
+/** Names along the axis of a longer one. */
+const LONG_AXIS_NAMES = 8;
+
+/**
+ * Which days the axis names. Recharts measures every day's name on the page to
+ * see which fit, so a sprint saved with the wrong year (365 days too many)
+ * held the page still for half a minute; past two sprints' worth, every so
+ * many days get one unmeasured.
+ */
+export function dayAxisInterval(days: number): number | "preserveEnd" {
+  return days > MOST_DAYS_MEASURED ? Math.ceil(days / LONG_AXIS_NAMES) - 1 : "preserveEnd";
+}
+
+/**
+ * The days' names and, on a row of its own under them, "Sprint day": beside
+ * the legend the two printed over each other on a phone.
+ */
+export const DAY_AXIS_HEIGHT = 42;
+
+function dayAxis(days: number, label = "Sprint day") {
   return (
     <XAxis
       dataKey="day"
+      interval={dayAxisInterval(days)}
       tickFormatter={(v: number) => `D${v}`}
       tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
       axisLine={{ stroke: chartTheme.gridColor }}
       tickLine={false}
+      height={DAY_AXIS_HEIGHT}
       label={{
         value: label,
         position: "insideBottomRight",
-        offset: -10,
+        offset: 0,
         fill: chartTheme.axisColor,
         fontSize: 12,
       }}
@@ -211,7 +234,7 @@ const LABEL_CHAR_PX = 7;
 // Recharts' default label offset from the line.
 const LABEL_OFFSET = 5;
 const LABEL_GAP = 4;
-const LABEL_ROW_PX = 14;
+export const LABEL_ROW_PX = 14;
 
 /**
  * Lays the scope labels out inside the plot's top edge, each beside its line
@@ -270,7 +293,7 @@ function useScopeLabelSpots(
   const plot = usePlotArea();
   const chartWidth = useChartWidth();
   const [d0, d1] = firstDays;
-  return useMemo(() => {
+  const spots = useMemo(() => {
     if (!xOf || !plot || !chartWidth || marks.length === 0) return null;
     const at = (day: number) => xOf(day, { position: "middle" });
     const x0 = d0 === undefined ? undefined : at(d0);
@@ -280,6 +303,15 @@ function useScopeLabelSpots(
     const placed = marks.map((m) => ({ x: at(m.day) ?? plot.x, label: m.label }));
     return placeScopeLabels(placed, { dayPx, maxX: chartWidth });
   }, [xOf, plot, chartWidth, marks, d0, d1]);
+  // The same places keep the same array. The legend is built from these spots,
+  // and drawing it resizes the plot, which works the spots out again: a new
+  // array each time redrew the legend for ever, and React stopped the page
+  // ("Maximum update depth exceeded") on phones, where labels move to the legend.
+  const placedKey = spots && JSON.stringify(spots);
+  return useMemo(
+    () => (placedKey ? (JSON.parse(placedKey) as (ScopeLabelSpot | null)[]) : null),
+    [placedKey]
+  );
 }
 
 /** The dashed scope lines, each labelled where `spots` puts it (or bare). */
@@ -315,26 +347,49 @@ function scopeLines(marks: readonly ScopeMark[], spots: readonly (ScopeLabelSpot
 }
 
 /**
- * Burnup's markers where scope joined (+) or left (−) the sprint, or a day
- * the log flags, each labelled above the plot. Burnup keeps the layout it
- * had: inside the plot its labels would cut gaps in the scope line along the
- * top edge, and it has no tooltip or legend entry to carry a label laid off
- * its line, so every amount stays printed.
+ * Burnup's markers where scope joined (+) or left (−) the sprint, each
+ * labelled above the plot, on the row `rows` gives it. Burnup keeps its
+ * labels up there: inside the plot they would cut gaps in the scope line
+ * along the top edge, and it has no tooltip or legend entry to carry a label
+ * laid off its line, so every amount stays printed.
  */
-export function scopeMarkers(
-  moves: readonly ScopeMove[] | undefined,
-  flaggedDays: readonly number[]
-) {
-  return scopeMarks(moves, flaggedDays).map((m) => (
+export function scopeMarkers(marks: readonly ScopeMark[], rows: readonly number[]) {
+  return marks.map((m, i) => (
     <ReferenceLine
       key={`scope-${m.day}`}
       x={m.day}
       stroke={m.color}
       strokeDasharray="3 3"
       strokeWidth={1.5}
-      label={{ value: m.label, position: "top", fill: m.color, fontSize: 12 }}
+      label={{
+        value: m.label,
+        position: "top",
+        dy: -(rows[i] ?? 0) * LABEL_ROW_PX,
+        fill: m.color,
+        fontSize: 12,
+      }}
     />
   ));
+}
+
+/**
+ * The row above the plot (0: the one next to it) for each label centred on
+ * its line: a label that would touch one already placed goes a row up, so
+ * "−3.5" on day 5 and "Today" on day 6 of a phone's chart no longer print
+ * over each other. Pure, for tests.
+ */
+export function stackTopLabels(labels: readonly { x: number; label: string }[]): number[] {
+  const rows = labels.map(() => 0);
+  const ends: number[] = [];
+  const order = labels.map((_, i) => i).sort((a, b) => labels[a].x - labels[b].x);
+  for (const i of order) {
+    const width = labels[i].label.length * LABEL_CHAR_PX;
+    const from = labels[i].x - width / 2;
+    const free = ends.findIndex((end) => end + LABEL_GAP <= from);
+    rows[i] = free === -1 ? ends.length : free;
+    ends[rows[i]] = from + width;
+  }
+  return rows;
 }
 
 /** A legend entry per kind of unlabelled scope line, so a bare dashed line still has a name. */
@@ -453,7 +508,7 @@ export function BurndownChart({
     >
       <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
       {offDayAreas(offDays)}
-      {dayAxis()}
+      {dayAxis(data.length)}
       {pointsAxis()}
       <BurndownMarkers marks={marks} firstDays={firstDays} todayDay={todayDay} />
       <Line
@@ -522,7 +577,7 @@ export function ForecastChart({ data, name, offDays, todayDay, height = 240 }: F
       >
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
         {offDayAreas(offDays)}
-        {dayAxis()}
+        {dayAxis(data.length)}
         {pointsAxis()}
         <Tooltip content={<PointsTooltip />} />
         <Legend wrapperStyle={chartTheme.legendStyle} iconType="line" />

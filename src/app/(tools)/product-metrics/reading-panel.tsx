@@ -3,7 +3,8 @@
 /**
  * Readings for one metric: add one (a second on the same day replaces the
  * first), paste up to 52 lines of "YYYY-MM-DD, value" with bad lines named
- * inline, and delete one with Undo. The page does the writes. After a
+ * inline, and delete one with Undo. The page does the writes. "Paste
+ * readings" and its box take each other's place, and focus with it. After a
  * delete, focus goes to the next reading's delete, or, with none left, to
  * "Paste readings" (the Day field while the paste box is open).
  */
@@ -16,6 +17,8 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay } from "@/hooks/use-today";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import type { MetricReading, ProductMetric } from "@/lib/stores/workspace-types";
 import { formatMetric } from "@/lib/hypotheses/model";
 import {
@@ -64,11 +67,17 @@ export function ReadingPanel({
     onSave: (values) => onAdd(values),
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, "date", today);
   const recent = sortedReadings(metric).slice(-6).reverse();
 
   const ids = useId();
   const deleteId = (id: string) => `${ids}-reading-${id}-delete`;
   const pasteRef = useRef<HTMLButtonElement>(null);
+  const pasteBoxRef = useRef<HTMLDivElement>(null);
+  const showPaste = (on: boolean) => {
+    setPasting(on);
+    focusSoon(() => (on ? pasteBoxRef.current?.querySelector("textarea") : pasteRef.current));
+  };
   const [focusId, setFocusId] = useState<string | null>(null);
   // The deleted row's button is gone with it: keyboard focus would fall to the page.
   useEffect(() => {
@@ -99,7 +108,7 @@ export function ReadingPanel({
     onImport(parsed.readings);
     if (parsed.problems.length === 0) {
       setPaste("");
-      setPasting(false);
+      showPaste(false);
     }
   };
 
@@ -109,7 +118,9 @@ export function ReadingPanel({
       className="space-y-3 rounded-lg border border-border p-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="break-words text-sm font-medium text-text">Readings for {metric.name}</h3>
+        <h3 className="min-w-0 break-words text-sm font-medium text-text">
+          Readings for {metric.name}
+        </h3>
         <Button type="button" size="sm" variant="ghost" onClick={onClose}>
           Done
         </Button>
@@ -154,7 +165,7 @@ export function ReadingPanel({
         </div>
       </ItemForm>
       {pasting ? (
-        <div className="space-y-2">
+        <div ref={pasteBoxRef} className="space-y-2">
           <Field
             label="Paste readings"
             hint={`One per line, the day then the value: 2026-05-01, 42. Up to ${PASTE_LINES_MAX} lines; a day already read is replaced.`}
@@ -183,7 +194,7 @@ export function ReadingPanel({
             <Button type="button" size="sm" onClick={importPaste}>
               Add these readings
             </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setPasting(false)}>
+            <Button type="button" size="sm" variant="ghost" onClick={() => showPaste(false)}>
               Cancel
             </Button>
           </div>
@@ -194,7 +205,7 @@ export function ReadingPanel({
           type="button"
           size="sm"
           variant="outline"
-          onClick={() => setPasting(true)}
+          onClick={() => showPaste(true)}
         >
           Paste readings
         </Button>

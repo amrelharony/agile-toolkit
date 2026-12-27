@@ -24,6 +24,7 @@ import {
   LlmModelError,
   LlmRateLimitError,
   LlmNetworkError,
+  LlmStopReason,
   ProviderConfig,
 } from "../types";
 import { MODELS_BY_PROVIDER, DEFAULT_MODEL_BY_PROVIDER, outputLimitFor } from "../pricing";
@@ -152,8 +153,6 @@ export const anthropicAdapter: LlmAdapter = {
     let model: string | undefined;
 
     await pumpSseStream(response, params.signal, (ev) => {
-      // Anthropic sends a final `event: message_stop` whose data line is
-      // `{"type":"message_stop"}` — we just rely on stream close.
       let payload: unknown;
       try {
         payload = JSON.parse(ev.data);
@@ -167,6 +166,7 @@ export const anthropicAdapter: LlmAdapter = {
       if (type === "content_block_delta") {
         const delta = obj.delta as { type?: string; text?: string } | undefined;
         if (delta && delta.type === "text_delta" && typeof delta.text === "string") {
+          if (delta.text) answered = true;
           params.onChunk(delta.text);
         }
       } else if (type === "message_start") {
@@ -180,8 +180,27 @@ export const anthropicAdapter: LlmAdapter = {
         if (delta?.stop_reason) ending = ENDINGS[delta.stop_reason];
         const usage = obj.usage as { output_tokens?: number } | undefined;
         if (usage?.output_tokens != null) outputTokens = usage.output_tokens;
+        const reason = (obj.delta as { stop_reason?: string } | undefined)?.stop_reason;
+        if (reason) ended = true;
+        if (reason === "max_tokens" || reason === "model_context_window_exceeded") {
+          stopped = "limit";
+        } else if (reason === "refusal") {
+          stopped = "declined";
+        }
+      } else if (type === "message_stop") {
+        ended = true;
+      } else if (type === "error") {
+        stopped = "interrupted";
+        const error = obj.error as { type?: string; message?: string } | undefined;
+        // As for the 529 above: worth another try, as long as no text would be lost.
+        if (!answered && /^(overloaded|rate_limit)_error$/.test(error?.type ?? "")) {
+          busy = new LlmRateLimitError(5, error?.message || "Anthropic overloaded");
+        }
       }
     });
+    if (busy) throw busy;
+    // The stream closed without a word on why: it broke off.
+    if (!ended) stopped ??= "interrupted";
 
     return { inputTokens, outputTokens, ending, model };
   },

@@ -5,6 +5,7 @@ import { MethodTool, type MethodToolConfig } from "@/components/prioritization/m
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { generateIcePrompts } from "@/lib/ai-prompts/ice-score";
 import { ICE_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_TWO_BLOCKS } from "@/lib/mascot/pictures/two-blocks";
 import { buildExample } from "./example";
 import { IceInputs, IceRowValues } from "./ice-inputs";
 import { toMarkdown } from "./markdown";
@@ -22,6 +23,7 @@ export const ICE_TOOL: MethodToolConfig = {
   description:
     "Lightweight Impact × Confidence × Ease scoring (each 1–10). Best for fast prioritisation of growth experiments and quick wins.",
   icon: Hash,
+  picture: AMR_TWO_BLOCKS,
   noun: { one: "idea", many: "ideas" },
   titleLabel: "Idea or experiment",
   titlePlaceholder: "e.g. Onboarding email with a setup checklist",

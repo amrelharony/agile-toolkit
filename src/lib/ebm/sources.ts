@@ -54,6 +54,8 @@ export { SOURCE_INFO, type SourceInfo } from "./source-info";
 export const CYCLE_WINDOW_DAYS = 90;
 
 const one = (n: number) => Math.round(n * 10) / 10;
+/** One decimal, and two significant digits under 1: an hour's lead time is 0.042 days, never 0. */
+const oneOrSmall = (n: number) => (Math.abs(n) < 1 ? Number(n.toPrecision(2)) : one(n));
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 
 /** The median cycle time of the stories and Flow-board cards finished in the last 90 days. */
@@ -88,7 +90,7 @@ export function doraLeadTime(data: SourceData, today: string): SourceReading | n
   const s = doraSample(data, today);
   if (!s || !finite(s.sample.leadTimeHours)) return null;
   return {
-    value: one(s.sample.leadTimeHours / 24),
+    value: oneOrSmall(s.sample.leadTimeHours / 24),
     date: s.date,
     basis: `the DORA Scorecard's ${s.sample.quarter} sample`,
   };
@@ -98,7 +100,7 @@ export function doraDeploys(data: SourceData, today: string): SourceReading | nu
   const s = doraSample(data, today);
   if (!s || !finite(s.sample.deployFreqPerWeek)) return null;
   return {
-    value: one(s.sample.deployFreqPerWeek),
+    value: oneOrSmall(s.sample.deployFreqPerWeek),
     date: s.date,
     basis: `the DORA Scorecard's ${s.sample.quarter} sample`,
   };

@@ -207,6 +207,121 @@ describe("anonymiseInterviews", () => {
     );
     expect(JSON.stringify(out[1])).not.toMatch(/dana|lee/i);
   });
+
+  it("takes out the whole name of a label typed with the Arabic comma or semicolon", () => {
+    for (const mark of ["\u060C", "\u061B"]) {
+      const label = `سارة أحمد${mark} مديرة المبيعات`;
+      const [out] = anonymiseInterviews([
+        iv("i1", label, [q("q1", [], "سارة أحمد قالت إنه بطيء"), q("q2", [], `قالت ${label}`)]),
+      ]);
+      expect(out.quotes[0].text).toBe("Participant 1 قالت إنه بطيء");
+      expect(JSON.stringify(out)).not.toMatch(/سارة|أحمد/);
+    }
+    // One left at the end of the label is no part of the name.
+    const [ben] = anonymiseInterviews([iv("i1", "Ben\u060C", [q("q1", [], "Ask Ben")])]);
+    expect(ben.quotes[0].text).toBe("Ask Participant 1");
+  });
+});
+
+describe("a role written first", () => {
+  const label = "Engineering Manager, Dana Lee";
+  const arabic = "مديرة المنتج، سارة علي";
+  const log = [
+    iv("i1", label, [q("q1", ["dana", "engineering"], "Dana Lee waits. Dana asked twice.")], {
+      date: "2026-10-01",
+      context: "Dana runs engineering.",
+    }),
+    iv("i2", arabic, [q("q2", ["سارة", "مقابلة_وسارة"], "منى وسارة طلبتا التقرير")], {
+      date: "2026-10-02",
+    }),
+  ];
+
+  it("leaves no name in the anonymised copy, notes, quotes and tags", () => {
+    const out = anonymiseInterviews(log);
+    expect(JSON.stringify(out)).not.toMatch(/dana|\blee\b|سارة|علي/i);
+    expect(out[0].context).toBe("Participant 1 runs engineering.");
+    expect(out[0].quotes[0]).toMatchObject({
+      text: "Participant 1 waits. Participant 1 asked twice.",
+      tags: ["participant 1", "engineering"],
+    });
+    expect(out[1].quotes[0]).toMatchObject({
+      text: "منى وParticipant 2 طلبتا التقرير",
+      tags: ["participant 2", "مقابلة_وparticipant 2"],
+    });
+  });
+
+  it("leaves none behind a rename, nor in what goes to the Opportunity Tree", () => {
+    for (const i of log) {
+      const raised = quoteOpportunitySource(i.quotes[0], i).title;
+      expect(raised).toMatch(/the participant/i);
+      const { interview, changed } = renameMentions({ ...i, participant: "P7" }, i.participant);
+      expect(changed).toBeGreaterThan(0);
+      expect(`${raised}${JSON.stringify(interview)}`).not.toMatch(/dana|\blee\b|سارة/i);
+    }
+    // The name goes, the role it was typed with stays a word of the notes.
+    const { interview } = renameMentions({ ...log[0], participant: "Customer 3" }, label);
+    expect(interview.context).toBe("Customer 3 runs engineering.");
+    // From a label to a label, the name reads as the new one's name.
+    const again = renameMentions({ ...log[0], participant: "Product Owner, Nora Ali" }, label);
+    expect(again.interview.quotes[0].text).toBe("Nora Ali waits. Nora asked twice.");
+  });
+
+  it("writes no one's name over another part of the label that is still said", () => {
+    const text = "Acme Corp lost data. Dana Lee waits.";
+    const read = (old: string, participant: string) =>
+      renameMentions({ ...log[0], participant, context: text }, old).interview.context;
+    expect(read("Dana Lee, Acme Corp", "Dana Lee")).toBe(text);
+    expect(read("Dana Lee, Acme Corp", "Nora Ali, Acme Corp")).toBe(
+      "Acme Corp lost data. Nora Ali waits."
+    );
+    expect(read("Dana Lee, Acme Corp", "Dana Lee, Globex")).toBe(
+      "Globex lost data. Dana Lee waits."
+    );
+    // A name given up for a pseudonym takes everything it was typed with.
+    expect(read("Acme Corp, Dana Lee", "Customer 3")).toBe(
+      "Customer 3 lost data. Customer 3 waits."
+    );
+  });
+});
+
+describe('two people joined by an Arabic "and", written on the second name', () => {
+  const said = (label: string, text: string) => withoutName(text, label, "P1");
+
+  it("leaves neither name in the anonymised copy, as in English", () => {
+    expect(said("Sara and Mona", "Sara said so, and Mona agreed.")).toBe(
+      "P1 said so, and P1 agreed."
+    );
+    expect(said("سارة ومنى", "قالت سارة ووافقت منى")).toBe("قالت P1 ووافقت P1");
+    expect(said("سارة أحمد ومنى علي، مديرة المنتج", "منى علي هنا، وسارة أحمد أيضًا")).toBe(
+      "P1 هنا، وP1 أيضًا"
+    );
+    expect(said("سارة ومها ونور", "نور ومها وسارة")).toBe("P1 وP1 وP1");
+    expect(said("م. سارة ود. منى", "منى وسارة")).toBe("P1 وP1");
+    const log = [iv("i1", "سارة ومنى", [q("q1", ["منى", "الدفع"])])];
+    expect(anonymiseInterviews(log)[0].quotes[0].tags).toEqual(["participant 1", "الدفع"]);
+  });
+
+  it("reads a role after the and as a role, so the name behind it goes", () => {
+    expect(said("مدير ومصمم أحمد", "أحمد قال إنه بطيء")).toBe("P1 قال إنه بطيء");
+  });
+
+  it("takes no everyday word for part of a name that begins with a waw", () => {
+    // Waly and Wagdy: without the first letter, "to" and "serious".
+    expect(said("محمد والي", "ذهب محمد إلى المكتب")).toBe("ذهب P1 إلى المكتب");
+    expect(said("محمد وجدي", "قال محمد إن الأمر جدي")).toBe("قال P1 إن الأمر جدي");
+  });
+
+  it("renames each to the one in their place", () => {
+    const renamed = (from: string, participant: string, text: string) =>
+      renameMentions(iv("i", participant, [q("q", [], text)]), from).interview.quotes[0].text;
+    expect(renamed("سارة ومنى", "Customer 3", "منى سألت سارة")).toBe("Customer 3 سألت Customer 3");
+    expect(renamed("سارة ومنى", "سارة وهدى", "منى سألت سارة")).toBe("هدى سألت سارة");
+    // One dropped from the label stays as typed, as "Dana Lee, Acme" cut to "Dana Lee" does.
+    expect(renamed("سارة ومنى", "سارة", "منى سألت سارة")).toBe("منى سألت سارة");
+    expect(renamed("محمد وليد", "كريم سالم", "محمد وليد هنا. محمد قال")).toBe(
+      "كريم سالم هنا. كريم قال"
+    );
+  });
 });
 
 describe("anonymised tags", () => {
@@ -519,8 +634,93 @@ describe("withoutName", () => {
     expect(
       withoutName("The engineering manager said Sam agreed", "engineering manager, Sam", "P1")
     ).toBe("The engineering manager said P1 agreed");
-    // Typed all in lower case, no part reads as a name: the first part is the name.
+    // Typed all in lower case, what isn't a role is the name.
     expect(withoutName("Dana Lee said, then Dana", "dana lee, pm", "P1")).toBe("P1 said, then P1");
+  });
+
+  it("finds the name behind a role written first, in capitals, in lower case or without a comma", () => {
+    const said = "Dana Lee said the engineering manager agreed; Dana left.";
+    const without = "P1 said the engineering manager agreed; P1 left.";
+    for (const who of [
+      "Engineering Manager, Dana Lee",
+      "Engineering Manager (Dana Lee)",
+      "Engineering Manager - Dana Lee",
+      "Engineering Manager: Dana Lee",
+      "Engineering Manager Dana Lee",
+      "Dana Lee, Engineering Manager",
+      "Dana Lee / Engineering Manager",
+      "Senior Product Designer, Dana Lee",
+      "Head of Product, Dana Lee",
+      "engineering manager, dana lee",
+      "Engineering Manager, dana lee",
+      "Dr. Dana Lee",
+      "PM at Acme, Dana Lee",
+    ]) {
+      expect(withoutName(said, who, "P1"), who).toBe(without);
+    }
+    expect(withoutName("Ask DANA, the PM", "PM, DANA", "P1")).toBe("Ask P1, the PM");
+    expect(withoutName("Dana came with Sam", "PM: Sam and Dana", "P1")).toBe("P1 came with P1");
+    expect(withoutName("Sam came, then Dana", "Sam and Dana", "P1")).toBe("P1 came, then P1");
+    // Two parts that could each be the person: a word too many rather than a name left.
+    for (const who of ["Acme Corp, Dana Lee", "Dana Lee, Acme Corp"]) {
+      expect(withoutName("Acme lost Dana", who, "P1"), who).toBe("P1 lost P1");
+    }
+    // A role alone names no one but as it is written.
+    expect(withoutName("Engineering is slow", "Engineering Manager", "P1")).toBe(
+      "Engineering is slow"
+    );
+  });
+
+  it("finds an Arabic name behind its role, with a letter word attached, in either spelling", () => {
+    const pairs: [string, string, string][] = [
+      [
+        "مديرة الهندسة، سارة علي",
+        "سارة علي قالت إن مديرة الهندسة وافقت",
+        "P1 قالت إن مديرة الهندسة وافقت",
+      ],
+      ["مهندس برمجيات، أحمد حسن", "سألنا أحمد حسن مرتين", "سألنا P1 مرتين"],
+      ["المهندس أحمد حسن", "سألنا أحمد عن المهندس", "سألنا P1 عن المهندس"],
+      ["د/ سارة علي", "قالت سارة", "قالت P1"],
+      // The word stays, the name goes: and Sara, to Sara, and to Sara.
+      ["سارة", "منى وسارة", "منى وP1"],
+      ["سارة علي", "قلنا لسارة ولسارة علي", "قلنا لP1 ولP1"],
+      ["سارة", "اتفقنا مع فريق كسارة", "اتفقنا مع فريق كP1"],
+      ["السيد حسن", "قلنا للسيد حسن وللسيد", "قلنا لP1 ولP1"],
+      // Typed the quick way, or with vowel signs.
+      ["أحمد", "كلمنا احمد واحمد وأحمد", "كلمنا P1 وP1 وP1"],
+      ["سارة علي", "ساره قالت، وسَارَة وافقت", "P1 قالت، وP1 وافقت"],
+      // A first name of two words goes whole.
+      ["عبد الرحمن علي", "عبد الرحمن وافق", "P1 وافق"],
+    ];
+    for (const [who, said, without] of pairs) {
+      expect(withoutName(said, who, "P1"), who).toBe(without);
+    }
+    expect(withoutName("Abdel Rahman agreed", "Abdel Rahman Ali", "P1")).toBe("P1 agreed");
+    // Words of their own stay: Karim and "complete" aren't "like Reem" and "like Amal".
+    expect(withoutName("المشروع كامل", "أمل", "P1")).toBe("المشروع كامل");
+    expect(withoutName("كريم وافق", "ريم", "P1")).toBe("كريم وافق");
+    expect(withoutName("السارية طويلة", "سارة", "P1")).toBe("السارية طويلة");
+  });
+
+  it("leaves the everyday words an Arabic name is close to, there and in a rename", () => {
+    const pairs: [string, string, string][] = [
+      // "On", and "actual": not Ali, who goes in each way he is written.
+      ["علي", "اتفق علي على الموعد وعلى الشكل فعلي", "اتفق P1 على الموعد وعلى الشكل فعلي"],
+      ["علي حسن", "وصل على حسن، وعلي ضغط عَلى الزر", "وصل P1، وP1 ضغط عَلى الزر"],
+      // "We have", "from me", "from him", "what" and "far".
+      ["دينا", "لدينا مشكلة، وقالت دينا ودينا", "لدينا مشكلة، وقالت P1 وP1"],
+      ["منى", "طلبت مني منى الرقم", "طلبت مني P1 الرقم"],
+      ["منة", "خرجت منه منة وكلمنا منة", "خرجت منه P1 وكلمنا P1"],
+      ["آية", "سألت آية: ايه ده وإيه السبب؟ ردت اية", "سألت P1: ايه ده وإيه السبب؟ ردت P1"],
+      ["عيد", "البيت بعيد، قال عيد", "البيت بعيد، قال P1"],
+      // Typed like the word, the label is that word.
+      ["على", "قال على", "قال P1"],
+    ];
+    for (const [who, said, without] of pairs) {
+      expect(withoutName(said, who, "P1"), who).toBe(without);
+      const log = iv("i1", "P1", [q("q1", [], said)]);
+      expect(renameMentions(log, who).interview.quotes[0].text, who).toBe(without);
+    }
   });
 
   it("leaves the text alone without a usable name", () => {

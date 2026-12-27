@@ -105,6 +105,16 @@ describe("tool.planning_poker estimation log", () => {
 });
 
 describe("tool.planning_poker compute helpers", () => {
+  it("gives a decimal deck's numbers without the float's noise", async () => {
+    const stats = async (votes: string[]) =>
+      registry
+        .get("tool.planning_poker.compute_consensus")!
+        .handler({ votes, deck: ["0.1", "0.2", "0.7", "1.4", "2.1"] }, ctx());
+    expect(await stats(["0.1", "0.2"])).toMatchObject({ average: 0.15, median: 0.15, spread: 0.1 });
+    expect(await stats(["0.7", "1.4"])).toMatchObject({ average: 1.05, median: 1.05 });
+    expect(await stats(["0.7", "2.1"])).toMatchObject({ spread: 1.4 });
+  });
+
   it("compute_consensus returns stats + a consensus band", async () => {
     const r = (await registry
       .get("tool.planning_poker.compute_consensus")!
@@ -196,7 +206,7 @@ describe("tool.planning_poker.three_point", () => {
   const run = async (params: Record<string, unknown>) =>
     (await action().handler(params, ctx())) as R;
 
-  it("is a pure read a visitor's chat may use", () => {
+  it("is a pure read, and the caller's own", () => {
     expect(action().category).toBe("read");
     expect(action().visitor).not.toBe(false);
     expect(action().mcpHandler).toBeUndefined();

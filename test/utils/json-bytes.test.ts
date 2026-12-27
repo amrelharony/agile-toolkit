@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jsonBytes } from "@/lib/utils/json-bytes";
+import { jsonBytes, jsonbBytes } from "@/lib/utils/json-bytes";
 
 /**
  * jsonBytes is the one byte counter for every budget (AI input fitters, row
@@ -59,5 +59,14 @@ describe("jsonBytes", () => {
     loop.self = loop;
     expect(() => jsonBytes(loop)).toThrow();
     expect(() => jsonBytes(BigInt(1))).toThrow();
+  });
+});
+
+describe("jsonbBytes", () => {
+  it("adds the space Postgres writes after each colon and comma, not one in a text", () => {
+    // select octet_length('{"a": 1, "b": [1, 2], "c": "x:y, \"z\""}'::jsonb::text) is 40.
+    const value = { a: 1, b: [1, 2], c: 'x:y, "z"' };
+    expect(jsonBytes(value)).toBe(34);
+    expect(jsonbBytes(JSON.stringify(value))).toBe(40);
   });
 });

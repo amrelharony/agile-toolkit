@@ -1,6 +1,6 @@
 import { URGENT_WITHIN_DAYS, dueText } from "@/lib/prioritization/methods/eisenhower";
 import type { RankedRow } from "@/lib/prioritization/rank";
-import { UNSORTED, eisGroups } from "./model";
+import { UNSORTED, eisGroups, listed } from "./model";
 import { eisVerdict } from "./verdict";
 
 /** "26 Oct 2026" */
@@ -33,7 +33,7 @@ export function toMarkdown(
     "",
     `A task is urgent when you say so or when it's due within ${URGENT_WITHIN_DAYS} days (overdue included); important when it moves a goal.`,
   ];
-  for (const g of eisGroups(rows, today)) {
+  for (const g of eisGroups(listed(rows, today), today)) {
     if (g.id === UNSORTED) {
       if (g.tasks.length === 0) continue;
       lines.push("", `## ${g.label} (${g.tasks.length})`, "");

@@ -18,7 +18,7 @@ const without = (o: Record<string, string>, key: string) => {
  * T-shirt or letter set starts with none, so it opens by itself; a number
  * set starts with its numbers, which the team can change. A field saves
  * when it loses focus or on Enter, and an empty one clears the bucket's
- * points.
+ * points. A number that can't be read is refused, and the points stay.
  */
 export function BucketPoints({
   board,
@@ -38,14 +38,18 @@ export function BucketPoints({
     setDrafts((d) => without(d, id));
     setErrors((e) => without(e, id));
   };
-  const commit = (id: string) => {
+  const commit = (id: string, box: HTMLInputElement) => {
+    // Text the box can't read ("2e") gives "", the same as an empty box: it
+    // would clear the bucket's points without a word.
+    const unreadable = box.validity?.badInput === true;
     const raw = drafts[id];
-    if (raw === undefined) return;
-    const text = raw.trim();
+    if (raw === undefined && !unreadable) return forget(id);
+    const text = unreadable ? "" : (raw ?? "").trim();
     const points = text === "" ? undefined : Number(text);
     if (
-      points !== undefined &&
-      (!Number.isFinite(points) || points < 0 || points > SIZING_LIMITS.pointsMax)
+      unreadable ||
+      (points !== undefined &&
+        (!Number.isFinite(points) || points < 0 || points > SIZING_LIMITS.pointsMax))
     ) {
       setErrors((e) => ({ ...e, [id]: `Points go from 0 to ${SIZING_LIMITS.pointsMax}.` }));
       return;
@@ -62,7 +66,11 @@ export function BucketPoints({
         size="sm"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          setOpen((o) => !o);
+          // What was refused goes with the boxes: they come back with the points that stayed.
+          Object.keys(errors).forEach(forget);
+        }}
       >
         {open ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
         Map sizes to points
@@ -99,11 +107,11 @@ export function BucketPoints({
                     step="any"
                     value={drafts[b.id] ?? (b.points !== undefined ? String(b.points) : "")}
                     onChange={(e) => setDrafts((d) => ({ ...d, [b.id]: e.target.value }))}
-                    onBlur={() => commit(b.id)}
+                    onBlur={(e) => commit(b.id, e.currentTarget)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
                         e.preventDefault();
-                        commit(b.id);
+                        commit(b.id, e.currentTarget);
                       }
                     }}
                   />

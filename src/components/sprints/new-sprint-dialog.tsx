@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,6 +29,8 @@ export interface NewSprintDialogProps {
   defaultName?: string;
   /** Suggested planned points, e.g. the recent velocity; empty when absent. */
   defaultPoints?: number;
+  /** Where focus goes on closing when the button that opened it went with the page's empty state. */
+  fallbackFocus?: () => readonly HTMLElement[];
 }
 
 interface Errors {
@@ -54,11 +56,13 @@ export function NewSprintDialog({
   onCreated,
   defaultName = "",
   defaultPoints,
+  fallbackFocus,
 }: NewSprintDialogProps) {
   const [name, setName] = useState(defaultName);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [points, setPoints] = useState("");
+  const pointsInput = useRef<HTMLInputElement>(null);
   const [errors, setErrors] = useState<Errors>({});
 
   // Fresh suggestions each time it opens.
@@ -86,11 +90,14 @@ export function NewSprintDialog({
     if (!trimmed) next.name = "Give the sprint a name.";
     if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) next.start = "Pick the first day of the sprint.";
     if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) next.end = "Pick the last day of the sprint.";
-    else if (!next.start && end <= start) next.end = "The last day comes after the first.";
+    else if (!next.start) next.end = lastDayProblem(start, end) ?? undefined;
     const planned = points.trim() === "" ? 0 : Number(points);
-    if (!Number.isFinite(planned) || planned < 0) next.points = "Enter 0 or more points.";
+    // A number box gives text it can't read ("5-", "1e") as blank: not a plan of 0.
+    if (pointsInput.current?.validity?.badInput || !Number.isFinite(planned) || planned < 0) {
+      next.points = "Enter 0 or more points.";
+    }
     setErrors(next);
-    if (Object.keys(next).length > 0) return;
+    if (Object.values(next).some(Boolean)) return;
 
     const status = statusFromDates({ startDate: start, endDate: end });
     const sprint = createSprint({
@@ -106,7 +113,7 @@ export function NewSprintDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md" fallbackFocus={fallbackFocus}>
         <form onSubmit={submit} noValidate className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>New sprint</DialogTitle>
@@ -156,6 +163,7 @@ export function NewSprintDialog({
             {(control) => (
               <Input
                 {...control}
+                ref={pointsInput}
                 type="number"
                 inputMode="decimal"
                 min={0}

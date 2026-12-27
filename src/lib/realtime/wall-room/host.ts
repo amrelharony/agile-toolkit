@@ -604,7 +604,22 @@ export function applyWallIntent(
       const post = landing(r, intent.pid);
       if (!post) return refuseOnce("gone");
       const locks = post.voters.get(by);
-      if (!locks || !locks.includes(lockOf(intent.key))) return refuseOnce("not-yours");
+      const lock = lockOf(intent.key);
+      if (!locks) {
+        // No vote of theirs here: it never arrived, or this was asked before a
+        // refresh. Taken back either way, also if that vote still comes.
+        const given = r.votesBy.get(by) ?? 0;
+        if (r.spentLocks.has(lock) || given >= WALL_LIMITS.maxVotesPerMember) return accept(wall);
+        return accept({
+          ...wall,
+          round: {
+            ...r,
+            spentLocks: new Set(r.spentLocks).add(lock),
+            votesBy: new Map(r.votesBy).set(by, given + 1),
+          },
+        });
+      }
+      if (!locks.includes(lock)) return refuseOnce("not-yours");
       const voters = new Map(post.voters);
       voters.delete(by);
       const spentLocks = new Set(r.spentLocks);

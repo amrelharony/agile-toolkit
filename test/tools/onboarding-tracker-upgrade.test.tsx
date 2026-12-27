@@ -414,6 +414,21 @@ describe("KPIs and the ramp", () => {
     expect(milestoneStatus(1, { targetDays: 1 }, [])).toBe("due-soon");
   });
 
+  it("tells two people of one name apart, and never says at risk is on track", () => {
+    const late = person("Ana 1", 10, [{ targetDays: 3 }], { name: "Ana" });
+    const fine = person("Ana 2", 1, [{ targetDays: 30 }], { name: "Ana" });
+    expect(onboardingVerdict([late, fine], TODAY)).toBe(
+      "Ana has 1 milestone overdue; Ana is on track."
+    );
+    const risky = person("Dev", 6, [{ targetDays: 10 }]);
+    expect(onboardingVerdict([late, risky], TODAY)).toBe(
+      "Ana has 1 milestone overdue; Dev has nothing overdue."
+    );
+    expect(onboardingVerdict([late, fine, risky], TODAY)).toBe(
+      "Ana has 1 milestone overdue; Ana and Dev have nothing overdue."
+    );
+  });
+
   it("labels a future start", () => {
     expect(dayLabel(-3)).toBe("Starts in 3 days");
     expect(dayLabel(0)).toBe("Day 0");
@@ -502,6 +517,15 @@ describe("Markdown", () => {
     const ramp = rampText(rampCurve(buildExample(TODAY), TODAY));
     expect(ramp.summary).toMatch(/^By day 20, the 3 people who have reached it/);
   });
+
+  it("keeps a joiner with no milestones in the CSV", () => {
+    const ana = person("Ana", 2, [], { role: "Designer", buddy: "Ben" });
+    const cleo = person("Cleo", 9, [{ name: "First PR", targetDays: 7, completedAt: ago(4) }]);
+    expect(onboardingCsvRows([ana, cleo])).toEqual([
+      ["Ana", "Designer", "Ben", ago(2), "", "", "", "", "", ""],
+      ["Cleo", "", "", ago(9), "", "First PR", 7, ago(4), 5, ""],
+    ]);
+  });
 });
 
 /* ── The page ───────────────────────────────────────────────────────── */
@@ -584,6 +608,14 @@ describe("Onboarding page", () => {
     expect(logs.map((l) => l.action)).toEqual(["milestone_logged", "milestone_uncompleted"]);
   });
 
+  it("lets a long milestone name wrap instead of widening a phone", () => {
+    // Its text alone may shrink, but the inline-flex button around it took the
+    // width of the longest word: 683 px on a 360 px screen.
+    seed([person("Ana", 2, [{ name: "https://wiki.example.com/onboarding", targetDays: 3 }])]);
+    renderPage();
+    expect(screen.getByRole("button", { name: /^Rename https/ })).toHaveClass("max-w-full");
+  });
+
   it("renames and retargets a person's milestone in place", () => {
     seed([person("Ana", 2, [{ name: "First commit", targetDays: 3 }])]);
     renderPage();
@@ -616,6 +648,51 @@ describe("Onboarding page", () => {
     expect(stored().map((p) => p.id)).toEqual(["Ana", "Ben"]);
   });
 
+  it("keeps a keyboard's place when a person or a template milestone is removed", async () => {
+    seed([person("Ana", 2, []), person("Ben", 4, [])]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Ana" }));
+    // The next person's first control, then the Add form's name once nobody is left.
+    await waitFor(() =>
+      expect(document.activeElement?.closest("[data-person]")).toHaveAttribute("data-person", "Ben")
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove Ben" }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Name" })).toHaveFocus());
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove First PR from the template" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Remove First merge from the template" })
+      ).toHaveFocus()
+    );
+  });
+
+  it("says what a joiner starts with when the template holds one milestone or none", () => {
+    seed([person("Ana", 2, [])], [{ id: "t1", name: "Laptop ready", targetDays: 1 }]);
+    renderPage();
+    expect(
+      screen.getByText("They start with the 1 milestone of the template below.")
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Day 2 · no milestones/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Laptop ready from the template" }));
+    expect(
+      screen.getByText("They start with no milestones: the template below is empty.")
+    ).toBeInTheDocument();
+  });
+
+  it("keeps someone added since when Clear all is undone", async () => {
+    seed([person("Ana", 2, [])]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove everyone" }));
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Omar" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add onboardee" }));
+    expect(stored().map((p) => p.name)).toEqual(["Omar"]);
+    act(() => opts.action.onClick());
+    expect(stored().map((p) => p.name)).toEqual(["Ana", "Omar"]);
+  });
+
   it("edits the template: add, mark one milestone, remove with Undo, back to the built-ins", async () => {
     renderPage();
     const template = screen.getByRole("list", { name: "Milestone template" });
@@ -641,6 +718,50 @@ describe("Onboarding page", () => {
     expect(storedTemplates()).toBeNull();
     undoLast();
     expect(storedTemplates()).toHaveLength(7);
+  });
+
+  it("keeps a milestone added to the built-ins since when Use the built-ins is undone", async () => {
+    renderPage();
+    const add = (name: string) => {
+      fireEvent.change(screen.getByLabelText("Milestone"), { target: { value: name } });
+      fireEvent.change(screen.getByLabelText("Target (days)"), { target: { value: "21" } });
+      fireEvent.click(screen.getByRole("button", { name: "Add milestone" }));
+    };
+    add("On-call shadow");
+    fireEvent.click(screen.getByRole("button", { name: "Use the built-ins" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Use the built-ins" })
+    );
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    add("Meet the customers");
+    act(() => opts.action.onClick());
+    const names = storedTemplates()!.map((t) => t.name);
+    expect(names).toContain("On-call shadow");
+    expect(names).toContain("Meet the customers");
+    expect(names).toHaveLength(8);
+  });
+
+  it("keeps a built-in milestone's days set since when Use the built-ins is undone, and says so", async () => {
+    renderPage();
+    const days = (n: string) => {
+      const field = screen.getByLabelText("Target days for Mentor a peer");
+      fireEvent.change(field, { target: { value: n } });
+      fireEvent.blur(field);
+    };
+    days("50");
+    fireEvent.click(screen.getByRole("button", { name: "Use the built-ins" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Use the built-ins" })
+    );
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    days("70");
+    act(() => opts.action.onClick());
+    expect(storedTemplates()!.find((t) => t.id === "mentor-peer")?.targetDays).toBe(70);
+    await waitFor(() =>
+      expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the template since.", {
+        kind: "warning",
+      })
+    );
   });
 
   it("shows an example in memory only, gated averages and the reached-only ramp", async () => {

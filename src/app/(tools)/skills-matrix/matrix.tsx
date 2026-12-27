@@ -9,6 +9,7 @@ import { EditableName } from "@/components/shared/editable-name";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { useIsMobile } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import type {
   SkillProficiency,
   SkillsMatrix,
@@ -98,9 +99,9 @@ function RatingCell({
           // The page's "Go to the first unrated cell" finds the cells by this.
           data-unrated={level === null ? "true" : undefined}
           className={cn(
-            // scroll-ml-52: scrolled to (Go to the first unrated cell, or Tab),
-            // a cell clears the sticky 13rem Skill column.
-            "min-touch-coarse flex h-10 w-full scroll-ml-52 flex-col items-center justify-center rounded border px-1 text-xs transition-colors hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+            // scroll-ml-64: scrolled to (Go to the first unrated cell, or Tab),
+            // a cell clears the sticky Skill column, 16rem at most.
+            "min-touch-coarse flex min-h-10 w-full scroll-ml-64 flex-col items-center justify-center rounded border px-1 py-0.5 text-xs transition-colors hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
             level === null
               ? "border-dashed border-border bg-transparent text-sub"
               : LEVEL_CLASS[level]
@@ -160,7 +161,10 @@ function Flags({ c }: { c: SkillCoverage }) {
         </Badge>
       )}
       {c.spof && (
-        <Badge variant="outline" className="border-warning/50 bg-warning/10 text-warning">
+        <Badge
+          variant="outline"
+          className="max-w-full border-warning/50 bg-warning/10 text-warning [overflow-wrap:anywhere]"
+        >
           Single point of failure: {c.holders[0]}
         </Badge>
       )}
@@ -182,7 +186,8 @@ export interface MatrixHandlers {
   onRate: (skillId: string, column: SkillColumn, level: SkillProficiency | null) => void;
   onRename: (skillId: string, name: string) => void;
   onTarget: (skillId: string, people: number | null, level: SkillTargetLevel | null) => void;
-  onRemoveSkill: (skillId: string) => void;
+  /** `row` is the skill's row or card, for where focus goes as it leaves. */
+  onRemoveSkill: (skillId: string, row: Element | null) => void;
   onAddToTeam: (column: SkillColumn) => void;
   onRemoveColumn: (column: SkillColumn) => void;
 }
@@ -209,13 +214,14 @@ function SkillDetails({
           value={skill.name}
           onChange={(n) => handlers.onRename(skill.id, n)}
           ariaLabel={`Rename ${skill.name}`}
-          className="min-w-0 flex-1 text-sm font-medium text-text"
+          // The column has a widest size: a longer name wraps instead of losing its end.
+          className="min-w-0 flex-1 whitespace-normal text-sm font-medium text-text [overflow-wrap:anywhere]"
         />
         <IconButton
           label={`Delete ${skill.name}`}
           icon={<Trash2 className="h-3.5 w-3.5" />}
           className="h-7 w-7 shrink-0 text-sub hover:text-danger"
-          onClick={() => handlers.onRemoveSkill(skill.id)}
+          onClick={(e) => handlers.onRemoveSkill(skill.id, e.currentTarget.closest("tr, li"))}
         />
       </div>
       {skill.description && <p className="mt-0.5 text-xs text-sub">{skill.description}</p>}
@@ -273,13 +279,19 @@ function OffTeamActions({
   preview: boolean;
   handlers: MatrixHandlers;
 }) {
+  // Both buttons leave with the press: the keyboard goes on to the matrix's first control.
+  const act = (e: MouseEvent<HTMLButtonElement>, run: (column: SkillColumn) => void) => {
+    const matrix = e.currentTarget.closest("[data-skills-grid]");
+    run(col);
+    if (e.detail === 0) focusSoon(() => matrix?.querySelector<HTMLElement>("button"));
+  };
   return (
     <span className="mt-1 flex flex-wrap items-center gap-1 text-xs font-normal text-sub">
       Not on the team
       {!preview && (
         <button
           type="button"
-          onClick={() => handlers.onAddToTeam(col)}
+          onClick={(e) => act(e, handlers.onAddToTeam)}
           className="min-touch-coarse inline-flex items-center gap-1 rounded text-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -290,7 +302,7 @@ function OffTeamActions({
         label={`Remove ${col.name} from the matrix`}
         icon={<Trash2 className="h-3.5 w-3.5" />}
         className="h-7 w-7 text-sub hover:text-danger"
-        onClick={() => handlers.onRemoveColumn(col)}
+        onClick={(e) => act(e, handlers.onRemoveColumn)}
       />
     </span>
   );
@@ -325,7 +337,7 @@ export function SkillsGrid(props: GridProps) {
 function SkillsTable({ doc, columns, coverage, preview, handlers }: GridProps) {
   const bySkill = new Map(coverage.map((c) => [c.skillId, c]));
   return (
-    <div className="relative overflow-x-auto rounded-lg border border-border">
+    <div className="relative overflow-x-auto rounded-lg border border-border" data-skills-grid>
       <table className="w-full border-collapse text-sm">
         <caption className="sr-only">
           Skills by person. Each cell opens the five levels; Not rated never counts.
@@ -334,7 +346,7 @@ function SkillsTable({ doc, columns, coverage, preview, handlers }: GridProps) {
           <tr>
             <th
               scope="col"
-              className="sticky left-0 z-10 min-w-[13rem] border-b border-r border-border bg-surface-deep p-2 text-left text-xs font-medium uppercase tracking-wider text-sub"
+              className="sticky left-0 z-10 min-w-[13rem] max-w-[16rem] border-b border-r border-border bg-surface-deep p-2 text-left text-xs font-medium uppercase tracking-wider text-sub"
             >
               Skill
             </th>
@@ -342,9 +354,11 @@ function SkillsTable({ doc, columns, coverage, preview, handlers }: GridProps) {
               <th
                 key={col.id}
                 scope="col"
-                className="min-w-[7.5rem] border-b border-border bg-surface-deep p-2 text-left align-top"
+                className="min-w-[7.5rem] max-w-[11rem] border-b border-border bg-surface-deep p-2 text-left align-top"
               >
-                <span className="block text-xs font-semibold text-text">{col.name}</span>
+                <span className="block text-xs font-semibold text-text [overflow-wrap:anywhere]">
+                  {col.name}
+                </span>
                 {!col.onRoster && (
                   <OffTeamActions col={col} preview={preview} handlers={handlers} />
                 )}
@@ -361,7 +375,7 @@ function SkillsTable({ doc, columns, coverage, preview, handlers }: GridProps) {
                 <th
                   scope="row"
                   className={cn(
-                    "sticky left-0 z-10 border-r bg-surface-deep p-2 text-left align-top font-normal",
+                    "sticky left-0 z-10 max-w-[16rem] border-r bg-surface-deep p-2 text-left align-top font-normal [overflow-wrap:anywhere]",
                     flagBorder(c)
                   )}
                 >
@@ -392,7 +406,7 @@ function SkillCards({ doc, columns, coverage, preview, handlers }: GridProps) {
   const bySkill = new Map(coverage.map((c) => [c.skillId, c]));
   const offTeam = columns.filter((col) => !col.onRoster);
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" data-skills-grid>
       {offTeam.length > 0 && (
         <ul className="space-y-1 rounded-lg border border-border bg-card p-3">
           {offTeam.map((col) => (

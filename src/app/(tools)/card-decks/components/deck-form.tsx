@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   CARD_DECK_LIMITS,
+  cardLines,
   validateDeckDraft,
   type CustomDeck,
   type DeckDraft,
@@ -40,7 +41,8 @@ export function DeckForm({
     onSave,
     resetOnSave: !deck,
   });
-  const count = form.draft.cards.split(/\r?\n/).filter((l) => l.trim()).length;
+  // Blank lines and repeats aren't cards: the deck won't hold them.
+  const count = cardLines(form.draft.cards).length;
 
   return (
     <ItemForm

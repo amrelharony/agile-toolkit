@@ -5,11 +5,16 @@
  * SECURITY: the src is normalized to a known embed endpoint via embedIframeUrl,
  * and the iframe sandbox tier is resolved per-host via iframeSandboxFor; an
  * unrecognized/unsafe source falls back to a text placeholder (no iframe).
+ * So does one the site's Content-Security-Policy doesn't let into a frame
+ * (lib/site/csp.mjs): the browser would leave a blank box in its place.
  */
 
 import React from "react";
 import type { WhiteboardEmbed } from "@/lib/stores/workspace-types";
+import { embedAddress, embedName } from "@/lib/whiteboard/embed-name";
+import { frameAllowed } from "../../lib/frame-allowed";
 import { embedIframeUrl, iframeSandboxFor } from "../../lib/object-render-utils";
+import { useCanvasStore } from "../../use-canvas-store";
 import { LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
 
@@ -19,6 +24,7 @@ export function EmbedObject({
   onPointerDown,
 }: ObjectViewBaseProps & { object: WhiteboardEmbed }) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
+  const presenting = useCanvasStore((s) => s.presentationFrameIndex !== null);
   const selectionStyle = selected
     ? {
         boxShadow:
@@ -26,7 +32,8 @@ export function EmbedObject({
       }
     : undefined;
 
-  const iframeSrc = embedIframeUrl(o.src ?? "", o.kind);
+  const known = embedIframeUrl(o.src ?? "", o.kind);
+  const iframeSrc = known && frameAllowed(known) ? known : null;
   // Compute per-host sandbox tier from the resolved iframe src
   // (NOT the user-typed URL) — embedIframeUrl already normalises
   // figma.com / youtube.com / loom.com to known embed endpoints,
@@ -67,7 +74,7 @@ export function EmbedObject({
         <>
           <iframe
             src={iframeSrc}
-            title={`${o.kind} embed`}
+            title={embedName(o.kind)}
             // SECURITY: sandbox tier is resolved per-host via
             // `iframeSandboxFor`. Most hosts (YouTube, Google Docs,
             // generic embeds) get the strict tier. Figma + Loom
@@ -116,7 +123,18 @@ export function EmbedObject({
             textAlign: "center",
           }}
         >
-          {o.kind}: {(o.src ?? "").slice(0, 60) || "(no source)"}
+          <span className="flex min-w-0 flex-col items-center gap-1">
+            <span className="text-sm font-medium" style={{ color: "var(--wb-ink, #f1f5f9)" }}>
+              {embedName(o.kind)}
+            </span>
+            <span className="line-clamp-2 [overflow-wrap:anywhere]">{embedAddress(o.src)}</span>
+            {/* Nothing opens it from a slide or from an exported picture. */}
+            {known && !presenting && (
+              <span data-canvas-export-ignore="true">
+                It opens in its own tab: select it, then Open link.
+              </span>
+            )}
+          </span>
         </div>
       )}
       {o.locked && <LockBadge z={o.z} />}

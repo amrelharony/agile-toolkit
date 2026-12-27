@@ -23,6 +23,7 @@ import { CalendarClock, CheckCircle2, ScanEye, Timer } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
@@ -34,13 +35,15 @@ import {
   hasExampleItems,
   isExampleId,
 } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import type { CharterSuggestion } from "@/lib/ai/tasks/test-sessions.lite";
 import { generateTestSessionsPrompts } from "@/lib/ai-prompts/test-sessions";
 import { cheer } from "@/lib/celebrate/cheer";
 import { sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import { TEST_SESSIONS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
-import { todayIso } from "@/lib/sprints/series";
+import { AMR_MAGNIFIER } from "@/lib/mascot/pictures/magnifier";
+import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -52,10 +55,13 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import type { DockedTimer } from "@/lib/timer/dock-timer";
+import { editedOver } from "@/lib/utils/edited-over";
+import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import {
   NOTE_KIND_LABEL,
   bugLinkOf,
+  canAddNote,
   charterSentence,
   followUpFrom,
   minutesInText,
@@ -120,7 +126,7 @@ export function TestSessionsClient() {
   const { selected: sprint } = useSelectedSprint();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   // runOut: the label of another page's timer that has run out, which the card offers to close.
   const [problem, setProblem] = useState<{ id: string; text: string; runOut?: string } | null>(
     null
@@ -254,18 +260,40 @@ export function TestSessionsClient() {
     return true;
   };
 
-  const end = (session: TestSession) => {
+  const end: SessionActions["end"] = (session, typed) => {
     const endedAt = nowIso();
-    if (!patchSession(session.id, (s) => ({ ...s, status: "done", endedAt }))) return;
+    // Typed but not added yet: people press End as time runs out. Stamped
+    // with the end, so it still falls inside the session.
+    const note = typed ? newNote(typed.kind, typed.text, `tnote_${nanoid(8)}`, endedAt) : null;
+    let added = false;
+    const ended = patchSession(session.id, (s) => {
+      added = note !== null && canAddNote(s);
+      const notes = note && added ? [...s.notes, note] : s.notes;
+      return { ...s, notes, status: "done", endedAt };
+    });
+    if (!ended) return;
     if (!isExampleId(session.id)) stopSessionTimer();
     setProblem(null);
+    if (note && added) {
+      record(session, TEST_SESSIONS_ACTIONS.NOTE_ADDED, { sessionId: session.id, kind: note.kind });
+    } else if (note) {
+      toast.warning("The session was full, so what you were typing wasn't added", {
+        description: note.text,
+        // Long enough to copy: this is the only place the words still are.
+        duration: 60_000,
+      });
+    }
     const s = findSession(session.id);
     record(session, TEST_SESSIONS_ACTIONS.SESSION_ENDED, {
       sessionId: session.id,
       minutes: s ? minutesRan(s) : null,
       notes: s?.notes.length ?? 0,
     });
-    announce(`Ended “${short(session.charter.target)}”. Debrief it below.`);
+    const typedToo =
+      note && added
+        ? ` The ${NOTE_KIND_LABEL[note.kind].toLowerCase()} you were typing is in.`
+        : "";
+    announce(`Ended “${short(session.charter.target)}”.${typedToo} Debrief it below.`);
     focusSession(session.id);
   };
 
@@ -279,17 +307,17 @@ export function TestSessionsClient() {
 
   const debrief = (session: TestSession, v: DebriefValues) => {
     const first = !findSession(session.id)?.coverage;
-    patchSession(session.id, (s) => {
-      const { split: _split, debrief: _debrief, ...rest } = s;
-      void _split;
-      void _debrief;
-      return {
-        ...rest,
-        coverage: v.coverage,
-        ...(v.split ? { split: v.split } : {}),
-        ...(v.debrief ? { debrief: v.debrief } : {}),
-      };
-    });
+    const { split: _split, debrief: _debrief, ...rest } = session;
+    void _split;
+    void _debrief;
+    const edited: TestSession = {
+      ...rest,
+      coverage: v.coverage,
+      ...(v.split ? { split: v.split } : {}),
+      ...(v.debrief ? { debrief: v.debrief } : {}),
+    };
+    // Only what the form changed: a debrief saved in another tab meanwhile keeps the rest.
+    patchSession(session.id, (s) => editedOver(s, session, edited));
     if (first && !isExampleId(session.id)) {
       log(TEST_SESSIONS_ACTIONS.SESSION_DEBRIEFED, {
         sessionId: session.id,
@@ -476,20 +504,25 @@ export function TestSessionsClient() {
       ) : (
         <div className="space-y-4">
           {focusMissing && (
-            <p role="status" className="rounded-lg border border-border px-4 py-3 text-sm text-sub">
-              That session isn&apos;t here any more.{" "}
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setFocusId(null);
-                  planRef.current?.focus();
-                }}
-              >
-                Dismiss
-              </Button>
-            </p>
+            <AmrBeside
+              picture={AMR_NO_MATCH_SEARCH}
+              className="rounded-lg border border-border px-4 py-3"
+            >
+              <p role="status" className="text-sm text-sub">
+                That session isn&apos;t here any more.{" "}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setFocusId(null);
+                    planRef.current?.focus();
+                  }}
+                >
+                  Dismiss
+                </Button>
+              </p>
+            </AmrBeside>
           )}
 
           {hasExample && (
@@ -535,7 +568,11 @@ export function TestSessionsClient() {
           </SectionCard>
 
           {sessions.length === 0 ? (
-            <EmptyState icon={ScanEye} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_MAGNIFIER}
+              icon={ScanEye}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No sessions yet. Plan one above from a charter: what to look at, using what, and what
               you want to learn. Then start it and note what you find.
             </EmptyState>

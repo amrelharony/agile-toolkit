@@ -46,7 +46,7 @@ export function TalkLines({ label, lines }: { label: string; lines: readonly Tal
           )}
         >
           <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-sub">
-            <span className="font-medium text-text">{l.who}</span>
+            <span className="min-w-0 font-medium text-text">{l.who}</span>
             {l.tags?.map((t) => (
               <span key={t} className="rounded-full border border-border px-2 py-0.5">
                 {t}

@@ -41,6 +41,7 @@ import {
 } from "@/components/tool-frame/example-data";
 import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import { Button } from "@/components/ui/button";
+import { useToday } from "@/hooks/use-today";
 import { useProductGoalPrefs } from "@/app/(tools)/product-goal/store";
 import { generateKickoffPrompts } from "@/lib/ai-prompts/kickoff";
 import { KICKOFF_ACTIONS } from "@/lib/history/event-actions";
@@ -54,10 +55,11 @@ import {
   normalizeKickoff,
   readKickoffs,
 } from "@/lib/kickoff/model";
-import { todayIso } from "@/lib/sprints/series";
+import { AMR_READY_TO_GO } from "@/lib/mascot/pictures/ready-to-go";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Kickoff } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { buildExample } from "./example";
@@ -135,6 +137,7 @@ export function KickoffClient() {
   const [startKey, setStartKey] = useState(0);
   const headingRef = useRef<HTMLSpanElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
+  const newRef = useRef<HTMLButtonElement>(null);
   const focus = useRef<"shown" | "start" | null>(null);
   const select = (id: string | null) => {
     focus.current = "shown";
@@ -284,7 +287,8 @@ export function KickoffClient() {
     }),
     [activeGoal, vision]
   );
-  const markdown = kickoffToMarkdown(selected, { today: todayIso() });
+  const today = useToday();
+  const markdown = kickoffToMarkdown(selected, { today });
   const promptConfig = useMemo(
     () => ({ toolName: "Kickoff", prompts: generateKickoffPrompts(selected) }),
     [selected]
@@ -297,7 +301,15 @@ export function KickoffClient() {
           key={startKey}
           initial={creating ?? undefined}
           onStart={create}
-          onCancel={kickoffs.length > 0 ? () => setCreating(null) : undefined}
+          onCancel={
+            kickoffs.length > 0
+              ? () => {
+                  setCreating(null);
+                  // Cancel goes with the form; New kickoff is back.
+                  focusSoon(() => newRef.current);
+                }
+              : undefined
+          }
         />
       </div>
     </SectionCard>
@@ -321,6 +333,7 @@ export function KickoffClient() {
           {kickoffs.length === 0 ? (
             <>
               <EmptyState
+                picture={AMR_READY_TO_GO}
                 icon={PlaneTakeoff}
                 action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
               >
@@ -365,6 +378,7 @@ export function KickoffClient() {
                 </ul>
                 {creating === null && (
                   <Button
+                    ref={newRef}
                     type="button"
                     variant="outline"
                     size="sm"

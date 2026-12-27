@@ -1,6 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { renderToString } from "react-dom/server";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
 /**
@@ -52,7 +53,13 @@ function expectUnanswered() {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 25, 12));
   useWorkspaceStore.setState({ devexSurveys: [] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("DevEx Survey: no answers the respondent didn't give (T055)", () => {
@@ -92,5 +99,85 @@ describe("DevEx Survey: no answers the respondent didn't give (T055)", () => {
     expect(screen.getByText("Flow state (avg)").parentElement?.parentElement).toHaveTextContent(
       "4.00"
     );
+  });
+});
+
+describe("DevEx Survey: the day of the answers", () => {
+  const day = () => screen.getByLabelText("Date") as HTMLInputElement;
+  const answerAll = () => QUESTIONS.forEach((name) => answer(name, "4"));
+
+  it("asks for a whole date instead of saving a half-typed one as today", () => {
+    render(<DevexSurveyClient />);
+    answerAll();
+    // A browser reports a date with a part missing as "" with validity.badInput.
+    fireEvent.change(day(), { target: { value: "" } });
+    Object.defineProperty(day(), "validity", { value: { badInput: true }, configurable: true });
+    submit();
+    expect(responses()).toEqual([]);
+    expect(screen.getByRole("alert")).toHaveTextContent("Finish the date, or clear it.");
+    expect(day()).toHaveFocus();
+
+    Object.defineProperty(day(), "validity", { value: { badInput: false }, configurable: true });
+    submit();
+    expect(responses().map((r) => r.date)).toEqual(["2026-12-25"]);
+  });
+
+  it("refuses a day after today, which would stay the latest round, and a half-typed year", () => {
+    render(<DevexSurveyClient />);
+    answerAll();
+    fireEvent.change(day(), { target: { value: "2099-01-01" } });
+    submit();
+    expect(responses()).toEqual([]);
+    expect(screen.getByRole("alert")).toHaveTextContent("Pick today or an earlier day.");
+    fireEvent.change(day(), { target: { value: "0026-12-25" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    submit();
+    expect(screen.getByRole("alert")).toHaveTextContent("Check the year.");
+    fireEvent.change(day(), { target: { value: "2026-12-24" } });
+    submit();
+    expect(responses().map((r) => r.date)).toEqual(["2026-12-24"]);
+  });
+
+  it("lets today be picked in a page built on an earlier day", () => {
+    // React says the date box differs from the built page's: that is the point here.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    host.innerHTML = renderToString(<DevexSurveyClient />);
+    vi.setSystemTime(new Date(2026, 11, 28, 12));
+    render(<DevexSurveyClient />, { container: host, hydrate: true });
+    expect([day().max, day().value]).toEqual(["2026-12-28", "2026-12-28"]);
+    host.remove();
+  });
+});
+
+describe("DevEx Survey: removing a response", () => {
+  it("moves the keyboard on to the next response, then to Submit response", async () => {
+    const response = (id: string, respondent: string, date: string) => ({
+      id,
+      respondent,
+      date,
+      flowState: 3,
+      feedbackLoops: 3,
+      cognitiveLoad: 3,
+    });
+    useWorkspaceStore.setState({
+      devexSurveys: [
+        {
+          id: "devexSurvey:current",
+          responses: [response("a", "Ann", "2026-12-01"), response("b", "", "2026-12-01")],
+        },
+      ],
+    });
+    render(<DevexSurveyClient />);
+    const remove = (who: string) =>
+      screen.getByRole("button", { name: `Remove response from ${who}, 2026-12-01` });
+    fireEvent.click(remove("anon"));
+    await waitFor(() => expect(remove("Ann")).toHaveFocus());
+    fireEvent.click(remove("Ann"));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Submit response" })).toHaveFocus()
+    );
+    expect(responses()).toEqual([]);
   });
 });

@@ -9,7 +9,9 @@
  *     call (a second call would cost a use for an answer already cut);
  *   - the deadline aborts the gateway call itself;
  *   - Run with AI ends with {"error": "time_limit"} or {"error": "cut"} before
- *     [DONE], and a reader that stops reading aborts the gateway call.
+ *     [DONE], also when the gateway sends an error, its filter steps in or its
+ *     stream closes with no word on why, and a reader that stops reading
+ *     aborts the gateway call.
  * fetch is a local stub; nothing leaves the machine.
  */
 
@@ -186,6 +188,54 @@ describe("runPromptStream (Run with AI)", () => {
   it("ends with cut when the gateway's stream breaks", async () => {
     vi.spyOn(console, "info").mockImplementation(() => {});
     const g = gateway(() => partial("Three themes", "error"));
+    const run = await start(g.fetchImpl);
+    if (!run.ok) throw new Error("expected a stream");
+    expect(await events(run.stream)).toEqual([
+      JSON.stringify({ text: "Three themes" }),
+      JSON.stringify({ error: "cut" }),
+      "[DONE]",
+    ]);
+  });
+
+  it.each([
+    ["no finish reason and no [DONE]", "", [JSON.stringify({ error: "cut" })]],
+    ["[DONE] alone", "data: [DONE]\n\n", []],
+  ])("a stream that closes with %s", async (_what, last, ending) => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const g = gateway(
+      () =>
+        new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(chunk("Three themes"));
+            if (last) c.enqueue(enc.encode(last));
+            c.close();
+          },
+        })
+    );
+    const run = await start(g.fetchImpl);
+    if (!run.ok) throw new Error("expected a stream");
+    expect(await events(run.stream)).toEqual([
+      JSON.stringify({ text: "Three themes" }),
+      ...ending,
+      "[DONE]",
+    ]);
+  });
+
+  it.each([
+    ["an error in a stream that then ends normally", { error: { message: "Overloaded" } }],
+    ["the gateway's content filter", { choices: [{ delta: {}, finish_reason: "content_filter" }] }],
+  ])("ends with cut on %s", async (_what, last) => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const g = gateway(
+      () =>
+        new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(chunk("Three themes"));
+            c.enqueue(enc.encode(`data: ${JSON.stringify(last)}\n\ndata: [DONE]\n\n`));
+            c.close();
+          },
+        })
+    );
     const run = await start(g.fetchImpl);
     if (!run.ok) throw new Error("expected a stream");
     expect(await events(run.stream)).toEqual([

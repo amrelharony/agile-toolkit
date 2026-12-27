@@ -30,6 +30,7 @@ import { itemPatchChanges } from "@/lib/prioritization/binding";
 import { createBacklogItem } from "@/lib/prioritization/frameworks";
 import { ranksFromOrder } from "@/lib/prioritization/rank";
 import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import type { BacklogItem, PrioritizerStore } from "./types";
 import { buildExample, isExampleBacklogId } from "./example";
@@ -103,7 +104,7 @@ export function usePrioritizerStore(): PrioritizerStore {
             return now !== undefined && rankOf(now) !== rank;
           });
           if (changed) {
-            toast("Not undone: the order has changed since. Decide order again to change it.");
+            undoNote("Not undone: the order has changed since. Decide order again to change it.");
             return;
           }
           for (const [id] of entries) {

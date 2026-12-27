@@ -4,12 +4,12 @@ import { useId, useRef } from "react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { ToolCard } from "@/components/shared/tool-card";
-import { InkArt } from "@/components/ink/ink-art";
+import { AmrStill } from "@/components/shared/amr-still";
 import { SECTION_TONE } from "@/lib/ink/drawings/section-tone";
 import { getSectionForTool } from "@/lib/constants/sections";
 import { getShelfToolsByCategory } from "@/lib/tools/catalog";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
-import { toolboxArt } from "@/lib/ink/drawings/pages/toolbox";
+import { AMR_SHELF } from "@/lib/mascot/pictures/shelf";
 import {
   COARSE_SCROLL_FADE,
   scrollFadeMask,
@@ -42,13 +42,8 @@ export function MoreToolsClient() {
   return (
     <div className="container-tool space-y-8 py-8">
       <header className="space-y-4">
-        <div className="panel ink-host flex items-start gap-3 px-4 py-4 sm:gap-4 sm:px-6 sm:py-5">
-          <InkArt
-            drawing={toolboxArt}
-            boil
-            rich
-            className="h-14 w-14 shrink-0 sm:h-[5.5rem] sm:w-[5.5rem]"
-          />
+        <div className="panel flex items-start gap-3 px-4 py-4 sm:gap-4 sm:px-6 sm:py-5">
+          <AmrStill picture={AMR_SHELF} size="sm" decorative />
           <div className="min-w-0 space-y-2">
             <h1 className="text-fluid-h2 font-display font-bold leading-tight text-text">
               More tools
@@ -102,10 +97,7 @@ export function MoreToolsClient() {
         return (
           <section key={group.category} aria-labelledby={headingId} className="space-y-3">
             {/* scroll-mt keeps a jumped-to heading clear of the sticky header. */}
-            <h2
-              id={headingId}
-              className="scroll-mt-20 font-display text-lg font-semibold text-text"
-            >
+            <h2 id={headingId} className="scroll-mt-6 font-display text-lg font-semibold text-text">
               {group.category}
               {/* One unit, so a long name never leaves "tools" alone on a line. */}
               <span className="ml-2 inline-block whitespace-nowrap font-mono text-xs font-normal text-sub">

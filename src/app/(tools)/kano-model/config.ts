@@ -1,6 +1,7 @@
 import { Heart } from "lucide-react";
 import type { MethodToolConfig } from "@/components/prioritization/method-tool";
 import { KANO_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_SURVEY } from "@/lib/mascot/pictures/survey";
 import { buildExample } from "./example";
 import { KanoInputs } from "./inputs";
 
@@ -16,6 +17,7 @@ export const KANO_CONFIG: MethodToolConfig = {
   description:
     "Ask customers two questions about each feature (how they'd feel with it, and without it): the Kano evaluation table sorts it into Must-be, Performance, Attractive, Indifferent, Reverse or Questionable, with Better and Worse scores.",
   icon: Heart,
+  picture: AMR_SURVEY,
   noun: { one: "feature", many: "features" },
   titleLabel: "Feature title",
   titlePlaceholder: "e.g. Single sign-on with Okta",

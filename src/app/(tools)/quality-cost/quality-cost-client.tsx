@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { QuarterPicker } from "@/components/shared/quarter-picker";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { SectionCard } from "@/components/shared/section-card";
@@ -26,9 +27,12 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { generateQualityCostPrompts } from "@/lib/ai-prompts/quality-cost";
+import { listAnd } from "@/lib/charts/chart-text";
 import { QUALITY_COST_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_QUALITY_COST } from "@/lib/mascot/pictures/quality-cost";
 import {
   COST_CATEGORIES,
   COST_CATEGORY_LABEL,
@@ -39,6 +43,7 @@ import {
   costPeriodErrors,
   failureShareTrend,
   failureShareVerdict,
+  isHighShare,
   legacyCosts,
   newQualityCostPeriodId,
   normalizeQualityCostState,
@@ -51,17 +56,16 @@ import {
 import { currentQuarter } from "@/lib/roadmap/quarters";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
-import { parseNumber } from "@/lib/utils/form";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { usePersisted } from "@/lib/utils/use-persisted";
 import { buildExample } from "./example";
 import { qualityCostMarkdown } from "./markdown";
-import { PeriodForm, type PeriodValues } from "./period-form";
+import { PeriodForm, typedMoney, type PeriodValues } from "./period-form";
 import {
   amountText,
   distributionText,
   failureShareChartText,
-  isHighShare,
   money,
   periodRows,
   sharePct,
@@ -69,16 +73,20 @@ import {
   sideText,
   type PeriodRow,
 } from "./view";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with each chart, not the page; the fixed-height boxes
 // reserve the space while it does.
 const CostDistributionChart = dynamic(
-  () => import("./charts").then((m) => m.CostDistributionChart),
+  part(() => import("./charts").then((m) => m.CostDistributionChart)),
   { ssr: false }
 );
-const FailureShareChart = dynamic(() => import("./charts").then((m) => m.FailureShareChart), {
-  ssr: false,
-});
+const FailureShareChart = dynamic(
+  part(() => import("./charts").then((m) => m.FailureShareChart)),
+  {
+    ssr: false,
+  }
+);
 
 /** Quarters with a failure share before the line is drawn: one point is the verdict's job. */
 const CHART_MIN_POINTS = 2;
@@ -88,6 +96,12 @@ type Update = (fn: (s: QualityCostState) => QualityCostState) => void;
 /** Whether `period` is logged already (a revert never puts back a second copy of a quarter). */
 const taken = (s: QualityCostState, period: string) =>
   (s.periods ?? []).some((p) => p.period === period);
+
+/** Says which quarters an Undo left alone: logged again since, and a quarter is kept once. */
+const loggedAgainNote = (kept: readonly QualityCostPeriod[]) =>
+  undoNote(
+    `Not undone for ${kept.length <= 3 ? listAnd(kept.map((p) => p.period)) : `${kept.length} quarters`}: logged again since.`
+  );
 
 /** Focus what `find` returns once React has re-rendered (the focused control may have gone). */
 function focusSoon(find: () => HTMLElement | null | undefined) {
@@ -152,6 +166,12 @@ export function QualityCostClient() {
     [example, saved]
   );
   const periods = useMemo(() => state.periods ?? [], [state.periods]);
+  // What an Undo checks against: the quarters as they are when it is pressed,
+  // where the change was made (as `write` below), the example or the team's.
+  const latest = useRef({ example, saved });
+  latest.current = { example, saved };
+  const quartersNow = () =>
+    preview ? normalizeQualityCostState(latest.current.example) : latest.current.saved;
   const legacy = preview ? null : legacyCosts(saved);
 
   const { log: logHistory } = useHistoryLogger("quality-cost");
@@ -221,8 +241,10 @@ export function QualityCostClient() {
         write((s) => ({ ...s, periods: (s.periods ?? []).filter((x) => x.id !== p.id) }));
         log(QUALITY_COST_ACTIONS.PERIOD_REMOVED, { periodId: p.id, period: p.period });
       },
-      revert: () =>
-        write((s) => (taken(s, p.period) ? s : { ...s, periods: [...(s.periods ?? []), p] })),
+      revert: () => {
+        if (taken(quartersNow(), p.period)) loggedAgainNote([p]);
+        write((s) => (taken(s, p.period) ? s : { ...s, periods: [...(s.periods ?? []), p] }));
+      },
     });
     announce(`Deleted ${p.period}`);
   }
@@ -237,11 +259,14 @@ export function QualityCostClient() {
         write((s) => ({ ...s, periods: [] }));
         log(QUALITY_COST_ACTIONS.QUALITY_COST_RESET, { periods: removed.length });
       },
-      revert: () =>
+      revert: () => {
+        const kept = removed.filter((p) => taken(quartersNow(), p.period));
+        if (kept.length > 0) loggedAgainNote(kept);
         write((s) => ({
           ...s,
           periods: [...(s.periods ?? []), ...removed.filter((p) => !taken(s, p.period))],
-        })),
+        }));
+      },
     });
     // The history and its Clear button give way to the empty state.
     focusSoon(() => firstFieldOf(formRef.current));
@@ -448,6 +473,7 @@ export function QualityCostClient() {
 
         {periods.length === 0 ? (
           <EmptyState
+            picture={AMR_QUALITY_COST}
             icon={DollarSign}
             action={<LoadExampleButton onLoad={() => setExample(buildExample())} />}
           >
@@ -508,7 +534,7 @@ export function QualityCostClient() {
                     }
                     tone={
                       shownBreakdown.failureShare !== null &&
-                      shownBreakdown.failureShare <= FAILURE_SHARE_HIGH
+                      !isHighShare(shownBreakdown.failureShare)
                         ? "success"
                         : "default"
                     }
@@ -628,6 +654,7 @@ export function QualityCostClient() {
                 </ChartFigure>
               ) : (
                 <NotEnoughData
+                  amr
                   have={scored}
                   need={CHART_MIN_POINTS}
                   unit={["quarter with a failure share", "quarters with a failure share"]}
@@ -656,7 +683,7 @@ export function QualityCostClient() {
                   {trend.trend.trend === "none" || !trend.trend.significant
                     ? "no clear trend in the failure share"
                     : `the failure share is trending ${trend.trend.trend}`}{" "}
-                  (p = {trend.trend.pValue.toFixed(3)}).
+                  ({pText(trend.trend.pValue, 3)}).
                 </p>
               ) : (
                 <NotEnoughData
@@ -712,24 +739,24 @@ function RateField({
   onCommit: (rate: number | undefined) => void;
 }) {
   const committed = rate === undefined ? "" : String(rate);
-  const [draft, setDraft] = useState(committed);
+  const [draft, setDraft] = useTypedDraft(committed);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setDraft(committed);
-    setError(null);
-  }, [committed]);
+  useEffect(() => setError(null), [committed]);
 
   const commit = () => {
     if (draft.trim() === committed) return setError(null);
-    const n = parseNumber(draft.replace(/[$,\s]/g, ""));
+    const n = typedMoney(draft);
     if (n === undefined) {
       setError(null);
       onCommit(undefined);
       return;
     }
     if (!Number.isFinite(n) || n < 0) return setError("Enter a rate of 0 or more.");
+    const kept = Math.round(n * 100) / 100;
     setError(null);
-    onCommit(Math.round(n * 100) / 100);
+    // Enter keeps the cursor here: "1,200" reads as the 1200 saved.
+    setDraft(String(kept));
+    onCommit(kept);
   };
 
   // Disabled until hydration: text typed earlier would be lost.

@@ -28,7 +28,10 @@ import { X, User, Calendar, Hash, Activity, Tag } from "lucide-react";
 import type { WhiteboardCard, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
+import { latinCommas } from "@/lib/utils/typed-list";
 import { BOARD_Z } from "../lib/layers";
+import { useBackdropClose } from "@/hooks/use-backdrop-close";
+import { DIALOG_MAX_H, HEADER_END } from "./board-dialog-frame";
 
 interface Props {
   card: WhiteboardCard;
@@ -97,18 +100,21 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
     tagsInput: false,
   });
   // Re-baseline non-touched fields on every card.version bump (peer
-  // edit). Touched fields keep their original snapshot so the user's
+  // edit), and show them in the form: a baseline that moved under an old
+  // value on screen would read as the user's change and be saved over the
+  // peer's. Touched fields keep their original snapshot so the user's
   // patch still diffs against what they saw when they opened the modal.
   useEffect(() => {
     const t = touchedRef.current;
     const snap = openSnapshotRef.current;
-    if (!t.title) snap.title = card.title;
-    if (!t.description) snap.description = card.description ?? "";
-    if (!t.assignee) snap.assignee = card.assignee ?? "";
-    if (!t.due) snap.due = card.due ?? "";
-    if (!t.points) snap.points = typeof card.points === "number" ? String(card.points) : "";
-    if (!t.status) snap.status = card.status ?? "";
-    if (!t.tagsInput) snap.tagsInput = (card.tags ?? []).join(", ");
+    if (!t.title) setTitle((snap.title = card.title));
+    if (!t.description) setDescription((snap.description = card.description ?? ""));
+    if (!t.assignee) setAssignee((snap.assignee = card.assignee ?? ""));
+    if (!t.due) setDue((snap.due = card.due ?? ""));
+    if (!t.points)
+      setPoints((snap.points = typeof card.points === "number" ? String(card.points) : ""));
+    if (!t.status) setStatus((snap.status = card.status ?? ""));
+    if (!t.tagsInput) setTagsInput((snap.tagsInput = (card.tags ?? []).join(", ")));
   }, [
     card.version,
     card.title,
@@ -200,7 +206,7 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
     // Variation Selector-16 (U+FE0F) — the last is critical because
     // pasted emoji often carries a trailing VS16 that hashes differently
     // from a typed emoji.
-    const cleanTags = tagsInput
+    const cleanTags = latinCommas(tagsInput)
       .split(",")
       .map((t) =>
         t
@@ -245,26 +251,30 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
     onClose();
   };
 
-  // R10-deferred: focus-trap (WCAG 2.4.3).
+  // R10-deferred: focus-trap (WCAG 2.4.3). It takes focus itself: an
+  // autoFocus field would be what it gives focus back to, gone by then, and
+  // the board's keys would do nothing until it was pressed.
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef, { active: true });
+  const backdrop = useBackdropClose(onClose);
 
   return (
     // Backdrop: clicking outside the panel closes (Esc does the same from
-    // the keyboard). The dialog role sits on the panel itself.
+    // the keyboard). The dialog role sits on the panel itself. It starts
+    // below the site's top bar, which stacks above it.
     <div
       role="presentation"
       className={`fixed inset-0 ${BOARD_Z.cardDetail} flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3`}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      style={{ top: HEADER_END }}
+      {...backdrop}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Card details"
         ref={dialogRef}
-        className="relative bg-surface border border-border rounded-xl w-[min(32rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain-strict"
+        className="relative bg-surface border border-border rounded-xl w-[min(32rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain-strict"
+        style={{ maxHeight: DIALOG_MAX_H }}
       >
         <div className="flex items-center justify-between p-4 border-b border-border">
           <div className="flex items-center gap-2">
@@ -314,7 +324,6 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
                 className={`bg-surface-deep border rounded px-2 py-1.5 text-sm text-text focus:outline-none focus:border-accent ${
                   titleError ? "border-danger" : "border-border"
                 }`}
-                autoFocus
               />
             </label>
             {/* Outside the label, so the field's name stays "Title". */}
@@ -404,7 +413,9 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
                 type="number"
                 inputMode="decimal"
                 min={0}
-                step={1}
+                // Any number, as the bar's Points takes: a card at 2.5
+                // couldn't be saved here again.
+                step="any"
                 value={points}
                 onChange={(e) => {
                   touchedRef.current.points = true;

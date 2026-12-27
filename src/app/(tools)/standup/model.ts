@@ -81,6 +81,8 @@ export function validateEntry(d: EntryDraft, today: string): Validation<EntryVal
   const date = dayOf(d.date);
   if (!date) errors.date = "Pick the day this update is for.";
   else if (date > today) errors.date = "Pick today or an earlier day.";
+  // A year typed as "26" is the year 26, and the update went out of sight there.
+  else if (date < "2000-01-01") errors.date = "Check the year.";
   if (!d.today.trim()) errors.today = "Say what's planned for today.";
   for (const key of ["yesterday", "today", "blockers", "notes"] as const) {
     if (!errors[key] && d[key].trim().length > ENTRY_TEXT_MAX) errors[key] = TOO_LONG;
@@ -188,16 +190,32 @@ export function editedEntry(entry: StandupEntry, values: EntryValues): StandupEn
   };
 }
 
+/** An entry's text as its editor saves it when nothing is changed. */
+export function entryValues(e: StandupEntry): EntryValues {
+  const d = draftFrom(e);
+  const { blockerDri, handoff } = formatFields(d, d.blockers);
+  return {
+    member: d.member,
+    date: d.date,
+    yesterday: d.yesterday.trim(),
+    today: d.today.trim(),
+    blockers: d.blockers.trim(),
+    notes: d.notes.trim(),
+    ...(blockerDri ? { dri: blockerDri } : {}),
+    ...(handoff ? { handoff } : {}),
+  };
+}
+
 /** Whether saving `values` over `entry` would change anything. */
 export function sameEntryText(entry: StandupEntry, values: EntryValues): boolean {
-  const dri = entry.blockers.trim() ? (entry.blockerDri ?? "").trim() : "";
+  const was = entryValues(entry);
   return (
-    entry.yesterday.trim() === values.yesterday &&
-    entry.today.trim() === values.today &&
-    entry.blockers.trim() === values.blockers &&
-    (entry.description ?? "").trim() === values.notes &&
-    dri === (values.dri ?? "") &&
-    (entry.handoff ?? "").trim() === (values.handoff ?? "")
+    was.yesterday === values.yesterday &&
+    was.today === values.today &&
+    was.blockers === values.blockers &&
+    was.notes === values.notes &&
+    (was.dri ?? "") === (values.dri ?? "") &&
+    (was.handoff ?? "") === (values.handoff ?? "")
   );
 }
 
@@ -392,6 +410,8 @@ export function csvRows(entries: readonly StandupEntry[]): (string | number)[][]
       e.blockers,
       hasBlocker(e) ? (e.blockerResolved ? "resolved" : "open") : "",
       e.description ?? "",
+      hasBlocker(e) ? (e.blockerDri ?? "") : "",
+      e.handoff ?? "",
     ]);
 }
 
@@ -404,4 +424,6 @@ export const CSV_HEADERS = [
   "Blockers",
   "Blocker",
   "Notes",
+  "Who can clear it",
+  "Hand-over",
 ];

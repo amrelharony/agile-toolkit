@@ -39,6 +39,7 @@ const load = (...parts) => import(pathToFileURL(path.join(MASCOT, ...parts)).hre
 const { PACKS, FRAMES, PACK_CELL, PACK_COLUMNS } = await load("mascot-packs.ts");
 const clips = await load("engine", "clips.ts");
 const { SCENES } = await load("engine", "scenes.ts");
+const DRAWN = await load("engine", "reaction-clips.ts");
 const FX = await load("engine", "scene-fx.ts");
 // The site's own styles for the air around a scene (its CSS-module names, unscoped here).
 const FX_CSS = readFileSync(path.join(MASCOT, "mascot-fx.module.css"), "utf8");
@@ -47,6 +48,7 @@ const readSpec = (name) =>
 const SPEC = readSpec("context-sheets.json");
 const COMPANION = readSpec("companion-scenes.json");
 const EXPANSION = readSpec("expansion-sheets.json");
+const REACTIONS = readSpec("reaction-sheets.json");
 
 const out = process.argv[2];
 if (!out) {
@@ -86,10 +88,10 @@ const GROUPS = [
     title: "Faces and talking",
     note: "Talking puts the S01 mouths on the S02 gestures, so one head stays on every frame.",
     clips: [
-      [TALK_CLIP, "While a chat reply streams (here, simulated words)"],
+      [TALK_CLIP, "Speaking (nothing starts it now; here, simulated words)"],
       [ACT_CLIPS.startle, "A pointer whizzing past him"],
-      [ACT_CLIPS.happy, "A warm chat reply"],
-      [ACT_CLIPS.concerned, "A failed chat turn, or the rate limit reached"],
+      [ACT_CLIPS.happy, "No moment of its own now"],
+      [ACT_CLIPS.concerned, "Today's AI answers used up"],
       [ACT_CLIPS.lookAround, "The phone turned to landscape"],
     ],
   },
@@ -149,7 +151,7 @@ const GROUPS = [
       [HOLD_CLIPS.peekHide, "The pointer leaves the window (desktop)"],
       [ACT_CLIPS.peekFound, "…and comes back"],
       [ACT_CLIPS.cheer, "Picking a tool in his guide"],
-      [ACT_CLIPS.bow, "Thanked in the chat"],
+      [ACT_CLIPS.bow, "No moment of its own now"],
     ],
   },
   {
@@ -161,6 +163,28 @@ const GROUPS = [
     ],
   },
 ];
+
+/** The drawn reactions (R01–R20) whose sheets are in, a group per batch, beside today's above. */
+function drawnGroups() {
+  const all = [DRAWN.ACT_UPGRADES, DRAWN.HOLD_UPGRADES, DRAWN.MICRO_UPGRADES].flatMap((m) =>
+    Object.entries(m)
+  );
+  const frames = (c) => [...c.steps, ...(c.loop ?? [])].map((st) => st.f);
+  const shipped = (c) => frames(c).every((f) => f.startsWith("base:") || f in FRAMES);
+  return REACTIONS.batches
+    .map((batch) => ({
+      title: `Drawn reactions: batch ${batch.id}`,
+      note: "They play in place of the ones above once their pack has loaded.",
+      clips: REACTIONS.sheets
+        .filter((s) => batch.sheets.includes(s.id))
+        .flatMap((s) =>
+          all
+            .filter(([, c]) => shipped(c) && frames(c).some((f) => f.startsWith(`${s.pack}.`)))
+            .map(([name, c]) => [c, `${s.id} · ${s.title}: ${name}`])
+        ),
+    }))
+    .filter((g) => g.clips.length);
+}
 
 /**
  * The scenes, a group per context group (docs/mascot/context-sheets.json), each
@@ -251,7 +275,7 @@ const data = {
     ])
   ),
   frames: FRAMES,
-  groups: [...GROUPS, ...sceneGroups()].map((g) => ({
+  groups: [...GROUPS, ...drawnGroups(), ...sceneGroups()].map((g) => ({
     title: g.title,
     note: g.note,
     clips: g.clips.map(([c, trigger]) => ({ ...c, trigger, fx: FX.sceneFx(c.name) })),
@@ -410,7 +434,7 @@ __FX_CSS__
 
 <header class="top">
   <div class="wrap">
-    <p class="eyebrow">Interactive pet · refined art · the live sheet and 248 packs</p>
+    <p class="eyebrow">Interactive pet · refined art · the live sheet and ${Object.keys(PACKS).length} packs</p>
     <h1>Amr clip review</h1>
     <p class="lede">Every reaction, held pose and scene, the companion and expansion stories included, playing at the size he stands on the site, on the site's own light and dark grounds. The strip under each clip is its exposure sheet: one cell per frame, as long as the frame holds, with the looping part shaded.</p>
     <div class="controls">

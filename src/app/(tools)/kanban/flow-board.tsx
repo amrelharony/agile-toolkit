@@ -8,6 +8,7 @@ import { Activity, Clock, Columns3, Plus, Trash2, Zap } from "lucide-react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { StatCard } from "@/components/shared/stat-card";
 import { KpiGrid } from "@/components/shared/kpi-grid";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { SectionCard } from "@/components/shared/section-card";
 import { SmartInput } from "@/components/shared/smart-input";
@@ -31,6 +32,7 @@ import {
 import { SourceLink } from "@/components/handoff/source-link";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import type { ItemText } from "@/components/shared/inline-item-editor";
+import { part } from "@/components/shared/page-part";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -69,6 +71,8 @@ import { cn } from "@/lib/utils";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { KANBAN_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_BOARD } from "@/lib/mascot/pictures/board";
+import { AMR_WIP_OVER } from "@/lib/mascot/pictures/wip-over";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
 import { PASTE_LINE_CAP, leftOutMessage, splitPastedLines } from "@/lib/utils/paste-lines";
@@ -103,10 +107,11 @@ import {
   type CardDraft,
   type CardValues,
 } from "./flow-view";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the throughput chart, not the page.
 const WeeklyThroughputChart = dynamic(
-  () => import("./charts").then((m) => m.WeeklyThroughputChart),
+  part(() => import("./charts").then((m) => m.WeeklyThroughputChart)),
   {
     ssr: false,
     loading: () => <ChartSketch />,
@@ -565,9 +570,11 @@ export function FlowBoard({
       {chartPoints >= 2 && <FlowAdvanced series={statWeeks} weekly={statCounts} />}
 
       {violations.length > 0 && (
-        <CalloutAlert tone="danger" className="mb-4">
-          <strong>WIP limit violated:</strong>{" "}
-          {violations.map((v) => `${v.label} (${v.count}/${v.limit})`).join(", ")}
+        <CalloutAlert tone="danger" icon={null} className="mb-4">
+          <AmrBeside picture={AMR_WIP_OVER}>
+            <strong>WIP limit violated:</strong>{" "}
+            {violations.map((v) => `${v.label} (${v.count}/${v.limit})`).join(", ")}
+          </AmrBeside>
         </CalloutAlert>
       )}
 
@@ -616,6 +623,7 @@ export function FlowBoard({
 
       {state.cards.length === 0 && (
         <EmptyState
+          picture={AMR_BOARD}
           icon={Columns3}
           padding="md"
           className="mb-4"
@@ -635,104 +643,103 @@ export function FlowBoard({
         }}
       >
         {/* Columns, mobile-first: one lane per swipe (scroll-x-snap) on
-            phones, then 2, 3 and all 5 columns as the screen widens. */}
-        <div
-          className={cn(
-            "scroll-x-snap sm:grid sm:gap-3",
-            "sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5",
-            // Reset scroll-x styles at sm+: it's a real grid there.
-            "sm:overflow-visible sm:m-0 sm:p-0"
-          )}
-        >
-          {FLOW_COLUMNS.map((col) => {
-            const cards = byColumn[col.id];
-            const limit = state.wipLimits[col.id] ?? 0;
-            const over = isLimited(col.id) && limit > 0 && cards.length > limit;
-            return (
-              <section
-                key={col.id}
-                aria-label={col.label}
-                className="space-y-2 min-w-0 w-[80vw] xs:w-[70vw] sm:w-auto"
-              >
-                <div
-                  className={cn(
-                    "rounded-lg border p-2",
-                    over ? "border-danger/40 bg-danger/5" : "border-border bg-surface"
-                  )}
+            phones, then 2, 3 and all 5 columns as the page widens (the page,
+            not the screen: an open sidebar takes 256 px of it). */}
+        <div className="@container">
+          <div
+            className={cn(
+              "scroll-x-snap sm:grid sm:gap-3",
+              "@[26rem]:grid-cols-2 @[40rem]:grid-cols-3 @4xl:grid-cols-5",
+              // Reset scroll-x styles at sm+: it's a real grid there.
+              "sm:overflow-visible sm:m-0 sm:p-0"
+            )}
+          >
+            {FLOW_COLUMNS.map((col) => {
+              const cards = byColumn[col.id];
+              const limit = state.wipLimits[col.id] ?? 0;
+              const over = isLimited(col.id) && limit > 0 && cards.length > limit;
+              return (
+                <section
+                  key={col.id}
+                  aria-label={col.label}
+                  className="space-y-2 min-w-0 w-[80vw] xs:w-[70vw] sm:w-auto"
                 >
-                  <div className="flex items-center justify-between mb-1">
-                    {/* Focus lands here when the column's last card is deleted. */}
-                    <h3
-                      ref={refFor(`column:${col.id}`)}
-                      tabIndex={-1}
-                      className="rounded-sm text-xs uppercase tracking-wider text-text font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                    >
-                      {col.label}
-                    </h3>
-                    <div className="text-xs font-data text-sub">
-                      {cards.length}
-                      {limit > 0 && isLimited(col.id) && ` / ${limit}`}
-                      {over && <span className="sr-only"> (over the WIP limit)</span>}
+                  <div
+                    className={cn(
+                      "rounded-lg border p-2",
+                      over ? "border-danger/40 bg-danger/5" : "border-border bg-surface"
+                    )}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      {/* Focus lands here when the column's last card is deleted. */}
+                      <h3
+                        ref={refFor(`column:${col.id}`)}
+                        tabIndex={-1}
+                        className="rounded-sm text-xs uppercase tracking-wider text-text font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        {col.label}
+                      </h3>
+                      <div className="text-xs font-data text-sub">
+                        {cards.length}
+                        {limit > 0 && isLimited(col.id) && ` / ${limit}`}
+                        {over && <span className="sr-only"> (over the WIP limit)</span>}
+                      </div>
                     </div>
+                    {isLimited(col.id) &&
+                      (col.id === "in_progress" ? (
+                        // SmartInput on the most-used column: the predictor
+                        // offers a limit as a ghost value, and Tab accepts it
+                        // (never applied on its own). Same draft-on-blur
+                        // pattern as WipLimitInput (BUG-RD3-kanban-2).
+                        <SmartInput<number>
+                          predicted={wipPrediction}
+                          onAccept={(v) => {
+                            setWip("in_progress", v);
+                            setWipEditBuffer(null);
+                          }}
+                          render={({ ghost, chip, onTab }) => (
+                            <>
+                              <Input
+                                type="number"
+                                min={0}
+                                value={wipEditBuffer ?? String(limit)}
+                                placeholder={ghost ?? "WIP"}
+                                onKeyDown={(e) => {
+                                  onTab(e);
+                                  if (e.key === "Enter") e.currentTarget.blur();
+                                }}
+                                onChange={(e) => setWipEditBuffer(e.target.value)}
+                                onBlur={() => {
+                                  const raw = wipEditBuffer;
+                                  setWipEditBuffer(null);
+                                  if (raw === null || raw === "") return;
+                                  const n = Number(raw);
+                                  if (Number.isFinite(n) && n >= 0 && n !== limit) {
+                                    setWip("in_progress", n);
+                                  }
+                                }}
+                                className="h-8 sm:h-7 text-xs bg-bg border-border font-data"
+                                aria-label={`WIP limit for ${col.label}`}
+                              />
+                              {/* Nothing to suggest when the limit already is the suggestion. */}
+                              {wipPrediction.value === limit ? null : chip}
+                            </>
+                          )}
+                        />
+                      ) : (
+                        <WipLimitInput
+                          colLabel={col.label}
+                          value={limit}
+                          onCommit={(n) => setWip(col.id, n)}
+                        />
+                      ))}
+                    {workflow && col.id !== "done" && (
+                      <ColumnPolicy column={col.label} {...stagePolicy(workflow, col.id)} />
+                    )}
                   </div>
-                  {isLimited(col.id) &&
-                    (col.id === "in_progress" ? (
-                      // SmartInput on the most-used column: the predictor
-                      // offers a limit as a ghost value, and Tab accepts it
-                      // (never applied on its own). Same draft-on-blur
-                      // pattern as WipLimitInput (BUG-RD3-kanban-2).
-                      <SmartInput<number>
-                        predicted={wipPrediction}
-                        onAccept={(v) => {
-                          setWip("in_progress", v);
-                          setWipEditBuffer(null);
-                        }}
-                        render={({ ghost, chip, accept }) => (
-                          <>
-                            <Input
-                              type="number"
-                              min={0}
-                              value={wipEditBuffer ?? String(limit)}
-                              placeholder={ghost ?? "WIP"}
-                              onKeyDown={(e) => {
-                                if (e.key === "Tab" && wipEditBuffer === "") {
-                                  e.preventDefault();
-                                  accept();
-                                }
-                                if (e.key === "Enter") e.currentTarget.blur();
-                              }}
-                              onChange={(e) => setWipEditBuffer(e.target.value)}
-                              onBlur={() => {
-                                const raw = wipEditBuffer;
-                                setWipEditBuffer(null);
-                                if (raw === null || raw === "") return;
-                                const n = Number(raw);
-                                if (Number.isFinite(n) && n >= 0 && n !== limit) {
-                                  setWip("in_progress", n);
-                                }
-                              }}
-                              className="h-8 sm:h-7 text-xs bg-bg border-border font-data"
-                              aria-label={`WIP limit for ${col.label}`}
-                            />
-                            {/* Nothing to suggest when the limit already is the suggestion. */}
-                            {wipPrediction.value === limit ? null : chip}
-                          </>
-                        )}
-                      />
-                    ) : (
-                      <WipLimitInput
-                        colLabel={col.label}
-                        value={limit}
-                        onCommit={(n) => setWip(col.id, n)}
-                      />
-                    ))}
-                  {workflow && col.id !== "done" && (
-                    <ColumnPolicy column={col.label} {...stagePolicy(workflow, col.id)} />
-                  )}
-                </div>
-                {/* Card pile. Mobile gets a smaller min-height so empty
+                  {/* Card pile. Mobile gets a smaller min-height so empty
                     lanes don't waste a third of the viewport. */}
-                {/* On a phone the columns sit side by side in a row as tall as
+                  {/* On a phone the columns sit side by side in a row as tall as
                     the tallest, so each pile is capped and scrolls: the one
                     in view never sits over a screen of blank page. */}
                 <DropColumn
@@ -861,14 +868,15 @@ function FlowCard({
             )}
           </div>
           {/* Card controls. Stacked below 375 px (one per row), a row from
-              there up. The selects are 36 px below sm for a mouse and 44 px on any touch
+              there up, or two rows in a column too narrow for both (five
+              columns in a 1024 px window). The selects are 36 px below sm for a mouse and 44 px on any touch
               screen (the SelectTrigger touch floor): Move is the way to move a
               card without dragging. */}
-          <div className="flex flex-col xs:flex-row xs:items-center gap-1.5">
+          <div className="flex flex-col xs:flex-row xs:flex-wrap xs:items-center gap-1.5">
             <Select value={c.column} onValueChange={(v) => onMove(v as KanbanColumnId)}>
               <SelectTrigger
                 ref={moveRef}
-                className="h-9 sm:h-7 pointer-coarse:min-h-11 text-xs bg-surface border-border xs:w-28 w-full"
+                className="h-9 sm:h-7 pointer-coarse:min-h-11 text-xs bg-surface border-border w-full xs:w-auto xs:flex-[1_1_7rem]"
                 aria-label={`Move ${c.title}`}
               >
                 <SelectValue />
@@ -881,7 +889,7 @@ function FlowCard({
                 ))}
               </SelectContent>
             </Select>
-            <div className="flex items-center gap-1.5 flex-1">
+            <div className="flex min-w-0 items-center gap-1.5 flex-1 xs:flex-[1_1_7rem]">
               <Select value={c.class} onValueChange={(v) => onClass(v as KanbanClassOfService)}>
                 <SelectTrigger
                   className="h-9 sm:h-7 pointer-coarse:min-h-11 text-xs bg-surface border-border flex-1"
@@ -1014,8 +1022,8 @@ function FlowAdvanced({
         {trend ? (
           <p className="text-sm text-sub">
             {trend.significant
-              ? `Weekly throughput is trending ${trend.trend} (Mann-Kendall p = ${trend.pValue.toFixed(3)}).`
-              : `No clear trend in weekly throughput yet (Mann-Kendall p = ${trend.pValue.toFixed(3)}).`}
+              ? `Weekly throughput is trending ${trend.trend} (Mann-Kendall ${pText(trend.pValue, 3)}).`
+              : `No clear trend in weekly throughput yet (Mann-Kendall ${pText(trend.pValue, 3)}).`}
           </p>
         ) : (
           <NotEnoughData

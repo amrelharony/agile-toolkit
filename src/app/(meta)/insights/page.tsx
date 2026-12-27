@@ -7,8 +7,9 @@ import { chartTheme } from "@/components/charts/chart-theme";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { ChartCard } from "@/components/shared/chart-card";
 import { SectionCard } from "@/components/shared/section-card";
-import { Activity, Sparkles, Trophy, Flame, Target, Calendar } from "lucide-react";
+import { Sparkles, Trophy, Flame, Target, Calendar } from "lucide-react";
 import { InkArt } from "@/components/ink/ink-art";
+import { AmrStill } from "@/components/shared/amr-still";
 import { useHistory } from "@/lib/history/use-history";
 import { tools as ALL_TOOLS } from "@/lib/constants/tools";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -18,6 +19,8 @@ import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { cn } from "@/lib/utils";
 import { lightbulbArt } from "@/lib/ink/drawings/pages/lightbulb";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { addDays } from "@/lib/flow/days";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 
 const HEATMAP_DAYS = 35;
 const ACCENT = "var(--chart-1)";
@@ -57,19 +60,16 @@ export default function InsightsPage() {
     const total = events.length;
     const milestones = events.filter((e) => e.isMilestone).length;
 
-    // Daily counts for the last 30 days
-    const dayKeys = generateDayKeys(30);
+    // Counts for every day with an event; the charts and the heatmap each
+    // take their own last days from it.
     const countsByDay = new Map<string, number>();
-    for (const k of dayKeys) countsByDay.set(k, 0);
     for (const e of events) {
       const at = new Date(e.occurredAt);
       if (Number.isNaN(at.getTime())) continue;
       const k = dayKey(at);
-      if (countsByDay.has(k)) {
-        countsByDay.set(k, (countsByDay.get(k) ?? 0) + 1);
-      }
+      countsByDay.set(k, (countsByDay.get(k) ?? 0) + 1);
     }
-    const dailySeries = dayKeys.map((day) => ({
+    const dailySeries = generateDayKeys(30).map((day) => ({
       day: day.slice(5),
       events: countsByDay.get(day) ?? 0,
     }));
@@ -88,16 +88,15 @@ export default function InsightsPage() {
 
     const busiestTool = toolSeries[0]?.name ?? "—";
 
-    // Streak: longest run of consecutive days with at least one event.
+    // Streak: longest run of consecutive days with at least one event, over
+    // everything kept, as the total beside it.
     let bestStreak = 0;
     let curStreak = 0;
-    for (const k of dayKeys) {
-      if ((countsByDay.get(k) ?? 0) > 0) {
-        curStreak += 1;
-        if (curStreak > bestStreak) bestStreak = curStreak;
-      } else {
-        curStreak = 0;
-      }
+    let lastDay: string | undefined;
+    for (const k of Array.from(countsByDay.keys()).sort()) {
+      curStreak = addDays(lastDay, 1) === k ? curStreak + 1 : 1;
+      if (curStreak > bestStreak) bestStreak = curStreak;
+      lastDay = k;
     }
 
     // Heatmap (35 days × 1) — value buckets for cell colour
@@ -183,7 +182,7 @@ export default function InsightsPage() {
               icon={<Sparkles className="w-4 h-4" />}
               label="Busiest tool"
               value={stats.busiestTool}
-              titleAttr={stats.busiestTool}
+              isName
             />
           </div>
 
@@ -201,6 +200,7 @@ export default function InsightsPage() {
                 tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
                 tickLine={false}
                 axisLine={false}
+                minTickGap={16}
               />
               <YAxis
                 tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
@@ -236,7 +236,8 @@ export default function InsightsPage() {
                 <YAxis
                   type="category"
                   dataKey="name"
-                  width={90}
+                  // Holds the widest name cut to 14 letters at this size.
+                  width={104}
                   tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
                   tickLine={false}
                   axisLine={false}
@@ -275,7 +276,7 @@ export default function InsightsPage() {
                       style={{
                         backgroundColor: `color-mix(in srgb, ${ACCENT} ${Math.round(opacity * 100)}%, transparent)`,
                       }}
-                      title={`${cell.day}: ${cell.count} events`}
+                      title={`${cell.day}: ${cell.count} ${cell.count === 1 ? "event" : "events"}`}
                     >
                       <span className="sr-only">
                         {cell.day}: {cell.count} {cell.count === 1 ? "event" : "events"}
@@ -315,6 +316,7 @@ export default function InsightsPage() {
                 tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
                 tickLine={false}
                 axisLine={false}
+                minTickGap={16}
               />
               <YAxis
                 tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
@@ -348,12 +350,13 @@ function KpiCard({
   icon,
   label,
   value,
-  titleAttr,
+  isName = false,
 }: {
   icon: React.ReactNode;
   label: string;
   value: string;
-  titleAttr?: string;
+  /** The value is a tool's name: smaller, and on as many lines as it needs. */
+  isName?: boolean;
 }) {
   // @container makes this card a query parent. The label/value layout
   // adapts to the card's own width — useful when sidebar collapse changes
@@ -367,8 +370,10 @@ function KpiCard({
         <span className="truncate">{label}</span>
       </div>
       <div
-        className="mt-1 text-xl @sm:text-2xl @md:text-3xl font-data font-bold text-text truncate"
-        title={titleAttr}
+        className={cn(
+          "mt-1 @sm:text-2xl @md:text-3xl font-data font-bold text-text",
+          isName ? "text-base leading-snug break-words" : "text-xl truncate"
+        )}
       >
         {value}
       </div>
@@ -381,7 +386,7 @@ function EmptyState({ visitor }: { visitor: boolean }) {
     <div
       className={cn("border border-dashed border-border rounded-lg p-12 text-center", "text-sub")}
     >
-      <Activity className="w-10 h-10 mx-auto mb-3 text-accent/30" aria-hidden="true" />
+      <AmrStill picture={AMR_NOTHING_YET} decorative className="mx-auto mb-3" />
       <p className="text-sm font-medium text-text">Insights unlock as you use the toolkit</p>
       <p className="text-xs mt-1 max-w-md mx-auto">
         Open any tool — record retros, log impediments, run a planning poker session. Insights

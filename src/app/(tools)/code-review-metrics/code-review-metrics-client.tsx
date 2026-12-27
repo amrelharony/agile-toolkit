@@ -17,11 +17,13 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { useToday } from "@/hooks/use-today";
 import { generateCodeReviewPrompts } from "@/lib/ai-prompts/code-review-metrics";
 import { bootstrapQuantile } from "@/lib/analytics/bootstrap";
 import { xmrLimits } from "@/lib/analytics/control-chart";
@@ -31,6 +33,7 @@ import { mannKendall } from "@/lib/analytics/trend-test";
 import { listAnd, plural } from "@/lib/charts/chart-text";
 import { CODE_REVIEW_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_CODE_REVIEW } from "@/lib/mascot/pictures/code-review";
 import {
   CODE_REVIEW_LOG_ID,
   formatReviewHours,
@@ -55,7 +58,6 @@ import type {
   CodeReviewWorkingWindow,
   PrSample,
 } from "@/lib/stores/workspace-types";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { CsvImport } from "./csv-import";
 import { buildExample } from "./example";
@@ -75,16 +77,26 @@ import {
   type ScatterPoint,
 } from "./view";
 import { WorkingWindowForm } from "./working-window";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with each chart, not the page. The fixed-height boxes
 // reserve the space while the chunk loads.
-const BandChart = dynamic(() => import("./charts").then((m) => m.BandChart), { ssr: false });
-const WeeklyMedianChart = dynamic(() => import("./charts").then((m) => m.WeeklyMedianChart), {
-  ssr: false,
-});
-const PrSizeScatterChart = dynamic(() => import("./charts").then((m) => m.PrSizeScatterChart), {
-  ssr: false,
-});
+const BandChart = dynamic(
+  part(() => import("./charts").then((m) => m.BandChart)),
+  { ssr: false }
+);
+const WeeklyMedianChart = dynamic(
+  part(() => import("./charts").then((m) => m.WeeklyMedianChart)),
+  {
+    ssr: false,
+  }
+);
+const PrSizeScatterChart = dynamic(
+  part(() => import("./charts").then((m) => m.PrSizeScatterChart)),
+  {
+    ssr: false,
+  }
+);
 
 // A stable empty list: zustand re-renders forever on a selector that
 // returns a fresh array each call.
@@ -179,7 +191,7 @@ interface Row {
 
 export function CodeReviewMetricsClient() {
   const [stored, writeStored] = useCodeReviewLog();
-  const today = todayLocalISO();
+  const today = useToday();
   // The team calendar: the ceremony cadence's working days and holidays.
   const cadence = useWorkspaceStore(selectCadenceDoc);
   const calendar = useMemo(() => cadenceCalendar(normalizeCadence(cadence)), [cadence]);
@@ -254,7 +266,7 @@ export function CodeReviewMetricsClient() {
       commentCount: sample.commentCount,
       linesChanged: sample.linesChanged,
     });
-    announce(`Logged ${prName(sample)}`);
+    announce(`Logged ${prName(sample, today)}`);
   }
 
   function save(s: PrSample, draft: SampleDraftText) {
@@ -282,12 +294,12 @@ export function CodeReviewMetricsClient() {
     const near = neighbourPr(s.id);
     focusSoon(() => (near && editButtonOf(near)) || firstFieldOf(formRef.current));
     removeWithUndo<PrSample>({
-      label: `Deleted ${prName(s)}`,
+      label: `Deleted ${prName(s, today)}`,
       update: (fn) => write((d) => ({ ...d, samples: fn(d.samples) })),
       match: (x) => x.id === s.id,
     });
     log(CODE_REVIEW_ACTIONS.PR_REMOVED, { sampleId: s.id, prNumber: s.prNumber });
-    announce(`Deleted ${prName(s)}`);
+    announce(`Deleted ${prName(s, today)}`);
   }
 
   function importRows(checked: PrSample[], skipped: number, closed: PrSample[]) {
@@ -492,7 +504,7 @@ export function CodeReviewMetricsClient() {
       ? []
       : [
           {
-            label: s.prNumber ?? whenText(s.openedAt),
+            label: s.prNumber ?? whenText(s.openedAt, today),
             linesChanged: s.linesChanged,
             cycleWorkingH: t.cycleWorkingH,
           },
@@ -515,14 +527,23 @@ export function CodeReviewMetricsClient() {
       key: "pr",
       header: "PR",
       primary: true,
-      cell: (r) => r.sample.prNumber ?? <span className="text-sub">No number</span>,
+      cell: (r) =>
+        r.sample.prNumber ? (
+          <span className={longText(r.sample.prNumber)}>{r.sample.prNumber}</span>
+        ) : (
+          <span className="text-sub">No number</span>
+        ),
     },
-    { key: "author", header: "Author", cell: (r) => r.sample.author },
+    {
+      key: "author",
+      header: "Author",
+      cell: (r) => <span className={longText(r.sample.author)}>{r.sample.author}</span>,
+    },
     {
       key: "opened",
       header: "Opened",
       sortValue: (r) => r.sample.openedAt,
-      cell: (r) => <span className="font-data">{whenText(r.sample.openedAt)}</span>,
+      cell: (r) => <span className="font-data">{whenText(r.sample.openedAt, today)}</span>,
     },
     {
       key: "review",
@@ -530,7 +551,7 @@ export function CodeReviewMetricsClient() {
       hiddenBelow: "lg",
       cell: (r) => (
         <span className="font-data">
-          {whenText(r.sample.firstReviewAt)}
+          {whenText(r.sample.firstReviewAt, today)}
           {r.times.reviewOutOfOrder && <span className="ml-1 text-warning">(out of order)</span>}
         </span>
       ),
@@ -539,7 +560,7 @@ export function CodeReviewMetricsClient() {
       key: "merged",
       header: "Merged",
       hiddenBelow: "lg",
-      cell: (r) => <span className="font-data">{whenText(r.sample.mergedAt)}</span>,
+      cell: (r) => <span className="font-data">{whenText(r.sample.mergedAt, today)}</span>,
     },
     {
       key: "state",
@@ -576,7 +597,7 @@ export function CodeReviewMetricsClient() {
             variant="ghost"
             size="sm"
             data-edit-pr={r.sample.id}
-            aria-label={`Edit ${prName(r.sample)}`}
+            aria-label={`Edit ${prName(r.sample, today)}`}
             aria-expanded={editingId === r.sample.id}
             onClick={() => setEditingId(r.sample.id)}
           >
@@ -584,7 +605,7 @@ export function CodeReviewMetricsClient() {
             Edit
           </Button>
           <IconButton
-            label={`Delete ${prName(r.sample)}`}
+            label={`Delete ${prName(r.sample, today)}`}
             icon={<Trash2 aria-hidden="true" />}
             onClick={() => remove(r.sample)}
             className="text-sub hover:text-danger"
@@ -650,6 +671,7 @@ export function CodeReviewMetricsClient() {
 
         {samples.length === 0 ? (
           <EmptyState
+            picture={AMR_CODE_REVIEW}
             icon={GitPullRequest}
             action={<LoadExampleButton onLoad={() => setExample(buildExample(today))} />}
           >
@@ -751,6 +773,7 @@ export function CodeReviewMetricsClient() {
                   unit={["week with three merges", "weeks with three merges"]}
                   action="Log"
                   what="the weekly median"
+                  amr
                 />
               )}
             </SectionCard>
@@ -801,7 +824,7 @@ export function CodeReviewMetricsClient() {
                 defaultSort={{ key: "opened", dir: "desc" }}
               />
               {editing && (
-                <EditPanel key={editing.id} title={`Edit ${prName(editing)}`}>
+                <EditPanel key={editing.id} title={`Edit ${prName(editing, today)}`}>
                   <SampleForm
                     samples={samples}
                     editing={editing}
@@ -866,7 +889,7 @@ export function CodeReviewMetricsClient() {
                   {trend.trend === "none" || !trend.significant
                     ? "no clear trend in the weekly median"
                     : `the weekly median is trending ${trend.trend}`}{" "}
-                  (p = {trend.pValue.toFixed(3)}), from {periodLabel(timedWeeks[0].week)}.
+                  ({pText(trend.pValue, 3)}), from {periodLabel(timedWeeks[0].week)}.
                 </p>
               ) : (
                 <NotEnoughData

@@ -45,6 +45,7 @@
  * no browser globals.
  */
 
+import { savedDay } from "@/lib/utils/formatters";
 import { isWithinJsonSize, shareableText } from "../sanitize";
 import {
   KIND_STATE_VERSION,
@@ -899,7 +900,7 @@ export function allocationRoundMarkdown(r: AllocationRoundResult): string {
   const lines = [
     `# ${mdCell(r.title)}`,
     "",
-    `${r.ballots} ${r.ballots === 1 ? "person" : "people"} ${how}, ${r.closedAt.slice(0, 10)}, ` +
+    `${r.ballots} ${r.ballots === 1 ? "person" : "people"} ${how}, ${savedDay(r.closedAt)}, ` +
       `with ${each} each${r.spendAll ? " to give out in full" : ""}.`,
     "",
     "| Item | Total | Average | People who gave something | Middle half |",

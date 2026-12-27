@@ -111,7 +111,8 @@ const NOT_A_NAME = new Set(
 
 const NAME = "[A-Z][\\p{L}'’-]{1,30}";
 const TO_VERB = new RegExp(`^(${NAME})(?: and (${NAME}))? (?:to|will) [a-z]`, "u");
-const AT_NAME = new RegExp("@(\\p{L}[\\p{L}'’.-]{0,40})", "u");
+/** An "@Ana" ("-@Ana" and "_@Ana_" too), and not the "@acme.com" of an email address. */
+const AT_NAME = new RegExp("(?<![\\p{L}\\p{N}][._%+-]*)@(\\p{L}[\\p{L}'’.-]{0,40})", "u");
 
 /** The person a line gives the work to, as written: "Ana to …", "Ana will …", "@Ana". */
 function ownerIn(line: string): string | undefined {
@@ -187,7 +188,11 @@ const RULES: readonly Rule[] = [
 function itemText(line: string, strip?: RegExp): string {
   const t = (strip ? line.replace(strip, "") : line).replace(CHECKBOX, "").trim();
   const words = t || line.trim();
-  return cut(words.charAt(0).toUpperCase() + words.slice(1), FOUND_TEXT_MAX);
+  // A link or an email address first keeps its own letters: "https://…", not "Https://…".
+  const first = /^(?:\S*(?::\/\/|@)|www\.)/.test(words)
+    ? words.charAt(0)
+    : words.charAt(0).toUpperCase();
+  return cut(first + words.slice(1), FOUND_TEXT_MAX);
 }
 
 /**

@@ -121,18 +121,39 @@ export function createSprint(fields: Omit<Sprint, "id"> & { id?: string }): Spri
   return sprint;
 }
 
+/** What a story's place in the flow is made of: what `removeSprint` changes and Undo puts back. */
+const FLOW_FIELDS = [
+  "sprintId",
+  "status",
+  "startedAt",
+  "doneAt",
+  "statusHistory",
+  "sprintHistory",
+] as const satisfies readonly (keyof Story)[];
+
+/** `now` with its flow fields as `before` had them; anything else edited since stays. */
+function withFlowPutBack(now: Story, before: Story): Story {
+  const next: Story = { ...now };
+  for (const key of FLOW_FIELDS) {
+    if (before[key] === undefined) delete next[key as "sprintId"];
+    else (next as unknown as Record<string, unknown>)[key] = before[key];
+  }
+  return next;
+}
+
 /**
  * Remove a sprint and its series together, returning a function that puts
- * everything back (for an Undo toast): the sprint, its series, and the links
- * `removeSprint` cleared, i.e. stories planned into it and canvas cards
- * pointing at it. A link is only restored if nothing re-pointed it since.
+ * everything back (for an Undo toast): the sprint, its series, the stories
+ * planned into it as they were (their status, when work started and their
+ * history included) and canvas cards pointing at it. A story or a card is
+ * only restored if nothing moved it since.
  */
 export function removeSprintWithSeries(id: string): (() => void) | null {
   const ws = useWorkspaceStore.getState();
   const sprint = ws.sprints.find((s) => s.id === id);
   if (!sprint) return null;
   const series = ws.sprintSeries?.find((s) => s.id === id);
-  const storyIds = ws.stories.filter((s) => s.sprintId === id).map((s) => s.id);
+  const planned = ws.stories.filter((s) => s.sprintId === id);
   const cardRefs = (ws.whiteboardObjects ?? [])
     .filter((o) => o.sourceRef?.tool === "sprint" && o.sourceRef.entityId === id)
     .map((o) => ({ id: o.id, sourceRef: o.sourceRef }));
@@ -141,10 +162,15 @@ export function removeSprintWithSeries(id: string): (() => void) | null {
     const now = useWorkspaceStore.getState();
     now.upsertSprint(sprint);
     if (series) now.upsertSprintSeries(series);
-    for (const storyId of storyIds) {
-      const story = now.stories.find((s) => s.id === storyId);
-      if (story && story.sprintId === undefined) now.upsertStory({ ...story, sprintId: id });
-    }
+    now.bulkUpsertStories(
+      planned.flatMap((before) => {
+        const story = now.stories.find((s) => s.id === before.id);
+        const left = before.status === "done" ? "done" : "backlog";
+        return story && !story.sprintId && story.status === left
+          ? [withFlowPutBack(story, before)]
+          : [];
+      })
+    );
     if (cardRefs.length > 0) {
       const at = new Date().toISOString();
       const objects = useWorkspaceStore.getState().whiteboardObjects ?? [];

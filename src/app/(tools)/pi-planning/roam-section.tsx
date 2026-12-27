@@ -50,6 +50,7 @@ import { isExampleId } from "@/lib/utils/example-id";
 import type { Validation } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
 import { SelectField } from "../dependency-map/fields";
+import { useFocusFirst } from "./forms";
 
 type Log = (action: string, payload?: Record<string, unknown>) => void;
 type Update = (fn: (s: PiState) => PiState) => void;
@@ -138,6 +139,7 @@ function DetailsEditor({
     onSave,
     resetOnSave: false,
   });
+  useFocusFirst(form);
   const { draft, update } = form;
   return (
     <ItemForm
@@ -234,6 +236,7 @@ function RiskLogForm({
     // A send closes the form; one that didn't go keeps the ratings to try again.
     resetOnSave: false,
   });
+  useFocusFirst(form);
   // Fetched as the form opens, so the send doesn't wait on it.
   useEffect(() => {
     loadSend().catch(() => {});
@@ -310,6 +313,8 @@ export function RoamSection({
 
   const setRoam = (risk: PiItem, roam: RoamStatus | undefined) => {
     if (roam === risk.roam) return;
+    // The risk goes to another group, so its picker is a new one there.
+    returnTo(`roam:${risk.id}`, { keepPlace: true });
     patch(risk.id, (i) => withField(i, "roam", roam));
     setAnnounce(
       `“${short(risk.title)}” is ${roam ? ROAM_LABEL[roam].toLowerCase() : "back to sort"}.`
@@ -408,7 +413,10 @@ export function RoamSection({
       kind: "success",
       apply: () => moves.forEach(({ s }) => patch(s.itemId, (i) => ({ ...i, roam: s.roam }))),
       revert: () =>
-        moves.forEach(({ s, before }) => patch(s.itemId, (i) => withField(i, "roam", before.roam))),
+        // A risk given another ROAM since keeps it.
+        moves.forEach(({ s, before }) =>
+          patch(s.itemId, (i) => (i.roam === s.roam ? withField(i, "roam", before.roam) : i))
+        ),
     });
     for (const { s } of moves)
       log(PI_PLANNING_ACTIONS.RISK_ROAMED, { riskId: s.itemId, roam: s.roam, suggested: true });
@@ -505,6 +513,7 @@ export function RoamSection({
                       className="w-full sm:w-64"
                       options={STATUS_OPTIONS}
                       value={risk.roam ?? ""}
+                      selectRef={refFor(`roam:${risk.id}`)}
                       onChange={(v) => setRoam(risk, isRoamStatus(v) ? v : undefined)}
                     />
                   </div>
@@ -513,13 +522,13 @@ export function RoamSection({
                       {risk.roamOwner && (
                         <div className="flex flex-wrap gap-x-1">
                           <dt className="text-sub">Owner:</dt>
-                          <dd className="break-words text-text">{risk.roamOwner}</dd>
+                          <dd className="min-w-0 break-words text-text">{risk.roamOwner}</dd>
                         </div>
                       )}
                       {risk.roamNote && (
                         <div className="flex flex-wrap gap-x-1">
                           <dt className="text-sub">Note:</dt>
-                          <dd className="whitespace-pre-wrap break-words text-text">
+                          <dd className="min-w-0 whitespace-pre-wrap break-words text-text">
                             {risk.roamNote}
                           </dd>
                         </div>

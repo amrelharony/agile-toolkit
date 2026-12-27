@@ -5,7 +5,7 @@ import { ChartFigure } from "@/components/shared/chart-card";
 import type { DependencyEdge, DependencyNode, ISODateString } from "@/lib/stores/workspace-types";
 import { DEPENDENCY_STATUS_LABEL, edgeStatus, isOverdue } from "@/lib/dependencies/edges";
 import type { ChartTable } from "@/lib/charts/chart-text";
-import { NO_VALUE, plural } from "@/lib/charts/chart-text";
+import { NO_VALUE, cutToWidth, plural } from "@/lib/charts/chart-text";
 import { cn } from "@/lib/utils";
 import { dayLabel } from "./format";
 import { flow, isBlocking, layoutGraph } from "./graph";
@@ -15,8 +15,8 @@ const NODE_H = 48;
 const COL_GAP = 72;
 const ROW_GAP = 20;
 const PAD = 14;
-/** Characters that fit a node box at 12 px; longer names end in "…". */
-const LABEL_FIT = 22;
+/** Room for a name inside a node box. */
+const LABEL_W = NODE_W - 20;
 
 type Tone = "open" | "at-risk" | "overdue" | "resolved";
 
@@ -41,8 +41,6 @@ function toneOf(e: DependencyEdge, today: ISODateString): Tone {
   return s === "at-risk" ? "at-risk" : "open";
 }
 
-const fit = (s: string, n = LABEL_FIT) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
-
 /** The edges as rows, for the figure's "View as table". */
 export function graphTable(
   nodes: readonly DependencyNode[],
@@ -58,7 +56,7 @@ export function graphTable(
       e.kind,
       label(e.to),
       `${DEPENDENCY_STATUS_LABEL[edgeStatus(e)]}${isOverdue(e, today) ? ", overdue" : ""}`,
-      e.due ? dayLabel(e.due) : NO_VALUE,
+      e.due ? dayLabel(e.due, true) : NO_VALUE,
     ]),
   };
 }
@@ -206,11 +204,11 @@ export function DependencyGraph({
                 fontWeight={600}
                 className="fill-text"
               >
-                {fit(n.label)}
+                {cutToWidth(n.label, LABEL_W)}
               </text>
               {n.team && (
                 <text x={10} y={35} dominantBaseline="central" fontSize={12} className="fill-sub">
-                  {fit(n.team, 24)}
+                  {cutToWidth(n.team, LABEL_W)}
                 </text>
               )}
             </g>

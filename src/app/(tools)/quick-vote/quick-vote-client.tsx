@@ -20,6 +20,10 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { QUICK_VOTE_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
 import { generateQuickVotePrompts } from "@/lib/ai-prompts/quick-vote";
+import { AMR_QUICK_VOTE } from "@/lib/mascot/pictures/quick-vote";
+import { putBack } from "@/lib/utils/put-back";
+import { keptNote } from "@/lib/utils/undo-note";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { focusAfterRemoval } from "@/app/(tools)/sprint-goal/focus";
 import { toast } from "@/lib/utils/toast";
@@ -72,7 +76,7 @@ import { buildExample, type QuickVoteExample } from "./example";
 import { toMarkdown } from "./markdown";
 import { composerSources, savedFromRound } from "./model";
 import { DELETE_FORMAT_SELECTOR, PresetPicker } from "./preset-picker";
-import { RoundComposer, addToList, type OwnPicture } from "./round-composer";
+import { RoundComposer, addToList, undoListChange, type OwnPicture } from "./round-composer";
 import { RunRound } from "./run-round";
 import { DELETE_RESULT_SELECTOR, ResultsList } from "./results-list";
 import { SaveFormatForm } from "./save-format-form";
@@ -240,7 +244,20 @@ export function QuickVoteClient() {
       setDraft(next);
       return;
     }
-    undoable({ label, apply: () => setDraft(next), revert: () => setDraft(before) });
+    let put = next;
+    undoable({
+      label,
+      apply: () => {
+        setDraft(next);
+        put = freshDraft(next);
+      },
+      revert: () => {
+        // The new round changed by hand since: that work stays.
+        const now = freshDraft(put);
+        if (draftEdited(now, baseOf(now)) && !stillSaved(now, put, "the round")) return;
+        setDraft(before);
+      },
+    });
   };
 
   const pick = (p: QuickVotePreset) => {
@@ -307,7 +324,14 @@ export function QuickVoteClient() {
       label,
       kind: "success",
       apply: () => setDraft({ ...freshDraft(before), optionsText: text }),
-      revert: () => setDraft({ ...freshDraft(before), optionsText: before.optionsText }),
+      // The notices of two adds can be open at once, and the host may have typed since.
+      revert: () => {
+        const cur = freshDraft(before);
+        setDraft({
+          ...cur,
+          optionsText: undoListChange(cur.optionsText, before.optionsText, text),
+        });
+      },
     });
   };
 
@@ -337,7 +361,13 @@ export function QuickVoteClient() {
       kind: "success",
       id: "quick-vote-items",
       apply: () => setDraft({ ...freshDraft(before), itemsText: text }),
-      revert: () => setDraft({ ...freshDraft(before), itemsText: before.itemsText }),
+      revert: () => {
+        const cur = freshDraft(before);
+        setDraft({
+          ...cur,
+          itemsText: undoListChange(cur.itemsText, before.itemsText, text, ITEM_MAX),
+        });
+      },
     });
   };
 
@@ -361,8 +391,17 @@ export function QuickVoteClient() {
         label: `Asked about ${axes.name.toLowerCase()} in place of your questions`,
         id: "quick-vote-axes",
         apply: () => setDraft({ ...freshDraft(before), acrossText: axes.across, upText: axes.up }),
-        revert: () =>
-          setDraft({ ...freshDraft(before), acrossText: before.acrossText, upText: before.upText }),
+        // A question typed over the ready-made one since then stays.
+        revert: () => {
+          const cur = freshDraft(before);
+          const ready = xyAxesOf(cur.acrossText, cur.upText) !== undefined;
+          setDraft({
+            ...cur,
+            acrossText:
+              ready || cur.acrossText === axes.across ? before.acrossText : cur.acrossText,
+            upText: ready || cur.upText === axes.up ? before.upText : cur.upText,
+          });
+        },
       });
       // The Undo toast says what changed.
       return;
@@ -510,31 +549,26 @@ export function QuickVoteClient() {
       toast.error("That backlog item has since been deleted, so nothing was saved.");
       return;
     }
-    const before = saved.valueSaved;
-    const mark = (v: number | undefined) =>
-      updateResults((list) =>
-        list.map((x) => {
-          if (x.id !== saved.id) return x;
-          const next = { ...x };
-          if (v === undefined) delete next.valueSaved;
-          else next.valueSaved = v;
-          return next;
-        })
-      );
+    const marked = { ...saved, valueSaved: value };
+    const next = { ...item, businessValue: value, updatedAt: new Date().toISOString() };
     undoable({
       label: `Set the business value of “${item.name}” to ${value}`,
       kind: "success",
       apply: () => {
-        ws().upsertBacklogItem({
-          ...item,
-          businessValue: value,
-          updatedAt: new Date().toISOString(),
-        });
-        mark(value);
+        ws().upsertBacklogItem(next);
+        updateResults((list) =>
+          list.map((x) => (x.id === saved.id ? { ...x, valueSaved: value } : x))
+        );
       },
+      // The value only: what was changed on the item since stays, a value
+      // saved again included, and one deleted since stays gone.
       revert: () => {
-        ws().upsertBacklogItem(item);
-        mark(before);
+        const now = (ws().backlogItems ?? []).find((x) => x.id === item.id);
+        if (now)
+          ws().upsertBacklogItem(putBack(now, item, next, undefined, keptNote(`“${now.name}”`)));
+        updateResults((list) =>
+          list.map((x) => (x.id === saved.id ? putBack(x, saved, marked) : x))
+        );
       },
     });
   };
@@ -675,6 +709,7 @@ export function QuickVoteClient() {
             <SectionCard title="Results" icon={BarChart3}>
               {results.length === 0 ? (
                 <EmptyState
+                  picture={AMR_QUICK_VOTE}
                   icon={BarChart3}
                   action={<LoadExampleButton onLoad={() => setExample(buildExample())} />}
                 >

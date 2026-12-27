@@ -22,6 +22,7 @@ import {
   oneLine,
   shortText,
 } from "@/lib/liberating-structures/runs";
+import { savedDay } from "@/lib/utils/formatters";
 
 /** "16 Nov 2026" for a YYYY-MM-DD day (or an ISO time's day), as written; anything else as it is. */
 export function runDayText(value: string): string {
@@ -59,7 +60,11 @@ export function runToMarkdown(run: WorkshopRun, { today }: { today: string }): s
   const meta = [
     format.name,
     run.date ? runDayText(run.date) : "",
-    run.status === "done" ? (run.doneAt ? `Done ${runDayText(run.doneAt)}` : "Done") : "Open",
+    run.status === "done"
+      ? run.doneAt
+        ? `Done ${runDayText(savedDay(run.doneAt))}`
+        : "Done"
+      : "Open",
     run.people ? `${run.people} people` : "",
   ].filter(Boolean);
   const blocks: string[] = [`# ${oneLine(run.title) || format.name}`, meta.join(" · ")];
@@ -74,6 +79,6 @@ export function runToMarkdown(run: WorkshopRun, { today }: { today: string }): s
     const url = creditUrl(format.credit);
     blocks.push(url ? `${creditLine(format.credit)} · ${url}` : creditLine(format.credit));
   }
-  blocks.push(`Exported ${runDayText(today)}.`);
+  blocks.push(`Exported ${runDayText(savedDay(today))}.`);
   return `${blocks.join("\n\n")}\n`;
 }

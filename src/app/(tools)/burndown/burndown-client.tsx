@@ -9,6 +9,7 @@ import { ChartCard } from "@/components/shared/chart-card";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import { useChartHeight } from "@/hooks/use-chart-height";
 import { generateBurndownPrompts } from "@/lib/ai-prompts/burndown";
 import { BURNDOWN_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger, type HistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_NO_SPRINT } from "@/lib/mascot/pictures/no-sprint";
 import { useToolSonification } from "@/lib/sonification/use-sonification";
 import {
   burnSeries,
@@ -58,9 +60,12 @@ import { burndownView } from "./view";
 
 // Recharts loads with the chart, not the page. ChartCard reserves the
 // chart's height while the chunk loads.
-const BurndownChart = dynamic(() => import("./charts").then((m) => m.BurndownChart), {
-  ssr: false,
-});
+const BurndownChart = dynamic(
+  part(() => import("./charts").then((m) => m.BurndownChart)),
+  {
+    ssr: false,
+  }
+);
 
 type Log = HistoryLogger["log"];
 
@@ -174,7 +179,7 @@ function DailyLog({
 
       {/* One compact row per day; the note is a single-line input to keep
           the rhythm of the tracker. */}
-      <div className="mb-2 hidden grid-cols-[96px_1fr_1.2fr_140px_auto] gap-3 border-b border-border px-1 pb-2 sm:grid">
+      <div className="mb-2 hidden grid-cols-[96px_minmax(0,1fr)_minmax(0,1.2fr)_140px_auto] gap-3 border-b border-border px-1 pb-2 sm:grid">
         <span className="text-xs font-medium uppercase tracking-wider text-sub">Day</span>
         <span className="text-xs font-medium uppercase tracking-wider text-sub">
           Points remaining
@@ -203,7 +208,7 @@ function DailyLog({
           return (
             <div
               key={e.id}
-              className="grid grid-cols-[1fr_auto] gap-2 rounded-md border border-border p-2 sm:grid-cols-[96px_1fr_1.2fr_140px_auto] sm:items-start sm:gap-3 sm:border-0 sm:p-0"
+              className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-md border border-border p-2 sm:grid-cols-[96px_minmax(0,1fr)_minmax(0,1.2fr)_140px_auto] sm:items-start sm:gap-3 sm:border-0 sm:p-0"
             >
               <div className="flex flex-col sm:pt-1.5">
                 <span className="font-data text-sm font-semibold text-accent">Day {e.day}</span>
@@ -644,6 +649,7 @@ export function BurndownClient() {
         example={exampleBurndown}
         renderEmpty={({ onCreate, onLoadExample }) => (
           <EmptyState
+            picture={AMR_NO_SPRINT}
             icon={TrendingDown}
             padding="xl"
             action={

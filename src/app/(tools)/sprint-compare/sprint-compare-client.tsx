@@ -11,6 +11,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ import { ImportHistoryButton } from "@/components/work-history/import-history-bu
 import { generateSprintComparePrompts } from "@/lib/ai-prompts/sprint-compare";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPRINT_COMPARE_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_NO_SPRINT } from "@/lib/mascot/pictures/no-sprint";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Sprint, Story } from "@/lib/stores/workspace-types";
 import {
@@ -40,6 +42,7 @@ import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { sprintHref, useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { parseNumber } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { cn } from "@/lib/utils";
 import { buildExample, type CompareExample } from "./example";
 import { MAX_PINS, defaultPins, readPins, clearPins, useComparePins, writePins } from "./pins";
@@ -65,9 +68,12 @@ import { compareVerdict } from "./verdict";
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
 // reserves the space while it does.
-const SprintRadarChart = dynamic(() => import("./charts").then((m) => m.SprintRadarChart), {
-  ssr: false,
-});
+const SprintRadarChart = dynamic(
+  part(() => import("./charts").then((m) => m.SprintRadarChart)),
+  {
+    ssr: false,
+  }
+);
 
 const NO_STORIES: Story[] = [];
 const RATING_ERROR = `Rate ${MIN_RATING} to ${MAX_RATING}.`;
@@ -153,11 +159,14 @@ function RatingInput({
   onError: (message: string | null) => void;
 }) {
   const shown = value === undefined ? "" : String(value);
-  const [draft, setDraft] = useState(shown);
-  useEffect(() => setDraft(shown), [shown]);
+  const [draft, setDraft] = useTypedDraft(shown);
 
-  const commit = () => {
-    const check = validateRating(draft);
+  const commit = (input: HTMLInputElement) => {
+    // A number box gives text it can't read ("5-", "1e") as blank, which
+    // would clear the team's rating without a word.
+    const check = input.validity?.badInput
+      ? ({ ok: false, error: RATING_ERROR } as const)
+      : validateRating(draft);
     if (!check.ok) {
       onError(check.error);
       return;
@@ -182,7 +191,7 @@ function RatingInput({
         setDraft(e.target.value);
         if (error) onError(null);
       }}
-      onBlur={commit}
+      onBlur={(e) => commit(e.currentTarget)}
       onKeyDown={(e) => {
         if (e.key === "Enter") e.currentTarget.blur();
         if (e.key === "Escape") {
@@ -421,7 +430,10 @@ export function SprintCompareClient() {
     undoable({
       label: "Showing the newest finished sprints",
       apply: () => clearPins(),
-      revert: () => writePins(before),
+      // Pinned or unpinned again since: that comparison stays.
+      revert: () => {
+        if (stillSaved(readPins(), null, "the comparison", before)) writePins(before);
+      },
     });
     log(SPRINT_COMPARE_ACTIONS.COMPARE_RESET, { sprintIds: pins });
   };
@@ -560,6 +572,7 @@ export function SprintCompareClient() {
   if (!example && sprints.length === 0) {
     return wrap(
       <EmptyState
+        picture={AMR_NO_SPRINT}
         icon={GitCompare}
         action={
           <div className="flex flex-wrap justify-center gap-2">
@@ -847,7 +860,8 @@ function ComparisonTable({ rows }: { rows: CompareRow[] }) {
               className="border-b border-border px-4 py-2 text-center text-xs font-medium uppercase tracking-wider"
               style={{ color: r.color }}
             >
-              {r.name}
+              {/* A name without spaces breaks: whole, it pushed the scores off the screen. */}
+              <span className="mx-auto block max-w-[10rem] break-words">{r.name}</span>
             </th>
           ))}
         </tr>

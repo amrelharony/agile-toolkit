@@ -9,6 +9,7 @@ import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ResetButton } from "@/components/shared/reset-button";
 import { SectionCard } from "@/components/shared/section-card";
 import { parseNumber, type Validation } from "@/lib/utils/form";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { NameField, TargetField } from "./fields";
 import {
@@ -191,7 +192,14 @@ export function TemplateSection({
                   label={`Remove ${t.name} from the template`}
                   icon={<Trash2 className="h-3.5 w-3.5" />}
                   className="h-8 w-8 text-sub hover:text-danger"
-                  onClick={() => remove(t)}
+                  data-remove-row=""
+                  onClick={(e) =>
+                    removeFocusedRow(
+                      e.currentTarget,
+                      () => remove(t),
+                      () => form.formRef.current?.querySelector("input")
+                    )
+                  }
                 />
               </li>
             ))}

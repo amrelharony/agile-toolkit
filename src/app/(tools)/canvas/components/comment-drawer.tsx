@@ -6,6 +6,8 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardCommentThread } from "@/lib/stores/workspace-types";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { wbId } from "@/lib/whiteboard/clipboard";
+import { shortcutLabel } from "@/lib/whiteboard/keyboard";
+import { firstChars } from "@/lib/utils/first-chars";
 import { setThreadResolved } from "../lib/comment-list";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { readCommentDraft, writeCommentDraft } from "../lib/comment-drafts";
@@ -111,7 +113,7 @@ export function CommentDrawer({ thread, onClose }: Props) {
   // option is exposed through aria-activedescendant (WCAG 4.1.2).
   const mentionListId = useId();
   // Two-step inline delete: first click arms the confirm state and
-  // restyles the button red ("Confirm delete"); a second click within
+  // restyles the button red ("Confirm"); a second click within
   // 3 s actually removes the thread. Avoids the native `confirm()`
   // dialog, which blocks the JS thread, can be suppressed by browsers
   // after repeated use, and looks jarringly different from the rest of
@@ -138,7 +140,16 @@ export function CommentDrawer({ thread, onClose }: Props) {
   const openedNewRef = useRef(isNew);
   useEffect(() => {
     if (!openedNewRef.current) return;
-    const t = window.setTimeout(() => fieldRef.current?.focus({ preventScroll: true }), 0);
+    const t = window.setTimeout(() => {
+      const field = fieldRef.current;
+      field?.focus({ preventScroll: true });
+      // In a short window the sheet scrolls to its footer (canvas-sheet), and
+      // the field was below its edge: on to it, and the buttons that fit.
+      const scroll = field?.closest("[data-sheet-scroll]");
+      if (scroll && scroll.scrollHeight > scroll.clientHeight) {
+        field?.closest("[data-sheet-footer]")?.scrollIntoView?.({ block: "nearest" });
+      }
+    }, 0);
     return () => window.clearTimeout(t);
   }, []);
 
@@ -242,14 +253,15 @@ export function CommentDrawer({ thread, onClose }: Props) {
       }}
       size="half"
       title={
-        <>
+        // They wrap: in a narrow sheet the badge ran under "All comments".
+        <span className="flex flex-wrap items-center gap-x-2">
           Thread
           {thread.resolved && (
             <span className="text-xs uppercase font-bold text-success bg-success/10 px-1.5 py-0.5 rounded">
               resolved
             </span>
           )}
-        </>
+        </span>
       }
       label={`Comment thread${thread.resolved ? " (resolved)" : ""}`}
       closeLabel="Close thread"
@@ -271,10 +283,11 @@ export function CommentDrawer({ thread, onClose }: Props) {
       bodyClassName="p-3 space-y-3"
       data-testid="comment-drawer"
       footer={
-        <div className="p-3 border-t border-border space-y-2 relative">
+        <div className="p-3 border-t border-border space-y-2">
           {/* @mention autocomplete dropdown. Triggered when the user's
             caret is right after `@<letters>` AND the prefix matches
-            at least one team member. */}
+            at least one team member. It hangs from the sheet's footer, or
+            its foot (CanvasSheet), so nothing here is positioned. */}
           <MentionAutocomplete
             id={mentionListId}
             filtered={mentionFiltered}
@@ -364,13 +377,21 @@ export function CommentDrawer({ thread, onClose }: Props) {
                 sendReply();
               }
             }}
-            placeholder={`${isNew ? "Comment" : "Reply"}… (use @name to mention. Cmd+Enter to send)`}
+            placeholder={`${isNew ? "Comment" : "Reply"}… (use @name to mention. ${shortcutLabel("Mod+Enter")} to send)`}
             className="w-full h-16 bg-surface-deep border border-border rounded p-2 text-xs text-text resize-none focus:outline-none focus:border-accent"
           />
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={sendReply}
+              onClick={(e) => {
+                sendReply();
+                // The button greys out: focus goes on in the field, as with
+                // the shortcut. Not a finger's, which would raise the keyboard
+                // over what was just said.
+                if ((e.nativeEvent as PointerEvent).pointerType !== "touch") {
+                  fieldRef.current?.focus();
+                }
+              }}
               disabled={!draft.trim()}
               className="flex items-center gap-1 px-2 py-1 rounded bg-accent/15 text-accent border border-accent/30 hover:bg-accent/20 text-xs disabled:opacity-40 disabled:cursor-not-allowed"
             >
@@ -389,13 +410,16 @@ export function CommentDrawer({ thread, onClose }: Props) {
               type="button"
               onClick={deleteThread}
               aria-pressed={confirmDelete}
+              // One word on the button: with two the row wrapped in a narrow
+              // sheet, and the button moved out from under the finger.
+              aria-label={confirmDelete ? "Confirm delete" : undefined}
               className={`ml-auto text-xs transition-colors ${
                 confirmDelete
                   ? "text-danger bg-danger/15 border border-danger/40 px-2 py-1 rounded font-semibold"
                   : "text-sub hover:text-danger"
               }`}
             >
-              {confirmDelete ? "Confirm delete" : "Delete"}
+              {confirmDelete ? "Confirm" : "Delete"}
             </button>
           </div>
         </div>
@@ -408,12 +432,12 @@ export function CommentDrawer({ thread, onClose }: Props) {
       )}
       {thread.comments.map((c) => (
         <div key={c.id} className="text-sm">
-          <div className="flex items-baseline justify-between mb-0.5">
-            <span className="font-semibold text-text text-xs">{c.author}</span>
+          <div className="flex items-baseline justify-between gap-2 mb-0.5">
+            <span className="min-w-0 font-semibold text-text text-xs">{c.author}</span>
             <time
               dateTime={c.at}
               title={new Date(c.at).toLocaleString()}
-              className="text-xs text-sub font-mono"
+              className="shrink-0 text-xs text-sub font-mono"
             >
               {commentTime(c.at)}
             </time>
@@ -467,11 +491,11 @@ function MentionAutocomplete({
               active ? "bg-surface-deep ring-1 ring-accent/40" : ""
             }`}
           >
-            <span className="w-5 h-5 rounded-full bg-accent/20 text-accent flex items-center justify-center text-xs font-bold">
-              {(m.name || "?").charAt(0).toUpperCase()}
+            <span className="w-5 h-5 shrink-0 rounded-full bg-accent/20 text-accent flex items-center justify-center text-xs font-bold">
+              {firstChars(m.name || "?").toUpperCase()}
             </span>
             <span className="flex-1 truncate">{m.name}</span>
-            <span className="text-xs text-sub font-mono">
+            <span className="min-w-0 max-w-[45%] truncate text-xs text-sub font-mono">
               @{m.name.split(/\s+/)[0]?.toLowerCase()}
             </span>
           </button>

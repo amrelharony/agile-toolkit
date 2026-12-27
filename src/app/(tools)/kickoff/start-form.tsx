@@ -78,7 +78,7 @@ export function StartKickoff({
     >
       <fieldset className="space-y-2" data-invalid={errors.format ? "true" : undefined}>
         <legend className="text-sm font-medium text-text">Pick a format</legend>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {KICKOFF_FORMAT_LIST.map((f) => {
             const on = draft.format === f.id;
             return (
@@ -140,7 +140,7 @@ export function StartKickoff({
           />
         )}
       </Field>
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Field label="Date" error={errors.date}>
           {(props) => (
             <Input

@@ -263,6 +263,13 @@ describe("debtSummary and debtVerdict", () => {
     );
   });
 
+  it("writes a rounded cost without a trailing .0", () => {
+    const at = (interestRate: number) => debtVerdict([{ ...list[1], interestRate }], 14, TODAY);
+    expect(at(99.96)).toContain("costs about 100 points a sprint");
+    expect(at(1.04)).toContain("costs about 1 point a sprint");
+    expect(at(2.54)).toContain("costs about 2.5 points a sprint");
+  });
+
   it("says so when everything is paid down, or nothing is logged (examples aside)", () => {
     expect(debtVerdict([list[3]], 14, TODAY)).toBe("The one debt item logged is paid down.");
     expect(debtVerdict([list[3], { ...list[3], id: "e" }], 14, TODAY)).toBe(

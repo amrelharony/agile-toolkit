@@ -62,7 +62,7 @@ export function generateAbCalculatorPrompts(tests: readonly AbTest[]): PromptDef
       return [
         t.name,
         STATUS_LABEL[t.status] ?? t.status,
-        rateText(t.plan.baseline),
+        rateText(t.plan.baseline, pd),
         change,
         s.plan ? (s.plan.needs ? needText(s.plan) : countText(s.plan.perVariant)) : "-",
         s.counts
@@ -72,7 +72,7 @@ export function generateAbCalculatorPrompts(tests: readonly AbTest[]): PromptDef
           ? `${countText(s.counts.b.conversions)} of ${countText(s.counts.b.visitors)}`
           : "-",
         r
-          ? `${pointsText(r.analysis.difference)} points (${percentText(r.analysis.level)} interval ${pointsText(r.analysis.differenceInterval[0])} to ${pointsText(r.analysis.differenceInterval[1])})`
+          ? `${pointsText(r.analysis.difference, rd)} points (${percentText(r.analysis.level)} interval ${pointsText(r.analysis.differenceInterval[0], rd)} to ${pointsText(r.analysis.differenceInterval[1], rd)})`
           : "-",
         r ? analysisPText(r.analysis) : "-",
         r

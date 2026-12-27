@@ -426,7 +426,8 @@ export function compareRounds(
     return { id, delta: x === null || y === null ? null : y - x };
   });
   const dropped = perQuestion
-    .filter((q) => q.delta !== null && q.delta < -ANOMALY_DROP)
+    // Means of 11/6 and 14/6 differ by 0.5000000000000002: exactly 0.5 isn't more than 0.5.
+    .filter((q) => q.delta !== null && q.delta < -ANOMALY_DROP - 1e-9)
     .sort((p, q) => (p.delta as number) - (q.delta as number))
     .map((q) => q.id);
   // The mean change over the shared statements: with all seven shown in
@@ -517,7 +518,10 @@ export function roundDateProblem(day: string | undefined | null, today: string):
   return null;
 }
 
-/** The name a round gets when none is typed: "Round 3". */
+/** The name a round gets when none is typed: "Round 3", never one a round has after another was deleted. */
 export function defaultRoundName(log: PsychSafetyLog | null | undefined): string {
-  return `Round ${roundsOf(log).length + 1}`;
+  const names = new Set(roundsOf(log).map((r) => r.name));
+  let n = roundsOf(log).length + 1;
+  while (names.has(`Round ${n}`)) n += 1;
+  return `Round ${n}`;
 }

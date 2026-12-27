@@ -62,6 +62,7 @@ import {
   dockFor,
   endTurn,
   followDock,
+  msToNextEnd,
   pauseRun,
   reconcileWithDock,
   restartTurns,
@@ -136,7 +137,7 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/ceremony-timer");
   useDockTimer.setState({ timer: null });
   useTimerSession.setState({ agendaId: null, run: null });
-  useTimerSettings.setState({ agendas: {}, speakers: [], chime: false });
+  useTimerSettings.setState({ agendas: {}, layouts: {}, speakers: [], chime: false });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -962,6 +963,50 @@ describe("running a Daily Scrum", () => {
     expect(alarm.timesUp).toHaveBeenCalledWith({ sound: true });
   });
 
+  it("rings on time while the tab is hidden, for a speaker's turn and for the segment", () => {
+    useTimerSettings.setState({ chime: true, speakers: [ANN, BO, CY] });
+    renderTimer();
+    pick(/^Daily Scrum/);
+    key(" ");
+    tick(3);
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    try {
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      // Ann's 5 of the 15 minutes.
+      tick(296);
+      expect(alarm.playChime).not.toHaveBeenCalled();
+      tick(2);
+      expect(alarm.playChime).toHaveBeenCalledWith(1);
+      expect(alarm.timesUp).not.toHaveBeenCalled();
+      tick(600);
+      expect(alarm.timesUp).toHaveBeenCalledTimes(1);
+      expect(alarm.timesUp).toHaveBeenCalledWith({ sound: true });
+      tick(120);
+    } finally {
+      visibility.mockRestore();
+    }
+    // Back on the tab, it doesn't ring a second time.
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    tick(5);
+    expect(alarm.timesUp).toHaveBeenCalledTimes(1);
+    expect(alarm.playChime).toHaveBeenCalledTimes(1);
+  });
+
+  it("wakes nothing while paused, and after the pause at the moved end", () => {
+    const run = startRun("daily", T0);
+    const at = (s: number) => T0 + s * 1000;
+    expect(msToNextEnd(run, daily(), [], at(10.4))).toBe(889_600);
+    expect(msToNextEnd(run, daily(), [], at(901))).toBeNull();
+    const paused = pauseRun(run, at(60));
+    expect(msToNextEnd(paused, daily(), [], at(600))).toBeNull();
+    expect(msToNextEnd(resumeRun(paused, at(600)), daily(), [], at(600))).toBe(840_000);
+    expect(msToNextEnd(null, daily(), [], T0)).toBeNull();
+  });
+
   it("keeps the meeting when picking another agenda is undone", () => {
     renderTimer();
     pick(/^Daily Scrum/);
@@ -1083,6 +1128,70 @@ describe("editing an agenda", () => {
     expect(label).toBe("Reset the Sprint Retrospective agenda");
     act(() => opts.action.onClick());
     expect(useTimerSettings.getState().agendas.retro).toHaveLength(5);
+  });
+
+  it("keeps the agenda as edited since when its reset is undone", () => {
+    const rename = (to: string) => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit agenda" }));
+      fireEvent.change(screen.getByRole("textbox", { name: /^Segment 1 name/ }), {
+        target: { value: to },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save agenda" }));
+    };
+    renderTimer();
+    pick(/^Sprint Retrospective/);
+    rename("Check in");
+    fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Reset agenda" })
+    );
+    const opts = toastSpy.mock.calls.at(-1)![1];
+    rename("Typed since");
+    act(() => opts.action.onClick());
+    expect(
+      within(screen.getByRole("list", { name: "Agenda segments" })).getByText("Typed since")
+    ).toBeInTheDocument();
+    expect(toastSpy.mock.calls.at(-1)![0]).toBe("Not undone: this agenda has been edited since.");
+  });
+
+  it("undoes each agenda's own reset when another agenda was reset after it", () => {
+    const rename = (to: string) => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit agenda" }));
+      fireEvent.change(screen.getByRole("textbox", { name: /^Segment 1 name/ }), {
+        target: { value: to },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save agenda" }));
+    };
+    const reset = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Reset agenda" })
+      );
+      return toastSpy.mock.calls.at(-1)![1];
+    };
+    // A segment of the team's own stays through a reset during a meeting.
+    useTimerSettings.setState({
+      agendas: {
+        retro: [
+          { id: "set-the-stage", label: "Check in", minutes: 10 },
+          { id: "own", label: "Our own", minutes: 5, added: true },
+        ],
+      },
+      layouts: { retro: ["set-the-stage", "gather-data", "own", "close"] },
+    });
+    renderTimer();
+    pick(/^Sprint Review/);
+    rename("Welcome");
+    pick(/^Sprint Retrospective/);
+    const own = useTimerSettings.getState().agendas.retro;
+    fireEvent.click(screen.getByRole("button", { name: "Start timer" }));
+    const first = reset();
+    expect(useTimerSettings.getState().agendas.retro).not.toEqual(own);
+    pick(/^Sprint Review/);
+    reset();
+    act(() => first.action.onClick());
+    expect(toastSpy.mock.calls.at(-1)![0]).not.toMatch(/Not undone/);
+    expect(useTimerSettings.getState().agendas.retro).toEqual(own);
   });
 
   it("switches turn-taking on for the segment that's on", () => {
@@ -1331,6 +1440,23 @@ describe("stepping through the meeting", () => {
     undo();
     expect(useTimerSession.getState().agendaId).toBe("daily");
     expect(timer()).toBe("14:30");
+  });
+
+  it("keeps a timer started again since when Start over is undone", () => {
+    renderTimer();
+    pick(/^Daily Scrum/);
+    key(" ");
+    tick(30);
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Start over" }));
+    const { undo } = lastToast();
+    pick(/^Sprint Review/);
+    fireEvent.click(screen.getByRole("button", { name: "Start timer" }));
+    const running = sessionRun();
+    expect(running).not.toBeNull();
+    undo();
+    expect(useTimerSession.getState()).toMatchObject({ agendaId: "review", run: running });
+    expect(lastToast().label).toBe("Not undone: the timer has been started again since.");
   });
 });
 

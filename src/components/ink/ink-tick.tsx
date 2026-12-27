@@ -4,8 +4,8 @@ import { InkArt } from "./ink-art";
 
 /**
  * A tick written by hand, for a finished moment. `still` draws it finished,
- * with no ink-in: for a tick that is being shown again (a remount, a loaded
- * chat) rather than for the moment itself.
+ * with no ink-in: for a tick that is being shown again (a remount) rather
+ * than for the moment itself.
  */
 export function InkTick({
   className,

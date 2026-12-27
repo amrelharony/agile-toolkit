@@ -48,6 +48,20 @@ if (typeof Range !== "undefined") {
 vi.mock("@/lib/comics/weekly-reset", () => ({ WEEKLY_RESET_AT: null }));
 
 /**
+ * Once a save of the workspace has taken 4 ms, the next waits for a pause
+ * (lib/stores/paced-storage). On a busy machine any save takes that long, so
+ * a test that changes the workspace and looks at the saved copy, or loads the
+ * page again from it, failed now and then for the wait alone. Here a save
+ * takes no time by the pacing's clock. The pacing's own tests pass theirs.
+ */
+vi.mock("@/lib/stores/paced-storage", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/stores/paced-storage")>();
+  const pacedJSONStorage: typeof real.pacedJSONStorage = (getStorage, now = () => 0) =>
+    real.pacedJSONStorage(getStorage, now);
+  return { ...real, pacedJSONStorage };
+});
+
+/**
  * Loading workspace-store in a browser-like environment starts a
  * fire-and-forget import of the sync registry. A quick test file can finish
  * before that import does, and Vitest then fails the whole run with an

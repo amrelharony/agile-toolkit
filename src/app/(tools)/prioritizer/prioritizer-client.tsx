@@ -36,6 +36,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { PrioritizationItem, Workspace } from "@/lib/stores/workspace-types";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PRIORITIZER_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_BRICK_TOWER } from "@/lib/mascot/pictures/brick-tower";
 import {
   evaluateItem,
   evaluateItemIn,
@@ -49,7 +50,7 @@ import { isExampleBacklogId } from "./example";
 import type { HubMethodId, NewItemValues } from "./hub-form";
 import { toMarkdown } from "./markdown";
 import { HUB_METHODS, itemName, methodPlaces, methodText } from "./method-text";
-import { rankOf, sameOrder, savedOrder } from "./order";
+import { orderPlaces, sameOrder, savedOrder } from "./order";
 import { analyseOrder, orderVerdict } from "./verdict";
 import { AddItemForm } from "./components/add-item-form";
 import { ItemsTable } from "./components/items-table";
@@ -213,12 +214,13 @@ export function PrioritizerClient() {
   // in words ("Not scored" where it hasn't scored the item).
   const csvData = useMemo(() => {
     const ordered = decidedOrder(items).map((i) => ({ i, all: evaluateItem(i, rows) }));
+    const order = orderPlaces(items);
     // Each method's scores read with the places the All methods tab gives them.
     const places = methodPlaces(ordered.map((o) => o.all));
     return {
       headers: ["Order", "Name", "Description", ...HUB_METHODS.map((id) => method(id).label)],
       rows: ordered.map(({ i, all }) => [
-        rankOf(i) ?? "",
+        order.get(i.id) ?? "",
         i.name,
         i.description ?? "",
         ...HUB_METHODS.map((id) => methodText(id, all[id], places.get(id))),
@@ -272,6 +274,7 @@ export function PrioritizerClient() {
             onFocused={focused}
             emptyState={
               <EmptyState
+                picture={AMR_BRICK_TOWER}
                 icon={ArrowUpDown}
                 action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
               >

@@ -1,6 +1,7 @@
 "use client";
 
 import { Eye, EyeOff, Focus, Star, StarOff, Users } from "lucide-react";
+import { firstChars } from "@/lib/utils/first-chars";
 import { useOpenBoardPresence } from "../hooks/use-board-presence";
 import {
   setCoFacilitator,
@@ -90,7 +91,7 @@ export function PeopleSheet({ open, onClose }: { open: boolean; onClose: () => v
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-bg"
                   style={{ background: p.color }}
                 >
-                  {p.name.charAt(0).toUpperCase()}
+                  {firstChars(p.name).toUpperCase()}
                 </span>
                 <span className="flex min-w-[5rem] flex-1 items-center gap-1.5 text-sm text-text">
                   <span className="truncate">{p.name}</span>

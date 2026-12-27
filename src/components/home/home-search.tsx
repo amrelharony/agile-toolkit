@@ -3,9 +3,11 @@
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowUpRight, Search, X } from "lucide-react";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Input } from "@/components/ui/input";
 import { useHydrated } from "@/hooks/use-hydrated";
 import type { ToolDefinition } from "@/lib/constants/tools";
+import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
 import { isShelved } from "@/lib/tools/catalog";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
 import { useVisibleArea } from "@/lib/layout/use-visible-area";
@@ -164,9 +166,11 @@ export function HomeSearch() {
           aria-live="polite"
         >
           {count === 0 ? (
-            <p className="px-3 py-2 text-sm text-sub">
-              No tools match “{trimmed}”. Try a task (retro, estimate) or a method (OKR, WSJF).
-            </p>
+            <AmrBeside picture={AMR_NO_MATCH_SEARCH} className="px-3 py-2">
+              <p className="text-sm text-sub">
+                No tools match “{trimmed}”. Try a task (retro, estimate) or a method (OKR, WSJF).
+              </p>
+            </AmrBeside>
           ) : (
             <>
               <p className="px-3 py-2 text-xs text-sub">

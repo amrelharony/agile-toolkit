@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { toast } from "sonner";
 
 /**
- * The toast stack while Amr's chat panel is open (design §1.3 item 9,
+ * The toast stack while Amr's panel is open (design §1.3 item 9,
  * "Toasts"; audit critic1-9). In the phone's full-height sheet it goes over
  * the site header, one toast at a time, and ends above the sheet's own header
  * whatever the notch; with the floating card or the side panel it takes the

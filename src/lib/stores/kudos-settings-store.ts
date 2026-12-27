@@ -20,6 +20,7 @@
 
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { otherTabsFollower } from "./follow-other-tabs";
 import { reportStorageWriteFailure, reportStorageWriteSuccess } from "./storage-health";
 
 export interface KudosSettings {
@@ -49,6 +50,10 @@ const initial: KudosSettings = {
 /** What version 0 kept and version 1 no longer does. */
 const DROPPED_IN_V1 = ["customThemes"] as const;
 
+// A choice made in another tab is made here too, or this tab's next change
+// would put its older ones back.
+const otherTabs = otherTabsFollower("agile-toolkit:kudos-settings");
+
 export const useKudosSettingsStore = create<KudosSettings & Actions>()(
   persist(
     (set) => ({
@@ -74,6 +79,7 @@ export const useKudosSettingsStore = create<KudosSettings & Actions>()(
             }
           },
           setItem: (k, v) => {
+            if (otherTabs.applying) return;
             try {
               localStorage.setItem(k, v);
               reportStorageWriteSuccess(k);
@@ -82,6 +88,7 @@ export const useKudosSettingsStore = create<KudosSettings & Actions>()(
               // storage banner's backup.
               reportStorageWriteFailure(k, v);
             }
+            otherTabs.wrote(v);
           },
           removeItem: (k) => {
             try {
@@ -90,6 +97,7 @@ export const useKudosSettingsStore = create<KudosSettings & Actions>()(
             } catch {
               reportStorageWriteFailure(k, null);
             }
+            otherTabs.wrote(null);
           },
         };
       }),
@@ -112,6 +120,8 @@ export const useKudosSettingsStore = create<KudosSettings & Actions>()(
     }
   )
 );
+
+otherTabs.follow(useKudosSettingsStore);
 
 if (typeof window !== "undefined") {
   // Kick the deferred rehydrate once on the client so persisted preferences

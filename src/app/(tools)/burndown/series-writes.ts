@@ -19,7 +19,13 @@ import {
   type BurndownDayPatch,
   type BurnupDayPatch,
 } from "@/lib/sprints/day-writes";
-import { dayEntry, endDateFor, sprintLengthDays, withoutDay } from "@/lib/sprints/series";
+import {
+  dayEntry,
+  endDateFor,
+  sprintLengthDays,
+  withSplitDays,
+  withoutDay,
+} from "@/lib/sprints/series";
 
 // Shared with the legacy-data migration, so both apply the same rule.
 export { remainingBefore, scopeFromRise } from "@/lib/sprints/series";
@@ -30,6 +36,7 @@ export {
   type BurndownDayPatch,
   type BurnupDayPatch,
 } from "@/lib/sprints/day-writes";
+import { moveSprintDates } from "@/lib/sprints/move-dates";
 import { updateSeries, updateSprint } from "@/lib/sprints/store";
 
 /** The stored sprint, or undefined for an example or a deleted sprint. */
@@ -58,12 +65,12 @@ export function setSprintLength(sprintId: string, days: number): Sprint | null {
   return updateSprint(sprintId, { endDate: endDateFor(sprint.startDate, days) });
 }
 
-/** Move the start date, keeping the sprint's length. */
+/** Move the start date, keeping the sprint's length. The daily log stays on its dates. */
 export function setSprintStart(sprintId: string, startDate: string): Sprint | null {
   const sprint = storedSprint(sprintId);
   if (!sprint || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return null;
   const length = sprintLengthDays(sprint);
-  return updateSprint(sprintId, { startDate, endDate: endDateFor(startDate, length) });
+  return moveSprintDates(sprintId, startDate, endDateFor(startDate, length));
 }
 
 /** Set both dates (for sprints that have none yet). */
@@ -157,14 +164,17 @@ export function restoreDay(sprintId: string, removed: SprintDay): void {
   });
 }
 
-/** Clear the whole daily log (in both tools). Returns the old days, for Undo. */
+/**
+ * Clear the whole daily log (in both tools), readings from before the first
+ * day included. Returns the old days, for Undo.
+ */
 export function clearLog(sprintId: string): SprintDay[] {
   if (!storedSprint(sprintId)) return [];
-  const previous = currentSeries(sprintId)?.days ?? [];
+  const stored = currentSeries(sprintId);
+  const previous = [...(stored?.earlierDays ?? []), ...(stored?.days ?? [])];
   if (previous.length === 0) return [];
   updateSeries(sprintId, (series) => ({
-    ...series,
-    days: [],
+    ...withSplitDays(series, []),
     updatedAt: new Date().toISOString(),
   }));
   return previous;
@@ -177,7 +187,9 @@ export function restoreLog(sprintId: string, previous: readonly SprintDay[]): vo
     const byDay = new Map<number, SprintDay>();
     for (const d of previous) byDay.set(d.day, d);
     for (const d of series.days ?? []) byDay.set(d.day, mergeBack(byDay.get(d.day) ?? d, d));
-    const days = Array.from(byDay.values()).sort((a, b) => a.day - b.day);
-    return { ...series, days, updatedAt: new Date().toISOString() };
+    return {
+      ...withSplitDays(series, Array.from(byDay.values())),
+      updatedAt: new Date().toISOString(),
+    };
   });
 }

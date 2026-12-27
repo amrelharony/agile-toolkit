@@ -14,7 +14,7 @@
  * the round's details form and Delete round are not shown.
  */
 
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode, type Ref } from "react";
 import dynamic from "next/dynamic";
 import { Trash2 } from "lucide-react";
 import { AssessmentResults } from "@/components/assessments/results";
@@ -22,10 +22,12 @@ import { AssessmentTrend } from "@/components/assessments/assessment-trend";
 import { RoundCompare } from "@/components/assessments/round-compare";
 import type { SummaryRemoved } from "@/components/assessments/summary-panel";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useFollowedDraft } from "@/hooks/use-followed-draft";
 import { teamAssessmentsSummaryTask } from "@/lib/ai/tasks/team-assessments.lite";
 import { instrumentMeta } from "@/lib/assessments/catalog";
 import { roundDateProblem } from "@/lib/assessments/rounds";
@@ -49,14 +51,18 @@ import {
 import { verdictLine } from "@/lib/team-assessments/verdict";
 import { isExampleId } from "@/lib/utils/example-id";
 import { jsonBytes } from "@/lib/utils/json-bytes";
+import { putBack } from "@/lib/utils/put-back";
 import { toast } from "@/lib/utils/toast";
+import { keptNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { DayField } from "../health-check/day-field";
 import { ROUND_NAME_MAX, SELECT_CLASS } from "./details-form";
 
 /** The summary panel (and the AI kit with it) loads when a round first shows one. */
 const AssessmentSummaryPanel = dynamic(
-  () => import("@/components/assessments/summary-panel").then((m) => m.AssessmentSummaryPanel),
+  part(() =>
+    import("@/components/assessments/summary-panel").then((m) => m.AssessmentSummaryPanel)
+  ),
   { loading: () => <p className="text-sm text-sub">Loading the summary…</p> }
 );
 
@@ -458,24 +464,18 @@ function RoundEditor({
   /** Off the shared screen while presenting, keeping what was typed. */
   hidden?: boolean;
 }) {
-  const [name, setName] = useState(round.name);
-  const [date, setDate] = useState(round.date);
-  const [note, setNote] = useState(round.note ?? "");
+  const stored = { name: round.name, date: round.date, note: round.note ?? "" };
+  // Another write (Undo, Amr, the phone) shows in the boxes nobody typed in.
+  const [draft, setDraft] = useFollowedDraft(stored);
+  const { name, date, note } = draft;
+  const set = (patch: Partial<typeof stored>) => setDraft((d) => ({ ...d, ...patch }));
   const [error, setError] = useState<string | null>(null);
-  const saved = useRef({ name: round.name, date: round.date, note: round.note ?? "" });
-  // Another write (Undo, Amr) changed the round: show it.
-  useEffect(() => {
-    saved.current = { name: round.name, date: round.date, note: round.note ?? "" };
-    setName(round.name);
-    setDate(round.date);
-    setNote(round.note ?? "");
-    setError(null);
-  }, [round.name, round.date, round.note]);
+  useEffect(() => setError(null), [round.name, round.date, round.note]);
 
   const fields = [
-    name.trim() !== saved.current.name ? "name" : null,
-    date !== saved.current.date ? "date" : null,
-    note.trim() !== saved.current.note ? "note" : null,
+    name.trim() !== stored.name ? "name" : null,
+    date !== stored.date ? "date" : null,
+    note.trim() !== stored.note ? "note" : null,
   ].filter((f): f is string => f !== null);
 
   const save = () => {
@@ -493,25 +493,24 @@ function RoundEditor({
       else delete next.note;
       return next;
     });
-    if (!before) return;
+    const after = storedRound(round.id);
+    if (!before || !after) return;
+    // As saved, so an Undo is followed too.
+    set({ name: clean, note: note.trim() });
     log(TEAM_ASSESSMENTS_ACTIONS.ROUND_UPDATED, { roundId: round.id, fields });
     undoable({
       label: `Updated ${clean}`,
       id: ROUND_TOAST_IDS.edited,
       apply: () => {},
       // Only the fields this edit changed go back, onto the row as it is now:
-      // a send or a summary kept since then stays.
+      // a send, a summary or another device's edit since then stays.
       revert: () => {
         const current = storedRound(before.id);
         if (!current) return;
-        const back: AssessmentRound = {
-          ...current,
-          name: before.name,
-          date: before.date,
-          updatedAt: new Date().toISOString(),
-        };
-        if (before.note) back.note = before.note;
-        else delete back.note;
+        const kept = keptNote(`“${clean}”`);
+        const undone = putBack(current, before, after, ["name", "date", "note"], kept);
+        if (undone === current) return;
+        const back: AssessmentRound = { ...undone, updatedAt: new Date().toISOString() };
         if (jsonBytes(back) > ENTITY_ROW_MAX_BYTES) {
           toast.error(TOO_BIG);
           return;
@@ -535,7 +534,7 @@ function RoundEditor({
               {...props}
               value={name}
               maxLength={ROUND_NAME_MAX}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => set({ name: e.target.value })}
             />
           )}
         </Field>
@@ -545,7 +544,7 @@ function RoundEditor({
             value={date}
             max={today}
             problem={(day) => roundDateProblem(day, today)}
-            onChange={setDate}
+            onChange={(day) => set({ date: day })}
           />
         )}
       </div>
@@ -557,7 +556,7 @@ function RoundEditor({
             maxLength={NOTE_MAX}
             rows={2}
             placeholder="e.g. Taken the week after the release"
-            onChange={(e) => setNote(e.target.value)}
+            onChange={(e) => set({ note: e.target.value })}
           />
         )}
       </Field>

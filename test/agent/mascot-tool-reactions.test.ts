@@ -5,6 +5,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAgentStore } from "@/lib/agent/store";
 import { useHistoryStore } from "@/lib/history/history-store";
 import type { HistoryEvent } from "@/lib/history/types";
 import { useMascotStore } from "@/lib/agent/mascot/store";
@@ -103,6 +104,25 @@ describe("installToolReactions", () => {
     expect(queue()).toEqual(["clap"]);
   });
 
+  it("looks concerned once, as a visitor's Ask Amr uses up the day's allowance", () => {
+    const left = (remaining: number) =>
+      useAgentStore.getState().setVisitorQuota({
+        remaining,
+        limit: 100,
+        peak: false,
+        peakRemaining: null,
+        peakLimit: 25,
+        peakEndsAt: null,
+      });
+    left(2);
+    expect(queue()).toEqual([]);
+    left(0);
+    expect(queue()).toEqual(["concerned"]);
+    left(0);
+    expect(queue()).toEqual(["concerned"]);
+    useAgentStore.getState().setVisitorQuota(null);
+  });
+
   it("stays quiet for a removal", async () => {
     useHistoryStore.getState().addEvent(event("card_removed"));
     await settle();
@@ -188,7 +208,7 @@ describe("installToolReactions", () => {
     beforeEach(() => __resetCelebrationReactionsForTests());
 
     it("skips an action that lands just after a cheer", async () => {
-      expect(reactToMoment({ rarity: "rare" })).toBe("cheer");
+      expect(reactToMoment({ rarity: "rare" })).toBe("praise");
       useMascotStore.getState().dequeueReaction();
       useHistoryStore.getState().addEvent(event("sprint_completed"));
       await settle();

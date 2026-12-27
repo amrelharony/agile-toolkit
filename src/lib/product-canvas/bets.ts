@@ -20,6 +20,7 @@ import type {
   ProductPitchBet,
 } from "@/lib/stores/workspace-types";
 import type { Validation } from "@/lib/utils/form";
+import { putBack } from "@/lib/utils/put-back";
 import {
   CYCLE_MAX,
   DEFAULT_CYCLE_WEEKS,
@@ -244,7 +245,7 @@ export function placeBet(
  * A cycle's dates changed: every pitch bet on it (any status but the table)
  * takes the new start and weeks, all or none. Refused for a cycle no pitch
  * is bet on, a start that isn't a day, or weeks out of 1 to WEEKS_MAX. The
- * caller writes them all, and its one Undo puts them all back.
+ * caller writes them all, and its one Undo is `undoCycleDates`.
  */
 export function withCycleDates(
   canvases: readonly ProductCanvas[],
@@ -273,6 +274,32 @@ export function withCycleDates(
     })),
     now
   );
+}
+
+/**
+ * Undo of `withCycleDates`, on the pitches as they are `now`: the cycle's
+ * old dates go back, and nothing else, so a pitch cut or edited since keeps
+ * that. One bet on the cycle since gets them too (a cycle has one set of
+ * dates); one that left it is left alone, and so are dates changed again.
+ */
+export function undoCycleDates(
+  now: readonly ProductCanvas[],
+  was: readonly ProductCanvas[],
+  saved: readonly ProductCanvas[]
+): ProductCanvas[] {
+  const after = saved[0]?.bet;
+  if (!after) return [];
+  return now.flatMap((c) => {
+    if (!c.bet || c.bet.cycle !== after.cycle) return [];
+    const old = was.find((x) => x.id === c.id);
+    const before = old?.bet ?? was[0]?.bet;
+    const written = saved.find((x) => x.id === c.id);
+    if (!before) return [];
+    const bet = putBack(c.bet, before, after, ["start", "weeks"]);
+    if (bet === c.bet) return [];
+    const back = { ...c, bet };
+    return [old && written ? putBack(back, old, written, ["updatedAt"]) : back];
+  });
 }
 
 /** The circuit breaker on one pitch: due when it is still bet on a cycle that has ended. */

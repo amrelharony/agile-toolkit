@@ -8,6 +8,7 @@
 
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
+import { useReturnFocus } from "@/hooks/use-return-focus";
 import type { CanvasHandle } from "../boxes";
 import { BetControls, type BetWriter } from "./bet-controls";
 
@@ -19,6 +20,7 @@ export function BetPanel({
   /** Show the betting table (the list filtered to Shape Up pitches). */
   onOpenTable?: () => void;
 }) {
+  const focus = useReturnFocus();
   const writer: BetWriter = {
     world: handle.world,
     put: handle.put,
@@ -26,7 +28,7 @@ export function BetPanel({
   };
   return (
     <SectionCard title="On the betting table" contentClassName="space-y-3">
-      <BetControls pitch={handle.canvas} writer={writer} />
+      <BetControls pitch={handle.canvas} writer={writer} focus={focus} />
       {onOpenTable && (
         <Button type="button" size="sm" variant="ghost" onClick={onOpenTable}>
           Open the betting table

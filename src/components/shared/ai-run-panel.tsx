@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Play, Square, Copy, Check, RotateCcw, AlertCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useLlmStore } from "@/lib/stores/llm-store";
+import { MAX_OUTPUT_TOKENS, useLlmStore } from "@/lib/stores/llm-store";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { getAdapter, PROVIDER_META } from "@/lib/llm/registry";
 import {
@@ -241,7 +241,9 @@ export default function AiRunPanel({
         throw new Error(toolAiErrorText(code));
       }
       let ending: string | null = null;
+      let ended = false;
       await pumpSseStream(res, controller.signal, ({ data }) => {
+        if (data === "[DONE]") ended = true;
         const event = parsePromptRunEvent(data);
         if (!event) return;
         if ("error" in event) {
@@ -279,6 +281,9 @@ export default function AiRunPanel({
     } catch (err) {
       if ((isLlmError(err) && err.code === "abort") || controller.signal.aborted) {
         // Stopped by the owner, or replaced by a fresh run.
+      } else if (accumulated.trim() !== "") {
+        // The connection dropped part way: what came stays on screen, as cut.
+        setCutNotice(STOPPED_EARLY);
       } else {
         const message = describeError(err);
         setError(message);
@@ -459,6 +464,8 @@ export default function AiRunPanel({
       } catch {
         /* spend recording is best-effort */
       }
+      // After the spend row: an answer that never came was still paid for.
+      if (!answered) throw new Error(noAnswerText(stopped, maxOutputTokens));
     } catch (err) {
       // AbortError is expected when the user hits Stop — don't surface it
       // as a red error toast. Also check the signal directly: an aborted
@@ -467,6 +474,9 @@ export default function AiRunPanel({
       // run() replaced it) must never paint an error over the live run.
       if ((isLlmError(err) && err.code === "abort") || controller.signal.aborted) {
         // already torn down via the abort signal
+      } else if (accumulated.trim() !== "") {
+        // The connection dropped part way: what came stays on screen, as cut.
+        setCutNotice(STOPPED_EARLY);
       } else {
         const code = isLlmError(err) ? err.code : null;
         const message =
@@ -541,14 +551,14 @@ export default function AiRunPanel({
         compact ? "p-2 border-border bg-surface" : "mt-3 p-3 border-accent/30 bg-accent/5"
       )}
     >
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2 text-accent font-mono uppercase tracking-wider">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
+        <div className="flex min-w-0 items-center gap-2 text-accent font-mono uppercase tracking-wider">
           <span>{providerName ?? "AI"}</span>
           {modelInfo && (
             <span className="text-sub normal-case font-normal">· {modelInfo.label}</span>
           )}
           {!modelInfo && modelId && (
-            <span className="text-sub normal-case font-normal">· {modelId}</span>
+            <span className="min-w-0 text-sub normal-case font-normal">· {modelId}</span>
           )}
         </div>
         <div className="text-sub font-mono">
@@ -701,6 +711,38 @@ export default function AiRunPanel({
       )}
     </div>
   );
+}
+
+const STOPPED_EARLY = "The answer stopped early. Run it again for the rest.";
+
+/** How to get past the output limit; nothing once it is as high as it goes. */
+const raiseLimit = (limit: number) =>
+  limit < MAX_OUTPUT_TOKENS ? " Raise Max output tokens per call in AI settings." : "";
+
+/** What to say under an answer that isn't whole. */
+function cutAnswerText(stopped: LlmStopReason, limit: number): string {
+  switch (stopped) {
+    case "limit":
+      return `The answer was cut off at the limit of ${limit.toLocaleString()} tokens.${raiseLimit(limit)}`;
+    case "declined":
+      return "The provider's content filter stopped this answer before its end.";
+    case "interrupted":
+      return STOPPED_EARLY;
+  }
+}
+
+/** What to say when a run ended without a word of an answer. */
+function noAnswerText(stopped: LlmStopReason | undefined, limit: number): string {
+  switch (stopped) {
+    case "limit":
+      return `The model used its whole limit of ${limit.toLocaleString()} tokens before it answered.${raiseLimit(limit)}`;
+    case "declined":
+      return "The provider declined to answer this prompt.";
+    case "interrupted":
+      return "The provider broke off before it answered. Run it again.";
+    default:
+      return "The AI sent back an empty answer. Run it again.";
+  }
 }
 
 function describeError(err: unknown): string {

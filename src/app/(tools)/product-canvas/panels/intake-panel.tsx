@@ -18,7 +18,8 @@
  * aren't logged.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { undoNote } from "@/lib/utils/undo-note";
 import { Merge, Plus } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { SectionCard } from "@/components/shared/section-card";
@@ -33,7 +34,16 @@ import {
   NOTE_MAX,
   REQUESTER_MAX,
 } from "@/lib/product-canvas/fields";
-import { ideasOf, isOpenIdea, mergeIdeas, rootOf, unmergeIdea } from "@/lib/product-canvas/intake";
+import {
+  ideasOf,
+  isOpenIdea,
+  mergeIdeas,
+  rootOf,
+  undoMerge,
+  undoUnmerge,
+  unmergeIdea,
+  type MergeUndo,
+} from "@/lib/product-canvas/intake";
 import {
   withAskedAgain,
   withCanvasSentTo,
@@ -43,6 +53,7 @@ import {
 import { ideaSource } from "@/lib/product-canvas/sends";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { isExampleId } from "@/lib/utils/example-id";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import { shortText, type CanvasHandle } from "../boxes";
 import { SELECT_CLASS } from "../select-class";
@@ -57,6 +68,21 @@ export function IntakePanel({ handle }: { handle: CanvasHandle }) {
   const [note, setNote] = useState(intake?.note ?? "");
   const [mergeInto, setMergeInto] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  const standsRef = useRef<HTMLParagraphElement>(null);
+  const triageRef = useRef<HTMLDivElement>(null);
+  const declineRef = useRef<HTMLDivElement>(null);
+  /** The button pressed goes with the old status: focus the line that says the new one. */
+  const focusStands = () => focusSoon(() => standsRef.current);
+  /** "Decline…" and its form take each other's place, and focus with it. */
+  const showDecline = (on: boolean) => {
+    setDeclining(on);
+    setProblem(null);
+    focusSoon(() =>
+      on
+        ? declineRef.current?.querySelector("textarea")
+        : triageRef.current?.querySelector<HTMLElement>("[data-decline]")
+    );
+  };
   if (!intake) return null;
   const example = isExampleId(canvas.id);
   const ideas = ideasOf(world());
@@ -75,6 +101,7 @@ export function IntakePanel({ handle }: { handle: CanvasHandle }) {
     }
     setProblem(null);
     log(PRODUCT_CANVAS_ACTIONS.IDEA_TRIAGED, { canvasId: canvas.id, status });
+    focusStands();
     return true;
   };
 
@@ -89,6 +116,9 @@ export function IntakePanel({ handle }: { handle: CanvasHandle }) {
     log(PRODUCT_CANVAS_ACTIONS.CANVAS_UPDATED, { canvasId: canvas.id, field: "demand" });
   };
 
+  const putUndo = (u: MergeUndo) =>
+    u.ok ? put(u.canvases) : void undoNote(`Not undone. ${u.message}`);
+
   const merge = () => {
     const all = world();
     const into = all.find((c) => c.id === mergeInto);
@@ -100,16 +130,17 @@ export function IntakePanel({ handle }: { handle: CanvasHandle }) {
       return;
     }
     setProblem(null);
-    const saved = [me, all.find((c) => c.id === m.root.id) ?? m.root];
+    const was = { duplicate: me, root: all.find((c) => c.id === m.root.id) ?? m.root };
     undoable({
       label: `Merged “${shortText(canvas.title)}” into “${shortText(m.root.title)}”`,
       apply: () => {
         put([m.root, m.duplicate]);
         log(PRODUCT_CANVAS_ACTIONS.IDEAS_MERGED, { canvasId: m.root.id, merged: 1 });
       },
-      revert: () => put(saved),
+      revert: () => putUndo(undoMerge(world(), was, m)),
     });
     setMergeInto("");
+    focusStands();
   };
 
   /** Out of its merge, back to assessing: the ideas it went into give its asks back. */
@@ -123,15 +154,19 @@ export function IntakePanel({ handle }: { handle: CanvasHandle }) {
       return;
     }
     setProblem(null);
-    const saved = [me, ...u.carriers.map((c) => all.find((x) => x.id === c.id) ?? c)];
+    const was = {
+      duplicate: me,
+      carriers: u.carriers.map((c) => all.find((x) => x.id === c.id) ?? c),
+    };
     undoable({
       label: `Took “${shortText(canvas.title)}” out of the merge`,
       apply: () => {
         put([u.duplicate, ...u.carriers]);
         log(PRODUCT_CANVAS_ACTIONS.IDEA_TRIAGED, { canvasId: canvas.id, status: "assessing" });
       },
-      revert: () => put(saved),
+      revert: () => putUndo(undoUnmerge(world(), was, u)),
     });
+    focusStands();
   };
 
   const setLinks = (change: (links: readonly HandoffLink[] | undefined) => HandoffLink[]) => {
@@ -151,7 +186,12 @@ export function IntakePanel({ handle }: { handle: CanvasHandle }) {
   return (
     <SectionCard title="In the inbox" contentClassName="space-y-4">
       <div className="space-y-1">
-        <p className="text-sm text-text" data-field="intake-line">
+        <p
+          ref={standsRef}
+          tabIndex={-1}
+          className="rounded-sm text-sm text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          data-field="intake-line"
+        >
           <span className="font-medium">{IDEA_STATUS_LABEL[intake.status]}</span>
           {" · "}asked for {plural(intake.demand, "time")}
           {" · "}from {IDEA_SOURCE_LABEL[intake.source].toLowerCase()}
@@ -219,7 +259,7 @@ export function IntakePanel({ handle }: { handle: CanvasHandle }) {
             </Button>
           </div>
 
-          <div role="group" aria-label="Triage" className="flex flex-wrap gap-2">
+          <div ref={triageRef} role="group" aria-label="Triage" className="flex flex-wrap gap-2">
             {intake.status !== "assessing" && (
               <Button type="button" size="sm" variant="outline" onClick={() => triage("assessing")}>
                 {intake.status === "new" ? "Assess it" : "Back to assessing"}
@@ -235,9 +275,10 @@ export function IntakePanel({ handle }: { handle: CanvasHandle }) {
                 type="button"
                 size="sm"
                 variant="ghost"
+                data-decline=""
                 onClick={() => {
                   setNote(intake.note ?? "");
-                  setDeclining(true);
+                  showDecline(true);
                 }}
               >
                 Decline…
@@ -251,7 +292,7 @@ export function IntakePanel({ handle }: { handle: CanvasHandle }) {
           </div>
 
           {declining && (
-            <div className="space-y-2 rounded-md border border-border p-3">
+            <div ref={declineRef} className="space-y-2 rounded-md border border-border p-3">
               <Field label="Why not" hint="Whoever asks again gets this answer." required>
                 {(props) => (
                   <Textarea
@@ -274,7 +315,7 @@ export function IntakePanel({ handle }: { handle: CanvasHandle }) {
                 >
                   Decline the idea
                 </Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setDeclining(false)}>
+                <Button type="button" size="sm" variant="ghost" onClick={() => showDecline(false)}>
                   Cancel
                 </Button>
               </div>

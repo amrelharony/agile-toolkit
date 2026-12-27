@@ -5,6 +5,7 @@ import {
   PresentationController,
   usePresentation,
 } from "@/components/presentation/presentation-mode";
+import { SHELL_NOTICE_VAR } from "@/lib/layout/shell-notices";
 
 beforeEach(() => {
   act(() => usePresentation.getState().set(false));
@@ -42,6 +43,16 @@ describe("presentation mode", () => {
     const strip = container.querySelector("[data-exit-strip]");
     expect(strip).toHaveAttribute("aria-hidden", "true");
     expect(strip).toHaveClass("h-14", "max-sm:block");
+  });
+
+  it("keeps Exit under the warning that saving stopped, and always on the screen", () => {
+    render(<PresentationController />);
+    act(() => usePresentation.getState().set(true));
+    // The one notice still up while presenting (layout/shell-notices.test): Exit
+    // hid the end of its words on a phone, and its buttons on a wide screen.
+    expect(screen.getByRole("button", { name: /Exit presentation/ })).toHaveClass(
+      `top-[min(calc(0.75rem+var(${SHELL_NOTICE_VAR},0px)),50vh)]`
+    );
   });
 
   it("keeps the strip on touch screens of any width, where Exit is 44px tall", () => {

@@ -1,18 +1,19 @@
 "use client";
 
 /**
- * Probes /api/agent/stream once to learn the SERVER agent backend (OpenClaw or
- * GLM) so UI like the header chip can show "AI: OpenClaw" when the agent works
- * server-side without a user BYOK key. Cached module-wide — the route's answer
+ * Asks GET /api/ai/tool once which AI backend the server has (OpenClaw or GLM),
+ * so UI like the header chip can show "AI: OpenClaw" when the owner's Ask Amr
+ * buttons work without a BYOK key. Cached module-wide: the route's answer
  * doesn't change within a session.
  *
  * The route is owner-only, so callers pass `enabled: false` for visitors: no
  * request is made and the hook returns null (the chip then shows the BYOK
  * state). Disabling also drops the cached answer, so after the owner signs out
- * a visitor on the same browser doesn't keep seeing the owner's server agent.
+ * a visitor on the same browser doesn't keep seeing the owner's server AI.
  */
 
 import { useEffect, useState } from "react";
+import { TOOL_AI_OWNER_PATH } from "@/lib/ai/contract";
 
 export interface AgentBackend {
   mode: "server" | "client";
@@ -36,7 +37,7 @@ export function useAgentBackend({ enabled }: { enabled: boolean }): AgentBackend
       return;
     }
     let cancelled = false;
-    fetch("/api/agent/stream", { method: "GET" })
+    fetch(TOOL_AI_OWNER_PATH, { method: "GET" })
       .then((r) => (r.ok ? r.json() : null))
       .then((j: { mode?: string; provider?: string | null; model?: string | null } | null) => {
         if (cancelled || !j) return;

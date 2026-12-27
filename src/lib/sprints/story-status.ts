@@ -144,6 +144,18 @@ export function withStorySprint(
 }
 
 /**
+ * A story of a sprint that is being removed: out of it, and back in the
+ * backlog when it isn't done, as closing a sprint sends one back. Every
+ * backlog list wants both, no sprint and the backlog status, so a story
+ * that only lost its sprint showed in no sprint and no backlog. A done
+ * story stays done. Shared by the store's `removeSprint` and the MCP delete.
+ */
+export function withSprintRemoved(story: Story, at: string = new Date().toISOString()): Story {
+  const back = story.status === "done" ? story : withStoryStatus(story, "backlog", at);
+  return withStorySprint(back, undefined, at);
+}
+
+/**
  * Stamps for any write of a story: `next` is the record about to be saved
  * and `prev` the stored one (undefined for a new story). A new story gets
  * `createdAt`, and its sprint as its first sprint move. A changed `sprintId`

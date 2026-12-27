@@ -21,8 +21,16 @@ import {
   type WhiteboardPatch,
 } from "@/lib/whiteboard/diff-sync";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { isValidObject } from "@/lib/whiteboard/object-validator";
+import {
+  cardFixture,
+  freehandFixture,
+  mindMapNodeFixture,
+  stickyFixture,
+  tableFixture,
+} from "./object-fixtures";
 import { oldApplyPatch } from "./old-diff-sync";
-import { FakeChannel, Peer } from "./room-harness";
+import { FakeChannel, Peer, ROOM_LIMIT } from "./room-harness";
 
 const sticky = (
   id: string,
@@ -45,6 +53,10 @@ const sticky = (
     color: "#fff",
     ...extra,
   }) as WhiteboardObject;
+
+/** Some 20,000 characters of words. */
+const long = "Ship it. ".repeat(2_222);
+const bytes = (o: unknown) => new TextEncoder().encode(JSON.stringify(o)).length;
 
 const patch = (over: Partial<WhiteboardPatch>): WhiteboardPatch => ({
   upserted: [],
@@ -151,25 +163,55 @@ describe("deletes that stick", () => {
     expect(outgoingPatches(p, [])).toEqual([p]);
   });
 
-  it("chunks a big removal at REMOVAL_CHUNK ids, every patch under a receiver's cap", () => {
+  it("chunks a big removal: every patch one a room carries, and under a receiver's cap", () => {
     const n = REMOVAL_CHUNK * 2 + 10;
     const ids = Array.from({ length: n }, (_, i) => `o${i}`);
     const copies = ids.map((id) => sticky(id, 1));
     const lead = Array.from({ length: 3200 }, (_, i) => sticky(`u${i}`, 2));
     const sent = outgoingPatches(patch({ upserted: lead, removed: ids }), copies);
-    // The edits alone first (with a chunk they'd pass the cap), then three chunks.
-    expect(sent.map((p) => [p.upserted.length, p.removed.length])).toEqual([
-      [3200, 0],
-      [REMOVAL_CHUNK, REMOVAL_CHUNK],
-      [REMOVAL_CHUNK, REMOVAL_CHUNK],
-      [10, 10],
-    ]);
-    for (const p of sent) {
+    // The edits alone first (they fill a message on their own), then the removals.
+    expect([sent[0].upserted.length, sent[0].removed.length]).toEqual([3200, 0]);
+    expect(sent.flatMap((p) => p.removed)).toEqual(ids);
+    for (const p of sent.slice(1)) {
+      expect(bytes(p)).toBeLessThan(ROOM_LIMIT);
       expect(p.upserted.length).toBeLessThanOrEqual(MAX_PATCH_ITEMS);
       expect(p.removed.length).toBeLessThanOrEqual(REMOVAL_CHUNK);
       // Each removal's tombstone rides in its own patch.
       for (const id of p.removed) expect(p.upserted.some((o) => o.id === id)).toBe(true);
     }
+  });
+
+  it("sends no weight with a removal: a drawing's points, a table's text, a long description", () => {
+    const heavy = [
+      freehandFixture({ id: "d", points: new Array(9_000).fill(1.25), pressures: [0.5] }),
+      tableFixture({ id: "t", rows: [["x".repeat(20_000)]], columnFractions: [1] }),
+      cardFixture({ id: "c", description: "x".repeat(20_000) }),
+      stickyFixture({ id: "s", content: "x".repeat(20_000) }),
+      mindMapNodeFixture({ id: "m", text: "x".repeat(20_000) }),
+    ];
+    const ids = heavy.map((o) => o.id);
+    const [sent, ...more] = outgoingPatches(patch({ removed: ids, by: "me" }), heavy);
+    expect(more).toEqual([]);
+    expect(bytes(sent)).toBeLessThan(3_000);
+    // Each still one that a receiver takes, and then removes.
+    expect(sent.upserted.every(isValidObject)).toBe(true);
+    expect(applyPatch(heavy, sent)).toEqual([]);
+    expect(oldApplyPatch(heavy, sent)).toEqual([]);
+    // The board's own copies are as they were (an undo puts them back).
+    expect(heavy[0]).toMatchObject({ points: { length: 9_000 }, pressures: [0.5] });
+  });
+
+  it("a change that fills a message goes first, its removals after it", () => {
+    const lead = Array.from({ length: 11 }, (_, i) => sticky(`u${i}`, 2, { content: long }));
+    const ids = Array.from({ length: 200 }, (_, i) => `o${i}`);
+    const sent = outgoingPatches(
+      patch({ upserted: lead, removed: ids }),
+      ids.map((id) => sticky(id, 1))
+    );
+    for (const p of sent) expect(bytes(p)).toBeLessThan(ROOM_LIMIT);
+    expect(sent[0].upserted.slice(0, 11)).toEqual(lead);
+    expect(sent.flatMap((p) => p.removed)).toEqual(ids);
+    expect(sent.length).toBe(2);
   });
 
   // Sam made the sticky; Me (neither its maker nor its last writer on

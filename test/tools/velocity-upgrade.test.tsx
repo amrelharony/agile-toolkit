@@ -453,6 +453,40 @@ describe("points are checked before they are saved", () => {
   });
 });
 
+/** As the browser reports text a number box can't read ("5-"): blank, with badInput set. */
+function typeUnreadable(field: HTMLElement) {
+  fireEvent.change(field, { target: { value: "" } });
+  Object.defineProperty(field, "validity", { configurable: true, value: { badInput: true } });
+}
+
+describe("text a number box can't read", () => {
+  it("never clears the points of a sprint", () => {
+    useWorkspaceStore.setState({ sprints: finishedRun([20]) });
+    renderVelocity();
+    const field = screen.getByRole("spinbutton", { name: "Completed points for Sprint 1" });
+    typeUnreadable(field);
+    fireEvent.blur(field);
+    expect(stored("f1")?.pointsCompleted).toBe(20);
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter 0 or more points.");
+  });
+
+  it("isn't read as the velocity, or as a plan of 0", () => {
+    useWorkspaceStore.setState({ sprints: finishedRun([20]) });
+    renderVelocity();
+    typeUnreadable(screen.getByRole("spinbutton", { name: /Points to commit/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Commit" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter 0 or more points.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Add sprint" }));
+    const dialog = screen.getByRole("dialog");
+    typeUnreadable(within(dialog).getByRole("spinbutton", { name: /Planned points/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create sprint" }));
+    expect(ws().sprints).toHaveLength(1);
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Enter 0 or more points.");
+  });
+});
+
 describe("new sprints come only from the New sprint dialog", () => {
   it("Commit opens it prefilled with the velocity and the next dates", () => {
     useWorkspaceStore.setState({ sprints: finishedRun([20, 30, 40]) });
@@ -524,6 +558,19 @@ describe("verdict, tiles and minimum samples", () => {
     const unpointed = finishedRun([20], 0);
     expect(velocityVerdict(toVelocityRows(unpointed), velocitySummary(unpointed))).toContain(
       "no finished sprint had a commitment to meet"
+    );
+  });
+
+  it("counts the sprints that did more beside the ones that met it", () => {
+    const say = (points: number[]) => {
+      const run = finishedRun(points);
+      return velocityVerdict(toVelocityRows(run), velocitySummary(run));
+    };
+    expect(say([36, 40, 36])).toContain(
+      "0 of the last 3 sprints with a commitment met it (90–110%) and 3 did more."
+    );
+    expect(say([30, 40, 20])).toContain(
+      "1 of the last 3 sprints with a commitment met it (90–110%) and 1 did more."
     );
   });
 

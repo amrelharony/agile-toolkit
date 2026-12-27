@@ -21,6 +21,7 @@ import {
   costsWithHours,
   failureShareTrend,
   failureShareVerdict,
+  isHighShare,
   hoursTimesRate,
   legacyCosts,
   newQualityCostPeriodId,
@@ -282,6 +283,27 @@ describe("failureShareTrend and failureShareVerdict", () => {
       "Failure costs were 20% of quality spend in 2026-Q2, level with 2026-Q1."
     );
     expect(FAILURE_SHARE_HIGH).toBe(0.3);
+  });
+});
+
+describe("the 30% mark (165)", () => {
+  const verdictAt = (failures: number) =>
+    failureShareVerdict(
+      failureShareTrend([
+        period("2026-Q3", { prevention: 1000 - failures, internalFailure: failures }),
+      ])
+    );
+
+  it("never says that 30% is above the 30% mark", () => {
+    for (const failures of [300, 301, 304]) {
+      expect(verdictAt(failures)).toBe("Failure costs were 30% of quality spend in 2026-Q3.");
+      expect(isHighShare(failures / 1000)).toBe(false);
+    }
+    expect(verdictAt(305)).toBe(
+      "Failure costs were 31% of quality spend in 2026-Q3. That is above the 30% mark."
+    );
+    expect(isHighShare(0.305)).toBe(true);
+    expect(isHighShare(null)).toBe(false);
   });
 });
 

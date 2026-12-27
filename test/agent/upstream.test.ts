@@ -1,9 +1,9 @@
 // @vitest-environment node
 /**
- * lib/agent/upstream.ts — which model server the agent talks to and what it
- * sends there. The owner route trusts these helpers for its key handling and
- * its body whitelist, so the order of backends, the URL rules, the tool
- * shape-check and the forwarded fields are pinned here.
+ * lib/agent/upstream.ts — which model server the tools' AI talks to and what it
+ * sends there. The routes trust these helpers for its key handling and
+ * its body whitelist, so the order of backends, the URL rules and the
+ * forwarded fields are pinned here.
  */
 
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
@@ -17,8 +17,6 @@ import {
   idleTimeoutStream,
   resolveOwnerBackend,
   resolveVisitorBackend,
-  sanitizeTools,
-  toolCallNames,
   upstreamHeaders,
 } from "@/lib/agent/upstream";
 
@@ -28,11 +26,6 @@ const ENV_ALL = {
   GLM_API_KEY: "glm-test",
   ZAI_API_KEY: "zai-test",
 };
-
-const fn = (name: string, extra: Record<string, unknown> = {}) => ({
-  type: "function",
-  function: { name, description: "d", parameters: { type: "object" }, ...extra },
-});
 
 describe("resolveOwnerBackend", () => {
   it("prefers OpenClaw, then a bigmodel key, then a Z.AI key", () => {
@@ -173,69 +166,6 @@ describe("resolveVisitorBackend", () => {
   });
 });
 
-describe("sanitizeTools", () => {
-  it("keeps well-formed function tools and drops everything else", () => {
-    const ok = fn("workspace_sprint_create");
-    const out = sanitizeTools([
-      ok,
-      null,
-      "x",
-      { type: "code_interpreter" },
-      { type: "function" },
-      { type: "function", function: { name: 42 } },
-      fn(""),
-      fn("a".repeat(129)),
-    ]);
-    expect(out).toEqual([ok]);
-  });
-
-  it("accepts a 128-character name and honours maxNameLen", () => {
-    expect(sanitizeTools([fn("a".repeat(128))])).toHaveLength(1);
-    expect(sanitizeTools([fn("abcdef")], { maxNameLen: 5 })).toHaveLength(0);
-  });
-
-  it("caps the count at max", () => {
-    const many = Array.from({ length: 10 }, (_, i) => fn(`t${i}`));
-    expect(sanitizeTools(many, { max: 3 }).map((t) => t.function.name)).toEqual(["t0", "t1", "t2"]);
-  });
-
-  it("returns [] for a non-array", () => {
-    expect(sanitizeTools(undefined)).toEqual([]);
-    expect(sanitizeTools({ type: "function" })).toEqual([]);
-  });
-
-  it("keeps the tools in `keep` past the cap, in the order sent", () => {
-    const many = Array.from({ length: 10 }, (_, i) => fn(`t${i}`));
-    expect(
-      sanitizeTools(many, { max: 3, keep: new Set(["t8", "t1"]) }).map((t) => t.function.name)
-    ).toEqual(["t0", "t1", "t2", "t3", "t8"]);
-  });
-});
-
-describe("toolCallNames", () => {
-  it("collects the functions the assistant tool_calls call", () => {
-    const messages = [
-      { role: "system", content: "s" },
-      { role: "user", content: "hi" },
-      {
-        role: "assistant",
-        content: null,
-        tool_calls: [
-          { id: "1", type: "function", function: { name: "a", arguments: "{}" } },
-          { id: "2", type: "function", function: { name: "b", arguments: "{}" } },
-        ],
-      },
-      { role: "tool", tool_call_id: "1", content: "{}" },
-      // Not an assistant, or malformed: ignored.
-      { role: "user", tool_calls: [{ function: { name: "evil" } }] },
-      { role: "assistant", tool_calls: [null, { function: { name: 3 } }, {}] },
-      null,
-    ];
-    expect(toolCallNames(messages)).toEqual(new Set(["a", "b"]));
-    expect(toolCallNames(undefined)).toEqual(new Set());
-  });
-});
-
 describe("upstreamHeaders", () => {
   it("sends JSON + the bearer key, and X-Caller only to OpenClaw", () => {
     expect(upstreamHeaders({ provider: "openclaw", key: "k1" })).toEqual({
@@ -304,48 +234,11 @@ describe("buildUpstreamBody", () => {
     expect(buildUpstreamBody({ temperature: "hot" }, OC)).not.toHaveProperty("temperature");
   });
 
-  it("maps any tool_choice to 'auto' when tools are sent", () => {
-    for (const tool_choice of [
-      undefined,
-      "auto",
-      "none",
-      "required",
-      { type: "function", function: { name: "t" } },
-    ]) {
-      const out = buildUpstreamBody({ tools: [fn("t")], tool_choice }, OC);
-      expect(out.tools).toHaveLength(1);
-      expect(out.tool_choice).toBe("auto");
-    }
-  });
-
-  it("leaves tools and tool_choice out when no valid tool is sent", () => {
-    for (const tools of [undefined, [], [{ type: "function" }], "x"]) {
-      const out = buildUpstreamBody({ tools, tool_choice: "auto" }, OC);
-      expect(out).not.toHaveProperty("tools");
-      expect(out).not.toHaveProperty("tool_choice");
-    }
-  });
-
-  it("caps the forwarded tools at maxTools", () => {
-    const tools = Array.from({ length: 5 }, (_, i) => fn(`t${i}`));
-    expect(buildUpstreamBody({ tools }, OC, { maxTools: 2 }).tools).toHaveLength(2);
-  });
-
-  it("never cuts a tool the history calls, whatever the cap", () => {
-    const tools = Array.from({ length: 5 }, (_, i) => fn(`t${i}`));
-    const history = [
-      { role: "user", content: "go" },
-      {
-        role: "assistant",
-        content: null,
-        tool_calls: [{ id: "c", type: "function", function: { name: "t4", arguments: "{}" } }],
-      },
-      { role: "tool", tool_call_id: "c", content: "{}" },
-    ];
-    const out = buildUpstreamBody({ tools, messages: history }, OC, { maxTools: 2 });
-    expect(
-      (out.tools as Array<{ function: { name: string } }>).map((t) => t.function.name)
-    ).toEqual(["t0", "t1", "t4"]);
+  it("never forwards tools: an AI task's answer is text", () => {
+    const tools = [{ type: "function", function: { name: "t", parameters: { type: "object" } } }];
+    const out = buildUpstreamBody({ messages, tools, tool_choice: "auto" }, OC);
+    expect(out).not.toHaveProperty("tools");
+    expect(out).not.toHaveProperty("tool_choice");
   });
 
   it("forwards reasoning_effort only as low, high or max", () => {

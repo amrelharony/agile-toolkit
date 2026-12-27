@@ -58,6 +58,7 @@ import {
   objectivePercent,
   okrVerdict,
   overallProgress,
+  progressPercent,
   progressTrend,
   replacesUndated,
   type UndatedReplaced,
@@ -160,7 +161,7 @@ function okrView(
     // The page's "Progress over time" chart, rounded as progressPct is.
     progressTrend: progressTrend(okr).map((p) => ({
       date: p.date,
-      progressPct: Math.round(p.progress * 100),
+      progressPct: progressPercent(p.progress),
       measured: p.measured,
     })),
     linkedSprintGoals: sprintGoalsFor(okr.id, goals, sprints),
@@ -178,9 +179,9 @@ async function listState(store: OkrStore) {
   const measured = real.filter((o) => (o.keyResults ?? []).length > 0);
   return {
     total: real.length,
-    overallProgressPct: Math.round(overallProgress(real) * 100),
+    overallProgressPct: progressPercent(overallProgress(real)),
     measuredObjectives: measured.length,
-    measuredProgressPct: measured.length > 0 ? Math.round(overallProgress(measured) * 100) : null,
+    measuredProgressPct: measured.length > 0 ? progressPercent(overallProgress(measured)) : null,
     items: real.map((o) => okrView(o, goals, sprints, now, today)),
   };
 }

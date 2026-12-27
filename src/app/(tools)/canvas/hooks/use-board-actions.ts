@@ -10,6 +10,7 @@ import {
   Share2,
   type LucideIcon,
 } from "lucide-react";
+import { isShortcutKey } from "@/lib/whiteboard/keyboard";
 import { useBoardChromeStore } from "./use-board-chrome-store";
 
 /** The board's panels opened from its actions (one of the board's sheets
@@ -109,7 +110,7 @@ export function useBoardActions(params: {
   // sticky would yank focus away from the editor.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!((e.metaKey || e.ctrlKey) && (e.key === "f" || e.key === "F"))) return;
+      if (!((e.metaKey || e.ctrlKey) && isShortcutKey(e, "f"))) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       e.preventDefault();

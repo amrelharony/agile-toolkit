@@ -475,7 +475,7 @@ function ReplyRow({
         <Button
           type="button"
           size="sm"
-          className="pointer-coarse:min-h-11"
+          className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] pointer-coarse:min-h-11 md-fine:h-auto"
           data-reply-use={group.id}
           aria-describedby={why ? whyId : undefined}
           onClick={onUse}

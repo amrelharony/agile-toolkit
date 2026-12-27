@@ -477,6 +477,45 @@ describe("a saved wall", () => {
     expect(walls()[0].themes).toEqual([{ id: "t_later", name: "Later", postIds: ["p3"] }]);
   });
 
+  it("says how many posts really went in when a post is full of merged ones", async () => {
+    const same = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        id: `p${i + 1}`,
+        text: "good",
+        votes: 0,
+        merged: [],
+      }));
+    const full = { ...same(1)[0], merged: Array<string>(9).fill("good") };
+    useAudienceWallStore.setState({
+      sessions: [{ ...OWN, posts: [full, ...same(4).slice(1)] }],
+    });
+    await mount();
+    const c = await openCard(OWN.prompt);
+    const mergeAgain = async () => {
+      await act(async () => {
+        fireEvent.click(within(c).getByRole("button", { name: "Find duplicates without AI" }));
+      });
+      await act(async () => {
+        fireEvent.click(within(c).getByRole("button", { name: /^Merge/ }));
+      });
+    };
+    await mergeAgain();
+    expect(walls()[0].posts).toHaveLength(3);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Merged 1 post into “good”");
+    expect(toastSpy.mock.calls.at(-1)?.[1].description).toBe(
+      "2 posts left out: it holds 10 merged posts at most."
+    );
+    // Nothing fits any more: it says so, and offers no Undo for nothing.
+    const said = toastSpy.mock.calls.length;
+    await mergeAgain();
+    expect(walls()[0].posts).toHaveLength(3);
+    expect(toastSpy.mock.calls).toHaveLength(said);
+    expect(toastSpy.error).toHaveBeenCalledWith(
+      "Nothing merged: “good” holds 10 merged posts at most."
+    );
+    expect(within(c).getByRole("button", { name: /^Merge/ })).toBeInTheDocument();
+  });
+
   it("sends two items in another script as two stories, both listed", async () => {
     const arabic: WallSession = {
       ...OWN,

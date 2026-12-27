@@ -13,6 +13,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { AmrBeside } from "@/components/shared/amr-still";
+import { AMR_SAY_YOUR_NAME } from "@/lib/mascot/pictures/say-your-name";
 import { cleanName, MAX_NAME_LENGTH } from "@/lib/realtime/sanitize";
 import { VISITOR_LIMITS, visitorRoomsEnabled } from "@/lib/realtime/visitor-rooms";
 import {
@@ -153,20 +155,27 @@ export function VisitorRoomConsent({
             {Math.round(VISITOR_LIMITS.hardTtlMs / 3_600_000)} hours at most.
           </p>
 
-          <Field label="Your name" hint="Everyone in the room sees it." error={nameError} required>
-            {(props) => (
-              <Input
-                {...props}
-                value={name}
-                maxLength={MAX_NAME_LENGTH}
-                autoComplete="nickname"
-                onChange={(e) => {
-                  setName(e.target.value);
-                  if (nameError) setNameError(null);
-                }}
-              />
-            )}
-          </Field>
+          <AmrBeside picture={AMR_SAY_YOUR_NAME}>
+            <Field
+              label="Your name"
+              hint="Everyone in the room sees it."
+              error={nameError}
+              required
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  value={name}
+                  maxLength={MAX_NAME_LENGTH}
+                  autoComplete="nickname"
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (nameError) setNameError(null);
+                  }}
+                />
+              )}
+            </Field>
+          </AmrBeside>
 
           <div className="flex flex-col gap-1.5">
             <label className="flex items-start gap-2 text-sm text-text cursor-pointer">

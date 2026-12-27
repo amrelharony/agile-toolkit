@@ -116,6 +116,13 @@ describe("the steps each timer runs", () => {
     expect(planText("pomodoro", settings)).toBe("4 × 25 min focus with 5 min breaks (1 h 55 min)");
     expect(planText("crazy-8s", settings)).toBe("8 sketches, 1 min each (8 min)");
     expect(planText("break", settings)).toBe("A 10 min break");
+    expect(planText("break", { ...settings, breakMinutes: 8 })).toBe("An 8 min break");
+    expect(
+      planText("pomodoro", { ...settings, pomodoro: { ...settings.pomodoro, rounds: 2 } })
+    ).toBe("2 × 25 min focus with one 5 min break (55 min)");
+    expect(planText("crazy-8s", { ...settings, crazy8s: { rounds: 1, roundSeconds: 60 } })).toBe(
+      "1 sketch, 1 min"
+    );
     expect(lengthText(45)).toBe("45 s");
     expect(lengthText(3600)).toBe("1 h");
   });

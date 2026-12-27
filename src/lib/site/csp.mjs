@@ -54,6 +54,13 @@
  */
 export const CSP_HOSTS = [
   {
+    source: "https://amrelharony.com/api/outcomes",
+    directives: ["connect-src"],
+    who: "Amr Elharony",
+    reach: "visitor",
+    when: "Counts actions such as opening a preview or saving a proposal, with the public page category and destination. No form answers, messages or private links are sent.",
+  },
+  {
     source: "https://fonts.googleapis.com",
     directives: ["style-src"],
     who: "Google Fonts",

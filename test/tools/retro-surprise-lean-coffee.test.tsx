@@ -309,10 +309,13 @@ function runner(
   opts: { timeUp?: boolean; thumbs?: RetroThumbsHost | null } = {}
 ) {
   const log = vi.fn();
-  const latest: { board: BoardState } = { board: initial };
+  const latest: { board: BoardState; set?: (fn: (b: BoardState) => BoardState) => void } = {
+    board: initial,
+  };
   function Harness({ timeUp, thumbs }: { timeUp: boolean; thumbs: RetroThumbsHost | null }) {
     const [state, setState] = useState(initial);
     latest.board = state;
+    latest.set = setState;
     return (
       <LeanCoffeeRunner
         state={state}
@@ -334,7 +337,13 @@ function runner(
       </TooltipProvider>
     );
   const card = (id: string) => latest.board.cards.find((c) => c.id === id)!;
-  return { log, latest, card, rerun };
+  /** Another edit of the board: a card dropped in another column. */
+  const move = (id: string, columnKey: string) =>
+    latest.set?.((b) => ({
+      ...b,
+      cards: b.cards.map((c) => (c.id === id ? { ...c, columnKey } : c)),
+    }));
+  return { log, latest, card, move, rerun };
 }
 
 describe("Lean Coffee: before Discuss", () => {
@@ -361,6 +370,25 @@ describe("Lean Coffee: before Discuss", () => {
     expect(undo.all.at(-1)!.label).toBe("Merged 2 topics");
     act(() => undo.all.at(-1)!.revert());
     expect(card("t1").groupedWith).toBeNull();
+  });
+
+  it("leaves a topic moved on since where it is when the merge is undone", () => {
+    const { card, move } = runner(
+      leanBoard({
+        phase: "vote",
+        cards: [
+          topic("t1", "Standups run too long", 1),
+          topic("t2", "Standups overrun every day", 3),
+          topic("t3", "Release checklist", 0),
+          topic("t4", "Pairing on reviews", 0),
+        ],
+      })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Group similar topics without AI" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Merge: / }));
+    act(() => move("t2", "discussed"));
+    act(() => undo.all.at(-1)!.revert());
+    expect(card("t2").columnKey).toBe("discussed");
   });
 
   it("keeps the groups fixed: each Merge focuses the next group, then 'All merged.'", () => {

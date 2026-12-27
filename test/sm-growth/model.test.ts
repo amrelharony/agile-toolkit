@@ -323,6 +323,12 @@ describe("the plan", () => {
     expect(liveRoutes(links, cards)).toEqual(["retro-action"]);
     expect(sentToRetro({ itemId: "x", answer: "no", sentTo: links.slice(1) }, cards)).toBe(false);
   });
+
+  it("counts a send while a copy of its card is on a later retro, the first one deleted", () => {
+    const cards = retroCardIds([{ cards: [{ id: "c2", carriedFrom: "c1" }] }]);
+    const sentTo = [{ route: "retro-action" as const, targetId: "c1", at: AT }];
+    expect(sentToRetro({ itemId: "x", answer: "no", sentTo }, cards)).toBe(true);
+  });
 });
 
 describe("smGrowthToMarkdown", () => {

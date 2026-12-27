@@ -312,6 +312,30 @@ describe("cards", () => {
     expect(stored()!.questions.map((q) => q.id)).toEqual(["q1"]);
   });
 
+  it("keeps focus by the card as its forms open and close, and as a card goes", async () => {
+    useWorkspaceStore.setState({
+      exampleMaps: [{ ...twoRules(), questions: [{ id: "q1", text: "Who?", status: "open" }] }],
+    });
+    renderPage();
+    const button = (name: string | RegExp) => screen.getByRole("button", { name });
+    fireEvent.click(button(/^Write as Given, When, Then: Ana saves/));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Given" })).toHaveFocus());
+    fireEvent.click(button("Cancel"));
+    await waitFor(() => expect(button(/^Write as Given, When, Then: Ana saves/)).toHaveFocus());
+    fireEvent.click(button("Answer it: Who?"));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Answer" })).toHaveFocus());
+    type("Answer", "The holder");
+    fireEvent.click(button("Save the answer"));
+    await waitFor(() => expect(button("Change the answer: Who?")).toHaveFocus());
+    fireEvent.click(button("Delete the rule “An expired card is refused” and its examples"));
+    await waitFor(() =>
+      expect(document.activeElement?.closest("[data-rule-id]")).toHaveAttribute(
+        "data-rule-id",
+        "r2"
+      )
+    );
+  });
+
   it("checks Given, When and Then before it saves them", () => {
     useWorkspaceStore.setState({ exampleMaps: [twoRules()] });
     renderPage();
@@ -359,6 +383,32 @@ describe("cards", () => {
     expect(cheers).toEqual([["example-mapping", "done"]]);
     fireEvent.click(screen.getByRole("button", { name: "Make it a rule: How long is a session?" }));
     expect(stored()!.rules.map((r) => r.text)).toEqual(["Twelve hours"]);
+  });
+
+  it("opens the answer box on the answer the card shows, whoever wrote it", () => {
+    const question = { id: "q1", text: "How long is a session?" };
+    useWorkspaceStore.setState({
+      exampleMaps: [map({ questions: [{ ...question, status: "open" }] })],
+    });
+    renderPage();
+    // Another tab, or the assistant, answers it while this page is open.
+    const elsewhere = (answer: string) =>
+      act(() => {
+        useWorkspaceStore.setState({
+          exampleMaps: [map({ questions: [{ ...question, status: "answered", answer }] })],
+        });
+      });
+    const change = () =>
+      fireEvent.click(screen.getByRole("button", { name: /^Change the answer/ }));
+    elsewhere("Twelve hours, says Legal");
+    change();
+    expect(screen.getByLabelText(/^Answer/)).toHaveValue("Twelve hours, says Legal");
+    // Saved here, then changed elsewhere: the newer one, not our own old draft.
+    type("Answer", "Ten hours");
+    fireEvent.click(screen.getByRole("button", { name: "Save the answer" }));
+    elsewhere("Eight hours");
+    change();
+    expect(screen.getByLabelText(/^Answer/)).toHaveValue("Eight hours");
   });
 });
 
@@ -459,6 +509,56 @@ describe("sending", () => {
     expect(stored()!.sentAt).toBeUndefined();
   });
 
+  it("keeps what was written on the story since, when a send is undone", () => {
+    useWorkspaceStore.setState({
+      stories: [story({ acceptanceCriteria: "- Charged once" })],
+      exampleMaps: [{ ...twoRules(), storyId: "st1" }],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Send to the story" }));
+    const s = storyById("st1")!;
+    const mine = { id: "mine", given: "no card", when: "they pay", then: "cash is offered" };
+    act(() =>
+      ws().upsertStory({
+        ...s,
+        acceptanceCriteria: `${s.acceptanceCriteria}\n- A receipt is sent`,
+        gwt: [...s.gwt!, mine],
+      })
+    );
+    act(() => lastUndo().revert());
+    expect(storyById("st1")!.acceptanceCriteria).toBe("- Charged once\n- A receipt is sent");
+    expect(storyById("st1")!.gwt).toEqual([mine]);
+
+    // A story that had no criteria before the send.
+    act(() => useWorkspaceStore.setState({ stories: [story()] }));
+    fireEvent.click(screen.getByRole("button", { name: "Send to the story" }));
+    const bare = storyById("st1")!;
+    act(() =>
+      ws().upsertStory({
+        ...bare,
+        acceptanceCriteria: `${bare.acceptanceCriteria}\n- A receipt is sent`,
+      })
+    );
+    act(() => lastUndo().revert());
+    expect(storyById("st1")!.acceptanceCriteria).toBe("- A receipt is sent");
+    expect(storyById("st1")!.gwt).toBeUndefined();
+  });
+
+  it("a second send says the story has them, not that an example didn't fit", () => {
+    useWorkspaceStore.setState({
+      stories: [story()],
+      exampleMaps: [{ ...twoRules(), storyId: "st1" }],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Send to the story" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send to the story" }));
+    expect(storyById("st1")!.gwt).toHaveLength(1);
+    const said = screen.getAllByRole("status").map((el) => el.textContent ?? "");
+    expect(said.filter((t) => /already has these rules/.test(t))).toEqual([
+      expect.stringMatching(/already has these rules and examples\.$/),
+    ]);
+  });
+
   it("records a send when the story already has everything, so the next step moves on", () => {
     // Rules that came from the story's own criteria, and one-line examples only.
     useWorkspaceStore.setState({
@@ -503,6 +603,15 @@ describe("sending", () => {
     act(() => lastUndo().revert());
     expect(stored()!.storyId).toBeUndefined();
     expect(storyById(linked)).toBeUndefined();
+  });
+
+  it("counts a story's one point as one", () => {
+    useWorkspaceStore.setState({
+      stories: [story({ points: 1 })],
+      exampleMaps: [map({ storyId: "st1" })],
+    });
+    renderPage();
+    expect(screen.getByText(/In the backlog · 1 point ·/)).toBeInTheDocument();
   });
 
   it("splits picked rules into stories with one Undo, then splits another", () => {

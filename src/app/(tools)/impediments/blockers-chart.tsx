@@ -15,7 +15,7 @@ import {
 import { chartTheme } from "@/components/charts/chart-theme";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { cutText } from "@/lib/utils/cut-text";
+import { axisName } from "@/lib/charts/chart-text";
 
 export interface ClusterBar {
   /** The cluster's name, in full: the axis cuts it to fit (the tooltip shows it whole). */
@@ -27,6 +27,9 @@ export interface ClusterBar {
 
 const { colors } = chartTheme;
 
+/** A tooltip no wider than a phone's chart, whatever the name in it. */
+const WRAPPED = { maxWidth: 190, whiteSpace: "normal", overflowWrap: "anywhere" } as const;
+
 /**
  * The clusters as bars, most first: the measure (blocked days or
  * impediments raised) per cluster, the vital few in the strong colour and
@@ -35,16 +38,15 @@ const { colors } = chartTheme;
 export function BlockersParetoChart({ data, unit }: { data: ClusterBar[]; unit: string }) {
   const chartMotion = useChartMotion();
   const height = Math.max(160, data.length * 34 + 40);
-  // Names cut to about 23 characters on a phone; a wider axis, and more of each name, from sm.
-  const wide = useMediaQuery("(min-width: 640px)");
-  const max = wide ? 34 : 24;
-  const tickText = (name: string) => (name.length > max ? `${cutText(name, max - 1)}…` : name);
+  // A wider axis, and more of each name, from sm.
+  const nameWidth = useMediaQuery("(min-width: 640px)") ? 220 : 116;
   return (
     <ResponsiveContainer width="100%" height={height}>
       <ComposedChart
         layout="vertical"
         data={data}
-        margin={{ top: 4, right: 12, left: 4, bottom: 0 }}
+        // 8 on the left is what the axis keeps free between a name and its line.
+        margin={{ top: 4, right: 12, left: 8, bottom: 0 }}
         accessibilityLayer={false}
       >
         <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" horizontal={false} />
@@ -58,13 +60,17 @@ export function BlockersParetoChart({ data, unit }: { data: ClusterBar[]; unit: 
         <YAxis
           type="category"
           dataKey="name"
-          width={wide ? 220 : 120}
-          tickFormatter={tickText}
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
+          width={nameWidth}
+          tickFormatter={(name: string) => axisName(name, nameWidth)}
+          // As a style: the axis measures its lines by that alone, else as if at 16 px.
+          tick={{ fill: chartTheme.axisColor, style: { fontSize: "12px" } }}
           axisLine={false}
           tickLine={false}
         />
-        <Tooltip contentStyle={chartTheme.tooltipStyle} formatter={(v) => [`${v} ${unit}`, ""]} />
+        <Tooltip
+          contentStyle={{ ...chartTheme.tooltipStyle, ...WRAPPED }}
+          formatter={(v) => [`${v} ${unit}`, ""]}
+        />
         <Bar {...chartMotion} dataKey="value" name={unit} radius={[0, 3, 3, 0]}>
           {data.map((d) => (
             <Cell

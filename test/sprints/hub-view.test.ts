@@ -45,6 +45,18 @@ describe("day line", () => {
 });
 
 describe("tiles", () => {
+  it("don't call a sprint with nothing planned finished", () => {
+    const finish = (pointsPlanned: number, remaining: number) => {
+      const s = sprint({ pointsPlanned });
+      const series: SprintSeries = { id: "s", days: [{ day: 0, remaining }] };
+      return hubTiles(s, sprintStatus(s, series), { average: null, count: 0 }).find(
+        (t) => t.id === "finish"
+      );
+    };
+    expect(finish(0, 0)).toMatchObject({ value: "No points yet", empty: true });
+    expect(finish(20, 0)).toMatchObject({ value: "Finished", tone: "success" });
+  });
+
   it("call a sprint ahead of the ideal line ahead", () => {
     const s = sprint();
     // Ideal on day 5 is 10; 6 left is 4 ahead.

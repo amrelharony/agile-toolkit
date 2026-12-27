@@ -16,10 +16,13 @@
 import { Tv } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { startPresenting } from "@/components/presentation/presentation-mode";
+import { AmrStill } from "@/components/shared/amr-still";
 import { StatCard } from "@/components/shared/stat-card";
 import { CEREMONY_LABEL, whenLabel, type CeremonyOccurrence } from "@/lib/sprints/cadence";
 import type { Tile } from "@/lib/sprints/hub-view";
 import { RISK_LEVEL_LABEL, type SprintRisk } from "@/lib/sprints/risk";
+import { AMR_GOAL_AT_RISK } from "@/lib/mascot/pictures/goal-at-risk";
+import { AMR_GOAL_WATCH } from "@/lib/mascot/pictures/goal-watch";
 import { cn } from "@/lib/utils";
 
 /** The tiles the wall shows, in this order, when the cockpit has them. */
@@ -79,8 +82,17 @@ export function CockpitWallContent({
           )}
         >
           {/* The label, then the headline: it says the level in its own words. */}
-          <p className="font-semibold sm:text-3xl">Goal check: {RISK_LEVEL_LABEL[risk.level]}</p>
-          <p className="sm:text-3xl">{risk.headline}</p>
+          <div className="flex items-center gap-4">
+            {risk.level !== "none" && (
+              <AmrStill picture={atRisk ? AMR_GOAL_AT_RISK : AMR_GOAL_WATCH} decorative />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold sm:text-3xl">
+                Goal check: {RISK_LEVEL_LABEL[risk.level]}
+              </p>
+              <p className="sm:text-3xl">{risk.headline}</p>
+            </div>
+          </div>
           {risk.reasons.length > 0 && (
             <ul className="mt-2 list-disc space-y-1 pl-6">
               {risk.reasons.slice(0, 3).map((r) => (

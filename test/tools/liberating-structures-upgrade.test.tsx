@@ -441,6 +441,13 @@ describe("the page", () => {
       })
     );
     expect(favorites().map((f) => f.id)).toEqual(["x", "z"]);
+    // The chip went with its button: focus goes to the next one's.
+    const strip = screen.getByRole("list", { name: "Favorite structures" });
+    const trizChip = within(strip).getByRole("button", { name: "Remove TRIZ from favorites" });
+    expect(trizChip).toHaveFocus();
+    fireEvent.click(trizChip);
+    expect(screen.getByRole("heading", { name: "Your favorites (0)" })).toHaveFocus();
+    undoOf("Removed TRIZ from favorites")();
     undoOf("Removed Troika Consulting from favorites")();
     // Undo puts back the same rows where they were.
     expect(favorites()).toEqual([

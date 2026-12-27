@@ -17,7 +17,9 @@ import {
   type Story,
 } from "@/lib/stores/workspace-types";
 import { jsonBytes } from "@/lib/utils/json-bytes";
+import { putBack } from "@/lib/utils/put-back";
 import { undoable } from "@/lib/utils/undoable";
+import { undoNote } from "@/lib/utils/undo-note";
 import { withRefinedPutBack } from "@/lib/sprints/story-status";
 import { readAsyncRound, readAsyncRounds, withStoryEstimate } from "@/lib/estimation/async-rounds";
 import { planBacklogSave } from "../backlog";
@@ -66,6 +68,10 @@ export function agreeTypedStory(
     useWorkspaceStore.getState().stories
   );
   const stamps = new Map<string, string | undefined>();
+  /** The round's story, before the card was agreed and with it. */
+  const inRound = () => roundById(roundId)?.stories.find((s) => s.id === story.id);
+  let was = inRound();
+  let agreed = was;
   undoable({
     label: `Agreed ${value} for “${shortTitle(story.title)}”`,
     description:
@@ -82,20 +88,37 @@ export function agreeTypedStory(
         stamps.set(before.id, saved.find((x) => x.id === before.id)?.refinedAt);
       }
       const current = roundById(roundId);
+      was = inRound();
       if (current) saveRound(withStoryEstimate(current, story.id, value, now()));
+      agreed = inRound();
     },
     revert: () => {
       const stories = useWorkspaceStore.getState().stories;
       for (const st of plan.create) if (stories.some((x) => x.id === st.id)) removeStory(st.id);
-      for (const { before } of plan.update) {
+      let kept = false;
+      for (const { before, after } of plan.update) {
         const cur = stories.find((x) => x.id === before.id);
         if (!cur) continue;
+        // Points given again since stay.
+        if (cur.points !== after.points) {
+          kept = true;
+          continue;
+        }
         const restored: Story = { ...cur, points: before.points };
         if (before.points === undefined) delete restored.points;
         upsertStory(withRefinedPutBack(restored, stamps.get(before.id), before.refinedAt));
       }
+      // The round keeps a card agreed again since.
       const current = roundById(roundId);
-      if (current) saveRound(withStoryEstimate(current, story.id, undefined, now()));
+      if (current && was && agreed && inRound()?.finalEstimate === value) {
+        const [before, after] = [was, agreed];
+        saveRound({
+          ...current,
+          updatedAt: now(),
+          stories: current.stories.map((s) => (s.id === story.id ? putBack(s, before, after) : s)),
+        });
+      }
+      if (kept) undoNote(`Not undone: “${shortTitle(story.title)}” was given other points since.`);
     },
   });
   return { created: plan.create.length > 0 };

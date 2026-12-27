@@ -323,7 +323,7 @@ function SprintTable({ name, team }: { name: string; team: DebtTeam }) {
               </th>
               <td className="px-2 py-1 text-text">{choiceWords(s)}</td>
               <td className="px-2 py-1 text-right font-data">{s.rolled}</td>
-              <td className="px-2 py-1 font-data text-sub">
+              <td className="min-w-24 px-2 py-1 font-data text-sub">
                 {s.faces ? s.faces.slice(0, s.rolled).join(" + ") : "Typed"}
               </td>
               <td className="px-2 py-1 text-right font-data">{fmt(s.value)}</td>
@@ -369,7 +369,10 @@ function AllTeams({ run }: { run: RunOf<"dice-of-debt"> }) {
               const base = baselineFor(t);
               return (
                 <tr key={i} className="border-t border-border">
-                  <th scope="row" className="break-words px-2 py-1 text-left font-normal text-text">
+                  <th
+                    scope="row"
+                    className="min-w-24 px-2 py-1 text-left font-normal text-text [overflow-wrap:anywhere]"
+                  >
                     {teamName(run, i)}
                   </th>
                   <td className="px-2 py-1 text-right font-data">{t.played.length}</td>

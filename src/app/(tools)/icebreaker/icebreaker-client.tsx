@@ -9,9 +9,11 @@ import { ActionRow } from "@/components/shared/action-row";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParams } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice, hasExampleItems, isExampleId } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { useToday } from "@/hooks/use-today";
 import { icebreakers, type IceBreaker } from "@/lib/constants/icebreakers";
 import { ICEBREAKER_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -21,9 +23,9 @@ import {
   playsLive,
   type IcebreakerGame,
 } from "@/lib/icebreaker/games";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useDockTimer } from "@/lib/timer/dock-timer";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { toast } from "@/lib/utils/toast";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { DockClock } from "./components/dock-clock";
@@ -74,10 +76,13 @@ const byId = new Map(icebreakers.map((ib) => [ib.id, ib]));
 const nameOf = (id: string) => byId.get(id)?.name ?? id;
 
 /** The game panel ("Now playing"), loaded on the first Play it here or a game that was open in this tab. */
-const GamePanel = dynamic(() => import("./game-panel").then((m) => m.GamePanel), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Getting the game ready…</p>,
-});
+const GamePanel = dynamic(
+  part(() => import("./game-panel").then((m) => m.GamePanel)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Getting the game ready…</p>,
+  }
+);
 
 /** Where a game plays, beside Play it here. */
 function playHintOf(game: IcebreakerGame): string {
@@ -165,7 +170,7 @@ export function IceBreakerClient() {
   const [category, setCategory] = useState<Category | null>(null);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
 
-  const today = todayLocalISO();
+  const today = useToday();
   const filters: IcebreakerFilters = {
     people,
     maxMinutes,
@@ -609,6 +614,7 @@ export function IceBreakerClient() {
           <h2 className="text-lg font-display font-bold text-text">Browse All</h2>
           {matches.length === 0 ? (
             <EmptyState
+              picture={AMR_NO_MATCH_FILTER}
               icon={Sparkles}
               action={
                 hiddenRecent.length > 0 ? (

@@ -13,7 +13,7 @@
  */
 
 import Link from "@/components/motion/transition-link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { CheckCircle2, FlaskConical, Gauge, PackageCheck, Pencil, Trash2 } from "lucide-react";
 import { SourceLink } from "@/components/handoff/source-link";
 import { BlurTextarea } from "@/components/shared/blur-fields";
@@ -87,7 +87,10 @@ const NO_CONTEXT: CardContext = { metrics: [], okrs: [], tests: [] };
 export interface HypothesisCardProps {
   hypothesis: Hypothesis;
   today: string;
-  /** Save checked values over the row (an edit, a status, a day, a result). */
+  /**
+   * Save checked values over the row (an edit, a status, a day, a result).
+   * `h` is the row they were read from: what was changed since stays.
+   */
   onSave: (h: Hypothesis, values: HypothesisValues, what: CardChange) => void;
   onRemove: (h: Hypothesis) => void;
   context?: CardContext;
@@ -159,6 +162,15 @@ export function HypothesisCard({
   const closeMeasuring = () => {
     refocusMeasure.current = true;
     setMeasuring(false);
+  };
+  /** "Read the metric", "Use the A/B result": the button goes once used, so focus moves next to it. */
+  const takeReading = (e: MouseEvent<HTMLButtonElement>, action: ValueAction) => {
+    const pressed = e.currentTarget;
+    onValueAction?.(h, action);
+    requestAnimationFrame(() => {
+      // The measure's button is away while its editor is open.
+      if (!pressed.isConnected) (measureRef.current ?? editRef.current)?.focus();
+    });
   };
 
   /**
@@ -298,7 +310,7 @@ export function HypothesisCard({
           {shippedLine && (
             <p className="mt-1 flex items-start gap-1 break-words text-xs text-sub">
               <PackageCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{shippedLine}</span>
+              <span className="min-w-0">{shippedLine}</span>
             </p>
           )}
         </div>
@@ -395,16 +407,23 @@ export function HypothesisCard({
             />
           ) : (
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <Gauge className="h-3.5 w-3.5 shrink-0 text-sub" aria-hidden="true" />
-              <span className={cn("min-w-0 break-words", measuredLine ? "text-text" : "text-sub")}>
-                {measuredLine ? `Measured by ${measuredLine}` : "Measured by: not set"}
+              <span
+                className={cn(
+                  "flex min-w-0 items-start gap-1",
+                  measuredLine ? "text-text" : "text-sub"
+                )}
+              >
+                <Gauge className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sub" aria-hidden="true" />
+                <span className="min-w-0 break-words">
+                  {measuredLine ? `Measured by ${measuredLine}` : "Measured by: not set"}
+                </span>
               </span>
               <Button
                 ref={measureRef}
                 type="button"
                 size="sm"
                 variant="ghost"
-                className="h-auto px-1.5 py-0.5 text-xs"
+                className="h-auto md-fine:h-auto px-1.5 py-0.5 text-xs"
                 // The visible words first, so speech input can say them.
                 aria-label={`${h.measuredBy ? "Change" : "Set it:"} how “${title}” is measured`}
                 onClick={() => setMeasuring(true)}
@@ -421,11 +440,11 @@ export function HypothesisCard({
                 size="sm"
                 variant="outline"
                 aria-label={`Read the metric: “${title}”`}
-                onClick={() => onValueAction(h, { kind: "read-measure" })}
+                onClick={(e) => takeReading(e, { kind: "read-measure" })}
               >
                 Read the metric
               </Button>
-              <span className="text-sub">
+              <span className="min-w-0 text-sub">
                 {read.measure.name} read {formatMetric(read.reading.value, read.measure.unit)} on{" "}
                 {read.reading.date}
               </span>
@@ -637,12 +656,9 @@ function ResultInput({
   onSave: (values: HypothesisValues) => void;
 }) {
   const stored = typeof h.actual === "number" && Number.isFinite(h.actual) ? String(h.actual) : "";
-  const [draft, setDraft] = useState(stored);
+  const [draft, setDraft] = useTypedDraft(stored);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setDraft(stored);
-    setError(null);
-  }, [stored]);
+  useEffect(() => setError(null), [stored]);
   const commit = () => {
     if (draft.trim() === stored) {
       setError(null);

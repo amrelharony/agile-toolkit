@@ -8,7 +8,7 @@
  * engine's rules pass, each worded on the field it is about.
  */
 
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { Plus, X } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,8 @@ import {
   type QuestionValues,
 } from "@/lib/quiz-tool/form";
 import { cn } from "@/lib/utils";
+import { focusSoon } from "@/lib/utils/focus-soon";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { SELECT_CLASS } from "./select-class";
 
 /** The draft after a change of kind: true or false brings its two options, leaving it brings blanks. */
@@ -64,9 +66,12 @@ export function QuestionForm({
     initial: initial ?? blankQuestion(),
     validate: validateQuizQuestion,
     onSave: (values) => onSave(values),
+    follow: initial !== undefined,
   });
   const { draft, errors, update } = form;
   const id = useId();
+  const optionsRef = useRef<HTMLOListElement>(null);
+  const addOptionRef = useRef<HTMLButtonElement>(null);
   const graded = draft.kind === "single" || draft.kind === "multi" || draft.kind === "truefalse";
   const fixed = draft.kind === "truefalse";
   const shown = fixed ? [...TRUE_FALSE_OPTIONS] : draft.options;
@@ -126,7 +131,7 @@ export function QuestionForm({
             "Write the options in the right order, first to last. Players see them shuffled."}
           {draft.kind === "poll" && "A poll has no right answer. Polls play only in a live quiz."}
         </p>
-        <ol className="min-w-0 space-y-2">
+        <ol ref={optionsRef} className="min-w-0 space-y-2">
           {shown.map((text, i) => {
             const letter = optionLetter(i);
             const right = draft.answer.includes(i);
@@ -176,7 +181,14 @@ export function QuestionForm({
                     variant="danger-ghost"
                     size="icon"
                     aria-label={`Remove option ${letter}`}
-                    onClick={() => update(withoutOption(draft, i))}
+                    data-remove-row
+                    onClick={(e) =>
+                      removeFocusedRow(
+                        e.currentTarget,
+                        () => update(withoutOption(draft, i)),
+                        () => addOptionRef.current
+                      )
+                    }
                   >
                     <X aria-hidden="true" />
                   </Button>
@@ -187,11 +199,20 @@ export function QuestionForm({
         </ol>
         {!fixed && draft.options.length < QUIZ_CAPS.maxOptions && (
           <Button
+            ref={addOptionRef}
             type="button"
             variant="outline"
             size="sm"
             className="gap-1.5"
-            onClick={() => update({ options: [...draft.options, ""] })}
+            onClick={() => {
+              update({ options: [...draft.options, ""] });
+              // The button goes with the last option there is room for: on to its box.
+              focusSoon(
+                () =>
+                  addOptionRef.current ??
+                  optionsRef.current?.querySelector<HTMLElement>("li:last-child input:not([type])")
+              );
+            }}
           >
             <Plus aria-hidden="true" />
             Add an option

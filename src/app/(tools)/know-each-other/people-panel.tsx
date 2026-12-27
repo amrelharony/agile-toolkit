@@ -177,7 +177,8 @@ export function PeoplePanel({
                         <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
+                    {/* A name with no spaces breaks, rather than run past the menu's edge. */}
+                    <DropdownMenuContent align="end" className="[overflow-wrap:anywhere]">
                       <DropdownMenuLabel className="text-xs font-medium text-sub">
                         {who}
                       </DropdownMenuLabel>

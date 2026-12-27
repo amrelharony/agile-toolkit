@@ -18,9 +18,15 @@ function geometricStarAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): (
   const ring = svg.querySelector<SVGCircleElement>("[data-mawlid-ring]");
   const tl = ctx.gsap.timeline({ defaults: { ease: "sine.inOut" } });
   if (star) {
-    ctx.gsap.set(star, { transformOrigin: "60px 60px" });
+    ctx.gsap.set(star, { svgOrigin: "60 60" });
     ctx.gsap.to(star, { rotation: 360, duration: 28, repeat: -1, ease: "none" });
-    tl.from(star, { opacity: 0, scale: 0.7, duration: 0.9, ease: "power2.out" });
+    // fromTo, not from: reading the end state off a group that also turns
+    // about an svgOrigin moves it away from that point.
+    tl.fromTo(
+      star,
+      { opacity: 0, scale: 0.7 },
+      { opacity: 0.95, scale: 1, duration: 0.9, ease: "power2.out" }
+    );
   }
   if (ring) {
     tl.to(
@@ -28,7 +34,7 @@ function geometricStarAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): (
       {
         opacity: 0.6,
         scale: 1.08,
-        transformOrigin: "60px 60px",
+        svgOrigin: "60 60",
         duration: 2.2,
         repeat: -1,
         yoyo: true,

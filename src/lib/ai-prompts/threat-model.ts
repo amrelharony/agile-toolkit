@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, cutNote, formatTable } from "./prompt-utils";
 import { buildWorkspaceContext } from "./cross-tool-context";
 import type { Workspace } from "../stores/workspace-types";
 
@@ -43,15 +43,18 @@ export function generateThreatModelPrompts(
   const matrixHeader = ["Service", ...stride];
   const matrixRows = services.map((svc) => [
     svc,
-    ...stride.map((cat) =>
-      data.threats.filter((t) => t.service === svc && t.category === cat).length
+    ...stride.map(
+      (cat) => data.threats.filter((t) => t.service === svc && t.category === cat).length
     ),
   ]);
   const matrixTable = formatTable(matrixHeader, matrixRows);
 
+  // Still to be dealt with first, the most severe of them on top.
+  const unfinished = (t: ThreatData) => t.status === "open" || t.status === "mitigating";
   const threatTable = formatTable(
     ["Service", "Category", "Severity", "Status", "Mitigation", "Description"],
-    data.threats
+    [...data.threats]
+      .sort((a, b) => Number(unfinished(b)) - Number(unfinished(a)) || b.severity - a.severity)
       .slice(0, 25)
       .map((t) => [
         t.service,
@@ -62,6 +65,7 @@ export function generateThreatModelPrompts(
         (t.description ?? "—").slice(0, 80),
       ])
   );
+  const threatNote = cutNote(25, data.threats.length, "threats, the open ones first");
 
   return [
     {
@@ -74,19 +78,18 @@ export function generateThreatModelPrompts(
           "Threat Model Registry",
           `${data.totalOpen} open threat(s) across ${data.servicesCount} service(s). Mitigation rate ${(data.mitigationRate * 100).toFixed(0)}%.`
         ) +
-        `## STRIDE Coverage Matrix\n\n${matrixTable}\n\n## Threats\n\n${threatTable}${context}\n\n## Questions\n\n1. Which (service, STRIDE category) cells are empty and probably under-modeled? Not every cell has to be 1+, but flag the systemic blind spots.\n2. Which services have zero coverage in any category — are they out of scope or just unmodeled?\n3. Recommend the next 1-2 threat-modeling sessions and what to focus on.`,
+        `## STRIDE Coverage Matrix\n\n${matrixTable}\n\n## Threats\n\n${threatTable}${threatNote}${context}\n\n## Questions\n\n1. Which (service, STRIDE category) cells are empty and probably under-modeled? Not every cell has to be 1+, but flag the systemic blind spots.\n2. Which services have zero coverage in any category — are they out of scope or just unmodeled?\n3. Recommend the next 1-2 threat-modeling sessions and what to focus on.`,
     },
     {
       id: "threat-model-prioritization",
       title: "Mitigation Prioritization",
-      description:
-        "Sequence open mitigation work by severity, exploitability, and STRIDE class.",
+      description: "Sequence open mitigation work by severity, exploitability, and STRIDE class.",
       prompt:
         buildPreamble(
           "Threat Model Registry",
           `${data.totalOpen} open threat(s); mitigation rate ${(data.mitigationRate * 100).toFixed(0)}%.`
         ) +
-        `## Threats\n\n${threatTable}${context}\n\n## Questions\n\n1. Rank the top 5 open threats by mitigation priority. Use severity × likelihood × blast radius (call out your reasoning).\n2. Identify any 'accepted' threats that should probably be re-examined.\n3. Suggest concrete mitigations for the top 3, in plain engineering terms.`,
+        `## Threats\n\n${threatTable}${threatNote}${context}\n\n## Questions\n\n1. Rank the top 5 open threats by mitigation priority. Use severity × likelihood × blast radius (call out your reasoning).\n2. Identify any 'accepted' threats that should probably be re-examined.\n3. Suggest concrete mitigations for the top 3, in plain engineering terms.`,
     },
   ];
 }

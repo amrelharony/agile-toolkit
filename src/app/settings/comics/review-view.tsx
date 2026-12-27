@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -18,6 +19,7 @@ import {
   type OwnerStorySummary,
   type StoredPanel,
 } from "@/lib/comics/story-input";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import { CORNER_LABELS, PickImages } from "./panel-editor";
 import {
   createArtUploader,
@@ -73,11 +75,22 @@ export function reviewQueue(
   });
 }
 
+type PanelText = Pick<StoredPanel, "alt" | "dialogue">;
+
+/** Saves one panel of a story, with whatever `change` gives when its turn comes. */
+type SavePanel = (
+  ep: number,
+  index: number,
+  change: () => Partial<StoredPanel>,
+  sharePath?: string | null
+) => Promise<OwnerStory>;
+
 function ReviewPanel({
   story,
   index,
   remaining,
   position,
+  savePanel,
   onSaved,
   onMove,
   canSave,
@@ -86,6 +99,7 @@ function ReviewPanel({
   index: number;
   remaining: number;
   position: number;
+  savePanel: SavePanel;
   onSaved: (story: OwnerStory) => void;
   onMove: (step: -1 | 1) => void;
   canSave: boolean;
@@ -102,6 +116,8 @@ function ReviewPanel({
   typed.current = { alt, dialogue, baseAlt: panel.alt };
   const [corner, setCorner] = useState<CreditCorner>(panel.creditCorner);
   const [busy, setBusy] = useState(false);
+  /** The panel leaves the queue once it's marked, so its boxes wait for the answer. */
+  const [marking, setMarking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [retryFile, setRetryFile] = useState<File | null>(null);
@@ -111,10 +127,12 @@ function ReviewPanel({
     if (touched.current) setStorageFailed(!saveReviewDraft(story.ep, index, typed.current));
   }, [index, story.ep]);
 
+  // `story` too: after a redraw is saved, text still being typed is kept again
+  // over the new saved description, or it wouldn't be restored.
   useEffect(() => {
     const timer = setTimeout(keepDraft, AUTOSAVE_MS);
     return () => clearTimeout(timer);
-  }, [alt, dialogue, keepDraft]);
+  }, [alt, dialogue, keepDraft, story]);
 
   useEffect(() => {
     window.addEventListener("pagehide", keepDraft);
@@ -126,18 +144,44 @@ function ReviewPanel({
     };
   }, [keepDraft]);
 
-  const save = async (change: Partial<StoredPanel>, sharePath?: string | null) => {
-    const panels = story.panels.map((p, i) =>
-      panelForSave(i === index ? { ...p, alt, dialogue, ...change } : p)
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+
+  /**
+   * `text` is asked for when the save's turn comes, which can be long after a
+   * redraw began. Null leaves the saved words alone.
+   */
+  const save = async (
+    text: () => PanelText | null,
+    change: Partial<StoredPanel>,
+    sharePath?: string | null
+  ) => {
+    let sent = null as PanelText | null;
+    const saved = await savePanel(
+      story.ep,
+      index,
+      () => {
+        sent = text();
+        return { ...sent, ...change };
+      },
+      sharePath
     );
-    const { story: saved } = await portalApi.patchStory(story.ep, {
-      panels,
-      ...(sharePath ? { sharePath } : {}),
-    });
-    touched.current = false;
-    clearReviewDraft(story.ep, index);
+    // Words typed since aren't on the server yet: they stay a draft here.
+    if (sent && typed.current.alt === sent.alt && typed.current.dialogue === sent.dialogue) {
+      touched.current = false;
+      clearReviewDraft(story.ep, index);
+    }
     onSaved(saved);
   };
+  const newestText = (): PanelText => ({
+    alt: typed.current.alt,
+    dialogue: typed.current.dialogue,
+  });
 
   const markReviewed = async () => {
     if (!alt.trim()) {
@@ -145,13 +189,16 @@ function ReviewPanel({
       return;
     }
     setBusy(true);
+    setMarking(true);
     setError(null);
+    const text = newestText();
     try {
-      await save({ needsReview: false });
+      await save(() => text, { needsReview: false });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setBusy(false);
+      setMarking(false);
     }
   };
 
@@ -171,6 +218,8 @@ function ReviewPanel({
         onStep: (step) => setStatus(step === "converting" ? "Converting…" : "Uploading…"),
       });
       await save(
+        // Off screen, what was typed is a draft on this device and stays one.
+        () => (open.current ? newestText() : null),
         {
           pathFull: art.pathFull,
           pathSmall: art.pathSmall,
@@ -258,6 +307,7 @@ function ReviewPanel({
               <Textarea
                 {...props}
                 value={alt}
+                readOnly={marking}
                 rows={6}
                 maxLength={STORY_LIMITS.alt}
                 onChange={(e) => {
@@ -276,6 +326,7 @@ function ReviewPanel({
                     aria-label={`Line ${at + 1}: speaker`}
                     placeholder="Who says it"
                     value={d.speaker}
+                    readOnly={marking}
                     maxLength={STORY_LIMITS.speaker}
                     onChange={(e) => {
                       touched.current = true;
@@ -353,6 +404,14 @@ export function ReviewView({
   onSaved: (story: OwnerStory) => void;
 }) {
   const [whole, setWhole] = useState<ReadonlyMap<number, OwnerStory>>(() => new Map());
+  /** The same copies, for a save that outlives the render it began in. */
+  const newest = useRef(whole);
+  const keep = useCallback((read: readonly OwnerStory[]) => {
+    const next = new Map(newest.current);
+    for (const story of read) next.set(story.ep, story);
+    newest.current = next;
+    return next;
+  }, []);
   const [loadError, setLoadError] = useState<string | null>(null);
   const waiting = useMemo(
     () => (stories ?? []).filter((s) => s.unreviewedCount > 0 && s.ep !== skipEp),
@@ -402,11 +461,7 @@ export function ReviewView({
         done();
         // Always a new map, even with nothing read: that's what checks again.
         if (mounted.current) {
-          setWhole((known) => {
-            const next = new Map(known);
-            for (const s of read) next.set(s.ep, s);
-            return next;
-          });
+          setWhole(keep(read));
         }
       },
       (err) => {
@@ -414,7 +469,7 @@ export function ReviewView({
         if (mounted.current) setLoadError(errorMessage(err));
       }
     );
-  }, [loadError, needed, waiting, whole]);
+  }, [keep, loadError, needed, waiting, whole]);
 
   const retry = () => {
     asked.current.clear();
@@ -423,10 +478,38 @@ export function ReviewView({
 
   const saved = useCallback(
     (next: OwnerStory) => {
-      setWhole((known) => new Map(known).set(next.ep, next));
+      setWhole(keep([next]));
       onSaved(next);
     },
-    [onSaved]
+    [keep, onSaved]
+  );
+
+  const list = useRef(stories);
+  list.current = stories;
+  /**
+   * One save at a time, in order. A save sends every panel of its story, so it
+   * is built on the newest copy: the one a redraw began with can be missing
+   * panels described since. Read again when this view may not know the newest.
+   */
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const savePanel = useCallback<SavePanel>(
+    (ep, index, change, sharePath) => {
+      const run = async () => {
+        const summary = list.current?.find((s) => s.ep === ep);
+        const known = mounted.current && summary && current(newest.current.get(ep), summary);
+        const { panels } = known || (await portalApi.getStory(ep)).story;
+        const { story: next } = await portalApi.patchStory(ep, {
+          panels: panels.map((p, i) => panelForSave(i === index ? { ...p, ...change() } : p)),
+          ...(sharePath ? { sharePath } : {}),
+        });
+        keep([next]);
+        return next;
+      };
+      const result = saving.current.then(run, run);
+      saving.current = result.catch(() => undefined);
+      return result;
+    },
+    [keep]
   );
 
   if (!stories) return <p className="text-sm text-sub">Loading stories…</p>;
@@ -449,6 +532,7 @@ export function ReviewView({
           remaining={items.length}
           position={at}
           canSave={canSave}
+          savePanel={savePanel}
           onSaved={saved}
           onMove={(step) => setPosition(at + step)}
         />
@@ -457,13 +541,15 @@ export function ReviewView({
           <p className="text-sm text-sub">Loading episode {item.ep}…</p>
         )
       ) : (
-        <p className="text-sm text-sub">
-          Nothing to review. Panels from an{" "}
-          <Link className="underline" href="/settings/comics/import">
-            import
-          </Link>{" "}
-          show up here.
-        </p>
+        <AmrBeside picture={AMR_ALL_DONE}>
+          <p className="text-sm text-sub">
+            Nothing to review. Panels from an{" "}
+            <Link className="underline" href="/settings/comics/import">
+              import
+            </Link>{" "}
+            show up here.
+          </p>
+        </AmrBeside>
       )}
     </div>
   );

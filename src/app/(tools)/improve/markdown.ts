@@ -15,6 +15,7 @@ import {
   valueText,
   type StepDone,
 } from "@/lib/improve/model";
+import { savedDay } from "@/lib/utils/formatters";
 
 /** A table cell: one line, pipes escaped. */
 const cell = (s: string | undefined) =>
@@ -68,11 +69,11 @@ function a3(
     ...(steps.length === 0
       ? ["Nothing yet."]
       : [
-          "| What | Owner | Due | Status |",
-          "| --- | --- | --- | --- |",
+          "| What | How we'll know | Owner | Due | Status |",
+          "| --- | --- | --- | --- | --- |",
           ...steps.map(
             (s) =>
-              `| ${cell(s.text)} | ${cell(s.owner)} | ${cell(s.due)} | ${stepStatus(s, done)} |`
+              `| ${cell(s.text)} | ${cell(s.expect)} | ${cell(s.owner)} | ${cell(s.due)} | ${stepStatus(s, done)} |`
           ),
         ]),
     "",
@@ -98,7 +99,7 @@ function kata(item: Improvement, done: StepDone): string[] {
       ? [
           "",
           "Past targets:",
-          ...past.map((t) => `- ${condition(t, "by")} (reached ${t.reachedAt.slice(0, 10)})`),
+          ...past.map((t) => `- ${condition(t, "by")} (reached ${savedDay(t.reachedAt)})`),
         ]
       : []),
     "",
@@ -119,11 +120,11 @@ function kata(item: Improvement, done: StepDone): string[] {
     ...(item.steps.length === 0
       ? ["None yet."]
       : [
-          "| Try | Expect | Happened | Learned | Status |",
-          "| --- | --- | --- | --- | --- |",
+          "| Try | Works on | Expect | Happened | Learned | Status |",
+          "| --- | --- | --- | --- | --- | --- |",
           ...item.steps.map(
             (s) =>
-              `| ${cell(s.text)} | ${cell(s.expect)} | ${cell(s.result)} | ${cell(s.learned)} | ${stepStatus(s, done)} |`
+              `| ${cell(s.text)} | ${cell(item.obstacles.find((o) => o.id === s.obstacleId)?.text)} | ${cell(s.expect)} | ${cell(s.result)} | ${cell(s.learned)} | ${stepStatus(s, done)} |`
           ),
         ]),
     "",

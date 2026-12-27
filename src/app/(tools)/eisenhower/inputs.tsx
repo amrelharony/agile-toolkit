@@ -2,8 +2,8 @@
 
 import { MethodInputControl, MethodInputs } from "@/components/prioritization/method-inputs";
 import type { MethodInputsSlotProps } from "@/components/prioritization/method-tool";
+import { useToday } from "@/hooks/use-today";
 import { eisenhowerQuadrant } from "@/lib/prioritization/methods/eisenhower";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { bothAnswered, previewText } from "./model";
 
 /**
@@ -14,7 +14,7 @@ import { bothAnswered, previewText } from "./model";
  * goes and why ("Urgent because it's due tomorrow, so it goes to Do.").
  */
 export function EisenhowerInputs({ method, draft, update, errors, size }: MethodInputsSlotProps) {
-  const today = todayLocalISO();
+  const today = useToday();
   const delegate = method.inputs.find((i) => i.key === "delegateTo");
   // As the preview: a near due date doesn't stand in for the Urgent answer.
   const showDelegate =

@@ -1,5 +1,6 @@
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import { aabbIntersect, normalizedRect } from "@/lib/geometry/bbox";
+import { aabbIntersect } from "@/lib/geometry/bbox";
+import { drawnRect } from "./turn";
 
 /**
  * Bring forward / Send backward: each selected object one step up (1) or
@@ -31,7 +32,7 @@ export function stepZ(
 ): Map<string, number> {
   const z = new Map(objects.map((o) => [o.id, o.z]));
   const at = new Map(objects.map((o, i) => [o.id, i]));
-  const rects = new Map(objects.map((o) => [o.id, normalizedRect(o)]));
+  const rects = new Map(objects.map((o) => [o.id, drawnRect(o)]));
   const overlaps = (a: string, b: string) => aabbIntersect(rects.get(a)!, rects.get(b)!);
   // Bottom to top, as they draw: by z, then by board order.
   const stack = () =>
@@ -64,6 +65,21 @@ export function stepZ(
     if (next !== o.z) changed.set(o.id, next);
   }
   return changed;
+}
+
+/**
+ * `objects` on z values of their own from `base` up, keeping their order
+ * among themselves: bottom to top as they draw (by z, then by the order
+ * given, the board's), not by when each was made. The list keeps its order.
+ */
+export function stackedFrom<T extends { z: number }>(objects: readonly T[], base: number): T[] {
+  const rank = new Map(
+    objects
+      .slice()
+      .sort((a, b) => a.z - b.z)
+      .map((o, i) => [o, i])
+  );
+  return objects.map((o) => ({ ...o, z: base + rank.get(o)! }));
 }
 
 /**

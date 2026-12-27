@@ -34,6 +34,9 @@ vi.mock("@/lib/data/backup-meta", async (importOriginal) => ({
 import { YourDataDialog } from "@/components/data/your-data-dialog";
 import { syncEngine } from "@/lib/sync/engine";
 import { useOwnerSyncGateStore } from "@/lib/sync/owner-sync-gate";
+import { AMR_BACKUP } from "@/lib/mascot/pictures/backup";
+import { AMR_KEEP_SAFE } from "@/lib/mascot/pictures/keep-safe";
+import { AMR_WRONG_FIT } from "@/lib/mascot/pictures/wrong-fit";
 import {
   PAGE_SYNC_HELD,
   RESTORE_ALREADY_IN_ACCOUNT,
@@ -63,7 +66,7 @@ function description(): string {
 const ROOMS =
   "If you start or join a live room, what you type there passes through our realtime provider (Supabase) to everyone with the link, and we don't store it.";
 const AI =
-  "If you choose to chat with Amr's AI or press Ask Amr in a tool, what you type and the tool content you choose or Amr reads to answer are sent to write the reply, and the site keeps only a daily count of AI uses. A tool sends nothing until you press Ask Amr.";
+  "If you press Ask Amr in a tool, what you type and the tool content you choose or Amr reads to answer are sent to write the reply, and the site keeps only a daily count of AI uses. A tool sends nothing until you press Ask Amr.";
 
 // What the dialog tells a visitor must stay true when live rooms or visitor AI
 // are on: both send what the visitor types off this browser.
@@ -84,7 +87,7 @@ describe("YourDataDialog: what a visitor is told", () => {
     );
   });
 
-  it("with visitor AI on, names the chat with Amr's AI and drops the absolute", () => {
+  it("with visitor AI on, names the Ask Amr buttons and drops the absolute", () => {
     vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
     const text = description();
     expect(text).toBe(
@@ -103,7 +106,7 @@ describe("YourDataDialog: what a visitor is told", () => {
     expect(text).not.toContain("none of it is sent to our servers");
   });
 
-  it("with both on, names the rooms and then the chat", () => {
+  it("with both on, names the rooms and then the Ask Amr buttons", () => {
     vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
     vi.stubEnv("NEXT_PUBLIC_VISITOR_ROOMS", "1");
     expect(description()).toBe(
@@ -180,6 +183,24 @@ describe("YourDataDialog: restoring a backup", () => {
   });
 
   const storedTeam = () => JSON.parse(localStorage.getItem(WS) ?? "null")?.state?.teamName;
+
+  it("shows Amr once: keeping it safe, then with what doesn't fit while a file is refused", async () => {
+    h.auth = { status: "anonymous", user: null };
+    openAndChoose("not a backup");
+    const dialog = screen.getByRole("dialog", { name: "Your data" });
+    const shown = () => Array.from(dialog.querySelectorAll("img"), (i) => i.getAttribute("src"));
+    expect(shown()).toEqual([AMR_KEEP_SAFE.src]);
+    await screen.findByRole("alert");
+    expect(shown()).toEqual([AMR_WRONG_FIT.src]);
+
+    // A good file: the refusal goes, and the question shows him with a second copy.
+    fireEvent.change(document.getElementById("restore-backup-file")!, {
+      target: { files: [new File([BACKUP], "backup.json", { type: "application/json" })] },
+    });
+    const question = await screen.findByRole("dialog", { name: "Replace this browser's data?" });
+    expect(question.querySelector("img")).toHaveAttribute("src", AMR_BACKUP.src);
+    expect(shown()).toEqual([AMR_KEEP_SAFE.src]);
+  });
 
   it("tells the owner the account is replaced too, workspace deletions and all", async () => {
     h.auth = OWNER;

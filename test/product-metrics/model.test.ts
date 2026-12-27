@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import type { MetricReading, ProductMetric } from "@/lib/stores/workspace-types";
+import type { AarrrStage, MetricReading, ProductMetric } from "@/lib/stores/workspace-types";
 import {
   EMPTY_METRIC_DRAFT,
   READINGS_MAX,
@@ -27,6 +27,7 @@ import {
   metricRuleProblems,
   metricTrend,
   metricsVerdict,
+  noLeakText,
   northStarView,
   northStarWrites,
   parseReadingsPaste,
@@ -40,6 +41,7 @@ import {
   validateReading,
   withReading,
   withReadings,
+  withReadingsPutBack,
   READING_TOO_OLD,
   readingsLeftOutText,
 } from "@/lib/product-metrics/model";
@@ -104,6 +106,24 @@ describe("readings", () => {
     }
     expect(m.readings).toHaveLength(READINGS_MAX);
     expect(m.readings[0].value).toBe(3);
+  });
+
+  it("takes an import back: its readings go, those it wrote over return", () => {
+    const was = metric({ readings: [r("2026-10-01", 1), r("2026-10-08", 2)] });
+    const saved = withReadings(
+      was,
+      [r("2026-10-08", 20, "i1"), r("2026-10-15", 30, "i2")],
+      "2026-11-20T10:01:00.000Z"
+    ).metric;
+    expect(withReadingsPutBack(saved, was, saved)).toEqual(was);
+    // One added since stays, and the metric's own later changes with it.
+    const later = {
+      ...withReading(saved, r("2026-10-22", 40, "mine"), "2026-11-20T10:02:00.000Z").metric,
+      name: "Teams a week",
+    };
+    const back = withReadingsPutBack(later, was, saved);
+    expect(back.readings.map((x) => x.value)).toEqual([1, 2, 40]);
+    expect(back).toMatchObject({ name: "Teams a week", updatedAt: later.updatedAt });
   });
 
   it("says when a new reading is older than every one kept, so it was dropped", () => {
@@ -269,6 +289,22 @@ describe("the funnel", () => {
     expect(f.leakiest).toBeNull();
   });
 
+  it("names no leakiest stage when the lowest share still reads 100%", () => {
+    const at = (stage: AarrrStage, value: number) =>
+      metric({ id: `m_${stage}`, aarrr: stage, readings: [r("2026-11-01", value)] });
+    const all = funnelView([at("acquisition", 1000), at("activation", 997), at("retention", 997)]);
+    expect(all.nested).toBe(true);
+    expect(all.leakiest).toBeNull();
+    expect(noLeakText(all)).toBe(
+      "No leak: Activation and Retention are at 100% of the stage before."
+    );
+    const one = funnelView([at("acquisition", 10), at("activation", 10)]);
+    expect(noLeakText(one)).toBe("No leak: Activation is at 100% of the stage before.");
+    // Nothing to weigh: it says what to add.
+    const none = funnelView([at("acquisition", 10), at("referral", 1)]);
+    expect(noLeakText(none)).toMatch(/^Add counts for Activation and Retention/);
+  });
+
   it("aligns periods: the latest day with Acquisition and another stage", () => {
     const rows = example().map((m) =>
       m.aarrr && m.aarrr !== "acquisition" ? { ...m, readings: m.readings.slice(0, 2) } : m
@@ -399,6 +435,23 @@ describe("the views", () => {
       )
     ).toMatch(/50% of the way/);
   });
+
+  it("says 99%, never 100%, while the North Star is short of its target, as the page does (146)", () => {
+    const at = (value: number) =>
+      metricsVerdict(
+        [
+          metric({
+            role: "north-star",
+            baseline: 0,
+            target: 1000,
+            readings: [r("2026-11-19", value)],
+          }),
+        ],
+        TODAY
+      );
+    expect(at(996)).toContain("is 99% of the way to its target");
+    expect(at(1000)).toContain("is 100% of the way to its target");
+  });
 });
 
 describe("the forms", () => {
@@ -414,6 +467,14 @@ describe("the forms", () => {
       expect(bad.errors.name).toBeDefined();
       expect(bad.errors.unit).toMatch(/40/);
     }
+    // Grouped thousands and Arabic digits are numbers here as they are in a reading.
+    const typed = validateMetric({
+      ...EMPTY_METRIC_DRAFT,
+      name: "A",
+      baseline: "1,200",
+      target: "٢٥٠٠",
+    });
+    expect(typed.ok && [typed.values.baseline, typed.values.target]).toEqual([1200, 2500]);
     const order = validateMetric({ ...EMPTY_METRIC_DRAFT, name: "A", baseline: "10", target: "5" });
     expect(order.ok).toBe(false);
     if (!order.ok) expect(order.errors.target).toMatch(/above the baseline/);
@@ -455,6 +516,40 @@ describe("the forms", () => {
     expect(parseReadingsPaste(many, TODAY).problems).toHaveLength(3);
   });
 
+  it("reads a pasted decimal comma as the point, never 25 for 2,5", () => {
+    const { readings, problems } = parseReadingsPaste(
+      "2026-05-01;2,5\n2026-05-08\t3,75\n2026-05-15;0,125\n2026-05-22; 1250,75\n2026-05-29؛ ٤٫٥٪",
+      TODAY
+    );
+    expect(problems).toEqual([]);
+    expect(readings.map((x) => x.value)).toEqual([2.5, 3.75, 0.125, 1250.75, 4.5]);
+  });
+
+  it("asks about 1,234 in a paste with decimal commas, where it could be either", () => {
+    const { readings, problems } = parseReadingsPaste(
+      "2026-05-01;987,5\n2026-05-08;1,234\n2026-05-15;1234",
+      TODAY
+    );
+    expect(readings.map((x) => x.value)).toEqual([987.5, 1234]);
+    expect(problems).toEqual([
+      {
+        line: 2,
+        text: "2026-05-08;1,234",
+        reason: "That could be 1234 or 1.234. Write it without the comma.",
+      },
+    ]);
+    // On its own a comma before three digits marks thousands, and text with a comma says nothing.
+    expect(parseReadingsPaste("2026-05-08;1,234\n2026-05-15;late, ask", TODAY).readings).toEqual([
+      { date: "2026-05-08", value: 1234 },
+    ]);
+  });
+
+  it("takes one typed reading with a decimal comma, and no reading from a lone %", () => {
+    const one = validateReading({ date: "2026-05-01", value: "2,5", note: "" }, TODAY);
+    expect(one.ok && one.values.value).toBe(2.5);
+    expect(parseReadingsPaste("2026-05-01; %", TODAY).readings).toEqual([]);
+  });
+
   it("needs Acquisition and another stage, each with a metric, for a funnel period", () => {
     const has = {
       acquisition: true,
@@ -490,5 +585,12 @@ describe("the forms", () => {
         has
       )
     ).toEqual({ ok: true, values: { date: TODAY, counts: { acquisition: 100, activation: 30 } } });
+    expect(
+      validateFunnelPeriod(
+        { ...emptyFunnelDraft(TODAY), acquisition: "1,200", activation: "٣٠" },
+        TODAY,
+        has
+      )
+    ).toEqual({ ok: true, values: { date: TODAY, counts: { acquisition: 1200, activation: 30 } } });
   });
 });

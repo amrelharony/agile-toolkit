@@ -32,6 +32,15 @@ describe("tidyPart", () => {
     expect(tidyPart("   ")).toBe("");
   });
 
+  it("leaves a link or an e-mail address as typed, and an Arabic closing mark alone", () => {
+    expect(tidyPart("https://files.example.com/a on the board")).toBe(
+      "https://files.example.com/a on the board."
+    );
+    expect(tidyPart("lee@example.com asked twice")).toBe("lee@example.com asked twice.");
+    expect(tidyPart("كيف كان ذلك؟", { question: true })).toBe("كيف كان ذلك؟");
+    expect(tidyPart("شكرا")).toBe("شكرا.");
+  });
+
   it("asks a question only in a part meant as one", () => {
     // A Situation's own prompt is "When and where it happened".
     expect(tidyPart("when we demoed to the stakeholders")).toBe(

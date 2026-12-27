@@ -14,6 +14,11 @@ import {
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { axisName } from "@/lib/charts/chart-text";
+
+/** A tooltip no wider than a phone's chart, whatever the name in it. */
+const WRAPPED = { maxWidth: 190, whiteSpace: "normal", overflowWrap: "anywhere" } as const;
 
 export interface TotalBar {
   /** "1. LaunchDarkly": the rank keeps two similar names apart on the axis. */
@@ -23,12 +28,14 @@ export interface TotalBar {
 }
 
 /**
- * The complete options' weighted totals, best first. The leader's bar is
- * green and the rest share the accent; ChartFigure's summary and table
- * say the same in words.
+ * The complete options' weighted totals, best first. The leader's bar (each
+ * tied one, in a tie) is green and the rest share the accent; ChartFigure's
+ * summary and table say the same in words.
  */
 export function WeightedScoreChart({ data }: { data: TotalBar[] }) {
   const chartMotion = useChartMotion();
+  // The tooltip starts where the names end: with them at 140 it ran off a phone's screen.
+  const nameWidth = useMediaQuery("(min-width: 640px)") ? 140 : 112;
   return (
     <ResponsiveContainer width="100%" height="100%">
       {/* ChartFigure hides the plot behind its summary and table, so the SVG
@@ -49,12 +56,14 @@ export function WeightedScoreChart({ data }: { data: TotalBar[] }) {
         <YAxis
           type="category"
           dataKey="name"
-          width={140}
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
+          width={nameWidth}
+          tickFormatter={(name: string) => axisName(name, nameWidth)}
+          // As a style: the axis measures its lines by that alone, else as if at 16 px.
+          tick={{ fill: chartTheme.axisColor, style: { fontSize: "12px" } }}
           axisLine={false}
           tickLine={false}
         />
-        <Tooltip contentStyle={chartTheme.tooltipStyle} />
+        <Tooltip contentStyle={{ ...chartTheme.tooltipStyle, ...WRAPPED }} />
         <Bar {...chartMotion} dataKey="total" name="Total" maxBarSize={28}>
           {data.map((d) => (
             <Cell key={d.name} fill={d.leader ? chartTheme.colors.green : chartTheme.colors.cyan} />

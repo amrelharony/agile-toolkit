@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ExportButton } from "@/components/shared/export-button";
 import { ExampleNotice } from "@/components/tool-frame/example-data";
 import {
@@ -18,6 +19,7 @@ import { CloseSprintDialog, type CarryOverPlan } from "@/components/sprints/clos
 import { AddToCalendar } from "@/components/sprints/add-to-calendar";
 import { LoadingSprints } from "@/components/sprints/start";
 import { WallView } from "@/components/presentation/wall-view";
+import { subscribeToday, useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   AsyncUpdate,
@@ -36,14 +38,17 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPRINT_COCKPIT_ACTIONS } from "@/lib/history/event-actions";
 import { sprintHref, useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
-import { dayForDate, seriesFor, sprintLengthDays, todayIso } from "@/lib/sprints/series";
+import { dayForDate, seriesFor, sprintLengthDays } from "@/lib/sprints/series";
 import { withBurndownDay } from "@/lib/sprints/day-writes";
 import { averageScore, sprintScores } from "@/lib/sprints/compare";
 import { points, sprintDayLine, type TileId } from "@/lib/sprints/hub-view";
+import { moveSprintDates } from "@/lib/sprints/move-dates";
 import { updateSeries, updateSprint } from "@/lib/sprints/store";
-import { cadenceCalendar, nextCeremonies, type CeremonyCadence } from "@/lib/sprints/cadence";
+import { cadenceCalendar, type CeremonyCadence } from "@/lib/sprints/cadence";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_CLOSE_THE_SPRINT } from "@/lib/mascot/pictures/close-the-sprint";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import {
@@ -52,6 +57,7 @@ import {
   daysLeftLine,
   flowCards,
   gatherCockpitData,
+  upcomingCeremonies,
   type CockpitData,
 } from "./view";
 import { cockpitVerdict } from "./verdict";
@@ -131,15 +137,18 @@ export function SprintCockpit({ compact = false, onPreviewChange }: SprintCockpi
   const interruptItems = useWorkspaceStore((s) => s.interruptItems) ?? NO_INTERRUPTS;
   const [cadence, updateCadence] = useCeremonyCadence();
   const { log } = useHistoryLogger(TOOL_ID);
-  const [today, setToday] = useState(() => todayIso());
+  const today = useToday();
   const [now, setNow] = useState(() => new Date());
-  // Wall mode moves the day and the clock on (as it opens and on every
-  // refresh), so the next ceremony, the day line and the goal check never
-  // freeze at the time the page was loaded. The day only changes at midnight,
-  // so the data is gathered again then, not every minute.
-  const moveClock = useCallback(() => {
-    setNow(new Date());
-    setToday(todayIso());
+  // The clock moves on every minute, as somebody comes back to the page, and
+  // as wall mode opens and refreshes, so the next ceremony, the day line and
+  // the goal check never freeze at the time the page was loaded. The day only
+  // changes at midnight, so the data is gathered again then, not every minute.
+  const moveClock = useCallback(() => setNow(new Date()), []);
+  useEffect(() => {
+    const minute = (at: Date) => Math.floor(at.getTime() / 60_000);
+    return subscribeToday(() =>
+      setNow((was) => (minute(was) === minute(new Date()) ? was : new Date()))
+    );
   }, []);
   const [creating, setCreating] = useState(false);
   const [example, setExample] = useState<CockpitExample | null>(null);
@@ -201,7 +210,12 @@ export function SprintCockpit({ compact = false, onPreviewChange }: SprintCockpi
     };
     return {
       edit: (patch) => {
-        write(patch);
+        const { startDate, endDate, ...rest } = patch;
+        if (startDate && endDate) {
+          select(selectedId);
+          moveSprintDates(selectedId, startDate, endDate);
+          if (Object.keys(rest).length > 0) write(rest);
+        } else write(patch);
       },
       close: (pointsCompleted, carry) => {
         const current = useWorkspaceStore.getState().sprints.find((s) => s.id === selectedId);
@@ -322,6 +336,10 @@ export function SprintCockpit({ compact = false, onPreviewChange }: SprintCockpi
         open={creating}
         onOpenChange={setCreating}
         onCreated={onCreated}
+        // The start flow goes with the first sprint, and its button with it.
+        fallbackFocus={() =>
+          Array.from(document.querySelectorAll<HTMLElement>('[data-cockpit] [role="combobox"]'))
+        }
         defaultName={nextSprintName(sprints)}
       />
     </>
@@ -367,7 +385,7 @@ function CockpitBody({
   compact: boolean;
   /** Absent in the read-only example. */
   commands?: CockpitCommands;
-  /** Move `today` and `now` on: wall mode calls it as it opens and on every refresh. */
+  /** Move `now` on: wall mode calls it as it opens and on every refresh. */
   onClock?: () => void;
   onNewSprint?: () => void;
 }) {
@@ -425,10 +443,25 @@ function CockpitBody({
   );
   const verdict = useMemo(() => cockpitVerdict(data, today), [data, today]);
   const notes = useMemo(() => cockpitNotes(data), [data]);
-  const upcoming = useMemo(() => nextCeremonies(sprint, cadence, now), [sprint, cadence, now]);
+  const upcoming = useMemo(() => upcomingCeremonies(sprint, cadence, now), [sprint, cadence, now]);
   const day = dayForDate(sprint, today);
   const ended = day !== null && day > sprintLengthDays(sprint);
   const boardHref = readOnly ? "/kanban" : sprintHref("/kanban", sprint.id);
+  // Amr shows one thing at a time: the goal at risk (its own card), else the
+  // sprint's end or its last story done, else a clear road under Blockers.
+  const flagged = data.risk.applies && data.risk.level !== "none";
+  const allDone =
+    data.risk.applies &&
+    data.burndown.source === "stories" &&
+    data.progress.remaining <= 0 &&
+    data.burndown.unpointedOpen === 0;
+  const verdictPicture = flagged
+    ? undefined
+    : data.risk.notApplicable === "over"
+      ? AMR_CLOSE_THE_SPRINT
+      : allDone
+        ? AMR_ALL_DONE
+        : undefined;
 
   // The report's rating row is the tile's.
   const report = useMemo(
@@ -487,9 +520,14 @@ function CockpitBody({
         onReopen={(s) => commands?.reopen(s)}
       />
 
-      <p className="text-sm font-medium text-text" data-cockpit-verdict>
-        {verdict}
-      </p>
+      <div className="flex items-center gap-3">
+        {verdictPicture && (
+          <AmrStill picture={verdictPicture} size={compact ? "xs" : "sm"} decorative />
+        )}
+        <p className="min-w-0 flex-1 text-sm font-medium text-text" data-cockpit-verdict>
+          {verdict}
+        </p>
+      </div>
 
       <CockpitRisk
         risk={data.risk}
@@ -506,6 +544,7 @@ function CockpitBody({
         occurrences={upcoming}
         now={now}
         ended={ended}
+        status={sprint.status}
         cadence={cadence}
         sprintLengthDays={sprintLengthDays(sprint)}
         onCadence={compact ? undefined : onCadence}
@@ -527,8 +566,9 @@ function CockpitBody({
       <SprintTiles tiles={tiles} />
 
       {!compact && (
-        <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <MiniBurndown
+            key={sprint.id}
             sprint={sprint}
             series={series}
             burndown={data.burndown}
@@ -541,6 +581,7 @@ function CockpitBody({
             blockedStories={data.blockedStories}
             today={today}
             boardHref={boardHref}
+            amr={!flagged && !verdictPicture}
           />
         </div>
       )}

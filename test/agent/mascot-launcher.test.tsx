@@ -17,8 +17,6 @@ vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => ({ status: "anonymous", user: null }),
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/retro" }));
-vi.mock("@/lib/agent/client", () => ({ abortInFlight: vi.fn() }));
-vi.mock("@/lib/actions/register-all", () => ({}));
 
 import {
   FIGURE_RETRY_MS,

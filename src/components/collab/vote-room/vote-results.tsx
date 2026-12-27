@@ -23,6 +23,7 @@ import {
   pointShare,
 } from "@/lib/realtime/vote-room/aggregate";
 import type { Questionnaire, RevealedQuestion } from "@/lib/realtime/vote-room/protocol";
+import { ResultsIntro } from "./results-intro";
 
 export interface VoteResultsProps {
   questionnaire: Questionnaire;
@@ -34,6 +35,8 @@ export interface VoteResultsProps {
    * control that had it.
    */
   focusHeading?: boolean;
+  /** Amr beside the heading: a round just revealed. */
+  amr?: boolean;
 }
 
 function pct(share: number | null): string {
@@ -83,6 +86,7 @@ export function VoteResults({
   minN,
   ballots,
   focusHeading = false,
+  amr = false,
 }: VoteResultsProps) {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -97,7 +101,7 @@ export function VoteResults({
 
   return (
     <section aria-labelledby={headingId} className="space-y-4">
-      <div className="space-y-1">
+      <ResultsIntro amr={amr} withheld={shown.length === 0}>
         <h2
           ref={headingRef}
           id={headingId}
@@ -107,7 +111,7 @@ export function VoteResults({
           Results
         </h2>
         <p className="text-sm text-sub">{resultsVerdict(revealed, ballots, minN)}</p>
-      </div>
+      </ResultsIntro>
 
       <ol className="space-y-3">
         {rows.map(({ q, r }, i) => (
@@ -238,7 +242,7 @@ function QuestionResult({
                 key={p.value}
                 className="grid grid-cols-[minmax(0,7rem)_1fr_auto] items-center gap-2 text-xs"
               >
-                <span className="truncate text-sub">{p.label}</span>
+                <span className="min-w-0 break-words text-sub">{p.label}</span>
                 <span className="h-3 rounded bg-card-hover">
                   <span
                     className="block h-3 rounded bg-accent/70"

@@ -16,6 +16,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { otherTabsFollower } from "@/lib/stores/follow-other-tabs";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
 import type { CFDStore, CfdSource, DataEntry, StatusColumn, TypedSnapshotState } from "./types";
 import { DEFAULT_COLUMNS, MAX_COUNT } from "./constants";
@@ -73,6 +74,10 @@ export function migrateCfdState(
   const source = SOURCES.includes(s.source as CfdSource) ? (s.source as CfdSource) : null;
   return { columns: columns.length > 0 ? columns : DEFAULT_COLUMNS, entries, wipLimit, source };
 }
+
+// What another tab saves is taken here too, or this tab's next edit would put
+// its older copy back over it.
+const otherTabs = otherTabsFollower("agile-toolkit:cumulative-flow");
 
 export const useCFDStore = create<CFDStore>()(
   persist(
@@ -188,12 +193,27 @@ export const useCFDStore = create<CFDStore>()(
 
       reset: () => set({ entries: [], wipLimit: null }),
 
-      restore: (state) =>
-        set({ columns: state.columns, entries: state.entries, wipLimit: state.wipLimit }),
+      // A snapshot or a limit typed since the reset stays (one date has one
+      // snapshot), and so do the columns, which the reset never touched.
+      restore: (state) => {
+        const now = get();
+        const ids = new Set(now.entries.map((e) => e.id));
+        const dates = new Set(now.entries.map((e) => e.date));
+        const gone = state.entries.filter((e) => !ids.has(e.id));
+        set({
+          entries: [...gone.filter((e) => !dates.has(e.date)), ...now.entries],
+          wipLimit: now.wipLimit ?? state.wipLimit,
+        });
+        return {
+          dates: gone.filter((e) => dates.has(e.date)).map((e) => e.date),
+          limit:
+            now.wipLimit !== null && state.wipLimit !== null && now.wipLimit !== state.wipLimit,
+        };
+      },
     }),
     {
       name: "agile-toolkit:cumulative-flow",
-      storage: safeJSONStorage("cumulative-flow"),
+      storage: safeJSONStorage("cumulative-flow", otherTabs),
       // v0 had no version; its state loads unchanged (colours are kept but
       // no longer drawn, zero-filled snapshots stay as they were typed).
       version: 1,
@@ -208,3 +228,5 @@ export const useCFDStore = create<CFDStore>()(
     }
   )
 );
+
+otherTabs.follow(useCFDStore);

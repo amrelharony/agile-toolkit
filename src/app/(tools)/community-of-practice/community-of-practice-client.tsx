@@ -66,6 +66,7 @@ import { withPulse, withoutPulse } from "@/lib/community/pulse";
 import { findTopic, readCommunities } from "@/lib/community/read";
 import { COMMUNITY_OF_PRACTICE_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_COMMUNITY } from "@/lib/mascot/pictures/community";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   TOOL_LIST_MAX,
@@ -77,6 +78,7 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { readTrainingPlans, realPlans } from "@/lib/training/read";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { CommunityView, type CommunityTab } from "./community-view";
 import {
   COMMUNITY_GONE,
@@ -87,6 +89,7 @@ import {
 } from "./handle";
 import { communityToMarkdown } from "./markdown";
 import { StartCommunity } from "./start-form";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TOOL_ID = "community-of-practice";
 const NONE: readonly unknown[] = [];
@@ -182,6 +185,7 @@ export function CommunityOfPracticeClient() {
 
   const headingRef = useRef<HTMLSpanElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
   const focus = useRef<"shown" | "start" | null>(null);
   useEffect(() => {
     const want = focus.current;
@@ -337,7 +341,7 @@ export function CommunityOfPracticeClient() {
           for (const s of exampleSessions) ws().upsertCommunitySession(s);
           setTab("charter");
           setSelectedId(community.id);
-        })
+        }, cantLoad("the example"))
     );
 
   const clearExample = () =>
@@ -443,7 +447,14 @@ export function CommunityOfPracticeClient() {
         <StartCommunity
           key={startKey}
           onStart={create}
-          onCancel={communities.length > 0 ? () => setCreating(false) : undefined}
+          onCancel={
+            communities.length > 0
+              ? () => {
+                  setCreating(false);
+                  focusSoon(() => newButton.current);
+                }
+              : undefined
+          }
         />
       </div>
     </SectionCard>
@@ -511,6 +522,7 @@ export function CommunityOfPracticeClient() {
           {communities.length === 0 ? (
             <>
               <EmptyState
+                picture={AMR_COMMUNITY}
                 icon={FlameKindling}
                 action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
               >
@@ -559,6 +571,7 @@ export function CommunityOfPracticeClient() {
                 </ul>
                 {!creating && (
                   <Button
+                    ref={newButton}
                     type="button"
                     variant="outline"
                     size="sm"
@@ -642,6 +655,7 @@ export function CommunityOfPracticeClient() {
             }}
             title={ask.title}
             description={ask.description}
+            picture={live?.unsaved ? undefined : null}
             confirmLabel={ask.confirm}
             cancelLabel={ask.cancel}
             onConfirm={() => {

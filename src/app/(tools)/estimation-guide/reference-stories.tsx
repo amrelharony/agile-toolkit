@@ -115,7 +115,7 @@ export function ReferenceStoriesField({
                   size="sm"
                   onClick={() => pin(s)}
                   aria-label={`Pin “${s.title}” as a reference for ${value}`}
-                  className="h-auto w-full justify-start whitespace-normal py-1.5 text-left text-sub hover:text-text"
+                  className="h-auto w-full justify-start whitespace-normal py-1.5 md-fine:h-auto text-left text-sub hover:text-text"
                 >
                   <Pin aria-hidden="true" />
                   <span className="min-w-0 break-words">{s.title}</span>

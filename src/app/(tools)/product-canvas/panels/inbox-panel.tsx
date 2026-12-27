@@ -13,10 +13,15 @@
  * inside each.
  */
 
+import { useRef, type Ref } from "react";
 import Link from "@/components/motion/transition-link";
 import { Merge, Vote } from "lucide-react";
+import { undoNote } from "@/lib/utils/undo-note";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
+import { AMR_STICKY_NOTE } from "@/lib/mascot/pictures/sticky-note";
 import { IDEA_STATUS_LABEL, possibleDuplicates } from "@/lib/product-canvas/fields";
 import {
   INBOX_FILTERS,
@@ -25,11 +30,13 @@ import {
   inboxView,
   isOpenIdea,
   mergeIdeas,
+  undoMerge,
   type InboxFilter,
 } from "@/lib/product-canvas/intake";
 import { canvasPoll } from "@/lib/product-canvas/poll";
 import type { ProductCanvas } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
+import { focusBeside } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { shortText } from "../boxes";
@@ -53,6 +60,7 @@ export function InboxPanel({
   onWithRequesters,
   onLog,
   writer,
+  captureRef,
 }: {
   /** Every canvas (ideas are picked out). */
   canvases: readonly ProductCanvas[];
@@ -64,7 +72,10 @@ export function InboxPanel({
   onWithRequesters: (on: boolean) => void;
   onLog: (values: NewCanvasValues) => void;
   writer: InboxWriter;
+  /** The box to log an idea in. */
+  captureRef?: Ref<HTMLDivElement>;
 }) {
+  const filtersRef = useRef<HTMLDivElement>(null);
   const counts = inboxCounts(canvases);
   const shown = inboxView(canvases, filter);
   const team = canvases.filter((c) => !isExampleId(c.id));
@@ -91,10 +102,11 @@ export function InboxPanel({
     const dup = all.find((c) => c.id === dupId);
     const into = all.find((c) => c.id === intoId);
     if (!dup || !into) return;
-    const world = all.filter((c) => isExampleId(c.id) === isExampleId(dup.id));
+    const worldNow = () => writer.all().filter((c) => isExampleId(c.id) === isExampleId(dup.id));
+    const world = worldNow();
     const m = mergeIdeas(dup, into, world, new Date().toISOString());
     if (!m.ok) return;
-    const saved = [dup, all.find((c) => c.id === m.root.id) ?? m.root];
+    const was = { duplicate: dup, root: all.find((c) => c.id === m.root.id) ?? m.root };
     undoable({
       label: `Merged “${shortText(dup.title)}” into “${shortText(m.root.title)}”`,
       apply: () => {
@@ -104,13 +116,17 @@ export function InboxPanel({
           merged: 1,
         });
       },
-      revert: () => writer.put(saved),
+      revert: () => {
+        const u = undoMerge(worldNow(), was, m);
+        if (u.ok) writer.put(u.canvases);
+        else undoNote(`Not undone. ${u.message}`);
+      },
     });
   };
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-border bg-card p-3">
+      <div ref={captureRef} className="rounded-lg border border-border bg-card p-3">
         <NewCanvasForm
           format="idea"
           lockFormat
@@ -120,7 +136,12 @@ export function InboxPanel({
         />
       </div>
 
-      <div role="group" aria-label="Ideas to show" className="flex flex-wrap gap-1.5">
+      <div
+        ref={filtersRef}
+        role="group"
+        aria-label="Ideas to show"
+        className="flex flex-wrap gap-1.5"
+      >
         {/* A status with no ideas has no chip, unless it is the one shown. */}
         {INBOX_FILTERS.filter(
           (f) => f === "open" || f === "all" || f === filter || counts[f] > 0
@@ -140,11 +161,13 @@ export function InboxPanel({
       </div>
 
       {shown.length === 0 ? (
-        <p className="text-sm text-sub">
-          {counts.all === 0
-            ? "No ideas yet. Log the first one above."
-            : `No ${INBOX_FILTER_LABEL[filter].toLowerCase()} ideas.`}
-        </p>
+        <AmrBeside picture={counts.all === 0 ? AMR_STICKY_NOTE : AMR_NO_MATCH_FILTER}>
+          <p className="text-sm text-sub">
+            {counts.all === 0
+              ? "No ideas yet. Log the first one above."
+              : `No ${INBOX_FILTER_LABEL[filter].toLowerCase()} ideas.`}
+          </p>
+        </AmrBeside>
       ) : (
         <ul aria-label="Ideas" className="space-y-1.5">
           {shown.map((c) => {
@@ -213,10 +236,17 @@ export function InboxPanel({
                     variant="outline"
                     className="gap-1.5"
                     aria-label={`Merge “${dup.title}” into “${g.keep.title}”`}
-                    onClick={() => merge(dup.id, g.keep.id)}
+                    onClick={(e) => {
+                      focusBeside(e.currentTarget.closest("li"), () =>
+                        filtersRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
+                      );
+                      merge(dup.id, g.keep.id);
+                    }}
                   >
                     <Merge aria-hidden="true" />
-                    Merge into the one asked for more
+                    {(g.keep.intake?.demand ?? 1) > (dup.intake?.demand ?? 1)
+                      ? "Merge into the one asked for more"
+                      : "Merge the first into the second"}
                   </Button>
                 </li>
               ))

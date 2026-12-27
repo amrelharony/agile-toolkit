@@ -544,7 +544,7 @@ export function validateBufferDraft(
   const n = Number(t);
   if (!Number.isFinite(n)) return { ok: false, errors: { value: "Enter a number." } };
   if (draft.mode === "pct") {
-    if (n <= 0 || n > BUFFER_PCT_MAX) {
+    if (n < 1 || n > BUFFER_PCT_MAX) {
       return {
         ok: false,
         errors: { value: `Use a share from 1 to ${BUFFER_PCT_MAX}%, or leave it empty.` },

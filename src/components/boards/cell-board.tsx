@@ -378,9 +378,13 @@ export function CellBoard<C extends BoardCard = BoardCard>({
     );
   };
 
-  /** The column tracks from `md`: equal shares, or at least 10rem each past four columns (then the board scrolls sideways). */
+  /**
+   * The column tracks from `md`: equal shares, but never narrower than a
+   * card's buttons need (three or four columns) or than 10rem (more). Past
+   * that the board scrolls sideways.
+   */
   const n = layout.columns.length;
-  const tracks = `repeat(${n}, minmax(${n > 4 ? "10rem" : "0"}, 1fr))`;
+  const tracks = `repeat(${n}, minmax(${n > 4 ? "10rem" : n > 2 ? "8.75rem" : "0"}, 1fr))`;
 
   /**
    * A row of cells: a swipe row on a phone. From `md` a board without rows

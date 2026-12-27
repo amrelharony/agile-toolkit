@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { shareableText } from "@/lib/realtime/sanitize";
 import { WALL_LIMITS } from "@/lib/realtime/wall-room/protocol";
 import type { WallSendResult } from "@/lib/realtime/wall-room/use-wall-room";
 
@@ -65,7 +66,8 @@ export function WallPostForm({
   useEffect(() => {
     if (replyText !== null) boxRef.current?.focus();
   }, [replyText]);
-  const length = text.replace(/\s+/g, " ").trim().length;
+  // As it will be sent: one line, without hidden characters.
+  const length = shareableText(text, WALL_LIMITS.maxRawPostChars).length;
   const over = length > WALL_LIMITS.maxPostChars;
 
   const send = async () => {

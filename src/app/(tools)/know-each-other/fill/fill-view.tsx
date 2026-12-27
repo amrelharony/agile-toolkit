@@ -20,9 +20,11 @@ import dynamic from "next/dynamic";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Eraser, Send, Share2 } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Field } from "@/components/ui/field";
@@ -56,6 +58,8 @@ import {
   type KnowReply,
 } from "@/lib/know-each-other/pack";
 import { wordLabel, wordSet } from "@/lib/know-each-other/words";
+import { AMR_BROKEN_LINK } from "@/lib/mascot/pictures/broken-link";
+import { AMR_SEND_IT_YOURSELF } from "@/lib/mascot/pictures/send-it-yourself";
 import type { ChoiceDraft, ChoiceSheet } from "@/lib/realtime/vote-room/choice";
 import {
   KNOW_FILL_NOTICE,
@@ -71,7 +75,9 @@ import { fillReplyMarkdown } from "./markdown";
 
 // The word picker and the export load when they're first shown.
 const ChoiceAnswerForm = dynamic(
-  () => import("@/components/collab/vote-room/choice-answer-form").then((m) => m.ChoiceAnswerForm),
+  part(() =>
+    import("@/components/collab/vote-room/choice-answer-form").then((m) => m.ChoiceAnswerForm)
+  ),
   {
     ssr: false,
     loading: () => (
@@ -82,7 +88,7 @@ const ChoiceAnswerForm = dynamic(
   }
 );
 const ExportButton = dynamic(
-  () => import("@/components/shared/export-button").then((m) => m.ExportButton),
+  part(() => import("@/components/shared/export-button").then((m) => m.ExportButton)),
   { ssr: false }
 );
 
@@ -126,7 +132,7 @@ export function FillView() {
         // A new link starts a new draft.
         <FillForm key={hash} ask={ask} packKey={hashSeed(hash)} />
       ) : (
-        <EmptyState>
+        <EmptyState picture={AMR_BROKEN_LINK}>
           <p className="text-sm text-text">
             This link doesn&apos;t hold a complete list of questions.
           </p>
@@ -595,19 +601,23 @@ function ReplyPanel({
       aria-labelledby={headingId}
       className="flex min-w-0 flex-col gap-3 rounded-lg border border-success/20 bg-success/10 px-4 py-4"
     >
-      <h2
-        id={headingId}
-        ref={headingRef}
-        tabIndex={-1}
-        className="font-display text-lg text-text focus:outline-none"
-      >
-        Your reply
-      </h2>
-      <p className="text-sm text-text" role="status">
-        {codes.length === 1
-          ? "Your reply is ready."
-          : `Your reply is ready, in ${codes.length} codes: send all of them.`}
-      </p>
+      <AmrBeside picture={AMR_SEND_IT_YOURSELF}>
+        <div className="flex flex-col gap-3">
+          <h2
+            id={headingId}
+            ref={headingRef}
+            tabIndex={-1}
+            className="font-display text-lg text-text focus:outline-none"
+          >
+            Your reply
+          </h2>
+          <p className="text-sm text-text" role="status">
+            {codes.length === 1
+              ? "Your reply is ready."
+              : `Your reply is ready, in ${codes.length} codes: send all of them.`}
+          </p>
+        </div>
+      </AmrBeside>
       <div className="flex min-w-0 flex-col gap-2">
         {codes.map((code, i) => (
           <p

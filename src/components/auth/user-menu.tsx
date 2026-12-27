@@ -22,21 +22,28 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { AmrStill } from "@/components/shared/amr-still";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth/auth-provider";
 import { OWNER_UNVERIFIED } from "@/lib/auth/owner-check";
 import { isOwnerOnlyPage } from "@/lib/auth/owner-routes";
+import { AMR_ERASE_CHECK } from "@/lib/mascot/pictures/erase-check";
+import { AMR_OFFLINE } from "@/lib/mascot/pictures/offline";
 import { useLlmUiStore } from "@/lib/stores/llm-ui-store";
 import { useHistoryStore } from "@/lib/history/history-store";
 import { syncEngine } from "@/lib/sync/engine";
+import { loadToolStores } from "@/lib/sync/load-tool-stores";
 import { useOwnerSeen, useVisitorDataPending } from "@/lib/sync/owner-sync-gate";
+import { isSaveData } from "@/lib/holiday/save-data";
 import { clearLocalWorkspaceData } from "@/lib/utils/clear-local-data";
+import { firstChars } from "@/lib/utils/first-chars";
 import { toast } from "@/lib/utils/toast";
 import { useSonificationStore } from "@/lib/stores/sonification-store";
 import { SCRUM_ROLE_LABEL, type SignOutResult } from "@/lib/auth/types";
 import { ActivityDot, useVisibleUnreadCount } from "@/components/notify/activity-dot";
+import { part } from "@/components/shared/page-part";
 import { useActivityUiStore } from "@/lib/stores/activity-ui-store";
 import { closeAmrSheet } from "@/lib/layout/amr-sheet";
 import { useNotificationPrefsStore } from "@/lib/stores/notification-prefs-store";
@@ -63,7 +70,7 @@ import {
 
 // Loaded on first open: backup/restore isn't needed until someone asks.
 const YourDataDialog = dynamic(
-  () => import("@/components/data/your-data-dialog").then((m) => m.YourDataDialog),
+  part(() => import("@/components/data/your-data-dialog").then((m) => m.YourDataDialog)),
   { ssr: false }
 );
 
@@ -72,18 +79,35 @@ function getInitials(name: string | null | undefined, email: string): string {
   if (!source) return "?";
   const parts = source.split(/\s+/).filter(Boolean);
   if (parts.length >= 2) {
-    return (parts[0][0] + parts[1][0]).toUpperCase();
+    return (firstChars(parts[0]) + firstChars(parts[1])).toUpperCase();
   }
-  return source.slice(0, 2).toUpperCase();
+  return firstChars(source, 2).toUpperCase();
 }
 
 /** Upper bound on the pre-sign-out cloud flush, so a dead network can't
  *  leave the sign-out dialog spinning. */
 const FLUSH_TIMEOUT_MS = 4_000;
 
+/**
+ * Sends what isn't in the account yet: at once for the stores that sync
+ * already, and for the tools not opened since signing in as soon as their
+ * stores have loaded and pulled (tool-stores.ts). Usually they have: they
+ * load right after sync starts.
+ */
+async function pushEverything(): Promise<void> {
+  if (!syncEngine.isRunning()) return;
+  // Both to their end: a store chunk that won't load doesn't cut the first short.
+  await Promise.allSettled([
+    syncEngine.flushAllNow(),
+    loadToolStores()
+      .then(() => syncEngine.firstPullsDone())
+      .then(() => syncEngine.flushAllNow()),
+  ]);
+}
+
 function flushCloudSync(): Promise<void> {
   return Promise.race([
-    syncEngine.flushAllNow().catch(() => {}),
+    pushEverything(),
     new Promise<void>((resolve) => setTimeout(resolve, FLUSH_TIMEOUT_MS)),
   ]);
 }
@@ -299,13 +323,17 @@ function ClearDataDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>Clear data on this browser?</DialogTitle>
-          <DialogDescription>
-            This removes every tool&apos;s data, your history and any AI keys saved in this browser,
-            in all open tabs. It can&apos;t be undone — export anything you want to keep first.
-          </DialogDescription>
-        </DialogHeader>
+        <div className="flex items-center gap-3">
+          <AmrStill picture={AMR_ERASE_CHECK} size="sm" decorative />
+          <DialogHeader className="min-w-0 flex-1 text-left">
+            <DialogTitle>Clear data on this browser?</DialogTitle>
+            <DialogDescription>
+              This removes every tool&apos;s data, your history and any AI keys saved in this
+              browser, in all open tabs. It can&apos;t be undone — export anything you want to keep
+              first.
+            </DialogDescription>
+          </DialogHeader>
+        </div>
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
@@ -429,6 +457,25 @@ function OwnerMenu() {
 }
 
 /**
+ * Loads the picture for "You're offline" while there still is a connection:
+ * once it shows, nothing new can be fetched. The file is cached for good.
+ */
+function useOfflinePicture(): void {
+  useEffect(() => {
+    if (navigator.onLine === false || isSaveData()) return;
+    const warm = () => {
+      new Image().src = AMR_OFFLINE.src;
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(warm);
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(warm, 3000);
+    return () => window.clearTimeout(timer);
+  }, []);
+}
+
+/**
  * Owner sign-out. The site is public, so the next person at this browser
  * is a visitor: by default sign-out also clears the toolkit's local data
  * (workspace, history, BYOK keys) — the cloud workspace keeps the owner's
@@ -446,6 +493,7 @@ function SignOutDialog({
   const [keepCopy, setKeepCopy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  useOfflinePicture();
 
   // Offline, history events whose push hasn't landed, or cloud sync paused
   // (a "work created while signed out" answer outstanding, or the owner
@@ -542,9 +590,12 @@ function SignOutDialog({
           </span>
         </label>
         {atRisk && !keepCopy && (
-          <p className="text-xs text-destructive" role="status">
-            {riskMessage} Keep a copy, or wait until sync catches up.
-          </p>
+          <div className="flex items-center gap-3">
+            {offline && <AmrStill picture={AMR_OFFLINE} size="sm" decorative />}
+            <p className="min-w-0 flex-1 text-xs text-destructive" role="status">
+              {riskMessage} Keep a copy, or wait until sync catches up.
+            </p>
+          </div>
         )}
         {failed && (
           <p className="text-xs text-destructive" role="alert">

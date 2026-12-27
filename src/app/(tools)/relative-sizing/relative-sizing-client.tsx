@@ -13,6 +13,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
 import { SectionCard } from "@/components/shared/section-card";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
+import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -30,8 +31,9 @@ import { findLink } from "@/lib/handoffs/registry";
 import { sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import { RELATIVE_SIZING_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_RELATIVE_SIZING } from "@/lib/mascot/pictures/relative-sizing";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
-import { placementsFromRound } from "@/lib/relative-sizing/live";
+import { placementsFromRound, withoutRoundPlacements } from "@/lib/relative-sizing/live";
 import {
   BOARD_ID_PREFIX,
   ITEM_ID_PREFIX,
@@ -72,7 +74,10 @@ import { withRefinedPutBack } from "@/lib/sprints/story-status";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Story } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
+import { latinCommas } from "@/lib/utils/typed-list";
+import { undoNote } from "@/lib/utils/undo-note";
 import { DockTimebox } from "../example-mapping/timebox";
 import { BucketPoints } from "./bucket-points";
 import { buildExample } from "./example";
@@ -97,6 +102,9 @@ const timeboxMinutes = (stories: number) => Math.min(60, Math.max(5, Math.ceil(s
 const freshBoard = (id: string) => relativeSizingState().boards.find((b) => b.id === id) ?? null;
 const freshStory = (id: string | undefined) =>
   id ? useWorkspaceStore.getState().stories.find((s) => s.id === id) : undefined;
+
+/** Starting or deleting a board takes the pressed button away: focus the board now shown. */
+const focusBoardTitle = () => focusSoon(() => document.getElementById("board-title"));
 
 /** Change one board in the store, from its clean copy; false when it is gone. */
 function writeBoard(id: string, fn: (b: SizingBoard) => SizingBoard | null): boolean {
@@ -155,6 +163,8 @@ export function RelativeSizingClient() {
   const [status, setStatus] = useState<string | null>(null);
   const [pendingQuery, setPendingQuery] = useState<URLSearchParams | null>(null);
   const [names, setNames] = useState<string | null>(null);
+  const newBoardRef = useRef<HTMLButtonElement>(null);
+  const newFormRef = useRef<HTMLDivElement>(null);
 
   /**
    * "Ask the room" lives in the board shown, so whatever changes the board
@@ -264,6 +274,7 @@ export function RelativeSizingClient() {
     say(
       `Started “${short(plan.board.title)}” with ${plural(plan.board.items.length, "story", "stories")}.${v.dropped > 0 ? ` ${plural(v.dropped, "line was", "lines were")} left out: a board holds ${SIZING_LIMITS.items}.` : ""}${live ? " The live room's board stays on screen until you show it." : ""}`
     );
+    focusBoardTitle();
   };
 
   const deleteBoard = (b: SizingBoard) => {
@@ -293,6 +304,9 @@ export function RelativeSizingClient() {
       },
     });
     announce(label);
+    // The board shown next, or the empty page.
+    if (relativeSizingState().boards.length > 0) focusBoardTitle();
+    else focusAfterClearingExample();
   };
 
   /* ── Moving cards ──────────────────────────────────────────────────── */
@@ -367,7 +381,7 @@ export function RelativeSizingClient() {
   };
 
   const deal = (b: SizingBoard) => {
-    const people = (names ?? roster.map((m) => m.name).join(", "))
+    const people = latinCommas(names ?? roster.map((m) => m.name).join(", "))
       .split(",")
       .map((n) => n.trim())
       .filter(Boolean);
@@ -401,10 +415,13 @@ export function RelativeSizingClient() {
     say(
       `The room placed ${plural(r.placed, "story", "stories")}${r.outliers > 0 ? `; ${plural(r.outliers, "story goes", "stories go")} to Talk about it` : ""}.`
     );
+    // Only what the round placed goes back: a card moved since stays there.
     return () => {
       updateRelativeSizing((s) => ({
         ...s,
-        boards: s.boards.map((x) => (x.id === b.id ? current : x)),
+        boards: s.boards.map((x) =>
+          x.id === b.id ? withoutRoundPlacements(x, current, r.board, nowIso()) : x
+        ),
         rounds: s.rounds.filter((x) => x.roundId !== r.saved.roundId),
       }));
     };
@@ -507,9 +524,14 @@ export function RelativeSizingClient() {
     say(
       `Added ${plural(made.length, "story", "stories")} to the backlog. Their sizes can be saved now.`
     );
+    // The button that added them goes with the last typed story.
+    focusSoon(() => document.querySelector<HTMLElement>("[data-save-sizes]"));
   };
 
   /* ── Save sizes ────────────────────────────────────────────────────── */
+
+  /** The saves undone while a later one stood: each one's date, and the date before it. */
+  const undoneSaves = useRef(new Map<string, string | undefined>());
 
   const saveSizes = (b: SizingBoard) => {
     const current = freshBoard(b.id);
@@ -521,6 +543,7 @@ export function RelativeSizingClient() {
     const stamps = new Map<string, string | undefined>();
     const before = new Map(plan.writes.map((w) => [w.storyId, freshStory(w.storyId)]));
     const appliedBefore = current.appliedAt;
+    const appliedAt = nowIso();
     undoable({
       label: `Saved sizes for ${plural(plan.writes.length, "story", "stories")}`,
       kind: "success",
@@ -533,24 +556,40 @@ export function RelativeSizingClient() {
           })
         );
         for (const w of plan.writes) stamps.set(w.storyId, freshStory(w.storyId)?.refinedAt);
-        writeBoard(b.id, (cur) => ({ ...cur, appliedAt: nowIso(), updatedAt: nowIso() }));
+        writeBoard(b.id, (cur) => ({ ...cur, appliedAt, updatedAt: nowIso() }));
       },
       revert: () => {
         const store = useWorkspaceStore.getState();
         const back: Story[] = [];
+        let kept = 0;
         for (const w of plan.writes) {
           const cur = freshStory(w.storyId);
           const prev = before.get(w.storyId);
           if (!cur || !prev) continue;
+          // Estimated again since: those points stay.
+          if (cur.points !== w.points) {
+            kept++;
+            continue;
+          }
           const restored: Story = { ...cur };
           if (prev.points === undefined) delete restored.points;
           else restored.points = prev.points;
           back.push(withRefinedPutBack(restored, stamps.get(w.storyId), prev.refinedAt));
         }
         store.bulkUpsertStories(back);
+        if (kept > 0) {
+          undoNote(`Not undone for ${plural(kept, "story", "stories")}: given other points since.`);
+        }
         writeBoard(b.id, (cur) => {
           const next = { ...cur, updatedAt: nowIso() };
-          if (appliedBefore) next.appliedAt = appliedBefore;
+          // Saved again since: that save's date stays.
+          if (cur.appliedAt !== appliedAt) {
+            undoneSaves.current.set(appliedAt, appliedBefore);
+            return next;
+          }
+          let at = appliedBefore;
+          while (at && undoneSaves.current.has(at)) at = undoneSaves.current.get(at);
+          if (at) next.appliedAt = at;
           else delete next.appliedAt;
           return next;
         });
@@ -595,7 +634,27 @@ export function RelativeSizingClient() {
       },
       revert: () => {
         const prev = removed;
-        if (prev) updateRelativeSizing(() => prev);
+        if (!prev) return;
+        // Only the example comes back: a board started since stays, and
+        // stays open. With the boards full it would push one out, so then
+        // the example stays cleared.
+        updateRelativeSizing((s) => {
+          const boards = [...s.boards];
+          prev.boards.forEach((x, i) => {
+            const there = boards.some((y) => y.id === x.id);
+            if (isExampleId(x.id) && !there && boards.length < SIZING_LIMITS.boards) {
+              boards.splice(i, 0, x);
+            }
+          });
+          const back = prev.rounds.filter(
+            (r) => isExampleId(r.boardId) && !s.rounds.some((x) => x.roundId === r.roundId)
+          );
+          return {
+            boards,
+            activeBoardId: s.activeBoardId ?? prev.activeBoardId,
+            rounds: [...back, ...s.rounds],
+          };
+        });
       },
     });
   };
@@ -618,15 +677,24 @@ export function RelativeSizingClient() {
   if (!ready) return wrapper(<WorkspaceLoading>Loading the boards…</WorkspaceLoading>);
 
   const newForm = (source: BoardSource) => (
-    <SectionCard title="Start a board" icon={Columns3}>
-      <NewBoardForm
-        key={source}
-        unsized={unsized}
-        initialSource={source}
-        onCreate={createBoard}
-        onCancel={state.boards.length > 0 ? () => setCreating(null) : undefined}
-      />
-    </SectionCard>
+    <div ref={newFormRef}>
+      <SectionCard title="Start a board" icon={Columns3}>
+        <NewBoardForm
+          key={source}
+          unsized={unsized}
+          initialSource={source}
+          onCreate={createBoard}
+          onCancel={
+            state.boards.length > 0
+              ? () => {
+                  setCreating(null);
+                  focusSoon(() => newBoardRef.current);
+                }
+              : undefined
+          }
+        />
+      </SectionCard>
+    </div>
   );
 
   return wrapper(
@@ -652,7 +720,11 @@ export function RelativeSizingClient() {
       {state.boards.length === 0 ? (
         <>
           {newForm(creating ?? (unsized.length > 0 ? "unsized" : "paste"))}
-          <EmptyState icon={Columns3} action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            picture={AMR_RELATIVE_SIZING}
+            icon={Columns3}
+            action={<LoadExampleButton onLoad={loadExample} />}
+          >
             No boards yet. Start one from the backlog&apos;s unsized stories or pasted titles, then
             sort them into buckets without talking. About 30 seconds a story is enough.
           </EmptyState>
@@ -681,10 +753,14 @@ export function RelativeSizingClient() {
             <div className="ml-auto flex flex-wrap items-center gap-2">
               {!creating && (
                 <Button
+                  ref={newBoardRef}
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setCreating(unsized.length > 0 ? "unsized" : "paste")}
+                  onClick={() => {
+                    setCreating(unsized.length > 0 ? "unsized" : "paste");
+                    focusSoon(() => newFormRef.current?.querySelector<HTMLElement>("input"));
+                  }}
                 >
                   <Plus aria-hidden="true" />
                   New board
@@ -704,7 +780,7 @@ export function RelativeSizingClient() {
           {creating && newForm(creating)}
           {waiting && board && (
             <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-text">
-              <p role="status" className="min-w-0 flex-1 break-words">
+              <p role="status" className="min-w-0 flex-1 basis-48 break-words">
                 {liveBoardId
                   ? `“${short(waiting.title)}” was opened while the room on “${short(board.title)}” is live, so this board stays on screen.`
                   : `“${short(waiting.title)}” was opened while the room on “${short(board.title)}” was live.`}
@@ -713,6 +789,7 @@ export function RelativeSizingClient() {
                 type="button"
                 size="sm"
                 variant="outline"
+                className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                 onClick={() => guard(true, "switch", () => setHeldId(null))}
               >
                 Show “{short(waiting.title, 30)}”
@@ -861,7 +938,11 @@ function BoardView({
       >
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <h2 id="board-title" className="text-lg font-semibold text-text">
+            <h2
+              id="board-title"
+              tabIndex={-1}
+              className="text-lg font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
               {board.title}
             </h2>
             <p className="text-xs text-sub">
@@ -979,7 +1060,7 @@ function BoardView({
         ) : (
           <>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" onClick={a.saveSizes}>
+              <Button type="button" onClick={a.saveSizes} data-save-sizes="">
                 <Save aria-hidden="true" />
                 Save sizes
               </Button>

@@ -16,6 +16,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
+import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -25,7 +26,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { SourceLink } from "@/components/handoff/source-link";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { ToggleGroup } from "@/components/ui/toggle-group";
+import { ToggleGroup, focusFirstOption } from "@/components/ui/toggle-group";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -47,7 +48,11 @@ import {
   isOverdue,
   withEdgeStatus,
 } from "@/lib/dependencies/edges";
-import { todayLocalISO } from "@/lib/utils/formatters";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
+import { AMR_TEAM_TYPES } from "@/lib/mascot/pictures/team-types";
+import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
+import { savedDay } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { withExample, withoutExample } from "./example";
@@ -94,6 +99,12 @@ const FILTER_OPTIONS: { value: StatusFilter; label: string }[] = [
 
 const touches = (e: DependencyEdge, id: string) => e.from === id || e.to === id;
 
+/** The row that takes a removed one's place in the list on screen: the next, else the one before. */
+function neighbourOf(rows: readonly { id: string }[], id: string): string | undefined {
+  const at = rows.findIndex((r) => r.id === id);
+  return (rows[at + 1] ?? rows[at - 1])?.id;
+}
+
 /** The list with `items` put back at their old positions (clamped to the list as it is now). */
 function insertAt<T>(list: readonly T[], items: readonly { item: T; index: number }[]): T[] {
   const next = [...list];
@@ -113,7 +124,7 @@ export function DependencyMapClient() {
   // Synced workspace singleton (dependency-map:current), shared with PI
   // Planning, Scrum of Scrums and the tool.dependency_map.* agent actions.
   const map = useDependencyMap();
-  const today = todayLocalISO();
+  const today = useToday();
   const { log } = useHistoryLogger("dependency-map");
   const exportRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -121,6 +132,7 @@ export function DependencyMapClient() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [overdueOnly, setOverdueOnly] = useState(false);
   const { refFor, returnTo } = useReturnFocus();
+  const filterRef = useRef<HTMLDivElement>(null);
 
   /** Close the editor and put focus back on the row's Edit button. */
   const closeEditor = (id: string) => {
@@ -171,6 +183,9 @@ export function DependencyMapClient() {
       edges: { item: DependencyEdge; index: number }[];
     } = { node: [], edges: [] };
     const count = (currentDependencyMap()?.edges ?? []).filter((e) => touches(e, node.id)).length;
+    // Its buttons go with it: focus the row that takes its place, else the add form.
+    const next = neighbourOf(map.nodes, node.id);
+    returnTo(next ? `remove:${next}` : "add:node");
     undoable({
       label: `Removed “${node.label}”`,
       description:
@@ -236,6 +251,9 @@ export function DependencyMapClient() {
 
   const removeEdge = (edge: DependencyEdge) => {
     let index = -1;
+    // Its buttons go with it: focus the row that takes its place, else Show all, else the add form.
+    const next = neighbourOf(shown, edge.id);
+    returnTo(next ? `remove:${next}` : edges.length > 1 ? "show-all" : "add:edge");
     undoable({
       label: `Removed “${label(edge.from)} ${edge.kind} ${label(edge.to)}”`,
       apply: () => {
@@ -447,13 +465,24 @@ export function DependencyMapClient() {
         )}
 
         {map.nodes.length === 0 ? (
-          <EmptyState icon={Network} action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            picture={AMR_TEAM_TYPES}
+            icon={Network}
+            action={<LoadExampleButton onLoad={loadExample} />}
+          >
             Nothing on the map yet. Add the teams, services or deliverables below, then draw who
             waits on whom, or load an example to see a release mapped.
           </EmptyState>
         ) : (
           <SectionCard title="Map" icon={Network}>
-            <p className="mb-3 text-sm font-medium text-text">{dependencyVerdict(map, today)}</p>
+            <div className="mb-3 flex items-center gap-3">
+              {overdue.length > 0 && (
+                <AmrStill picture={AMR_WAITING_TOO_LONG} size="sm" decorative />
+              )}
+              <p className="min-w-0 text-sm font-medium text-text">
+                {dependencyVerdict(map, today)}
+              </p>
+            </div>
             <DependencyGraph nodes={map.nodes} edges={edges} today={today} critical={onPath} />
           </SectionCard>
         )}
@@ -476,7 +505,7 @@ export function DependencyMapClient() {
 
         <SectionCard title={`Nodes (${map.nodes.length})`} icon={Network}>
           <div className="space-y-4">
-            <NodeAddForm nodes={map.nodes} onAdd={addNode} />
+            <NodeAddForm nodes={map.nodes} onAdd={addNode} firstRef={refFor("add:node")} />
             {map.nodes.length > 0 && (
               <ul className="divide-y divide-border" aria-label="Nodes">
                 {map.nodes.map((n) => (
@@ -510,11 +539,19 @@ export function DependencyMapClient() {
             {map.nodes.length < 2 ? (
               <p className="text-sm text-sub">Add at least two nodes to draw a dependency.</p>
             ) : (
-              <EdgeAddForm nodes={map.nodes} edges={map.edges} onAdd={addEdge} />
+              <EdgeAddForm
+                nodes={map.nodes}
+                edges={map.edges}
+                onAdd={addEdge}
+                firstRef={refFor("add:edge")}
+              />
             )}
             {edges.length > 0 && (
               <>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-4">
+                <div
+                  ref={filterRef}
+                  className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-4"
+                >
                   <ToggleGroup
                     label="Show dependencies"
                     size="sm"
@@ -538,19 +575,24 @@ export function DependencyMapClient() {
                   )}
                 </div>
                 {shown.length === 0 ? (
-                  <p className="text-sm text-sub">
-                    No dependencies match these filters.{" "}
-                    <button
-                      type="button"
-                      className="text-accent underline-offset-2 hover:underline"
-                      onClick={() => {
-                        setStatusFilter("all");
-                        setOverdueOnly(false);
-                      }}
-                    >
-                      Show all
-                    </button>
-                  </p>
+                  <AmrBeside picture={AMR_NO_MATCH_FILTER}>
+                    <p className="text-sm text-sub">
+                      No dependencies match these filters.{" "}
+                      <button
+                        ref={refFor("show-all")}
+                        type="button"
+                        className="text-accent underline-offset-2 hover:underline"
+                        onClick={() => {
+                          setStatusFilter("all");
+                          setOverdueOnly(false);
+                          // This button goes once the list is back.
+                          focusFirstOption(filterRef.current);
+                        }}
+                      >
+                        Show all
+                      </button>
+                    </p>
+                  </AmrBeside>
                 ) : (
                   <ul className="divide-y divide-border" aria-label="Dependencies">
                     {shown.map((e) => (
@@ -624,8 +666,8 @@ function NodeRow({
     <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
       <div className="min-w-0 flex-1 basis-56 space-y-0.5">
         <p className="flex flex-wrap items-center gap-x-2 text-sm text-text">
-          <span className="font-medium break-words">{node.label}</span>
-          {node.team && <span className="font-mono text-xs text-sub">{node.team}</span>}
+          <span className="min-w-0 font-medium break-words">{node.label}</span>
+          {node.team && <span className="min-w-0 font-mono text-xs text-sub">{node.team}</span>}
           {onPath && (
             <span className="rounded-full border border-warning/40 px-2 py-0.5 text-xs text-warning">
               On the longest chain
@@ -653,6 +695,7 @@ function NodeRow({
           onClick={onEdit}
         />
         <IconButton
+          ref={refFor(`remove:${node.id}`)}
           label={`Remove node ${node.label}`}
           icon={<Trash2 className="h-4 w-4" />}
           className="text-sub hover:text-danger"
@@ -688,21 +731,22 @@ function EdgeRow({
   const late = isOverdue(edge, today);
   const name = `${sides.from} ${edge.kind} ${sides.to}`;
   return (
-    <div
-      className={cn(
-        "flex flex-wrap items-start gap-x-3 gap-y-1",
-        status === "resolved" && "opacity-70"
-      )}
-    >
+    <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
       <div className="min-w-0 flex-1 basis-56 space-y-1">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text">
-          <span className="break-words">{sides.from}</span>
+        {/* Quieter once resolved, by colour: faded, the chip and the day fell under 4.5:1. */}
+        <p
+          className={cn(
+            "flex flex-wrap items-center gap-x-2 gap-y-1 text-sm",
+            status === "resolved" ? "text-sub" : "text-text"
+          )}
+        >
+          <span className="min-w-0 break-words">{sides.from}</span>
           <span className="text-xs font-medium uppercase text-accent">{edge.kind}</span>
-          <span className="break-words">{sides.to}</span>
+          <span className="min-w-0 break-words">{sides.to}</span>
           <DependencyStatusChip status={status} overdue={late} />
         </p>
         <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-sub">
-          {edge.owner && <span>Owner: {edge.owner}</span>}
+          {edge.owner && <span className="min-w-0">Owner: {edge.owner}</span>}
           {edge.due && (
             <span className={late ? "text-danger" : undefined}>Due {dayLabel(edge.due, true)}</span>
           )}
@@ -713,7 +757,7 @@ function EdgeRow({
             </span>
           )}
           {edge.resolvedAt && status === "resolved" && (
-            <span>Resolved {dayLabel(edge.resolvedAt.slice(0, 10), true)}</span>
+            <span>Resolved {dayLabel(savedDay(edge.resolvedAt), true)}</span>
           )}
           <SourceLink sourceRef={edge.sourceRef} />
         </p>
@@ -755,6 +799,7 @@ function EdgeRow({
           onClick={onEdit}
         />
         <IconButton
+          ref={refFor(`remove:${edge.id}`)}
           label={`Remove dependency ${name}`}
           icon={<Trash2 className="h-4 w-4" />}
           className="text-sub hover:text-danger"
@@ -794,7 +839,7 @@ function LongestChainCard({
         {path.steps.map((s, i) => (
           <li key={s.edge.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
             <span className="w-5 shrink-0 font-mono text-xs text-sub">{i + 1}.</span>
-            <span className="text-text">
+            <span className="min-w-0 text-text">
               {label(s.provider)} → {label(s.consumer)}
             </span>
             <span className={s.overdue ? "text-xs text-danger" : "text-xs text-sub"}>

@@ -1,5 +1,6 @@
 import type { HolidayId, HolidayWindow } from "../types";
 import { isoFor, todayInCairo } from "./gregorian";
+import { latinDigits } from "@/lib/utils/typed-number";
 
 const TIMEZONE = "Africa/Cairo";
 
@@ -35,13 +36,7 @@ export function getHijriDate(date: Date = new Date()): HijriDate {
 }
 
 export function toInt(raw: string): number {
-  // Map Arabic-Indic (U+0660..U+0669) and Extended Arabic-Indic (U+06F0..U+06F9) digits to ASCII
-  const normalized = String(raw).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => {
-    const code = d.charCodeAt(0);
-    const base = code >= 0x06f0 ? 0x06f0 : 0x0660;
-    return String(code - base);
-  });
-  const parsed = parseInt(normalized.replace(/\D/g, ""), 10);
+  const parsed = parseInt(latinDigits(String(raw)).replace(/\D/g, ""), 10);
   return Number.isFinite(parsed) ? parsed : 0;
 }
 

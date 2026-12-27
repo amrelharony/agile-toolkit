@@ -1,4 +1,5 @@
 "use client";
+import { otherTabsFollower } from "./follow-other-tabs";
 import { safeJSONStorage } from "./safe-storage";
 
 import { create } from "zustand";
@@ -134,6 +135,10 @@ interface VDnaActions {
   setShareOnLeaderboard: (v: boolean) => void;
 }
 
+// XP, badges and visited tools earned in another tab count here too, or the
+// next click in this one would put its older profile back over them.
+const otherTabs = otherTabsFollower("agile-toolkit:vdna");
+
 export const useVDnaStore = create<VDna & VDnaActions>()(
   persist(
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -192,7 +197,7 @@ export const useVDnaStore = create<VDna & VDnaActions>()(
     }),
     {
       name: "agile-toolkit:vdna",
-      storage: safeJSONStorage("vdna"),
+      storage: safeJSONStorage("vdna", otherTabs),
       skipHydration: true,
       // Rollback safety. zustand's persist drops a stored payload whose
       // version differs from `version` unless `migrate` is given. migrateVDna
@@ -209,7 +214,12 @@ export const useVDnaStore = create<VDna & VDnaActions>()(
       // by shape (a no-op for payloads already in v2 shape).
       merge: (persisted, current) => {
         noteLegacySilentMode(persisted);
-        return mergePersisted(ensureVDnaShape(persisted), current);
+        return mergePersisted(
+          ensureVDnaShape(persisted),
+          // The saved copy leaves out a name that was cleared: cleared in
+          // another tab, it goes here too.
+          otherTabs.applying ? { ...current, displayName: undefined } : current
+        );
       },
       onRehydrateStorage: () => (state) => {
         // Seed the visitor id once at rehydrate time if it's missing or
@@ -223,6 +233,13 @@ export const useVDnaStore = create<VDna & VDnaActions>()(
     }
   )
 );
+
+otherTabs.follow<VDna>({
+  // The profile was cleared in another tab: a new visitor, not "pending".
+  getInitialState: () => ({ ...initial, visitorId: seedVisitorId() }),
+  setState: (state) => useVDnaStore.setState(state),
+  persist: useVDnaStore.persist,
+});
 
 export function getVDnaSnapshot(): VDna {
   const s = useVDnaStore.getState();

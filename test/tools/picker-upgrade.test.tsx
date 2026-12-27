@@ -64,8 +64,14 @@ import {
 import { toMarkdown } from "@/app/(tools)/picker/markdown";
 import { quickVoteHref } from "@/app/(tools)/picker/names-panel";
 import { readPollLink } from "@/lib/quick-vote/link";
-import { PICKER_INITIAL, normalizePickerState, sourceEntries } from "@/lib/picker/model";
-import { readPicker, usePickerStore } from "@/lib/picker/store";
+import {
+  PICKER_INITIAL,
+  normalizePickerState,
+  sourceEntries,
+  withResetUndone,
+  type PickerList,
+} from "@/lib/picker/model";
+import { readPicker, updatePicker, usePickerStore } from "@/lib/picker/store";
 import { PICKER_ACTIONS } from "@/lib/history/event-actions";
 import { parseWheelFrame } from "@/lib/realtime/show-room/frames/picker";
 import { SPIN_MS } from "@/lib/picker/wheel";
@@ -258,6 +264,51 @@ describe("the wheel", () => {
     expect(readPicker().progress.removed).toEqual([name.toLowerCase()]);
   });
 
+  it("lets a long list name wrap where the wheel and the roles pick a list", async () => {
+    usePickerStore.setState({
+      lists: [
+        {
+          id: "l1",
+          name: "https://wiki.example.com/teams/platform-and-payments",
+          entries: [{ name: "Gus", weight: 1 }],
+          updatedAt: "2026-11-01T00:00:00Z",
+        },
+      ],
+    });
+    await mount();
+    const group = (name: string) => screen.getByRole("radiogroup", { name });
+    expect(group("What to spin")).toHaveClass("[overflow-wrap:anywhere]");
+    tab("Roles");
+    expect(group("Who takes the roles")).toHaveClass("[overflow-wrap:anywhere]");
+  });
+
+  it("keeps a name picked since off the wheel when Put back is undone", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("switch", { name: "Take a name off after it's picked" }));
+    fireEvent.click(spinButton());
+    const name = result().textContent!;
+    fireEvent.click(screen.getByRole("button", { name: `Put ${name} back` }));
+    act(
+      () =>
+        void updatePicker((s) => ({ ...s, progress: { ...s.progress, removed: ["someone else"] } }))
+    );
+    undoOf("Put everyone back on the wheel")();
+    expect(readPicker().progress.removed).toEqual([name.toLowerCase(), "someone else"]);
+  });
+
+  it("counts the turns taken since when Start the round again is undone", async () => {
+    await mount();
+    fireEvent.click(spinButton());
+    const name = result().textContent!;
+    fireEvent.click(screen.getByRole("button", { name: "Start the round again" }));
+    act(
+      () =>
+        void updatePicker((s) => ({ ...s, progress: { ...s.progress, drawn: ["someone else"] } }))
+    );
+    undoOf("Started the round again")();
+    expect(readPicker().progress.drawn).toEqual([name.toLowerCase(), "someone else"]);
+  });
+
   it("weighs a name up and down, between 1 and 5, and says the new weight", async () => {
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "More weight for Ben" }));
@@ -322,6 +373,64 @@ describe("saved lists", () => {
     expect(logSpy).toHaveBeenCalledWith(PICKER_ACTIONS.LIST_SAVED, { size: 3, edited: false });
   });
 
+  it("an edit writes only what it changed: a name or names saved in another tab stay", async () => {
+    await mount();
+    newList();
+    fill("Lunch spots", "Pizza\nTacos");
+    fireEvent.click(screen.getByRole("button", { name: "Save list" }));
+    const elsewhere = (change: (l: PickerList) => PickerList) =>
+      act(() => updatePicker((s) => ({ ...s, lists: s.lists.map(change) })));
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Lunch spots" }));
+    elsewhere((l) => ({ ...l, name: "Places to eat" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Names/ }), {
+      target: { value: "Pizza\nTacos\nRamen" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(readPicker().lists[0].name).toBe("Places to eat");
+    expect(readPicker().lists[0].entries.map((e) => e.name)).toEqual(["Pizza", "Tacos", "Ramen"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Places to eat" }));
+    elsewhere((l) => ({ ...l, entries: [...l.entries, { name: "Falafel", weight: 1 }] }));
+    fireEvent.change(screen.getByLabelText(/List name/), { target: { value: "Team lunch" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(readPicker().lists[0].name).toBe("Team lunch");
+    expect(readPicker().lists[0].entries.map((e) => e.name)).toContain("Falafel");
+  });
+
+  it("saves a list's name and a name set back after another tab changed them", async () => {
+    await mount();
+    newList();
+    fill("Lunch spots", "Pizza\nTacos\nRamen");
+    fireEvent.click(screen.getByRole("button", { name: "Save list" }));
+    const saved = readPicker().lists[0];
+    const names = () => readPicker().lists[0].entries.map((e) => e.name);
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit Lunch spots" }));
+      act(() =>
+        updatePicker((s) => ({
+          ...s,
+          lists: [{ ...saved, name: "Places to eat", entries: saved.entries.slice(0, 2) }],
+        }))
+      );
+      expect(screen.getByLabelText(/List name/)).toHaveValue("Places to eat");
+      expect(screen.getByRole("textbox", { name: /^Names/ })).toHaveValue("Pizza\nTacos");
+    };
+    open();
+    fireEvent.change(screen.getByLabelText(/List name/), { target: { value: "Lunch spots" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Names/ }), {
+      target: { value: "Pizza\nTacos\nRamen" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(readPicker().lists[0].name).toBe("Lunch spots");
+    expect(names()).toEqual(["Pizza", "Tacos", "Ramen"]);
+    // Left alone, the other tab's list stays.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(readPicker().lists[0].name).toBe("Places to eat");
+    expect(names()).toEqual(["Pizza", "Tacos"]);
+  });
+
   it("deletes a list with Undo, and the wheel goes back to the team", async () => {
     await mount();
     newList();
@@ -334,6 +443,63 @@ describe("saved lists", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "New list" })).toHaveFocus());
     undoOf("Deleted “Lunch spots”")();
     expect(readPicker().lists.map((l) => l.name)).toEqual(["Lunch spots"]);
+  });
+
+  // Finding 210: Undo brought back the list alone.
+  const crew = {
+    id: "l1",
+    name: "Platform crew",
+    entries: ["Sam", "Alex", "Jordan"].map((name) => ({ name, weight: 1 })),
+    updatedAt: "2026-11-01T00:00:00Z",
+  };
+  const guests = { ...crew, id: "l2", name: "Guests" };
+  const round = (source: string, drawn: string[]) => ({
+    source,
+    drawn,
+    removed: [],
+    round: 1,
+    last: drawn.at(-1) ?? null,
+  });
+
+  it("puts back a deleted list's round, the wheel and the roles with Undo", async () => {
+    usePickerStore.setState({
+      lists: [crew, guests],
+      source: "l1",
+      roleSource: "l1",
+      progress: round("l1", ["sam", "alex"]),
+      parked: [round("l2", ["jordan"])],
+    });
+    await mount();
+    const before = readPicker();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Platform crew" }));
+    expect(readPicker()).toMatchObject({ source: "team", roleSource: "team" });
+    // The team spins in the meantime: its round is kept for when the wheel is back on it.
+    fireEvent.click(spinButton());
+    const team = readPicker().progress;
+    expect(team.drawn).toHaveLength(1);
+    undoOf("Deleted “Platform crew”")();
+    expect(readPicker()).toMatchObject({
+      lists: before.lists,
+      source: "l1",
+      roleSource: "l1",
+      progress: before.progress,
+    });
+    expect(readPicker().parked).toEqual(expect.arrayContaining([...before.parked, team]));
+  });
+
+  it("leaves the wheel on a list picked since, and still puts the deleted list's round back", async () => {
+    usePickerStore.setState({
+      lists: [crew, guests],
+      source: "l1",
+      progress: round("l1", ["sam", "alex"]),
+    });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Platform crew" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Guests" }));
+    undoOf("Deleted “Platform crew”")();
+    expect(readPicker()).toMatchObject({ source: "l2", progress: { source: "l2", drawn: [] } });
+    fireEvent.click(screen.getByRole("radio", { name: "Platform crew" }));
+    expect(readPicker().progress.drawn).toEqual(["sam", "alex"]);
   });
 
   it("switches the wheel between the team and a list", async () => {
@@ -665,6 +831,34 @@ describe("team and sprint names", () => {
     expect(readPicker().lists[0].entries.map((e) => e.name)).toEqual(["Nile", "Rhine"]);
     expect(readPicker().source).toBe("team");
   });
+
+  it("keeps the list as edited since when Spin the shortlist is undone", async () => {
+    const at = "2026-11-01T00:00:00Z";
+    usePickerStore.setState({
+      shortlist: ["Nile", "Amazon"],
+      lists: [
+        {
+          id: "l1",
+          name: "Name shortlist",
+          entries: [{ name: "Rhine", weight: 1 }],
+          updatedAt: at,
+        },
+      ],
+    });
+    await mount();
+    tab("Names");
+    fireEvent.click(screen.getByRole("button", { name: "Spin the shortlist" }));
+    act(
+      () =>
+        void updatePicker((s) => ({
+          ...s,
+          lists: s.lists.map((l) => ({ ...l, entries: [{ name: "Volga", weight: 1 }] })),
+        }))
+    );
+    undoOf("Put the shortlist on “Name shortlist”")();
+    expect(readPicker().lists[0].entries.map((e) => e.name)).toEqual(["Volga"]);
+    expect(toastSpy.mock.calls.at(-1)![0]).toBe("Not undone: “Name shortlist” has changed since.");
+  });
 });
 
 describe("the live room", () => {
@@ -756,9 +950,57 @@ describe("history, example, export and reset", () => {
     undoOf("Reset the Picker")();
     expect(readPicker().shortlist).toEqual(["Nile"]);
   });
+
+  it("keeps what was picked and shortlisted since when the reset is undone", async () => {
+    usePickerStore.setState({
+      shortlist: ["Nile"],
+      recent: [
+        { id: "old", kind: "coin", result: "Heads", detail: "", at: "2026-11-01T00:00:00Z" },
+      ],
+    });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Reset the Picker" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset Picker" }));
+    fireEvent.click(spinButton());
+    const name = result().textContent!;
+    act(() => void updatePicker((s) => ({ ...s, shortlist: ["Amazon"] })));
+    undoOf("Reset the Picker")();
+    expect(readPicker().shortlist).toEqual(["Nile", "Amazon"]);
+    expect(readPicker().recent.map((r) => r.result)).toEqual([name, "Heads"]);
+    expect(readPicker().progress.drawn).toEqual([name.toLowerCase()]);
+  });
+
+  it("keeps the round as it was, and who was picked since, when the reset is undone", async () => {
+    const progress = {
+      source: "team",
+      drawn: ["amina", "ben"],
+      removed: ["ben"],
+      round: 2,
+      last: "ben",
+    };
+    usePickerStore.setState({ progress });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Reset the Picker" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset Picker" }));
+    fireEvent.click(spinButton());
+    const key = result().textContent!.toLowerCase();
+    undoOf("Reset the Picker")();
+    const now = readPicker().progress;
+    expect([...now.drawn].sort()).toEqual(Array.from(new Set(["amina", "ben", key])).sort());
+    expect(now).toMatchObject({ source: "team", removed: ["ben"], round: 2, last: key });
+  });
 });
 
 describe("pure parts", () => {
+  it("keeps today's away list its own when a reset from the day before is undone", () => {
+    const was = { ...PICKER_INITIAL, away: { day: "2026-12-23", keys: ["ben"] } };
+    const now = { ...PICKER_INITIAL, away: { day: "2026-12-24", keys: ["amina"] } };
+    expect(withResetUndone(now, was).away).toEqual(now.away);
+    expect(withResetUndone(PICKER_INITIAL, was).away).toEqual(was.away);
+    const same = { ...was, away: { day: "2026-12-24", keys: ["ben"] } };
+    expect(withResetUndone(now, same).away.keys.sort()).toEqual(["amina", "ben"]);
+  });
+
   it("checks a list: name, two names, the caps, a name already used", () => {
     const lists = [{ id: "l1", name: "Topics", entries: [], updatedAt: "" }];
     expect(validateListDraft({ name: "topics", names: "A\nB" }, lists)).toMatchObject({

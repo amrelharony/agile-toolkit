@@ -11,6 +11,7 @@
 
 import type { Improvement, ImprovementCondition } from "@/lib/stores/workspace-types";
 import { cleanLine } from "@/lib/root-cause/model";
+import { sameStored } from "@/lib/utils/put-back";
 import {
   hasCondition,
   isDay,
@@ -246,11 +247,8 @@ export function withCoaching(
   return { ok: true, outcome: { item, reading, experiment, reached } };
 }
 
-/** Two stored values the same (rows are plain JSON). */
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
 /** What a field was before the talk, unless it changed again after it. */
-const back = <T>(now: T, was: T, made: T): T => (same(now, made) ? was : now);
+const back = <T>(now: T, was: T, made: T): T => (sameStored(now, made) ? was : now);
 
 /** A row's fields put back three ways (now, before the talk, after it), unset ones dropped. */
 function rowBack<R extends object>(now: R, was: R, made: R, keys: readonly (keyof R)[]): R {

@@ -15,6 +15,7 @@ import { CheckCircle2, CircleDot, Link2, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
 import { BlurTextarea } from "@/components/shared/blur-fields";
+import { part } from "@/components/shared/page-part";
 import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";
 import { Button } from "@/components/ui/button";
 import { cheer } from "@/lib/celebrate/cheer";
@@ -37,10 +38,13 @@ import type { SessionHandle } from "./coaching-handle";
 import { StepCard } from "./step-card";
 
 /** Talk it through loads only on a session about your own situation. */
-const TalkPanelLazy = dynamic(() => import("./talk-panel").then((m) => m.TalkPanel), {
-  ssr: false,
-  loading: () => null,
-});
+const TalkPanelLazy = dynamic(
+  part(() => import("./talk-panel").then((m) => m.TalkPanel)),
+  {
+    ssr: false,
+    loading: () => null,
+  }
+);
 
 const ZERO_TO_TEN: readonly ScaleStep[] = Array.from({ length: 11 }, (_, n) => ({ value: n }));
 

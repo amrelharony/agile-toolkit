@@ -1,6 +1,6 @@
 import { KANO_CLASSES, KANO_MIN_RESPONSES } from "@/lib/prioritization/methods/kano";
 import type { RankedRow } from "@/lib/prioritization/rank";
-import { GROUP_LABEL, answersText, coefText, kanoGroups } from "./model";
+import { GROUP_LABEL, answersText, coefText, compareFeatures, kanoGroups } from "./model";
 import { kanoVerdict } from "./verdict";
 
 /** "26 Oct 2026" */
@@ -32,7 +32,7 @@ export function toMarkdown(rows: readonly RankedRow[], now: Date = new Date()): 
     `| Feature | Category | Answers | ${KANO_CLASSES.join(" | ")} | Better | Worse |`,
     `|---|---|---|${KANO_CLASSES.map(() => "---:").join("|")}|---:|---:|`,
   ];
-  for (const g of kanoGroups(rows)) {
+  for (const g of kanoGroups([...rows].sort(compareFeatures))) {
     for (const f of g.features) {
       const c = f.reading.counts;
       const category = f.picked ? `${GROUP_LABEL[g.id]} (picked by hand)` : GROUP_LABEL[g.id];

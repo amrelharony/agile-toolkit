@@ -36,6 +36,7 @@ import { ActivityDot } from "@/components/notify/activity-dot";
 import { UserMenu } from "@/components/auth/user-menu";
 import { XpBar } from "@/components/gamification/xp-bar";
 import { useInboxStore } from "@/lib/notify/inbox-store";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { useActivityUiStore } from "@/lib/stores/activity-ui-store";
 import { useNotificationPrefsStore } from "@/lib/stores/notification-prefs-store";
 import { useVDnaStore } from "@/lib/stores/vdna-store";
@@ -94,10 +95,10 @@ describe("ActivityPanel", () => {
     openPanel();
     const empty = screen.getByText(/Nothing yet/);
     expect(empty).toBeInTheDocument();
-    // The quiet bell beside it: decorative ink, hidden from assistive tech.
-    const bell = empty.parentElement!.querySelector('svg[data-ink="bell"]');
-    expect(bell).not.toBeNull();
-    expect(bell!.getAttribute("aria-hidden")).toBe("true");
+    // Amr by an empty mailbox beside it, silent for a screen reader.
+    const items = screen.getByRole("region", { name: "Activity items" });
+    expect(items.querySelector("img")).toHaveAttribute("src", AMR_NOTHING_YET.src);
+    expect(within(items).queryByRole("img")).toBeNull();
     const progress = screen.getByRole("region", { name: "Your progress" });
     expect(within(progress).getByText("Level 1")).toBeInTheDocument();
     expect(within(progress).getByText(/XP to Level 2 · Today 0\/300/)).toBeInTheDocument();

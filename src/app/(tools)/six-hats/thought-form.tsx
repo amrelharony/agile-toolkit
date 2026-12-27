@@ -76,6 +76,7 @@ export function ThoughtForm({
         {(props) => (
           <Textarea
             {...props}
+            data-focus="thought"
             rows={2}
             maxLength={THOUGHT_MAX}
             value={draft.text}

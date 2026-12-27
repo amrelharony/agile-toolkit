@@ -30,6 +30,7 @@ import { PrintThemeChip } from "./print-theme-chip";
 import { ReplayIntro } from "./intro/replay-intro";
 import { ReaderProgress } from "./reader-progress";
 import { comicsArt } from "@/lib/ink/drawings/pages/comics";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 
 const ALL = "all";
 
@@ -440,6 +441,7 @@ export function ComicsGallery({
             </p>
             {matches.length === 0 ? (
               <EmptyState
+                picture={AMR_NO_MATCH_FILTER}
                 icon={SearchX}
                 padding="md"
                 action={

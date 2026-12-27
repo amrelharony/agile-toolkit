@@ -15,13 +15,16 @@ import { generateSprintGoalPrompts } from "@/lib/ai-prompts/sprint-goal";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPRINT_GOAL_ACTIONS } from "@/lib/history/event-actions";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
+import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import { selectEvents } from "@/lib/history/selectors";
 import { useHistoryStore } from "@/lib/history/history-store";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import {
@@ -33,6 +36,7 @@ import {
   BarChart3,
 } from "lucide-react";
 import { listAnd } from "@/lib/charts/chart-text";
+import { AMR_NO_GOAL } from "@/lib/mascot/pictures/no-goal";
 import { EXAMPLE_OKR_ID, buildExample, buildExampleOkr, withoutExample } from "./example";
 import { toMarkdown } from "./markdown";
 import { GOAL_LABELS, goalSmart, smartMissing, validateSmart } from "./smart";
@@ -76,6 +80,7 @@ import { GoalConflictBanner, GoalNextStep, GoalScope } from "./goal-scope";
 import { ProductGoalLine, useActiveProductGoal } from "@/components/product-goal/product-goal-line";
 import { objectiveNamesGoal, objectiveServingGoal } from "@/lib/product-goal/model";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
@@ -90,8 +95,8 @@ const STEP_LABELS: Record<Step, string> = {
 };
 
 /**
- * What a step tab shows below `sm`, under its icon, where the full label
- * doesn't fit four across. Each is a word of the full label, which stays the
+ * What a step tab shows, under its icon, where the bar is too narrow for the
+ * four full labels: a phone, and the card beside the preview at 1024 px. Each is a word of the full label, which stays the
  * tab's name (`aria-label`), so what a voice user sees is what they can say.
  */
 const SHORT_STEP_LABELS: Record<Step, string> = {
@@ -146,6 +151,43 @@ function discardSummary(doc: SprintGoal): string {
   if (parts.length === 0) return "The draft is deleted.";
   const plural = parts.length > 1 || [criteria, okrs, notes].some((n) => n > 1);
   return `The draft's ${listAnd(parts)} ${plural ? "are" : "is"} deleted.`;
+}
+
+/**
+ * The goal statement and its count. The text is saved on leaving the box, so
+ * the count follows the typing itself, and it sits under the box, where a
+ * long goal's last line can't run beneath it.
+ */
+function GoalStatementField({
+  value,
+  onCommit,
+}: {
+  value: string;
+  onCommit: (goal: string) => void;
+}) {
+  const [draft, setDraft] = useTypedDraft(value);
+  return (
+    <div>
+      <Textarea
+        aria-label="Sprint goal"
+        placeholder="e.g., Deliver a self-service onboarding flow that allows new users to complete setup within 3 minutes..."
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          if (draft !== value) onCommit(draft);
+        }}
+        maxLength={GOAL_MAX_CHARS}
+        className="min-h-[120px] bg-card border-border text-text placeholder:text-sub focus:border-accent-cyan/50 focus:ring-accent-cyan/20"
+      />
+      <p
+        className={`mt-1 text-right text-xs ${
+          draft.length > GOAL_MAX_CHARS * 0.9 ? "text-danger" : "text-sub"
+        }`}
+      >
+        {draft.length}/{GOAL_MAX_CHARS}
+      </p>
+    </div>
+  );
 }
 
 // ─── Component ──────────────────────────────────────────────────────────────
@@ -299,10 +341,12 @@ export function SprintGoalClient() {
     const patch =
       inStep && cleanGoal(ownGoal) ? sprintGoalPatch({ goal: prevSprintGoal }, ownGoal) : null;
     const elsewhere = target.id !== selected?.id;
+    let saved: SprintGoal | undefined = moved;
     undoable({
       label: `Moved the draft to ${target.name}`,
       apply: () => {
         upsertSprintGoal(moved);
+        saved = (useWorkspaceStore.getState().sprintGoals ?? []).find((d) => d.id === moved.id);
         removeSprintGoal(DRAFT_GOAL_ID);
         if (patch) updateSprint(target.id, patch);
         setInDraft(false);
@@ -310,10 +354,19 @@ export function SprintGoalClient() {
         if (elsewhere) select(target.id);
       },
       revert: () => {
+        // The goal worded again on the sprint since, or a new draft, stays.
+        const docs = useWorkspaceStore.getState().sprintGoals ?? [];
+        const now = docs.find((d) => d.id === moved.id);
+        const draftNow = docs.find((d) => d.id === DRAFT_GOAL_ID);
+        if (!stillSaved(now, saved, `the goal of ${target.name}`)) return;
+        if (!stillSaved(draftNow, undefined, "the draft")) return;
         upsertSprintGoal(storedDraft);
         if (prevDoc) upsertSprintGoal(prevDoc);
         else removeSprintGoal(moved.id);
-        if (patch) updateSprint(target.id, { goal: prevSprintGoal });
+        const onSprint = useWorkspaceStore.getState().sprints.find((s) => s.id === target.id)?.goal;
+        if (patch && stillSaved(onSprint, patch.goal, `${target.name}'s goal`)) {
+          updateSprint(target.id, { goal: prevSprintGoal });
+        }
       },
     });
     focusVerdict();
@@ -359,6 +412,7 @@ export function SprintGoalClient() {
         if (cut) updateSprint(target.id, { goal: onSprint });
       },
       revert: () => {
+        if (!stillSaved(freshDoc().goal, onSprint, "the goal")) return;
         updateDoc((d) => ({ ...d, goal: before }));
         if (cut) updateSprint(target.id, { goal: target.goal });
       },
@@ -374,7 +428,12 @@ export function SprintGoalClient() {
     undoable({
       label: `Goal set on ${target.name}`,
       apply: () => updateSprint(target.id, { goal: goal || undefined }),
-      revert: () => updateSprint(target.id, { goal: before }),
+      revert: () => {
+        const now = useWorkspaceStore.getState().sprints.find((s) => s.id === target.id);
+        if (now && stillSaved(now.goal, goal || undefined, `${target.name}'s goal`, before)) {
+          updateSprint(target.id, { goal: before });
+        }
+      },
     });
     focusVerdict();
   }
@@ -393,11 +452,18 @@ export function SprintGoalClient() {
       apply();
       return;
     }
+    let saved: SprintGoal["outcome"];
     // Changing an answer throws the earlier one (and its note) away.
     undoable({
       label: `Changed ${target.name}'s answer to “${GOAL_OUTCOME_LABEL[values.met]}”`,
-      apply,
-      revert: () => updateDoc((d) => withoutOutcome(d, before)),
+      apply: () => {
+        apply();
+        saved = freshDoc().outcome;
+      },
+      revert: () => {
+        if (!stillSaved(freshDoc().outcome, saved, `${target.name}'s answer`, before)) return;
+        updateDoc((d) => withoutOutcome(d, before));
+      },
     });
   }
 
@@ -409,7 +475,11 @@ export function SprintGoalClient() {
     undoable({
       label: `Cleared ${target.name}'s answer to “Did we meet the sprint goal?”`,
       apply: () => updateDoc((d) => withoutOutcome(d)),
-      revert: () => updateDoc((d) => withoutOutcome(d, before)),
+      revert: () => {
+        // Answered again since: that answer stays.
+        if (!stillSaved(freshDoc().outcome, undefined, `${target.name}'s answer`, before)) return;
+        updateDoc((d) => withoutOutcome(d, before));
+      },
     });
     focusVerdict();
   }
@@ -419,7 +489,10 @@ export function SprintGoalClient() {
   // Written like any edit but never logged, and never mirrored onto the
   // sprint: loading an example isn't the user's own goal.
   const loadExample = () => updateDoc((d) => ({ ...d, ...buildExample() }));
-  const clearExample = () => updateDoc(withoutExample);
+  const clearExample = () => {
+    updateDoc(withoutExample);
+    focusAfterClearingExample();
+  };
 
   // ── Navigation ──────────────────────────────────────────────────────────
 
@@ -541,6 +614,9 @@ export function SprintGoalClient() {
   // ── Export data ─────────────────────────────────────────────────────────
 
   const notes = useMemo(() => keyResults.filter((kr) => kr.trim()), [keyResults]);
+  // A criterion emptied in place stays in the list to be written again, but
+  // no export numbers a blank line (the preview and the Markdown skip it too).
+  const written = useMemo(() => criteria.filter((c) => c.text.trim()), [criteria]);
   // What the clipboard and the AI prompts list as key results: the linked
   // OKRs' key results as they stand, then any notes.
   const krLines = useMemo(
@@ -558,7 +634,7 @@ export function SprintGoalClient() {
         `BUSINESS OBJECTIVE: ${businessObjective}`,
         `SPRINT GOAL: ${sprintGoal}`,
         `ACCEPTANCE CRITERIA:`,
-        ...criteria.map((c, i) => `${i + 1}. ${c.text}`),
+        ...written.map((c, i) => `${i + 1}. ${c.text}`),
         `KEY RESULTS:`,
         ...krLines.map((kr) => `- ${kr}`),
         ...(outcome
@@ -567,7 +643,7 @@ export function SprintGoalClient() {
             ]
           : []),
       ].join("\n"),
-    [sprint, businessObjective, sprintGoal, criteria, krLines, outcome]
+    [sprint, businessObjective, sprintGoal, written, krLines, outcome]
   );
 
   const markdown = useMemo(
@@ -586,7 +662,7 @@ export function SprintGoalClient() {
       businessObjective,
       sprintGoal,
       goalSmart: goalSmart(cur, sprint),
-      acceptanceCriteria: criteria.map((c) => ({ text: c.text, smart: validateSmart(c) })),
+      acceptanceCriteria: written.map((c) => ({ text: c.text, smart: validateSmart(c) })),
       linkedOkrs: linkedOkrs.map((o) => ({
         id: o.id,
         objective: o.objective,
@@ -597,7 +673,7 @@ export function SprintGoalClient() {
       keyResultNotes: notes,
       goalOutcome: outcome ?? null,
     }),
-    [cur, sprint, businessObjective, sprintGoal, criteria, linkedOkrs, notes, outcome]
+    [cur, sprint, businessObjective, sprintGoal, written, linkedOkrs, notes, outcome]
   );
 
   const promptConfig = useMemo(
@@ -606,11 +682,11 @@ export function SprintGoalClient() {
       prompts: generateSprintGoalPrompts({
         businessObjective,
         sprintGoal,
-        criteria: criteria.map((c) => ({ text: c.text, smartRelevant: c.relevantChecked })),
+        criteria: written.map((c) => ({ text: c.text, smartRelevant: c.relevantChecked })),
         keyResults: krLines,
       }),
     }),
-    [businessObjective, sprintGoal, criteria, krLines]
+    [businessObjective, sprintGoal, written, krLines]
   );
 
   // ── Cross-tool signal: recent sprint additions in velocity tool ─────────
@@ -733,22 +809,25 @@ export function SprintGoalClient() {
         <div className="lg:col-span-2 min-w-0">
           <Card className="bg-card border-border p-4 sm:p-6">
             <Tabs value={activeStep} onValueChange={(v) => setActiveStep(v as Step)}>
-              <TabsList className="h-auto w-full bg-card border border-border mb-6">
-                {STEPS.map((step) => (
-                  <TabsTrigger
-                    key={step}
-                    value={step}
-                    aria-label={STEP_LABELS[step]}
-                    className="flex-1 flex-col gap-0.5 px-1.5 sm:flex-row sm:gap-2 sm:px-3 data-[state=active]:bg-accent-cyan/15 data-[state=active]:text-accent data-[state=active]:shadow-none text-sub"
-                  >
-                    {STEP_ICONS[step]}
-                    <span aria-hidden="true" className="sm:hidden text-xs">
-                      {SHORT_STEP_LABELS[step]}
-                    </span>
-                    <span className="hidden sm:inline">{STEP_LABELS[step]}</span>
-                  </TabsTrigger>
-                ))}
-              </TabsList>
+              {/* The full labels need the bar to be 40rem wide, not the screen. */}
+              <div className="mb-6 @container">
+                <TabsList className="h-auto w-full bg-card border border-border">
+                  {STEPS.map((step) => (
+                    <TabsTrigger
+                      key={step}
+                      value={step}
+                      aria-label={STEP_LABELS[step]}
+                      className="flex-1 flex-col gap-0.5 px-1.5 @[40rem]:flex-row @[40rem]:gap-2 @[40rem]:px-3 data-[state=active]:bg-accent-cyan/15 data-[state=active]:text-accent data-[state=active]:shadow-none text-sub"
+                    >
+                      {STEP_ICONS[step]}
+                      <span aria-hidden="true" className="@[40rem]:hidden text-xs">
+                        {SHORT_STEP_LABELS[step]}
+                      </span>
+                      <span className="hidden @[40rem]:inline">{STEP_LABELS[step]}</span>
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </div>
 
               {/* Step 1 - Business Objective */}
               <TabsContent value="objective">
@@ -773,7 +852,9 @@ export function SprintGoalClient() {
                     </ProductGoalLine>
                     {/* Disabled until hydration: text typed earlier would be lost. */}
                     <ReadyFieldset>
+                      {/* A box per goal: words being typed never go into another sprint's. */}
                       <BlurTextarea
+                        key={cur.id}
                         id={objectiveId}
                         aria-label="Business objective"
                         placeholder="e.g., Increase user retention by streamlining the onboarding experience..."
@@ -796,23 +877,11 @@ export function SprintGoalClient() {
                       outcome-focused, and achievable.
                       {sprint && ` Saved here, it is also ${sprint.name}'s goal.`}
                     </p>
-                    <div className="relative">
-                      <BlurTextarea
-                        aria-label="Sprint goal"
-                        placeholder="e.g., Deliver a self-service onboarding flow that allows new users to complete setup within 3 minutes..."
-                        value={sprintGoal}
-                        onCommit={setGoalStatement}
-                        maxLength={GOAL_MAX_CHARS}
-                        className="min-h-[120px] bg-card border-border text-text placeholder:text-sub focus:border-accent-cyan/50 focus:ring-accent-cyan/20"
-                      />
-                      <span
-                        className={`absolute bottom-2 right-3 text-xs ${
-                          sprintGoal.length > GOAL_MAX_CHARS * 0.9 ? "text-danger" : "text-sub"
-                        }`}
-                      >
-                        {sprintGoal.length}/{GOAL_MAX_CHARS}
-                      </span>
-                    </div>
+                    <GoalStatementField
+                      key={cur.id}
+                      value={sprintGoal}
+                      onCommit={setGoalStatement}
+                    />
                     {sprintGoal.trim() && (
                       <div className="mt-3">
                         <SmartBadges result={goalCheck} tips={GOAL_TIPS} labels={GOAL_LABELS} />
@@ -862,6 +931,7 @@ export function SprintGoalClient() {
                 <AnimatePresence mode="wait">
                   <motion.div key="results" {...tabMotion}>
                     <OkrStep
+                      key={cur.id}
                       okrs={okrs}
                       okrIds={cur.okrIds}
                       notes={keyResults}
@@ -904,9 +974,9 @@ export function SprintGoalClient() {
         {/* ── Preview Panel ────────────────────────────────────────── */}
         <div className="lg:col-span-1 min-w-0">
           <Card className="bg-card border-border p-4 sm:p-6 lg:sticky lg:top-6">
-            <div className="flex items-center justify-between mb-4">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-semibold text-text">Preview</h2>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <AiPromptGenerator config={promptConfig} />
                 <ExportButton
                   filename="sprint-goal"
@@ -922,6 +992,7 @@ export function SprintGoalClient() {
 
             {isEmpty ? (
               <EmptyState
+                picture={AMR_NO_GOAL}
                 icon={Target}
                 padding="md"
                 action={<LoadExampleButton onLoad={loadExample} />}
@@ -971,15 +1042,13 @@ export function SprintGoalClient() {
                   <span className="text-xs font-semibold uppercase tracking-wider text-accent">
                     Acceptance Criteria
                   </span>
-                  {criteria.some((c) => c.text.trim()) ? (
+                  {written.length > 0 ? (
                     <ol className="list-decimal list-inside mt-1 space-y-1">
-                      {criteria
-                        .filter((c) => c.text.trim())
-                        .map((c) => (
-                          <li key={c.id} className="text-text">
-                            {c.text}
-                          </li>
-                        ))}
+                      {written.map((c) => (
+                        <li key={c.id} className="text-text">
+                          {c.text}
+                        </li>
+                      ))}
                     </ol>
                   ) : (
                     <p className="text-sub italic mt-1">No criteria added</p>
@@ -997,7 +1066,7 @@ export function SprintGoalClient() {
                     <ul className="mt-1 space-y-1">
                       {linkedOkrs.map((o) => (
                         <li key={o.id} className="text-text">
-                          {o.objective}{" "}
+                          <bdi>{o.objective}</bdi>{" "}
                           <span className="text-xs text-sub">({okrProgressLabel(o)})</span>
                         </li>
                       ))}

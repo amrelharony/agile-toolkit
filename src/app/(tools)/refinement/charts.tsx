@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { LIMIT_LABEL_MARGIN, PctLimitLines } from "@/components/charts/pct-limit-lines";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { ControlLines } from "./analysis";
 
@@ -45,7 +46,7 @@ export function PassRateTrendChart({
           mustn't be a tab stop. */}
       <LineChart
         data={data}
-        margin={{ top: 10, right: 16, left: -20, bottom: 0 }}
+        margin={{ top: 10, right: control ? LIMIT_LABEL_MARGIN : 16, left: -14, bottom: 0 }}
         accessibilityLayer={false}
       >
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
@@ -86,34 +87,7 @@ export function PassRateTrendChart({
             position: "insideTopRight",
           }}
         />
-        {control && (
-          <>
-            <ReferenceLine
-              y={control.centerLinePct}
-              stroke={colors.cyan}
-              strokeDasharray="2 4"
-              strokeOpacity={0.55}
-              label={{ value: "X̄", fill: colors.cyan, fontSize: 12, position: "right" }}
-              ifOverflow="extendDomain"
-            />
-            <ReferenceLine
-              y={control.uclPct}
-              stroke={colors.green}
-              strokeDasharray="2 4"
-              strokeOpacity={0.55}
-              label={{ value: "UCL", fill: colors.green, fontSize: 12, position: "right" }}
-              ifOverflow="extendDomain"
-            />
-            <ReferenceLine
-              y={control.lclPct}
-              stroke={colors.red}
-              strokeDasharray="2 4"
-              strokeOpacity={0.55}
-              label={{ value: "LCL", fill: colors.red, fontSize: 12, position: "right" }}
-              ifOverflow="extendDomain"
-            />
-          </>
-        )}
+        {control && <PctLimitLines control={control} />}
         <Line
           {...chartMotion}
           type="monotone"

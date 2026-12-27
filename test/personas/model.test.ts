@@ -391,6 +391,13 @@ describe("participant names a draft never takes", () => {
       "leo park",
       "leo",
     ]);
+    // An Arabic label is split on the Arabic comma.
+    expect(participantNames(log("سارة أحمد، مديرة"))).toEqual([
+      "سارة أحمد، مديرة",
+      "سارة أحمد",
+      "سارة",
+      "مديرة",
+    ]);
   });
 
   it("swaps a drafted name that is a participant's for a made-up one", () => {

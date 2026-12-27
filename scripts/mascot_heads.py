@@ -278,10 +278,12 @@ def skin_lab(m: dict, ref: dict):
 
 # ---------- matching the skin ----------
 
-def skin_weights(cell: Image.Image, face_lab, seg: dict | None = None) -> np.ndarray:
+def skin_weights(cell: Image.Image, face_lab, seg: dict | None = None, alone: bool = False) -> np.ndarray:
     """How much each pixel of a 2x cell is his skin (0..1), with soft edges: the
     skin joined to his face (ears and neck too), and hand-sized patches coloured
-    like it. Bread, a kite, an oud, a toy sheep and khaki trousers stay as drawn."""
+    like it. Bread, a kite, an oud, a toy sheep and khaki trousers stay as drawn.
+    With `alone`, he holds nothing: his hands count wherever they are and however
+    large, on the floor beside him or both together."""
     a = np.array(cell.convert("RGBA")).astype(np.float64)
     rgb, al = a[..., :3], a[..., 3]
     skin = skin_rule(rgb, al)
@@ -299,12 +301,15 @@ def skin_weights(cell: Image.Image, face_lab, seg: dict | None = None) -> np.nda
         hand = 3000
         top_limit = rows[0] + 0.5 * (rows[-1] - rows[0]) if len(rows) else 0
     reach = rows[0] + 0.70 * (rows[-1] - rows[0]) if len(rows) else 0  # his hands stay above this
-    for comp in components(skin & ~keep):
+    loose = skin & ~keep
+    if alone:  # a hand on his knee is one patch with the khaki, unless that goes first
+        loose &= np.hypot(lab[..., 1] - ref[1], lab[..., 2] - ref[2]) < np.hypot(lab[..., 1] - KHAKI_AB[0], lab[..., 2] - KHAKI_AB[1])
+    for comp in components(loose):
         n = len(comp[0])
-        if n < 150 or comp[0].mean() > reach:  # specks, and the khaki of his trousers
+        if n < 150 or (comp[0].mean() > reach and not alone):  # specks, and the khaki of his trousers
             continue
         face_sized = top_limit is not None and comp[0].min() < top_limit and n <= 9000
-        if n > hand and not face_sized:
+        if n > hand and not face_sized and not alone:
             continue
         med = np.median(lab[comp[0], comp[1]], 0)
         # Close to his face: lighter or darker is shading, but another hue isn't him.
@@ -318,8 +323,8 @@ def skin_weights(cell: Image.Image, face_lab, seg: dict | None = None) -> np.nda
     for _ in range(2):
         p = np.pad(w, 1, mode="edge")
         w = sum(p[1 + dy:1 + dy + w.shape[0], 1 + dx:1 + dx + w.shape[1]] for dy in (-1, 0, 1) for dx in (-1, 0, 1)) / 9
-    loose = (al > 0) & (rgb[..., 0] > rgb[..., 2])
-    return np.where(keep, 1.0, w * loose)
+    warm = (al > 0) & (rgb[..., 0] > rgb[..., 2])
+    return np.where(keep, 1.0, w * warm)
 
 
 def shift_lab(img: Image.Image, weights: np.ndarray, delta) -> Image.Image:
@@ -368,6 +373,7 @@ def _similar(lab: np.ndarray, comps, first: int, least: int, da: float, db: floa
 # His skin's a and b once the builder has matched it to the live sprite: what the
 # khaki of his trousers is told apart from.
 SKIN_AB = (21.0, 35.6)
+KHAKI_AB = (9.0, 28.0)  # the sheets' usual khaki, his trousers
 
 
 def garments(cell: Image.Image, skin: np.ndarray | None = None) -> dict:

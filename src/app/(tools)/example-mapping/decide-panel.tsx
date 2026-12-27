@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { BookPlus, Scissors, Send, Vote } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import {
   type ExampleMapVerdict,
   type Story,
 } from "@/lib/stores/workspace-types";
+import { focusSoon } from "@/lib/utils/focus-soon";
 
 /** The poll "Ask the room" opens in Quick Vote. */
 export const READY_POLL = {
@@ -58,6 +59,7 @@ export function DecidePanel({
   const suggested = suggestedVerdict(map);
   const splittable = map.rules.filter((r) => !splitHref(r));
   const pickedLive = picked.filter((id) => splittable.some((r) => r.id === id));
+  const rulesRef = useRef<HTMLUListElement>(null);
   const toggle = (id: string, on: boolean) =>
     setPicked((p) => (on ? [...p.filter((x) => x !== id), id] : p.filter((x) => x !== id)));
 
@@ -119,7 +121,7 @@ export function DecidePanel({
               <p className="text-xs text-sub">
                 Each picked rule becomes a backlog story of its own, with its examples as notes.
               </p>
-              <ul className="space-y-1">
+              <ul ref={rulesRef} className="space-y-1">
                 {map.rules.map((r) => {
                   const href = splitHref(r);
                   return (
@@ -142,7 +144,7 @@ export function DecidePanel({
                             onChange={(e) => toggle(r.id, e.target.checked)}
                             className="h-4 w-4 shrink-0 accent-[var(--accent)]"
                           />
-                          {r.text}
+                          <span className="min-w-0">{r.text}</span>
                         </label>
                       )}
                     </li>
@@ -155,7 +157,11 @@ export function DecidePanel({
                 size="sm"
                 disabled={pickedLive.length === 0}
                 onClick={() => {
-                  if (onSplit(pickedLive) > 0) setPicked([]);
+                  if (onSplit(pickedLive) === 0) return;
+                  setPicked([]);
+                  // Nothing is picked now, so this button is off: focus the first new story's link.
+                  const first = map.rules.findIndex((r) => pickedLive.includes(r.id));
+                  focusSoon(() => rulesRef.current?.children[first]?.querySelector("a"));
                 }}
               >
                 <Scissors aria-hidden="true" />

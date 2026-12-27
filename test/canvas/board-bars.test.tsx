@@ -160,6 +160,17 @@ describe("the board's card", () => {
     expect(nameButton()).toHaveAccessibleName(/Team retro/);
   });
 
+  it("gives focus back to its button when History closes", async () => {
+    boardBar();
+    openMenu(/Board menu$/);
+    await pickRow("History");
+    const drawer = await screen.findByRole("dialog", { name: "Tool history" });
+    act(() => {
+      fireEvent.keyDown(drawer, { key: "Escape" });
+    });
+    await waitFor(() => expect(nameButton()).toHaveFocus());
+  });
+
   it("runs Templates, Import and Activity once the menu has gone, focus on its button", async () => {
     const { actions } = boardBar();
     for (const [row, id] of [

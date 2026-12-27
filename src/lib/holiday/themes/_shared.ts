@@ -37,16 +37,26 @@ export function accentTokens(primary: string, secondary: string, glow: string) {
 // Interactivity builders
 // ---------------------------------------------------------------------------
 
+/** A short life for a particle the visitor adds, up to `seconds` long. A theme's
+ *  own drift round the screen for ever, so without one everything clicking and
+ *  moving the pointer added stayed, until it lay over the text and buttons. */
+function shortLife(seconds = 3) {
+  return { life: { count: 1, duration: { value: seconds } } };
+}
+
 export interface ClickBurstOptions {
   /** How many particles to push on each click. Default 6. */
   quantity?: number;
+  /** The longest a pushed particle lasts, in seconds. Default 3. */
+  seconds?: number;
 }
 
-/** Click anywhere → push N particles. tsparticles auto-positions at click. */
-export function clickBurst({ quantity = 6 }: ClickBurstOptions = {}) {
+/** Click anywhere → push N particles, gone again within seconds. tsparticles
+ *  auto-positions at click. */
+export function clickBurst({ quantity = 6, seconds }: ClickBurstOptions = {}) {
   return {
     events: { onClick: { enable: true, mode: "push" } },
-    modes: { push: { quantity } },
+    modes: { push: { quantity, particles: shortLife(seconds) } },
   };
 }
 
@@ -77,7 +87,9 @@ export function hoverAttract({ distance = 200, duration = 0.6 }: HoverOptions = 
 export function hoverTrail(color: string, quantity = 1) {
   return {
     events: { onHover: { enable: true, mode: "trail" } },
-    modes: { trail: { delay: 0.05, quantity, particles: { color: { value: color } } } },
+    modes: {
+      trail: { delay: 0.05, quantity, particles: { color: { value: color }, ...shortLife() } },
+    },
   };
 }
 
@@ -281,13 +293,13 @@ export function pulseGlowAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext)
   if (glow) {
     tl.fromTo(
       glow,
-      { opacity: 0.6, scale: 0.9, transformOrigin: "50px 60px" },
+      { opacity: 0.6, scale: 0.9, svgOrigin: "50 60" },
       { opacity: 1, scale: 1.18, duration: 2.4 },
       0
     );
   }
   if (star) {
-    ctx.gsap.set(star, { transformOrigin: "95px 32px" });
+    ctx.gsap.set(star, { svgOrigin: "95 32" });
     ctx.gsap.to(star, {
       rotation: 360,
       duration: 14,
@@ -381,6 +393,10 @@ export function textBannerAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext
     if (bottom) ctx.gsap.killTweensOf(bottom);
   };
 }
+
+/** For white artwork: an edge and a shadow, so that it shows on the light pages. */
+export const PALE_ARTWORK =
+  "[filter:drop-shadow(0_0_1px_rgb(0_0_0/0.7))_drop-shadow(0_1px_4px_rgb(0_0_0/0.35))] dark:[filter:none]";
 
 // Convenience export — themes spread this into `overlay`
 export function makeOverlay(

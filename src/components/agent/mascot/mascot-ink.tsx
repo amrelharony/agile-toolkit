@@ -26,7 +26,7 @@ interface Accent {
 }
 
 // Cue points are pose indices. Time follows any future retiming of the clip.
-const accents: Partial<Record<string, Accent>> = {
+export const accents: Partial<Record<string, Accent>> = {
   wink: { glyph: "glint", x: 52, y: 49, step: 2 },
   hairTidy: { glyph: "flick", x: 56, y: 24, step: 2 },
   listenLeft: { glyph: "listen", x: 50, y: 57, step: 1, mirror: true },
@@ -46,6 +46,28 @@ const accents: Partial<Record<string, Accent>> = {
   yes: { glyph: "check", x: 140, y: 51, step: 1 },
   thumbsUp: { glyph: "glint", x: 45, y: 73, step: 1 },
   bow: { glyph: "heart", x: 143, y: 49, step: 1 },
+
+  // The drawn versions (engine/reaction-clips.ts), placed against their own cells:
+  // his hands, his lean and the winking eye are elsewhere in those.
+  "drawn:wink": { glyph: "glint", x: 129, y: 44, step: 1 },
+  "drawn:hairTidy": { glyph: "flick", x: 58, y: 23, step: 1 },
+  "drawn:listenLeft": { glyph: "listen", x: 23, y: 74, step: 1, mirror: true },
+  "drawn:listenRight": { glyph: "listen", x: 161, y: 74, step: 1 },
+  "drawn:listenCloserLeft": { glyph: "listen", x: 23, y: 74, step: 1, mirror: true },
+  "drawn:listenCloserRight": { glyph: "listen", x: 161, y: 74, step: 1 },
+  "drawn:fingersWave": { glyph: "flick", x: 41, y: 47, step: 1 },
+  "drawn:heelTapLeft": { glyph: "tap", x: 40, y: 187, step: 2 },
+  "drawn:heelTapRight": { glyph: "tap", x: 160, y: 187, step: 2, mirror: true },
+  "drawn:bashful": { glyph: "heart", x: 138, y: 44, step: 1 },
+  "drawn:scan": { glyph: "lens", x: 17, y: 54, step: 0 },
+  "drawn:reread": { glyph: "read", x: 20, y: 88, step: 0 },
+  "drawn:rethink": { glyph: "undo", x: 137, y: 47, step: 1 },
+  "drawn:weigh": { glyph: "glint", x: 149, y: 60, step: 1 },
+  "drawn:unfold": { glyph: "open", x: 41, y: 73, step: 1 },
+  "drawn:yes": { glyph: "check", x: 142, y: 50, step: 1 },
+  "drawn:thumbsUp": { glyph: "glint", x: 31, y: 55, step: 1 },
+  "drawn:bow": { glyph: "heart", x: 139, y: 52, step: 1 },
+  "drawn:aha": { glyph: "glint", x: 49, y: 42, step: 0 },
 };
 
 // Draw the moving object and its hinge on separate layers. Their clocks start

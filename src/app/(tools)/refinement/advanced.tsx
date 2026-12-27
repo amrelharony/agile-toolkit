@@ -6,6 +6,7 @@ import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { fmt } from "@/lib/charts/chart-text";
 import { TREND_TEST_MIN, passRateAnalysis, trendSentence } from "./analysis";
@@ -13,9 +14,12 @@ import type { PassRecord } from "./session";
 
 // Recharts loads with the chart, not the page; the fixed-height box below
 // reserves the space while it does.
-const PassRateTrendChart = dynamic(() => import("./charts").then((m) => m.PassRateTrendChart), {
-  ssr: false,
-});
+const PassRateTrendChart = dynamic(
+  part(() => import("./charts").then((m) => m.PassRateTrendChart)),
+  {
+    ssr: false,
+  }
+);
 
 // Counted in stories: re-checking one replaces its record rather than
 // adding another, so "record more checks" would never get there.
@@ -44,6 +48,7 @@ export function PassRateAdvanced({ records }: { records: readonly PassRecord[] }
           unit={STORIES}
           action="Check"
           what="the pass-rate trend"
+          amr
         />
       ) : (
         <>

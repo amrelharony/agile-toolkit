@@ -12,7 +12,14 @@ import { InkMoment } from "@/components/ink/ink-moment";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
-import type { KeyResultCheckIn, Okr, Sprint, SprintGoal } from "@/lib/stores/workspace-types";
+import { part } from "@/components/shared/page-part";
+import type {
+  KeyResult,
+  KeyResultCheckIn,
+  Okr,
+  Sprint,
+  SprintGoal,
+} from "@/lib/stores/workspace-types";
 import {
   confidenceTrend,
   objectiveConfidence,
@@ -38,17 +45,24 @@ import { KeyResultForm } from "./key-result-form";
 import { ConfidenceBadge, KR_DELETE_SELECTOR, KeyResultRow } from "./key-result-row";
 import { ObjectiveForm } from "./objective-form";
 import { quarterKey } from "./view";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the chart, not the page; the fixed-height box
 // reserves the space while it does.
-const ConfidenceTrendChart = dynamic(() => import("./charts").then((m) => m.ConfidenceTrendChart), {
-  ssr: false,
-  loading: () => <div className="h-[200px]" aria-hidden="true" />,
-});
-const ProgressTrendChart = dynamic(() => import("./charts").then((m) => m.ProgressTrendChart), {
-  ssr: false,
-  loading: () => <div className="h-[200px]" aria-hidden="true" />,
-});
+const ConfidenceTrendChart = dynamic(
+  part(() => import("./charts").then((m) => m.ConfidenceTrendChart)),
+  {
+    ssr: false,
+    loading: () => <div className="h-[200px]" aria-hidden="true" />,
+  }
+);
+const ProgressTrendChart = dynamic(
+  part(() => import("./charts").then((m) => m.ProgressTrendChart)),
+  {
+    ssr: false,
+    loading: () => <div className="h-[200px]" aria-hidden="true" />,
+  }
+);
 
 const OUTCOME_TONE = {
   met: "border-success/40 text-success",
@@ -57,10 +71,12 @@ const OUTCOME_TONE = {
 } as const;
 
 export interface ObjectiveHandlers {
-  onEdit: (values: ObjectiveValues) => void;
+  /** `was` is the objective as its form last read it: what the values are held against. */
+  onEdit: (was: Okr, values: ObjectiveValues) => void;
   onDelete: () => void;
   onAddKr: (values: KeyResultValues) => void;
-  onEditKr: (krId: string, values: KeyResultValues) => void;
+  /** `was` is the key result as its form last read it. */
+  onEditKr: (was: KeyResult, values: KeyResultValues) => void;
   onDeleteKr: (krId: string) => void;
   onCheckIn: (krId: string, values: Omit<KeyResultCheckIn, "id">) => void;
   onRemoveCheckIn: (krId: string, checkIn: KeyResultCheckIn) => void;
@@ -150,7 +166,7 @@ export function ObjectiveCard({
           autoFocus
           submitLabel="Save objective"
           onSave={(values) => {
-            handlers.onEdit(values);
+            handlers.onEdit(okr, values);
             returnTo.current = "edit";
             setEditing(false);
           }}
@@ -181,9 +197,9 @@ export function ObjectiveCard({
               {achieved && <InkMoment mark="star" className="mt-0.5" />}
             </div>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sub">
-              <span className="font-data">{quarterKey(okr.quarter)}</span>
-              <span className="inline-flex items-center gap-1">
-                <User className="h-3 w-3" aria-hidden="true" />
+              <span className="min-w-0 font-data">{quarterKey(okr.quarter)}</span>
+              <span className="inline-flex max-w-full items-center gap-1 [overflow-wrap:anywhere]">
+                <User className="h-3 w-3 shrink-0" aria-hidden="true" />
                 {okr.owner?.trim() || "No owner"}
               </span>
             </p>
@@ -239,7 +255,7 @@ export function ObjectiveCard({
                 key={kr.id}
                 kr={kr}
                 today={today}
-                onEdit={(values) => handlers.onEditKr(kr.id, values)}
+                onEdit={(was, values) => handlers.onEditKr(was, values)}
                 onDelete={() => deleteKr(kr.id)}
                 onCheckIn={(values) => handlers.onCheckIn(kr.id, values)}
                 onRemoveCheckIn={(c) => handlers.onRemoveCheckIn(kr.id, c)}
@@ -335,8 +351,8 @@ export function ObjectiveCard({
             <AdvancedAnalysis summary="Advanced analysis: is confidence trending?">
               <p className="text-sm text-text">
                 {mk.significant && mk.trend !== "none"
-                  ? `Confidence is trending ${mk.trend === "up" ? "up" : "down"} across ${trend.length} check-in days (Mann-Kendall, p = ${mk.pValue.toFixed(3)}).`
-                  : `No clear trend across ${trend.length} check-in days (Mann-Kendall, p = ${mk.pValue.toFixed(3)}): the moves so far could be noise.`}
+                  ? `Confidence is trending ${mk.trend === "up" ? "up" : "down"} across ${trend.length} check-in days (Mann-Kendall, ${pText(mk.pValue, 3)}).`
+                  : `No clear trend across ${trend.length} check-in days (Mann-Kendall, ${pText(mk.pValue, 3)}): the moves so far could be noise.`}
               </p>
               <p className="text-xs text-sub">
                 Run from {MIN_SAMPLE.trend} check-in days; a rank test on the mean confidence per
@@ -362,12 +378,12 @@ export function ObjectiveCard({
         ) : (
           <ul className="flex flex-wrap gap-2">
             {links.map((g) => (
-              <li key={g.goalId}>
+              <li key={g.goalId} className="min-w-0">
                 <Link
                   href={g.sprintId ? sprintHref("/sprint-goal", g.sprintId) : "/sprint-goal"}
                   className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border border-border bg-bg px-2 py-1 text-xs text-text hover:border-accent/40 hover:text-accent"
                 >
-                  <span className="font-medium">{g.sprintName}</span>
+                  <span className="min-w-0 font-medium">{g.sprintName}</span>
                   {g.goal && <span className="min-w-0 truncate text-sub">{g.goal}</span>}
                   {g.met && (
                     <Badge variant="outline" className={OUTCOME_TONE[g.met]}>

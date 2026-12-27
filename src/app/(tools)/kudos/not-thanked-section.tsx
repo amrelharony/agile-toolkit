@@ -110,7 +110,7 @@ export function NotThankedSection({
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="gap-1.5"
+                      className="h-auto max-w-full gap-1.5 whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                       onClick={() => onSendTo(m.memberId)}
                     >
                       <Send className="h-3.5 w-3.5" aria-hidden="true" />

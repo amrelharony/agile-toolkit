@@ -205,6 +205,11 @@ describe("where an analysis stands", () => {
       /isn't in Retro Actions yet/
     );
     expect(rootCauseVerdict([blank(), blank({ id: "b" })])).toMatch(/2 analyses are still looking/);
+    const sentTo = [{ route: "retro-action" as const, targetId: "card", at: NOW }];
+    expect(rootCauseVerdict([blank({ sentTo })])).toBe("The countermeasure is in Retro Actions.");
+    expect(rootCauseVerdict([blank({ sentTo }), blank({ id: "b", sentTo })])).toBe(
+      "All 2 countermeasures are in Retro Actions."
+    );
   });
 
   it("counts a send only while its action is still on a retro board", () => {
@@ -221,6 +226,9 @@ describe("where an analysis stands", () => {
     expect(analysisStage(sent, gone)).toBe("countermeasure");
     expect(sentLink(sent, gone)).toBeUndefined();
     expect(rootCauseVerdict([sent], gone)).toMatch(/isn't in Retro Actions yet/);
+    // Its retro was deleted, but the next one carried the action over: still sent.
+    const carried = liveOnBoards([{ cards: [{ id: "card-9", carriedFrom: "card-1" }] }]);
+    expect(analysisStage(sent, carried)).toBe("sent");
     // Without a way to tell, a recorded link counts.
     expect(analysisStage(sent)).toBe("sent");
     // Other routes' links aren't checked against the boards.

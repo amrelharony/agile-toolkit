@@ -11,6 +11,7 @@ import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { fmt, listAnd } from "@/lib/charts/chart-text";
 import { dayLabel, type WeekPoint } from "./helpers";
+import { pText } from "@/lib/analytics/p-text";
 
 /** Weeks before the trend test runs. */
 export const TREND_TEST_MIN = MIN_SAMPLE.trend;
@@ -29,12 +30,12 @@ export interface ImpedimentAnalysis {
 /** "More impediments are being raised each week (Mann-Kendall p = 0.01)." */
 export function trendSentence(raised: number[]): string {
   const t = mannKendall(raised);
-  const p = t.pValue.toFixed(2);
+  const p = pText(t.pValue);
   if (!t.significant || t.trend === "none")
-    return `No clear trend in how many impediments are raised each week (Mann-Kendall p = ${p}).`;
+    return `No clear trend in how many impediments are raised each week (Mann-Kendall ${p}).`;
   return t.trend === "up"
-    ? `More impediments are being raised each week (Mann-Kendall p = ${p}).`
-    : `Fewer impediments are being raised each week (Mann-Kendall p = ${p}).`;
+    ? `More impediments are being raised each week (Mann-Kendall ${p}).`
+    : `Fewer impediments are being raised each week (Mann-Kendall ${p}).`;
 }
 
 /** "Impediments raised a week rose from about 1 to 4 from the week of 5 Oct." */

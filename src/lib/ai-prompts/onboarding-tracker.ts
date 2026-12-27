@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, cutNote, formatTable, latestNote } from "./prompt-utils";
 import type { Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 // The tracker's own definitions (pure, server-safe): a milestone's status
@@ -79,6 +79,8 @@ export function generateOnboardingTrackerPrompts(
       ];
     })
   );
+  const personNote = latestNote(15, onboardees.length, "people");
+  const lateNote = cutNote(20, late.length, "milestones, the overdue ones first");
 
   const lateTable =
     late.length > 0
@@ -126,7 +128,7 @@ export function generateOnboardingTrackerPrompts(
           "Onboarding Speed Tracker",
           `${people}. ${buddies} of ${onboardees.length} ${buddies === 1 ? "has" : "have"} a buddy. Time to productivity: ${markStatText(stats.productive)}.`
         ) +
-        `## People\n\n${personTable}${wsContext}\n\n## Questions\n\n1. Which onboardees would benefit most from a dedicated mentor right now?\n2. What pairing patterns (PR review buddies, shadow rotations, codebase tours) fit each person's stage?\n3. Suggest a 4-week mentorship cadence and the specific milestones it should support.`,
+        `## People\n\n${personTable}${personNote}${wsContext}\n\n## Questions\n\n1. Which onboardees would benefit most from a dedicated mentor right now?\n2. What pairing patterns (PR review buddies, shadow rotations, codebase tours) fit each person's stage?\n3. Suggest a 4-week mentorship cadence and the specific milestones it should support.`,
     },
   ];
 }

@@ -523,7 +523,7 @@ export const TOOL_SCENES: readonly ToolScenes[] = [
   // eval_logged is one score, not a comparison or a regression.
   { toolId: "llm-eval-tracker", open: ["x040.preview"], actions: {} },
   { toolId: "prompt-registry", open: ["x041"], actions: { prompt_drafted: ["x041"] } },
-  // section_updated is logged whenever a field loses focus, changed or not.
+  // section_updated is any change to any section, even one cleared, and Amr hears no payload.
   { toolId: "ai-feature-spec", open: ["x042"], actions: {} },
   // Marking one resolved attaches no source and records no correction.
   { toolId: "hallucination-log", open: ["x043.preview"], actions: {} },

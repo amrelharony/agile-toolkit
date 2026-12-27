@@ -33,7 +33,11 @@ export function GatePassControlChart({
 }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={[...data]} margin={{ top: 8, right: 28, left: -12, bottom: 0 }}>
+      <LineChart
+        accessibilityLayer={false}
+        data={[...data]}
+        margin={{ top: 8, right: 28, left: -12, bottom: 0 }}
+      >
         <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
         <XAxis
           dataKey="label"
@@ -97,6 +101,7 @@ export function SkippedGatesChart({ data }: { data: readonly SkippedRow[] }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart
+        accessibilityLayer={false}
         data={[...data]}
         layout="vertical"
         margin={{ top: 4, right: 16, left: 4, bottom: 4 }}

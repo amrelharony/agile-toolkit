@@ -33,7 +33,7 @@ export interface DoraAnalysis {
   shifts: string | null;
 }
 
-const p = (v: number) => (v < 0.001 ? "p < 0.001" : `p = ${v.toFixed(3)}`);
+const p = (v: number) => pText(v, 3);
 
 const stored = (metric: DoraMetric, v: number) => (metric === "changeFailRate" ? v / 100 : v);
 

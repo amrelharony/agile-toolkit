@@ -7,6 +7,7 @@ import { PersonPicker } from "@/components/team/person-picker";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useHydrated } from "@/hooks/use-hydrated";
 import {
   nowWallClock,
   sampleErrors,
@@ -94,7 +95,9 @@ export function SampleForm({
     resetOnSave: !editing,
   });
   const { draft, update, errors } = form;
-  const max = nowWallClock();
+  // Not in the first HTML, built on another day: the latest moment the boxes
+  // take would stay stuck on it.
+  const max = useHydrated() ? nowWallClock() : undefined;
   const time = (
     field: "openedAt" | "firstReviewAt" | "mergedAt",
     label: string,

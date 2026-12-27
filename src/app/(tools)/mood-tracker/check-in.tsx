@@ -54,6 +54,7 @@ export function validateMember(
 function MemberRow({
   member,
   day,
+  today,
   entry,
   readOnly,
   takeFocus,
@@ -64,6 +65,7 @@ function MemberRow({
 }: {
   member: TeamMember;
   day: string;
+  today: string;
   entry: MoodEntry | undefined;
   readOnly: boolean;
   takeFocus: boolean;
@@ -75,19 +77,38 @@ function MemberRow({
   // A note-first placeholder from an older build has no mood yet.
   const real = entry && !entry.isPlaceholder ? entry : undefined;
   const [note, setNote] = useState(entry?.note ?? "");
+  const [inNote, setInNote] = useState(false);
   const groupRef = useRef<HTMLDivElement>(null);
-  useEffect(() => setNote(entry?.note ?? ""), [entry?.note, day]);
+  // The day and note last shown, and the last day shown while it was today.
+  const last = useRef({ day, live: today, saved: entry?.note ?? "" });
+  useEffect(() => {
+    const was = last.current;
+    const saved = entry?.note ?? "";
+    last.current = { day, live: day === today ? day : was.live, saved };
+    // A note typed and not saved yet stays when the clock moves on at midnight,
+    // or when another device saves one for the same person and day.
+    const byClock = was.day !== day && was.day === was.live && day === today;
+    const unsaved = note !== was.saved && note.trim() !== saved.trim();
+    if (unsaved && (was.day === day || (byClock && !saved))) return;
+    setNote(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when another note is shown, not per keystroke
+  }, [entry?.note, day]);
   useEffect(() => {
     if (!takeFocus) return;
     groupRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
     onFocusTaken();
   }, [takeFocus, onFocusTaken]);
 
-  const typedOnly = !real && note.trim().length > 0;
+  // Leaving the box saves the note on a check-in; one typed before there was a
+  // check-in (here, or from another device meanwhile) waits for a face.
+  const waiting =
+    note.trim() !== "" && (!real || (!inNote && note.trim() !== (real.note ?? "").trim()));
   return (
     <li className="space-y-2 rounded-lg border border-border bg-bg p-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="w-full text-sm text-text sm:w-40 sm:truncate">{member.name}</span>
+        <span className="w-full min-w-0 text-sm text-text [overflow-wrap:anywhere] sm:w-40">
+          {member.name}
+        </span>
         <div
           ref={groupRef}
           role="group"
@@ -131,7 +152,9 @@ function MemberRow({
         maxLength={MOOD_NOTE_MAX}
         disabled={readOnly}
         onChange={(e) => setNote(e.target.value)}
+        onFocus={() => setInNote(true)}
         onBlur={() => {
+          setInNote(false);
           // An existing check-in takes the note in place; without one it waits for a face.
           if (real && note.trim() !== (real.note ?? "")) onNote(note);
         }}
@@ -140,7 +163,7 @@ function MemberRow({
         className="resize-none bg-surface text-xs"
         aria-label={`Note for ${member.name}`}
       />
-      {typedOnly && (
+      {waiting && (
         <p className="text-xs text-sub">
           Pick a face to save the note with {member.name}&apos;s mood.
         </p>
@@ -213,9 +236,10 @@ export function CheckInCard({
         <ul className="space-y-2" aria-label={`Check-ins for ${shortDay(day)}`}>
           {members.map((m) => (
             <MemberRow
-              key={`${m.id}:${day}`}
+              key={m.id}
               member={m}
               day={day}
+              today={today}
               entry={checkInFor(entries, m.id, day)}
               readOnly={readOnly}
               takeFocus={focusMemberId === m.id}

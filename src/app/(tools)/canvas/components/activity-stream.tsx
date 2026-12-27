@@ -84,14 +84,14 @@ function ActivityStreamImpl({ boardId, onClose }: Props) {
             {events.slice(0, renderLimit).map((e) => (
               <li key={e.id} className="p-3 text-xs">
                 <div className="flex items-baseline justify-between mb-0.5">
-                  <span className="font-semibold text-text">{e.author}</span>
+                  <span className="min-w-0 font-semibold text-text">{e.author}</span>
                   <span className="text-xs text-sub font-mono">{relativeTime(e.at)}</span>
                 </div>
                 <div className="text-sub flex items-center gap-1.5">
                   <span className="text-xs uppercase font-bold text-accent bg-accent/10 px-1.5 py-0.5 rounded">
                     {e.kind}
                   </span>
-                  <span className="text-text">{e.summary}</span>
+                  <span className="min-w-0 text-text">{e.summary}</span>
                 </div>
               </li>
             ))}

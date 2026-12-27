@@ -11,7 +11,8 @@
  *
  * If the host's tab closes without ending the room, the earliest-joined
  * participant takes over as host after 10 s (the hook's host migration),
- * and gets the host controls here: stories, reveal, remove, End room.
+ * and gets the host controls here: stories, reveal, remove, End room. Once
+ * the host is back, the room is theirs again and the controls go.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -25,6 +26,13 @@ import { VISITOR_LIMITS, type VisitorIdentity } from "@/lib/realtime/visitor-roo
 import { useRoomExtras } from "@/lib/realtime/use-room-extras";
 import { RoomReactions } from "@/components/collab/room-reactions";
 import { TypedCodeHint } from "@/components/collab/typed-code-hint";
+import { RoomClosedWords } from "@/components/collab/room-closed-panel";
+import { AmrStill } from "@/components/shared/amr-still";
+import { AMR_LEFT_ROOM } from "@/lib/mascot/pictures/left-room";
+import { AMR_NOBODY_HOSTING } from "@/lib/mascot/pictures/nobody-hosting";
+import type { AmrPicture } from "@/lib/mascot/pictures/picture";
+import { AMR_THAT_IS_A_WRAP } from "@/lib/mascot/pictures/that-is-a-wrap";
+import { AMR_WAITING_FOR_HOST } from "@/lib/mascot/pictures/waiting-for-host";
 import { SessionScreen } from "./session-screen";
 import { usePokerSession, type VisitorLeaveReason } from "./use-poker-session";
 import { useAutoSeat } from "./use-auto-seat";
@@ -109,8 +117,17 @@ export function VisitorPokerRoom({ code, identity, onLeave }: VisitorPokerRoomPr
   if (!session) {
     return (
       <main className="min-h-screen-dvh flex flex-col items-center justify-center gap-4 px-4 text-center">
+        {/* His space is kept while it connects, so the line doesn't move when he comes. */}
+        <div className="flex h-24 items-end sm:h-28">
+          {(isConnected || waitingLong) && (
+            <AmrStill
+              picture={waitingLong ? AMR_NOBODY_HOSTING : AMR_WAITING_FOR_HOST}
+              decorative
+            />
+          )}
+        </div>
         <div className="flex items-center gap-2 text-sub text-sm" role="status">
-          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+          {!isConnected && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
           {isConnected ? "Waiting for the host to share the session…" : "Connecting to the room…"}
         </div>
         {waitingLong && (
@@ -197,6 +214,14 @@ const OVER_TITLES: Record<VisitorLeaveReason, string> = {
   idle: "The room closed after a long time without activity",
 };
 
+/** What Amr shows beside the ending; being removed gets the plain notice. */
+const OVER_PICTURES: Partial<Record<VisitorLeaveReason, AmrPicture>> = {
+  "host-ended": AMR_THAT_IS_A_WRAP,
+  ended: AMR_THAT_IS_A_WRAP,
+  expired: AMR_LEFT_ROOM,
+  idle: AMR_LEFT_ROOM,
+};
+
 function RoomOver({
   reason,
   session,
@@ -211,6 +236,7 @@ function RoomOver({
   return (
     <RoomNotice
       title={OVER_TITLES[reason]}
+      picture={OVER_PICTURES[reason]}
       announcement={
         reason === "kicked" ? OVER_TITLES.kicked : `Room ended. ${OVER_TITLES[reason]}.`
       }
@@ -235,6 +261,7 @@ function RoomOver({
  */
 function RoomNotice({
   title,
+  picture,
   announcement,
   children,
   actions,
@@ -242,6 +269,8 @@ function RoomNotice({
   leaveLabel = "Back",
 }: {
   title: string;
+  /** Amr in place of the warning sign, where the room simply ended. */
+  picture?: AmrPicture;
   announcement: string;
   children: React.ReactNode;
   actions?: React.ReactNode;
@@ -258,15 +287,19 @@ function RoomNotice({
   return (
     <main className="min-h-screen-dvh flex items-center justify-center px-4">
       <section className="w-full max-w-md rounded-xl border border-border bg-surface p-6 flex flex-col gap-4">
-        <h1
-          ref={headingRef}
-          tabIndex={-1}
-          className="flex items-start gap-2 text-lg font-semibold text-text outline-none"
-        >
-          <AlertTriangle className="mt-1 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-          {title}
-        </h1>
-        <p className="text-sm text-sub">{children}</p>
+        <RoomClosedWords picture={picture}>
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="flex items-start gap-2 text-lg font-semibold text-text outline-none"
+          >
+            {!picture && (
+              <AlertTriangle className="mt-1 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+            )}
+            {title}
+          </h1>
+          <p className="text-sm text-sub">{children}</p>
+        </RoomClosedWords>
         <div className="flex flex-wrap items-center gap-2">
           {actions}
           {onLeave && (

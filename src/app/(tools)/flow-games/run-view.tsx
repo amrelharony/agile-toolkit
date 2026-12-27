@@ -1,12 +1,15 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { Flag, RotateCcw, X } from "lucide-react";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { Button } from "@/components/ui/button";
 import { FLOW_GAME_CARDS } from "@/lib/flow-games/games";
 import { debriefInputFor, hasRound } from "@/lib/flow-games/model";
 import type { FlowGameRun } from "@/lib/flow-games/state";
+import { AMR_WELL_PLAYED } from "@/lib/mascot/pictures/well-played";
 import { isExampleId } from "@/lib/utils/example-id";
 import type { BallActions } from "./ball-view";
 import type { DebriefActions } from "./debrief-panel";
@@ -19,14 +22,29 @@ import { runLine } from "./saved-games";
 // Each game's view, and the debrief with its AI kit and Send to menu, load
 // on first use: a page that never opens a game never downloads them.
 const loading = () => <WorkspaceLoading>Loading the game…</WorkspaceLoading>;
-const PennyView = dynamic(() => import("./penny-view").then((m) => m.PennyView), { loading });
-const DotsView = dynamic(() => import("./dots-view").then((m) => m.DotsView), { loading });
-const FeaturebanView = dynamic(() => import("./featureban-view").then((m) => m.FeaturebanView), {
-  loading,
-});
-const DebtView = dynamic(() => import("./debt-view").then((m) => m.DebtView), { loading });
-const BallView = dynamic(() => import("./ball-view").then((m) => m.BallView), { loading });
-const DebriefPanel = dynamic(() => import("./debrief-panel").then((m) => m.DebriefPanel));
+const PennyView = dynamic(
+  part(() => import("./penny-view").then((m) => m.PennyView)),
+  { loading }
+);
+const DotsView = dynamic(
+  part(() => import("./dots-view").then((m) => m.DotsView)),
+  { loading }
+);
+const FeaturebanView = dynamic(
+  part(() => import("./featureban-view").then((m) => m.FeaturebanView)),
+  {
+    loading,
+  }
+);
+const DebtView = dynamic(
+  part(() => import("./debt-view").then((m) => m.DebtView)),
+  { loading }
+);
+const BallView = dynamic(
+  part(() => import("./ball-view").then((m) => m.BallView)),
+  { loading }
+);
+const DebriefPanel = dynamic(part(() => import("./debrief-panel").then((m) => m.DebriefPanel)));
 
 export interface RunActions {
   penny: PennyActions;
@@ -71,7 +89,9 @@ export function RunView({ run, actions }: { run: FlowGameRun; actions: RunAction
             </p>
           )}
           {run.finishedAt && !example && (
-            <p className="mt-1 text-sm text-sub">Finished. Only the debrief changes now.</p>
+            <AmrBeside picture={AMR_WELL_PLAYED} className="mt-2">
+              <p className="text-sm text-sub">Finished. Only the debrief changes now.</p>
+            </AmrBeside>
           )}
           {example && (
             <p className="mt-1 text-sm text-sub">

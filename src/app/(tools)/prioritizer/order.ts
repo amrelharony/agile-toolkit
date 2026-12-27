@@ -28,6 +28,15 @@ export function savedOrder(items: readonly BacklogItem[]): string[] {
     .map((i) => i.id);
 }
 
+/**
+ * Each ordered item's place as it is read, by id: 1, 2, 3 in the saved order.
+ * The saved ranks keep a gap where an item was deleted, until the order is
+ * saved again.
+ */
+export function orderPlaces(items: readonly BacklogItem[]): ReadonlyMap<string, number> {
+  return new Map(savedOrder(items).map((id, i) => [id, i + 1]));
+}
+
 /** True when two orders list the same ids in the same order. */
 export const sameOrder = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((id, i) => id === b[i]);

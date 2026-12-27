@@ -29,6 +29,7 @@ import {
   type MethodScore,
 } from "@/lib/prioritization/methods";
 import { decidedOrder, rankByMethod } from "@/lib/prioritization/rank";
+import { NAME_MAX } from "../hub-form";
 import { itemName, methodPlaces, methodText } from "../method-text";
 import { useTableName } from "../use-table-name";
 import { methodsVerdict } from "../verdict";
@@ -90,7 +91,11 @@ export function ScoresTab({
       key: "item",
       header: "Item",
       primary: true,
-      cell: (r) => itemName(r.item.name, 80),
+      cell: (r) => (
+        <span className="block min-w-40 [overflow-wrap:anywhere]">
+          {itemName(r.item.name, NAME_MAX)}
+        </span>
+      ),
       sortValue: (r) => r.item.name.trim().toLowerCase(),
     },
     ...FRAMEWORKS.map(

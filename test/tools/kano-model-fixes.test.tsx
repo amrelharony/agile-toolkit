@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -463,6 +463,74 @@ describe("Kano fixes: announcements and focus", () => {
     );
   });
 
+  it("keeps counts another tab saved while the editor was open", () => {
+    useWorkspaceStore.setState({
+      prioritizations: [feature("k1", "Search", counts(8, 5, 0, 0, 0, 0))],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Search" }));
+    const editor = screen.getByRole("button", { name: "Save" }).closest("form") as HTMLElement;
+    act(() =>
+      useWorkspaceStore.setState({
+        prioritizations: [feature("k1", "Search", counts(9, 5, 0, 0, 0, 0))],
+      })
+    );
+    fireEvent.change(within(editor).getByLabelText(/^Performance/), { target: { value: "7" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(stored("k1")?.fields).toMatchObject({ kanoA: 9, kanoO: 7, kanoN: 16 });
+  });
+
+  it("saves a count or a title set back after another tab changed it in the open editor", () => {
+    const start = feature("k1", "Search", counts(8, 5, 0, 0, 0, 0));
+    const elsewhere = feature("k1", "Find", counts(9, 5, 0, 0, 0, 0));
+    useWorkspaceStore.setState({ prioritizations: [start] });
+    renderPage();
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit Search" }));
+      act(() => useWorkspaceStore.setState({ prioritizations: [elsewhere] }));
+      const editor = within(screen.getByRole("button", { name: "Save" }).closest("form")!);
+      expect(editor.getByLabelText(/^Feature title/)).toHaveValue("Find");
+      expect(editor.getByLabelText(/^Attractive/)).toHaveValue(9);
+      return editor;
+    };
+    const editor = open();
+    fireEvent.change(editor.getByLabelText(/^Feature title/), { target: { value: "Search" } });
+    fireEvent.change(editor.getByLabelText(/^Attractive/), { target: { value: "8" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(stored("k1")).toMatchObject({ title: "Search", fields: { kanoA: 8 } });
+    // Left alone, the other tab's title and count stay.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(stored("k1")).toMatchObject({ title: "Find", fields: { kanoA: 9 } });
+  });
+
+  it("keeps an open editor, and what's typed, in its list when another tab changes the category", () => {
+    const attractive = feature("k1", "Search", counts(9, 1, 1, 0, 0, 0));
+    const mustBe = feature("k2", "Sign in", counts(0, 0, 9, 0, 0, 0));
+    useWorkspaceStore.setState({ prioritizations: [attractive, mustBe] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Search" }));
+    const title = within(list("Attractive")).getByLabelText<HTMLInputElement>(/^Feature title/);
+    fireEvent.change(title, { target: { value: "Search by tag" } });
+    act(() =>
+      useWorkspaceStore.setState({
+        prioritizations: [{ ...attractive, fields: counts(1, 1, 9, 0, 0, 0) }, mustBe],
+      })
+    );
+    expect(title.isConnected).toBe(true);
+    expect(title).toHaveFocus();
+    expect(title).toHaveValue("Search by tag");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    // Closed, it goes to the list its answers put it in, and focus with it.
+    expect(listed("Must-be").some((text) => text.includes("Search by tag"))).toBe(true);
+    expect(screen.queryByRole("region", { name: /^Attractive/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit Search by tag" })).toHaveFocus();
+    expect(stored("k1")).toMatchObject({
+      title: "Search by tag",
+      fields: { kanoM: 9, kanoA: 1 },
+    });
+  });
+
   it("puts focus back on the row's Edit button after Save and after Cancel", () => {
     useWorkspaceStore.setState({
       prioritizations: [
@@ -492,5 +560,48 @@ describe("Kano fixes: announcements and focus", () => {
     editor = screen.getByRole("button", { name: "Save" }).closest("form") as HTMLElement;
     fireEvent.click(within(editor).getByRole("button", { name: "Cancel" }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit Dark mode" }));
+  });
+});
+
+describe("Kano fixes: the list, the exports and the plot agree", () => {
+  const half = feature("a", "Half missed", counts(0, 5, 5, 5, 0, 0));
+  const missed = feature("b", "Missed most", counts(0, 0, 20, 0, 0, 0));
+  const same = feature("c", "Same as half", counts(0, 5, 5, 5, 0, 0));
+
+  it("exports in list order, and numbers the plot the same way", () => {
+    const ranked = kanoRows([half, missed, same]);
+    const order = ["Missed most", "Half missed", "Same as half"];
+    expect(toCsv(ranked).rows.map((r) => r[0])).toEqual(order);
+    expect(plotted(ranked).map((f) => f.ranked.row.title)).toEqual(order);
+    const md = toMarkdown(ranked);
+    expect(md.indexOf("| Missed most")).toBeLessThan(md.indexOf("| Half missed"));
+  });
+
+  it("stands dots with the same Better and Worse side by side", () => {
+    const [alone, first, second] = dotOffsets(plotted(kanoRows([half, missed, same])));
+    for (const at of [alone, first]) expect(Math.hypot(at.dx, at.dy)).toBe(0);
+    // A dot is 20 px across.
+    expect(Math.hypot(second.dx, second.dy)).toBeGreaterThanOrEqual(20);
+  });
+
+  it("names every feature of a tie, and none for a Better or Worse of 0", () => {
+    expect(plotSummary(plotted(kanoRows([half, same])))).toBe(
+      "2 features with enough answers. " +
+        "Most satisfying to have: “Half missed” and “Same as half” (Better 0.33). " +
+        "Most missed when absent: “Half missed” and “Same as half” (Worse -0.67)."
+    );
+    expect(plotSummary(plotted(kanoRows([missed])))).toBe(
+      "1 feature with enough answers. None satisfies more for being there (Better 0). " +
+        "Most missed when absent: “Missed most” (Worse -1)."
+    );
+  });
+
+  it("moves focus after a delete to a neighbour's Edit button, else the form", () => {
+    useWorkspaceStore.setState({ prioritizations: [half, missed] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Missed most" }));
+    expect(screen.getByRole("button", { name: "Edit Half missed" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Half missed" }));
+    expect(screen.getByLabelText(/Feature title/)).toHaveFocus();
   });
 });

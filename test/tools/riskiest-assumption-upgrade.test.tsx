@@ -585,6 +585,37 @@ describe("after review", () => {
     );
   });
 
+  it.each<[string, Partial<Assumption>, string, string]>([
+    ["cleared rating", { riskLevel: undefined }, "Assumptions not rated yet", "Save"],
+    ["status", { status: "validated" }, "Tested assumptions", "Cancel"],
+  ])(
+    "keeps an open editor, and what's typed, in its list on another tab's %s",
+    (_what, change, list, close) => {
+      const a = as("a", "Teams pay", { riskLevel: 5, evidenceLevel: 1 });
+      const b = as("b", "Admins want SSO", { riskLevel: 4, evidenceLevel: 2 });
+      const ranked = () => within(section("Ranked assumptions, test the first one first"));
+      seed([a, b]);
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Edit Teams pay" }));
+      nextFrame();
+      const box = ranked().getByLabelText<HTMLInputElement>(/^Assumption/);
+      act(() => box.focus());
+      fireEvent.change(box, { target: { value: "Teams pay monthly" } });
+      act(() => seed([{ ...a, ...change }, b]));
+      expect(box.isConnected).toBe(true);
+      expect(box).toHaveFocus();
+      expect(box).toHaveValue("Teams pay monthly");
+      expect(ranked().getAllByRole("listitem")[0]).toContainElement(box);
+      fireEvent.click(ranked().getByRole("button", { name: close }));
+      nextFrame();
+      // Closed, it goes to the list it belongs in now, and focus with it.
+      const name = close === "Save" ? "Teams pay monthly" : "Teams pay";
+      expect(within(section(list)).getByRole("article", { name })).toBeInTheDocument();
+      expect(ranked().queryByRole("article", { name })).toBeNull();
+      expect(screen.getByRole("button", { name: `Edit ${name}` })).toHaveFocus();
+    }
+  );
+
   it("follows a card into Tested with focus on its status, and after Mark", () => {
     seed(
       [
@@ -645,5 +676,49 @@ describe("after review", () => {
     fireEvent.click(radio(card("One"), "Risk", 4));
     nextFrame();
     expect(document.activeElement).toBe(other);
+  });
+});
+
+describe("an assumption's form open while another tab saves", () => {
+  it("saves a field set back or cleared after another tab changed it", () => {
+    const start = as("a1", "Leads read it");
+    const elsewhere = as("a1", "Leads read it daily", { description: "From two calls" });
+    seed([start]);
+    renderPage();
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit Leads read it" }));
+      act(() => seed([elsewhere]));
+      const form = within(screen.getByRole("button", { name: "Save" }).closest("form")!);
+      expect(form.getByDisplayValue("Leads read it daily")).toBeInTheDocument();
+      return form;
+    };
+    const form = open();
+    fireEvent.change(form.getByDisplayValue("Leads read it daily"), {
+      target: { value: "Leads read it" },
+    });
+    fireEvent.change(form.getByDisplayValue("From two calls"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(one("a1")).toEqual(start);
+    // Left alone, the other tab's words stay.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(one("a1")).toEqual(elsewhere);
+  });
+
+  it("writes only what the form changed", () => {
+    seed([as("a1", "Leads read it")]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Leads read it" }));
+    act(() => seed([as("a1", "Leads read it", { description: "From two calls", riskLevel: 4 })]));
+    const form = screen.getByRole("button", { name: "Save" }).closest("form")!;
+    fireEvent.change(within(form).getByLabelText(/^Test idea/), {
+      target: { value: "Ask five leads" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(one("a1")).toMatchObject({
+      testIdea: "Ask five leads",
+      description: "From two calls",
+      riskLevel: 4,
+    });
   });
 });

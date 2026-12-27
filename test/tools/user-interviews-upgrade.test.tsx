@@ -214,6 +214,23 @@ describe("themes per participant", () => {
     expect(screen.getByText("2 interviews with “pricing”")).toBeInTheDocument();
     fireEvent.click(within(tagged).getByRole("button", { name: "Clear filter" }));
     expect(screen.queryByRole("region", { name: "Quotes tagged pricing" })).toBeNull();
+    // The pressed button went with the quotes: focus is back on the theme.
+    expect(screen.getByRole("button", { name: /^pricing/ })).toHaveFocus();
+  });
+
+  it("Clear filter goes to the first theme once Show fewer has folded the picked one away", () => {
+    // Two people for the first theme, one for each of the other 25.
+    const tags = Array.from({ length: 25 }, (_, i) => `t${String(i).padStart(2, "0")}`);
+    seed([
+      interview("a", "Sara", { quotes: [quote("q1", "one", ["first", ...tags])] }),
+      interview("b", "Tom", { quotes: [quote("q2", "two", ["first"])] }),
+    ]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Show all 26" }));
+    fireEvent.click(screen.getByRole("button", { name: /^t24 / }));
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+    expect(screen.getByRole("button", { name: /^first / })).toHaveFocus();
   });
 
   it("the agent counts the same participants and themes", async () => {
@@ -318,6 +335,23 @@ describe("interviews and quotes", () => {
     fireEvent.blur(name);
     expect(one("i")?.participant).toBe("Dana");
     expect(within(pane()).getByRole("alert")).toHaveTextContent(/pseudonym/);
+  });
+
+  it("keeps a name being typed, and the choice to leave the text, when another device renames", () => {
+    seed([interview("i", "Dana", { context: "Dana buys every week" })]);
+    renderPage();
+    openInterview("Dana");
+    const name = within(pane()).getByLabelText(/^Participant/);
+    act(() => name.focus());
+    fireEvent.change(name, { target: { value: "Customer 3" } });
+    const box = () => within(pane()).getByRole<HTMLInputElement>("checkbox", { name: /Dan/ });
+    fireEvent.click(box());
+    expect(box().checked).toBe(false);
+    act(() => seed([interview("i", "Dan", { context: "Dan buys every week" })]));
+    expect(name).toHaveValue("Customer 3");
+    expect(box().checked).toBe(false);
+    act(() => name.blur());
+    expect(one("i")).toMatchObject({ participant: "Customer 3", context: "Dan buys every week" });
   });
 
   it("deletes a quote with Undo, back in its place", () => {
@@ -489,6 +523,15 @@ describe("first run, example and export", () => {
       for (const q of i.quotes)
         expect(validateQuote({ text: q.text, tags: q.tags.join(",") }).ok).toBe(true);
     }
+  });
+
+  it("exports Markdown newest first, as the page and the CSV list them", () => {
+    const list = [
+      interview("old", "Added last", { date: ago(30) }),
+      interview("new", "Added first", { date: ago(2) }),
+    ];
+    const md = interviewsToMarkdown(list, { anonymise: false });
+    expect(md.indexOf("Added first")).toBeLessThan(md.indexOf("Added last"));
   });
 
   it("exports Markdown with the themes and each interview", () => {

@@ -57,16 +57,20 @@ import { IconButton } from "@/components/ui/icon-button";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BacklogItem, PrioritizationItem, Workspace } from "@/lib/stores/workspace-types";
 import type { PromptDefinition } from "@/lib/ai-prompts/types";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import type { AmrPicture } from "@/lib/mascot/pictures/picture";
 import { emitSignal } from "@/lib/signals/signal-bus";
+import { cutText } from "@/lib/utils/cut-text";
 import { undoable } from "@/lib/utils/undoable";
 import { hasExampleItems, isExampleId } from "@/lib/utils/example-id";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { linkNewRow, saveMethodRow } from "@/lib/prioritization/backlog-links";
 import { linkedItem, methodRow } from "@/lib/prioritization/binding";
+import { editedInputs } from "@/lib/prioritization/edited-inputs";
 import {
   legacyDifferences,
   method as methodById,
@@ -86,14 +90,25 @@ import { MethodInputs } from "./method-inputs";
 const NO_ROWS: PrioritizationItem[] = [];
 const NO_ITEMS: BacklogItem[] = [];
 /** The add form's title, as a useReturnFocus key. */
-const ADD_TITLE = "add:title";
+export const ADD_TITLE = "add:title";
 /** The open row editor's title (one editor is open at a time). */
 const EDITOR_TITLE = "editor:title";
 
 /** A name short enough for a one-line toast. */
 export function shortName(name: string, max = 40): string {
   const t = name.trim() || "Untitled item";
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+  return t.length > max ? `${cutText(t, max - 1).trimEnd()}…` : t;
+}
+
+/**
+ * Where focus goes once a row is deleted, as a useReturnFocus key: the Edit
+ * button of the next row on screen (`ids`), else of the one before, else
+ * the add form's title.
+ */
+export function focusAfterRemove(ids: readonly string[], id: string): string {
+  const at = ids.indexOf(id);
+  const next = ids[at + 1] ?? ids[at - 1];
+  return next === undefined ? ADD_TITLE : `edit:${next}`;
 }
 
 /** A method form's draft: the title plus the method's inputs. */
@@ -132,6 +147,8 @@ export interface MethodToolConfig {
   title: string;
   description: string;
   icon: LucideIcon;
+  /** What Amr shows beside the empty state's text. */
+  picture: AmrPicture;
   /** "idea" / "ideas", for counts and copy. */
   noun: { one: string; many: string };
   /** The title field's label ("Idea or experiment"). */
@@ -255,10 +272,27 @@ export function withClears(m: PrioritizationMethod, d: MethodDraft): MethodDraft
   return out;
 }
 
+/**
+ * What a row's editor saves: the row as it reads now (`ranked`), with what
+ * was changed in the form since it `opened` written over it. The form's own
+ * copy would put back a field saved meanwhile in another tab.
+ */
+export function editedDraft(
+  m: PrioritizationMethod,
+  ranked: RankedRow,
+  opened: MethodDraft,
+  edited: MethodDraft
+): MethodDraft {
+  return withClears(m, editedInputs(draftFrom(ranked.row.title, ranked.values), opened, edited));
+}
+
 const isBlank = (v: unknown) => v === undefined || (typeof v === "string" && v.trim() === "");
 
-/** A draft's title as saved: trimmed, single-spaced, at most 200 characters. */
-const cleanTitle = (title: string) => title.trim().replace(/\s+/g, " ").slice(0, 200);
+/** A row's title is at most this long (methodRow and the backlog's names agree). */
+const TITLE_MAX = 200;
+
+/** A draft's title as saved: trimmed, single-spaced. */
+const cleanTitle = (title: string) => title.trim().replace(/\s+/g, " ");
 
 /**
  * Check a draft: the title, then the method's own rules (blanks are
@@ -279,6 +313,10 @@ export function validateMethodDraft(
     allowTitleOnly && titleOnly ? ({ ok: true, values: {} } as const) : m.validate(values, keep);
   const errors: FormErrors<string> = checked.ok ? {} : { ...checked.errors };
   if (!title) errors.title = "Enter a title.";
+  // Refused rather than cut: the end of a pasted story went without a word.
+  else if (title.length > TITLE_MAX) {
+    errors.title = `Keep the title to ${TITLE_MAX} characters (it has ${title.length}).`;
+  }
   if (Object.values(errors).some(Boolean) || !checked.ok) return { ok: false, errors };
   return { ok: true, values: { ...checked.values, title } };
 }
@@ -394,13 +432,15 @@ export function useMethodActions(config: MethodToolConfig): MethodActions {
       signal(saved);
     },
     remove(row) {
-      undoable({
-        label: `Deleted “${shortName(row.title)}”`,
-        apply: () => {
+      // Undo puts it back in its own place: equal scores and a bucket's rows
+      // keep the stored order.
+      removeRowWithUndo({
+        name: row.title.trim() || "Untitled item",
+        lists: ["prioritizations"],
+        remove: () => {
           removeOne(row.id);
           log(config.history.ITEM_REMOVED, { id: row.id });
         },
-        revert: () => upsert(row),
       });
     },
     loadExample() {
@@ -492,13 +532,13 @@ export function MethodRowEditor({
 }) {
   const m = methodById(config.methodId);
   const items = useWorkspaceStore((s) => s.backlogItems) ?? NO_ITEMS;
-  const start = draftFrom(ranked.row.title, ranked.values);
+  const [opened] = useState(() => draftFrom(ranked.row.title, ranked.values));
   const form = useItemForm<MethodDraft, MethodDraft, string>({
-    initial: start,
+    initial: opened,
     // What the row shows may stay as it is (an off-scale value is "Custom").
     validate: (d) => checkDraft(config, m, d, { editing: ranked, keep: ranked.values }),
     // Every input goes to the save, a blanked one as a clear.
-    onSave: (values) => onSave(withClears(m, values)),
+    onSave: (values) => onSave(editedDraft(m, ranked, opened, values)),
     resetOnSave: false,
   });
   const { formRef } = form;
@@ -717,7 +757,7 @@ function MethodRow({
         </span>
       )}
       <span className="inline-flex min-w-0 flex-1 basis-48 flex-wrap items-center gap-2 text-sm text-text">
-        <span className="break-words">{row.title}</span>
+        <span className="min-w-0 break-words">{row.title}</span>
         <BacklogRowLink row={row} />
       </span>
       {RowValues ? <RowValues ranked={ranked} /> : <DefaultRowValues method={m} ranked={ranked} />}
@@ -1009,6 +1049,7 @@ export function MethodTool({ config }: { config: MethodToolConfig }) {
 
         {ranked.length === 0 ? (
           <EmptyState
+            picture={config.picture}
             icon={config.icon}
             action={
               config.buildExample ? (

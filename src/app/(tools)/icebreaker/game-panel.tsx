@@ -7,6 +7,7 @@ import { Square } from "lucide-react";
 import { QuizRoomHost, type SaveQuizResult } from "@/components/collab/quiz-room";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { IceBreaker } from "@/lib/constants/icebreakers";
@@ -17,6 +18,7 @@ import { gameOfActivity, type IcebreakerGame } from "@/lib/icebreaker/games";
 import { withRound, type GameMode, type GameSession } from "@/lib/icebreaker/session";
 import type { QuizGame } from "@/lib/quiz/game";
 import { undoable } from "@/lib/utils/undoable";
+import { undoNote } from "@/lib/utils/undo-note";
 import {
   openGameSession,
   setGameSession,
@@ -29,24 +31,42 @@ const loading = () => <p className="text-sm text-sub">Getting the game ready…<
 
 /** One chunk per game, loaded when that game opens. */
 const GAMES: Partial<Record<IcebreakerGame, ComponentType<GameApi>>> = {
-  "two-truths": dynamic(() => import("./games/two-truths").then((m) => m.TwoTruthsGame), {
-    ssr: false,
-    loading,
-  }),
-  rather: dynamic(() => import("./games/rather").then((m) => m.RatherGame), {
-    ssr: false,
-    loading,
-  }),
-  spectrum: dynamic(() => import("./games/spectrum").then((m) => m.SpectrumGame), {
-    ssr: false,
-    loading,
-  }),
-  draw: dynamic(() => import("./games/draw").then((m) => m.DrawGame), { ssr: false, loading }),
-  bingo: dynamic(() => import("./games/bingo").then((m) => m.BingoGame), { ssr: false, loading }),
-  escape: dynamic(() => import("./games/escape").then((m) => m.EscapeGame), {
-    ssr: false,
-    loading,
-  }),
+  "two-truths": dynamic(
+    part(() => import("./games/two-truths").then((m) => m.TwoTruthsGame)),
+    {
+      ssr: false,
+      loading,
+    }
+  ),
+  rather: dynamic(
+    part(() => import("./games/rather").then((m) => m.RatherGame)),
+    {
+      ssr: false,
+      loading,
+    }
+  ),
+  spectrum: dynamic(
+    part(() => import("./games/spectrum").then((m) => m.SpectrumGame)),
+    {
+      ssr: false,
+      loading,
+    }
+  ),
+  draw: dynamic(
+    part(() => import("./games/draw").then((m) => m.DrawGame)),
+    { ssr: false, loading }
+  ),
+  bingo: dynamic(
+    part(() => import("./games/bingo").then((m) => m.BingoGame)),
+    { ssr: false, loading }
+  ),
+  escape: dynamic(
+    part(() => import("./games/escape").then((m) => m.EscapeGame)),
+    {
+      ssr: false,
+      loading,
+    }
+  ),
 };
 
 /** What would end a live room: another game, Close the game, or a new start. */
@@ -190,7 +210,12 @@ export function GamePanel({
           label: `Ended ${activity.name}`,
           id: endedToastId(was),
           apply,
-          revert: () => setGameSession(was),
+          // Another game played since stays on.
+          revert: () => {
+            const now = useIcebreakerGameTab.getState().session;
+            if (now && holdsWork(now)) undoNote("Not undone: another game has started since.");
+            else setGameSession(was);
+          },
         });
       } else {
         apply();
@@ -365,6 +390,7 @@ export function GamePanel({
                   room?.unsaved ? ", and the result not saved yet is lost." : "."
                 }`
           }
+          picture={ended && !room?.unsaved ? null : undefined}
           confirmLabel={(ended ? ENDED_CONFIRM : ENDER_CONFIRM)[pending?.ends ?? "end"]}
           cancelLabel={ended && room?.unsaved ? "Keep the result" : "Keep the room"}
           onConfirm={() => {

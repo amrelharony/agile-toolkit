@@ -14,9 +14,11 @@ import { Plus, Trash2 } from "lucide-react";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 import type { ChartText } from "@/lib/charts/chart-text";
 import { TOOL_TEXT_MAX, type Improvement } from "@/lib/stores/workspace-types";
 import { isDay, progressToTarget, sortedReadings, valueText } from "@/lib/improve/model";
@@ -26,9 +28,12 @@ import type { Validation } from "@/lib/utils/form";
 import { parseValue } from "./fields";
 import type { ItemActions } from "./use-item-actions";
 
-const ReadingsChart = dynamic(() => import("./readings-chart").then((m) => m.ReadingsChart), {
-  ssr: false,
-});
+const ReadingsChart = dynamic(
+  part(() => import("./readings-chart").then((m) => m.ReadingsChart)),
+  {
+    ssr: false,
+  }
+);
 
 /** Readings before the run chart has a line to draw. */
 export const READINGS_MIN = 2;
@@ -105,6 +110,8 @@ export function Readings({ item, actions }: { item: Improvement; actions: ItemAc
     },
   });
   const { draft, update, errors } = form;
+  const today = useToday();
+  useDraftDay(form, "date", today);
   const rows = sortedReadings(item);
   const text = readingsText(item);
   const unit = item.target.unit ?? item.current.unit;
@@ -138,6 +145,7 @@ export function Readings({ item, actions }: { item: Improvement; actions: ItemAc
       </h3>
       {rows.length < READINGS_MIN ? (
         <NotEnoughData
+          amr
           have={rows.length}
           need={READINGS_MIN}
           unit={["reading", "readings"]}
@@ -168,7 +176,9 @@ export function Readings({ item, actions }: { item: Improvement; actions: ItemAc
             >
               <span className="font-mono text-xs text-sub">{r.date}</span>
               <span className="font-medium text-text">{valueText({ value: r.value, unit })}</span>
-              {r.note && <span className="min-w-0 flex-1 break-words text-sub">{r.note}</span>}
+              {r.note && (
+                <span className="min-w-0 flex-1 basis-32 break-words text-sub">{r.note}</span>
+              )}
               <Button
                 id={deleteId(r.id)}
                 type="button"
@@ -196,7 +206,7 @@ export function Readings({ item, actions }: { item: Improvement; actions: ItemAc
               <Input
                 {...props}
                 type="date"
-                max={latestCheckInDay(todayIso(), false)}
+                max={latestCheckInDay(today, false)}
                 value={draft.date}
                 onChange={(e) => update({ date: e.target.value })}
               />

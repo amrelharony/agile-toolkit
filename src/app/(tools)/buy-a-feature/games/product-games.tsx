@@ -38,6 +38,7 @@ import {
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
@@ -64,6 +65,9 @@ import {
 import { cheer } from "@/lib/celebrate/cheer";
 import { BUY_FEATURE_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_CRYSTAL_BALL } from "@/lib/mascot/pictures/crystal-ball";
+import { AMR_DRAWING_BOARD } from "@/lib/mascot/pictures/drawing-board";
+import { AMR_SMALL_TREE } from "@/lib/mascot/pictures/small-tree";
 import type { VoteCrypto } from "@/lib/realtime/vote-room/crypto";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -82,9 +86,18 @@ import { short, undoToastId, type GameHandle } from "./handle";
 import { NewGameForm, type NewGameValues } from "./new-game-form";
 
 const loading = () => <p className="text-sm text-sub">Loading the game…</p>;
-const FeatureTree = dynamic(() => import("./feature-tree").then((m) => m.FeatureTree), { loading });
-const DesignBox = dynamic(() => import("./design-box").then((m) => m.DesignBox), { loading });
-const LookBack = dynamic(() => import("./look-back").then((m) => m.LookBack), { loading });
+const FeatureTree = dynamic(
+  part(() => import("./feature-tree").then((m) => m.FeatureTree)),
+  { loading }
+);
+const DesignBox = dynamic(
+  part(() => import("./design-box").then((m) => m.DesignBox)),
+  { loading }
+);
+const LookBack = dynamic(
+  part(() => import("./look-back").then((m) => m.LookBack)),
+  { loading }
+);
 
 /** What would take the room's game away, as the page's question names it. */
 export type RoomChange = "switch" | "new" | "delete" | "finish" | "example" | "clear";
@@ -102,6 +115,12 @@ const LIST_TITLE: Readonly<Record<ProductGameKind, string>> = {
 };
 
 const ICON = { tree: TreeDeciduous, box: Package, future: Telescope } as const;
+
+const PICTURE = {
+  tree: AMR_SMALL_TREE,
+  box: AMR_DRAWING_BOARD,
+  future: AMR_CRYSTAL_BALL,
+} as const;
 
 const EMPTY_TEXT: Readonly<Record<ProductGameKind, string>> = {
   tree: "No feature trees yet. Start one for your product, then place ideas on its rings from Roots to Someday, or load an example to see one grown.",
@@ -396,7 +415,11 @@ export function ProductGames({
         )}
         {games.length === 0 ? (
           !creating && (
-            <EmptyState icon={Icon} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={PICTURE[kind]}
+              icon={Icon}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               {EMPTY_TEXT[kind]}
             </EmptyState>
           )

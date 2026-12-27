@@ -54,7 +54,13 @@ import {
   OWNER_MAX,
   validateQuickAdd,
 } from "@/app/(tools)/retro-actions/quick-add";
-import { EVERYONE, NO_OWNER, matchesOwner, ownerOptions } from "@/app/(tools)/retro-actions/owners";
+import {
+  EVERYONE,
+  NO_OWNER,
+  matchesOwner,
+  ownerLabel,
+  ownerOptions,
+} from "@/app/(tools)/retro-actions/owners";
 import {
   CHART_MIN_RETROS,
   followThroughPoints,
@@ -983,6 +989,13 @@ describe("the owner filter", () => {
     expect(screen.queryByText("Pair on the flaky tests")).toBeNull();
   });
 
+  it("keeps the count in order after an Arabic name", () => {
+    // The left-to-right mark stops the number joining the right-to-left name.
+    expect(ownerLabel({ name: "أحمد", open: 2 })).toBe("أحمد (\u200E2 open)");
+    expect(ownerLabel({ name: "أحمد", open: 0 })).toBe("أحمد");
+    expect(ownerLabel({ name: "Sam", open: 2 })).toBe("Sam (2 open)");
+  });
+
   it("keeps showing the chosen owner when the option's spelling changes under it", () => {
     seed([
       BEFORE,
@@ -1101,6 +1114,17 @@ describe("delete", () => {
     expect(cardOf(RETRO_CURRENT_ID, "g2")?.groupedWith).toBeNull();
     undoLast();
     expect(boardOf(RETRO_CURRENT_ID)?.cards).toEqual([...CURRENT.cards, parent, child]);
+  });
+
+  it("gives back the votes on it, and Undo spends them again", () => {
+    const voted = card("v1", "Make the build faster", { votes: 2 });
+    const other = card("v2", "CI takes 40 minutes", { isActionItem: false, votes: 1 });
+    seed([BEFORE, LAST, { ...CURRENT, cards: [voted, other], userVotes: 3 }]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Make the build faster" }));
+    expect(boardOf(RETRO_CURRENT_ID)).toMatchObject({ cards: [{ id: "v2" }], userVotes: 1 });
+    undoLast();
+    expect(boardOf(RETRO_CURRENT_ID)).toMatchObject({ cards: [voted, other], userVotes: 3 });
   });
 });
 

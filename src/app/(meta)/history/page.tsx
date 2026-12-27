@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Search, Download, Filter, Sparkles, Calendar } from "lucide-react";
+import { Search, Download, Sparkles, Calendar } from "lucide-react";
 import { InkArt } from "@/components/ink/ink-art";
+import { AmrStill } from "@/components/shared/amr-still";
 import { useHistory } from "@/lib/history/use-history";
 import { useHistoryStore } from "@/lib/history/history-store";
 import { useAuth } from "@/lib/auth/auth-provider";
@@ -18,6 +19,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -27,8 +34,11 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { savedTime } from "@/lib/utils/formatters";
 import type { HistoryEvent } from "@/lib/history/types";
 import { hourglassArt } from "@/lib/ink/drawings/pages/hourglass";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 
 const RANGE_PRESETS = [
@@ -40,9 +50,13 @@ const RANGE_PRESETS = [
 
 type RangeId = (typeof RANGE_PRESETS)[number]["id"];
 
+const TOOL_NAMES = new Map(ALL_TOOLS.map((t) => [t.id, t.name]));
+const toolName = (toolId: string) => TOOL_NAMES.get(toolId) ?? toolId;
+
 function timeAgo(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
-  const sec = Math.round(diffMs / 1000);
+  // Not below 0: a clock that ran fast leaves events a little ahead of now.
+  const sec = Math.max(0, Math.round(diffMs / 1000));
   if (sec < 60) return `${sec}s ago`;
   const min = Math.round(sec / 60);
   if (min < 60) return `${min}m ago`;
@@ -56,6 +70,7 @@ export default function HistoryPage() {
   const { status } = useAuth();
   const syncStatus = useHistoryStore((s) => s.syncStatus);
   const lastSyncAt = useHistoryStore((s) => s.lastSyncAt);
+  const hasAnyEvents = useHistoryStore((s) => s.events.length > 0);
 
   const [rangeId, setRangeId] = useState<RangeId>("30d");
   const [toolFilter, setToolFilter] = useState<string>("all");
@@ -79,10 +94,14 @@ export default function HistoryPage() {
   });
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return rawEvents;
-    const q = search.toLowerCase();
+    // Trimmed: a phone's keyboard adds a space after a word it completes.
+    const q = search.trim().toLowerCase();
+    if (!q) return rawEvents;
     return rawEvents.filter(
       (e) =>
+        // The words a row shows, then the ids behind them.
+        formatActionLabel(e.action).toLowerCase().includes(q) ||
+        toolName(e.toolId).toLowerCase().includes(q) ||
         e.action.toLowerCase().includes(q) ||
         e.toolId.toLowerCase().includes(q) ||
         JSON.stringify(e.payload).toLowerCase().includes(q)
@@ -97,8 +116,6 @@ export default function HistoryPage() {
   // 2 of 2" but the list still sliced at [100,150) and rendered empty.
   const safePage = Math.min(page, pageCount - 1);
   const visible = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
-
-  const toolName = (toolId: string) => ALL_TOOLS.find((t) => t.id === toolId)?.name ?? toolId;
 
   return (
     <motion.div
@@ -184,7 +201,10 @@ export default function HistoryPage() {
             setPage(0);
           }}
         >
-          <SelectTrigger aria-label="Filter by tool" className="w-full sm:w-48 bg-surface-deep">
+          <SelectTrigger
+            aria-label="Filter by tool"
+            className="w-full sm:w-60 lg:w-72 bg-surface-deep"
+          >
             <SelectValue placeholder="All tools" />
           </SelectTrigger>
           <SelectContent>
@@ -239,32 +259,41 @@ export default function HistoryPage() {
 
         <div className="flex items-center gap-2">
           <span className="text-xs text-sub">
-            {filtered.length} / {total} events
+            {total === 0
+              ? "0 events"
+              : `${filtered.length} / ${total} ${total === 1 ? "event" : "events"}`}
           </span>
-          <Select
-            onValueChange={(v) => {
-              if (v === "json") exportEventsAsJSON(filtered);
-              else if (v === "csv") exportEventsAsCSV(filtered);
-              else if (v === "md") exportEventsAsMarkdown(filtered);
-            }}
-          >
-            <SelectTrigger aria-label="Export events" className="w-32 h-8 text-xs">
-              <Download className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
-              <SelectValue placeholder="Export" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="json">JSON</SelectItem>
-              <SelectItem value="csv">CSV</SelectItem>
-              <SelectItem value="md">Markdown</SelectItem>
-            </SelectContent>
-          </Select>
+          {/* A menu, not a Select: a Select remembers its last pick and
+              ignores the same one, so a second JSON never downloaded. */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 text-xs"
+                aria-label="Export events"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                Export
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => exportEventsAsJSON(filtered)}>
+                JSON
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => exportEventsAsCSV(filtered)}>CSV</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => exportEventsAsMarkdown(filtered)}>
+                Markdown
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
       {/* Results list */}
       <div className="bg-[var(--card)] border border-border rounded-lg overflow-hidden">
         {filtered.length === 0 ? (
-          <EmptyState hasAnyEvents={total > 0} />
+          <EmptyState hasAnyEvents={total > 0 || hasAnyEvents} />
         ) : (
           <>
             <ScrollArea className="max-h-[60vh]">
@@ -317,7 +346,11 @@ export default function HistoryPage() {
 function EmptyState({ hasAnyEvents }: { hasAnyEvents: boolean }) {
   return (
     <div className="p-12 text-center text-sub">
-      <Filter className="w-10 h-10 mx-auto mb-3 text-accent/30" aria-hidden="true" />
+      <AmrStill
+        picture={hasAnyEvents ? AMR_NO_MATCH_FILTER : AMR_NOTHING_YET}
+        decorative
+        className="mx-auto mb-3"
+      />
       {hasAnyEvents ? (
         <>
           <p className="text-sm font-medium text-text">No matches</p>
@@ -360,15 +393,15 @@ function EventRow({ event, toolName, expanded, onToggle }: EventRowProps) {
         )}
       >
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2 min-w-0">
-            <Badge variant="outline" className="text-xs shrink-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+            <Badge variant="outline" className="text-xs max-w-full break-words">
               {toolName}
             </Badge>
-            <span className="text-sm font-medium text-text truncate">
+            <span className="min-w-0 break-words text-sm font-medium text-text">
               {formatActionLabel(event.action)}
             </span>
             {event.isMilestone && (
-              <Badge variant="secondary" className="text-xs px-1 py-0">
+              <Badge variant="secondary" className="text-xs px-1 py-0 shrink-0">
                 milestone
               </Badge>
             )}
@@ -382,7 +415,7 @@ function EventRow({ event, toolName, expanded, onToggle }: EventRowProps) {
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <span className="hidden sm:inline text-xs text-sub font-mono">
-              {event.occurredAt.slice(11, 16)}
+              {savedTime(event.occurredAt)}
             </span>
             <span className="text-xs text-sub">{timeAgo(event.occurredAt)}</span>
           </div>

@@ -8,7 +8,10 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { LongText } from "@/components/shared/long-text";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -18,6 +21,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RlhfPair, Workspace } from "@/lib/stores/workspace-types";
 import { generateRlhfPrompts } from "@/lib/ai-prompts/rlhf-log";
@@ -35,14 +40,17 @@ import { cutText } from "@/lib/utils/cut-text";
 
 // Lazy-load — adapter chunks stay async for users who only log
 // pairs they generated elsewhere.
-const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
-  ssr: false,
-  loading: () => (
-    <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
-  ),
-});
+const AiRunPanel = dynamic(
+  part(() => import("@/components/shared/ai-run-panel")),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
+    ),
+  }
+);
 
-/** The Pairs list shows this many of the most recent pairs. */
+/** Pairs listed before "Show all". */
 const PAIRS_SHOWN = 30;
 
 // A single (provider, model) pick that the user can switch independently
@@ -80,9 +88,19 @@ export function RlhfLogClient() {
   // No winner until the reviewer picks one: an untouched form used to log
   // an "A wins" nobody chose, even for identical responses (audit E03/T097).
   const [winner, setWinner] = useState<RlhfPair["winner"] | null>(null);
-  // "Choose the winner." shows after a Log pair that had none.
-  const [winnerMissing, setWinnerMissing] = useState(false);
-  const winnerTriggerRef = useRef<HTMLButtonElement>(null);
+  // What a pair can't be logged without: each says so after a Log pair without it.
+  const needs = useRequiredBoxes(
+    exportRef,
+    { prompt, a, b, winner },
+    {
+      prompt: "Enter the prompt.",
+      a: "Enter response A.",
+      b: "Enter response B.",
+      winner: "Choose the winner.",
+    }
+  );
+  const promptRef = useRef<HTMLDivElement>(null);
+  const [allPairs, setAllPairs] = useState(false);
   const [reviewer, setReviewer] = useState("");
   const [reason, setReason] = useState("");
   // BUG-T7-rlhf-log-1: opt-in PII redaction. When true, emails, common
@@ -193,12 +211,7 @@ export function RlhfLogClient() {
     apiKeyFor(pickB.provider) !== null;
 
   function add() {
-    if (!prompt.trim() || !a.trim() || !b.trim()) return;
-    if (winner === null) {
-      setWinnerMissing(true);
-      winnerTriggerRef.current?.focus();
-      return;
-    }
+    if (!needs.filled() || winner === null) return;
     const entered = {
       prompt: prompt.trim(),
       responseA: a.trim(),
@@ -223,7 +236,6 @@ export function RlhfLogClient() {
     setReviewer("");
     // The next pair starts with no winner too.
     setWinner(null);
-    setWinnerMissing(false);
   }
   // Identical responses have no better one; say so before a win is logged.
   const sameResponses =
@@ -232,8 +244,12 @@ export function RlhfLogClient() {
   const pendingPii =
     rlhfPiiFields({ prompt, responseA: a, responseB: b, reviewer, reason }).length > 0;
 
-  function remove(id: string) {
-    removeOne(id);
+  function remove({ id, prompt }: RlhfPair) {
+    removeRowWithUndo({
+      name: prompt,
+      lists: ["rlhfPairs"],
+      remove: () => removeOne(id),
+    });
     log(RLHF_ACTIONS.PAIR_REMOVED, { id });
   }
 
@@ -274,7 +290,7 @@ export function RlhfLogClient() {
     // first 100 chars with no marker — the CSV was useless for fine-
     // tuning. The shared exportToCSV helper handles quoting/escaping.
     rows: list.map((x) => [
-      x.loggedAt.slice(0, 10),
+      savedDay(x.loggedAt),
       x.prompt,
       x.responseA,
       x.responseB,
@@ -398,29 +414,46 @@ export function RlhfLogClient() {
         </SectionCard>
 
         <SectionCard title="Log pairwise comparison" icon={Plus} gateUntilHydrated>
-          <Textarea
-            placeholder="Prompt"
-            aria-label="Prompt"
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            className="font-mono text-xs"
-            rows={2}
-          />
+          <div ref={promptRef}>
+            <Field label="Prompt" hideLabel error={needs.missing.prompt}>
+              {(field) => (
+                <Textarea
+                  {...field}
+                  aria-required
+                  placeholder="Prompt"
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  className="font-mono text-xs"
+                  rows={2}
+                />
+              )}
+            </Field>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
-            <Textarea
-              placeholder="Response A"
-              aria-label="Response A"
-              value={a}
-              onChange={(e) => setA(e.target.value)}
-              rows={4}
-            />
-            <Textarea
-              placeholder="Response B"
-              aria-label="Response B"
-              value={b}
-              onChange={(e) => setB(e.target.value)}
-              rows={4}
-            />
+            <Field label="Response A" hideLabel error={needs.missing.a}>
+              {(field) => (
+                <Textarea
+                  {...field}
+                  aria-required
+                  placeholder="Response A"
+                  value={a}
+                  onChange={(e) => setA(e.target.value)}
+                  rows={4}
+                />
+              )}
+            </Field>
+            <Field label="Response B" hideLabel error={needs.missing.b}>
+              {(field) => (
+                <Textarea
+                  {...field}
+                  aria-required
+                  placeholder="Response B"
+                  value={b}
+                  onChange={(e) => setB(e.target.value)}
+                  rows={4}
+                />
+              )}
+            </Field>
           </div>
           {endNotes.map((n) => (
             <p key={n.side} className="mt-1 text-xs text-text">
@@ -432,16 +465,12 @@ export function RlhfLogClient() {
               {/* "" shows the placeholder: no winner is chosen yet. */}
               <Select
                 value={winner ?? ""}
-                onValueChange={(v) => {
-                  setWinner(v as RlhfPair["winner"]);
-                  setWinnerMissing(false);
-                }}
+                onValueChange={(v) => setWinner(v as RlhfPair["winner"])}
               >
                 <SelectTrigger
-                  ref={winnerTriggerRef}
                   aria-label="Winner"
-                  aria-invalid={winnerMissing ? true : undefined}
-                  aria-describedby={winnerMissing ? "rlhf-winner-error" : undefined}
+                  aria-invalid={needs.missing.winner ? true : undefined}
+                  aria-describedby={needs.missing.winner ? "rlhf-winner-error" : undefined}
                 >
                   <SelectValue placeholder="Choose the winner" />
                 </SelectTrigger>
@@ -451,9 +480,9 @@ export function RlhfLogClient() {
                   <SelectItem value="tie">Tie</SelectItem>
                 </SelectContent>
               </Select>
-              {winnerMissing && (
+              {needs.missing.winner && (
                 <p id="rlhf-winner-error" className="mt-1 text-xs text-danger" role="alert">
-                  Choose the winner.
+                  {needs.missing.winner}
                 </p>
               )}
               {sameResponses && (
@@ -513,26 +542,38 @@ export function RlhfLogClient() {
               </>
             }
           >
+            {/* An older pair logged wrong still counts, so it can be found and removed too. */}
             {list.length > PAIRS_SHOWN && (
-              <p className="mb-2 text-xs text-sub">
-                Showing the latest {PAIRS_SHOWN} of {list.length} pairs. The win counts and the
-                export include them all.
-              </p>
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <p className="text-xs text-sub">
+                  {allPairs
+                    ? `Showing all ${list.length} pairs.`
+                    : `Showing the latest ${PAIRS_SHOWN} of ${list.length} pairs. The win counts and the export include them all.`}
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-expanded={allPairs}
+                  onClick={() => setAllPairs((v) => !v)}
+                >
+                  {allPairs ? `Show the latest ${PAIRS_SHOWN}` : `Show all ${list.length}`}
+                </Button>
+              </div>
             )}
             <ul className="space-y-2">
               {[...list]
                 .sort((a, b) => new Date(b.loggedAt).getTime() - new Date(a.loggedAt).getTime())
-                .slice(0, PAIRS_SHOWN)
+                .slice(0, allPairs ? undefined : PAIRS_SHOWN)
                 .map((x) => (
                   <li
                     key={x.id}
                     className="border border-border bg-surface-deep rounded p-3 text-sm"
                   >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs text-sub font-mono">
-                        {x.loggedAt.slice(0, 10)} · {x.reviewer ?? "—"}
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="min-w-0 text-xs text-sub font-mono">
+                        {savedDay(x.loggedAt)} · {x.reviewer ?? "—"}
                       </span>
-                      <span className="flex items-center gap-2">
+                      <span className="flex shrink-0 items-center gap-2">
                         <span
                           className="text-xs uppercase font-bold px-1.5 py-0.5 rounded"
                           style={{
@@ -543,7 +584,14 @@ export function RlhfLogClient() {
                           {x.winner}
                         </span>
                         <button
-                          onClick={() => remove(x.id)}
+                          data-remove-row
+                          onClick={(e) =>
+                            removeFocusedRow(
+                              e.currentTarget,
+                              () => remove(x),
+                              () => promptRef.current?.querySelector<HTMLElement>("textarea")
+                            )
+                          }
                           aria-label="Remove pair"
                           className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger"
                         >
@@ -551,15 +599,21 @@ export function RlhfLogClient() {
                         </button>
                       </span>
                     </div>
-                    <p className="text-xs text-text mb-2 truncate">Prompt: {x.prompt}</p>
+                    <p className="text-xs text-text mb-2">
+                      Prompt: <LongText text={x.prompt} max={200} of="the prompt" />
+                    </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                       <div className="bg-surface rounded p-2 border border-accent/40">
                         <span className="text-accent text-xs uppercase">A</span>
-                        <div className="text-sub mt-1">{x.responseA.slice(0, 200)}</div>
+                        <div className="text-sub mt-1">
+                          <LongText text={x.responseA} max={200} of="response A" />
+                        </div>
                       </div>
                       <div className="bg-surface rounded p-2 border border-accent-magenta/40">
                         <span className="text-accent-magenta text-xs uppercase">B</span>
-                        <div className="text-sub mt-1">{x.responseB.slice(0, 200)}</div>
+                        <div className="text-sub mt-1">
+                          <LongText text={x.responseB} max={200} of="response B" />
+                        </div>
                       </div>
                     </div>
                     {x.reason && <p className="text-xs text-sub mt-2 italic">Reason: {x.reason}</p>}

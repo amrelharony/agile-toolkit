@@ -39,9 +39,11 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Check, PenLine, Plus, X } from "lucide-react";
+import { AmrStill } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { AiSource } from "@/lib/ai/task-types";
+import { AMR_YOU_DECIDE } from "@/lib/mascot/pictures/you-decide";
 
 /** What one suggestion shows: a line, or a line with a detail under it. */
 export type AiSuggestionText = string | { title: string; detail?: string };
@@ -349,21 +351,27 @@ export function AiSuggestions<T>({
       className={cn("rounded-lg border border-border bg-card p-3", className)}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3
-            id={headingId}
-            ref={headingRef}
-            tabIndex={-1}
-            className="flex items-center gap-1.5 rounded-sm text-sm font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <PenLine className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-            {title}
-          </h3>
-          <p className="mt-0.5 text-xs text-sub">
-            {source === "fallback"
-              ? "Suggested without AI. Check before you add."
-              : "Suggested by Amr's AI. Check before you add."}
-          </p>
+        <div className="flex min-w-0 items-center gap-2">
+          {/* His robot helper and the pencil: only where the AI wrote it. */}
+          {source !== "fallback" && <AmrStill picture={AMR_YOU_DECIDE} size="xs" decorative />}
+          <div className="min-w-0">
+            <h3
+              id={headingId}
+              ref={headingRef}
+              tabIndex={-1}
+              className="flex items-center gap-1.5 rounded-sm text-sm font-semibold text-text [overflow-wrap:anywhere] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {source === "fallback" && (
+                <PenLine className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+              )}
+              {title}
+            </h3>
+            <p className="mt-0.5 text-xs text-sub">
+              {source === "fallback"
+                ? "Suggested without AI. Check before you add."
+                : "Suggested by Amr's AI. Check before you add."}
+            </p>
+          </div>
         </div>
         <Button
           type="button"

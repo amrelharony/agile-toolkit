@@ -1,6 +1,6 @@
 import { SEVERITY_LABEL, SEVERITY_MATRIX } from "@/app/(tools)/incident-commander/constants";
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, formatTable, latestNote } from "./prompt-utils";
 
 interface IncidentLite {
   title: string;
@@ -36,6 +36,7 @@ export function generateIncidentCommanderPrompts(data: {
         (i.description ?? "—").slice(0, 80),
       ])
   );
+  const recentNote = latestNote(15, data.incidents.length, "incidents");
 
   const sevTable = formatTable(
     ["Severity", "Count (last 30d)"],
@@ -55,7 +56,7 @@ export function generateIncidentCommanderPrompts(data: {
           "Incident Commander",
           `${data.openCount} open incidents. Recovery (start to mitigated or resolved, last 12 months): ${data.recovery}`
         ) +
-        `## Severity distribution\n\n${sevTable}\n\n## Recent incidents\n\n${recentTable}\n\n## Questions\n\n1. Is the team logging timeline entries densely enough to support a future post-mortem?\n2. Are commander and scribe roles consistently assigned, or is there a coverage gap?\n3. Where does response time appear to slip — paging, coordination, or comms?\n4. Recommend three concrete drills for the next quarter.`,
+        `## Severity distribution\n\n${sevTable}\n\n## Recent incidents\n\n${recentTable}${recentNote}\n\n## Questions\n\n1. Is the team logging timeline entries densely enough to support a future post-mortem?\n2. Are commander and scribe roles consistently assigned, or is there a coverage gap?\n3. Where does response time appear to slip — paging, coordination, or comms?\n4. Recommend three concrete drills for the next quarter.`,
     },
     {
       id: "severity-calibration",

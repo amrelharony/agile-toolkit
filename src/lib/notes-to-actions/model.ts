@@ -178,6 +178,25 @@ export function forgetText(note: MeetingNote, at: string): MeetingNote {
 }
 
 /**
+ * Undo of `forgetText`: the pasted text and each quote as `before` had them.
+ * Everything else stays as it is now, so an item sent, dropped, edited or
+ * kept since the text was forgotten is left as it is.
+ */
+export function recallText(note: MeetingNote, before: MeetingNote): MeetingNote {
+  const quotes = new Map(before.items.map((item) => [item.id, item.quote]));
+  const next: MeetingNote = {
+    ...note,
+    text: before.text,
+    items: note.items.map((item) => {
+      const quote = quotes.get(item.id);
+      return quote ? { ...item, quote } : item;
+    }),
+  };
+  delete next.forgottenAt;
+  return next;
+}
+
+/**
  * Whether a found item is already kept on the note: one of the same kind
  * with the same words, or from the same line of the notes while the kept
  * item still has its quote. The line catches an item edited after it was

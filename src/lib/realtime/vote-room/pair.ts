@@ -21,6 +21,7 @@
  * no browser globals.
  */
 
+import { savedDay } from "@/lib/utils/formatters";
 import { isWithinJsonSize, shareableText } from "../sanitize";
 import {
   KIND_STATE_VERSION,
@@ -613,7 +614,7 @@ export function pairRoundMarkdown(r: PairRoundResult): string {
   const lines = [
     `# ${mdCell(r.title)}`,
     "",
-    `${r.ballots} ${r.ballots === 1 ? "person" : "people"} ${how}, ${r.closedAt.slice(0, 10)}. ` +
+    `${r.ballots} ${r.ballots === 1 ? "person" : "people"} ${how}, ${savedDay(r.closedAt)}. ` +
       `An item shows its results from ${r.minN} answers.`,
     "",
     `Rows: ${mdCell(r.prompts.first)} Columns: ${mdCell(r.prompts.second)}`,

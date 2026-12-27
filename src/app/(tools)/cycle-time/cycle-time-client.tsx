@@ -21,7 +21,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ImportHistoryButton } from "@/components/work-history/import-history-button";
 import { generateCycleTimePrompts } from "@/lib/ai-prompts/cycle-time";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
-import { fmt } from "@/lib/charts/chart-text";
+import { fmt, plural } from "@/lib/charts/chart-text";
 import {
   CYCLE_WINDOW_DAYS,
   STAGE_LABEL,
@@ -32,6 +32,7 @@ import {
 import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CYCLE_TIME_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_CYCLE_TIME } from "@/lib/mascot/pictures/cycle-time";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { KANBAN_BOARD_ID, type KanbanCard, type Story } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -86,6 +87,11 @@ const ALL_SOURCES: readonly CycleSource[] = ["story", "card", "typed"];
 const EVERY_SOURCE: ReadonlySet<CycleSource> = new Set(ALL_SOURCES);
 const FINISHED = ["finished item", "finished items"] as const;
 const dayCount = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+/** The unit beside a stat card's figure, as `daysOrDash` prints it. */
+const dayUnit = (shown: string) => (shown === "1" ? "day" : "days");
+/** "between 2 and 4 days", or "3 days" when both ends read the same. */
+const dayRange = ({ lower, upper }: { lower: number; upper: number }) =>
+  fmt(lower) === fmt(upper) ? plural(lower, "day") : `between ${fmt(lower)} and ${fmt(upper)} days`;
 const BOARD_WORDS = { sprint: "the Sprint board", flow: "the Flow board" } as const;
 const WEEKS = ["week with a finish", "weeks with a finish"] as const;
 /** An Analysis tab: a label that may wrap, centred, in its phone column. */
@@ -158,7 +164,8 @@ export function CycleTimeClient() {
   // The example lives here only: nothing in it reaches the boards or the store.
   const [example, setExample] = useState<CycleTimeExample | null>(null);
   const preview = example !== null;
-  const resetSnapshot = useRef<WorkItem[]>([]);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let cleared: WorkItem[] = [];
   const addRef = useRef<HTMLDivElement>(null);
   const pctId = useId();
   const periodId = useId();
@@ -371,8 +378,10 @@ export function CycleTimeClient() {
         setSleTargetDays(days);
       },
       revert: () => {
-        setTargetPct(prevPct);
-        setSleTargetDays(prevDays);
+        // One of the two set again since stays.
+        const now = useCycleTimeStore.getState();
+        if (now.targetPct === pct) setTargetPct(prevPct);
+        if (now.sleTargetDays === days) setSleTargetDays(prevDays);
       },
     });
     setTargetDraft(null);
@@ -466,6 +475,7 @@ export function CycleTimeClient() {
 
         {empty ? (
           <EmptyState
+            picture={AMR_CYCLE_TIME}
             icon={Clock}
             action={
               <div className="flex flex-wrap justify-center gap-2">
@@ -601,24 +611,24 @@ export function CycleTimeClient() {
               <StatCard
                 label="Average"
                 value={daysOrDash(stats.summary.average, stats.averageQuoted)}
-                unit="days"
+                unit={dayUnit(daysOrDash(stats.summary.average, stats.averageQuoted))}
                 accent
               />
               <StatCard
                 label="Median (50th %ile)"
                 value={daysOrDash(stats.summary.median, stats.distributionQuoted)}
-                unit="days"
+                unit={dayUnit(daysOrDash(stats.summary.median, stats.distributionQuoted))}
               />
               <StatCard
                 label="85th percentile"
                 value={daysOrDash(stats.summary.p85, stats.distributionQuoted)}
-                unit="days"
+                unit={dayUnit(daysOrDash(stats.summary.p85, stats.distributionQuoted))}
                 accent
               />
               <StatCard
                 label="Spread (std dev)"
                 value={daysOrDash(stats.summary.spread, stats.distributionQuoted)}
-                unit="days"
+                unit={dayUnit(daysOrDash(stats.summary.spread, stats.distributionQuoted))}
               />
             </div>
             {stats.summary.count > 0 && !stats.distributionQuoted && (
@@ -628,6 +638,7 @@ export function CycleTimeClient() {
                 unit={FINISHED}
                 action="Finish"
                 what="the spread, the percentiles and a service-level expectation"
+                amr
               />
             )}
 
@@ -688,7 +699,7 @@ export function CycleTimeClient() {
                           <p className="mb-1 text-sm text-sub">Service level expectation</p>
                           <p className="text-2xl font-data font-bold text-text">
                             <span className="text-accent">{sle.pct}%</span> of items finish within{" "}
-                            <span className="text-accent-green">{sle.days} days</span>
+                            <span className="text-accent-green">{dayCount(sle.days)}</span>
                           </p>
                         </div>
 
@@ -766,7 +777,7 @@ export function CycleTimeClient() {
                         {attained && sleTargetDays !== null && (
                           <p className="text-sm text-text">
                             {attained.within} of {attained.total} finished items (
-                            {fmt(attained.pct ?? 0, 0)}%) made it within {sleTargetDays} days
+                            {fmt(attained.pct ?? 0, 0)}%) made it within {dayCount(sleTargetDays)}
                             {pastTarget > 0
                               ? `; ${pastTarget === 1 ? "1 item" : `${pastTarget} items`} in progress ${
                                   pastTarget === 1 ? "is" : "are"
@@ -813,7 +824,9 @@ export function CycleTimeClient() {
                                     )}
                                   </th>
                                   <td className="px-4 py-2.5 text-right font-data font-bold text-text">
-                                    {stats.percentiles[p] ?? "—"} days
+                                    {stats.percentiles[p] === null
+                                      ? "—"
+                                      : dayCount(stats.percentiles[p])}
                                   </td>
                                   <td className="hidden px-4 py-2.5 text-xs text-sub sm:table-cell">
                                     {INTERPRETATION[p]}
@@ -834,7 +847,7 @@ export function CycleTimeClient() {
               <SectionCard title="Ageing work in progress" icon={Hourglass}>
                 <p className="mb-3 text-xs text-sub">
                   {p85 !== null
-                    ? `In progress or in review, oldest first. Tinted: older than the 85th percentile (${p85} days), so likely to miss it.`
+                    ? `In progress or in review, oldest first. Tinted: older than the 85th percentile (${dayCount(p85)}), so likely to miss it.`
                     : `In progress or in review, oldest first. Ages are checked against the 85th percentile once ${MIN_SAMPLE.distribution} items have finished${
                         period === "all" ? "" : ` in ${lastDaysText(period)}`
                       }.`}
@@ -865,10 +878,9 @@ export function CycleTimeClient() {
                   </h3>
                   {analysis.p50Range && analysis.p85Range ? (
                     <p className="text-sm text-text">
-                      Resampling the {stats.summary.count} items, the median is likely between{" "}
-                      {fmt(analysis.p50Range.lower)} and {fmt(analysis.p50Range.upper)} days and the
-                      85th percentile between {fmt(analysis.p85Range.lower)} and{" "}
-                      {fmt(analysis.p85Range.upper)} days (95% bootstrap ranges).
+                      Resampling the {stats.summary.count} items, the median is likely{" "}
+                      {dayRange(analysis.p50Range)} and the 85th percentile{" "}
+                      {dayRange(analysis.p85Range)} (95% bootstrap ranges).
                     </p>
                   ) : (
                     <NotEnoughData
@@ -945,7 +957,7 @@ export function CycleTimeClient() {
             tabIndex={-1}
             role="group"
             aria-labelledby={TYPE_ITEM_TITLE_ID}
-            className="scroll-mt-[calc(var(--header-h,56px)+1rem)] outline-none"
+            className="scroll-mt-4 outline-none"
           >
             <SectionCard
               title={<span id={TYPE_ITEM_TITLE_ID}>Type an item</span>}
@@ -955,17 +967,17 @@ export function CycleTimeClient() {
                   <ResetButton
                     label="Clear typed items"
                     title="Clear every typed item?"
-                    description={`All ${items.length} items you typed go; stories and cards on the boards stay. You can undo this for a few seconds.`}
+                    description={`${items.length === 1 ? "The one item you typed goes" : `All ${items.length} items you typed go`}; stories and cards on the boards stay. You can undo this for a few seconds.`}
                     confirmLabel="Clear typed items"
                     doneLabel="Cleared the typed items"
                     onReset={() => {
-                      resetSnapshot.current = useCycleTimeStore.getState().items;
+                      cleared = useCycleTimeStore.getState().items;
                       reset();
                       log(CYCLE_TIME_ACTIONS.CYCLE_TIME_RESET, {
-                        items: resetSnapshot.current.length,
+                        items: cleared.length,
                       });
                     }}
-                    onUndo={() => restoreItems(resetSnapshot.current)}
+                    onUndo={() => restoreItems(cleared)}
                   />
                 ) : undefined
               }

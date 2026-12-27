@@ -26,6 +26,14 @@ const CELL_PAD = "px-2 py-2 sm:px-3";
  */
 const STICKY_COL = "sticky left-0 z-[1] bg-card";
 /**
+ * A row's name keeps to one line until it takes about half a phone's table,
+ * then wraps: pinned at its full width, a long sprint name covered every
+ * number, however far the table was scrolled.
+ */
+const ROW_NAME = "block w-max max-w-[8.5rem] [overflow-wrap:anywhere] sm:max-w-[18rem]";
+/** A column's name, the same way: a sprint's name as a heading made its column wider than a phone. */
+const COLUMN_NAME = "block w-max max-w-[12rem] [overflow-wrap:anywhere]";
+/**
  * Row dividers live on the cells, not the rows: in the collapsed border model
  * the table paints a row's border, and the pinned cells' card-coloured
  * background (a layer above the table) covered it, so the first column lost
@@ -115,15 +123,9 @@ export function ChartDataTable({
                 <th
                   key={c}
                   scope="col"
-                  className={cn(
-                    "whitespace-nowrap font-medium",
-                    CELL_PAD,
-                    DIVIDER,
-                    align(c),
-                    c === 0 && STICKY_COL
-                  )}
+                  className={cn("font-medium", CELL_PAD, DIVIDER, align(c), c === 0 && STICKY_COL)}
                 >
-                  {col}
+                  <span className={cn(COLUMN_NAME, numeric[c] && "ml-auto")}>{col}</span>
                 </th>
               ))}
             </tr>
@@ -140,13 +142,13 @@ export function ChartDataTable({
                         key={c}
                         scope="row"
                         className={cn(
-                          "whitespace-nowrap text-left font-medium text-text",
+                          "text-left font-medium text-text",
                           CELL_PAD,
                           divider,
                           STICKY_COL
                         )}
                       >
-                        {value}
+                        <span className={ROW_NAME}>{value}</span>
                       </th>
                     ) : (
                       <td

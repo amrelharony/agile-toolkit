@@ -18,6 +18,7 @@
  * no browser globals.
  */
 
+import { savedDay } from "@/lib/utils/formatters";
 import { VISITOR_LIMITS } from "../visitor-rooms";
 import { isSenderSecret, sealOf, tieSender } from "../sender-tie";
 import {
@@ -391,7 +392,7 @@ function round1(n: number): string {
 export function voteRoundMarkdown(r: VoteRoundResult): string {
   const labels = r.scale.points.map((p) => mdCell(p.label));
   const how = r.source === "live" ? "answered anonymously in a live round" : "entered by hand";
-  const day = r.closedAt.slice(0, 10);
+  const day = savedDay(r.closedAt);
   const lines = [
     `# ${mdCell(r.title)}`,
     "",

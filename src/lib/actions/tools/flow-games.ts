@@ -46,6 +46,7 @@ import {
 } from "../server-store";
 import { agreementRuleRoute } from "@/lib/handoffs/targets/agreement-rule";
 import { retroActionRoute } from "@/lib/handoffs/targets/retro-action";
+import { linkedCardIds } from "@/lib/retro/carried";
 import type { HandoffRouteId, RetroBoard } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { WA_ID, WA_KIND, normalizeAgreement } from "@/lib/working-agreement/model";
@@ -155,10 +156,7 @@ const serverStore = (userId: string): Store => ({
   live: async () => {
     // Read once each, and only when asked: every retro card (as the route
     // finds a card on any board) and the agreement's rules.
-    const boards = await serverListEntities<RetroBoard>(userId, KIND_RETRO);
-    const cards = new Set(
-      boards.flatMap((b) => (Array.isArray(b?.cards) ? b.cards : []).map((c) => c?.id))
-    );
+    const cards = linkedCardIds(await serverListEntities<RetroBoard>(userId, KIND_RETRO));
     const wa = await serverGetEntity(userId, WA_KIND, WA_ID);
     const rules = new Set(wa ? normalizeAgreement(wa).rules.map((r) => r.id) : []);
     return (route, id) => (route === "retro-action" ? cards.has(id) : rules.has(id));

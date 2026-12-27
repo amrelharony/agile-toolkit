@@ -45,7 +45,7 @@ export function TrafficDot({ light }: { light: HealthTrafficLight | null }) {
   if (!light) return <span className="text-sub">—</span>;
   return (
     <span
-      className={cn("inline-block h-4 w-4 rounded-full shadow-sm", LIGHT_BG[light])}
+      className={cn("inline-block h-4 w-4 shrink-0 rounded-full shadow-sm", LIGHT_BG[light])}
       title={LIGHT_LABEL[light]}
       role="img"
       aria-label={LIGHT_LABEL[light]}
@@ -178,8 +178,8 @@ export function DimensionRow({
   const voted = lightFromVotes(score?.votes);
   const changedByHand = light !== null && voted !== null && voted !== light;
   return (
-    <li className="border-b border-border py-3 last:border-0" data-dimension={dim.key}>
-      <div className="flex flex-col gap-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,11rem)] md:items-center md:gap-3">
+    <li className="border-b border-border py-3 @container last:border-0" data-dimension={dim.key}>
+      <div className="flex flex-col gap-2 @[37.5rem]:grid @[37.5rem]:grid-cols-[minmax(0,1fr)_auto_minmax(0,11rem)] @[37.5rem]:items-center @[37.5rem]:gap-3">
         <div className="min-w-0">
           {dim.custom && onRename ? (
             <NameField
@@ -226,11 +226,13 @@ export function DimensionRow({
           className="h-8 flex-1 text-xs"
         />
         {dim.custom && onArchive && (
-          <IconButton
-            label={`Archive ${dim.name}`}
-            icon={<Archive className="h-4 w-4" aria-hidden="true" />}
-            onClick={onArchive}
-          />
+          <span data-focus-key={`archive:${dim.key}`}>
+            <IconButton
+              label={`Archive ${dim.name}`}
+              icon={<Archive className="h-4 w-4" aria-hidden="true" />}
+              onClick={onArchive}
+            />
+          </span>
         )}
       </div>
     </li>

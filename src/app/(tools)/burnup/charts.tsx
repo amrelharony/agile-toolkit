@@ -2,6 +2,7 @@
 
 // Recharts lives here so the burnup page loads it only when the chart
 // mounts. Import this module through next/dynamic, never statically.
+import { useEffect, useMemo, useState } from "react";
 import {
   Area,
   CartesianGrid,
@@ -13,9 +14,20 @@ import {
   Tooltip,
   XAxis,
   YAxis,
+  useXAxisScale,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
-import { scopeMarkers, type OffDaySpan, type ScopeMove } from "../burndown/charts";
+import {
+  DAY_AXIS_HEIGHT,
+  dayAxisInterval,
+  LABEL_ROW_PX,
+  scopeMarkers,
+  scopeMarks,
+  stackTopLabels,
+  type OffDaySpan,
+  type ScopeMark,
+  type ScopeMove,
+} from "../burndown/charts";
 
 const { colors } = chartTheme;
 
@@ -69,6 +81,52 @@ interface BurnupChartProps {
 }
 
 /**
+ * The scope and "Today" lines, their labels on as many rows above the plot
+ * as they need. `onRows` tells the chart how many that is, for the room over
+ * the plot; the rows depend on the width only, so making that room never
+ * changes them.
+ */
+function BurnupMarkers({
+  marks,
+  todayDay,
+  onRows,
+}: {
+  marks: readonly ScopeMark[];
+  todayDay: number | null;
+  onRows: (rows: number) => void;
+}) {
+  const xOf = useXAxisScale();
+  const at = (day: number) => xOf?.(day, { position: "middle" }) ?? 0;
+  const rows = stackTopLabels([
+    ...marks.map((m) => ({ x: at(m.day), label: m.label })),
+    ...(todayDay === null ? [] : [{ x: at(todayDay), label: "Today" }]),
+  ]);
+  const count = xOf ? 1 + Math.max(0, ...rows) : 1;
+  useEffect(() => onRows(count), [onRows, count]);
+  return (
+    <>
+      {scopeMarkers(marks, rows)}
+      {todayDay !== null && (
+        <ReferenceLine
+          x={todayDay}
+          stroke={colors.blue}
+          strokeWidth={2}
+          strokeDasharray="5 3"
+          label={{
+            value: "Today",
+            position: "top",
+            dy: -rows[marks.length] * LABEL_ROW_PX,
+            fill: colors.blue,
+            fontSize: 12,
+            fontWeight: 600,
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/**
  * Points done climbing towards the scope line. The scope steps up where
  * work joined the sprint and down where it left, each marked with how much;
  * the today marker wears a colour of its own so it never reads as scope.
@@ -81,12 +139,14 @@ export function BurnupChart({
   width,
   height,
 }: BurnupChartProps) {
+  const marks = useMemo(() => scopeMarks(scopeMoves, []), [scopeMoves]);
+  const [labelRows, setLabelRows] = useState(1);
   return (
     <ComposedChart
       width={width}
       height={height}
       data={data}
-      margin={{ top: 16, right: 20, left: 0, bottom: 0 }}
+      margin={{ top: 16 + (labelRows - 1) * LABEL_ROW_PX, right: 20, left: 0, bottom: 0 }}
       // ChartCard hides the plot from assistive tech behind its summary and
       // table, so the SVG mustn't be a tab stop.
       accessibilityLayer={false}
@@ -105,14 +165,16 @@ export function BurnupChart({
       ))}
       <XAxis
         dataKey="day"
+        interval={dayAxisInterval(data.length)}
         tickFormatter={(v: number) => `D${v}`}
         tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
         axisLine={{ stroke: chartTheme.gridColor }}
         tickLine={false}
+        height={DAY_AXIS_HEIGHT}
         label={{
           value: "Sprint day",
           position: "insideBottomRight",
-          offset: -10,
+          offset: 0,
           fill: chartTheme.axisColor,
           fontSize: 12,
         }}
@@ -134,23 +196,7 @@ export function BurnupChart({
       <Tooltip content={<CustomTooltip />} />
       <Legend wrapperStyle={chartTheme.legendStyle} iconType="line" />
 
-      {scopeMarkers(scopeMoves, [])}
-
-      {todayDay !== null && (
-        <ReferenceLine
-          x={todayDay}
-          stroke={colors.blue}
-          strokeWidth={2}
-          strokeDasharray="5 3"
-          label={{
-            value: "Today",
-            position: "top",
-            fill: colors.blue,
-            fontSize: 12,
-            fontWeight: 600,
-          }}
-        />
-      )}
+      <BurnupMarkers marks={marks} todayDay={todayDay} onRows={setLabelRows} />
 
       <Area
         type="linear"

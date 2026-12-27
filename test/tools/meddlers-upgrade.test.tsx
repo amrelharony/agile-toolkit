@@ -366,6 +366,82 @@ describe("structures", () => {
     expect(byId().structures[1].teams.map((t) => t.name)).toEqual(["Browse", "Checkout"]);
     expect(screen.queryByText("browse is already a team in By journey.")).toBeNull();
   });
+
+  it("keeps a team's name and the note being typed, and never writes an old note back", () => {
+    seed(game());
+    renderPage();
+    const note = () => screen.getByLabelText("Note");
+    const write = (over: { note?: string; team?: string }) =>
+      act(() => {
+        const [today, journey] = byId().structures;
+        const [first, ...rest] = today.teams;
+        ws().upsertMeddlersGame({
+          ...byId(),
+          structures: [
+            {
+              ...today,
+              ...(over.note ? { note: over.note } : {}),
+              teams: [over.team ? { ...first, name: over.team } : first, ...rest],
+            },
+            journey,
+          ],
+        });
+      });
+    write({ note: "Written elsewhere" });
+    expect(note()).toHaveValue("Written elsewhere");
+    act(() => note().focus());
+    act(() => note().blur());
+    expect(byId().structures[0].note).toBe("Written elsewhere");
+
+    act(() => note().focus());
+    fireEvent.change(note(), { target: { value: "Typed here" } });
+    write({ note: "Another one" });
+    expect(note()).toHaveValue("Typed here");
+    act(() => note().blur());
+    expect(byId().structures[0].note).toBe("Typed here");
+
+    const team = screen.getByLabelText("Team 1's name");
+    act(() => team.focus());
+    fireEvent.change(team, { target: { value: "Shop floor" } });
+    write({ team: "Web" });
+    expect(team).toHaveValue("Shop floor");
+    act(() => team.blur());
+    expect(byId().structures[0].teams[0].name).toBe("Shop floor");
+  });
+
+  // Finding 212: leaving a box that still held the old name wrote it back.
+  it("follows a structure or a team renamed in another tab, and passing the boxes changes nothing", () => {
+    seed(game());
+    renderPage();
+    const structure = screen.getByLabelText("Structure name");
+    const first = screen.getByLabelText("Team 1's name");
+    const [today, journey] = byId().structures;
+    const renamed = {
+      ...byId(),
+      structures: [
+        {
+          ...today,
+          name: "Right now",
+          teams: [{ ...today.teams[0], name: "Web" }, today.teams[1]],
+        },
+        journey,
+      ],
+    };
+    act(() => ws().upsertMeddlersGame(renamed));
+    expect(structure).toHaveValue("Right now");
+    expect(first).toHaveValue("Web");
+    for (const box of [structure, first]) {
+      fireEvent.focus(box);
+      fireEvent.blur(box);
+    }
+    expect(byId().structures).toEqual(renamed.structures);
+    // Saving with Enter keeps the focus in the box.
+    first.focus();
+    fireEvent.change(first, { target: { value: "Shop" } });
+    fireEvent.keyDown(first, { key: "Enter" });
+    expect(byId().structures[0].teams[0].name).toBe("Shop");
+    expect(first).toHaveFocus();
+  });
 });
 
 describe("challenges and ratings", () => {
@@ -433,6 +509,46 @@ describe("challenges and ratings", () => {
       ["person-1", "person-2"],
       ["person-4"],
     ]);
+  });
+
+  it("counts only the suggestions that went in once the game is nearly full, and keeps the rest", async () => {
+    seed(
+      game({
+        challenges: Array.from({ length: 15 }, (_, i) => ({
+          id: `challenge-${i + 1}`,
+          text: `Challenge number ${i + 1}.`,
+        })),
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Draw three without AI" }));
+    const list = await screen.findByRole("region", { name: "Challenges to try" });
+    fireEvent.click(within(list).getByRole("button", { name: "Add all 3" }));
+    expect(byId().challenges).toHaveLength(16);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Added a challenge");
+    expect(screen.getByText("2 challenges didn't fit or were there already.")).toBeInTheDocument();
+    // The two that didn't fit are still offered, never "All added."
+    expect(within(list).getAllByRole("button", { name: /^Add: / })).toHaveLength(2);
+    expect(within(list).queryByText("All added.")).toBeNull();
+  });
+
+  it("keeps the keyboard's place as structures and challenges are added", async () => {
+    seed(game({ structures: [], challenges: game().challenges.slice(0, 1) }));
+    renderPage();
+    const button = (name: string) => screen.getByRole("button", { name });
+    fireEvent.click(button("Add a structure"));
+    await waitFor(() => expect(screen.getByLabelText("Structure name")).toHaveFocus());
+    fireEvent.click(button("Cancel"));
+    await waitFor(() => expect(button("Add a structure")).toHaveFocus());
+    fireEvent.click(button("Add a structure"));
+    fireEvent.click(button("Add it"));
+    await waitFor(() => expect(screen.getByRole("tab", { name: /^Today/ })).toHaveFocus());
+    fireEvent.click(button("Copy this structure"));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Today (copy)" })).toHaveFocus());
+    const own = screen.getByLabelText("Your own challenge");
+    fireEvent.change(own, { target: { value: "A new law comes in." } });
+    fireEvent.click(button("Add the challenge"));
+    await waitFor(() => expect(own).toHaveFocus());
   });
 
   it("says why Undo can't put a challenge back once the game is full, changing nothing", () => {
@@ -525,6 +641,44 @@ describe("rating on phones", () => {
     ]);
     act(() => (saved as () => void)());
     expect(byId().ratings).toEqual([]);
+  });
+
+  // Finding 211: Undo restored a copy of the whole game.
+  it("takes back only the round's scores on Undo, and never a game deleted since", async () => {
+    seed(game());
+    renderPage();
+    await openRoom();
+    const save = () => {
+      let undoSave: false | (() => void) = false;
+      act(() => {
+        undoSave = room.props!.onSave(
+          result("challenge-1", { "structure-1": [0, 1, 2, 2, 0], "structure-2": [0, 0, 2, 2, 1] })
+        );
+      });
+      return () => act(() => (undoSave as unknown as () => void)());
+    };
+    const undoSave = save();
+    expect(byId().ratings).toHaveLength(2);
+    // Rated by hand while the message is up, and the game renamed in another tab.
+    const typed = {
+      structureId: "structure-1",
+      challengeId: "challenge-2",
+      score: 4,
+      source: "typed" as const,
+    };
+    act(() =>
+      ws().upsertMeddlersGame({
+        ...byId(),
+        title: "Renamed",
+        ratings: [...byId().ratings, typed],
+      })
+    );
+    undoSave();
+    expect(byId()).toMatchObject({ title: "Renamed", ratings: [typed] });
+    const undoAgain = save();
+    act(() => ws().removeMeddlersGame("meddlers_1"));
+    undoAgain();
+    expect(rows()).toEqual([]);
   });
 
   it("keeps the room's questionnaire as snapshotted while a sync rewords or removes its challenge", async () => {
@@ -666,6 +820,23 @@ describe("choosing and going on", () => {
       { action: "structure_chosen", payload: { teams: 2 } },
     ]);
     expect(cheers).toEqual([["meddlers", "agreed"]]);
+  });
+
+  it("moves focus on as Choose, Plan the move and Put on the team map go", async () => {
+    seed(rated());
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Choose this one: By journey" }));
+    await waitFor(() => expect(screen.getByText("Chosen")).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Plan the move" }));
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: "Open the plan in Reteaming" })).toHaveFocus()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Put on the team map" }));
+    await waitFor(() =>
+      expect(
+        screen.getByText("Every team in this structure is on the team map already.")
+      ).toHaveFocus()
+    );
   });
 
   // T165: a mean from one of two challenges read like a full comparison.

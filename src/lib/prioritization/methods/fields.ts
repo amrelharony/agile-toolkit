@@ -69,6 +69,12 @@ function rangeText(min: number, max: number | undefined): string {
 }
 
 /**
+ * A year a date box hands over half typed ("0202-03-05", which read as
+ * 666,000 days overdue) or with a digit too many ("20270-03-05").
+ */
+const ODD_YEAR = /^(0\d{3}|\d{5,6})-/;
+
+/**
  * The errors for a draft by the inputs' own rules: a blank required input
  * gets its `missing` message; a number outside its range, a choice that
  * isn't an option and a day that doesn't exist get theirs. Methods add
@@ -101,7 +107,9 @@ export function inputErrors(inputs: readonly MethodInput[], draft: Values): Form
         break;
       }
       case "date": {
-        if (toDay(raw) === undefined) errors[input.key] = `${input.label} is a date (YYYY-MM-DD).`;
+        if (ODD_YEAR.test(String(raw))) errors[input.key] = "Check the year.";
+        else if (toDay(raw) === undefined)
+          errors[input.key] = `${input.label} is a date (YYYY-MM-DD).`;
         break;
       }
       case "person": {
@@ -135,6 +143,8 @@ export function missingKeys(inputs: readonly MethodInput[], v: Values): string[]
 /** A number for display, up to `digits` decimal places, grouped ("12,345.5"). */
 export function formatNumber(n: number, digits: number): string {
   if (!Number.isFinite(n)) return "—";
-  const r = Math.round(n * 10 ** digits) / 10 ** digits;
+  // By size, then the sign back: Math.round takes -37.5 to -37, so a Worse
+  // of -0.375 read -0.37 beside a Better of 0.375 at 0.38.
+  const r = (Math.sign(n) * Math.round(Math.abs(n) * 10 ** digits)) / 10 ** digits;
   return (Object.is(r, -0) ? 0 : r).toLocaleString("en-US", { maximumFractionDigits: digits });
 }

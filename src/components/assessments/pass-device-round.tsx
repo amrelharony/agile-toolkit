@@ -41,6 +41,7 @@ import type { VoteSubmitResult } from "@/lib/realtime/vote-room/use-vote-room";
 import { passDeviceNote } from "@/lib/site/assessment-disclosure";
 import type { AssessmentAudience } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import { unitAfter } from "@/lib/utils/unit-after";
 import { sheetFromAnswers } from "./answers";
@@ -107,6 +108,7 @@ export function PassDeviceRound(props: PassDeviceRoundProps) {
   const [confirming, setConfirming] = useState(false);
   const statusRef = useRef<HTMLParagraphElement>(null);
   const resultsRef = useRef<HTMLParagraphElement>(null);
+  const againRef = useRef<HTMLButtonElement>(null);
   const focusNext = useRef<"status" | "results" | null>(null);
   const needId = useId();
   const elsewhereId = useId();
@@ -201,12 +203,14 @@ export function PassDeviceRound(props: PassDeviceRoundProps) {
     onResultsShown?.();
   };
 
-  const save = () => {
+  const save = (byKeyboard: boolean) => {
     // Never filed under another subject than the one these people answered about.
     if (saved || nothingToSave || otherSubject) return;
     const undo = onSave(draft, subjectKey !== undefined ? { subjectKey } : {});
     if (undo === false) return;
     setSaved(true);
+    // Save greys out: the keyboard goes on to Start over (or the results).
+    if (byKeyboard) focusSoon(() => againRef.current ?? resultsRef.current);
     undoable({
       label: "Saved the round",
       apply: () => {},
@@ -311,13 +315,14 @@ export function PassDeviceRound(props: PassDeviceRoundProps) {
                 className="gap-1.5"
                 disabled={saved || otherSubject}
                 aria-describedby={otherSubject && !saved ? elsewhereId : undefined}
-                onClick={save}
+                onClick={(e) => save(e.detail === 0)}
               >
                 <Check className="h-4 w-4" aria-hidden="true" />
                 {saved ? "Round saved" : "Save round"}
               </Button>
               {canStartOver && (
                 <Button
+                  ref={againRef}
                   type="button"
                   variant="outline"
                   className="gap-1.5"

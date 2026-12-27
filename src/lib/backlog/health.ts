@@ -28,6 +28,7 @@ import type { BacklogItem, Story, StoryGwt } from "@/lib/stores/workspace-types"
 import { compareBacklogOrder, storyPoints, withLiveBacklogRank } from "@/lib/sprints/plan";
 import { SPLIT_PATTERNS, type SplitPattern } from "@/app/(tools)/refinement/invest";
 import { isExampleId } from "@/lib/utils/example-id";
+import { savedDay } from "@/lib/utils/formatters";
 
 /** How many stories count as "the top of the backlog". */
 export const DEEP_TOP_N = 10;
@@ -130,7 +131,7 @@ export function backlogForHealth(
 export function lastTouched(story: Story): string | null {
   const dates: string[] = [];
   const push = (v: unknown) => {
-    if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v)) dates.push(v.slice(0, 10));
+    if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v)) dates.push(savedDay(v));
   };
   push(story.createdAt);
   for (const h of story.statusHistory ?? []) push(h.at);
@@ -340,15 +341,19 @@ export function backlogHealth(backlog: readonly Story[], options: HealthOptions)
   return { total, topN, checks, score, verdict, summary, stories, flagged };
 }
 
+/** "3 of the top 4 stories have", "1 of the top 4 stories has"; one story alone is "The top story has". */
+const topHave = (n: number, of: number): string =>
+  of === 1
+    ? `The top story ${n === 1 ? "has" : "doesn't have"}`
+    : `${n} of the top ${of} stories ${n === 1 ? "has" : "have"}`;
+
 function detailedCheck(top: readonly StoryHealth[]): DeepCheck {
   const ok = top.filter(
     (s) => hasCriteria(s.story) && !s.flags.some((f) => f.id === "vague")
   ).length;
   const noCriteria = top.filter((s) => !hasCriteria(s.story)).length;
   const vague = top.filter((s) => s.flags.some((f) => f.id === "vague")).length;
-  const reasons = [
-    `${ok} of the top ${plural(top.length, "story", "stories")} have acceptance criteria and a clear title.`,
-  ];
+  const reasons = [`${topHave(ok, top.length)} acceptance criteria and a clear title.`];
   if (noCriteria > 0) {
     reasons.push(`${noCriteria} ${noCriteria === 1 ? "has" : "have"} no acceptance criteria.`);
   }
@@ -365,13 +370,11 @@ function estimatedCheck(top: readonly StoryHealth[], tooBig: number): DeepCheck 
   const fits = sized.filter((s) => storyPoints(s.story) <= tooBig).length;
   const unsized = top.length - sized.length;
   const big = sized.length - fits;
-  const reasons = [
-    `${fits} of the top ${plural(top.length, "story", "stories")} have points that fit a sprint.`,
-  ];
+  const reasons = [`${topHave(fits, top.length)} points that fit a sprint.`];
   if (unsized > 0) reasons.push(`${unsized} ${unsized === 1 ? "has" : "have"} no points yet.`);
   if (big > 0)
     reasons.push(
-      `${big} ${big === 1 ? "is" : "are"} above ${tooBig} points: split ${big === 1 ? "it" : "them"}.`
+      `${big} ${big === 1 ? "is" : "are"} above ${plural(tooBig, "point")}: split ${big === 1 ? "it" : "them"}.`
     );
   return { id: "estimated", label: DEEP_LABEL.estimated, score: fits / top.length, reasons };
 }
@@ -395,14 +398,14 @@ function emergentCheck(
     return d !== null && d <= staleWeeks * 7;
   }).length;
   const recent = stories.filter((s) => {
-    const created = typeof s.story.createdAt === "string" ? s.story.createdAt.slice(0, 10) : null;
+    const created = typeof s.story.createdAt === "string" ? savedDay(s.story.createdAt) : null;
     const d = created ? daysBetween(created, today) : null;
     return d !== null && d >= 0 && d <= RECENT_DAYS;
   }).length;
   const stale = dated.length - fresh;
   const share = fresh / dated.length;
   const reasons = [
-    `${pct(share)} of the dated stories were added or changed in the last ${staleWeeks} weeks.`,
+    `${pct(share)} of the dated stories were added or changed in the last ${staleWeeks === 1 ? "week" : `${staleWeeks} weeks`}.`,
   ];
   reasons.push(
     recent > 0
@@ -435,7 +438,9 @@ function prioritizedCheck(stories: readonly StoryHealth[]): DeepCheck {
   const reasons = [
     ordered === stories.length
       ? "Every story has a place in the order."
-      : `${ordered} of ${plural(stories.length, "story", "stories")} have a rank or a priority score; the rest have no place yet.`,
+      : stories.length === 1
+        ? "The one story has no rank or priority score yet."
+        : `${ordered} of ${stories.length} stories ${ordered === 1 ? "has" : "have"} a rank or a priority score; the rest have no place yet.`,
   ];
   if (ties > 0)
     reasons.push(

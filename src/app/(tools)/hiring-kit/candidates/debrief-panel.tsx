@@ -2,6 +2,7 @@
 
 import { forwardRef, useMemo, useState } from "react";
 import { MessagesSquare } from "lucide-react";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -22,6 +23,7 @@ import {
   type HiringCandidate,
 } from "@/lib/hiring/candidates/model";
 import { HIRING_DEBRIEF_REMINDERS } from "@/lib/hiring/model";
+import { AMR_HIDDEN_UNTIL_REVEAL } from "@/lib/mascot/pictures/hidden-until-reveal";
 import type { HiringPlan } from "@/lib/stores/workspace-types";
 
 const OUTCOME_OPTIONS = CANDIDATE_OUTCOMES.map((o) => ({
@@ -70,19 +72,21 @@ export const DebriefPanel = forwardRef<
         Debrief
       </h4>
       {!opened && gate.submitted === 0 && (
-        <p className="text-sm text-sub">
-          No scorecard is submitted yet. The debrief opens once every interviewer has submitted.
-        </p>
+        <AmrBeside picture={AMR_HIDDEN_UNTIL_REVEAL}>
+          <p className="text-sm text-sub">
+            No scorecard is submitted yet. The debrief opens once every interviewer has submitted.
+          </p>
+        </AmrBeside>
       )}
       {!opened && gate.submitted > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          {gate.open ? (
-            <p className="min-w-0 flex-1 basis-56 text-sm text-text">Everyone has submitted.</p>
-          ) : (
-            <p className="min-w-0 flex-1 basis-56 text-sm text-text">
-              Waiting for {waitingFor(gate.missing)}.
-            </p>
-          )}
+          <AmrBeside picture={AMR_HIDDEN_UNTIL_REVEAL} className="min-w-0 flex-1 basis-56">
+            {gate.open ? (
+              <p className="text-sm text-text">Everyone has submitted.</p>
+            ) : (
+              <p className="text-sm text-text">Waiting for {waitingFor(gate.missing)}.</p>
+            )}
+          </AmrBeside>
           <Button type="button" variant="outline" size="sm" onClick={onOpen}>
             <MessagesSquare aria-hidden="true" />
             {gate.open ? "Open the debrief" : "Open the debrief anyway"}
@@ -236,7 +240,18 @@ function Decision({
           variant="ghost"
           size="sm"
           data-decision-change={candidate.id}
-          onClick={() => setChanging(true)}
+          onClick={() => {
+            setChanging(true);
+            setTimeout(
+              () =>
+                (
+                  document.querySelector<HTMLElement>(
+                    '[data-decision-form] [role="radio"][aria-checked="true"]'
+                  ) ?? document.querySelector<HTMLElement>('[data-decision-form] [role="radio"]')
+                )?.focus(),
+              0
+            );
+          }}
         >
           Change decision
         </Button>
@@ -308,6 +323,7 @@ function DecisionForm({
     >
       <div
         className="flex min-w-0 flex-col gap-1.5"
+        data-decision-form=""
         data-scale-invalid={errors.outcome ? "true" : undefined}
       >
         <span className="text-sm text-text" aria-hidden="true">

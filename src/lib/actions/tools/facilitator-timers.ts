@@ -285,7 +285,7 @@ registry.register({
   mcpHandler: async () => ({
     started: false,
     reason:
-      "Timers run in the browser tab: open Facilitator Timers (/facilitator-timers) or ask Amr there to start one.",
+      "Timers run in the browser tab: open Facilitator Timers (/facilitator-timers) and start one there.",
   }),
 });
 

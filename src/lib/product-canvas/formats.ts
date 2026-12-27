@@ -344,7 +344,7 @@ const LEAN_UX: ProductFormat = {
     {
       id: "hypotheses",
       label: "Hypotheses",
-      prompt: "Build each one below from one outcome, one user, one benefit and one solution.",
+      prompt: "Build each one from one outcome, one user, one benefit and one solution.",
       kind: "list",
       max: 10,
       required: false,

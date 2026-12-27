@@ -623,7 +623,7 @@ export function denseSeries(
   const last = lastLoggedDay(series);
   const out = { remaining: [] as number[], completed: [] as number[], scope: [] as number[] };
   if (last === null) return out;
-  let rem: number = sprint.pointsPlanned;
+  let rem: number = sprint.pointsPlanned || scopeAt(sprint, series, 0);
   let done = 0;
   for (let day = 0; day <= last; day++) {
     const r = remainingAt(sprint, series, day);
@@ -645,7 +645,7 @@ export interface SprintStatus {
   loggedDays: number;
   committed: number;
   scopeNow: number;
-  /** Scope now minus the plan (positive: scope was added). */
+  /** Scope now minus the plan, or without one the starting scope (positive: scope was added). */
   scopeChange: number;
   done: number | null;
   remaining: number | null;
@@ -679,6 +679,8 @@ export function sprintStatus(
   const lastDay = dense.remaining.length > 0 ? dense.remaining.length - 1 : null;
   const committed = sprint.pointsPlanned;
   const scopeNow = lastDay === null ? committed : dense.scope[lastDay];
+  // Without a commitment the sprint is held to the scope it started with (./burn idealBase).
+  const base = committed > 0 || lastDay === null ? committed : dense.scope[0];
 
   let idealRemaining: number | null = null;
   let behind: number | null = null;
@@ -691,8 +693,8 @@ export function sprintStatus(
     remaining = dense.remaining[lastDay];
     done = dense.completed[lastDay];
     // tool.burndown.compute with sprintDays = lengthDays + 1: the ideal line
-    // runs from the plan on day 0 to 0 on day lengthDays.
-    idealRemaining = idealRemainingAt(sprint, committed, lastDay, calendar);
+    // runs from the plan (or that scope) on day 0 to 0 on day lengthDays.
+    idealRemaining = idealRemainingAt(sprint, base, lastDay, calendar);
     behind = gap(remaining, idealRemaining);
     // One reading a working day, and only real ones: neither a weekend nor a
     // day nobody logged is a day without progress. Each is the end of its
@@ -745,7 +747,7 @@ export function sprintStatus(
     loggedDays: loggedDayCount(series),
     committed,
     scopeNow,
-    scopeChange: round1(scopeNow - committed),
+    scopeChange: round1(scopeNow - base),
     done,
     remaining,
     percentDone: done === null ? null : completionPct(done, scopeNow),

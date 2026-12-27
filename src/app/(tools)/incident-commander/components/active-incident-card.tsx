@@ -7,7 +7,7 @@
  * controls.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,6 +31,7 @@ export function ActiveIncidentCard({
   onSetStart,
   onRemove,
   onAddTimelineEntry,
+  resolveRef,
 }: {
   incident: Incident;
   now: number;
@@ -40,33 +41,24 @@ export function ActiveIncidentCard({
   onSetStart: (id: string, openedAt: string) => void;
   onRemove: (id: string) => void;
   onAddTimelineEntry: (id: string, author: string, text: string) => void;
+  /** Its "Mark resolved" button, for the focus of an incident reopened. */
+  resolveRef?: (el: HTMLElement | null) => void;
 }) {
   const [author, setAuthor] = useState("");
   const [entryText, setEntryText] = useState("");
-  const [commanderDraft, setCommanderDraft] = useState(incident.commander ?? "");
-  const [scribeDraft, setScribeDraft] = useState(incident.scribe ?? "");
-  const commanderInputRef = useRef<HTMLInputElement>(null);
-  const scribeInputRef = useRef<HTMLInputElement>(null);
-  const lastCommanderRef = useRef(incident.commander ?? "");
-  const lastScribeRef = useRef(incident.scribe ?? "");
-
-  // Sync external changes into local draft (e.g. another tab edits the role),
-  // but only when the input isn't currently focused — otherwise we'd wipe
-  // mid-edit typing on every render that touches `incident`.
-  useEffect(() => {
-    const next = incident.commander ?? "";
-    if (document.activeElement === commanderInputRef.current) return;
-    if (next === lastCommanderRef.current) return;
-    setCommanderDraft(next);
-    lastCommanderRef.current = next;
-  }, [incident.commander]);
-  useEffect(() => {
-    const next = incident.scribe ?? "";
-    if (document.activeElement === scribeInputRef.current) return;
-    if (next === lastScribeRef.current) return;
-    setScribeDraft(next);
-    lastScribeRef.current = next;
-  }, [incident.scribe]);
+  const entryRef = useRef<HTMLDivElement>(null);
+  const entryNeeds = useRequiredBoxes(entryRef, { entryText }, { entryText: "Say what happened." });
+  // Typed here, saved on leaving the field; null shows the saved name. A box
+  // left without typing in it saves nothing: it would write the name it was
+  // opened with over the one another tab has set since.
+  const [roleDraft, setRoleDraft] = useState<{ commander?: string; scribe?: string }>({});
+  const saveRole = (role: "commander" | "scribe") => {
+    const typed = roleDraft[role];
+    if (typed !== undefined && typed.trim() !== (incident[role] ?? "")) {
+      onAssignRole(incident.id, role, typed);
+    }
+    setRoleDraft((d) => ({ ...d, [role]: undefined }));
+  };
 
   // The clock stops when users are well again.
   const over = recoveredAt(incident);
@@ -100,7 +92,7 @@ export function ActiveIncidentCard({
     nextUpdateLine(incident);
 
   const submitEntry = () => {
-    if (!entryText.trim()) return;
+    if (!entryNeeds.filled()) return;
     onAddTimelineEntry(incident.id, author, entryText);
     setEntryText("");
   };
@@ -160,15 +152,9 @@ export function ActiveIncidentCard({
             </Label>
             <Input
               id={`ic-${incident.id}-commander`}
-              ref={commanderInputRef}
-              value={commanderDraft}
-              onChange={(e) => setCommanderDraft(e.target.value)}
-              onBlur={() => {
-                if (commanderDraft.trim() !== (incident.commander ?? "")) {
-                  onAssignRole(incident.id, "commander", commanderDraft);
-                  lastCommanderRef.current = commanderDraft.trim();
-                }
-              }}
+              value={roleDraft.commander ?? incident.commander ?? ""}
+              onChange={(e) => setRoleDraft((d) => ({ ...d, commander: e.target.value }))}
+              onBlur={() => saveRole("commander")}
               placeholder="Assign commander…"
               className="bg-surface border-border"
             />
@@ -179,15 +165,9 @@ export function ActiveIncidentCard({
             </Label>
             <Input
               id={`ic-${incident.id}-scribe`}
-              ref={scribeInputRef}
-              value={scribeDraft}
-              onChange={(e) => setScribeDraft(e.target.value)}
-              onBlur={() => {
-                if (scribeDraft.trim() !== (incident.scribe ?? "")) {
-                  onAssignRole(incident.id, "scribe", scribeDraft);
-                  lastScribeRef.current = scribeDraft.trim();
-                }
-              }}
+              value={roleDraft.scribe ?? incident.scribe ?? ""}
+              onChange={(e) => setRoleDraft((d) => ({ ...d, scribe: e.target.value }))}
+              onBlur={() => saveRole("scribe")}
               placeholder="Assign scribe…"
               className="bg-surface border-border"
             />
@@ -268,7 +248,7 @@ export function ActiveIncidentCard({
               ))}
             </ul>
           )}
-          <div className="flex flex-col sm:flex-row gap-2">
+          <div ref={entryRef} className="flex flex-col sm:flex-row gap-2">
             <Input
               value={author}
               onChange={(e) => setAuthor(e.target.value)}
@@ -285,11 +265,24 @@ export function ActiveIncidentCard({
               placeholder="Status update…"
               className="bg-surface border-border flex-1"
               aria-label="Timeline entry text"
+              aria-invalid={entryNeeds.missing.entryText ? true : undefined}
+              aria-describedby={
+                entryNeeds.missing.entryText ? `ic-${incident.id}-entry-error` : undefined
+              }
             />
             <Button onClick={submitEntry} className="gap-2 bg-accent text-bg hover:bg-accent/90">
               <Plus className="w-4 h-4" aria-hidden="true" /> Entry
             </Button>
           </div>
+          {entryNeeds.missing.entryText && (
+            <p
+              id={`ic-${incident.id}-entry-error`}
+              role="alert"
+              className="mt-1.5 text-xs text-danger"
+            >
+              {entryNeeds.missing.entryText}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border">
@@ -297,7 +290,11 @@ export function ActiveIncidentCard({
             <Button
               variant="outline"
               size="sm"
-              onClick={() => onMarkStatus(incident.id, "mitigated")}
+              onClick={(e) => {
+                // Back to active takes its place, and the other way round.
+                focusPastDisabled(e.currentTarget);
+                onMarkStatus(incident.id, "mitigated");
+              }}
               className="border-border text-sub hover:border-warning/50 hover:text-warning"
             >
               Mark mitigated
@@ -307,7 +304,10 @@ export function ActiveIncidentCard({
             <Button
               variant="outline"
               size="sm"
-              onClick={() => onMarkStatus(incident.id, "active")}
+              onClick={(e) => {
+                focusPastDisabled(e.currentTarget);
+                onMarkStatus(incident.id, "active");
+              }}
               className="border-border text-sub hover:text-text"
             >
               Back to active
@@ -315,6 +315,7 @@ export function ActiveIncidentCard({
           )}
           {incident.status !== "resolved" && (
             <Button
+              ref={resolveRef}
               size="sm"
               onClick={() => onMarkStatus(incident.id, "resolved")}
               className="gap-2 bg-success/15 text-success hover:bg-success/20 border border-success/40"
@@ -326,6 +327,7 @@ export function ActiveIncidentCard({
           <Button
             variant="ghost"
             size="sm"
+            data-delete-incident
             onClick={() => onRemove(incident.id)}
             className="ml-auto text-sub hover:text-danger"
             aria-label={`Delete ${incident.title}`}

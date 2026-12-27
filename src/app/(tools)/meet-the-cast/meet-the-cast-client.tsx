@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { castAnchor, filterCast, type CastCard } from "@/lib/vip/cast";
 import { CastCardView, castHeadingId } from "./cast-card";
 import { squadArt } from "@/lib/ink/drawings/pages/squad";
+import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
 
 /**
  * The cast as cards: what each colleague wants, does well and overdoes, and who
@@ -70,6 +71,7 @@ export function MeetTheCastClient({ cast }: { cast: readonly CastCard[] }) {
         </p>
         {shown.length === 0 ? (
           <EmptyState
+            picture={AMR_NO_MATCH_SEARCH}
             icon={Users}
             action={
               <Button type="button" variant="outline" onClick={() => setQuery("")}>

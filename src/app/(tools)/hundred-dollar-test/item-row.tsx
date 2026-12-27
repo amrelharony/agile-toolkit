@@ -5,7 +5,9 @@ import { Trash2 } from "lucide-react";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
 import { IconButton } from "@/components/ui/icon-button";
 import type { PrioritizationItem } from "@/lib/stores/workspace-types";
+import { placeOnEmptiedPage } from "@/components/tool-frame/after-clear-example";
 import { ITEM_TITLE_MAX, allocationOf, HUNDRED } from "@/lib/hundred-dollar/allocation";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { AmountInput } from "./amount-input";
 
 /**
@@ -86,7 +88,8 @@ export function ItemRow({
           icon={<Trash2 className="h-4 w-4" />}
           className="text-sub hover:text-danger"
           disabled={readOnly}
-          onClick={onDelete}
+          data-remove-row
+          onClick={(e) => removeFocusedRow(e.currentTarget, onDelete, placeOnEmptiedPage)}
         />
       </div>
     </li>

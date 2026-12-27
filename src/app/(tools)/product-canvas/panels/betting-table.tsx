@@ -11,25 +11,29 @@
  * Phone first: the columns stack as lists until the screen is wide.
  */
 
-import { useState } from "react";
+import { useRef, useState, type Ref } from "react";
 import Link from "@/components/motion/transition-link";
 import { Vote } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useReturnFocus } from "@/hooks/use-return-focus";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import {
   BET_COLUMNS,
   BET_COLUMN_LABEL,
   bettingTable,
   cycles,
+  undoCycleDates,
   withCycleDates,
   type Cycle,
 } from "@/lib/product-canvas/bets";
 import { WEEKS_MAX } from "@/lib/product-canvas/fields";
 import { canvasPoll } from "@/lib/product-canvas/poll";
 import type { ProductCanvas } from "@/lib/stores/workspace-types";
+import { focusSoon } from "@/lib/utils/focus-soon";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { BetControls, type BetWriter } from "./bet-controls";
 
@@ -41,6 +45,13 @@ function CycleDates({ cycle, writer }: { cycle: Cycle; writer: BetWriter }) {
   const [start, setStart] = useState(cycle.start ?? "");
   const [weeks, setWeeks] = useState(String(cycle.weeks ?? ""));
   const [problem, setProblem] = useState<string | null>(null);
+  const rowRef = useRef<HTMLLIElement>(null);
+  /** "Change dates" and its form take each other's place, and focus with it. */
+  const showForm = (on: boolean) => {
+    setEditing(on);
+    setProblem(null);
+    focusSoon(() => rowRef.current?.querySelector<HTMLElement>(on ? "input" : "button"));
+  };
 
   const save = () => {
     const all = writer.world();
@@ -54,7 +65,6 @@ function CycleDates({ cycle, writer }: { cycle: Cycle; writer: BetWriter }) {
       setProblem(r.message);
       return;
     }
-    setProblem(null);
     const saved = r.canvases.flatMap((c) => all.find((x) => x.id === c.id) ?? []);
     undoable({
       label: `Changed ${cycle.name}'s dates`,
@@ -69,13 +79,20 @@ function CycleDates({ cycle, writer }: { cycle: Cycle; writer: BetWriter }) {
           });
         }
       },
-      revert: () => writer.put(saved),
+      revert: () => {
+        const back = undoCycleDates(writer.world(), saved, r.canvases);
+        writer.put(back);
+        const moved = start.trim() !== cycle.start || Number(weeks) !== cycle.weeks;
+        if (back.length === 0 && moved) {
+          undoNote(`Not undone: ${cycle.name} has changed again since.`);
+        }
+      },
     });
-    setEditing(false);
+    showForm(false);
   };
 
   return (
-    <li className="space-y-2 rounded-md border border-border p-2">
+    <li ref={rowRef} className="space-y-2 rounded-md border border-border p-2">
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 text-sm text-text">
           <span className="font-medium">{cycle.name}</span>
@@ -94,7 +111,7 @@ function CycleDates({ cycle, writer }: { cycle: Cycle; writer: BetWriter }) {
             onClick={() => {
               setStart(cycle.start ?? "");
               setWeeks(String(cycle.weeks ?? ""));
-              setEditing(true);
+              showForm(true);
             }}
           >
             Change dates
@@ -133,7 +150,7 @@ function CycleDates({ cycle, writer }: { cycle: Cycle; writer: BetWriter }) {
             <Button type="button" size="sm" variant="toolkit" onClick={save}>
               Save the dates
             </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
+            <Button type="button" size="sm" variant="ghost" onClick={() => showForm(false)}>
               Cancel
             </Button>
           </div>
@@ -153,6 +170,7 @@ export function BettingTable({
   writer,
   onOpen,
   example,
+  headingRef,
 }: {
   /** One world's canvases (its pitches are read from them). */
   pitches: readonly ProductCanvas[];
@@ -160,7 +178,9 @@ export function BettingTable({
   onOpen: (id: string) => void;
   /** The example's table: said so above it. */
   example?: boolean;
+  headingRef?: Ref<HTMLSpanElement>;
 }) {
+  const focus = useReturnFocus();
   const table = bettingTable(pitches);
   const cycleList = cycles(pitches);
   const onTable = table.table;
@@ -170,7 +190,18 @@ export function BettingTable({
   );
 
   return (
-    <SectionCard title="Betting table" contentClassName="space-y-4">
+    <SectionCard
+      title={
+        <span
+          ref={headingRef}
+          tabIndex={-1}
+          className="rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Betting table
+        </span>
+      }
+      contentClassName="space-y-4"
+    >
       <p className="text-sm text-sub">
         Bet on the pitches worth a cycle. A bet doesn’t roll over: when its cycle ends, ship what’s
         done or cut it.
@@ -190,7 +221,7 @@ export function BettingTable({
           </p>
         </div>
       )}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         {BET_COLUMNS.map((col) => {
           const list = table[col];
           const headingId = `pc-bets-${col}`;
@@ -226,7 +257,7 @@ export function BettingTable({
                             <span className="text-xs text-sub">{weeksText(c.appetiteWeeks)}</span>
                           )}
                         </div>
-                        <BetControls pitch={c} writer={writer} />
+                        <BetControls pitch={c} writer={writer} focus={focus} />
                       </li>
                     );
                   })}

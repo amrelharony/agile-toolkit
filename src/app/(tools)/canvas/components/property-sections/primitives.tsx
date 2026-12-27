@@ -30,6 +30,7 @@ import {
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
 import { BOARD_Z } from "../../lib/layers";
 import { useBoardPortal } from "../board-portal-host";
 
@@ -51,6 +52,22 @@ export const BarLayoutProvider = BarLayoutContext.Provider;
 /** The layout the sections are drawn in. */
 export function useBarLayout(): BarLayout {
   return useContext(BarLayoutContext);
+}
+
+/** Marks what holds the sections' fields: the bar, its popovers and the Style sheet. */
+export const BAR_FIELDS_ATTR = "data-bar-fields";
+
+/**
+ * Leaves the section's field being typed in (a timer's length, a column's
+ * name, a text size), which saves it. For a press on the board: that press
+ * takes the field away as it lands, by clearing the selection or closing
+ * the popover, and focus would only move after it. React calls no onBlur
+ * for a field it takes away.
+ */
+export function leaveBarField(): void {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !isTextEntryTarget(active)) return;
+  if (active.closest(`[${BAR_FIELDS_ATTR}]`)) active.blur();
 }
 
 const InBarPopoverContext = createContext(false);
@@ -339,6 +356,7 @@ export function BarPopover({
         aria-label={label}
         data-testid={testId}
         data-canvas-export-ignore="true"
+        data-bar-fields=""
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           initialFocus(contentRef.current)?.focus();

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetTrigger } from "@/components/ui/sheet";
@@ -16,7 +17,7 @@ import type { ToolPromptConfig } from "@/lib/ai-prompts/types";
  * only meaningful inside an open `<Sheet>` (a client-side dialog).
  */
 const AiPromptDrawerContent = dynamic(
-  () => import("./ai-prompt-drawer-content"),
+  part(() => import("./ai-prompt-drawer-content")),
   { ssr: false }
 );
 

@@ -11,6 +11,7 @@ import { ActionRow } from "@/components/shared/action-row";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { CalloutAlert } from "@/components/shared/callout-alert";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartFigure } from "@/components/shared/chart-card";
@@ -32,6 +33,8 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { todayIso } from "@/lib/sprints/series";
 import { fmt } from "@/lib/charts/chart-text";
+import { AMR_KEPT_PRIVATE } from "@/lib/mascot/pictures/kept-private";
+import { AMR_SHIELD } from "@/lib/mascot/pictures/shield";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
@@ -78,6 +81,13 @@ function peekLog(): PsychSafetyLog | null {
 }
 
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmt(Math.abs(n), 2)}`;
+
+/**
+ * A round's name over its numbers in Compare rounds: a long one, whole in the
+ * pickers above, keeps to three short lines, so the numbers stay on a phone.
+ */
+const ROUND_HEAD =
+  "ml-auto line-clamp-3 w-max max-w-[4.25rem] [overflow-wrap:anywhere] sm:max-w-[12rem]";
 
 /**
  * Psychological Safety: Edmondson's seven statements, answered in
@@ -381,7 +391,7 @@ export function PsychSafetyClient() {
                   onChange={(day) => setDetails((x) => ({ ...x, date: day }))}
                 />
                 {sprints.length > 0 && (
-                  <div className="flex flex-wrap items-end gap-2" data-focus-key="sprint">
+                  <div className="flex min-w-0 flex-wrap items-end gap-2" data-focus-key="sprint">
                     <SprintPicker
                       sprints={sprints}
                       // "" rather than undefined keeps the picker controlled, so after
@@ -429,6 +439,7 @@ export function PsychSafetyClient() {
 
         {rounds.length === 0 ? (
           <EmptyState
+            picture={AMR_SHIELD}
             icon={Heart}
             action={
               <LoadExampleButton onLoad={() => setExample(buildExample())} className="mt-4" />
@@ -507,6 +518,7 @@ export function PsychSafetyClient() {
 
               {!result ? (
                 <NotEnoughData
+                  amr
                   have={shown?.responses ?? 0}
                   need={PSYCH_SAFETY_MIN_RESPONSES}
                   unit={["response", "responses"]}
@@ -561,11 +573,13 @@ export function PsychSafetyClient() {
                       <PsychSafetyRadar cur={result.perQuestion} prev={beforeResult?.perQuestion} />
                     </ChartFigure>
                   ) : (
-                    <p className="text-sm text-sub">
-                      {result.withheld.map(questionLabel).join(", ")} had fewer than{" "}
-                      {PSYCH_SAFETY_MIN_RESPONSES} answers, so{" "}
-                      {result.withheld.length === 1 ? "it is" : "they are"} withheld.
-                    </p>
+                    <AmrBeside picture={AMR_KEPT_PRIVATE}>
+                      <p className="text-sm text-sub">
+                        {result.withheld.map(questionLabel).join(", ")} had fewer than{" "}
+                        {PSYCH_SAFETY_MIN_RESPONSES} answers, so{" "}
+                        {result.withheld.length === 1 ? "it is" : "they are"} withheld.
+                      </p>
+                    </AmrBeside>
                   )}
                   <ul className="space-y-2" aria-label="Score per statement">
                     {result.perQuestion.map((q) => (
@@ -657,7 +671,7 @@ export function PsychSafetyClient() {
                     )}
                     {/* relative: a containing block, so the sr-only caption can't widen the page. */}
                     <div className="relative overflow-x-auto">
-                      <table className="w-full min-w-[20rem] text-sm">
+                      <table className="w-full text-sm">
                         <caption className="sr-only">
                           Score per statement, {from?.name} to {to?.name}
                         </caption>
@@ -667,10 +681,14 @@ export function PsychSafetyClient() {
                               Statement
                             </th>
                             <th scope="col" className="py-1 pr-3 text-right font-medium">
-                              {from?.name}
+                              <span className={ROUND_HEAD} title={from?.name}>
+                                {from?.name}
+                              </span>
                             </th>
                             <th scope="col" className="py-1 pr-3 text-right font-medium">
-                              {to?.name}
+                              <span className={ROUND_HEAD} title={to?.name}>
+                                {to?.name}
+                              </span>
                             </th>
                             <th scope="col" className="py-1 text-right font-medium">
                               Change
@@ -701,7 +719,7 @@ export function PsychSafetyClient() {
                                   {b === null ? "—" : fmt(b, 2)}
                                 </td>
                                 <td
-                                  className={`py-1 text-right font-data ${d !== null && d < -ANOMALY_DROP ? "text-danger" : ""}`}
+                                  className={`py-1 text-right font-data ${cmp.dropped.includes(q.id) ? "text-danger" : ""}`}
                                 >
                                   {d === null ? "—" : signed(d)}
                                 </td>

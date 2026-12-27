@@ -12,10 +12,9 @@ export type GyroReaction =
  * Imperative control surface for Amr, the site's mascot.
  *
  * The sprite (src/components/agent/mascot/mascot-sprite.tsx) subscribes to this
- * store and picks its pose from it; the chat layer, the tool bridge and his
- * senses (touch, page, phone motion, idle) push intent here — talking while
- * streaming, a mood from sentiment, a one-off reaction, a pose held while
- * something lasts — without prop-drilling into the component. Ported from the
+ * store and picks its pose from it; the tool bridge and his senses (touch,
+ * page, phone motion, idle) push intent here — a mood, a one-off reaction, a
+ * pose held while something lasts — without prop-drilling into the component. Ported from the
  * vanilla mascot's global state (mascot-assistant.js) into a typed store.
  */
 
@@ -23,7 +22,8 @@ export type GyroReaction =
  * One-shot reactions. Each maps to a pose or a clip (engine/sprite-poses.ts,
  * engine/clips.ts). The first twelve play rows of the live sheet; the rest play
  * the lazy packs drawn for the interactive pet (docs/mascot/AMR-ART-BRIEF.md) and
- * fall back to a live-sheet pose while their pack loads. `scene:<name>` plays a
+ * fall back to a live-sheet pose while their pack loads. Many have a drawn version
+ * that takes over once it has shipped (engine/reaction-clips.ts). `scene:<name>` plays a
  * context scene (docs/mascot/context-sheets.json).
  */
 export type MascotReaction =
@@ -101,6 +101,17 @@ export type MascotReaction =
   | "standUp"
   // Desktop stroll along the bottom of the screen
   | "stroll"
+  // Moments that came with the reaction sheets (engine/reaction-clips.ts): each
+  // plays its stand-in, or nothing, until its own sheet has shipped.
+  | "offline"
+  | "online"
+  | "welcome"
+  | "goodbye"
+  | "hangOn"
+  | "passTime"
+  | "aha"
+  | "gladly"
+  | "praise"
   // A context scene (engine/scenes.ts): weather, holidays, time of day, play.
   // Plays only once its sheet's pack has shipped; until then it's skipped.
   | `scene:${string}`;
@@ -155,17 +166,17 @@ export interface MascotPlacement {
   edge: "top" | "bottom";
 }
 
-/** How his chat panel is laid out on this screen (amr-geometry's panelLayout). */
+/** How his panel is laid out on this screen (amr-geometry's panelLayout). */
 export type MascotPanelLayout = "float" | "sheet" | "side";
 
 interface MascotState {
   /** True once the sprite sheet has loaded and Amr is on screen. */
   ready: boolean;
-  /** True while the assistant is "speaking" (streaming). */
+  /** True while he is speaking: his talking clip plays (engine/talk.ts). */
   talking: boolean;
-  /** Bumped on every streamed chunk: the rhythm his mouth follows. */
+  /** Bumped on every chunk of his words: the rhythm his mouth follows. */
   speechPulse: number;
-  /** Current sentiment-derived mood. */
+  /** His mood now. */
   mood: MascotMood;
   /** Set while he's being dragged, null when he isn't. */
   drag: MascotDrag | null;
@@ -175,11 +186,18 @@ interface MascotState {
   interrupt: number;
   /** What the last playNow played: a tap's reaction, or his own waking up. */
   playedNow: MascotReaction | null;
+  /** The reaction playing now (the sprite reports it), null between them. */
+  acting: MascotReaction | null;
+  /**
+   * An answer is on its way and nothing has come of it yet (drawn-moments.ts). Asking
+   * for a moment and passing the time play only while it is.
+   */
+  awaiting: boolean;
   /** Poses held right now. */
   holds: MascotHold[];
   /** FIFO of micro-expression names (smirk/wideEyes/…) the sprite consumes. */
   microQueue: string[];
-  /** Aura colour (hex), or null for none. */
+  /** Aura colour (CSS), or null for none. */
   auraColor: string | null;
   /**
    * Whether he may feel the phone's tilt and shakes: the visitor's choice, or
@@ -200,7 +218,7 @@ interface MascotState {
   placed: MascotPlacement;
   /** How far (px) he has stepped up off his edge: his bubble and chips rise this much with him. */
   lift: number;
-  /** The layout his chat panel is open in, null while it is closed: the toaster keeps off it. */
+  /** The layout his panel is open in, null while it is closed: the toaster keeps off it. */
   panel: MascotPanelLayout | null;
 }
 
@@ -215,6 +233,10 @@ interface MascotActions {
   queueReaction(r: MascotReaction): void;
   /** Drop anything queued, cut the current reaction short, and play this one now. */
   playNow(r: MascotReaction): void;
+  /** Report the reaction that's playing, or null as it ends. Called by the sprite. */
+  setActing(r: MascotReaction | null): void;
+  /** An answer is being waited for, or no longer is. */
+  setAwaiting(on: boolean): void;
   /** Pop the next queued reaction, or undefined. Called by the sprite. */
   dequeueReaction(): MascotReaction | undefined;
   /** Turn a held pose on or off. */
@@ -223,7 +245,7 @@ interface MascotActions {
   queueMicroExpression(name: string): void;
   /** Pop the next queued micro-expression, or undefined. */
   dequeueMicroExpression(): string | undefined;
-  /** Set the aura colour (hex, or null for none); persisted. */
+  /** Set the aura colour (a CSS colour, or null for none), for as long as the page is up. */
   setAuraColor(hex: string | null): void;
   /** Let him feel the phone's motion, or stop; persisted. */
   setFeelPhone(on: boolean): void;
@@ -239,7 +261,7 @@ interface MascotActions {
   setPlacement(placed: MascotPlacement, lift: number): void;
   /** Report the layout his panel is open in, or null as it closes (the assistant calls it). */
   setPanel(panel: MascotPanelLayout | null): void;
-  /** Load the persisted aura, the motion choice and the "already offered" mark from localStorage. */
+  /** Load the motion choice and the "already offered" mark from localStorage. */
   hydrateAppearance(): void;
   reset(): void;
 }
@@ -253,6 +275,8 @@ const INITIAL: MascotState = {
   reactionQueue: [],
   interrupt: 0,
   playedNow: null,
+  acting: null,
+  awaiting: false,
   holds: [],
   microQueue: [],
   auraColor: null,
@@ -275,8 +299,12 @@ const APPEARANCE_KEY = "mascot_appearance";
  */
 export const MOTION_ASKED_KEY = "agile-toolkit:mascot:motion-asked";
 
+/**
+ * What is saved: the tilt choice. An aura colour, which the removed AI chat's
+ * /mascot-aura could set, may still be in here; it is not read, as nothing can
+ * change it any more (the Konami sweep's lasts seconds and is never saved).
+ */
 interface Appearance {
-  auraColor: string | null;
   feelPhone: boolean | null;
 }
 
@@ -326,6 +354,8 @@ export const useMascotStore = create<MascotState & MascotActions>()((set, get) =
     set({ drag: vx === null ? null : { vx: Number.isFinite(vx) ? vx : 0, at: Date.now() } }),
   queueReaction: (r) => set((s) => ({ reactionQueue: [...s.reactionQueue, r].slice(-MAX_QUEUE) })),
   playNow: (r) => set((s) => ({ reactionQueue: [r], interrupt: s.interrupt + 1, playedNow: r })),
+  setActing: (acting) => set((s) => (s.acting === acting ? s : { acting })),
+  setAwaiting: (awaiting) => set((s) => (s.awaiting === awaiting ? s : { awaiting })),
   dequeueReaction: () => {
     const [next, ...rest] = get().reactionQueue;
     if (next === undefined) return undefined;
@@ -345,13 +375,10 @@ export const useMascotStore = create<MascotState & MascotActions>()((set, get) =
     set({ microQueue: rest });
     return next;
   },
-  setAuraColor: (hex) => {
-    set({ auraColor: hex });
-    saveAppearance(appearance(get()));
-  },
-  setFeelPhone: (on) => {
-    set({ feelPhone: on });
-    saveAppearance(appearance(get()));
+  setAuraColor: (auraColor) => set({ auraColor }),
+  setFeelPhone: (feelPhone) => {
+    set({ feelPhone });
+    saveAppearance({ feelPhone });
   },
   setMotionAsked: () => {
     if (get().motionAsked) return;
@@ -373,7 +400,6 @@ export const useMascotStore = create<MascotState & MascotActions>()((set, get) =
       if (raw) {
         const data = JSON.parse(raw) as Partial<Appearance> & { motionAsked?: unknown };
         const stored: Appearance = {
-          auraColor: data.auraColor ?? null,
           feelPhone: typeof data.feelPhone === "boolean" ? data.feelPhone : null,
         };
         set(stored);
@@ -392,10 +418,6 @@ export const useMascotStore = create<MascotState & MascotActions>()((set, get) =
   },
   reset: () => set({ ...INITIAL }),
 }));
-
-function appearance(s: MascotState): Appearance {
-  return { auraColor: s.auraColor, feelPhone: s.feelPhone };
-}
 
 function clamp01(n: number): number {
   if (!Number.isFinite(n)) return 0.5;

@@ -9,10 +9,13 @@ import { offDayRanges, type BurnSeries, type BurnStatus } from "@/lib/sprints/bu
 import { burnAnalysis, forecastText, paceSentence, type BurnPick } from "./analysis";
 
 // Recharts loads with the chart, and only once the section is opened and has data.
-const ForecastChart = dynamic(() => import("./charts").then((m) => m.ForecastChart), {
-  ssr: false,
-  loading: () => <div className="h-[240px]" />,
-});
+const ForecastChart = dynamic(
+  part(() => import("./charts").then((m) => m.ForecastChart)),
+  {
+    ssr: false,
+    loading: () => <div className="h-[240px]" />,
+  }
+);
 
 const WORKING_DAYS = ["working day", "working days"] as const;
 
@@ -76,6 +79,7 @@ export function BurnAdvanced({
             unit={WORKING_DAYS}
             action={action}
             what="a forecast"
+            amr
           />
         )}
       </section>

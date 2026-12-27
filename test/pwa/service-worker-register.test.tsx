@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ServiceWorker } from "@/components/pwa/service-worker";
 
@@ -10,9 +10,17 @@ import { ServiceWorker } from "@/components/pwa/service-worker";
  */
 
 /** The app router's address, which the test moves. */
-const route = vi.hoisted(() => ({ pathname: "/", query: "" }));
+const route = vi.hoisted(() => ({
+  pathname: "/",
+  query: "",
+  /** While set, the part that reads the address is suspended, as before it hydrates. */
+  wait: null as Promise<void> | null,
+}));
 vi.mock("next/navigation", () => ({
-  usePathname: () => route.pathname,
+  usePathname: () => {
+    if (route.wait) throw route.wait;
+    return route.pathname;
+  },
   useSearchParams: () => new URLSearchParams(route.query),
 }));
 
@@ -33,7 +41,7 @@ function workerApi({ controlled }: { controlled: boolean }) {
     activate = () => resolve({ active: { postMessage } });
   });
   const api = {
-    controller: controlled ? {} : null,
+    controller: (controlled ? {} : null) as object | null,
     ready,
     register: vi.fn(async () => ({})),
     getRegistrations: vi.fn(async () => []),
@@ -53,6 +61,7 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, "serviceWorker");
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+  route.wait = null;
   go("/");
 });
 
@@ -84,6 +93,26 @@ describe("the service worker's page", () => {
       url: window.location.href,
       files: [`${origin}/_next/static/chunks/main-app.js`, `${origin}/_next/static/css/app.css`],
     });
+  });
+
+  it("names the first page when the worker takes over before the page is ready to", async () => {
+    // A slow phone: the worker registers, activates and claims the open page
+    // while the part that names pages still waits for its turn to render.
+    vi.stubEnv("NODE_ENV", "production");
+    const { api, postMessage, activate } = workerApi({ controlled: false });
+    let hydrate!: () => void;
+    route.wait = new Promise<void>((resolve) => (hydrate = resolve));
+    render(<ServiceWorker />);
+    await flush();
+    expect(api.register).toHaveBeenCalled();
+    api.controller = {};
+    activate();
+    await act(async () => {
+      route.wait = null;
+      hydrate();
+      await flush();
+    });
+    expect(named(postMessage)).toEqual([window.location.href]);
   });
 
   it("leaves a page the worker saw as it loaded", async () => {

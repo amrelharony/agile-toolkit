@@ -95,7 +95,7 @@ export function AIInsightsPanel({
       bodyClassName="p-3 space-y-4"
       data-testid="ai-insights-panel"
     >
-      <AiCatchupSection boardId={boardId} />
+      <AiCatchupSection key={boardId} boardId={boardId} />
 
       <AiSelectionActions
         selection={selection}

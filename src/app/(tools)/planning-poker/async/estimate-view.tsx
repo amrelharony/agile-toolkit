@@ -15,6 +15,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Send, Share2, StickyNote, X } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { useItemForm } from "@/components/shared/item-form";
@@ -33,6 +34,8 @@ import {
   type ReplyDraft,
   type ReplyField,
 } from "@/lib/estimation/async-pack";
+import { AMR_BROKEN_LINK } from "@/lib/mascot/pictures/broken-link";
+import { AMR_SEND_IT_YOURSELF } from "@/lib/mascot/pictures/send-it-yourself";
 import { dueDayLabel } from "./day-label";
 
 /** The notice with the facilitator's name in it. */
@@ -68,7 +71,7 @@ export function EstimateView() {
         // A new link starts a new draft.
         <EstimateForm key={hash} pack={pack} />
       ) : (
-        <EmptyState>
+        <EmptyState picture={AMR_BROKEN_LINK}>
           <p className="text-sm text-text">This link doesn&apos;t hold a complete round.</p>
           <p className="mt-1 text-sm text-sub">
             Ask the facilitator to send it again, and open the whole link.
@@ -316,10 +319,12 @@ function EstimateForm({ pack }: { pack: AsyncPack }) {
           aria-label="Your reply"
           className="flex flex-col gap-3 rounded-lg border border-success/30 bg-success/10 px-4 py-4"
         >
-          <p className="text-sm text-text" role="status">
-            Your reply is ready. Send it to {host} only: anyone who sees it can read your name,
-            cards and notes.
-          </p>
+          <AmrBeside picture={AMR_SEND_IT_YOURSELF}>
+            <p className="text-sm text-text" role="status">
+              Your reply is ready. Send it to {host} only: anyone who sees it can read your name,
+              cards and notes.
+            </p>
+          </AmrBeside>
           <p className="max-h-32 overflow-y-auto break-all rounded-md border border-border bg-card px-2 py-1.5 font-data text-xs text-text">
             {code}
           </p>

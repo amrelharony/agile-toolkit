@@ -266,6 +266,63 @@ describe("Sort into groups", () => {
     expect(anyClash(next.filter((o) => o.type === "sticky"))).toBe(false);
   });
 
+  it("counts a group of two colours once, and puts it in one frame, whole", () => {
+    const mixed = [
+      n("a", 0, { color: "#fff176", groupId: "g" }),
+      n("b", 1, { color: "#90caf9", groupId: "g" }),
+      n("c", 2, { color: "#fff176" }),
+    ];
+    let id = 0;
+    const sort = (board: WhiteboardObject[]) =>
+      lotsInFrames(noteLots("color", board, facts), board, (rect, label) =>
+        makeFrame({ boardId: "b", z: 0, id: `m${id++}` }, rect, label)
+      );
+    const out = sort(mixed);
+    expect(out.moved).toBe(3);
+    // One yellow and one blue: a tie, so the first colour's frame takes both.
+    expect(out.frames.map((f) => f.label)).toEqual(["Yellow"]);
+    const next = after(mixed, out.changed);
+    expect(["a", "b", "c"].map((x) => inside(next, x))).toEqual(["m0", "m0", "m0"]);
+    // Laid out once: the frame starts with the group, with no hole where it was.
+    const first = next.find((o) => o.id === "a")!;
+    expect([first.x - out.frames[0].x, first.y - out.frames[0].y]).toEqual([16, 16]);
+
+    // More blue than yellow in it: the blue frame's.
+    const blue = [...mixed, n("d", 3, { color: "#90caf9", groupId: "g" })];
+    const most = sort(blue);
+    expect(most.moved).toBe(4);
+    expect(most.frames.map((f) => f.label)).toEqual(["Yellow", "Blue"]);
+    const after2 = after(blue, most.changed);
+    const [yellow, blues] = most.frames;
+    expect(["a", "b", "d", "c"].map((x) => inside(after2, x))).toEqual([
+      blues.id,
+      blues.id,
+      blues.id,
+      yellow.id,
+    ]);
+    const c = after2.find((o) => o.id === "c")!;
+    expect([c.x - yellow.x, c.y - yellow.y]).toEqual([16, 16]);
+
+    // Locked, none of it moves, and each of its notes is counted as kept once.
+    const locked = mixed.map((o) => (o.id === "a" ? { ...o, locked: true } : o));
+    expect(sort(locked as WhiteboardObject[])).toMatchObject({ moved: 1, kept: 2 });
+  });
+
+  it("leaves no gap in a frame for a group of two colours", () => {
+    const f = frame("f", 0, { w: 660, h: 460 });
+    const held = [
+      note("c", 16, 16, "c", { color: "#fff176", w: 100 }),
+      note("a", 132, 16, "a", { color: "#fff176", w: 100, groupId: "g" }),
+      note("b", 248, 16, "b", { color: "#90caf9", w: 100, groupId: "g" }),
+      note("d", 364, 16, "d", { color: "#90caf9", w: 100 }),
+    ];
+    const board = [f, ...held];
+    const move = lotsInFrame(noteLots("color", held, facts), f, board);
+    const moves = move.changed.map((o) => o.id);
+    expect(move.moved).toBe(4);
+    expect(moves).toEqual(["c", "a", "b", "d"]);
+  });
+
   it("keeps one frame's notes in it, lot by lot", () => {
     const f = frame("f", 0, { w: 440, h: 460 });
     const held = [

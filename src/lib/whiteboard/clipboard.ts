@@ -12,6 +12,7 @@
  */
 
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { normalizedRect, rectCenter, rectUnion } from "@/lib/geometry/bbox";
 import { isValidObject } from "./object-validator";
 import { translateFlatPoints } from "./freehand";
 import { withAuthor, type ObjectAuthor } from "./object-author";
@@ -80,7 +81,7 @@ export type ClipboardRead =
  * as schema-clean.
  */
 function validateClipboardObject(raw: unknown): WhiteboardObject | null {
-  if (!isValidObject(raw)) return null;
+  if (!isValidObject(raw) && !isFlatStroke(raw)) return null;
   // Image / embed URLs are the highest-risk path because the renderer
   // will fetch them and the SVG export will bake the URL into an
   // attribute. Apply the stricter clipboard-only URI whitelist.
@@ -91,6 +92,17 @@ function validateClipboardObject(raw: unknown): WhiteboardObject | null {
   // here — the id-remapping in readClipboardObjects already drops
   // connectors whose endpoints aren't in the paste set.
   return raw;
+}
+
+/**
+ * A pen stroke held straight and level has no height, an upright one no
+ * width, which isValidObject refuses in any drawn thing: such a line, fine
+ * on its board, pasted nothing. Everything else about it is checked.
+ */
+function isFlatStroke(raw: unknown): raw is WhiteboardObject {
+  const o = raw as WhiteboardObject | null;
+  if (o?.type !== "freehand" || (o.w !== 0 && o.h !== 0)) return false;
+  return isValidObject({ ...o, w: o.w === 0 ? 1 : o.w, h: o.h === 0 ? 1 : o.h });
 }
 
 function isSafeUrl(url: string): boolean {
@@ -290,20 +302,15 @@ function placeCopies(
   let dy = PASTE_OFFSET * offsetMult;
   if (options.pasteAt) {
     // Compute bbox center of source then derive dx/dy to land it on target.
-    let minX = Infinity,
-      minY = Infinity,
-      maxX = -Infinity,
-      maxY = -Infinity;
-    for (const o of objects) {
-      if (o.x < minX) minX = o.x;
-      if (o.y < minY) minY = o.y;
-      if (o.x + o.w > maxX) maxX = o.x + o.w;
-      if (o.y + o.h > maxY) maxY = o.y + o.h;
+    // A connector has no box of its own: it's stored at 0,0 with no size,
+    // and counted here it stretched the box to the board's origin. The rest
+    // through normalizedRect, as an up-left line has negative w/h.
+    const boxes = objects.filter((o) => o.type !== "connector").map((o) => normalizedRect(o));
+    if (boxes.length > 0) {
+      const middle = rectCenter(boxes.reduce((a, b) => rectUnion(a, b)));
+      dx = options.pasteAt.x - middle.x;
+      dy = options.pasteAt.y - middle.y;
     }
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
-    dx = options.pasteAt.x - cx;
-    dy = options.pasteAt.y - cy;
   }
 
   // Remap connector endpoint IDs to the new pasted IDs so connectors
@@ -354,7 +361,8 @@ function placeCopies(
  * Gives a copy the groups its set makes, in place: copies of a group are a
  * group of their own (sharing the original's, a click on either picked up
  * both), a mind map copied with its root is a map of its own, and a
- * copied node hangs from its parent's copy when that was copied too.
+ * copied node hangs from its parent's copy when that was copied too, as a
+ * card is held by its kanban's copy.
  */
 function ownGroups(
   objects: readonly WhiteboardObject[],
@@ -371,6 +379,7 @@ function ownGroups(
       groups.set(copy.groupId, own);
       copy.groupId = own;
     }
+    if (copy.frameId) copy.frameId = idMap.get(copy.frameId) ?? copy.frameId;
     if (copy.type === "mindMapNode") {
       copy.mindMapId = maps.get(copy.mindMapId) ?? copy.mindMapId;
       if (copy.parentNodeId) copy.parentNodeId = idMap.get(copy.parentNodeId) ?? copy.parentNodeId;

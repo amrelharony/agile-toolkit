@@ -60,6 +60,7 @@ import {
   sortImpediments,
   withImpedimentStatus,
 } from "@/lib/impediments/model";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 const KIND_IMP = "workspace:impediment";
 
@@ -69,6 +70,9 @@ const ws = () => useWorkspaceStore.getState();
 function todayUTC(): string {
   return new Date().toISOString().slice(0, 10);
 }
+
+/** Browser "today": the person's local day, as the page reads it. */
+const todayLocal = () => todayLocalISO();
 
 function listState(list: Impediment[], today: string) {
   return {
@@ -88,7 +92,7 @@ const DateParam = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .optional()
-  .describe("YYYY-MM-DD. Defaults to today (UTC).");
+  .describe("YYYY-MM-DD. Default today; over MCP the server's (UTC) day.");
 
 // ──────── tool.impediments.list_state ────────
 registry.register({
@@ -99,7 +103,7 @@ registry.register({
   description:
     "Summarise the team's impediments as the Impediments page does. Returns {today, total, open, escalated, resolved, overdue (unresolved past due), critical (unresolved), avgResolutionDays | null, oldestOpenDays | null, impediments: (Impediment & {status: open|escalated|resolved, ageDays, due: YYYY-MM-DD | null, daysOverdue})[]} with escalated first, then open (overdue, most severe, oldest first), then resolved (latest first).",
   paramsSchema: z.object({ today: DateParam }),
-  handler: async ({ today }) => listState(ws().impediments ?? [], today ?? todayUTC()),
+  handler: async ({ today }) => listState(ws().impediments ?? [], today ?? todayLocal()),
   mcpHandler: async ({ today }, ctx) =>
     listState(await serverListEntities<Impediment>(ctx.userId, KIND_IMP), today ?? todayUTC()),
 });
@@ -112,7 +116,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Escalate, resolve or reopen an impediment: status open | escalated | resolved, on `date` (default today, UTC). Resolving keeps the escalation date; reopening clears both. Returns {updated: true, status} or {updated: false} for an unknown id.",
+    "Escalate, resolve or reopen an impediment: status open | escalated | resolved, on `date` (default today; over MCP the server's (UTC) day). Resolving keeps the escalation date; reopening clears both. Returns {updated: true, status} or {updated: false} for an unknown id.",
   paramsSchema: z.object({
     id: z.string().min(1),
     status: z.enum(["open", "escalated", "resolved"]),
@@ -121,7 +125,7 @@ registry.register({
   handler: async ({ id, status, date }) => {
     const current = (ws().impediments ?? []).find((i) => i.id === id);
     if (!current) return { updated: false };
-    const next = withImpedimentStatus(current, status, date ?? todayUTC());
+    const next = withImpedimentStatus(current, status, date ?? todayLocal());
     if (next !== current) ws().upsertImpediment(next);
     return { updated: true, status: impedimentStatus(next) };
   },
@@ -138,13 +142,6 @@ registry.register({
 
 const KIND_STORY = "workspace:story";
 const KIND_KANBAN = "workspace:kanbanBoard";
-
-/** Browser "today": the person's local day, as the page reads it. */
-function todayLocal(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
 
 interface BlockerStore {
   stories: () => Promise<Story[]>;

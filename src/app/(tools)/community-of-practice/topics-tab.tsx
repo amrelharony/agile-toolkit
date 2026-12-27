@@ -2,7 +2,8 @@
 
 /**
  * The Topics tab: the backlog the group votes on, most votes first (equal
- * votes, oldest first). Add a topic, Ask Amr for topic ideas (or Ideas
+ * votes, oldest first; a vote never moves its row, the Re-sort chip does).
+ * Add a topic, Ask Amr for topic ideas (or Ideas
  * without AI), vote on it here ("Add a vote to …", "Take a vote from …", or
  * type the count) or in Quick Vote (a poll link, its data after the #), set
  * its status, and Plan a session on this in Training Planner, which then
@@ -16,13 +17,16 @@ import Link from "@/components/motion/transition-link";
 import { Minus, Plus, Trash2, Vote } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { SourceLink } from "@/components/handoff/source-link";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ResortChip } from "@/components/shared/resort-chip";
 import { PersonPicker } from "@/components/team/person-picker";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useStableOrder } from "@/hooks/use-stable-order";
 import type { AiSource } from "@/lib/ai/task-types";
 import {
   communityTopicsTask,
@@ -44,6 +48,7 @@ import {
   withTopicStatus,
 } from "@/lib/community/model";
 import { COMMUNITY_OF_PRACTICE_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { COMMUNITY_TOPICS_AI_LINE } from "@/lib/site/community-disclosure";
 import {
   COMMUNITY_TOPIC_STATUSES,
@@ -89,6 +94,9 @@ function usePollModule(): PollModule | null {
   }, []);
   return mod;
 }
+
+/** A stepper that can't step: greyed, but still focusable. */
+const STEP_OFF = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 
 /** What the page says when the kit's topic rule refuses a topic. */
 export const TOPIC_REFUSAL_TEXT: Record<TopicRefusal | "blank", string> = {
@@ -158,10 +166,15 @@ function TopicRow({
   const planned = example ? [] : plansFromTopic(plans, topic.id);
   /** Why the last change to this topic wasn't saved (gone, or too big to save). */
   const [problem, setProblem] = useState<string | null>(null);
+  // Typed votes that come down to the ones it has save nothing: a new round shows those again.
+  const [votesRound, setVotesRound] = useState(0);
 
   const setVotes = (votes: number) => {
     const n = clampVotes(votes);
-    if (n === topic.votes) return;
+    if (n === topic.votes) {
+      setVotesRound((r) => r + 1);
+      return;
+    }
     const w = write((cur, now) => withTopicPatch(cur, topic.id, (t) => ({ ...t, votes: n }), now));
     setProblem(w.ok ? null : w.message);
     if (!w.ok) return;
@@ -197,7 +210,7 @@ function TopicRow({
           <p className="break-words text-sm font-medium text-text">{topic.title}</p>
           {topic.detail && <p className="break-words text-xs text-sub">{topic.detail}</p>}
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sub">
-            {topic.proposedBy && <span>Proposed by {topic.proposedBy}</span>}
+            {topic.proposedBy && <span className="min-w-0">Proposed by {topic.proposedBy}</span>}
             <SourceLink sourceRef={topic.sourceRef} />
             {state === "done-removed" && <span>{TOPIC_STATE_TEXT["done-removed"]}</span>}
           </div>
@@ -207,14 +220,17 @@ function TopicRow({
             </p>
           )}
         </div>
+        {/* A stepper that can't step stays focusable, so the last press never drops focus. */}
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           <IconButton
             label={`Take a vote from ${words}`}
             icon={<Minus className="h-4 w-4" />}
-            disabled={topic.votes <= 0}
+            aria-disabled={topic.votes <= 0 || undefined}
             onClick={() => setVotes(topic.votes - 1)}
+            className={STEP_OFF}
           />
           <BlurInput
+            key={votesRound}
             aria-label={`Votes for ${words}`}
             type="number"
             inputMode="numeric"
@@ -230,8 +246,9 @@ function TopicRow({
           <IconButton
             label={`Add a vote to ${words}`}
             icon={<Plus className="h-4 w-4" />}
-            disabled={topic.votes >= 999}
+            aria-disabled={topic.votes >= 999 || undefined}
             onClick={() => setVotes(topic.votes + 1)}
+            className={STEP_OFF}
           />
         </div>
       </div>
@@ -289,7 +306,16 @@ export function TopicsTab({
   const [note, setNote] = useState<string | null>(null);
   const buttonWrap = useRef<HTMLDivElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
-  const topics = orderedTopics(c);
+  // Voting + three times on one topic must not hand the last two to whichever moved under the pointer.
+  const {
+    ordered: topics,
+    isStale,
+    resort,
+  } = useStableOrder(
+    orderedTopics(c),
+    (t) => t.id,
+    () => 0
+  );
   const sessionIds = new Set(sessions.map((s) => s.id));
   const pollModule = usePollModule();
   const poll = pollModule ? pollModule.topicPollHref(c) : null;
@@ -498,10 +524,12 @@ export function TopicsTab({
         Topic backlog
       </h3>
       {topics.length === 0 ? (
-        <p className="text-sm text-sub">
-          No topics yet. Use Add topic or {ai.available ? IDEAS_LABEL : IDEAS_FALLBACK_LABEL} above.
-          Open questions sent from Training Planner land here too.
-        </p>
+        <AmrBeside picture={AMR_NOTHING_YET}>
+          <p className="text-sm text-sub">
+            No topics yet. Use Add topic or {ai.available ? IDEAS_LABEL : IDEAS_FALLBACK_LABEL}{" "}
+            above. Open questions sent from Training Planner land here too.
+          </p>
+        </AmrBeside>
       ) : (
         <ul
           aria-label={`Topics of ${c.name}`}
@@ -520,6 +548,8 @@ export function TopicsTab({
           ))}
         </ul>
       )}
+      {/* Below the list, where the votes end; it keeps its place either way (ResortChip). */}
+      <ResortChip isStale={isStale} onResort={resort} what="Votes" />
     </div>
   );
 }

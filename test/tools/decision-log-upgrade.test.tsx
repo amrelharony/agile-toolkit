@@ -24,13 +24,16 @@ import { registry } from "@/lib/actions/registry";
  */
 
 const toastSpy = vi.hoisted(() =>
-  Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), success: vi.fn() })
+  Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn() })
 );
 const migrationMode = vi.hoisted(() => ({ value: "off" as string }));
 const signedIn = vi.hoisted(() => ({ value: null as { user: { id: string } } | null }));
 const cloudRead = vi.hoisted(() => vi.fn(async () => null as Map<string, unknown> | null));
 const logs = vi.hoisted(() => [] as { action: string; payload?: Record<string, unknown> }[]);
 const loggedTool = vi.hoisted(() => ({ id: "" }));
+/** What an Undo said about a change it left alone. */
+const keptNotes = () =>
+  toastSpy.mock.calls.map(([text]) => String(text)).filter((t) => t.includes("moved on since"));
 vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 vi.mock("@/lib/data/use-legacy-migration-mode", () => ({
   useLegacyMigrationMode: () => migrationMode.value,
@@ -186,6 +189,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 9, 27, 9, 0, 0));
   toastSpy.mockReset();
+  toastSpy.info.mockReset();
   cloudRead.mockReset();
   cloudRead.mockResolvedValue(null);
   logs.length = 0;
@@ -203,6 +207,73 @@ afterEach(() => {
 });
 
 /* ── Routes ─────────────────────────────────────────────────────────── */
+
+describe("voluntary team exercise handoff", () => {
+  it("offers a standup proposal, discards edits on cancel and never sends answers to the URL", () => {
+    const href = "/decision-log?exercise=standup&from=books";
+    window.history.replaceState(null, "", href);
+    renderPage();
+    expect(screen.getByRole("link", { name: "Back to the team exercise" })).toHaveAttribute(
+      "href",
+      "https://amrelharony.com/books#team-exercise"
+    );
+    fireEvent.click(screen.getByText("Start a decision draft"));
+    expect(screen.getByLabelText(/Proposed decision/)).toHaveValue(
+      "Ask the release owner to confirm the date before sharing the AI summary."
+    );
+    fireEvent.change(screen.getByLabelText(/Owner/), { target: { value: "Private sample" } });
+    fireEvent.click(screen.getByText("Cancel draft"));
+    expect(useWorkspaceStore.getState().decisions).toHaveLength(0);
+    fireEvent.click(screen.getByText("Start a decision draft"));
+    expect(screen.getByLabelText(/Owner/)).toHaveValue("");
+    expect(window.location.pathname + window.location.search).toBe(href);
+  });
+
+  it("stores the selected episode's proposal once with a review date and a safe return", () => {
+    const href = "/decision-log?exercise=weekly&ep=36&from=other";
+    window.history.replaceState(null, "", href);
+    const outcomes: unknown[] = [];
+    const observe = (e: Event) => outcomes.push((e as CustomEvent).detail);
+    document.addEventListener("ae:outcome", observe);
+    try {
+      renderPage();
+      expect(screen.getByRole("link", { name: "Back to episode 36" })).toHaveAttribute(
+        "href",
+        "/comics?ep=36#team-exercise"
+      );
+      fireEvent.click(screen.getByText("Start a decision draft"));
+      expect(screen.getByText("Save proposal")).toBeDisabled();
+      expect(screen.getByLabelText(/Review date/)).toHaveValue("2026-11-03");
+      fireEvent.change(screen.getByLabelText(/Owner/), { target: { value: "Private sample" } });
+      fireEvent.change(screen.getByLabelText(/Review date/), { target: { value: "2025-01-01" } });
+      expect(screen.getByText("Save proposal")).toBeDisabled();
+      fireEvent.change(screen.getByLabelText(/Review date/), { target: { value: "2026-11-08" } });
+      fireEvent.click(screen.getByText("Save proposal"));
+      const decisions = useWorkspaceStore.getState().decisions;
+      expect(decisions).toHaveLength(1);
+      expect(decisions[0]).toMatchObject({
+        title: expect.stringContaining("count interruptions"),
+        status: "proposed",
+        template: "adr",
+      });
+      expect(decisions[0].context).toContain("Owner: Private sample");
+      expect(decisions[0].context).toContain("Review date: 2026-11-08");
+      expect(window.location.pathname + window.location.search).toBe(href);
+      expect(outcomes).toEqual([
+        { action: "started", content: "decision-log" },
+        { action: "completed", content: "decision-log" },
+      ]);
+    } finally {
+      document.removeEventListener("ae:outcome", observe);
+    }
+  });
+
+  it("ignores ambiguous episode numbers", () => {
+    window.history.replaceState(null, "", "/decision-log?exercise=weekly&ep=36&ep=27");
+    renderPage();
+    expect(screen.queryByText("Start a decision draft")).toBeNull();
+  });
+});
 
 describe("each route opens its own form", () => {
   it("titles the page, logs under the route's tool and defaults New to its template", () => {
@@ -357,6 +428,111 @@ describe("deciding, superseding, carrying out, reopening", () => {
     expect(find("d1")?.decision).toBe("");
   });
 
+  it("keeps a decision being typed when another tab records one, and says what it is", () => {
+    seed([rec({ id: "d1", number: 1 })]);
+    renderPage();
+    open("ADR-0001");
+    const startTyping = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Record the decision" }));
+      fireEvent.change(screen.getByLabelText(/^What was decided/), {
+        target: { value: "We host it ourselves, on two racks." },
+      });
+    };
+    const elsewhere = (over: Partial<Decision>) =>
+      act(() => seed([rec({ id: "d1", number: 1, ...over })]));
+    const theirs = {
+      status: "accepted" as const,
+      decision: "We use Azure.",
+      decidedAt: "2026-10-20",
+      implementedAt: "2026-10-21",
+    };
+    startTyping();
+    elsewhere(theirs);
+    expect(screen.getByLabelText(/^What was decided/)).toHaveValue(
+      "We host it ourselves, on two racks."
+    );
+    expect(
+      screen.getByText("Decided elsewhere meanwhile: “We use Azure.” Saving here replaces it.")
+    ).toBeInTheDocument();
+    // Cancel shows what the other tab recorded, with focus on the record.
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByLabelText(/^What was decided/)).toHaveValue("We use Azure.");
+    expect(header("ADR-0001")).toHaveFocus();
+
+    // Saved instead, it takes the other's place: decided today, not carried out.
+    elsewhere({});
+    startTyping();
+    elsewhere(theirs);
+    fireEvent.click(screen.getByRole("button", { name: "Record the decision" }));
+    expect(find("d1")).toMatchObject({
+      status: "accepted",
+      decision: "We host it ourselves, on two racks.",
+      decidedAt: TODAY,
+    });
+    expect(find("d1")).not.toHaveProperty("implementedAt");
+    undoLast();
+    expect(find("d1")).toMatchObject(theirs);
+  });
+
+  it("never puts another tab's option beside the words typed here", () => {
+    const options = [
+      { id: "o1", text: "Our own servers" },
+      { id: "o2", text: "Azure" },
+    ];
+    seed([rec({ id: "d1", number: 1, options })]);
+    renderPage();
+    open("ADR-0001");
+    fireEvent.click(screen.getByRole("button", { name: "Record the decision" }));
+    fireEvent.change(screen.getByLabelText(/^What was decided/), {
+      target: { value: "We host it ourselves." },
+    });
+    act(() =>
+      seed([
+        rec({
+          id: "d1",
+          number: 1,
+          options,
+          status: "accepted",
+          decision: "We use Azure.",
+          chosenOptionId: "o2",
+          decider: "Ben",
+        }),
+      ])
+    );
+    expect(screen.getByLabelText(/^Option chosen/)).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Record the decision" }));
+    expect(find("d1")).toMatchObject({ decision: "We host it ourselves.", decider: "Ben" });
+    expect(find("d1")).not.toHaveProperty("chosenOptionId");
+  });
+
+  it("keeps a decision being typed when another tab closes the record, and Supersede ends it", () => {
+    seed([rec({ id: "d1", number: 1 }), rec({ id: "d2", number: 2, title: "Replacement" })]);
+    renderPage();
+    open("ADR-0001");
+    const inCard = () => within(card("d1"));
+    fireEvent.click(inCard().getByRole("button", { name: "Record the decision" }));
+    act(() =>
+      seed([
+        rec({ id: "d1", number: 1, status: "superseded", supersededBy: "d2" }),
+        rec({ id: "d2", number: 2, title: "Replacement" }),
+      ])
+    );
+    expect(
+      inCard().getByText(
+        "This record is no longer proposed: it was changed elsewhere. Saving here records your decision."
+      )
+    ).toBeInTheDocument();
+    fireEvent.click(inCard().getByRole("button", { name: "Reopen" }));
+    expect(inCard().queryByText(/no longer proposed/)).toBeNull();
+    // Superseded here, on purpose: the form goes, and isn't there on the next Reopen.
+    fireEvent.change(inCard().getByLabelText("The record that replaces ADR-0001"), {
+      target: { value: "d2" },
+    });
+    fireEvent.click(inCard().getByRole("button", { name: "Supersede" }));
+    fireEvent.click(inCard().getByRole("button", { name: "Reopen" }));
+    expect(inCard().queryByRole("button", { name: "Cancel" })).toBeNull();
+  });
+
   it("refuses a decided day before the record was raised or in the future", () => {
     const d = rec({ date: "2026-10-10", template: "adr" });
     const draft = { outcome: "Go", chosenOptionId: "", decider: "", date: "2026-10-01" };
@@ -441,6 +617,105 @@ describe("deciding, superseding, carrying out, reopening", () => {
     expect(find("d1")?.implementedAt).toBeUndefined();
     undoLast();
     expect(find("d1")?.status).toBe("accepted");
+  });
+});
+
+describe("Undo after the record has changed again", () => {
+  /** Press Undo on the toast with this label, however many came after it. */
+  const undoNamed = (label: string) => {
+    const call = toastSpy.mock.calls.find((c) => c[0] === label);
+    const opts = call?.[1] as { action?: { onClick: () => void } } | undefined;
+    expect(opts?.action).toBeTruthy();
+    act(() => opts?.action?.onClick());
+  };
+  const decideIt = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Record the decision" }));
+    const form = screen.getByRole("button", { name: "Record the decision" }).closest("form")!;
+    fireEvent.change(within(form).getByLabelText(/^What was decided/), {
+      target: { value: "We host it ourselves." },
+    });
+    fireEvent.change(within(form).getByLabelText(/^Option chosen/), { target: { value: "o1" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Record the decision" }));
+    expect(find("d1")).toMatchObject({ status: "accepted", chosenOptionId: "o1" });
+  };
+  const options = [
+    { id: "o1", text: "Our own servers" },
+    { id: "o2", text: "Azure" },
+  ];
+
+  it("takes the decision back and keeps the text typed after it", () => {
+    seed([rec({ number: 1, options })]);
+    renderPage();
+    open("ADR-0001");
+    decideIt();
+    const field = within(card("d1")).getByLabelText(/^Consequences/);
+    fireEvent.change(field, { target: { value: "Two racks and an operator to hire." } });
+    fireEvent.blur(field);
+    undoNamed("Decided ADR-0001");
+    expect(find("d1")).toEqual(
+      rec({ number: 1, options, consequences: "Two racks and an operator to hire." })
+    );
+    expect(keptNotes()).toEqual([]);
+  });
+
+  it("puts a removed option back beside one added since", () => {
+    seed([rec({ number: 1, options, chosenOptionId: "o1" })]);
+    renderPage();
+    open("ADR-0001");
+    fireEvent.click(screen.getByRole("button", { name: "Remove the option “Our own servers”" }));
+    expect(find("d1")).not.toHaveProperty("chosenOptionId");
+    fireEvent.change(screen.getByLabelText("New option"), { target: { value: "AWS" } });
+    fireEvent.keyDown(screen.getByLabelText("New option"), { key: "Enter" });
+    undoNamed("Removed the option “Our own servers”");
+    expect(find("d1")?.options?.map((o) => o.text)).toEqual(["Our own servers", "Azure", "AWS"]);
+    expect(find("d1")?.chosenOptionId).toBe("o1");
+  });
+
+  it("says so when the choice was made again since an option was removed", () => {
+    seed([rec({ number: 1, options, chosenOptionId: "o1" })]);
+    renderPage();
+    open("ADR-0001");
+    fireEvent.click(screen.getByRole("button", { name: "Remove the option “Our own servers”" }));
+    const other = options.find((o) => o.id !== "o1")!.id;
+    act(() =>
+      useWorkspaceStore.getState().upsertDecision({ ...find("d1")!, chosenOptionId: other })
+    );
+    undoNamed("Removed the option “Our own servers”");
+    expect(find("d1")?.options?.map((o) => o.text)).toContain("Our own servers");
+    expect(find("d1")?.chosenOptionId).toBe(other);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on ADR-0001 since.", {
+      kind: "warning",
+    });
+  });
+
+  it("leaves a record reopened or deleted since as it is, and says so", () => {
+    seed([rec({ number: 1, options })]);
+    renderPage();
+    open("ADR-0001");
+    decideIt();
+    fireEvent.click(screen.getByRole("button", { name: "Reopen" }));
+    const reopened = find("d1");
+    undoNamed("Decided ADR-0001");
+    expect(find("d1")).toEqual(reopened);
+    expect(keptNotes().at(-1)).toBe("ADR-0001 has moved on since, so it stays as it is");
+    fireEvent.click(screen.getByRole("button", { name: /^Delete ADR-0001/ }));
+    undoNamed("Reopened ADR-0001");
+    expect(find("d1")).toBeUndefined();
+    expect(keptNotes()).toHaveLength(2);
+  });
+
+  it("keeps what was typed after taking the old page's text", () => {
+    seed([rec({ id: "x", context: "Workspace context", title: "Same" })]);
+    window.localStorage.setItem(
+      DECISION_LOG_KEY,
+      JSON.stringify([{ id: "x", title: "Same", context: "Old page context", date: "2026-10-01" }])
+    );
+    migrationMode.value = "local";
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Use the old text" }));
+    act(() => ws().upsertDecision({ ...find("x")!, consequences: "Typed since" }));
+    undoLast();
+    expect(find("x")).toMatchObject({ context: "Workspace context", consequences: "Typed since" });
   });
 });
 
@@ -1330,5 +1605,77 @@ describe("review fixes: the old page's text", () => {
     );
     expect(screen.getByText(/The log kept the text under “In the log now”\./)).toBeInTheDocument();
     expect(screen.queryByText(/on the left/)).not.toBeInTheDocument();
+  });
+});
+
+describe("review fixes: a second look", () => {
+  it("focus follows into the New form, the outcome form and past a removed option", async () => {
+    renderPage();
+    const [top, empty] = screen.getAllByRole("button", { name: "New ADR" });
+    fireEvent.click(empty);
+    await waitFor(() => expect(top).toHaveFocus());
+    const addOption = screen.getByRole("button", { name: "Add an option" });
+    fireEvent.click(addOption);
+    fireEvent.click(addOption);
+    fireEvent.click(screen.getByRole("button", { name: "Remove option 1" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove option 1" })).toHaveFocus()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove option 1" }));
+    await waitFor(() => expect(addOption).toHaveFocus());
+  });
+
+  it("on a card: a removed option, Record the decision, and the last record deleted", async () => {
+    seed([
+      rec({
+        id: "a",
+        number: 1,
+        options: [
+          { id: "o1", text: "Postgres" },
+          { id: "o2", text: "Kafka" },
+        ],
+      }),
+    ]);
+    renderPage();
+    open("ADR-0001");
+    const inCard = within(card("a"));
+    fireEvent.click(inCard.getByRole("button", { name: "Remove the option “Postgres”" }));
+    await waitFor(() =>
+      expect(inCard.getByRole("button", { name: "Remove the option “Kafka”" })).toHaveFocus()
+    );
+    fireEvent.click(inCard.getByRole("button", { name: "Remove the option “Kafka”" }));
+    await waitFor(() => expect(inCard.getByLabelText(/^New option/)).toHaveFocus());
+
+    fireEvent.click(inCard.getByRole("button", { name: "Record the decision" }));
+    expect(inCard.getByLabelText(/^What was decided/)).toHaveFocus();
+    fireEvent.click(inCard.getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(inCard.getByRole("button", { name: /^Delete/ }));
+    expect(ws().decisions).toEqual([]);
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "New ADR" })[0]).toHaveFocus()
+    );
+  });
+
+  it("a picked replacement that is deleted meanwhile can't supersede the record", () => {
+    seed([
+      rec({ id: "a", number: 1, status: "accepted", decision: "Go", decidedAt: "2026-10-05" }),
+      rec({ id: "b", number: 2, title: "Replacement" }),
+      rec({ id: "c", number: 3, title: "Another" }),
+    ]);
+    renderPage();
+    open("ADR-0001");
+    const pick = () =>
+      within(card("a")).getByLabelText("The record that replaces ADR-0001") as HTMLSelectElement;
+    fireEvent.change(pick(), { target: { value: "b" } });
+    expect(within(card("a")).getByRole("button", { name: "Supersede" })).toBeEnabled();
+    act(() =>
+      useWorkspaceStore.setState({ decisions: ws().decisions.filter((d) => d.id !== "b") })
+    );
+    expect(pick().value).toBe("");
+    const button = within(card("a")).getByRole("button", { name: "Supersede" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(find("a")?.status).toBe("accepted");
   });
 });

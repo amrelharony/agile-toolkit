@@ -58,9 +58,11 @@ import {
 import { exampleId } from "@/lib/utils/example-id";
 import { VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION } from "@/lib/visitor-ai/consent";
 
+// The menu's items and the talk's panel load on demand: in before the first
+// test, so none waits for a slow machine to load them.
 beforeAll(async () => {
-  await loadSendToMenuItems();
-});
+  await Promise.all([loadSendToMenuItems(), import("@/app/(tools)/coaching-studio/talk-panel")]);
+}, 60_000);
 
 const ws = () => useWorkspaceStore.getState();
 const sessions = () => readSessions(ws().coachingSessions ?? []);
@@ -286,6 +288,19 @@ describe("Talk it through without AI", () => {
     expect(screen.queryByRole("button", { name: "Next guide question" })).toBeNull();
     // The last answer can still be typed and summed up.
     expect(screen.getByLabelText("Your answer")).toBeInTheDocument();
+  });
+
+  it("focuses the summing up on Keep it once the talk asks no more", async () => {
+    const turns = Array.from({ length: 8 }, (_, i) => [
+      { role: "coach" as const, text: `Question ${i}?`, step: "goal" },
+      { role: "me" as const, text: `Answer ${i}.`, step: "goal" },
+    ]).flat();
+    useTalkStore.setState({ talk: talkOn("csession_1", { turns }) });
+    renderPage();
+    await talkPanel();
+    press("Start again");
+    press("Keep it");
+    expect(screen.getByRole("button", { name: /sum/i })).toHaveFocus();
   });
 
   it("asks before Start again ends the talk, and keeps it on Keep it", async () => {

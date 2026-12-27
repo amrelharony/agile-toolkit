@@ -11,6 +11,7 @@
 import type { Interview } from "@/lib/stores/workspace-types";
 import { anonymiseInterviews } from "@/lib/interviews/model";
 import { nameKey } from "@/lib/team/names";
+import { latinCommas } from "@/lib/utils/typed-list";
 import { PERSONA_INTERVIEWS_MAX } from "./model";
 import { PERSONA_NOTES_MAX, draftName } from "./from-notes";
 
@@ -75,10 +76,14 @@ export function participantNames(interviews: readonly Pick<Interview, "participa
     if (key.length >= 2 && !out.has(key)) out.set(key, name);
   };
   for (const i of interviews) {
-    const label = (i.participant ?? "").replace(/\s+/g, " ").replace(/^[\s,;]+|[\s,;]+$/g, "");
+    const label = (i.participant ?? "")
+      .replace(/\s+/g, " ")
+      .replace(/^[\s,;\u060C\u061B]+|[\s,;\u060C\u061B]+$/g, "");
     if (label.length < 2) continue;
     keep(label);
-    for (const part of label.split(/[,;()]/).map((p) => p.trim())) {
+    for (const part of latinCommas(label)
+      .split(/[,;()]/)
+      .map((p) => p.trim())) {
       if (!part) continue;
       keep(part);
       if (!/\d/.test(part)) keep(part.split(" ")[0]);

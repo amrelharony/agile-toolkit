@@ -22,9 +22,9 @@
  * announcer and reduced-motion config the shell would otherwise provide.
  *
  * The rooms (and the Realtime client they bring) load only after consent,
- * and only the one this link is for: the page itself stays small. There's no
- * Amr here either, so the ink carries the page: a pen scribbling while a room
- * loads, and a picture over each "outside the room" card.
+ * and only the one this link is for: the page itself stays small. The corner
+ * Amr isn't here either: a pen scribbles while a room loads, and a still
+ * picture of him stands over each "outside the room" card.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -33,16 +33,18 @@ import Link from "next/link";
 import { MotionConfig } from "framer-motion";
 import { Radio } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { InkArt } from "@/components/ink/ink-art";
 import { InkScribble } from "@/components/ink/ink-scribble";
-import { brokenLinkArt } from "@/lib/ink/drawings/pages/broken-link";
-import { doorArt } from "@/lib/ink/drawings/pages/door";
-import type { InkDrawing } from "@/lib/ink/types";
+import { AmrStill } from "@/components/shared/amr-still";
+import { AMR_BROKEN_LINK } from "@/lib/mascot/pictures/broken-link";
+import { AMR_LEFT_ROOM } from "@/lib/mascot/pictures/left-room";
+import type { AmrPicture } from "@/lib/mascot/pictures/picture";
+import { AMR_WELCOME_IN } from "@/lib/mascot/pictures/welcome-in";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import {
   VisitorRoomConsent,
   type VisitorRoomConsentVariant,
 } from "@/components/collab/visitor-room-consent";
+import { part } from "@/components/shared/page-part";
 import {
   VISITOR_ROOM_KIND,
   readVisitorIdentity,
@@ -67,28 +69,30 @@ const isWallTool = (t: VisitorTool): t is WallRoomTool => VISITOR_ROOM_KIND[t] =
 const isQuizTool = (t: VisitorTool): t is QuizRoomTool => VISITOR_ROOM_KIND[t] === "quiz";
 
 const VisitorPokerRoom = dynamic(
-  () => import("@/app/(tools)/planning-poker/visitor-poker-room").then((m) => m.VisitorPokerRoom),
+  part(() =>
+    import("@/app/(tools)/planning-poker/visitor-poker-room").then((m) => m.VisitorPokerRoom)
+  ),
   { ssr: false, loading: RoomLoading }
 );
 const VisitorRetroRoom = dynamic(
-  () => import("@/app/(tools)/retro/room/visitor-retro-room").then((m) => m.VisitorRetroRoom),
+  part(() => import("@/app/(tools)/retro/room/visitor-retro-room").then((m) => m.VisitorRetroRoom)),
   { ssr: false, loading: RoomLoading }
 );
 const VoteJoinRoom = dynamic(
-  () => import("@/components/collab/vote-room/vote-join-room").then((m) => m.VoteJoinRoom),
+  part(() => import("@/components/collab/vote-room/vote-join-room").then((m) => m.VoteJoinRoom)),
   { ssr: false, loading: RoomLoading }
 );
 const ShowJoinRoom = dynamic(
-  () => import("@/components/collab/show-room/show-join-room").then((m) => m.ShowJoinRoom),
+  part(() => import("@/components/collab/show-room/show-join-room").then((m) => m.ShowJoinRoom)),
   { ssr: false, loading: RoomLoading }
 );
 const WallJoinRoom = dynamic(
-  () => import("@/components/collab/wall-room/wall-join-room").then((m) => m.WallJoinRoom),
+  part(() => import("@/components/collab/wall-room/wall-join-room").then((m) => m.WallJoinRoom)),
   { ssr: false, loading: RoomLoading }
 );
 // From its own file, never the quiz-room barrel, which exports only the host.
 const QuizJoinRoom = dynamic(
-  () => import("@/components/collab/quiz-room/quiz-join-room").then((m) => m.QuizJoinRoom),
+  part(() => import("@/components/collab/quiz-room/quiz-join-room").then((m) => m.QuizJoinRoom)),
   { ssr: false, loading: RoomLoading }
 );
 
@@ -208,7 +212,7 @@ function JoinRoomFlow({ tool, code }: JoinRoomProps) {
     if (linkKey === null) {
       return (
         <OutsideRoom
-          art={brokenLinkArt}
+          picture={AMR_BROKEN_LINK}
           title="This link is incomplete"
           body={`The link is missing the part that proves ${KEY_PROVES[kind] ?? "the room comes from the host"}, so nothing has connected. Ask the host to send it again with Copy link.`}
         />
@@ -288,6 +292,7 @@ function JoinRoomFlow({ tool, code }: JoinRoomProps) {
 
   return (
     <OutsideRoom
+      picture={stage.kind === "left" ? AMR_LEFT_ROOM : AMR_WELCOME_IN}
       title={stage.kind === "left" ? "You left the room" : "You haven't joined the room"}
       body={
         stage.kind === "left"
@@ -302,16 +307,16 @@ function JoinRoomFlow({ tool, code }: JoinRoomProps) {
 
 /**
  * Outside the room: a heading that takes focus, maybe one way back in, one way
- * home. Its picture is a door unless the link itself is the problem.
+ * home. Its picture is Amr at the door unless the link itself is the problem.
  */
 function OutsideRoom({
-  art = doorArt,
+  picture,
   title,
   body,
   actionLabel,
   onAction,
 }: {
-  art?: InkDrawing;
+  picture: AmrPicture;
   title: string;
   body: string;
   actionLabel?: string;
@@ -323,8 +328,8 @@ function OutsideRoom({
   }, [title]);
   return (
     <main className="min-h-screen-dvh flex items-center justify-center px-4">
-      <section className="ink-host w-full max-w-md rounded-xl border border-border bg-surface p-6 flex flex-col gap-4">
-        <InkArt drawing={art} boil rich className="h-24 w-24" />
+      <section className="w-full max-w-md rounded-xl border border-border bg-surface p-6 flex flex-col gap-4">
+        <AmrStill picture={picture} decorative className="self-start" />
         <h1 ref={headingRef} tabIndex={-1} className="text-lg font-semibold text-text outline-none">
           {title}
         </h1>

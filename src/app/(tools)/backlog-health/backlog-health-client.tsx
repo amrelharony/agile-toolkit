@@ -29,6 +29,7 @@ import { generateBacklogHealthPrompts } from "@/lib/ai-prompts/backlog-health";
 import { SectionCard } from "@/components/shared/section-card";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BacklogItem, Story, StoryGwt } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -45,7 +46,6 @@ import {
 } from "@/lib/stories/fields";
 import { STORY_TITLE_MAX } from "@/lib/handoffs/targets/backlog-story";
 import { undoable } from "@/lib/utils/undoable";
-import { todayIso } from "@/lib/sprints/series";
 import {
   createRefinedMarks,
   stampRefinedWrite,
@@ -66,6 +66,7 @@ import {
   holdsScenario,
   type HealthVerdict,
 } from "@/lib/backlog/health";
+import { AMR_BACKLOG_HEALTH } from "@/lib/mascot/pictures/backlog-health";
 import { buildExample } from "./example";
 import { healthCsv, toMarkdown } from "./markdown";
 import { CheckCard, SettingsForm, StoryRow } from "./parts";
@@ -258,7 +259,7 @@ export function HealthBoard({
   example?: boolean;
   onLoadExample?: () => void;
 }) {
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   // The refinedAt a scenario delete left, so its Undo puts the earlier one back.
   const [gwtMarks] = useState(createRefinedMarks);
   const backlog = useMemo(
@@ -599,6 +600,7 @@ export function HealthBoard({
   if (health.total === 0) {
     return (
       <EmptyState
+        picture={AMR_BACKLOG_HEALTH}
         icon={Stethoscope}
         action={
           <div className="flex flex-wrap justify-center gap-2">
@@ -683,9 +685,10 @@ export function HealthBoard({
         }
       >
         <p className="text-sm text-sub">
-          Checks the top {Math.min(REVIEW_STORIES_MAX, health.total)} stories and suggests splits
-          and Given/When/Then scenarios: with Amr&apos;s AI when it&apos;s on, by the rules without
-          it. You add the ones you want; each goes on its story with Undo.
+          Checks the top{" "}
+          {health.total === 1 ? "story" : `${Math.min(REVIEW_STORIES_MAX, health.total)} stories`}{" "}
+          and suggests splits and Given/When/Then scenarios: with Amr&apos;s AI when it&apos;s on,
+          by the rules without it. You add the ones you want; each goes on its story with Undo.
         </p>
         {review && notes.length > 0 && (
           <div className="mt-3">
@@ -742,13 +745,18 @@ export function HealthBoard({
               setKept(new Set());
             }}
           >
-            {showAll ? "Only flagged stories" : `All ${health.total} stories`}
+            {showAll
+              ? "Only flagged stories"
+              : health.total === 1
+                ? "All stories"
+                : `All ${health.total} stories`}
           </Button>
         }
       >
         <p className="mb-3 text-xs text-sub">
-          Only the top {health.topN} need acceptance criteria and points; stories further down can
-          stay rough. Fix a story here, or walk through them in{" "}
+          Only the top {health.topN === 1 ? "story needs" : `${health.topN} need`} acceptance
+          criteria and points; stories further down can stay rough. Fix a story here, or walk
+          through them in{" "}
           <Link href="/refinement" className="text-accent hover:underline">
             Refinement
           </Link>

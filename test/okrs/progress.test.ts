@@ -28,6 +28,7 @@ import {
   objectiveProgress,
   okrVerdict,
   overallProgress,
+  progressPercent,
   progressTrend,
   quarterPace,
   replacesUndated,
@@ -156,6 +157,36 @@ describe("objective and overall progress", () => {
   });
 });
 
+describe("progress just short of the target (131)", () => {
+  // An uptime of 99.9897% on its way from 99.9% to 99.99%: 99.67% of the way.
+  const near = kr({ id: "near", baseline: 99.9, target: 99.99, current: 99.9897, unit: "%" });
+  const there = kr({ id: "there", target: 10, current: 10 });
+
+  it("reads 99% at most, never 100%, until the target is reached", () => {
+    expect(krPercent(near)).toBe(99);
+    expect(krPercent({ ...near, current: 99.99 })).toBe(100);
+    expect(krPercent({ ...near, current: 100 })).toBe(100);
+    expect(krPercent(kr({ target: 500, current: 499 }))).toBe(99);
+    expect(objectivePercent(okr([near, there]))).toBe(99);
+    expect(objectivePercent(okr([there, there, there]))).toBe(100);
+    expect([0, 0.004, 0.985, 0.996, 1].map(progressPercent)).toEqual([0, 0, 99, 99, 100]);
+  });
+
+  it("says so in the verdict too", () => {
+    const now = new Date(2026, 11, 1, 12);
+    expect(okrVerdict(okr([near, there]), now)).toMatch(/^99% of the way with /);
+    expect(okrVerdict(okr([there]), now)).toMatch(/^Every key result has reached its target/);
+    // The quarter closed at 99%, and a later check-in took it to 99% still.
+    const late = {
+      ...near,
+      checkIns: [ci("a", "2026-09-29", 99.98965), ci("b", "2026-11-30", 99.9897)],
+    };
+    expect(okrVerdict(okr([late], { quarter: "2026 Q3" }), now)).toMatch(
+      /ended at 99% of the way .*; now 99% \(checked in 30 Nov\)/
+    );
+  });
+});
+
 describe("krProgressText", () => {
   it("reads a count from 0 as 'x of y'", () => {
     expect(krProgressText(kr({ current: 12, target: 30, unit: "%" }))).toBe("12% of 30%");
@@ -179,6 +210,22 @@ describe("krProgressText", () => {
     expect(
       krProgressText(kr({ direction: "decrease", target: 50, current: 60, unit: "tickets" }))
     ).toBe("60 tickets (target 50 or below, no baseline)");
+  });
+
+  it("keeps the decimals small or precise numbers are typed with (131)", () => {
+    const text = (patch: Partial<KeyResult>) => krProgressText(kr(patch));
+    expect(text({ baseline: 99.9, target: 99.99, current: 99.95, unit: "%" })).toBe(
+      "99.95% (from 99.9%, target 99.99%)"
+    );
+    expect(
+      text({ baseline: 0.05, target: 0.01, current: 0.03, unit: "%", direction: "decrease" })
+    ).toBe("0.03% (from 0.05%, target 0.01%)");
+    expect(text({ baseline: 4.12, target: 4.18, current: 4.14, unit: "stars" })).toBe(
+      "4.14 stars (from 4.12, target 4.18)"
+    );
+    expect(text({ target: 1.25, current: 1.14, unit: "s" })).toBe("1.14 of 1.25 s");
+    // A sum's noise still isn't shown.
+    expect(text({ target: 1, current: 0.1 + 0.2 })).toBe("0.3 of 1");
   });
 });
 

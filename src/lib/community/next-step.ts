@@ -29,6 +29,7 @@ import {
 } from "./model";
 import { orderedPulses } from "./pulse";
 import { isExampleId } from "@/lib/utils/example-id";
+import { savedDay } from "@/lib/utils/formatters";
 
 /** What the rule reads from the workspace. */
 export interface CommunityStepsInput {
@@ -81,7 +82,7 @@ export function communitySteps(s: CommunityStepsInput, today: string): NextStep[
       });
       break;
     }
-    const started = c.cadence?.from ?? c.createdAt.slice(0, 10);
+    const started = c.cadence?.from ?? savedDay(c.createdAt);
     if (daysBetween(started, today) > FIRST_SESSION_DAYS) {
       steps.push({
         id: "community-session",

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { Pencil, Plus, Repeat, SkipForward, Trash2, CheckCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useFollowedDraft, type FollowDraft } from "@/hooks/use-followed-draft";
 import { TEAM_TIME_ACTIONS } from "@/lib/history/event-actions";
 import {
   CEREMONY_KINDS,
@@ -30,8 +31,12 @@ import {
   type RotationOptionDraft,
 } from "@/lib/team-time/validate";
 import { localClock, zoneLabel } from "@/lib/team-time/zones";
+import { followList, itself } from "@/lib/utils/follow-list";
+import { followUntouched } from "@/lib/utils/follow-untouched";
 import type { FormErrors } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackList } from "@/lib/utils/put-back-list";
+import { putBack } from "@/lib/utils/put-back";
 import type { TeamTimeCtx } from "./context";
 import { SELECT_CLASS, WEEK_ORDER, ZonePicker } from "./fields";
 
@@ -82,6 +87,22 @@ function draftFor(ctx: TeamTimeCtx, r: TeamTimeRotation | null): RotationDraftSt
     attendees: null,
   };
 }
+
+/**
+ * A time or a person added in another tab joins the ones changed here: saved
+ * without it, the time goes, and so do the meetings held at it.
+ */
+const followRotation: FollowDraft<RotationDraftState> = (d, was, now) => {
+  const next = followUntouched(d, was, now);
+  return {
+    ...next,
+    options: followList(d.options, was.options, now.options, (o) => o.id ?? ""),
+    attendees:
+      d.attendees && was.attendees && now.attendees
+        ? followList(d.attendees, was.attendees, now.attendees, itself)
+        : next.attendees,
+  };
+};
 
 /** The rotation's schedule as Markdown, to paste. */
 function scheduleText(ctx: TeamTimeCtx, r: TeamTimeRotation): string {
@@ -189,7 +210,10 @@ function RotationForm({
   rotation: TeamTimeRotation | null;
   onDone: () => void;
 }) {
-  const [draft, setDraft] = useState<RotationDraftState>(() => draftFor(ctx, rotation));
+  const [draft, setDraft] = useFollowedDraft<RotationDraftState>(
+    () => draftFor(ctx, rotation),
+    followRotation
+  );
   const [errors, setErrors] = useState<FormErrors<RotationField>>({});
   const cadence = savedCadence(ctx.cadences);
   const picks = useMemo(
@@ -486,11 +510,11 @@ function RotationForm({
             {ctx.people.map((p) => (
               <label
                 key={p.id}
-                className="inline-flex items-center gap-1.5 text-sm text-text pointer-coarse:min-h-11"
+                className="inline-flex items-center gap-1.5 text-sm text-text [overflow-wrap:anywhere] pointer-coarse:min-h-11"
               >
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-[var(--accent)]"
+                  className="h-4 w-4 shrink-0 accent-[var(--accent)]"
                   checked={attending(p.id)}
                   onChange={(e) => toggleAttendee(p.id, e.target.checked)}
                 />
@@ -551,19 +575,17 @@ function RotationCard({
   const mark = (skipped: boolean) => {
     if (!first) return;
     const prev = r;
+    const next = withHeld(
+      r,
+      { date: first.date, optionId: first.optionId },
+      skipped,
+      new Date().toISOString()
+    );
     const label = `${skipped ? "Skipped" : "Marked held"}: ${r.meeting} on ${localDateTimeText(ctx.zone, Date.parse(first.start))}`;
     undoable({
       label,
       apply: () => {
-        ctx.writer.put(
-          "rotations",
-          withHeld(
-            r,
-            { date: first.date, optionId: first.optionId },
-            skipped,
-            new Date().toISOString()
-          )
-        );
+        ctx.writer.put("rotations", next);
         if (skipped) ctx.record(TEAM_TIME_ACTIONS.OCCURRENCE_SKIPPED, { rotationId: r.id });
         else
           ctx.record(TEAM_TIME_ACTIONS.OCCURRENCE_HELD, {
@@ -571,7 +593,12 @@ function RotationCard({
             optionId: first.optionId,
           });
       },
-      revert: () => ctx.writer.put("rotations", prev),
+      // Another meeting marked since keeps its mark, and an edited rotation its edit.
+      revert: () =>
+        ctx.writer.patch("rotations", r.id, (now) => ({
+          ...putBack(now, prev, next),
+          held: putBackList(now.held, prev.held, next.held, (h) => `${h.date} ${h.optionId}`),
+        })),
     });
     ctx.announce(label);
   };
@@ -599,9 +626,9 @@ function RotationCard({
         <div className="min-w-0">
           <h3
             id={headingId}
-            className="flex items-center gap-1.5 break-words font-medium text-text"
+            className="flex items-center gap-1.5 font-medium text-text [overflow-wrap:anywhere]"
           >
-            <Repeat className="h-4 w-4 text-sub" aria-hidden="true" />
+            <Repeat className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
             {r.meeting}
           </h3>
           <p className="text-xs text-sub">
@@ -686,7 +713,13 @@ function RotationCard({
         <div className="space-y-1">
           <p className="text-xs text-sub">
             Late or night points, held and planned (1 early or late, 2 at night or on a day off):{" "}
-            {totals.totals.map((t) => `${ctx.name(t.personId)} ${t.points}`).join(", ")}
+            {/* bdi: an Arabic name's points would sit before it, next to the last person's. */}
+            {totals.totals.map((t, i) => (
+              <Fragment key={t.personId}>
+                {i > 0 && ", "}
+                <bdi>{ctx.name(t.personId)}</bdi> {t.points}
+              </Fragment>
+            ))}
           </p>
           <p className="text-sm text-text" role="status">
             {fairnessLine(totals, ctx.name, ctx.place)}

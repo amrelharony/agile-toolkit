@@ -89,8 +89,14 @@ import {
   BoardPortalHost,
 } from "@/app/(tools)/canvas/components/board-portal-host";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
-import { BOARD_FILL_H, BOARD_VH } from "@/app/(tools)/canvas/hooks/use-board-fill-screen";
+import {
+  BOARD_FILL_ATTR,
+  BOARD_FILL_H,
+  BOARD_VH,
+} from "@/app/(tools)/canvas/hooks/use-board-fill-screen";
 import { COMPACT_BOARD_MEDIA } from "@/lib/layout/breakpoints";
+import { SHELL_NOTICE_VAR } from "@/lib/layout/shell-notices";
+import { ShellNotices } from "@/components/layout/shell-notices";
 import { DOCK_ROW_HIDDEN_ATTR } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
 
 const realScrollTo = window.scrollTo;
@@ -105,6 +111,37 @@ afterEach(() => {
   document.documentElement.style.overflow = "";
   document.documentElement.style.overscrollBehavior = "";
 });
+
+/**
+ * jsdom has no layout: the stage's top `top` px down the page, and the lengths
+ * the browser gives: those here, or what <html> has for one.
+ */
+function stageAt(top: number, lengths: Record<string, number>) {
+  const rect = (y: number, height: number) =>
+    ({
+      top: y,
+      bottom: y + height,
+      left: 0,
+      right: 0,
+      width: 0,
+      height,
+      x: 0,
+      y,
+      toJSON() {},
+    }) as DOMRect;
+  return vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement
+  ) {
+    const name = this.dataset.cssLength;
+    if (name) {
+      const onPage = parseFloat(document.documentElement.style.getPropertyValue(name)) || 0;
+      return rect(0, lengths[name] ?? onPage);
+    }
+    if (this.dataset.notice) return rect(0, Number(this.dataset.notice));
+    if (this.classList.contains("h-[var(--board-fill-h)]")) return rect(top, 500);
+    return rect(0, 0);
+  });
+}
 
 /** The stage: the board's positioned box, parent of the whiteboard. */
 async function findStage() {
@@ -122,6 +159,9 @@ describe("CanvasClient stage", () => {
     expect(BOARD_FILL_H).toMatch(/^calc\(var\(--board-vh\) - var\(--header-h\)/);
     expect(BOARD_FILL_H).toContain("var(--amr-band-top, 0px)");
     expect(BOARD_FILL_H).toContain("env(safe-area-inset-bottom, 0px)");
+    // And less the app's notices, above the header and just under it, while
+    // there are any: one pushed the board's bottom bar off the screen.
+    expect(BOARD_FILL_H).toContain(` - var(${SHELL_NOTICE_VAR}, 0px)`);
     // Nothing caps it or floors it, and nothing stands around it.
     expect(stage.className).not.toMatch(/(^|\s)(min|max)-h-/);
     expect(stage.previousElementSibling).toBeNull();
@@ -166,26 +206,7 @@ describe("CanvasClient stage", () => {
     // --header-h is "calc(3.5rem + env(safe-area-inset-top, 0px))", which
     // parseFloat reads as NaN: read that way the page scrolled 56 px too far
     // and the header covered the board's top bar. The browser lays it out.
-    const rect = (top: number, height: number) =>
-      ({
-        top,
-        bottom: top + height,
-        left: 0,
-        right: 0,
-        width: 0,
-        height,
-        x: 0,
-        y: top,
-        toJSON() {},
-      }) as DOMRect;
-    const spy = vi
-      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-      .mockImplementation(function (this: HTMLElement) {
-        if (this.dataset.cssLength === "--header-h") return rect(0, 56);
-        if (this.dataset.cssLength) return rect(0, 0);
-        if (this.classList.contains("h-[var(--board-fill-h)]")) return rect(300, 500);
-        return rect(0, 0);
-      });
+    const spy = stageAt(300, { "--header-h": 56 });
     try {
       render(<CanvasClient />);
       await findStage();
@@ -195,6 +216,53 @@ describe("CanvasClient stage", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it("never scrolls the app's notices away, as nobody could scroll back to one", async () => {
+    // A 61 px notice, the 56 px header, a 44 px one, then the stage, 40 px
+    // further than they put it: the page scrolls by that, and no more.
+    const spy = stageAt(201, { "--header-h": 56 });
+    try {
+      render(
+        <>
+          <ShellNotices>
+            <div data-notice="61" />
+          </ShellNotices>
+          <ShellNotices>
+            <div data-notice="44" />
+          </ShellNotices>
+          <CanvasClient />
+        </>
+      );
+      await findStage();
+      // A presentation ends, or a phone turns: the notices are on the page
+      // before their height is on <html>. Read there, the page scrolled by it,
+      // and on a phone whose address bar shows it stayed scrolled.
+      document.documentElement.style.removeProperty(SHELL_NOTICE_VAR);
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      const tops = vi.mocked(window.scrollTo).mock.calls.map(([to]) => (to as ScrollToOptions).top);
+      expect(tops.length).toBeGreaterThan(1);
+      expect(new Set(tops)).toEqual(new Set([40]));
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("marks <html> while it's there, which takes the row of sites off where :has() isn't known", async () => {
+    const root = document.documentElement;
+    const { unmount } = render(<CanvasClient />);
+    await findStage();
+    expect(root).toHaveAttribute(BOARD_FILL_ATTR);
+    unmount();
+    expect(root).not.toHaveAttribute(BOARD_FILL_ATTR);
+    // On its own: in a list with the :has() rule, a browser without :has() drops both.
+    const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    expect(css).toMatch(
+      /\}\nhtml\[data-board-fill\] \[data-chrome="network"\] \{\s*display: none !important;/
+    );
+    expect(BOARD_FILL_ATTR).toBe("data-board-fill");
   });
 
   it("has the board's card and the session's over its top, hidden on a compact board", async () => {

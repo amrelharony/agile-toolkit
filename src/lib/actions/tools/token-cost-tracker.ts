@@ -184,6 +184,8 @@ registry.register({
   // No mcpHandler — pure compute runs identically on server and client.
 });
 
+const FUTURE = { added: false, reason: "future_date" } as const;
+
 // ──────── tool.token_cost_tracker.record_spend ────────
 registry.register({
   id: "tool.token_cost_tracker.record_spend",
@@ -192,16 +194,24 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Record a token-spend entry for a feature + model. date defaults to today (YYYY-MM-DD). Returns {added: true, id}.",
+    "Record a token-spend entry for a feature + model. date defaults to today (YYYY-MM-DD), never in the future: it would count in the total but not in the budget check. Returns {added: true, id} or {added: false, reason: 'future_date'}.",
   paramsSchema: z.object({
     feature: z.string().min(1).max(200),
     model: z.string().min(1).max(200),
     inputTokens: z.number().int().min(0),
     outputTokens: z.number().int().min(0),
     costUsd: z.number().min(0),
-    date: z.string().optional().describe("YYYY-MM-DD; defaults to today."),
+    // Spend with no real day is in the page's total but not its budget check.
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD")
+      .refine(isIsoDate, "Not a real date")
+      .optional()
+      .describe("YYYY-MM-DD; defaults to today, never in the future."),
   }),
   handler: async (params) => {
+    const today = todayLocalISO();
+    if (params.date && params.date > today) return FUTURE;
     const entry: TokenSpend = {
       id: crypto.randomUUID(),
       feature: params.feature,
@@ -215,6 +225,10 @@ registry.register({
     return { added: true, id: entry.id };
   },
   mcpHandler: async (params, ctx) => {
+    // The server's (UTC) day: an MCP agent has no locale. Its own may be a day on.
+    const today = new Date().toISOString().slice(0, 10);
+    const latest = isoFromDayNumber((isoDayNumber(today) as number) + 1);
+    if (params.date && params.date > latest) return FUTURE;
     const entry: TokenSpend = {
       id: crypto.randomUUID(),
       feature: params.feature,

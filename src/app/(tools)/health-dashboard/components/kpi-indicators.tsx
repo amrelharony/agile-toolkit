@@ -12,6 +12,7 @@ import { mannKendall } from "@/lib/analytics/trend-test";
 import type { TrafficStatus } from "@/lib/health-dashboard/settings";
 import { cn } from "@/lib/utils";
 import { STATUS_FILL, STATUS_LABEL } from "../status-config";
+import { pText } from "@/lib/analytics/p-text";
 
 /**
  * The direction of a series by the Mann-Kendall test, and whether that is
@@ -32,7 +33,7 @@ export function MannKendallChip({
   if (!result.significant || result.trend === "none") {
     return (
       <span className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-xs text-sub">
-        {label}: no confirmed trend (p = {result.pValue.toFixed(2)})
+        {label}: no confirmed trend ({pText(result.pValue)})
       </span>
     );
   }
@@ -50,7 +51,7 @@ export function MannKendallChip({
     >
       <span aria-hidden="true">{up ? "↑" : "↓"}</span>
       {label}: {up ? "rising" : "falling"}, {good ? "the better direction" : "the worse direction"}{" "}
-      (p = {result.pValue.toFixed(2)})
+      ({pText(result.pValue)})
     </span>
   );
 }

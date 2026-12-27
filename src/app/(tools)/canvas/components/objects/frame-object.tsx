@@ -105,7 +105,10 @@ export function FrameObject({
           background: "var(--wb-ground, #0b0f17)",
           padding: "2px 8px",
           borderRadius: 4,
-          minWidth: 60,
+          // A long name ends in "…" at the frame's side, off its neighbours.
+          // Its field keeps to the frame too: a tab beside it covered its end.
+          minWidth: editing ? Math.max(140, Math.min(220, o.w - 12)) : 60,
+          maxWidth: Math.max(60, o.w - 12),
           minHeight: 20,
           display: "flex",
           alignItems: "center",
@@ -127,10 +130,17 @@ export function FrameObject({
             padding={0}
           />
         ) : (
-          o.label || <span style={{ opacity: 0.5 }}>Frame</span>
+          <span
+            dir="auto"
+            className="truncate"
+            title={o.label || undefined}
+            style={o.label ? undefined : { opacity: 0.5 }}
+          >
+            {o.label || "Frame"}
+          </span>
         )}
         {!editing && childCount > 0 && (
-          <span data-frame-count="" style={{ opacity: 0.7, whiteSpace: "pre" }}>
+          <span data-frame-count="" style={{ opacity: 0.7, whiteSpace: "pre", flexShrink: 0 }}>
             {` · ${childCount}`}
           </span>
         )}
@@ -142,6 +152,7 @@ export function FrameObject({
             onPointerDown={(e) => e.stopPropagation()}
             style={{
               marginLeft: 8,
+              flexShrink: 0,
               fontSize: 12,
               fontWeight: 500,
               color: "inherit",

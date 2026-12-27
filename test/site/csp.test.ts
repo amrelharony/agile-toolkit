@@ -63,9 +63,7 @@ describe("the Content-Security-Policy header", () => {
     expect(contentSecurityPolicy()).not.toContain("unsafe-eval");
   });
 
-  // The value production served before the list existed. Moving the policy
-  // into data must not change one character of it.
-  it("is, in production, what it was before it was built from a list", () => {
+  it("limits the portfolio connection to the exact public outcomes endpoint", () => {
     expect(contentSecurityPolicy()).toBe(
       [
         "default-src 'self'",
@@ -73,7 +71,7 @@ describe("the Content-Security-Policy header", () => {
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' data: https://fonts.gstatic.com",
         "img-src 'self' data: blob: https://*.supabase.co https://*.googleusercontent.com https://avatars.githubusercontent.com",
-        "connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co https://accounts.google.com https://api.z.ai https://open.bigmodel.cn https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://api.open-meteo.com",
+        "connect-src 'self' blob: https://amrelharony.com/api/outcomes https://*.supabase.co wss://*.supabase.co https://accounts.google.com https://api.z.ai https://open.bigmodel.cn https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://api.open-meteo.com",
         "frame-src 'self' https://accounts.google.com",
         "frame-ancestors 'none'",
         "base-uri 'self'",
@@ -167,11 +165,6 @@ describe("what the list claims, against the code", () => {
     const users = mentioning("api.z.ai");
     expect(users.length).toBeGreaterThan(0);
     for (const { file, text } of users) {
-      // The browser's own-key path says why it left z.ai, in a comment.
-      if (file === "src/lib/agent/client.ts") {
-        expect(text).not.toMatch(/["'`]https:\/\/api\.z\.ai/);
-        continue;
-      }
       const serverOnly = file.startsWith("src/app/api/") || file === "src/lib/agent/upstream.ts";
       expect(serverOnly, file).toBe(true);
       expect(text, file).not.toMatch(/^["']use client["']/);

@@ -34,7 +34,9 @@ import {
   snapshotOf,
   trendSentence,
   withCheckIn,
+  withClearUndone,
   withConsent,
+  withRuleText,
 } from "@/lib/working-agreement/model";
 
 /**
@@ -556,6 +558,55 @@ describe("the page", () => {
     expect(stored().rules.map((r) => r.id)).toEqual(["r1", "r2", "r3"]);
   });
 
+  it("brings a deleted rule back once when it was written again since, with its answers", () => {
+    const ann = { name: "Ann", vote: "consent" as const, at: PUBLISHED };
+    seed({
+      rules: [rule("r1", "One"), rule("r2", "Two", { consent: [ann], agreedBy: ["Ann"] })],
+      checkIns: [round("c1", "2026-10-01", { r2: "working" })],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Delete “Two”" }));
+    // Written again, and Sam answers the new one, before Undo.
+    act(() => {
+      const now = stored();
+      ws().upsertWorkingAgreement({
+        ...now,
+        rules: [
+          ...now.rules,
+          withConsent(rule("new", "two."), "Sam", "object", "2026-10-22T09:00:00.000Z"),
+        ],
+      });
+    });
+    undoLast();
+    expect(stored().rules.map((r) => r.id)).toEqual(["r1", "r2"]);
+    expect(stored().rules[1].consent?.map((c) => [c.name, c.vote])).toEqual(
+      expect.arrayContaining([
+        ["Ann", "consent"],
+        ["Sam", "object"],
+      ])
+    );
+    expect(stored().rules[1].agreedBy).toEqual(["Ann"]);
+    expect(stored().checkIns?.[0].results).toEqual({ r2: "working" });
+  });
+
+  it("leaves another rule alone that was reworded to the deleted rule's words since", () => {
+    seed({
+      rules: [rule("r1", "One"), rule("r2", "Two")],
+      checkIns: [round("c1", "2026-10-01", { r1: "working", r2: "partly" })],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Delete “Two”" }));
+    act(() => {
+      ws().upsertWorkingAgreement({
+        ...stored(),
+        rules: [withRuleText(rule("r1", "One"), "Two", "")],
+      });
+    });
+    undoLast();
+    expect(stored().rules.map((r) => [r.id, r.text])).toEqual([["r1", "Two"]]);
+    expect(stored().checkIns?.[0].results).toEqual({ r1: "working", r2: "partly" });
+  });
+
   it("asks everyone on the roster, and agreedBy follows their consent", () => {
     seed({ rules: [rule("r1", "Cameras on")] });
     renderPage();
@@ -659,6 +710,24 @@ describe("the page", () => {
     expect(stored().checkIns?.map((c) => c.id)).toEqual(["c2"]);
     undoLast();
     expect(stored().checkIns?.map((c) => c.id)).toEqual(["c1", "c2"]);
+  });
+
+  it("says a check-in saved before the first publish was before v1, not on v0", () => {
+    const doc = normalizeAgreement({
+      ...emptyAgreement(),
+      rules: [rule("r1", "One")],
+      checkIns: [
+        round("c1", "2026-09-01", { r1: "working" }, 0),
+        round("c2", "2026-10-01", { r1: "working" }, 1),
+      ],
+      meta: { version: 1, publishedAt: PUBLISHED },
+    });
+    const table = adherenceChartText(checkInTrend(doc), () => undefined).table;
+    expect(table?.rows.map((r) => r[1])).toEqual(["before v1", "v1"]);
+    expect(agreementMarkdown(doc, ROSTER)).toContain("| 2026-09-01 | before v1 |");
+    seed(doc);
+    renderPage();
+    expect(screen.queryByText(/v0/)).not.toBeInTheDocument();
   });
 
   it("publishes v1 once, shows the changes since, and Undo takes the publish back", () => {
@@ -892,5 +961,99 @@ describe("the page, after review", () => {
         "The one rule and everyone's answers to it, 1 saved check-in and 0 published versions."
       )
     ).toBeInTheDocument();
+  });
+
+  it("keeps a rule added since the clear when the clear is undone", () => {
+    seed({ rules: [rule("r1", "One")], checkIns: [round("c1", "2026-09-01", { r1: "working" })] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear the charter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear charter" }));
+    expect(stored().rules).toEqual([]);
+    act(() => seed({ rules: [rule("r2", "Two")] }));
+    undoLast();
+    expect(stored().rules.map((r) => r.id)).toEqual(["r1", "r2"]);
+    expect(stored().checkIns?.map((c) => c.id)).toEqual(["c1"]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("holds a rule once, with its answers, when it was added again before the undo", () => {
+    const old = rule("r1", "One", {
+      agreedBy: ["Ann"],
+      consent: [{ name: "Ann", vote: "consent", at: "2026-09-01T09:00:00.000Z" }],
+      description: "Why",
+    });
+    seed({ rules: [old, rule("r0", "Zero")] });
+    renderPage();
+    const before = stored().rules;
+    fireEvent.click(screen.getByRole("button", { name: "Clear the charter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear charter" }));
+    act(() => seed({ rules: [rule("again", "one", { text: "One", consent: [] })] }));
+    undoLast();
+    expect(stored().rules.map((r) => r.id)).toEqual(["r1", "r0"]);
+    expect(stored().rules[0]).toEqual(before[0]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("numbers a version published since the clear after the ones that come back", () => {
+    const at = (day: number) => new Date(2026, 9, day, 9, 0, 0);
+    const one = rule("r1", "One");
+    const v1 = published({ ...emptyAgreement(), rules: [one] }, at(1).toISOString(), ROSTER);
+    const v2 = published({ ...v1, rules: [one, rule("r2", "Two")] }, at(8).toISOString(), ROSTER);
+    const before = { ...v2, checkIns: [round("c1", "2026-10-09", { r1: "working" }, 2)] };
+    seed(before);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear the charter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear charter" }));
+    const undoClear = toastSpy.mock.calls.at(-1)![1].action.onClick as () => void;
+    // A new charter is published straight away, and a round is held on it.
+    act(() => seed({ rules: [rule("r3", "Three")] }));
+    fireEvent.click(screen.getByRole("button", { name: /^Publish/ }));
+    const undoPublish = toastSpy.mock.calls.at(-1)![1].action.onClick as () => void;
+    const since = stored();
+    expect(since.meta.version).toBe(1);
+    act(() => seed({ ...since, checkIns: [round("c2", TODAY, { r3: "working" }, 1)] }));
+    act(() => undoClear());
+    expect(stored().versions?.map((v) => [v.version, v.publishedAt])).toEqual([
+      [1, at(1).toISOString()],
+      [2, at(8).toISOString()],
+      [3, since.meta.publishedAt],
+    ]);
+    expect(stored().meta).toMatchObject({ version: 3, publishedAt: since.meta.publishedAt });
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "The newest version is v3 now: the earlier ones are back too."
+    );
+    expect(stored().checkIns?.map((c) => [c.id, c.version])).toEqual([
+      ["c1", 2],
+      ["c2", 3],
+    ]);
+    // Undo of the publish then leaves the charter as published before the clear.
+    act(() => undoPublish());
+    expect(stored().versions?.map((v) => v.version)).toEqual([1, 2]);
+    expect(stored().meta).toMatchObject({ version: 2, publishedAt: at(8).toISOString() });
+  });
+
+  it("keeps counting when a charter published between two clears comes back last", () => {
+    const at = (day: number) => new Date(2026, 9, day, 9, 0, 0).toISOString();
+    const v1 = published({ ...emptyAgreement(), rules: [rule("r1", "One")] }, at(1), ROSTER);
+    const old = published({ ...v1, rules: [rule("r1", "One, reworded")] }, at(8), ROSTER);
+    const next = published({ ...emptyAgreement(), rules: [rule("r3", "Three")] }, at(22), ROSTER);
+    const numbers = (doc: WorkingAgreement) => [
+      doc.meta.version,
+      ...(doc.versions ?? []).map((v) => [v.version, v.publishedAt]),
+    ];
+    const both = [3, [1, at(1)], [2, at(8)], [3, at(22)]];
+    expect(numbers(withClearUndone(next, old))).toEqual(both);
+    expect(numbers(withClearUndone(old, next))).toEqual(both);
+    expect(
+      withClearUndone(old, next)
+        .rules.map((r) => r.id)
+        .sort()
+    ).toEqual(["r1", "r3"]);
+    // Nothing published since: the charter reads exactly as it did.
+    expect(withClearUndone(emptyAgreement(), old)).toEqual(old);
   });
 });

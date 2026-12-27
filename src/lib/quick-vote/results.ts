@@ -19,11 +19,13 @@
 
 import type { VoteRoomTool, VoteScale } from "@/lib/realtime/vote-room/protocol";
 import type { HandoffLink, HandoffRouteId } from "@/lib/stores/workspace-types";
-import { todayLocalISO } from "@/lib/utils/formatters";
+import { unitAfter } from "@/lib/utils/unit-after";
 import { cleanLine } from "./draft";
 import { gridRoundSummary, type GridLayout } from "./grid";
 import { isPresetId, presetById, type PresetId, type QuickVoteKind } from "./presets";
 import { readSheetId } from "./sheets";
+
+export { savedDay } from "@/lib/utils/formatters";
 
 // ── Shapes (the kit's, totals only) ──────────────────────────────────
 
@@ -481,10 +483,11 @@ function listAnd(items: readonly string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
-/** A number with its unit: "40%", "12 days". */
+/** A number with its unit: "40%", "12 days", "1 day". */
 export function withUnit(n: number, unit: string): string {
   const num = n.toLocaleString("en-US", { maximumFractionDigits: 2 });
   if (!unit) return num;
+  if (num === "1" || num === "-1") unit = unitAfter(1, unit);
   return /[0-9A-Za-zÀ-ɏ]/.test(unit) ? `${num} ${unit}` : `${num}${unit}`;
 }
 
@@ -585,12 +588,16 @@ export function resultSummary(saved: SavedResult): string {
  */
 export function guessVerdict(r: StoredNumberResult, real: number): string {
   const off = Math.abs(r.median - real);
-  const dir = r.median === real ? "" : r.median > real ? " high" : " low";
-  const pct = real !== 0 ? ` (${Math.round((off / Math.abs(real)) * 100)}%)` : "";
+  const dir = r.median > real ? " high" : " low";
+  const share = real !== 0 ? Math.round((off / Math.abs(real)) * 100) : null;
+  const pct = share === null ? "" : ` (${share === 0 ? "less than 1" : share}%)`;
+  // `withUnit` shows two decimals: a smaller miss is said in words, never as "0 high".
+  const miss = off < 0.005 ? `less than ${withUnit(0.01, r.unit)}` : withUnit(off, r.unit);
   const median =
-    off === 0
+    // Two guesses averaged can miss by a rounding error alone.
+    off < 1e-9
       ? `The real answer was ${withUnit(real, r.unit)}: the median guess was spot on.`
-      : `The real answer was ${withUnit(real, r.unit)}: the median guess was ${withUnit(round1(off), r.unit)}${dir}${pct}.`;
+      : `The real answer was ${withUnit(real, r.unit)}: the median guess was ${miss}${dir}${pct}.`;
   if (!r.spread) return median;
   const s = r.spread;
   const where =
@@ -711,16 +718,6 @@ export function showsAgreement(saved: SavedResult): boolean {
     return Boolean(up && down) && down.total === 0 && up.total * 2 > c.ballots;
   }
   return false;
-}
-
-/**
- * The day a result was saved, YYYY-MM-DD in the viewer's own time zone, as
- * the list shows it (an ISO slice would give the UTC day: yesterday, for a
- * round saved after midnight east of UTC).
- */
-export function savedDay(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : todayLocalISO(d);
 }
 
 /** The format's name for a saved result. */

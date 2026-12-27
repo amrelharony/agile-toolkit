@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useId } from "react";
 import { Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PersonPicker } from "@/components/team/person-picker";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { CapacityMember, TeamMember } from "@/lib/stores/workspace-types";
 import { findRosterMember, nameKey } from "@/lib/team/use-team-roster";
@@ -60,22 +61,26 @@ function NameField({
   roster: readonly TeamMember[];
   onUpdate: (updates: Partial<CapacityMember>) => void;
 }) {
-  const [draft, setDraft] = useState(member.name);
-  useEffect(() => setDraft(member.name), [member.name]);
+  const [draft, setDraft] = useTypedDraft(member.name);
   const commit = (name: string, team: readonly TeamMember[] = roster) => {
     if (name !== member.name) onUpdate(nameChange(member, name, team));
+  };
+  // Spaces alone are no name: saved, they were a person with a blank heading.
+  const leave = () => {
+    setDraft(draft.trim());
+    commit(draft.trim());
   };
   return (
     // PersonPicker has no onBlur of its own: the wrapper hears its input's
     // blur and Enter as they bubble. It adds no role of its own.
     <div
       role="presentation"
-      className="col-span-2 md:col-span-1"
-      onBlur={() => commit(draft)}
+      className="col-span-2 @xl:col-span-1"
+      onBlur={leave}
       onKeyDown={(e) => {
         if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
           e.preventDefault();
-          commit(draft);
+          leave();
         }
       }}
     >
@@ -122,12 +127,12 @@ export function MemberRow({
     <div
       role="group"
       aria-label={member.name.trim() || "Unnamed member"}
-      className="flex flex-col gap-2 border-b border-border pb-4 last:border-b-0 last:pb-0"
+      className="@container flex flex-col gap-2 border-b border-border pb-4 last:border-b-0 last:pb-0"
     >
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-[1.2fr_1fr_0.6fr_0.6fr_0.5fr_auto] md:items-start">
+      <div className="grid grid-cols-2 gap-3 @xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.6fr)_minmax(0,0.6fr)_minmax(0,0.5fr)_auto] @xl:items-start">
         <NameField member={member} roster={roster} onUpdate={onUpdate} />
 
-        <div className="col-span-2 flex flex-col gap-1.5 md:col-span-1">
+        <div className="col-span-2 flex flex-col gap-1.5 @xl:col-span-1">
           <Label htmlFor={`${fieldId}-role`} className="text-sm text-text">
             Role
           </Label>
@@ -173,7 +178,7 @@ export function MemberRow({
           </div>
         </div>
 
-        <div className="flex flex-col items-end gap-1.5 md:items-stretch">
+        <div className="flex flex-col items-end gap-1.5 @xl:items-stretch">
           <span className="invisible text-sm" aria-hidden="true">
             Remove
           </span>
@@ -181,6 +186,7 @@ export function MemberRow({
             variant="danger-ghost"
             size="icon"
             onClick={onRemove}
+            data-remove-member
             aria-label={`Remove member ${member.name || "(unnamed)"}`}
             className="h-9 w-9"
           >
@@ -236,9 +242,9 @@ export function MemberAddForm({
       form={form}
       submitLabel="Add member"
       submitIcon={<UserPlus className="h-4 w-4" aria-hidden="true" />}
-      className="rounded-lg border border-dashed border-border p-3"
+      className="@container rounded-lg border border-dashed border-border p-3"
     >
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-[1.2fr_1fr_0.6fr_0.6fr] md:items-start">
+      <div className="grid grid-cols-2 gap-3 @xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.6fr)_minmax(0,0.6fr)] @xl:items-start">
         <PersonPicker
           label="New member"
           required
@@ -246,9 +252,9 @@ export function MemberAddForm({
           onChange={(name) => update({ name })}
           error={errors.name}
           placeholder="Pick or type a name"
-          className="col-span-2 md:col-span-1"
+          className="col-span-2 @xl:col-span-1"
         />
-        <Field label="Role" className="col-span-2 md:col-span-1">
+        <Field label="Role" className="col-span-2 @xl:col-span-1">
           {(control) => (
             <Input
               {...control}

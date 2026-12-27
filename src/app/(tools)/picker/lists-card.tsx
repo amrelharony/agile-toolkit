@@ -27,7 +27,8 @@ export interface ListsCardProps {
   /** The list the wheel spins now, if any. */
   activeId: string;
   busy: boolean;
-  onSave: (values: { name: string; names: string[] }, editingId?: string) => void;
+  /** `was`: the list as its edit form last read it (none for a new list). */
+  onSave: (values: { name: string; names: string[] }, was?: PickerList) => void;
   onUse: (id: string) => void;
   onDelete: (list: PickerList) => void;
 }
@@ -122,7 +123,7 @@ export function ListsCard({ lists, activeId, busy, onSave, onUse, onDelete }: Li
                     backToRow(list.id);
                   }}
                   onSave={(values) => {
-                    onSave(values, list.id);
+                    onSave(values, list);
                     setEditing(null);
                     backToRow(list.id);
                   }}
@@ -212,7 +213,8 @@ function ListForm({
       ? { name: editing.name, names: editing.entries.map((e) => e.name).join("\n") }
       : EMPTY_LIST_DRAFT,
     validate: (d) => validateListDraft(d, lists, editing?.id),
-    onSave: (values) => onSave(values),
+    onSave,
+    follow: editing !== undefined,
   });
   // Opening the form starts on its first field.
   const nameRef = useRef<HTMLInputElement>(null);

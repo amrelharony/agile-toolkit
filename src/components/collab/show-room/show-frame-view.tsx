@@ -16,6 +16,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { AmrBeside } from "@/components/shared/amr-still";
+import { AMR_EYES_ON_THE_CURTAIN } from "@/lib/mascot/pictures/eyes-on-the-curtain";
 import {
   loadShowRenderers,
   loadedShowRenderers,
@@ -88,6 +90,12 @@ export function ShowFrameView({
   // The tool's renderers are still on their way: nothing to say yet.
   const waiting = Boolean(frame?.supported) && !Renderer && renderers === "loading";
 
+  const nothing = (
+    <p role="status" className="text-sm text-sub">
+      {emptyText}
+    </p>
+  );
+
   return (
     <div
       className={cn(
@@ -97,9 +105,14 @@ export function ShowFrameView({
       )}
     >
       {!frame ? (
-        <p role="status" className="text-sm text-sub">
-          {emptyText}
-        </p>
+        // The host's small preview says what to do instead: no picture there.
+        surface === "phone" ? (
+          <AmrBeside picture={AMR_EYES_ON_THE_CURTAIN} size="md">
+            {nothing}
+          </AmrBeside>
+        ) : (
+          nothing
+        )
       ) : Renderer ? (
         <Renderer
           // A new frame mounts afresh, so a renderer's own reveal plays again.

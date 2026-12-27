@@ -21,8 +21,14 @@ function heartBeatAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () =>
 
   const tl = ctx.gsap.timeline();
   if (heart) {
-    ctx.gsap.set(heart, { transformOrigin: "60px 64px" });
-    tl.from(heart, { opacity: 0, scale: 0.7, duration: 0.8, ease: "back.out(1.5)" });
+    ctx.gsap.set(heart, { svgOrigin: "60 64" });
+    // fromTo, not from: reading the end state off a group that also beats
+    // about an svgOrigin moves it away from that point.
+    tl.fromTo(
+      heart,
+      { opacity: 0, scale: 0.7 },
+      { opacity: 1, scale: 1, duration: 0.8, ease: "back.out(1.5)" }
+    );
     // Two-stage beat: quick up, soft return — matches a real heartbeat rhythm.
     const beat = ctx.gsap.timeline({ repeat: -1, defaults: { ease: "power2.inOut" } });
     beat
@@ -33,7 +39,7 @@ function heartBeatAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () =>
     tl.add(beat, 0.8);
   }
   if (halo) {
-    ctx.gsap.set(halo, { transformOrigin: "60px 60px" });
+    ctx.gsap.set(halo, { svgOrigin: "60 60" });
     tl.to(
       halo,
       { opacity: 0.75, scale: 1.18, duration: 1.8, repeat: -1, yoyo: true, ease: "sine.inOut" },

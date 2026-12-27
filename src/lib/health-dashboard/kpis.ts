@@ -53,7 +53,7 @@ import {
   finishedItems,
   storyItems,
 } from "@/lib/flow";
-import { enoughData, type SampleKind } from "@/lib/analytics/min-sample";
+import { MIN_SAMPLE, enoughData, type SampleKind } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import {
   DEFAULT_THRESHOLDS,
@@ -262,11 +262,12 @@ function predictabilityKpi(sprints: readonly Sprint[], settings: HealthSettings)
     ...(detail ? { detail } : {}),
     series: history,
     ...(trend ? { trend } : {}),
-    ...(enough
+    ...(enough || windowShort
       ? {}
       : {
           need: {
-            have: p.count,
+            // Every pointed sprint, not only the ones a short window read.
+            have: history.length,
             need: "average" as const,
             unit: ["pointed sprint", "pointed sprints"] as const,
             action: "Close",

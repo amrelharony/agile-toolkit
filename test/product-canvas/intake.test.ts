@@ -22,6 +22,8 @@ import {
   mergeIdeas,
   readInboxFilter,
   rootOf,
+  undoMerge,
+  undoUnmerge,
   unmergeIdea,
 } from "@/lib/product-canvas/intake";
 import {
@@ -386,6 +388,76 @@ describe("merging ideas", () => {
     );
     if (!m.ok) throw new Error(m.message);
     expect(m.root.intake?.requesters).toHaveLength(REQUESTERS_MAX);
+  });
+});
+
+describe("Undo of a merge, with something done since", () => {
+  const EVEN_LATER = "2026-11-23T12:00:00.000Z";
+  // A note on the duplicate: a stored row names its fields in another order.
+  const root = idea("pcanvas_r", "Split a bill", { demand: 4, requesters: ["Support"] });
+  const dup = idea("pcanvas_d", "Two cards", {
+    demand: 2,
+    requesters: ["Sales"],
+    note: "From the stalls",
+  });
+  const read = (rows: ProductCanvas[]) => rows.map((c) => readCanvas(c)!);
+  const m = ok(mergeIdeas(dup, root, [root, dup], LATER));
+  const merged = read([m.root, m.duplicate]);
+  const was = { root, duplicate: dup };
+
+  it("puts both ideas back exactly when nothing happened since", () => {
+    expect(ok(undoMerge(merged, was, m)).canvases).toEqual([dup, root]);
+  });
+
+  it("keeps an ask counted since, and who asked", () => {
+    const asked = ok(withAskedAgain(merged[0], "Branch 3", EVEN_LATER)).canvas;
+    const [d, r] = ok(undoMerge([asked, merged[1]], was, m)).canvases;
+    expect(d).toEqual(dup);
+    expect(r.intake).toMatchObject({ demand: 5, requesters: ["Support", "Branch 3"] });
+    expect(r.updatedAt).toBe(EVEN_LATER);
+  });
+
+  it("takes the asks off an idea the root was merged into since", () => {
+    const other = idea("pcanvas_o", "Pay your share", { demand: 3 });
+    const on = ok(mergeIdeas(merged[0], other, [...merged, other], EVEN_LATER));
+    expect(on.root.intake?.demand).toBe(9);
+    const now = read([on.root, on.duplicate, merged[1]]);
+    const back = ok(undoMerge(now, was, m)).canvases;
+    expect(back.map((c) => [c.id, c.intake?.status, c.intake?.demand])).toEqual([
+      ["pcanvas_d", "new", 2],
+      ["pcanvas_r", "merged", 4],
+      ["pcanvas_o", "new", 7],
+    ]);
+  });
+
+  it("is refused once the idea is out of the merge, or gone", () => {
+    const out = ok(unmergeIdea(merged[1], "accepted", undefined, merged, EVEN_LATER));
+    expect(undoMerge([out.duplicate, ...out.carriers], was, m).ok).toBe(false);
+    expect(undoMerge([merged[0]], was, m).ok).toBe(false);
+  });
+
+  it("merges an idea again on top of the asks counted since it was taken out", () => {
+    const out = ok(unmergeIdea(merged[1], "assessing", undefined, merged, EVEN_LATER));
+    const before = { duplicate: merged[1], carriers: [merged[0]] };
+    const now = [out.duplicate, ...out.carriers];
+    expect(ok(undoUnmerge(now, before, out)).canvases).toEqual([merged[1], merged[0]]);
+    const asked = ok(withAskedAgain(out.carriers[0], undefined, EVEN_LATER)).canvas;
+    const again = ok(undoUnmerge([out.duplicate, asked], before, out)).canvases;
+    expect(again.map((c) => [c.id, c.intake?.status, c.intake?.demand])).toEqual([
+      ["pcanvas_d", "merged", 2],
+      ["pcanvas_r", "new", 7],
+    ]);
+  });
+
+  it("leaves an idea triaged since it was taken out, or whose idea was merged into it, alone", () => {
+    const out = ok(unmergeIdea(merged[1], "assessing", undefined, merged, EVEN_LATER));
+    const before = { duplicate: merged[1], carriers: [merged[0]] };
+    const accepted = ok(withIdeaStatus(out.duplicate, "accepted", undefined, EVEN_LATER)).canvas;
+    expect(undoUnmerge([accepted, ...out.carriers], before, out).ok).toBe(false);
+    const other = ok(
+      mergeIdeas(out.carriers[0], out.duplicate, [out.duplicate, ...out.carriers], EVEN_LATER)
+    );
+    expect(undoUnmerge([other.root, other.duplicate], before, out).ok).toBe(false);
   });
 });
 

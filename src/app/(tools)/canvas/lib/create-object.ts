@@ -150,7 +150,11 @@ export function makeShape(
   };
 }
 
-/** A text box in `style`, left aligned unless `align` says otherwise (a template's heading). */
+/**
+ * A text box in `style`. With no `align` its text starts on its own
+ * language's side, the left for English and the right for Arabic; a
+ * template's heading says its own.
+ */
 export function makeText(
   ctx: CreateContext,
   rect: Rect,
@@ -171,7 +175,7 @@ export function makeText(
     fontSize: style.fontSize,
     ...(style.fontWeight ? { fontWeight: style.fontWeight } : {}),
     color: style.color,
-    align: opts.align ?? "left",
+    ...(opts.align ? { align: opts.align } : {}),
     ...(opts.autoWidth ? { autoWidth: true } : {}),
   };
 }

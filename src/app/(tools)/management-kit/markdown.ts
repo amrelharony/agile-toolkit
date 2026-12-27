@@ -64,8 +64,8 @@ export function motivatorsMarkdown(s: MotivatorSort): string {
         : "| Place | Card | Average place |",
       hasCounts ? "|---|---|---:|---:|---:|---:|" : "|---|---|---:|"
     );
-    teamOrder(s).forEach((x, i) => {
-      const row = `| ${i + 1} | ${cell(motivatorDef(x.id).title)} | ${x.averagePlace ?? "–"} |`;
+    teamOrder(s).forEach((x) => {
+      const row = `| ${x.place} | ${cell(motivatorDef(x.id).title)} | ${x.averagePlace ?? "–"} |`;
       const c = counts[x.id];
       lines.push(hasCounts ? `${row} ${c ? `${c[0]} | ${c[1]} | ${c[2]}` : "– | – | –"} |` : row);
     });

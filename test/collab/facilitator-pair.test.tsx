@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FacilitatorPair } from "@/components/collab/vote-room/facilitator-pair";
 import type { SavePairRound } from "@/components/collab/vote-room/save-round";
 import { jointIndex, type PairRoundResult, type PairSheet } from "@/lib/realtime/vote-room/pair";
@@ -35,6 +35,23 @@ function setup(onSave = vi.fn<SavePairRound>()) {
 }
 
 describe("FacilitatorPair", () => {
+  it("shows the totals again for an item reworded since, so it is saved as it reads now", () => {
+    const onSave = vi.fn();
+    const view = (sheet: PairSheet) => (
+      <FacilitatorPair tool="kano-model" sheet={sheet} onSave={onSave} />
+    );
+    const { rerender } = render(view(PAIR_SHEET));
+    fireEvent.change(screen.getAllByRole("spinbutton")[0], { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    const items = PAIR_SHEET.items.map((x, i) => (i === 0 ? { ...x, text: "Night mode" } : x));
+    rerender(view({ ...PAIR_SHEET, items }));
+    expect(screen.queryByRole("button", { name: "Save round" })).toBeNull();
+    expect(screen.getAllByRole("spinbutton")[0]).toHaveValue(3);
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    expect(onSave.mock.calls[0][0].items[0].text).toBe("Night mode");
+  });
+
   it("starts with 25 blank boxes per feature", () => {
     const { cell } = setup();
     expect(screen.getAllByRole("spinbutton")).toHaveLength(75);
@@ -94,7 +111,7 @@ describe("FacilitatorPair", () => {
     );
   });
 
-  it("shows the joints, withholds a thin feature, and saves once with source 'facilitator'", () => {
+  it("shows the joints, withholds a thin feature, and saves once with source 'facilitator'", async () => {
     const { type, show, onSave, renderResults } = setup();
     type("Dark mode", "I like it", "I dislike it", "3");
     type("Dark mode", "I expect it", "I dislike it", "1");
@@ -120,11 +137,14 @@ describe("FacilitatorPair", () => {
     expect(r.items[0].joint![jointIndex(0, 4, 5)]).toBe(3);
     expect(r.items[0].joint![jointIndex(1, 4, 5)]).toBe(1);
     expect(r.items[2]).toEqual({ id: "emoji", text: "Emoji reactions", responses: 1, joint: null });
-    // Locked until another round.
+    // Locked until another round, which the keyboard goes on to.
     expect(screen.getAllByRole("spinbutton")[0]).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Enter another round" }));
+    const again = screen.getByRole("button", { name: "Enter another round" });
+    await waitFor(() => expect(again).toHaveFocus());
+    fireEvent.click(again);
     expect(screen.getAllByRole("spinbutton")[0]).toBeEnabled();
     expect(screen.getAllByRole("spinbutton")[0]).toHaveValue(null);
+    await waitFor(() => expect(screen.getAllByRole("spinbutton")[0]).toHaveFocus());
   });
 
   it("hides stale totals when a count changes", () => {

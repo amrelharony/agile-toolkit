@@ -184,14 +184,14 @@ const BAR_BOX =
 
 /**
  * The frame's name and place sit in the bar between Next and Previous
- * where the box is 20rem wide or more. In a narrower one (a 320 px
- * phone's, or at a large text size) the buttons take up most of it, so
+ * where the box is 26rem wide or more. In a narrower one (a phone's
+ * held upright, or at a large text size) the buttons take up most of it, so
  * they stand on a line of their own over the bar instead (`chip`), the
  * name cut short before the place is.
  */
 export const BAR_LABEL = {
-  inBar: "hidden @[20rem]:flex",
-  chip: "flex @[20rem]:hidden",
+  inBar: "hidden @[26rem]:flex",
+  chip: "flex @[26rem]:hidden",
 } as const;
 
 /** The notes' inset in the box: 16 px from the board's side, as they always were. */
@@ -393,7 +393,7 @@ function PresentationModeImpl({
             has notes set and they're asked for. Over the bar at its left, 16 px in from the
             board's side. pointerEvents:auto so the notes can scroll if
             they're long. */}
-        {notesShown && cur.presenterNotes && (
+        {notesShown && cur.presenterNotes?.trim() && (
           <div
             data-testid="presentation-notes"
             style={{
@@ -491,7 +491,7 @@ function PresentationModeImpl({
           >
             <ChevronRight className={BAR_ICON} />
           </button>
-          {frames.some((f) => f.presenterNotes) && (
+          {frames.some((f) => f.presenterNotes?.trim()) && (
             <button
               type="button"
               onClick={() => setNotesShown((on) => !on)}

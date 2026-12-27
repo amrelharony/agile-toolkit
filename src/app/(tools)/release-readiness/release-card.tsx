@@ -25,6 +25,7 @@ import { PURPOSE_LABEL, STATUS_LABEL as FLAG_STATUS_LABEL } from "@/lib/flags/mo
 import { cn } from "@/lib/utils";
 import {
   draftFrom,
+  editedRelease,
   validateRelease,
   type ReleaseDraft,
   type ReleaseField,
@@ -480,10 +481,11 @@ function ReleaseEditor({
   onSave: (values: ReleaseValues) => void;
   onCancel: () => void;
 }) {
+  const [opened] = useState(() => draftFrom(release));
   const form = useItemForm<ReleaseDraft, ReleaseValues, ReleaseField>({
-    initial: () => draftFrom(release),
+    initial: opened,
     validate: validateRelease,
-    onSave,
+    onSave: (v) => onSave(editedRelease(release, opened, v)),
     resetOnSave: false,
   });
   const { formRef } = form;

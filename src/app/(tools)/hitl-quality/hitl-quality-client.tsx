@@ -9,11 +9,13 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import type { HitlReview, Workspace } from "@/lib/stores/workspace-types";
 import { generateHitlPrompts } from "@/lib/ai-prompts/hitl-quality";
 import { usePersistedLocal } from "@/lib/utils/use-persisted";
@@ -22,27 +24,39 @@ import { AgreementCard } from "./agreement-card";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HITL_ACTIONS } from "@/lib/history/event-actions";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
+import { NO_VALUE, plural } from "@/lib/charts/chart-text";
 import { themed } from "@/lib/utils/theme-color";
 import { focusFirstInvalid, hasErrors, type FormErrors } from "@/lib/utils/form";
 import { hasReviewContext, REVIEW_CONTEXT_MESSAGE } from "@/lib/hitl/review";
+import { savedDay } from "@/lib/utils/formatters";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 
 // Lazy-load — keep adapter chunks out of the eager bundle for users who
 // only manually log reviewer ratings.
-const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
-  ssr: false,
-  loading: () => (
-    <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
-  ),
-});
+const AiRunPanel = dynamic(
+  part(() => import("@/components/shared/ai-run-panel")),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
+    ),
+  }
+);
 
 /** The team's agreement bar, kept in this browser. */
 const BAR_KEY = "agile-toolkit:hitl-agreement-bar";
 
 // Recharts loads with the trend chart, not the page.
-const HitlMeanRatingChart = dynamic(() => import("./charts").then((m) => m.HitlMeanRatingChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const HitlMeanRatingChart = dynamic(
+  part(() => import("./charts").then((m) => m.HitlMeanRatingChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
+
+/** Reviews listed before "Show all". */
+const REVIEWS_SHOWN = 50;
 
 type Agreement = "agreed" | "disagreed";
 
@@ -93,6 +107,7 @@ export function HitlQualityClient() {
   const [reason, setReason] = useState("");
   // Messages show after the first Log that couldn't save, then stay live.
   const [attempt, setAttempt] = useState(0);
+  const [allReviews, setAllReviews] = useState(false);
   const formRef = useRef<HTMLDivElement>(null);
   const errorId = useId();
   const errors = reviewErrors({ feature, reviewer, reason, rating, agreed });
@@ -139,8 +154,12 @@ export function HitlQualityClient() {
     setAttempt(0);
   }
 
-  function remove(id: string) {
-    removeOne(id);
+  function remove({ id, feature, reviewer }: HitlReview) {
+    removeRowWithUndo({
+      name: feature || (reviewer ? `Review by ${reviewer}` : "Review"),
+      lists: ["hitlReviews"],
+      remove: () => removeOne(id),
+    });
     log(HITL_ACTIONS.REVIEW_REMOVED, { id });
   }
 
@@ -164,21 +183,24 @@ export function HitlQualityClient() {
       ),
     [list]
   );
+  // null until something is rated: 0.00 read as the worst rating there is.
   const meanRating =
-    validList.length === 0 ? 0 : validList.reduce((s, x) => s + x.rating, 0) / validList.length;
+    validList.length === 0 ? null : validList.reduce((s, x) => s + x.rating, 0) / validList.length;
   // Agreement over the reviews that answered it, shown with its own count.
   const agreementAnswered = validList.filter((x) => typeof x.agreedWithModel === "boolean");
   const agreedCount = agreementAnswered.filter((x) => x.agreedWithModel).length;
   const agreementRate =
-    agreementAnswered.length === 0 ? 0 : Math.round((agreedCount / agreementAnswered.length) * 100);
+    agreementAnswered.length === 0
+      ? null
+      : Math.round((agreedCount / agreementAnswered.length) * 100);
 
   // Per-day rolling
   const trendData = useMemo(() => {
     const byDay: Record<string, { date: string; mean: number; n: number; sum: number }> = {};
     for (const x of validList) {
-      // `loggedAt.slice` throws on non-strings; we already filtered above but
+      // `savedDay` throws on non-strings; we already filtered above but
       // re-check defensively so the type narrows cleanly.
-      const day = typeof x.loggedAt === "string" ? x.loggedAt.slice(0, 10) : "";
+      const day = typeof x.loggedAt === "string" ? savedDay(x.loggedAt) : "";
       if (!day) continue;
       if (!byDay[day]) byDay[day] = { date: day, mean: 0, n: 0, sum: 0 };
       byDay[day].n++;
@@ -224,7 +246,7 @@ export function HitlQualityClient() {
     // `loggedAt` (corrupt persisted entry) → CSV export crashed. Use
     // validList AND coerce defensively.
     rows: validList.map((x) => [
-      String(x.loggedAt ?? "").slice(0, 10),
+      savedDay(String(x.loggedAt ?? "")),
       x.feature ?? "",
       x.reviewer ?? "",
       x.rating,
@@ -334,7 +356,8 @@ export function HitlQualityClient() {
               value={reviewer}
               onChange={(e) => setReviewer(e.target.value)}
             />
-            <div className="min-w-0">
+            {/* The phone's whole row: half of it cut "Choose a rating" short. */}
+            <div className="col-span-2 min-w-0 sm:col-span-1">
               <select
                 aria-label="Reviewer rating, 1 to 5"
                 className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
@@ -422,6 +445,25 @@ export function HitlQualityClient() {
               </>
             }
           >
+            {/* The rest used to be left out without a word, so a wrong rating
+                among them still counted and couldn't be found or removed. */}
+            {validList.length > REVIEWS_SHOWN && (
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <p className="text-xs text-sub">
+                  {allReviews
+                    ? `Showing all ${validList.length} reviews.`
+                    : `Showing the latest ${REVIEWS_SHOWN} of ${validList.length} reviews. The mean, the agreement and the export include them all.`}
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-expanded={allReviews}
+                  onClick={() => setAllReviews((v) => !v)}
+                >
+                  {allReviews ? `Show the latest ${REVIEWS_SHOWN}` : `Show all ${validList.length}`}
+                </Button>
+              </div>
+            )}
             <ul className="space-y-1.5">
               {/* R11-fix: render `validList` instead of raw `list`. A
                   persisted entry with non-string `loggedAt` (older schema
@@ -430,13 +472,13 @@ export function HitlQualityClient() {
                   type-narrowed at the top of the component. */}
               {[...validList]
                 .sort((a, b) => new Date(b.loggedAt).getTime() - new Date(a.loggedAt).getTime())
-                .slice(0, 50)
+                .slice(0, allReviews ? undefined : REVIEWS_SHOWN)
                 .map((x) => (
                   <li
                     key={x.id}
-                    className="flex items-center gap-2 border border-border bg-surface-deep rounded p-2 text-sm"
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1 border border-border bg-surface-deep rounded p-2 text-sm"
                   >
-                    <span className="font-mono text-xs text-sub">{x.loggedAt.slice(0, 10)}</span>
+                    <span className="font-mono text-xs text-sub">{savedDay(x.loggedAt)}</span>
                     <span
                       className="font-bold w-6 text-center"
                       style={{
@@ -447,20 +489,29 @@ export function HitlQualityClient() {
                     >
                       {x.rating}
                     </span>
-                    {x.feature && <span className="text-text">{x.feature}</span>}
-                    {x.reviewer && <span className="text-xs text-sub">— {x.reviewer}</span>}
-                    <span
-                      className={`text-xs ml-auto ${x.agreedWithModel ? "text-success" : "text-danger"}`}
-                    >
-                      {x.agreedWithModel ? "agreed" : "disagreed"}
+                    {x.feature && <span className="min-w-0 text-text">{x.feature}</span>}
+                    {x.reviewer && <span className="min-w-0 text-xs text-sub">— {x.reviewer}</span>}
+                    <span className="ml-auto flex shrink-0 items-center gap-2">
+                      <span
+                        className={`text-xs ${x.agreedWithModel ? "text-success" : "text-danger"}`}
+                      >
+                        {x.agreedWithModel ? "agreed" : "disagreed"}
+                      </span>
+                      <button
+                        data-remove-row
+                        onClick={(e) =>
+                          removeFocusedRow(
+                            e.currentTarget,
+                            () => remove(x),
+                            () => formRef.current?.querySelector<HTMLElement>("input")
+                          )
+                        }
+                        aria-label="Remove review"
+                        className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </span>
-                    <button
-                      onClick={() => remove(x.id)}
-                      aria-label="Remove review"
-                      className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
                   </li>
                 ))}
             </ul>

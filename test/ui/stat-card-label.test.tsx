@@ -27,8 +27,11 @@ describe("compact StatCard label", () => {
     expect(container.querySelector("svg")).toHaveClass("shrink-0", "mt-px");
   });
 
-  it("leaves the default (hero) variant's label as it was", () => {
-    render(<StatCard label="Predictability" value="82" unit="%" />);
-    expect(screen.getByText("Predictability")).toHaveClass("truncate");
+  it("the default (hero) variant's label wraps too", () => {
+    // Velocity's four tiles on a 1024 px screen: "Met the commit…".
+    render(<StatCard label="Met the commitment" value="2 of 4" />);
+    const label = screen.getByText("Met the commitment");
+    expect(label).toHaveClass("line-clamp-2", "break-words", "min-w-0");
+    expect(label).not.toHaveClass("truncate");
   });
 });

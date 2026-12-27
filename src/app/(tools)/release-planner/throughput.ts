@@ -32,6 +32,7 @@ import {
   type ThroughputForecast,
   type ThroughputWindow,
 } from "@/lib/sprints/throughput-forecast";
+import { cutText } from "@/lib/utils/cut-text";
 import type { Validation } from "@/lib/utils/form";
 import { isExampleId } from "@/lib/utils/example-id";
 import { startText } from "./describe";
@@ -336,7 +337,9 @@ export function validateFeatureDraft(
   const errors: Partial<Record<FeatureField, string>> = {};
   if (count >= FEATURES_MAX) errors.name = `The cut line holds up to ${FEATURES_MAX} features.`;
   const epic = draft.epicId ? epics.find((e) => e.id === draft.epicId) : undefined;
-  const name = draft.name.trim() || epic?.title.trim() || "";
+  // A roadmap title can be longer than a feature's name: cut, not refused
+  // under a name box the user left empty.
+  const name = draft.name.trim() || cutText(epic?.title.trim() ?? "", FEATURE_NAME_MAX);
   if (!errors.name && !name) errors.name = "Name the feature, or pick an epic.";
   if (name.length > FEATURE_NAME_MAX) {
     errors.name = `Keep the name to ${FEATURE_NAME_MAX} characters.`;

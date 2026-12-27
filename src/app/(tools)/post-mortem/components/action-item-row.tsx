@@ -6,7 +6,7 @@
  * unchecking "done" falls back to in_progress rather than open.
  */
 
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,6 +20,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Trash2 } from "lucide-react";
+import { useStoredBox } from "@/hooks/use-stored-box";
+import { unreadableMessage } from "@/lib/utils/form";
 import type { ActionItem, ActionStatus } from "../types";
 import { ACTION_STATUS_BADGE } from "../constants";
 
@@ -32,15 +34,15 @@ export function ActionItemRow({
   action: ActionItem;
   overdue: boolean;
   onUpdate: (patch: Partial<ActionItem>) => void;
-  onRemove: () => void;
+  /** Takes the row away; the button that was pressed goes with it. */
+  onRemove: (button: HTMLElement) => void;
 }) {
-  const [textDraft, setTextDraft] = useState(action.text);
-  const [ownerDraft, setOwnerDraft] = useState(action.owner ?? "");
-  const [dueDraft, setDueDraft] = useState(action.dueDate ?? "");
+  // An edit made elsewhere shows here, but not over what is being typed.
+  const [textDraft, setTextDraft] = useStoredBox(action.text);
+  const [ownerDraft, setOwnerDraft] = useStoredBox(action.owner ?? "");
+  const [dueDraft, setDueDraft] = useStoredBox(action.dueDate ?? "");
+  const [dueError, setDueError] = useState<string | null>(null);
   const fieldId = useId();
-  useEffect(() => setTextDraft(action.text), [action.text]);
-  useEffect(() => setOwnerDraft(action.owner ?? ""), [action.owner]);
-  useEffect(() => setDueDraft(action.dueDate ?? ""), [action.dueDate]);
 
   return (
     <li
@@ -48,7 +50,8 @@ export function ActionItemRow({
         overdue ? "border-danger/40 bg-danger/5" : "border-border bg-bg"
       } space-y-2`}
     >
-      <div className="flex items-start gap-2">
+      {/* On a phone the status and the bin go under the text, which had two words a line beside them. */}
+      <div className="flex flex-wrap items-start gap-2 sm:flex-nowrap">
         <input
           type="checkbox"
           checked={action.status === "done"}
@@ -72,11 +75,11 @@ export function ActionItemRow({
           onChange={(e) => setTextDraft(e.target.value)}
           onBlur={() => {
             const next = textDraft.trim();
+            setTextDraft(next || action.text);
             if (next && next !== action.text) onUpdate({ text: next });
-            else if (!next) setTextDraft(action.text);
           }}
           rows={2}
-          className="bg-surface border-border resize-y text-xs flex-1 min-h-[44px]"
+          className="bg-surface border-border resize-y text-xs flex-1 basis-[calc(100%-3.5rem)] sm:basis-0 min-h-[44px]"
           aria-label="Action text"
         />
         <Badge variant="outline" className={ACTION_STATUS_BADGE[action.status]}>
@@ -85,7 +88,8 @@ export function ActionItemRow({
         <Button
           variant="ghost"
           size="sm"
-          onClick={onRemove}
+          data-remove-row=""
+          onClick={(e) => onRemove(e.currentTarget)}
           className="h-6 w-6 p-0 text-sub hover:text-danger min-touch-coarse"
           aria-label="Remove action"
         >
@@ -103,6 +107,7 @@ export function ActionItemRow({
             onChange={(e) => setOwnerDraft(e.target.value)}
             onBlur={() => {
               const next = ownerDraft.trim();
+              setOwnerDraft(next);
               if (next !== (action.owner ?? "")) {
                 onUpdate({ owner: next || undefined });
               }
@@ -121,14 +126,25 @@ export function ActionItemRow({
             type="date"
             value={dueDraft}
             onChange={(e) => setDueDraft(e.target.value)}
-            onBlur={() => {
+            onBlur={(e) => {
+              // A half-typed day reads as "": the saved one stays, never cleared.
+              const unread = e.currentTarget.validity?.badInput;
+              setDueError(unread ? unreadableMessage(e.currentTarget) : null);
+              if (unread) return;
               if (dueDraft !== (action.dueDate ?? "")) {
                 onUpdate({ dueDate: dueDraft || undefined });
               }
             }}
             className="bg-surface border-border font-data h-8 text-xs"
             aria-label="Due date"
+            aria-invalid={dueError ? true : undefined}
+            aria-describedby={dueError ? `${fieldId}-due-error` : undefined}
           />
+          {dueError && (
+            <p id={`${fieldId}-due-error`} role="alert" className="mt-1 text-xs text-danger">
+              {dueError}
+            </p>
+          )}
         </div>
         <div>
           <Label

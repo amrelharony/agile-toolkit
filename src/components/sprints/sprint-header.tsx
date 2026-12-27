@@ -16,6 +16,8 @@ import type { Sprint } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { InkHighlight } from "@/components/ink/ink-highlight";
 import { InkMoment } from "@/components/ink/ink-moment";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
+import { lastDayProblem } from "@/lib/sprints/cadence";
 import { dayForDate, hasSyntheticDates, sprintLengthDays } from "@/lib/sprints/series";
 import { STATUS_LABEL, fmt, sprintDates, sprintDayLine } from "@/lib/sprints/hub-view";
 
@@ -37,13 +39,6 @@ export function StatusBadge({ status }: { status: Sprint["status"] }) {
       {STATUS_LABEL[status]}
     </span>
   );
-}
-
-/** A text value edited in a draft and saved on blur or Enter (Escape reverts). */
-function useDraft(value: string): [string, (v: string) => void] {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  return [draft, setDraft];
 }
 
 const commitKeys = (onCommit: () => void, onRevert: () => void) => ({
@@ -172,6 +167,7 @@ export function SprintHeader({
       </div>
       {!readOnly && detailsOpen && (
         <SprintDetailsForm
+          key={sprint.id}
           id={detailsId}
           sprint={sprint}
           focusField={focusField}
@@ -199,11 +195,11 @@ function SprintDetailsForm({
   onRequestClose: () => void;
   onReopen: SprintHeaderProps["onReopen"];
 }) {
-  const [name, setName] = useDraft(sprint.name);
-  const [goal, setGoal] = useDraft(sprint.goal ?? "");
-  const [start, setStart] = useDraft(sprint.startDate.slice(0, 10));
-  const [end, setEnd] = useDraft(sprint.endDate.slice(0, 10));
-  const [planned, setPlanned] = useDraft(fmt(sprint.pointsPlanned));
+  const [name, setName] = useTypedDraft(sprint.name);
+  const [goal, setGoal] = useTypedDraft(sprint.goal ?? "");
+  const [start, setStart] = useTypedDraft(sprint.startDate.slice(0, 10));
+  const [end, setEnd] = useTypedDraft(sprint.endDate.slice(0, 10));
+  const [planned, setPlanned] = useTypedDraft(fmt(sprint.pointsPlanned));
   const [errors, setErrors] = useState<{ name?: string; dates?: string; points?: string }>({});
   const startRef = useRef<HTMLInputElement>(null);
 
@@ -234,14 +230,11 @@ function SprintDetailsForm({
         setErrors((e) => ({ ...e, dates: "Pick both the first and last day." }));
       return;
     }
-    if (nextEnd <= nextStart) {
-      setErrors((e) => ({ ...e, dates: "The last day comes after the first." }));
-      return;
-    }
-    setErrors((e) => ({ ...e, dates: undefined }));
-    if (nextStart !== sprint.startDate.slice(0, 10) || nextEnd !== sprint.endDate.slice(0, 10)) {
-      onEdit({ startDate: nextStart, endDate: nextEnd });
-    }
+    const changed =
+      nextStart !== sprint.startDate.slice(0, 10) || nextEnd !== sprint.endDate.slice(0, 10);
+    const problem = changed ? lastDayProblem(nextStart, nextEnd) : null;
+    setErrors((e) => ({ ...e, dates: problem ?? undefined }));
+    if (changed && !problem) onEdit({ startDate: nextStart, endDate: nextEnd });
   };
 
   const savePlanned = () => {

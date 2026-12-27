@@ -220,6 +220,9 @@ describe("changing marks", () => {
     expect(sentToRetro(m, [board])).toBe(true);
     expect(sentToRetro(m, [{ ...board, cards: [] }])).toBe(false);
     expect(sentToRetro(mark(), [board])).toBe(false);
+    // Carried onto a later retro, and the first one deleted since: still sent.
+    const copy = [{ id: "c2", carriedFrom: "c1" }] as unknown as RetroBoard["cards"];
+    expect(sentToRetro(m, [{ ...board, cards: copy }])).toBe(true);
   });
 
   it("writes days the British way and counts whole days", () => {

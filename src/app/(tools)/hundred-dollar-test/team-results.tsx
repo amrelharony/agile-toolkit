@@ -19,6 +19,7 @@ import {
   teamAverages,
   type SplitComparison,
 } from "@/lib/hundred-dollar/allocation";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 
 /** "20 Oct 2026" */
 function dayLabel(iso: string): string {
@@ -140,9 +141,10 @@ export function TeamResults({
                         {bands.map((n, k) => (
                           <li
                             key={k}
-                            className="rounded border border-border bg-surface px-1 py-0.5 text-center text-xs"
+                            className="flex min-w-0 flex-col justify-between rounded border border-border bg-surface px-1 py-0.5 text-center text-xs"
                           >
-                            <span className="block truncate text-sub">{labels[k]}</span>
+                            {/* On a phone "$26–$50" takes two lines: cut, the bands read alike. */}
+                            <span className="break-words text-sub">{labels[k]}</span>
                             <span className="font-data text-text">{n}</span>
                           </li>
                         ))}
@@ -250,15 +252,20 @@ export function RoundPicker({
   );
 }
 
-/** The saved rounds, newest first, each with Delete (the page offers Undo). */
+/**
+ * The saved rounds, newest first, each with Delete (the page offers Undo).
+ * `onEmpty` is where the keyboard goes once the last one is deleted.
+ */
 export function RoundHistory({
   rounds,
   readOnly,
   onDelete,
+  onEmpty,
 }: {
   rounds: readonly AllocationRound[];
   readOnly: boolean;
   onDelete: (r: AllocationRound) => void;
+  onEmpty: () => HTMLElement | null | undefined;
 }) {
   return (
     <ul className="divide-y divide-border" aria-label="Saved team rounds">
@@ -270,7 +277,8 @@ export function RoundHistory({
             icon={<Trash2 className="h-4 w-4" />}
             className="text-sub hover:text-danger"
             disabled={readOnly}
-            onClick={() => onDelete(r)}
+            data-remove-row
+            onClick={(e) => removeFocusedRow(e.currentTarget, () => onDelete(r), onEmpty)}
           />
         </li>
       ))}

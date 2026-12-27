@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+
 import { contentSecurityPolicy } from "./src/lib/site/csp.mjs";
 
 /** @type {import('next').NextConfig} */
@@ -22,7 +24,7 @@ const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  // microphone=(self): the agent composer's voice dictation (Web Speech API)
+  // microphone=(self): the canvas's voice typing (Web Speech API)
   // needs the mic for our OWN origin. An empty allowlist `microphone=()` forbids
   // it everywhere — including us — so clicking Dictate fails with no permission
   // prompt at all. camera + geolocation stay fully disabled (unused).
@@ -37,7 +39,28 @@ const securityHeaders = [
   { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
 ];
 
+/**
+ * The commit this build is made from, for /api/health. Named by whoever builds
+ * it (BUILD_COMMIT, or Vercel), else read from git; empty when neither knows,
+ * such as a copy of the files without their .git.
+ */
+function buildCommit() {
+  const named = process.env.BUILD_COMMIT || process.env.VERCEL_GIT_COMMIT_SHA;
+  if (named) return named;
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "";
+  }
+}
+
 const nextConfig = {
+  // Written into the code at build time, so the live server names its build,
+  // not whatever its folder holds by then.
+  env: { BUILD_COMMIT: buildCommit() },
   // next build type-checks the app only: tsconfig.build.json leaves out the
   // tests and scripts, which CI's own `tsc --noEmit` still checks. With them,
   // the build's type check needed about 4.9 GB of heap; without, about 3.6 GB.

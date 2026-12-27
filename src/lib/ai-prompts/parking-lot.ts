@@ -1,5 +1,11 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable, truncateData, wrapUserContent } from "./prompt-utils";
+import {
+  buildPreamble,
+  formatTable,
+  newestFirst,
+  truncateData,
+  wrapUserContent,
+} from "./prompt-utils";
 import type { ParkingLotItem } from "../stores/workspace-types";
 import { STATUS_LABEL, parkingSummary, summaryText } from "../parking-lot/model";
 
@@ -11,12 +17,22 @@ import { STATUS_LABEL, parkingSummary, summaryText } from "../parking-lot/model"
  */
 export function generateParkingLotPrompts(items: readonly ParkingLotItem[]): PromptDefinition[] {
   if (items.length === 0) return [];
-  const { data: shown, truncated, totalCount } = truncateData([...items], 40);
+  // The open points first, as the page lists them, then the latest decided.
+  const ordered = [
+    ...items.filter((i) => i.status === "open"),
+    ...newestFirst(
+      items.filter((i) => i.status !== "open"),
+      (i) => i.updatedAt
+    ),
+  ];
+  const { data: shown, truncated, totalCount } = truncateData(ordered, 40);
   const table = formatTable(
     ["Point", "Meeting", "Raised by", "Status"],
     shown.map((i) => [i.text, i.meeting ?? "-", i.raisedBy ?? "-", STATUS_LABEL[i.status]])
   );
-  const note = truncated ? `\n(Showing ${shown.length} of ${totalCount} points)\n` : "";
+  const note = truncated
+    ? `\n(Showing ${shown.length} of ${totalCount} points, the open ones first)\n`
+    : "";
   const counts = summaryText(parkingSummary(items));
   const data = wrapUserContent(`${table}${note}`);
   return [

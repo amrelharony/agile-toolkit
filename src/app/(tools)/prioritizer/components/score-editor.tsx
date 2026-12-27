@@ -27,6 +27,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { MethodInputs } from "@/components/prioritization/method-inputs";
 import type { BacklogItem, PrioritizationItem, ReachPeriod } from "@/lib/stores/workspace-types";
+import { editedInputs } from "@/lib/prioritization/edited-inputs";
 import { method, type MethodScore, type Values } from "@/lib/prioritization/methods";
 import { cn } from "@/lib/utils";
 import {
@@ -82,7 +83,7 @@ export function MethodCell({
             size="sm"
             aria-label={`Edit ${m.label} for ${name} (${text})`}
             className={cn(
-              "h-auto min-h-8 justify-start gap-1.5 whitespace-normal px-2 py-1 text-left",
+              "h-auto md-fine:h-auto min-h-8 justify-start gap-1.5 whitespace-normal px-2 py-1 text-left",
               unscored ? "text-xs text-sub" : "font-data text-sm text-text"
             )}
           >
@@ -134,12 +135,17 @@ function ScoreForm({
 }) {
   const m = method(methodId);
   const held = heldScores(methodId, item, rows);
+  const [firstPeriod] = useState(period);
+  const now = scoreDraft(methodId, item, firstPeriod, rows);
+  const [opened] = useState(now);
   const form = useItemForm<Values, Values, string>({
-    initial: () => scoreDraft(methodId, item, period, rows),
+    initial: opened,
     // What the item holds may stay as it is (an off-scale value is "Custom").
     validate: (d) => validateScores(methodId, d, held),
-    // The whole draft goes to the save: a blanked input is a clear.
-    onSave: (_values, draft) => onSave(draft),
+    // The whole draft goes to the save: a blanked input is a clear. An input
+    // nobody touched here goes as it reads now, not as it did when this
+    // opened: another tab may have saved it since.
+    onSave: (_values, draft) => onSave(editedInputs(now, opened, draft)),
     resetOnSave: false,
   });
   const clearAll = () => {

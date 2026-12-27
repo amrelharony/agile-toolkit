@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -112,5 +112,45 @@ describe("Mood Tracker note-only entries", () => {
     expect(stored).toHaveLength(1);
     expect(stored[0]).toMatchObject({ id: "p1", score: 2, note: "Slept badly" });
     expect(stored[0].isPlaceholder).toBeUndefined();
+  });
+
+  /** Another device logs Ana's mood for today. */
+  const loggedElsewhere = (note?: string) =>
+    act(() =>
+      useWorkspaceStore.setState({
+        moodEntries: [{ id: "e1", memberId: "m1", date: today, score: 4, ...(note && { note }) }],
+      })
+    );
+  const noteBox = () => screen.getByRole("textbox", { name: "Note for Ana" });
+  const waiting = () => screen.queryByText(/Pick a face to save the note with Ana's mood/);
+
+  it("keeps a note waiting for its face when another device logs the mood, and says it waits", () => {
+    renderPage();
+    fireEvent.change(noteBox(), { target: { value: "Slept badly" } });
+    fireEvent.blur(noteBox());
+    loggedElsewhere("From her phone");
+    expect(noteBox()).toHaveValue("Slept badly");
+    expect(waiting()).toBeInTheDocument();
+    fireEvent.click(faces().getByRole("button", { name: "Low" }));
+    expect(useWorkspaceStore.getState().moodEntries?.[0]).toMatchObject({
+      score: 2,
+      note: "Slept badly",
+    });
+    expect(waiting()).toBeNull();
+  });
+
+  it("keeps a note being typed over a check-in, saves it when left, and else shows the other's", () => {
+    renderPage();
+    loggedElsewhere("From her phone");
+    expect(noteBox()).toHaveValue("From her phone");
+    act(() => noteBox().focus());
+    fireEvent.change(noteBox(), { target: { value: "Slept badly" } });
+    expect(waiting()).toBeNull();
+    loggedElsewhere("Changed on her phone");
+    expect(noteBox()).toHaveValue("Slept badly");
+    act(() => noteBox().blur());
+    expect(useWorkspaceStore.getState().moodEntries?.[0].note).toBe("Slept badly");
+    loggedElsewhere("Changed again");
+    expect(noteBox()).toHaveValue("Changed again");
   });
 });

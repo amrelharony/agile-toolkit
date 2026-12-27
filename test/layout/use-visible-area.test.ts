@@ -219,6 +219,52 @@ describe("reading the page", () => {
     expect(readHeaderBottom()).toBe(0);
   });
 
+  it("counts the app's notices above the header, wherever they end lower than it", () => {
+    /** The notices, each from `top` to `bottom`; `box` is the one around them, where it has one. */
+    const notices = (rows: [number, number][], box: [number, number] = [0, 0]) => {
+      document.querySelector("[data-shell-notices]")?.remove();
+      const rect =
+        ([top, bottom]: [number, number]) =>
+        () =>
+          ({ top, bottom, height: bottom - top }) as DOMRect;
+      const around = document.createElement("div");
+      around.setAttribute("data-shell-notices", "");
+      around.getBoundingClientRect = rect(box);
+      for (const row of rows) {
+        const el = document.createElement("div");
+        el.getBoundingClientRect = rect(row);
+        around.append(el);
+      }
+      document.body.prepend(around);
+    };
+    // A phone's canvas has no header: the notices in their box, scrolled in it.
+    notices(
+      [
+        [0, 361],
+        [361, 678],
+      ],
+      [0, 333.5]
+    );
+    expect(readHeaderBottom()).toBe(333.5);
+    // The top of an ordinary page: the header is under them.
+    header(117);
+    notices([[0, 61]]);
+    expect(readHeaderBottom()).toBe(117);
+    // Scrolled down it: one has gone up out of sight, the storage warning sticks.
+    document.querySelector("header")!.remove();
+    header(56);
+    notices([[-300, -239]]);
+    expect(readHeaderBottom()).toBe(56);
+    notices([
+      [0, 177],
+      [-243, -86],
+    ]);
+    expect(readHeaderBottom()).toBe(177);
+    // None up.
+    notices([]);
+    expect(readHeaderBottom()).toBe(56);
+  });
+
   it("puts the numbers together: viewports, header and safe areas", () => {
     Object.defineProperty(document.documentElement, "clientHeight", {
       configurable: true,

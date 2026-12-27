@@ -130,11 +130,13 @@ const seed = (notes: MeetingNote[], extra: Record<string, unknown> = {}) =>
     ...extra,
   });
 const logged = (action: string) => h.logs.filter((l) => l.action === action).map((l) => l.payload);
-const undoLast = () => {
+/** The Undo of the newest toast, to press now or after something else. */
+const lastUndo = () => {
   const opts = toastSpy.mock.calls.at(-1)?.[1] as { action?: { onClick: () => void } } | undefined;
   expect(opts?.action).toBeTruthy();
-  act(() => opts?.action?.onClick());
+  return () => act(() => opts?.action?.onClick());
 };
+const undoLast = () => lastUndo()();
 const renderPage = () =>
   render(
     <LiveAnnouncerProvider>
@@ -299,6 +301,19 @@ describe("finding and keeping", () => {
     expect(logged("items_kept")).toEqual([{ noteId: "mnote_a", count: 5 }]);
   });
 
+  it("undoes a Keep, but not of what was sent in the meantime", async () => {
+    renderPage();
+    await find();
+    fireEvent.click(screen.getByRole("button", { name: /Keep all/ }));
+    const undoKeep = lastUndo();
+    sendVia(/^Send to… .*CSV/, "Send to Bug Triage");
+    undoKeep();
+    expect(stored()?.items).toEqual([
+      expect.objectContaining({ kind: "bug", status: "sent", sentTo: [expect.anything()] }),
+    ]);
+    expect(ws().bugReports).toHaveLength(1);
+  });
+
   it("finds only the example's new items: the two it keeps are known by their lines", async () => {
     renderPage();
     act(() => seed([]));
@@ -345,6 +360,49 @@ describe("finding and keeping", () => {
     renderPage();
     await find();
     expect(screen.getByText(/Owner ana/)).toBeInTheDocument();
+  });
+
+  it("keeps what another tab changed while the editor was open", () => {
+    seed([note({ items: [item("a1")] })]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Item a1" }));
+    act(() => seed([note({ items: [item("a1", { owner: "Bea" })] })]));
+    fireEvent.change(screen.getByLabelText(/^Detail/), { target: { value: "By phone" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save item" }));
+    expect(storedItem("a1")).toMatchObject({ owner: "Bea", detail: "By phone" });
+  });
+
+  it("focuses the item's words when the button pressed has gone", async () => {
+    const quote = "Do we demo on staging or live?";
+    seed([
+      note({
+        items: [
+          item("a1", { kind: "question", text: "Live?", quote }),
+          item("a2"),
+          item("a3", { text: "Item a3" }),
+        ],
+      }),
+    ]);
+    renderPage();
+    const words = (text: string) => waitFor(() => expect(screen.getByText(text)).toHaveFocus());
+    const press = (name: string) => {
+      act(() => (document.activeElement as HTMLElement | null)?.blur());
+      fireEvent.click(screen.getByRole("button", { name }));
+    };
+    press("Answered");
+    await words("Live?");
+    press("Open again");
+    await words("Live?");
+    press("Drop Live?");
+    await words("Live?");
+    press("Edit Item a2");
+    press("Cancel");
+    await words("Item a2");
+    press("Edit Item a2");
+    press("Save item");
+    await words("Item a2");
+    press("Send all 2 to Retro Actions");
+    await words("Item a2");
   });
 
   it("edits a kept item in place", () => {
@@ -441,6 +499,28 @@ describe("sending", () => {
     expect(storedItem("i1")?.status).toBe("open");
   });
 
+  it("undoes a drop, or an opening again, and leaves what changed since", () => {
+    seed([note({ items: [item("a1"), item("b1", { kind: "bug", status: "dropped" })] })]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Drop Item a1" }));
+    const undoDrop = lastUndo();
+    act(() =>
+      seed([
+        note({ items: (stored()?.items ?? []).map((i) => ({ ...i, text: `${i.text}, edited` })) }),
+      ])
+    );
+    undoDrop();
+    expect(storedItem("a1")).toMatchObject({ status: "open", text: "Item a1, edited" });
+
+    // Opened again and sent: Undo of the opening doesn't drop what was sent.
+    fireEvent.click(screen.getByRole("button", { name: "Open again" }));
+    const undoOpen = lastUndo();
+    sendVia(/^Send to… Item b1/, "Send to Bug Triage");
+    undoOpen();
+    expect(storedItem("b1")).toMatchObject({ status: "sent" });
+    expect(storedItem("b1")?.sentTo).toHaveLength(1);
+  });
+
   it("cheers once every item is sent, dropped or answered", () => {
     seed([
       note({
@@ -514,6 +594,34 @@ describe("forgetting, deleting and exporting", () => {
     expect(stored()?.text).toBe(TEXT);
   });
 
+  it("brings the text back without opening again what was sent in the meantime", () => {
+    seed([note({ items: [item("b1", { kind: "bug", text: "CSV cuts names" }), item("a1")] })]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Forget the notes" }));
+    const undoForget = lastUndo();
+    sendVia(/^Send to… CSV cuts names/, "Send to Bug Triage");
+    fireEvent.click(screen.getByRole("button", { name: "Drop Item a1" }));
+    const sent = storedItem("b1");
+    expect(sent?.status).toBe("sent");
+
+    undoForget();
+    expect(stored()?.text).toBe(TEXT);
+    expect(stored()?.forgottenAt).toBeUndefined();
+    expect(storedItem("b1")).toEqual({ ...sent, quote: item("b1").quote });
+    expect(storedItem("a1")).toMatchObject({ status: "dropped", quote: item("a1").quote });
+    expect(storedItem("b1")?.sentTo).toHaveLength(1);
+    expect(ws().bugReports).toHaveLength(1);
+  });
+
+  it("doesn't bring back notes deleted since they were forgotten", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Forget the notes" }));
+    const undoForget = lastUndo();
+    fireEvent.click(screen.getByRole("button", { name: "Delete the notes from Sprint Review" }));
+    undoForget();
+    expect(ws().meetingNotes).toEqual([]);
+  });
+
   it("deletes the notes with Undo", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Delete the notes from Sprint Review" }));
@@ -528,7 +636,9 @@ describe("forgetting, deleting and exporting", () => {
     forgetButton.focus();
     fireEvent.click(forgetButton);
     const card = within(screen.getByRole("region", { name: "Sprint Review notes, 2026-11-20" }));
-    await waitFor(() => expect(card.getByText("Sprint Review · 2026-11-20")).toHaveFocus());
+    const heading = card.getByRole("heading", { name: "Sprint Review · 2026-11-20" });
+    await waitFor(() => expect(heading).toContainElement(document.activeElement as HTMLElement));
+    expect(document.activeElement).toHaveAttribute("data-note-heading");
   });
 
   it("focuses the next note in Past notes after a delete, and the paste box after the last", async () => {

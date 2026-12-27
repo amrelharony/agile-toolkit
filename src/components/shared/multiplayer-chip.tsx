@@ -4,6 +4,7 @@ import { Users, Wifi, WifiOff } from "lucide-react";
 import type { PresenceMember } from "@/lib/realtime/use-room";
 import { IDENTITY_INK } from "@/lib/squads/colors";
 import { cn } from "@/lib/utils";
+import { firstChars } from "@/lib/utils/first-chars";
 
 interface MultiplayerChipProps {
   members: PresenceMember[];
@@ -67,8 +68,8 @@ export function MultiplayerChip({ members, isConnected, isLocalOnly }: Multiplay
             >
               {/* Defensive slice — an empty name (defended against in
                   use-presence's sanitize but worth a belt-and-braces
-                  pass here) would crash `.slice(0, 1)[0]` consumers. */}
-              {(m.name || "?").slice(0, 1).toUpperCase()}
+                  pass here) would leave the circle blank. */}
+              {firstChars(m.name || "?").toUpperCase()}
             </div>
           ))}
           {count > 4 && (

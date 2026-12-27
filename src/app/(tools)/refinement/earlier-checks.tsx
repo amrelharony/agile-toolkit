@@ -11,8 +11,11 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay, useToday } from "@/hooks/use-today";
+import { useClientToday } from "@/hooks/use-client-today";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { cn } from "@/lib/utils";
+import { focusBeside } from "@/lib/utils/focus-soon";
 import {
   validateCheck,
   validateCheckEdit,
@@ -84,6 +87,7 @@ export function EarlierChecks({
   const [open, setOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const formId = useId();
+  const openRef = useRef<HTMLButtonElement>(null);
   const count = history.length;
   const label = `${count} earlier ${count === 1 ? "check" : "checks"}`;
 
@@ -91,6 +95,7 @@ export function EarlierChecks({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <Button
+          ref={openRef}
           type="button"
           variant="outline"
           size="sm"
@@ -119,7 +124,10 @@ export function EarlierChecks({
         <CheckByNameForm
           criteria={criteria}
           onOpen={() => setOpen(true)}
-          onClose={() => setOpen(false)}
+          onClose={() => {
+            setOpen(false);
+            openRef.current?.focus();
+          }}
           onAdd={onAdd}
           backlogStoryNamed={backlogStoryNamed}
           onOpenStory={onOpenStory}
@@ -139,7 +147,10 @@ export function EarlierChecks({
               check={h}
               backlogStory={backlogStoryOf(h)}
               onEdit={(values) => onEdit(h.id, values)}
-              onRemove={() => onRemove(h)}
+              onRemove={(row) => {
+                focusBeside(row, () => openRef.current);
+                onRemove(h);
+              }}
               onAddToBacklog={() => onAddToBacklog(h)}
               onOpenStory={onOpenStory}
             />
@@ -154,6 +165,8 @@ export function EarlierChecks({
         description={`All ${label} will be removed, and the pass-rate trend loses them. Readiness saved on backlog stories stays.`}
         confirmLabel="Clear checks"
         onConfirm={onClear}
+        // The button that opened this goes with the checks.
+        fallbackFocus={() => (openRef.current ? [openRef.current] : [])}
       />
     </div>
   );
@@ -174,7 +187,8 @@ function CheckItem({
   check: StorySave;
   backlogStory: BacklogMatch | null;
   onEdit: (values: CheckEditValues) => void;
-  onRemove: () => void;
+  /** Gets the row that goes with it. */
+  onRemove: (row: Element | null) => void;
   onAddToBacklog: () => void;
   onOpenStory: (id: string) => void;
 }) {
@@ -218,7 +232,8 @@ function CheckRow({
   backlogStory: BacklogMatch | null;
   editRef: Ref<HTMLButtonElement>;
   onEdit: () => void;
-  onRemove: () => void;
+  /** Gets the row that goes with it. */
+  onRemove: (row: Element | null) => void;
   onAddToBacklog: () => void;
   onOpenStory: (id: string) => void;
 }) {
@@ -282,7 +297,7 @@ function CheckRow({
           label={`Delete ${check.storyName}`}
           icon={<Trash2 className="h-4 w-4" />}
           className="text-sub hover:text-danger"
-          onClick={onRemove}
+          onClick={(e) => onRemove(e.currentTarget.closest("li"))}
         />
       </span>
     </div>
@@ -299,9 +314,7 @@ function CheckEditor({
   onSave: (values: CheckEditValues) => void;
   onCancel: () => void;
 }) {
-  // Read on every render, not once: a page left open past midnight still
-  // accepts today's date.
-  const today = todayLocalISO();
+  const today = useToday();
   const form = useItemForm<CheckEditDraft, CheckEditValues, CheckField>({
     initial: {
       storyName: check.storyName,
@@ -385,18 +398,19 @@ function CheckByNameForm({
   backlogStoryNamed: (name: string) => BacklogMatch | null;
   onOpenStory: (id: string) => void;
 }) {
-  // Read on every render, not once: a page left open past midnight still
-  // accepts today's date, and a new check starts on it.
-  const today = todayLocalISO();
+  // "" in the first HTML, built on another day: the latest day the box
+  // takes would stay stuck on it.
+  const today = useClientToday();
   const setDraft = useRefinementStore((s) => s.setDraft);
   const form = useItemForm<CheckDraft, CheckValues, CheckField>({
-    initial: () => emptyDraft(todayLocalISO()),
+    initial: () => emptyDraft(today),
     validate: (d) => validateCheck(d, criteria, todayLocalISO()),
     onSave: onAdd,
   });
+  useDraftDay(form, "date", today);
   const { draft, reset } = form;
   const restored = useRef(false);
-  // The stored draft as this form last wrote it.
+  // The stored draft as this form last wrote or read it.
   const mirrored = useRef<string | null>(null);
 
   // Mirror before restoring: the first run (with the empty draft) is skipped,
@@ -408,6 +422,9 @@ function CheckByNameForm({
       storyDescription: draft.description,
       currentChecks: Object.fromEntries(draft.checked.map((id) => [id, true])),
     };
+    // Just read from the store: written back, it would undo what another tab
+    // has typed since, and count as typed here.
+    if (draftKey(next) === mirrored.current) return;
     mirrored.current = draftKey(next);
     setDraft(next);
   }, [draft, setDraft]);
@@ -418,10 +435,12 @@ function CheckByNameForm({
     const s = useRefinementStore.getState();
     const checked = tickedIds(s.currentChecks);
     if (s.storyName.trim() || s.storyDescription.trim() || checked.length > 0) {
-      reset({ storyName: s.storyName, description: s.storyDescription, date: today, checked });
+      mirrored.current = draftKey(s);
+      const date = todayLocalISO();
+      reset({ storyName: s.storyName, description: s.storyDescription, date, checked });
       onOpen();
     }
-  }, [reset, today, onOpen]);
+  }, [reset, onOpen]);
 
   // Anything other than this form's own mirror is an outside change.
   useEffect(

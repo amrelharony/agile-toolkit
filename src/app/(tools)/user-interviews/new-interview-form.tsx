@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay } from "@/hooks/use-today";
 import { CONTEXT_MAX, PARTICIPANT_MAX } from "@/lib/interviews/model";
 import {
   emptyInterviewDraft,
@@ -44,6 +45,7 @@ export function NewInterviewForm({
     },
   });
   const { draft, update, errors, formRef, reset } = form;
+  useDraftDay(form, "date", today);
 
   const close = () => {
     setOpen(false);

@@ -14,7 +14,7 @@ const SECONDARY = "#ff00aa";
 const GLOW = "rgba(255, 215, 0, 0.35)";
 
 /** Year number: scales-in with a bounce, then a gentle breathing pulse;
- *  underline sweeps in. The year text is replaced at runtime with the actual
+ *  underline sweeps in. The year text is stamped again here with the current
  *  Cairo-anchored year so it stays current. */
 function yearAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () => void {
   const year = svg.querySelector<SVGTextElement>("[data-ny-year]");
@@ -27,7 +27,7 @@ function yearAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () => void
       const { y } = todayInCairo(new Date());
       year.textContent = String(y);
     } catch {
-      /* keep build-time fallback */
+      /* keep the year it was drawn with */
     }
   }
 
@@ -52,8 +52,12 @@ function yearAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () => void
   };
 }
 
-const yearSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120" width="420" height="158" data-holiday-svg="new-year-banner" style="overflow:visible;filter:drop-shadow(0 0 28px rgba(255,215,0,0.6));">
-  <text data-ny-year x="50%" y="62%" text-anchor="middle" font-family="'Source Serif 4', Georgia, serif" font-size="60" font-weight="700" fill="#ffd700" letter-spacing="2">2026</text>
+/** The banner, with the year it is in Cairo already in it: the number has to be
+ *  right before yearAnimate runs, and with reduced motion or data saver on,
+ *  when it never does. */
+const yearSvg =
+  () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120" width="420" height="158" data-holiday-svg="new-year-banner" style="overflow:visible;filter:drop-shadow(0 0 28px rgba(255,215,0,0.6));">
+  <text data-ny-year x="50%" y="62%" text-anchor="middle" font-family="'Source Serif 4', Georgia, serif" font-size="60" font-weight="700" fill="#ffd700" letter-spacing="2">${todayInCairo().y}</text>
   <rect data-ny-underline x="120" y="80" width="80" height="2" fill="#ff00aa" rx="1"/>
   <text data-ny-sub x="50%" y="92%" text-anchor="middle" font-family="'Inter', sans-serif" font-size="11" font-weight="500" fill="#ffd700" opacity="0.75" letter-spacing="8">HAPPY NEW YEAR</text>
 </svg>`;
@@ -94,7 +98,14 @@ const theme: HolidayTheme = {
       hoverAttract({ distance: 140, duration: 0.4 })
     ),
   }),
-  overlay: makeOverlay(yearSvg, yearAnimate, "top-center"),
+  overlay: {
+    ...makeOverlay("", yearAnimate, "top-center"),
+    // Read afresh each time the theme goes up: a tab that previewed it in
+    // December keeps this module loaded into January.
+    get svg() {
+      return yearSvg();
+    },
+  },
   accessibility: { reducedMotionFallback: "accent-only" },
 };
 export default theme;

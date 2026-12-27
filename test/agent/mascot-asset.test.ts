@@ -1,9 +1,10 @@
 // @vitest-environment node
+import { VISITOR_PACKS, VISITOR_MOTION } from "@/components/agent/mascot/visitor-data";
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { MASCOT_SPRITE_URL } from "@/components/agent/mascot/mascot-asset";
+import { MASCOT_SPRITE_URL, MASCOT_WAITING_URL } from "@/components/agent/mascot/mascot-asset";
 import {
   FRAMES,
   PACKS,
@@ -14,6 +15,7 @@ import {
 import contextSpec from "../../docs/mascot/context-sheets.json";
 import companionSpec from "../../docs/mascot/companion-scenes.json";
 import expansionSpec from "../../docs/mascot/expansion-sheets.json";
+import reactionSpec from "../../docs/mascot/reaction-sheets.json";
 import { SHEET } from "@/components/agent/mascot/engine/sprite-poses";
 import { SCENE_THUMBS, THUMB_INDEX } from "@/components/agent/mascot/engine/scene-thumbs";
 import { SCENES } from "@/components/agent/mascot/engine/scenes";
@@ -34,10 +36,23 @@ const COMPANION_PACKS = new Set<string>(companionSpec.sheets.map((s) => s.pack))
 /** The expansion scenes X001–X124: eight frames each, a pack of their own (nothing plays them yet). */
 const EXPANSION_PACKS = new Set<string>(expansionSpec.sheets.map((s) => s.pack));
 
+/** The drawn reactions R01–R20, which ship as their sheets come back. */
+const REACTION_PACKS = new Set<string>(reactionSpec.sheets.map((s) => s.pack));
+
 const hashOf = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex").slice(0, 8);
 
 describe("Amr's sprite sheet", () => {
   const file = onDisk(MASCOT_SPRITE_URL);
+
+  it("packs the waiting cell losslessly at its original resolution under 20 KiB", () => {
+    const bytes = readFileSync(onDisk(MASCOT_WAITING_URL));
+    expect(MASCOT_WAITING_URL).toContain(`amr-waiting.${hashOf(bytes)}.webp`);
+    expect(bytes.length).toBeLessThan(20 * 1024);
+    expect(bytes.subarray(12, 16).toString("ascii")).toBe("VP8L");
+    const dimensions = bytes.readUInt32LE(21);
+    expect((dimensions & 0x3fff) + 1).toBe(SHEET.cellW);
+    expect(((dimensions >>> 14) & 0x3fff) + 1).toBe(SHEET.cellH);
+  });
 
   it("is committed under public/ at the URL the sprite loads", () => {
     expect(MASCOT_SPRITE_URL).toMatch(/^\/mascot\/amr\.[0-9a-f]{8}\.webp$/);
@@ -91,7 +106,12 @@ describe("Amr's lazy packs", () => {
 
   it("stays small: the ten core packs together weigh about what the live sheet does", () => {
     const core = packs.filter(
-      ([id]) => !CONTEXT_PACKS.has(id) && !COMPANION_PACKS.has(id) && !EXPANSION_PACKS.has(id)
+      ([id]) =>
+        !(id in VISITOR_PACKS) &&
+        !CONTEXT_PACKS.has(id) &&
+        !COMPANION_PACKS.has(id) &&
+        !EXPANSION_PACKS.has(id) &&
+        !REACTION_PACKS.has(id)
     );
     expect(core).toHaveLength(10);
     const total = core.reduce((sum, [, p]) => sum + p.bytes, 0);
@@ -121,6 +141,27 @@ describe("Amr's lazy packs", () => {
       expect(p, id).toBeDefined();
       expect(p.bytes, id).toBeLessThan(100 * 1024);
       expect(p.frames, id).toBe(8);
+    }
+  });
+
+  it("keeps each drawn reaction's pack small, all eight beats in one row", () => {
+    for (const [id, p] of packs) {
+      if (!REACTION_PACKS.has(id)) continue;
+      expect(p.bytes, id).toBeLessThan(100 * 1024);
+      expect(p.frames, id).toBe(8);
+    }
+  });
+
+  it("ships the visitor clips as eight timed cells with a reduced-motion still", () => {
+    expect(VISITOR_MOTION).toHaveLength(Object.keys(VISITOR_PACKS).length);
+    for (const { id, ms, still } of VISITOR_MOTION) {
+      expect(PACKS[id].frames).toBe(8);
+      expect(PACKS[id].bytes).toBeLessThan(100 * 1024);
+      expect(SCENES[id].steps.map((s) => s.ms)).toEqual(ms);
+      expect(SCENES[id].still).toBe(id + "." + (still + 1));
+      SCENES[id].steps.forEach((s, i) =>
+        expect(FRAMES[s.f as keyof typeof FRAMES]).toEqual([id, i])
+      );
     }
   });
 
@@ -161,9 +202,12 @@ describe("the Scenes tab's thumbnails", () => {
 });
 
 describe("public/mascot", () => {
-  it("holds the sheet, the packs and the thumbnails, nothing else: the art sources never ship", () => {
+  it("holds the sheet, the waiting frame, the packs, the thumbnails and the screen pictures, nothing else: the art sources never ship", () => {
     const expected = [
+      // The screen pictures' folder: test/design/amr-pictures.test.ts names every file in it.
+      "pics",
       MASCOT_SPRITE_URL,
+      MASCOT_WAITING_URL,
       ...Object.values(PACKS).flatMap((p) => [p.src, p.src2x]),
       SCENE_THUMBS.src,
     ].map((u) => path.basename(u));

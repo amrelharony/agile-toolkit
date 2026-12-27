@@ -37,7 +37,8 @@ let undoSeq = 0;
 export function writeWithUndo(
   handle: GameHandle,
   opts: {
-    label: string;
+    /** The toast's words; a function is read once the change is made, so it can count what went in. */
+    label: string | (() => string);
     /** The start of the toast's id; a number is added, so no two toasts share one. */
     id: string;
     change: (g: MeddlersGame) => MeddlersGame | null;
@@ -50,7 +51,7 @@ export function writeWithUndo(
   opts.after?.(w.game);
   // The write is done: Undo only takes it back.
   undoable({
-    label: opts.label,
+    label: typeof opts.label === "function" ? opts.label() : opts.label,
     id: `${opts.id}-${++undoSeq}`,
     apply: () => {},
     revert: () => {

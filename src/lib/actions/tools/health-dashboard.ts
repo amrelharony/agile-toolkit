@@ -41,7 +41,7 @@ import {
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { completionPct, predictability } from "@/lib/sprints/metrics";
 import { impedimentSummary } from "@/lib/impediments/model";
-import { overallProgress } from "@/lib/okrs/progress";
+import { overallProgress, progressPercent } from "@/lib/okrs/progress";
 import { isActiveRisk, isHighRisk } from "@/lib/risks/model";
 import {
   HEALTH_KPI_IDS,
@@ -167,7 +167,7 @@ function buildSummary(d: DashboardInput) {
   const withKrs = okrList.filter((o) => o.keyResults.length > 0);
   const okrs = {
     total: okrList.length,
-    avgProgress: withKrs.length > 0 ? Math.round(overallProgress(withKrs) * 100) : null,
+    avgProgress: withKrs.length > 0 ? progressPercent(overallProgress(withKrs)) : null,
   };
 
   const team = byId.get("team-health");

@@ -492,6 +492,62 @@ describe("the verdict", () => {
   });
 });
 
+describe("one day", () => {
+  it("is '1 day' in the export and on the SLE tab, and one typed item is 'the one'", () => {
+    const rows = [1, 1, 1, 1, 1].map((d, i) => row(`r${i}`, d, day(i + 1)));
+    const md = cycleTimeToMarkdown({
+      today: TODAY,
+      rows,
+      sources: ALL,
+      stats: cycleStats(rows),
+      ageing: [],
+      sle: { pct: 85, days: 1 },
+    });
+    expect(md).toContain("- Median: 1 day\n");
+    expect(md).toContain("85% of items finish within 1 day.");
+    expect(md).toContain("| 50th | 1 day |");
+    expect(md).not.toMatch(/\b1 days/);
+    // An average of 1.04 prints as 1.
+    const near = Array.from({ length: 25 }, (_, i) => row(`n${i}`, i === 0 ? 2 : 1, day(i + 1)));
+    expect(
+      cycleTimeToMarkdown({
+        today: TODAY,
+        rows: near,
+        sources: ALL,
+        stats: cycleStats(near),
+        ageing: [],
+        sle: { pct: 85, days: 1 },
+      })
+    ).toContain("- Average: 1 day\n");
+
+    useCycleTimeStore.setState({
+      items: [{ id: "a", name: "A", startDate: day(2), endDate: day(2) }],
+      sleTargetDays: 1,
+    });
+    useWorkspaceStore.setState({
+      stories: ["s", "t", "u", "v"].map((id) => doneStory(id, 1, 1)),
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear typed items" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/^The one item you typed goes; /)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "SLE" }));
+    fireEvent.click(screen.getByRole("tab", { name: "SLE" }));
+    expect(screen.getByText(/5 of 5 finished items \(100%\) made it within 1 day/)).toBeVisible();
+    // Five equal items resample to one number, not "between 1 and 1 days".
+    expect(document.body.textContent).toContain(
+      "the median is likely 1 day and the 85th percentile 1 day"
+    );
+    expect(document.body.textContent).not.toMatch(/\b1 days/);
+    expect(scatterText(scatterPoints(rows), { median: 1, p85: 1, p95: 1 }).summary).toMatch(
+      /, in order of completion, are all 1 day; the median is 1 day/
+    );
+    // The unit beside the figure on the Average, Median and P85 cards; the spread is 0.
+    expect(screen.getAllByText("day", { exact: true })).toHaveLength(3);
+  });
+});
+
 /* ── Typed items ────────────────────────────────────────────────────── */
 
 describe("typed items", () => {
@@ -585,6 +641,67 @@ describe("typed items", () => {
     expect(editDateError({ startDate: "", endDate: "" }, "startDate", day(3), TODAY)).toBeNull();
   });
 
+  it("keeps a refused date and its message when another tab saves an item", () => {
+    const a = { id: "a", name: "A", startDate: day(4), endDate: day(2) };
+    useCycleTimeStore.setState({ items: [a] });
+    renderPage();
+    const start = screen.getAllByLabelText("Start of A")[0];
+    fireEvent.change(start, { target: { value: day(1) } });
+    fireEvent.blur(start);
+    const key = "agile-toolkit:cycle-time";
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    const b = { id: "b", name: "Added there", startDate: day(6), endDate: day(5) };
+    localStorage.setItem(
+      key,
+      JSON.stringify({ ...saved, state: { ...saved.state, items: [a, b] } })
+    );
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key, storageArea: localStorage }));
+    });
+    expect(screen.getAllByLabelText("Start of Added there").length).toBeGreaterThan(0);
+    expect(start).toHaveValue(day(1));
+    expect(start).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("keeps a date being picked when another tab changes the item's dates, and saves it", () => {
+    const a = { id: "a", name: "A", startDate: day(6), endDate: day(2) };
+    const save = (over: Partial<typeof a>) =>
+      act(() => useCycleTimeStore.setState({ items: [{ ...a, ...over }] }));
+    useCycleTimeStore.setState({ items: [a] });
+    renderPage();
+    const start = screen.getAllByLabelText("Start of A")[0];
+    act(() => start.focus());
+    fireEvent.change(start, { target: { value: day(5) } });
+    // Its own date, then the other one.
+    save({ startDate: day(9) });
+    expect(start).toHaveValue(day(5));
+    save({ startDate: day(9), endDate: day(3) });
+    expect(start).toHaveValue(day(5));
+    act(() => start.blur());
+    expect(useCycleTimeStore.getState().items[0].startDate).toBe(day(5));
+    // Nobody in it: it shows the other tab's, and leaving it puts nothing back.
+    act(() => start.focus());
+    save({ startDate: day(8) });
+    expect(start).toHaveValue(day(8));
+    act(() => start.blur());
+    expect(useCycleTimeStore.getState().items[0].startDate).toBe(day(8));
+  });
+
+  it("puts a refused date back once the other date has changed elsewhere", () => {
+    const a = { id: "a", name: "A", startDate: day(4), endDate: day(2) };
+    useCycleTimeStore.setState({ items: [a] });
+    renderPage();
+    const start = screen.getAllByLabelText("Start of A")[0];
+    act(() => start.focus());
+    fireEvent.change(start, { target: { value: day(1) } });
+    act(() => start.blur());
+    expect(start).toHaveAttribute("aria-invalid", "true");
+    act(() => useCycleTimeStore.setState({ items: [{ ...a, endDate: day(0) }] }));
+    // Not saved, so not left standing there without its message.
+    expect(start).toHaveValue(day(4));
+    expect(start).not.toHaveAttribute("aria-invalid");
+  });
+
   it("moves focus to the next typed item after a delete, then to the form", async () => {
     useCycleTimeStore.setState({
       items: [
@@ -618,6 +735,45 @@ describe("typed items", () => {
     expect(logs.map((l) => l.action)).toContain("cycle_time_reset");
     undoLast();
     expect(useCycleTimeStore.getState().items).toHaveLength(1);
+  });
+
+  it("keeps an item typed since when the clear is undone", () => {
+    const item = (id: string) => ({ id, name: id, startDate: day(4), endDate: day(2) });
+    useCycleTimeStore.setState({ items: [item("a")] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear typed items" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear typed items" })
+    );
+    act(() => useCycleTimeStore.setState({ items: [item("b")] }));
+    undoLast();
+    expect(useCycleTimeStore.getState().items.map((i) => i.id)).toEqual(["a", "b"]);
+  });
+
+  it("brings each clear's own items back when they were cleared twice", () => {
+    const item = (id: string) => ({ id, name: id, startDate: day(4), endDate: day(2) });
+    useCycleTimeStore.setState({ items: [item("a"), item("b")] });
+    renderPage();
+    const clear = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Clear typed items" }));
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Clear typed items" })
+      );
+      const toast = toastSpy.mock.calls[toastSpy.mock.calls.length - 1];
+      return (toast[1] as { action: { onClick: () => void } }).action.onClick;
+    };
+    const undoFirst = clear();
+    act(() => useCycleTimeStore.setState({ items: [item("c")] }));
+    const undoSecond = clear();
+    act(() => undoFirst());
+    expect(useCycleTimeStore.getState().items.map((i) => i.id)).toEqual(["a", "b"]);
+    act(() => undoSecond());
+    expect(
+      useCycleTimeStore
+        .getState()
+        .items.map((i) => i.id)
+        .sort()
+    ).toEqual(["a", "b", "c"]);
   });
 });
 
@@ -869,6 +1025,21 @@ describe("the workflow's SLE", () => {
     expect(screen.getByLabelText(/^Target \(days\)/)).toHaveValue(20);
     // The two differ again, so the offer comes back.
     expect(within(offer).getByRole("button", { name: "Use the workflow's SLE" })).toBeVisible();
+  });
+
+  it("keeps a target typed since when Use the workflow's SLE is undone", () => {
+    useCycleTimeStore.setState({ targetPct: 95, sleTargetDays: 20 });
+    useWorkspaceStore.setState({
+      stories: finished(),
+      workflowDefinitions: [def({ days: 8, pct: 85 })],
+    });
+    renderPage();
+    openSle();
+    const offer = document.querySelector<HTMLElement>("[data-workflow-sle]")!;
+    fireEvent.click(within(offer).getByRole("button", { name: "Use the workflow's SLE" }));
+    act(() => useCycleTimeStore.setState({ sleTargetDays: 12 }));
+    undoLast();
+    expect(useCycleTimeStore.getState()).toMatchObject({ targetPct: 95, sleTargetDays: 12 });
   });
 
   it("offers nothing without a definition's SLE, or while the example shows", () => {

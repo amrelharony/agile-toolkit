@@ -5,7 +5,8 @@
  * rule, so two drafts can't share a label the list, the CSV and the
  * production pointer tell versions apart by. Pairs saved before the rule,
  * or saved offline on two devices and then synced, are kept and flagged
- * ({@link nameVersionCopies}).
+ * ({@link nameVersionCopies}). And the order both list versions in, newest
+ * first ({@link compareVersionsDesc}).
  */
 
 import type { PromptVersion } from "@/lib/stores/workspace-types";
@@ -61,4 +62,22 @@ export function nameVersionCopies(saved: readonly PromptVersion[]): Map<string, 
 /** What the page and the agent say about a clash. */
 export function nameVersionClashMessage(clash: Labelled): string {
   return `${clash.name.trim()}@${clash.version.trim()} is already saved. Give this draft another version.`;
+}
+
+/** "v10.2" as [10, 2]: a leading v is how people write a version, not a part of it. */
+const versionParts = (version: string) =>
+  String(version ?? "")
+    .replace(/^\s*v\.?\s*/i, "")
+    .split(".")
+    .map((part) => parseInt(part, 10) || 0);
+
+/** Newest version first, part by part as numbers: 1.10.0 before 1.9.0, v10 before v3. */
+export function compareVersionsDesc(a: string, b: string): number {
+  const pa = versionParts(a);
+  const pb = versionParts(b);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pb[i] ?? 0) - (pa[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
 }

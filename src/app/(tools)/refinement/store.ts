@@ -13,6 +13,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { otherTabsFollower } from "@/lib/stores/follow-other-tabs";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
 import type { HandoffLink, MultiTeamRefinement, Story } from "@/lib/stores/workspace-types";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -151,6 +152,19 @@ function isExampleSession(v: unknown): boolean {
 /*  Store                                                                     */
 /* -------------------------------------------------------------------------- */
 
+// What another tab saves is taken here too, or this tab's next edit would put
+// its older criteria and checks back over it.
+const otherTabs = otherTabsFollower("agile-toolkit:refinement");
+
+/**
+ * Whether the half-typed check by name was typed in this tab. Then another
+ * tab's save leaves it alone: it's still in the form on this page.
+ */
+let draftTypedHere = false;
+
+const hasDraft = (s: Pick<RefinementStore, "storyName" | "storyDescription" | "currentChecks">) =>
+  s.storyName !== "" || s.storyDescription !== "" || Object.values(s.currentChecks).some(Boolean);
+
 export const useRefinementStore = create<RefinementStore>()(
   persist(
     (set, get) => ({
@@ -194,8 +208,10 @@ export const useRefinementStore = create<RefinementStore>()(
 
       updateCriteria: (update) => set((s) => ({ criteria: update(s.criteria) })),
 
-      setDraft: ({ storyName, storyDescription, currentChecks }) =>
-        set({ storyName, storyDescription, currentChecks }),
+      setDraft: ({ storyName, storyDescription, currentChecks }) => {
+        draftTypedHere = true;
+        set({ storyName, storyDescription, currentChecks });
+      },
 
       addCheck: ({ storyName, description, date, checked }) => {
         const { criteria } = get();
@@ -257,21 +273,23 @@ export const useRefinementStore = create<RefinementStore>()(
     }),
     {
       name: "agile-toolkit:refinement",
-      storage: safeJSONStorage("refinement"),
+      storage: safeJSONStorage("refinement", otherTabs),
       // Saved state from older versions, or edited by hand, may miss fields
       // or carry the wrong types; load what's usable and default the rest.
       merge: (persisted, current) => {
         const p = (persisted && typeof persisted === "object" ? persisted : {}) as Partial<
           Record<keyof RefinementStore, unknown>
         >;
+        const keepDraft = otherTabs.applying && draftTypedHere && hasDraft(current);
+        if (!keepDraft) draftTypedHere = false;
         return {
           ...current,
           ...(Array.isArray(p.criteria) ? { criteria: p.criteria as Criterion[] } : {}),
-          ...(typeof p.storyName === "string" ? { storyName: p.storyName } : {}),
-          ...(typeof p.storyDescription === "string"
+          ...(typeof p.storyName === "string" && !keepDraft ? { storyName: p.storyName } : {}),
+          ...(typeof p.storyDescription === "string" && !keepDraft
             ? { storyDescription: p.storyDescription }
             : {}),
-          ...(p.currentChecks && typeof p.currentChecks === "object"
+          ...(p.currentChecks && typeof p.currentChecks === "object" && !keepDraft
             ? { currentChecks: p.currentChecks as Record<string, boolean> }
             : {}),
           ...(Array.isArray(p.history)
@@ -285,14 +303,19 @@ export const useRefinementStore = create<RefinementStore>()(
             ? { exampleStories: p.exampleStories as Story[] }
             : {}),
           // Only an example's session, and only beside example stories (it goes
-          // with the last of them): the page reads it through the reader.
-          ...(isExampleSession(p.exampleSession) &&
-          Array.isArray(p.exampleStories) &&
-          p.exampleStories.length > 0
-            ? { exampleSession: p.exampleSession as MultiTeamRefinement }
-            : {}),
+          // with the last of them): the page reads it through the reader. None
+          // in the saved copy is none here, or an example cleared in another tab
+          // would keep its session in this one.
+          exampleSession:
+            isExampleSession(p.exampleSession) &&
+            Array.isArray(p.exampleStories) &&
+            p.exampleStories.length > 0
+              ? (p.exampleSession as MultiTeamRefinement)
+              : null,
         };
       },
     }
   )
 );
+
+otherTabs.follow(useRefinementStore);

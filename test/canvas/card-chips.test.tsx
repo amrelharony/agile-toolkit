@@ -5,7 +5,7 @@
  * date is a day, the same in every time zone (lib/card-due).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { cardFixture, kanbanFixture } from "./object-fixtures";
 import { stubBoardLayout } from "./touch-harness";
 
@@ -29,6 +29,7 @@ import {
   isOverdue,
 } from "@/app/(tools)/canvas/lib/card-due";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { exportSvg } from "@/lib/whiteboard/export";
 import type { WhiteboardCard, WhiteboardObject } from "@/lib/stores/workspace-types";
 
 const BOARD = "board-chips";
@@ -171,5 +172,111 @@ describe("the bar's card chips", () => {
   it("shows a viewer none of them", () => {
     renderBoard([one], ["one"], true);
     expect(screen.queryByRole("button", { name: /^Assignee/ })).toBeNull();
+  });
+});
+
+describe("the tag on a card in a kanban", () => {
+  // As Edit columns saves it: "todo" renamed to Ideas, then a name of three
+  // words and one in Arabic, whose key can only be "column".
+  const kanban = kanbanFixture({
+    id: "k",
+    boardId: BOARD,
+    x: 0,
+    y: 0,
+    w: 800,
+    h: 400,
+    columns: ["todo", "doing", "waiting_for_review", "column"],
+    columnLabels: ["Ideas", "doing", "Waiting for review", "مراجعة"],
+  });
+  const inColumn = (id: string, status: string, frameId: string | undefined = "k") => ({
+    ...one,
+    id,
+    status,
+    frameId,
+  });
+  const cards = [
+    inColumn("ideas", "todo"),
+    inColumn("waiting", "waiting_for_review"),
+    inColumn("arabic", "column"),
+    inColumn("other", "ready_to_ship"),
+    { ...inColumn("loose", "in_code_review"), frameId: undefined },
+  ];
+  const text = (id: string) =>
+    document.querySelector(`[data-canvas-object-id="${id}"]`)!.textContent ?? "";
+
+  it("says its column's name, as the kanban does", () => {
+    renderBoard([kanban, ...cards], []);
+    expect(text("ideas")).toBe("LoginIdeas");
+    expect(text("waiting")).toBe("LoginWaiting for review");
+    expect(text("arabic")).toBe("Loginمراجعة");
+    // A status no column has, or no kanban: its own words, every one.
+    expect(text("other")).toBe("Loginready to ship");
+    expect(text("loose")).toBe("Loginin code review");
+  });
+
+  it("stays on one line, cut short, when the name is long", () => {
+    const long = "Waiting for the security team to answer";
+    renderBoard([{ ...kanban, columnLabels: ["Ideas", "doing", long, "مراجعة"] }, ...cards], []);
+    expect(
+      screen.getByText(long, { selector: "[data-canvas-object-id='waiting'] span" })
+    ).toHaveStyle({
+      whiteSpace: "nowrap",
+      textOverflow: "ellipsis",
+      maxWidth: "100%",
+    });
+  });
+
+  it("follows the column's new name", () => {
+    renderBoard([kanban, ...cards], []);
+    act(() =>
+      useWorkspaceStore.getState().upsertWhiteboardObject({
+        ...kanban,
+        columnLabels: ["Backlog", "doing", "Waiting for review", "مراجعة"],
+        version: kanban.version + 1,
+      })
+    );
+    expect(text("ideas")).toBe("LoginBacklog");
+  });
+
+  it("goes by the kanban it stands in, for an imported card and a copied kanban's", () => {
+    // A Jira import's card has a status and no frameId. A copy of a kanban
+    // has names of its own from then on, whatever its cards' frameId says.
+    const copy = { ...kanban, id: "k2", y: 410, columnLabels: ["Next", "doing", "Hold", "تم"] };
+    renderBoard(
+      [
+        kanban,
+        copy,
+        { ...inColumn("imported", "column"), frameId: undefined, x: 620, y: 40 },
+        { ...inColumn("copied", "column"), x: 620, y: 450 },
+      ],
+      []
+    );
+    expect(text("imported")).toBe("Loginمراجعة");
+    expect(text("copied")).toBe("Loginتم");
+  });
+
+  it("says the same in an SVG export", () => {
+    let href = "";
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      href = this.href;
+    });
+    exportSvg({ id: BOARD, name: "Retro" } as never, [kanban, ...cards]);
+    click.mockRestore();
+    const svg = decodeURIComponent(href.slice(href.indexOf(",") + 1));
+    const tags = Array.from(
+      svg.matchAll(/font-size="10"[^>]*>(?:<tspan [^>]*>)?([^<]*)</g),
+      (m) => m[1]
+    );
+    expect(tags).toEqual(
+      expect.arrayContaining([
+        "Ideas",
+        "Waiting for review",
+        "مراجعة",
+        "ready to ship",
+        "in code review",
+      ])
+    );
   });
 });

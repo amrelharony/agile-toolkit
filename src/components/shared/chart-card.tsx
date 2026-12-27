@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ChartDataTable, ChartTableToggle } from "@/components/shared/chart-data-table";
+import { part } from "@/components/shared/page-part";
 import type { ChartTable } from "@/lib/charts/chart-text";
 import { cn } from "@/lib/utils";
 
@@ -13,9 +14,12 @@ import { cn } from "@/lib/utils";
 // Recharts into every tool that renders a ChartCard, even when its chart
 // is below the fold. Tools load their chart bodies the same way (see
 // components/charts/lazy-chart.tsx).
-const ResponsiveContainer = dynamic(() => import("recharts").then((m) => m.ResponsiveContainer), {
-  ssr: false,
-});
+const ResponsiveContainer = dynamic(
+  part(() => import("recharts").then((m) => m.ResponsiveContainer)),
+  {
+    ssr: false,
+  }
+);
 
 // The <Card> look on a <figure> (Card itself only renders a <div>).
 const CARD_CLASS = "panel text-card-foreground";

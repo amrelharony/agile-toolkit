@@ -615,6 +615,36 @@ describe("the big screen and the pieces", () => {
     expect(screen.getAllByText("1,000 points")).toHaveLength(2);
   });
 
+  it("puts everyone who shares a place on the podium, and counts only the rest as below", () => {
+    const row = (name: string, points: number, rank: number): QuizBoardRow => ({
+      id: name,
+      name,
+      points,
+      gain: 0,
+      rank,
+    });
+    const level = [
+      row("Ana", 3000, 1),
+      row("Ben", 3000, 1),
+      row("Cy", 3000, 1),
+      row("Omar", 3000, 1),
+      row("Zed", 1000, 5),
+    ];
+    const { rerender } = render(<QuizBoard rows={level} top={3} title="Top 3" selfId="Omar" />);
+    expect(screen.getAllByText("1.")).toHaveLength(4);
+    expect(screen.getByText("Omar")).toBeInTheDocument();
+    expect(screen.getByText("(you)")).toBeInTheDocument();
+    expect(screen.getByText("1 more player below.")).toBeInTheDocument();
+    // Level on third place too; without a tie it is three rows, as before.
+    const third = [row("A", 5, 1), row("B", 4, 2), row("C", 3, 3), row("D", 3, 3), row("E", 1, 5)];
+    rerender(<QuizBoard rows={third} top={3} title="Top 3" />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    const clear = [row("A", 5, 1), row("B", 4, 2), row("C", 3, 3), row("D", 2, 4)];
+    rerender(<QuizBoard rows={clear} top={3} title="Top 3" />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByText("1 more player below.")).toBeInTheDocument();
+  });
+
   it("marks an order's right places and withholds a small poll's picks", () => {
     const order: QuizQuestionWire = {
       ...QUESTION,

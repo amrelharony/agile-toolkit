@@ -69,6 +69,7 @@ import { INTERRUPT_BUFFER_ACTIONS } from "@/lib/history/event-actions";
 import { BufferForm } from "@/app/(tools)/interrupt-buffer/parts";
 import { PlanningBuffer } from "@/app/(tools)/sprint-planning/buffer-field";
 import { BUFFER_FORM_TEXT } from "@/lib/sprints/interrupts";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 const sprint = (over: Partial<Sprint> = {}): Sprint => ({
   id: "s1",
@@ -180,6 +181,39 @@ describe("the buffer", () => {
     type("Buffer points", "");
     fireEvent.click(screen.getByRole("button", { name: "Save the buffer" }));
     expect(ws().sprints[0].interruptBuffer).toBeUndefined();
+  });
+
+  it("keeps a number being typed when another tab saves the buffer, with its unit", async () => {
+    seed([sprint({ interruptBuffer: { pct: 20 } })]);
+    renderPage();
+    // Untouched, the form shows what another tab saved, the unit with the number.
+    const mode = await screen.findByLabelText("Keep for interrupts");
+    act(() => seed([sprint({ interruptBuffer: { pct: 15 } })]));
+    expect(screen.getByLabelText("Buffer share (%)")).toHaveValue(15);
+    type("Buffer share (%)", "25");
+    act(() => seed([sprint({ interruptBuffer: { points: 4 } })]));
+    expect(mode).toHaveValue("pct");
+    expect(screen.getByLabelText("Buffer share (%)")).toHaveValue(25);
+    fireEvent.click(screen.getByRole("button", { name: "Save the buffer" }));
+    expect(ws().sprints[0].interruptBuffer).toEqual({ pct: 25 });
+    // Saved, it follows again.
+    act(() => seed([sprint({ interruptBuffer: { points: 4 } })]));
+    expect(mode).toHaveValue("points");
+    expect(screen.getByLabelText("Buffer points")).toHaveValue(4);
+  });
+
+  it("shows the number as it was kept, and starts again for another sprint", async () => {
+    seed([sprint({ interruptBuffer: { pct: 20 } })]);
+    renderPage();
+    await screen.findByLabelText("Keep for interrupts");
+    type("Buffer share (%)", "12.345");
+    fireEvent.click(screen.getByRole("button", { name: "Save the buffer" }));
+    expect(screen.getByLabelText("Buffer share (%)")).toHaveValue(12.3);
+    type("Buffer share (%)", "40");
+    // The next sprint starts elsewhere: the page moves on to it.
+    const next = sprint({ id: "s2", name: "Sprint 8", interruptBuffer: { points: 3 } });
+    act(() => seed([sprint({ status: "completed", interruptBuffer: { pct: 12.3 } }), next]));
+    expect(screen.getByLabelText("Buffer points")).toHaveValue(3);
   });
 
   it("reads the same as the buffer field in Sprint Planning", () => {
@@ -388,6 +422,40 @@ describe("interrupts", () => {
     expect(ws().interruptItems?.[0].size).toBeUndefined();
   });
 
+  it("keep what was done after a kind was changed when that is undone", async () => {
+    seed([sprint()], [item({ title: "Customer can't reset their password", kind: "bug" })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Check the kinds by the words" }));
+    const list = await screen.findByTestId("ai-suggestions");
+    fireEvent.click(within(list).getByRole("button", { name: /^Change:/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Resolve “/ }));
+    expect(ws().interruptItems?.[0]).toMatchObject({ kind: "support" });
+    const { resolvedAt } = ws().interruptItems![0];
+    expect(resolvedAt).toBeTruthy();
+    undoLast();
+    expect(ws().interruptItems?.[0]).toMatchObject({ kind: "bug", resolvedAt });
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("keep a kind picked since when a changed kind is undone, and say so", async () => {
+    seed([sprint()], [item({ title: "Customer can't reset their password", kind: "bug" })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Check the kinds by the words" }));
+    const list = await screen.findByTestId("ai-suggestions");
+    fireEvent.click(within(list).getByRole("button", { name: /^Change:/ }));
+    act(() => ws().upsertInterruptItem({ ...ws().interruptItems![0], kind: "incident" }));
+    undoLast();
+    expect(ws().interruptItems?.[0].kind).toBe("incident");
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      "Kept what was changed on “Customer can't reset their password” since.",
+      {
+        kind: "warning",
+      }
+    );
+  });
+
   it("put focus back on the check button when its list is dismissed", async () => {
     seed(
       [sprint()],
@@ -430,6 +498,24 @@ describe("over the buffer", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Start the Emergency Procedure" }));
     await waitFor(() => expect(within(panel).getByLabelText(/Stop and look/)).toHaveFocus());
     expect(within(panel).queryByRole("button", { name: /Start the Emergency/ })).toBeNull();
+  });
+
+  it("dates what was logged, resolved and started by the reader's own day", async () => {
+    const page = async (at: string, day: string) => {
+      const late = item({ size: 3, loggedAt: at, resolvedAt: at });
+      seed([sprint({ interruptBuffer: { points: 2 } })], [late]);
+      useInterruptBufferPrefs.setState({ emergencies: { s1: { startedAt: at, done: [] } } });
+      const { unmount } = renderPage();
+      expect(
+        await screen.findByText(new RegExp(`logged ${day} · resolved ${day}$`))
+      ).toBeInTheDocument();
+      expect(screen.getByText(new RegExp(`^Started ${day}\\.`))).toBeInTheDocument();
+      const md = screen.getByTestId("export-markdown").textContent ?? "";
+      expect(md).toContain(`| ${day} | Checkout fails for one bank | Bug | 3 |  | ${day} |`);
+      unmount();
+    };
+    await inZone("Africa/Cairo", () => page(CAIRO_NEW_YEAR, "2027-01-01"));
+    await inZone("America/New_York", () => page(NEW_YORK_EVENING, "2026-12-24"));
   });
 
   it("shows the share used as a bar, and says when it is nearly used up", async () => {

@@ -16,7 +16,7 @@
 import { useEffect, useId, useRef } from "react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ToggleGroup } from "@/components/ui/toggle-group";
+import { ToggleGroup, focusFirstOption } from "@/components/ui/toggle-group";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { PersonPicker } from "@/components/team/person-picker";
 import { cn } from "@/lib/utils";
@@ -241,7 +241,11 @@ function ChoiceControl({
         {value !== undefined && (
           <button
             type="button"
-            onClick={() => onChange(undefined)}
+            onClick={() => {
+              onChange(undefined);
+              // This button goes with the choice: its focus stays in the group.
+              focusFirstOption(rootRef.current);
+            }}
             aria-label={`Clear ${label}`}
             className="min-touch-coarse rounded text-xs text-sub underline-offset-2 hover:text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >

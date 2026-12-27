@@ -15,9 +15,11 @@
 
 import { useState } from "react";
 import { ChevronDown, Trash2 } from "lucide-react";
+import { placeOnEmptiedPage } from "@/components/tool-frame/after-clear-example";
 import { Button } from "@/components/ui/button";
 import { isOverallRetro } from "@/lib/retro/overall-format";
 import type { RetroBoard } from "@/lib/stores/workspace-types";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { retroActionItems } from "../archive";
 
 /** Past retros listed before "Show all": a quarter of two-week sprints, and a few more. */
@@ -63,7 +65,11 @@ export function PastRetros({
           return (
             <li key={retro.id}>
               <details open={i === 0} className="group rounded-lg border border-border bg-card">
-                <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
+                {/* A deleted retro's focus goes to the next one's line (its Delete is folded away). */}
+                <summary
+                  data-remove-row=""
+                  className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden"
+                >
                   <span className="font-medium text-text">{date}</span>
                   {isOverallRetro(retro) && (
                     <span className="shrink-0 rounded-md border border-border bg-cardH px-1.5 py-0.5 text-xs font-semibold text-sub">
@@ -100,7 +106,9 @@ export function PastRetros({
                   )}
                   <button
                     type="button"
-                    onClick={() => onDelete(retro)}
+                    onClick={(e) =>
+                      removeFocusedRow(e.currentTarget, () => onDelete(retro), placeOnEmptiedPage)
+                    }
                     aria-label={`Delete the ${date} retro`}
                     className="mt-3 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-sub hover:bg-danger/10 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   focusFirstInvalid,
   hasErrors,
@@ -51,5 +51,39 @@ describe("form helpers", () => {
     focusFirstInvalid(document.getElementById("g"));
     expect(document.activeElement?.id).toBe("bad");
     expect(() => focusFirstInvalid(null)).not.toThrow();
+  });
+});
+
+/*
+ * On a phone, Save sits a screen below the first box. Focus alone moves the
+ * page only for a box that is wholly out of sight: one cut by the edge, or
+ * under the 56 px header, stayed there with its message, so Save still
+ * seemed to do nothing.
+ */
+describe("focusFirstInvalid brings the box into view", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.innerHTML = "";
+  });
+
+  /** The invalid box of a form, `height` px high with its top at `top` in a 768 px window. */
+  const boxAt = (top: number, height = 44) => {
+    document.body.innerHTML = `<form id="f"><input id="bad" aria-invalid="true" /></form>`;
+    const box = document.getElementById("bad")!;
+    vi.spyOn(box, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 300, height));
+    const scroll = vi.fn();
+    box.scrollIntoView = scroll;
+    focusFirstInvalid(document.getElementById("f"));
+    expect(document.activeElement).toBe(box);
+    return scroll;
+  };
+
+  it.each([-600, -24, 20, 60, 720, 1400])("a box at %i px goes to the middle", (top) => {
+    expect(window.innerHeight).toBe(768);
+    expect(boxAt(top)).toHaveBeenCalledExactlyOnceWith({ block: "center" });
+  });
+
+  it.each([100, 300, 620])("a box at %i px is in view already: the page stays", (top) => {
+    expect(boxAt(top)).not.toHaveBeenCalled();
   });
 });

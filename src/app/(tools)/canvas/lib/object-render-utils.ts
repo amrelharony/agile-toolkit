@@ -9,9 +9,9 @@
  * suite that pins their behavior.
  */
 
-export function isRichHtml(content: string): boolean {
-  return typeof content === "string" && /^\s*<[a-z]/i.test(content);
-}
+import { isRichHtml } from "@/lib/whiteboard/plain-lines";
+
+export { isRichHtml };
 
 const ENTITIES: Record<string, string> = {
   amp: "&",

@@ -39,7 +39,10 @@ import {
 } from "@/lib/realtime/vote-room/allocation";
 import { VOTE_LIMITS } from "@/lib/realtime/vote-room/protocol";
 import { MERIT_SLIPS_NOTE } from "@/lib/site/management-kit-disclosure";
-import { focusFirstInvalid } from "@/lib/utils/form";
+import { focusPastDisabled, focusSoon } from "@/lib/utils/focus-soon";
+import { focusFirstInvalid, unreadableInputs } from "@/lib/utils/form";
+import { undoNote } from "@/lib/utils/undo-note";
+import { undoable } from "@/lib/utils/undoable";
 
 const WHOLE = /^\d+$/;
 const NOT_WHOLE = "Enter a whole number, 0 or more.";
@@ -51,11 +54,18 @@ const readBox = (raw: string | undefined): number | null => {
   return WHOLE.test(t) ? Number(t) : null;
 };
 
+/** Focus one of the round's three screens as it takes the place of the one before it. */
+export const focusMerit = (selector: string) =>
+  focusSoon(() => document.querySelector<HTMLElement>(selector));
+
 export function MeritSlips({
   state,
+  latest,
   onChange,
 }: {
   state: MeritState;
+  /** The state as it is now, for an Undo pressed once this screen has gone. */
+  latest: { readonly current: MeritState };
   onChange: (update: (s: MeritState) => MeritState) => void;
 }) {
   const round = state.round;
@@ -84,9 +94,11 @@ export function MeritSlips({
   /** The boxes as whole amounts, or null after marking the ones that aren't. */
   const readBoxes = (): number[] | null => {
     const next: Record<string, string> = {};
+    // Text the browser can't read ("5-") comes as a blank, which counts as 0.
+    const unread = new Set(unreadableInputs(formRef.current).map((el) => el.name));
     const amounts = sheet.items.map((item) => {
       const n = readBox(boxes[item.id]);
-      if (n === null) next[item.id] = NOT_WHOLE;
+      if (n === null || unread.has(item.id)) next[item.id] = NOT_WHOLE;
       return n ?? 0;
     });
     setErrors(next);
@@ -101,7 +113,38 @@ export function MeritSlips({
   const setMode = (next: MeritMode) => {
     if (next === mode) return;
     clear();
-    onChange((s) => ({ ...s, mode: next, tally: null, previous: null, shown: false }));
+    const drop = () =>
+      onChange((s) => ({ ...s, mode: next, tally: null, previous: null, shown: false }));
+    const typed = [...Object.values(boxes), slips].some((v) => v.trim());
+    if (tally.ballots === 0 && !typed) {
+      drop();
+      return;
+    }
+    // The slips are typed one by one: a look at the other way in must not lose them.
+    undoable({
+      id: "mk-merit-mode",
+      label:
+        tally.ballots > 0
+          ? `Cleared the ${slipsText(tally.ballots)} counted so far`
+          : "Cleared the amounts typed",
+      apply: drop,
+      revert: () => {
+        const now = latest.current;
+        if (now.round !== round) {
+          undoNote("Not undone: the round was started over since.");
+          return;
+        }
+        if ((now.tally?.ballots ?? 0) > 0) {
+          undoNote("Not undone: slips have been counted since.");
+          return;
+        }
+        setErrors({});
+        setFormError(null);
+        setBoxes(boxes);
+        setSlips(slips);
+        onChange((s) => ({ ...s, mode, tally, previous: state.previous }));
+      },
+    });
   };
 
   const addSlip = () => {
@@ -153,6 +196,7 @@ export function MeritSlips({
       }
       setFormError(null);
       onChange((s) => ({ ...s, shown: true }));
+      focusMerit("[data-merit-totals]");
       return;
     }
     const totals = readBoxes();
@@ -179,6 +223,7 @@ export function MeritSlips({
     }
     setFormError(null);
     onChange((s) => ({ ...s, tally: folded, previous: null, shown: true }));
+    focusMerit("[data-merit-totals]");
   };
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -213,7 +258,13 @@ export function MeritSlips({
         </Button>
       </div>
       <p className="text-sm text-sub">{MERIT_SLIPS_NOTE}</p>
-      <form ref={formRef} noValidate onSubmit={submit} className="min-w-0 space-y-3">
+      <form
+        ref={formRef}
+        data-merit-slips
+        noValidate
+        onSubmit={submit}
+        className="min-w-0 space-y-3"
+      >
         <fieldset className="min-w-0 space-y-2">
           <legend className="text-sm font-semibold text-text">
             {mode === "slips" ? "One slip" : "Each person's total"}
@@ -225,6 +276,7 @@ export function MeritSlips({
                   {(props) => (
                     <Input
                       {...props}
+                      name={item.id}
                       type="number"
                       inputMode="numeric"
                       min={0}
@@ -288,7 +340,10 @@ export function MeritSlips({
                 variant="ghost"
                 className="gap-1.5"
                 disabled={!state.previous}
-                onClick={undoSlip}
+                onClick={(e) => {
+                  undoSlip();
+                  focusPastDisabled(e.currentTarget);
+                }}
               >
                 <Undo2 className="h-4 w-4" aria-hidden="true" />
                 Undo last slip

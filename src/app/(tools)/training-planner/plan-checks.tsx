@@ -7,7 +7,9 @@
  * own rules of thumb (lib/training/model `trainingGaps`), always shown, no AI.
  */
 
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
+import { AmrBeside } from "@/components/shared/amr-still";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
 import type { FourC, TrainingPlan } from "@/lib/stores/workspace-types";
 import {
   durationWords,
@@ -87,10 +89,9 @@ export function WhatToCheck({ plan }: { plan: TrainingPlan }) {
   const gaps = trainingGaps(plan);
   if (gaps.length === 0) {
     return (
-      <p className="flex items-start gap-2 text-sm text-text">
-        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-        <span className="min-w-0">Nothing to check right now.</span>
-      </p>
+      <AmrBeside picture={AMR_CLEAR_ROAD}>
+        <p className="text-sm text-text">Nothing to check right now.</p>
+      </AmrBeside>
     );
   }
   return (

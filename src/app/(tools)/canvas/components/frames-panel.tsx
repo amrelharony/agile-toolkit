@@ -45,6 +45,7 @@ import {
 import { SonifiedDndContext } from "@/lib/sonification/sonified-dnd-context";
 import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { preloadImageExport } from "@/lib/whiteboard/export";
 import { moveFrame, orderedFrames } from "@/lib/whiteboard/frame-order";
 import type { ExportBoard } from "../hooks/use-board-export";
@@ -224,7 +225,16 @@ export default function FramesPanel({
                     else grips.current.delete(f.id);
                   }}
                   open={open?.id === f.id ? open.part : null}
-                  onOpen={(part) => setOpen(part ? { id: f.id, part } : null)}
+                  onOpen={(part) => {
+                    setOpen(part ? { id: f.id, part } : null);
+                    // The field goes, and focus with it, unless it went
+                    // elsewhere first: back to the row.
+                    if (!part) {
+                      focusSoon(() =>
+                        document.activeElement === document.body ? grips.current.get(f.id) : null
+                      );
+                    }
+                  }}
                   onGo={() => view?.fitRect({ x: f.x, y: f.y, w: f.w, h: f.h }, 0.1)}
                   onPresent={() => present(i)}
                   onMove={(to) => move(i, to)}
@@ -291,7 +301,7 @@ function FrameRow({
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        "rounded-lg border border-transparent bg-surface p-1 hover:border-border",
+        "rounded-lg border border-transparent bg-surface p-1 @container hover:border-border",
         isDragging && "relative z-10 border-accent shadow-lg"
       )}
     >
@@ -340,11 +350,16 @@ function FrameRow({
             title={`Go to ${name}`}
             className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1 text-left hover:bg-surface-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <FrameThumbnail frame={frame} members={members} className="h-10 w-16 shrink-0" />
+            {/* In a narrow sheet the name has its room: it had none. */}
+            <FrameThumbnail
+              frame={frame}
+              members={members}
+              className="h-10 w-16 shrink-0 [@container_(max-width:16.99rem)]:hidden"
+            />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium text-text">
-                <span className="mr-1.5 font-mono text-xs text-sub">{index + 1}</span>
-                {name}
+              <span className="flex items-baseline gap-1.5 text-sm font-medium text-text">
+                <span className="shrink-0 font-mono text-xs text-sub">{index + 1}</span>
+                <span className="min-w-0 truncate">{name}</span>
               </span>
               <span className="flex items-center gap-1.5 text-xs text-sub">
                 {held === 0 ? "Empty" : `${held} ${held === 1 ? "object" : "objects"}`}
@@ -462,15 +477,19 @@ function RowMenu({
   );
 }
 
-/** Enter or leaving the field saves the name; Escape (null) keeps the old one. */
+/**
+ * Enter or leaving the field saves the name; Escape (null) keeps the old
+ * one, and so does a name left as it was: someone may have changed it since.
+ */
 function NameField({ value, onDone }: { value: string; onDone: (name: string | null) => void }) {
   const ref = useRef<HTMLInputElement>(null);
+  const opened = useRef(value);
   const done = useRef(false);
   useEffect(() => ref.current?.select(), []);
   const finish = (name: string | null) => {
     if (done.current) return;
     done.current = true;
-    onDone(name === null ? null : name.trim());
+    onDone(name === null || name === opened.current ? null : name.trim());
   };
   return (
     <input
@@ -492,7 +511,10 @@ function NameField({ value, onDone }: { value: string; onDone: (name: string | n
   );
 }
 
-/** Leaving the field, or Ctrl/Cmd+Enter, saves the notes; Escape (null) keeps the old ones. */
+/**
+ * Leaving the field, or Ctrl/Cmd+Enter, saves the notes; Escape (null)
+ * keeps the old ones, and so do notes left as they were.
+ */
 function NotesField({
   value,
   name,
@@ -503,12 +525,13 @@ function NotesField({
   onDone: (notes: string | null) => void;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const opened = useRef(value);
   const done = useRef(false);
   useEffect(() => ref.current?.focus(), []);
   const finish = (notes: string | null) => {
     if (done.current) return;
     done.current = true;
-    onDone(notes);
+    onDone(notes === opened.current ? null : notes);
   };
   return (
     <div className="px-1 pb-1 pt-1.5">

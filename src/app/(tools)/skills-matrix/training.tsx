@@ -1,15 +1,19 @@
 "use client";
 
+import { useRef } from "react";
 import { CheckCircle2, GraduationCap, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { AmrStill } from "@/components/shared/amr-still";
 import { DayInput } from "@/components/shared/day-input";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PersonPicker } from "@/components/team/person-picker";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
 import { findRosterMember } from "@/lib/team/names";
 import { isIsoDate } from "@/lib/sprints/calendar";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import type { Validation } from "@/lib/utils/form";
 import type { SkillsMatrix, SkillsTrainingPair } from "@/lib/stores/workspace-types";
 import {
@@ -185,6 +189,9 @@ export function TrainingPlan({
     onSave: handlers.onAdd,
   });
   const { draft, update, errors } = form;
+  const planRef = useRef<HTMLDivElement>(null);
+  /** Where focus goes when the last row of a list leaves with the button pressed on it. */
+  const firstControl = () => planRef.current?.querySelector<HTMLElement>("button, select");
 
   const pairRow = (p: SkillsTrainingPair) => {
     const learner = nameOf(p.learnerId);
@@ -257,7 +264,10 @@ export function TrainingPlan({
             label={`Delete the pair: ${learner} learns ${skill}`}
             icon={<Trash2 className="h-3.5 w-3.5" />}
             className="h-8 w-8 text-sub hover:text-danger"
-            onClick={() => handlers.onRemove(p)}
+            data-remove-row
+            onClick={(e) =>
+              removeFocusedRow(e.currentTarget, () => handlers.onRemove(p), firstControl)
+            }
           />
         </div>
       </li>
@@ -267,7 +277,7 @@ export function TrainingPlan({
   const atRisk = coverage.filter((c) => c.gap || c.spof || c.meetsTarget === false).length;
 
   return (
-    <div className="space-y-4">
+    <div ref={planRef} className="space-y-4">
       {suggestions.length > 0 ? (
         <div className="space-y-2">
           <h3 className="text-sm font-semibold text-text">Suggested pairs</h3>
@@ -287,7 +297,14 @@ export function TrainingPlan({
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => handlers.onAddSuggestion(s)}
+                  data-remove-row
+                  onClick={(e) =>
+                    removeFocusedRow(
+                      e.currentTarget,
+                      () => handlers.onAddSuggestion(s),
+                      firstControl
+                    )
+                  }
                   aria-label={`Add to plan: ${nameOf(s.learnerId)} learns ${skillOf(s.skillId)}`}
                 >
                   <Plus aria-hidden="true" />
@@ -298,11 +315,17 @@ export function TrainingPlan({
           </ul>
         </div>
       ) : (
-        <p className="text-sm text-sub">
-          {atRisk === 0
-            ? "No skill is at risk, so there's nothing to suggest."
-            : "No more pairs to suggest: rate the people still Not rated, or the plan already covers the skills at risk."}
-        </p>
+        <div className="flex items-center gap-3">
+          {/* A skill nobody has rated yet isn't known to be safe. */}
+          {atRisk === 0 && !coverage.some((c) => c.notRatedYet) && (
+            <AmrStill picture={AMR_CLEAR_ROAD} size="sm" decorative />
+          )}
+          <p className="min-w-0 text-sm text-sub">
+            {atRisk === 0
+              ? "No skill is at risk, so there's nothing to suggest."
+              : "No more pairs to suggest: rate the people still Not rated, or the plan already covers the skills at risk."}
+          </p>
+        </div>
       )}
 
       <div className="space-y-2">

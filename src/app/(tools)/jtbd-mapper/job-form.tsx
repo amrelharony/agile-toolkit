@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import type { JobStory } from "@/lib/stores/workspace-types";
+import { cutText } from "@/lib/utils/cut-text";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { descendantIds, jobSentence, jobsInTreeOrder, wouldCycle } from "./jobs";
 import { OPPORTUNITY_TREE_HREF, opportunityIds } from "./opportunities";
@@ -179,7 +180,7 @@ export function sameJob(job: JobStory, v: JobValues): boolean {
 const SELECT_CLASS =
   "flex h-11 w-full min-w-0 rounded-md border border-input bg-transparent px-3 text-base text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring pointer-fine:md:h-9 pointer-fine:md:text-sm";
 
-const short = (s: string, max = 80) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+const short = (s: string, max = 80) => (s.length > max ? `${cutText(s, max - 1).trimEnd()}…` : s);
 
 /**
  * The three clauses, a preview of the sentence, the parent and notes, and

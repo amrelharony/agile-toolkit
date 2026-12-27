@@ -1,5 +1,6 @@
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import { normalizedRect, rectUnion, rotateRect, type Rect } from "@/lib/geometry/bbox";
+import { normalizedRect, rectUnion, type Rect } from "@/lib/geometry/bbox";
+import { drawnRect, drawnTurn } from "./turn";
 
 /** The least a side of the box is, in board px: a straight line has none. */
 const MIN_SIDE = 1;
@@ -49,10 +50,10 @@ export function selectionFrame(
  * beside the selection (the property bar, the + buttons) keeps off them.
  */
 export function turnedFrame(selected: readonly WhiteboardObject[], frame: Rect): Rect {
-  if (!selected.some((o) => o.rotation)) return frame;
+  if (!selected.some(drawnTurn)) return frame;
   return selected
     .filter((o) => o.type !== "connector")
-    .map((o) => rotateRect(normalizedRect(o), o.rotation ?? 0))
+    .map(drawnRect)
     .reduce(rectUnion);
 }
 

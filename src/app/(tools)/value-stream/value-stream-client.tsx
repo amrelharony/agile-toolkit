@@ -19,8 +19,10 @@ import { DataTable, type DataTableColumn } from "@/components/shared/data-table"
 import { ResetButton } from "@/components/shared/reset-button";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
+import { useToday } from "@/hooks/use-today";
 import { generateValueStreamPrompts } from "@/lib/ai-prompts/value-stream";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -33,11 +35,12 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VALUE_STREAM_ACTIONS } from "@/lib/history/event-actions";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
 import { cardItems, recentMoves, storyItems } from "@/lib/flow";
-import { todayIso } from "@/lib/sprints/series";
-import { fmt } from "@/lib/charts/chart-text";
+import { fmt, plural } from "@/lib/charts/chart-text";
 import { ragTone } from "@/lib/utils/rag-tone";
 import { undoable, removeWithUndo } from "@/lib/utils/undoable";
 import type { HandoffLink } from "@/lib/handoffs/types";
+import { AMR_CONVEYOR } from "@/lib/mascot/pictures/conveyor";
+import { AMR_NEXT_STEP } from "@/lib/mascot/pictures/next-step";
 import {
   STATE_LABEL,
   VALUE_STREAM_STATES,
@@ -69,10 +72,13 @@ import type { StageValues } from "./form";
 export const TOOL_ID = "value-stream";
 
 // Recharts loads with the chart, not the page.
-const StageTimesChart = dynamic(() => import("./charts").then((m) => m.StageTimesChart), {
-  ssr: false,
-  loading: () => <ChartSketch className="h-40" />,
-});
+const StageTimesChart = dynamic(
+  part(() => import("./charts").then((m) => m.StageTimesChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch className="h-40" />,
+  }
+);
 
 const NO_STAGES: ValueStreamStage[] = [];
 const NO_RETROS: RetroBoard[] = [];
@@ -186,12 +192,13 @@ export function ValueStreamClient() {
   const retroBoards = useWorkspaceStore((s) => s.retroBoards) ?? NO_RETROS;
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [view, setView] = useState<ValueStreamState>("current");
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<ValueStreamStage[] | null>(null);
   // The map a Clear took away, for its Undo.
-  const cleared = useRef<ValueStreamStage[]>([]);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let cleared: ValueStreamStage[] = [];
   const listRef = useRef<HTMLUListElement>(null);
   const addRef = useRef<HTMLDivElement>(null);
   const preview = example !== null;
@@ -314,7 +321,7 @@ export function ValueStreamClient() {
     });
     record(VALUE_STREAM_ACTIONS.FUTURE_STATE_STARTED, { stages: copies.length });
     setView("future");
-    announce(`Copied ${copies.length} stages into the future state`);
+    announce(`Copied ${plural(copies.length, "stage")} into the future state`);
     // The button goes once the copies land: focus the first future stage.
     focusSoon(firstStageField);
   };
@@ -322,12 +329,14 @@ export function ValueStreamClient() {
   /** Clear one map; Undo puts its stages back as they were. */
   const resetMap = () => {
     const state = view;
-    cleared.current = stages.filter((s) => stageState(s) === state);
+    cleared = stages.filter((s) => stageState(s) === state);
     write((list) => list.filter((s) => stageState(s) !== state));
-    record(VALUE_STREAM_ACTIONS.VALUE_STREAM_RESET, { state, stages: cleared.current.length });
+    record(VALUE_STREAM_ACTIONS.VALUE_STREAM_RESET, { state, stages: cleared.length });
+    // The Clear button goes with the stages: focus the form that starts the map again.
+    setTimeout(() => addRef.current?.querySelector<HTMLElement>("input")?.focus(), 0);
   };
   const undoReset = () => {
-    const back = cleared.current;
+    const back = cleared;
     const ids = new Set(back.map((s) => s.id));
     write((list) => [...list.filter((s) => !ids.has(s.id)), ...back]);
   };
@@ -382,7 +391,11 @@ export function ValueStreamClient() {
       )}
 
       {empty ? (
-        <EmptyState icon={Waves} action={<LoadExampleButton onLoad={loadExample} />}>
+        <EmptyState
+          picture={AMR_CONVEYOR}
+          icon={Waves}
+          action={<LoadExampleButton onLoad={loadExample} />}
+        >
           No stages yet. Add the first stage work goes through below, then the next, in order.
         </EmptyState>
       ) : (
@@ -459,6 +472,7 @@ export function ValueStreamClient() {
 
       {!empty && shown.length === 0 && view === "future" && (
         <EmptyState
+          picture={AMR_NEXT_STEP}
           icon={GitCompareArrows}
           padding="md"
           className="mt-4"
@@ -551,14 +565,14 @@ export function ValueStreamClient() {
 
           {view === "current" && currentNeck && !preview && (
             <div className="flex flex-wrap items-center gap-2 text-sm text-sub">
-              <span>
+              <span className="min-w-0">
                 Take the {currentNeck.stage.name.trim() || "bottleneck"} wait to the team&apos;s
                 next retro:
               </span>
               <SendToMenu
                 routes={["retro-topic"]}
                 item={{
-                  title: `Work waits ${fmt(currentNeck.waitDays)} days in ${
+                  title: `Work waits ${plural(currentNeck.waitDays, "day")} in ${
                     currentNeck.stage.name.trim() || "one stage"
                   } (${fmt(currentNeck.sharePct, 0)}% of our lead time)`,
                   description: verdict,
@@ -607,7 +621,7 @@ export function ValueStreamClient() {
               <ResetButton
                 label={view === "current" ? "Clear the current state" : "Clear the future state"}
                 title={`Clear the ${mapLabel}?`}
-                description={`All ${shown.length} of its stages go${
+                description={`${shown.length === 1 ? "Its one stage goes" : `All ${shown.length} of its stages go`}${
                   view === "current" && future.length > 0 ? "; the future state stays" : ""
                 }. You can undo this for a few seconds.`}
                 confirmLabel="Clear stages"

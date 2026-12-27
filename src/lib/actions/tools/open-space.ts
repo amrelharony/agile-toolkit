@@ -48,6 +48,7 @@ import {
 import { backlogStoryRoute } from "@/lib/handoffs/targets/backlog-story";
 import { retroActionRoute } from "@/lib/handoffs/targets/retro-action";
 import { moveCard, type BoardCell } from "@/lib/boards/model";
+import { linkedCardIds } from "@/lib/retro/carried";
 import {
   DEFAULT_SLOTS,
   DEFAULT_SPACE_NAMES,
@@ -117,10 +118,7 @@ function serverStore(userId: string): Store {
       (rows) => new Set(rows.map((s) => s.id))
     ));
   const cardIds = () =>
-    (cards ??= serverListEntities<RetroBoard>(userId, KIND_RETRO).then(
-      (boards) =>
-        new Set(boards.flatMap((b) => (Array.isArray(b.cards) ? b.cards : [])).map((c) => c.id))
-    ));
+    (cards ??= serverListEntities<RetroBoard>(userId, KIND_RETRO).then(linkedCardIds));
   return {
     list: () => serverListEntities<OpenSpaceEvent>(userId, OPEN_SPACE_KIND),
     get: (id) => serverGetEntity<OpenSpaceEvent>(userId, OPEN_SPACE_KIND, id),

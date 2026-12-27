@@ -5,12 +5,14 @@ import dynamic from "next/dynamic";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ActionRow } from "@/components/shared/action-row";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,6 +29,7 @@ import {
 } from "@/components/ui/select";
 import { Pencil, Plus, Trash2, Bug, AlertTriangle, Clock, ShieldOff } from "lucide-react";
 import { SmartInput } from "@/components/shared/smart-input";
+import { useClientToday } from "@/hooks/use-client-today";
 import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
 import { generateVulnPrompts } from "@/lib/ai-prompts/vuln-burndown";
 import { useShallow } from "zustand/react/shallow";
@@ -40,6 +43,8 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VULN_ACTIONS } from "@/lib/history/event-actions";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
 import { tint } from "@/lib/utils/theme-color";
+import { putBack } from "@/lib/utils/put-back";
+import { keptNote } from "@/lib/utils/undo-note";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { todayIso } from "@/lib/sprints/series";
 import {
@@ -48,6 +53,7 @@ import {
   byUrgency,
   fixTimeText,
   isOverdue,
+  missedDeadline,
   openOverTime,
   shorterDeadline,
   suggestedSla,
@@ -67,9 +73,12 @@ import {
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
 // reserves the space while it does.
-const OpenVulnsChart = dynamic(() => import("./charts").then((m) => m.OpenVulnsChart), {
-  ssr: false,
-});
+const OpenVulnsChart = dynamic(
+  part(() => import("./charts").then((m) => m.OpenVulnsChart)),
+  {
+    ssr: false,
+  }
+);
 
 /* ── Types ──────────────────────────────────────────────────────────────── */
 
@@ -116,7 +125,11 @@ export function VulnBurndownClient() {
   const [state, setState] = useVulnBurndown();
   const { log } = useHistoryLogger("vuln-burndown");
   const chartRef = useRef<HTMLDivElement>(null);
-  const today = todayIso();
+  const listRef = useRef<HTMLDivElement>(null);
+  // "" in the first HTML, built on another day: a date box's latest day
+  // would stay stuck on it.
+  const day = useClientToday();
+  const today = day || todayIso();
 
   // Add-form draft state (string-draft for numeric SLA).
   const [cve, setCve] = useState("");
@@ -291,13 +304,13 @@ export function VulnBurndownClient() {
     () => ({
       toolName: "Vulnerability Burn-Down",
       prompts: generateVulnPrompts({
-        vulns: state.vulns.map((v) => ({
+        vulns: [...state.vulns].sort(byUrgency(today)).map((v) => ({
           cve: v.cve,
           severity: v.severity,
           status: v.status,
           ageDays: ageDays(v, today),
           slaTargetDays: v.slaTargetDays,
-          slaBreached: isOverdue(v, today),
+          slaBreached: missedDeadline(v, today),
           exploited: v.exploited,
           exposed: v.exposed,
           owner: v.owner,
@@ -341,10 +354,11 @@ export function VulnBurndownClient() {
               v.severity,
               v.status,
               v.openedAt,
-              v.resolvedAt ?? "",
+              // Opened again it isn't fixed, though it keeps the day of the last fix.
+              v.status === "resolved" ? (v.resolvedAt ?? "") : "",
               ageDays(v, today),
               v.slaTargetDays,
-              isOverdue(v, today) ? "YES" : "no",
+              missedDeadline(v, today) ? "YES" : "no",
               v.exploited ? "YES" : "no",
               v.exposed ? "YES" : "no",
               v.owner ?? "",
@@ -357,9 +371,18 @@ export function VulnBurndownClient() {
       </ActionRow>
 
       {state.vulns.length > 0 && (
-        <p className="mb-4 text-sm font-medium text-text" data-testid="vuln-verdict">
-          {vulnVerdict(summary)}
-        </p>
+        <div className="mb-4 flex items-center gap-3">
+          {(summary.active === 0 || summary.overdue > 0) && (
+            <AmrStill
+              picture={summary.active === 0 ? AMR_CLEAR_ROAD : AMR_WAITING_TOO_LONG}
+              size="sm"
+              decorative
+            />
+          )}
+          <p className="min-w-0 text-sm font-medium text-text" data-testid="vuln-verdict">
+            {vulnVerdict(summary)}
+          </p>
+        </div>
       )}
 
       <KpiGrid cols={4}>
@@ -373,7 +396,7 @@ export function VulnBurndownClient() {
         <StatCard
           variant="compact"
           icon={ShieldOff}
-          label="SLA breaches"
+          label="Overdue now"
           value={summary.overdue}
           tone={summary.overdue > 0 ? "danger" : "default"}
         />
@@ -454,7 +477,7 @@ export function VulnBurndownClient() {
                     slaOverriddenRef.current.add(severity);
                     setSlaDraft(String(v));
                   }}
-                  render={({ ghost, chip, accept }) => (
+                  render={({ ghost, chip, onTab }) => (
                     <>
                       <Input
                         id="vuln-sla"
@@ -463,12 +486,7 @@ export function VulnBurndownClient() {
                         inputMode="numeric"
                         value={slaDraft}
                         placeholder={ghost ?? "e.g. 7"}
-                        onKeyDown={(e) => {
-                          if (e.key === "Tab" && slaDraft === "") {
-                            e.preventDefault();
-                            accept();
-                          }
-                        }}
+                        onKeyDown={onTab}
                         onChange={(e) => {
                           slaOverriddenRef.current.add(severity);
                           setSlaDraft(e.target.value);
@@ -541,8 +559,8 @@ export function VulnBurndownClient() {
             </div>
             <RiskFields
               idPrefix="vuln"
-              today={today}
-              foundOn={foundOn || today}
+              today={day}
+              foundOn={foundOn || day}
               onFoundOn={setFoundOn}
               exploited={exploited}
               onExploited={setExploited}
@@ -592,11 +610,11 @@ export function VulnBurndownClient() {
         </ChartCard>
       )}
 
-      <div className="space-y-2">
+      <div ref={listRef} className="space-y-2">
         {state.vulns
           .slice()
           .sort(byUrgency(today))
-          .map((v) => {
+          .map((v, at) => {
             const age = ageDays(v, today);
             const breaching = isOverdue(v, today);
             const suggested = shorterDeadline(v);
@@ -624,7 +642,7 @@ export function VulnBurndownClient() {
                         Internet-facing
                       </Badge>
                     )}
-                    {v.cve && <span className="font-data text-xs text-text">{v.cve}</span>}
+                    {v.cve && <span className="min-w-0 font-data text-xs text-text">{v.cve}</span>}
                     <span
                       className={"font-data text-xs " + (breaching ? "text-danger" : "text-sub")}
                       title={`Age ${age}d / SLA ${v.slaTargetDays}d`}
@@ -668,7 +686,13 @@ export function VulnBurndownClient() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => remove(v)}
+                        data-remove-vuln
+                        onClick={() => {
+                          remove(v);
+                          focusAfterRemoval(listRef, "[data-remove-vuln]", at, () =>
+                            document.getElementById("vuln-cve")
+                          );
+                        }}
                         className="text-sub hover:text-danger min-touch-coarse"
                         aria-label={`Remove ${vulnLabel(v)}`}
                       >
@@ -694,7 +718,7 @@ export function VulnBurndownClient() {
             );
           })}
         {state.vulns.length === 0 && (
-          <EmptyState icon={Bug}>
+          <EmptyState picture={AMR_VULN_BURNDOWN} icon={Bug}>
             No vulnerabilities tracked. Log one above to start the burn-down.
           </EmptyState>
         )}

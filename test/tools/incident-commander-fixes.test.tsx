@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Incident } from "@/lib/stores/workspace-types";
+import type { UndoableAction } from "@/lib/utils/undoable";
 
 /**
  * Incident commander: Delete on an incident card removed the incident and
@@ -11,10 +12,10 @@ import type { Incident } from "@/lib/stores/workspace-types";
  */
 
 const undo = vi.hoisted(() => ({
-  last: null as null | { label: string; apply: () => void; revert: () => void },
+  last: null as null | UndoableAction,
 }));
 vi.mock("@/lib/utils/undoable", () => ({
-  undoable: (a: { label: string; apply: () => void; revert: () => void }) => {
+  undoable: (a: UndoableAction) => {
     undo.last = a;
     a.apply();
   },

@@ -897,6 +897,97 @@ describe("scope on the page", () => {
     expect(config().scopeSource).toBe("backlog");
   });
 
+  it("lets go of the link's slice on Reset, so a refresh keeps the scope typed since (154)", () => {
+    window.history.replaceState(null, "", "/release-planner?slice=mvp");
+    useWorkspaceStore.setState({ storyMaps: [MAP] });
+    const { unmount } = renderPlanner();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset planner" }));
+    const points = screen.getByLabelText("Points left to deliver");
+    fireEvent.change(points, { target: { value: "120" } });
+    fireEvent.blur(points);
+    // A refresh: the page mounts again on the address it left.
+    unmount();
+    renderPlanner();
+    expect(screen.getByLabelText("Points left to deliver")).toHaveValue("120");
+    expect(config().backlogSize).toBe(120);
+    expect(config().scopeSource).not.toBe("slice");
+    expect(window.location.search).toBe("");
+  });
+
+  it("keeps the slice after Undo of that Reset, and an example loaded over the link", () => {
+    window.history.replaceState(null, "", "/release-planner?slice=mvp");
+    useWorkspaceStore.setState({ storyMaps: [MAP] });
+    const { unmount } = renderPlanner();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset planner" }));
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    act(() => opts.action.onClick());
+    expect(config()).toMatchObject({ scopeSource: "slice", sliceId: "mvp" });
+    unmount();
+
+    window.history.replaceState(null, "", "/release-planner?slice=mvp");
+    useReleasePlannerStore.setState({ config: EMPTY_CONFIG });
+    useWorkspaceStore.setState({ storyMaps: [] });
+    const second = renderPlanner();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    expect(window.location.search).toBe("");
+    second.unmount();
+    renderPlanner();
+    expect(config()).toMatchObject({ example: EXAMPLE_ID, backlogSize: 180 });
+  });
+
+  it("keeps a number typed since the Reset when the Reset is undone", () => {
+    useReleasePlannerStore.setState({ config: { ...EMPTY_CONFIG, backlogSize: 120 } });
+    renderPlanner();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset planner" }));
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    act(() =>
+      useReleasePlannerStore.setState((s) => ({ config: { ...s.config, scopeChangePct: 15 } }))
+    );
+    act(() => opts.action.onClick());
+    expect(config()).toMatchObject({ backlogSize: 120, scopeChangePct: 15 });
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("says so when a number the Reset cleared was typed again before its Undo", () => {
+    useReleasePlannerStore.setState({
+      config: { ...EMPTY_CONFIG, backlogSize: 120, scopeChangePct: 5 },
+    });
+    renderPlanner();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset planner" }));
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    act(() =>
+      useReleasePlannerStore.setState((s) => ({ config: { ...s.config, backlogSize: 60 } }))
+    );
+    act(() => opts.action.onClick());
+    expect(config()).toMatchObject({ backlogSize: 60, scopeChangePct: 5 });
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the plan since.", {
+      kind: "warning",
+    });
+  });
+
+  it("brings the typed numbers back when the Reset is undone after an example was loaded", () => {
+    const own = {
+      ...EMPTY_CONFIG,
+      backlogSize: 120,
+      velocityInput: "10, 12, 11",
+      startDate: "2026-11-02",
+    };
+    useReleasePlannerStore.setState({ config: own });
+    renderPlanner();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset planner" }));
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    act(() => opts.action.onClick());
+    expect(JSON.parse(JSON.stringify(config()))).toEqual(own);
+  });
+
   it("plans a slice of the Story Mapper's untouched example, marked and never saved (T009, J01)", () => {
     // Nothing saved: the Story Mapper shows its built-in example, and its
     // "Plan this release" on the MVP slice links here.
@@ -1048,6 +1139,68 @@ describe("velocity and dates on the page", () => {
     expect(within(answer).getByText("Scope we can deliver by then").nextSibling).toHaveTextContent(
       "30 pts to commit to (P85) · 30 on a coin flip (P50)"
     );
+  });
+
+  it("doesn't forecast to a year that is a typo: the last good date stays", () => {
+    useReleasePlannerStore.setState({
+      config: {
+        ...EMPTY_CONFIG,
+        backlogSize: 40,
+        velocityInput: "10, 10, 10, 10",
+        startDate: "2027-01-04",
+        targetDate: "2027-02-15",
+      },
+    });
+    renderPlanner();
+    const target = screen.getByLabelText("Target date (optional)");
+    // What a date box gives for "02/15/2", on the way to 2028 or left there.
+    fireEvent.change(target, { target: { value: "0002-02-15" } });
+    expect(target).toHaveValue("0002-02-15");
+    fireEvent.blur(target);
+    expect(screen.getByText("Check the year.")).toBeInTheDocument();
+    expect(config().targetDate).toBe("2027-02-15");
+    expect(screen.queryByText(/1902/)).toBeNull();
+    // One digit too many.
+    fireEvent.change(target, { target: { value: "20270-02-15" } });
+    expect(config().targetDate).toBe("2027-02-15");
+
+    fireEvent.change(target, { target: { value: "2028-02-15" } });
+    expect(config().targetDate).toBe("2028-02-15");
+    expect(screen.queryByText("Check the year.")).toBeNull();
+  });
+
+  it("doesn't read a date with a part missing as cleared", () => {
+    useReleasePlannerStore.setState({
+      config: {
+        ...EMPTY_CONFIG,
+        backlogSize: 40,
+        velocityInput: "10, 10, 10, 10",
+        startDate: "2027-01-04",
+      },
+    });
+    renderPlanner();
+    const start = screen.getByLabelText("Start");
+    // What a date box gives at the first "0" of a month typed over: blank, with badInput set.
+    const type = (value: string, badInput: boolean) => {
+      Object.defineProperty(start, "validity", { configurable: true, value: { badInput } });
+      fireEvent.change(start, { target: { value } });
+    };
+    type("", true);
+    expect(config().startDate).toBe("2027-01-04");
+    expect(start).toHaveValue("");
+    fireEvent.blur(start);
+    expect(screen.getByText("Finish the date, or clear it.")).toBeInTheDocument();
+    expect(config().startDate).toBe("2027-01-04");
+
+    type("2027-03-01", false);
+    expect(config().startDate).toBe("2027-03-01");
+    expect(screen.queryByText("Finish the date, or clear it.")).toBeNull();
+
+    // Every part cleared, one at a time: blank all along, saved on leaving.
+    type("", true);
+    Object.defineProperty(start, "validity", { configurable: true, value: { badInput: false } });
+    fireEvent.blur(start);
+    expect(config().startDate).toBe("");
   });
 });
 
@@ -1289,12 +1442,13 @@ describe("the running sprint and the backlog", () => {
   afterEach(() => vi.useRealTimers());
 
   it("finds the running sprint the forecast starts after", () => {
-    expect(sprintEndingBefore(running, "2026-10-26")).toBe(running);
-    expect(sprintEndingBefore(running, "2026-10-25")).toBeUndefined();
-    expect(sprintEndingBefore(running, "2026-10-20")).toBeUndefined();
-    expect(sprintEndingBefore(undefined, "2026-10-26")).toBeUndefined();
+    const today = "2026-10-19";
+    expect(sprintEndingBefore(running, "2026-10-26", today)).toBe(running);
+    expect(sprintEndingBefore(running, "2026-10-25", today)).toBeUndefined();
+    expect(sprintEndingBefore(running, "2026-10-20", today)).toBeUndefined();
+    expect(sprintEndingBefore(undefined, "2026-10-26", today)).toBeUndefined();
     expect(
-      sprintEndingBefore({ ...running, startDate: "2020-01-03", endDate: "" }, "2026-10-26")
+      sprintEndingBefore({ ...running, startDate: "2020-01-03", endDate: "" }, "2026-10-26", today)
     ).toBeUndefined();
     // Monday to Monday: the last day is the next sprint's first.
     const shared = { ...running, endDate: "2026-10-26" };
@@ -1304,6 +1458,7 @@ describe("the running sprint and the backlog", () => {
   });
 
   it("counts the running sprint's stories only when the forecast starts during it", () => {
+    on(19);
     useWorkspaceStore.setState({
       sprints: [...[1, 2, 3, 4].map((n) => sprint(n, 10)), running],
       stories: [story("b1", 5), story("r1", 3, { sprintId: "s9", status: "in_progress" })],

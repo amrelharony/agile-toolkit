@@ -157,7 +157,7 @@ function PomodoroForm({ pomodoro, crazy8s, breakMinutes, onStartPomodoro }: Time
       </div>
       <p className="text-xs text-sub">
         {check.ok
-          ? `${planText("pomodoro", { pomodoro: check.values, crazy8s, breakMinutes })}. The next block starts by itself.`
+          ? `${planText("pomodoro", { pomodoro: check.values, crazy8s, breakMinutes })}.${check.values.rounds > 1 ? " The next block starts by itself." : ""}`
           : "Focus blocks with short breaks between them."}
       </p>
     </ItemForm>
@@ -192,7 +192,7 @@ function Crazy8sForm({ pomodoro, crazy8s, breakMinutes, onStartCrazy8s }: TimerS
       </div>
       <p className="text-xs text-sub">
         {check.ok
-          ? `${planText("crazy-8s", { pomodoro, crazy8s: check.values, breakMinutes })}. A cue marks each new sketch.`
+          ? `${planText("crazy-8s", { pomodoro, crazy8s: check.values, breakMinutes })}.${check.values.rounds > 1 ? " A cue marks each new sketch." : ""}`
           : "Fold a sheet into eight panels and sketch one idea in each."}
       </p>
     </ItemForm>

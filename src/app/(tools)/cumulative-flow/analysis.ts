@@ -119,9 +119,9 @@ export function countsToCome(input: {
 export function trendSentence(trend: WipAnalysis["trend"]): string | null {
   if (!trend) return null;
   if (!trend.significant || trend.trend === "none") {
-    return `No clear trend in WIP (Mann-Kendall p = ${trend.pValue.toFixed(3)}).`;
+    return `No clear trend in WIP (Mann-Kendall ${pText(trend.pValue, 3)}).`;
   }
   return trend.trend === "up"
-    ? `WIP is trending up (Mann-Kendall p = ${trend.pValue.toFixed(3)}): more is being started than finished.`
-    : `WIP is trending down (Mann-Kendall p = ${trend.pValue.toFixed(3)}).`;
+    ? `WIP is trending up (Mann-Kendall ${pText(trend.pValue, 3)}): more is being started than finished.`
+    : `WIP is trending down (Mann-Kendall ${pText(trend.pValue, 3)}).`;
 }

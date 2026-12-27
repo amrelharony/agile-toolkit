@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useState, type ReactNode } from "react";
+import { forwardRef, useRef, useState, type ReactNode } from "react";
 import Link from "@/components/motion/transition-link";
 import { Check, CircleHelp, ListChecks, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
@@ -34,6 +34,7 @@ import {
   type GwtPart,
 } from "@/lib/stories/fields";
 import { cn } from "@/lib/utils";
+import { focusBeside, focusSoon } from "@/lib/utils/focus-soon";
 
 export const SELECT_CLASS =
   "flex h-11 pointer-fine:md:h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-base pointer-fine:md:text-sm text-text shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
@@ -214,14 +215,14 @@ function EditableText({
       />
     );
   }
-  if (readOnly) return <p className={cn("text-sm text-text", className)}>{text}</p>;
+  if (readOnly) return <p className={cn("min-w-0 text-sm text-text", className)}>{text}</p>;
   return (
     <button
       ref={edit.triggerRef}
       type="button"
       onClick={edit.start}
       className={cn(
-        "min-touch-coarse block w-full rounded text-left text-sm text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+        "min-touch-coarse block w-full min-w-0 rounded text-left text-sm text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
         className
       )}
       aria-label={`${text}. Edit this ${label.toLowerCase()}`}
@@ -230,6 +231,10 @@ function EditableText({
     </button>
   );
 }
+
+/** The add form's field in `scope`: where focus goes once its last card is deleted. */
+const addField = (scope: Element | null | undefined) =>
+  scope?.querySelector<HTMLElement>("form input");
 
 /* ── Rule card ───────────────────────────────────────────────────────── */
 
@@ -253,8 +258,10 @@ export function RuleCard({
   onEdit: (text: string) => void;
   onDelete: () => void;
 }) {
+  const cardRef = useRef<HTMLLIElement>(null);
   return (
     <li
+      ref={cardRef}
       className="flex min-w-0 flex-col gap-2 rounded-lg border border-info/40 bg-info/10 p-3"
       data-rule-id={rule.id}
     >
@@ -267,7 +274,12 @@ export function RuleCard({
           variant="ghost"
           size="icon"
           className="shrink-0"
-          onClick={onDelete}
+          onClick={() => {
+            // The field that adds a rule stands above the list.
+            const section = cardRef.current?.parentElement?.parentElement;
+            focusBeside(cardRef.current, () => addField(section));
+            onDelete();
+          }}
         />
       </div>
       {split && (
@@ -308,9 +320,16 @@ export function ExampleCard({
   onDelete: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const cardRef = useRef<HTMLLIElement>(null);
+  const openRef = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    focusSoon(() => openRef.current);
+  };
   const structured = isStructured(example);
   return (
     <li
+      ref={cardRef}
       className="flex min-w-0 flex-col gap-1.5 rounded-md border border-success/40 bg-success/10 p-2"
       data-example-id={example.id}
     >
@@ -322,7 +341,11 @@ export function ExampleCard({
           variant="ghost"
           size="icon"
           className="shrink-0"
-          onClick={onDelete}
+          onClick={() => {
+            const rule = cardRef.current?.closest("[data-rule-id]");
+            focusBeside(cardRef.current, () => addField(rule));
+            onDelete();
+          }}
         />
       </div>
       {structured && !open && (
@@ -344,26 +367,30 @@ export function ExampleCard({
           }
           onSave={(d) => {
             onGwt(d);
-            setOpen(false);
+            close();
           }}
-          onCancel={() => setOpen(false)}
+          onCancel={close}
           onClear={
             structured
               ? () => {
                   onGwt(null);
-                  setOpen(false);
+                  close();
                 }
               : undefined
           }
         />
       ) : (
         <Button
+          ref={openRef}
           type="button"
           variant="ghost"
           size="sm"
           className="self-start"
           aria-expanded={false}
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            setOpen(true);
+            focusSoon(() => cardRef.current?.querySelector("textarea"));
+          }}
         >
           <ListChecks aria-hidden="true" />
           {structured ? "Edit Given, When, Then" : "Write as Given, When, Then"}
@@ -445,12 +472,18 @@ export function QuestionCard({
   onDelete: () => void;
 }) {
   const [answering, setAnswering] = useState(false);
+  const cardRef = useRef<HTMLLIElement>(null);
+  const answerRef = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setAnswering(false);
+    focusSoon(() => answerRef.current);
+  };
   const form = useItemForm<AnswerDraft, { answer: string }, "answer">({
     initial: () => ({ answer: question.answer ?? "" }),
     validate: validateAnswerDraft,
     onSave: (v) => {
       onAnswer(v.answer);
-      setAnswering(false);
+      close();
     },
     resetOnSave: false,
   });
@@ -461,6 +494,7 @@ export function QuestionCard({
         "flex min-w-0 flex-col gap-1.5 rounded-md border p-2",
         open ? "border-danger/40 bg-danger/10" : "border-border bg-card"
       )}
+      ref={cardRef}
       data-question-id={question.id}
     >
       <div className="flex items-start gap-2">
@@ -475,7 +509,11 @@ export function QuestionCard({
           variant="ghost"
           size="icon"
           className="shrink-0"
-          onClick={onDelete}
+          onClick={() => {
+            const section = cardRef.current?.parentElement?.parentElement;
+            focusBeside(cardRef.current, () => addField(section));
+            onDelete();
+          }}
         />
       </div>
       <p className="text-xs text-sub">
@@ -495,7 +533,7 @@ export function QuestionCard({
           submitLabel="Save the answer"
           onCancel={() => {
             form.reset({ answer: question.answer ?? "" });
-            setAnswering(false);
+            close();
           }}
         >
           <Field label="Answer" error={form.errors.answer} required>
@@ -512,7 +550,19 @@ export function QuestionCard({
         </ItemForm>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => setAnswering(true)}>
+          <Button
+            ref={answerRef}
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              // From the answer the card shows now: another tab or the
+              // assistant may have written it since this card first rendered.
+              form.reset();
+              setAnswering(true);
+              focusSoon(() => cardRef.current?.querySelector("textarea"));
+            }}
+          >
             <Pencil aria-hidden="true" />
             {question.answer ? "Change the answer" : "Answer it"}
             <span className="sr-only">: {question.text}</span>

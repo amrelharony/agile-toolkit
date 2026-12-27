@@ -66,6 +66,29 @@ describe("useBoardManagement", () => {
     });
   });
 
+  it("never gives a new board a name one has, after some are deleted", () => {
+    useWorkspaceStore.setState({
+      whiteboards: [board("wb_a", "Board 1"), board("wb_c", "Board 3")],
+    });
+    const { result } = renderHook(() => useBoardManagement());
+    act(() => result.current.createBoard());
+    act(() => result.current.createBoard());
+    expect(names()).toEqual(["Board 1", "Board 3", "Board 4", "Board 5"]);
+  });
+
+  it("leaves a name from another tab alone when the field closes unchanged, or on another board", () => {
+    const { result } = renderHook(() => useBoardManagement());
+    const opened = result.current.board!;
+    act(() => useWorkspaceStore.getState().upsertWhiteboard(board("wb_a", "From the other tab")));
+    act(() => result.current.renameBoard("Retro", opened));
+    expect(result.current.board?.name).toBe("From the other tab");
+    act(() => result.current.renameBoard("Typed here", opened));
+    expect(result.current.board?.name).toBe("Typed here");
+    act(() => result.current.switchBoard("wb_b"));
+    act(() => result.current.renameBoard("For the first one", opened));
+    expect(names()).toEqual(["Typed here", "Planning"]);
+  });
+
   it("renames the open board, trimmed; a blank name becomes Untitled board; the same name is a no-op", () => {
     const { result } = renderHook(() => useBoardManagement());
     act(() => result.current.renameBoard("  Sprint 12 retro  "));

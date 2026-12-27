@@ -38,13 +38,26 @@ function CardFace({
     <span
       className={[
         "font-data font-bold tabular-nums leading-none z-10",
-        small ? "text-sm" : "text-2xl",
+        faceSize(value, small),
         selected ? "text-accent" : "text-text",
       ].join(" ")}
     >
       {value}
     </span>
   );
+}
+
+/**
+ * How big a card's face is written. A deck of your own can hold words, up to
+ * 32 characters ("Medium", "Too big to say"): they get smaller, then break,
+ * so they stay on their card and off the next one.
+ */
+function faceSize(value: string, small: boolean): string {
+  const longest = Math.max(...value.split(/\s+/).map((w) => w.length));
+  if (longest <= 3 && value.length <= 7) return small ? "text-sm" : "text-2xl";
+  const wraps = "min-w-0 px-0.5 text-center [overflow-wrap:anywhere]";
+  if (small) return `${wraps} line-clamp-5 text-xs`;
+  return `${wraps} ${longest <= 5 ? "text-base" : longest <= 7 ? "text-sm" : "text-xs"}`;
 }
 
 /**

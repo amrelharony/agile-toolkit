@@ -15,7 +15,7 @@
  * example" removes them. History is logged for the team's own rows only.
  */
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { nanoid } from "nanoid";
 import { Radar } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -29,6 +29,7 @@ import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-e
 import { WallViewButton } from "@/components/presentation/wall-view";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   EBM_VALUE_AREAS,
@@ -46,10 +47,12 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { EBM_DASHBOARD_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
+import { putBack } from "@/lib/utils/put-back";
+import { keptNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
+import { focusInView } from "@/lib/utils/form";
 import { jsonBytes } from "@/lib/utils/json-bytes";
-import { todayIso } from "@/lib/sprints/series";
 import { formatMetric } from "@/lib/hypotheses/model";
 import { generateEbmDashboardPrompts } from "@/lib/ai-prompts/ebm-dashboard";
 import { MEASURES_PRODUCT_MAX } from "@/lib/ai/tasks/ebm-dashboard.lite";
@@ -67,6 +70,7 @@ import {
   usableMetrics,
   withReading,
   withReadings,
+  withReadingsPutBack,
   withoutReading,
   type MetricValues,
   type ReadingValues,
@@ -99,9 +103,10 @@ import {
 } from "@/lib/ebm/model";
 import { SOURCE_INFO, readSource, type SourceReading } from "@/lib/ebm/sources";
 import { ideaNamed } from "@/lib/ebm/ideas";
+import { AMR_NORTH_STAR } from "@/lib/mascot/pictures/north-star";
 import { MetricForm } from "@/app/(tools)/product-metrics/metric-form";
 import { ReadingPanel } from "@/app/(tools)/product-metrics/reading-panel";
-import { AreaPanel } from "./area-panel";
+import { AreaPanel, editButtonId, readingButtonId } from "./area-panel";
 import { EbmRadar } from "./radar";
 import { LadderCard } from "./ladder";
 import { ReviewPanel } from "./reviews";
@@ -117,6 +122,11 @@ const currentMetrics = () => store().productMetrics ?? [];
 const currentBoard = () => readBoard(store().ebmBoards);
 const putMetrics = (rows: readonly ProductMetric[]) => {
   for (const r of rows) store().upsertProductMetric(r);
+};
+/** Undo of a change to a measure's readings; what was done to it since stays. */
+const putReadingsBack = (before: ProductMetric, saved: ProductMetric) => {
+  const now = currentMetrics().find((x) => x.id === before.id);
+  if (now) putMetrics([withReadingsPutBack(now, before, saved, keptNote(`“${now.name}”`))]);
 };
 const TOO_BIG = "This is too big to save. Shorten or remove some lines. Nothing was saved.";
 
@@ -145,12 +155,35 @@ export function EbmDashboardClient() {
   const nps = useWorkspaceStore((s) => s.npsResponses);
   const techDebt = useWorkspaceStore((s) => s.techDebt);
   const { log } = useHistoryLogger(TOOL_ID);
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [product, setProduct] = useState("");
   const [readingFor, setReadingFor] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [problem, setProblem] = useState("");
+  const editorRef = useRef<HTMLDivElement>(null);
+  /**
+   * Edit a measure, or add its readings. The editor opens above the areas, off
+   * a phone's screen: go to its first box.
+   */
+  const openEditor = (what: "edit" | "reading", id: string) => {
+    setEditingId(what === "edit" ? id : null);
+    setReadingFor(what === "reading" ? id : null);
+    requestAnimationFrame(() => {
+      const box = editorRef.current?.querySelector<HTMLElement>("input");
+      if (box) focusInView(box);
+    });
+  };
+  /** Close it, back to the measure's button that opens it. */
+  const closeEditor = () => {
+    const back = editingId ? editButtonId(editingId) : readingFor && readingButtonId(readingFor);
+    setEditingId(null);
+    setReadingFor(null);
+    requestAnimationFrame(() => {
+      const button = back ? document.getElementById(back) : null;
+      if (button) focusInView(button);
+    });
+  };
 
   const metrics = useMemo(() => usableMetrics(stored), [stored]);
   const board = useMemo(() => readBoard(boards), [boards]);
@@ -206,7 +239,7 @@ export function EbmDashboardClient() {
       area,
       ...(source ? { source } : {}),
     });
-    setReadingFor(row.id);
+    openEditor("reading", row.id);
     done(`Added “${row.name}” to ${AREA_LABEL[area]}. Add its first reading.`);
     return null;
   };
@@ -286,16 +319,18 @@ export function EbmDashboardClient() {
   /** A measure that also sits in another view keeps its row and loses only its area; else it goes. */
   const removeMeasure = (m: ProductMetric) => {
     const before = storedRow(m);
-    const keep = sitsElsewhere(before);
+    const kept = sitsElsewhere(before)
+      ? compactMetric({ ...before, kva: undefined, updatedAt: new Date().toISOString() })
+      : null;
     undoable({
-      label: keep ? `Removed “${m.name}” from EBM` : `Deleted “${m.name}”`,
-      apply: () =>
-        keep
-          ? putMetrics([
-              compactMetric({ ...before, kva: undefined, updatedAt: new Date().toISOString() }),
-            ])
-          : store().removeProductMetric(m.id),
-      revert: () => putMetrics([before]),
+      label: kept ? `Removed “${m.name}” from EBM` : `Deleted “${m.name}”`,
+      apply: () => (kept ? putMetrics([kept]) : store().removeProductMetric(m.id)),
+      revert: () => {
+        if (!kept) return putMetrics([before]);
+        // Only its area comes back: a reading or an edit made since stays.
+        const now = currentMetrics().find((x) => x.id === m.id);
+        if (now) putMetrics([putBack(now, before, kept, undefined, keptNote(`“${now.name}”`))]);
+      },
     });
     record(EBM_DASHBOARD_ACTIONS.MEASURE_REMOVED, m.id, { metricId: m.id });
     if (readingFor === m.id) setReadingFor(null);
@@ -318,7 +353,7 @@ export function EbmDashboardClient() {
     if (why) return setProblem(why);
     putMetrics([merged]);
     record(EBM_DASHBOARD_ACTIONS.MEASURE_UPDATED, base.id, { metricId: base.id });
-    setEditingId(null);
+    closeEditor();
     done(`Saved “${merged.name}”.`);
   };
 
@@ -361,7 +396,7 @@ export function EbmDashboardClient() {
     undoable({
       label: `Added ${kept} ${kept === 1 ? "reading" : "readings"} to “${m.name}”`,
       apply: () => putMetrics([next]),
-      revert: () => putMetrics([before]),
+      revert: () => putReadingsBack(before, next),
     });
     record(EBM_DASHBOARD_ACTIONS.READING_ADDED, m.id, { metricId: m.id, readings: kept });
     done(`Added ${kept} ${kept === 1 ? "reading" : "readings"}.`);
@@ -371,10 +406,11 @@ export function EbmDashboardClient() {
   const removeReading = (m: ProductMetric, r: MetricReading) => {
     const before = currentMetrics().find((x) => x.id === m.id);
     if (!before) return;
+    const next = withoutReading(before, r.id, new Date().toISOString());
     undoable({
       label: `Deleted the reading for ${r.date}`,
-      apply: () => putMetrics([withoutReading(before, r.id, new Date().toISOString())]),
-      revert: () => putMetrics([before]),
+      apply: () => putMetrics([next]),
+      revert: () => putReadingsBack(before, next),
     });
   };
 
@@ -567,7 +603,11 @@ export function EbmDashboardClient() {
       )}
 
       {!anything && (
-        <EmptyState icon={Radar} action={<LoadExampleButton onLoad={loadExample} />}>
+        <EmptyState
+          picture={AMR_NORTH_STAR}
+          icon={Radar}
+          action={<LoadExampleButton onLoad={loadExample} />}
+        >
           <p className="text-sm">
             No evidence yet. Write the strategic goal, then add a measure or two in each key value
             area below, or look at an example first.
@@ -579,35 +619,37 @@ export function EbmDashboardClient() {
 
       <EbmRadar scores={scores} />
 
-      {editingMetric && (
-        <SectionCard title={`Edit “${editingMetric.name}”`}>
-          <MetricForm
-            key={editingMetric.id}
-            initial={metricDraftFor(editingMetric)}
-            id={editingMetric.id}
-            all={currentMetrics()}
-            views={false}
-            directionLockedBy={
-              editingMetric.source ? SOURCE_INFO[editingMetric.source]?.label : undefined
-            }
-            submitLabel="Save the measure"
-            onSave={saveEdit}
-            onCancel={() => setEditingId(null)}
-          />
-        </SectionCard>
-      )}
+      <div ref={editorRef} className="empty:hidden">
+        {editingMetric && (
+          <SectionCard title={`Edit “${editingMetric.name}”`}>
+            <MetricForm
+              key={editingMetric.id}
+              initial={metricDraftFor(editingMetric)}
+              id={editingMetric.id}
+              all={currentMetrics()}
+              views={false}
+              directionLockedBy={
+                editingMetric.source ? SOURCE_INFO[editingMetric.source]?.label : undefined
+              }
+              submitLabel="Save the measure"
+              onSave={saveEdit}
+              onCancel={closeEditor}
+            />
+          </SectionCard>
+        )}
 
-      {readingMetric && (
-        <ReadingPanel
-          key={readingMetric.id}
-          metric={readingMetric}
-          today={today}
-          onAdd={(v) => addReading(readingMetric, v)}
-          onImport={(rs) => importReadings(readingMetric, rs)}
-          onRemove={(r) => removeReading(readingMetric, r)}
-          onClose={() => setReadingFor(null)}
-        />
-      )}
+        {readingMetric && (
+          <ReadingPanel
+            key={readingMetric.id}
+            metric={readingMetric}
+            today={today}
+            onAdd={(v) => addReading(readingMetric, v)}
+            onImport={(rs) => importReadings(readingMetric, rs)}
+            onRemove={(r) => removeReading(readingMetric, r)}
+            onClose={closeEditor}
+          />
+        )}
+      </div>
 
       <section aria-label="Key value areas" className="space-y-3">
         <Field
@@ -635,14 +677,8 @@ export function EbmDashboardClient() {
               aiInput={aiInput}
               onAdd={(values, source) => addMeasure(area, values, source)}
               onAddIdeas={(ideas) => addIdeas(area, ideas)}
-              onReading={(m) => {
-                setEditingId(null);
-                setReadingFor(m.id);
-              }}
-              onEdit={(m) => {
-                setReadingFor(null);
-                setEditingId(m.id);
-              }}
+              onReading={(m) => openEditor("reading", m.id)}
+              onEdit={(m) => openEditor("edit", m.id)}
               onRemove={removeMeasure}
               removeWarning={removeWarning}
               onAcceptSource={(m, reading) =>

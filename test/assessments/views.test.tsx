@@ -14,12 +14,14 @@ import {
   radarLabelPlacement,
   wrapRadarLabel,
 } from "@/components/charts/radar-figure";
+import { CHART_COLORS } from "@/components/charts/chart-theme";
 import { AssessmentResults, leadingText, resultsSummary } from "@/components/assessments/results";
 import { DimensionBars } from "@/components/assessments/dimension-bars";
 import { ItemTable, itemTableOf } from "@/components/assessments/item-table";
 import {
   AssessmentTrend,
   TOO_FEW_FOR_DIRECTION,
+  lineLook,
   trendDirections,
 } from "@/components/assessments/assessment-trend";
 import { RoundCompare, compareTableOf } from "@/components/assessments/round-compare";
@@ -165,6 +167,22 @@ describe("AssessmentResults", () => {
     expect(resultsSummary(score)).toContain("1 dimension has too few answers to score.");
   });
 
+  it("names no highest and lowest when every dimension scores the same", () => {
+    const score = scoreOf(SAMPLE, roundAt(5, 3));
+    const same = (n: number) => ({
+      ...score,
+      dimensions: score.dimensions.map((d, i) => ({
+        ...score.dimensions[0],
+        id: d.id,
+        label: d.label,
+        score: i < n ? 3 : null,
+      })),
+    });
+    expect(resultsSummary(same(3))).toMatch(/^All 3 score the same: 3 of 5( \(.+\))?\.$/);
+    expect(resultsSummary(same(2))).toMatch(/^Both score the same: 3 of 5/);
+    expect(resultsSummary(score)).toMatch(/^Highest: .+ Lowest: /);
+  });
+
   it("shows only the count below the round's minimum", () => {
     const score = scoreOf(SAMPLE, roundAt(5, 3, { minN: 6 }));
     render(<AssessmentResults instrument={SAMPLE} score={score} />);
@@ -271,6 +289,13 @@ describe("AssessmentTrend", () => {
         .getAllByRole("rowheader")
         .map((c) => c.textContent)
     ).toEqual(["2 Nov 2026", "9 Nov 2026"]);
+  });
+
+  it("gives each of eight dimensions a line of its own look", () => {
+    const looks = Array.from({ length: 8 }, (_, i) => lineLook(i));
+    // The seventh chart colour is a darker first: not one a line may take undashed.
+    expect(looks.filter((l) => l.color === CHART_COLORS[6])).toEqual([]);
+    expect(new Set(looks.map((l) => `${l.color} ${l.dash ?? "solid"}`)).size).toBe(8);
   });
 
   it("calls a direction from 6 rounds, a notable change only", () => {

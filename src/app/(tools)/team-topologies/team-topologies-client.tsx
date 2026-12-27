@@ -24,6 +24,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,7 @@ import type { BoardCard } from "@/lib/boards/model";
 import { cheer } from "@/lib/celebrate/cheer";
 import { TEAM_TOPOLOGIES_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_TEAM_TYPES } from "@/lib/mascot/pictures/team-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   TEAM_TOPOLOGY_MAX,
@@ -72,6 +74,7 @@ import {
   withWatch,
 } from "@/lib/team-topologies/model";
 import { newOrgTeam } from "@/lib/org/teams";
+import { nameKey } from "@/lib/team/names";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { isExampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -82,18 +85,22 @@ import { Interactions, linkRowId } from "./interactions";
 import { LoadSection, TOO_BIG } from "./load-section";
 import { LookAt } from "./look-at";
 import { markdownFilename, topologyToMarkdown } from "./markdown";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TITLE = "Team Types";
 const DESCRIPTION = "Your teams by type, how each pair works together, and each team's load.";
 
 /** The map's picture, loaded on first use. */
-const TeamMap = dynamic(() => import("./components/team-map").then((m) => m.TeamMap), {
-  loading: () => <p className="text-sm text-sub">Drawing the map…</p>,
-});
+const TeamMap = dynamic(
+  part(() => import("./components/team-map").then((m) => m.TeamMap)),
+  {
+    loading: () => <p className="text-sm text-sub">Drawing the map…</p>,
+  }
+);
 
 /** "Add teams from other tools" (and PI Planning's store behind it), loaded on first use. */
 const ImportTeamsDialog = dynamic(
-  () => import("./import-teams-dialog").then((m) => m.ImportTeamsDialog),
+  part(() => import("./import-teams-dialog").then((m) => m.ImportTeamsDialog)),
   { ssr: false }
 );
 
@@ -141,6 +148,19 @@ const ADD_TEAM_ID = "tt-add-team";
 
 const ws = () => useWorkspaceStore.getState();
 const storedTeam = (id: string) => (ws().orgTeams ?? []).find((t) => t.id === id);
+
+/** Change only a team's notes to look at, on the team as it is now: an Undo keeps the edits since. */
+function writeWatch(teamId: string, change: (watch: OrgTeamWatch[]) => OrgTeamWatch[]) {
+  const team = storedTeam(teamId);
+  if (!team) return;
+  const { watch: was = [], ...rest } = team;
+  const watch = change(was);
+  ws().upsertOrgTeam({
+    ...rest,
+    ...(watch.length > 0 ? { watch } : {}),
+    updatedAt: new Date().toISOString(),
+  });
+}
 
 /** The fields the team form and the link form own: a save replaces them, keeping any other field. */
 const TEAM_FORM_KEYS = [
@@ -517,8 +537,10 @@ export function TeamTopologiesClient() {
           for (const t of Array.from(after.values())) ws().upsertOrgTeam(t);
         },
         revert: () => {
-          for (const t of Array.from(before.values())) {
-            if (storedTeam(t.id)) ws().upsertOrgTeam(t);
+          for (const t of Array.from(after.values())) {
+            const had = new Set((before.get(t.id)?.watch ?? []).map((w) => w.id));
+            const ours = new Set((t.watch ?? []).map((w) => w.id).filter((id) => !had.has(id)));
+            writeWatch(t.id, (watch) => watch.filter((w) => !ours.has(w.id)));
           }
         },
       });
@@ -528,22 +550,23 @@ export function TeamTopologiesClient() {
   };
 
   const removeNote = (team: OrgTeam, note: OrgTeamWatch) => {
-    const stored = storedTeam(team.id);
-    if (!stored) return;
-    const watch = (stored.watch ?? []).filter((w) => w.id !== note.id);
-    const { watch: was, ...rest } = stored;
-    void was;
+    const at = (storedTeam(team.id)?.watch ?? []).findIndex((w) => w.id === note.id);
+    if (at < 0) return;
     undoable({
       label: `Removed a note from ${team.name}`,
       id: TOAST_IDS.noteRemoved,
-      apply: () =>
-        ws().upsertOrgTeam({
-          ...rest,
-          ...(watch.length > 0 ? { watch } : {}),
-          updatedAt: new Date().toISOString(),
-        }),
+      apply: () => writeWatch(team.id, (watch) => watch.filter((w) => w.id !== note.id)),
       revert: () => {
-        if (storedTeam(stored.id)) ws().upsertOrgTeam(stored);
+        const now = storedTeam(team.id)?.watch ?? [];
+        // Accepted again since, from a new review: it's back already.
+        if (now.some((w) => w.id === note.id || nameKey(w.text) === nameKey(note.text))) return;
+        if (now.length >= TEAM_TOPOLOGY_MAX.watch) {
+          toast.error(
+            `${team.name} already keeps ${TEAM_TOPOLOGY_MAX.watch} notes to look at, so this one wasn't put back.`
+          );
+          return;
+        }
+        writeWatch(team.id, (watch) => [...watch.slice(0, at), note, ...watch.slice(at)]);
       },
     });
   };
@@ -562,7 +585,7 @@ export function TeamTopologiesClient() {
           setPickedId(shown.subject);
           setShownRoundId(null);
         }
-      });
+      }, cantLoad("the example"));
     });
 
   const clearExample = () =>
@@ -719,7 +742,8 @@ export function TeamTopologiesClient() {
           >
             <TeamForm
               key={form.team?.id ?? "new"}
-              team={form.team}
+              // As it is now, not as it was when the form opened.
+              team={form.team && (storedTeam(form.team.id) ?? form.team)}
               teams={map.teams}
               onSave={saveTeam}
               onCancel={closeForm}
@@ -729,7 +753,11 @@ export function TeamTopologiesClient() {
 
         {map.teams.length === 0 ? (
           <div id="tt-empty" tabIndex={-1} className="outline-none">
-            <EmptyState icon={Blocks} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_TEAM_TYPES}
+              icon={Blocks}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No teams on the map yet. Press Add a team or Add teams from other tools, or load an
               example.
             </EmptyState>

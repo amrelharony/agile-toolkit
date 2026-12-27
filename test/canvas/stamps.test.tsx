@@ -25,7 +25,7 @@ import { isValidObject } from "@/lib/whiteboard/object-validator";
 import { keepingStamps, mergeStamps, stampCounts, withStamp } from "@/lib/whiteboard/stamps";
 import type { ObjectStamps, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { frameFixture, lineFixture, stickyFixture } from "./object-fixtures";
+import { frameFixture, imageFixture, lineFixture, stickyFixture } from "./object-fixtures";
 import { stubBoardLayout } from "./touch-harness";
 
 const BOARD = "board-stamps";
@@ -101,6 +101,18 @@ describe("what a stamp isn't", () => {
     });
     expect(undone.kept).toEqual([]);
     expect(undone.next[0]).toMatchObject({ x: 100, stamps: sam });
+  });
+
+  it("is no reason to keep an object whose fields came back in another order", () => {
+    const mine = imageFixture({
+      id: "i",
+      boardId: BOARD,
+      version: 2,
+      crop: { x: 0.1, y: 0.1, w: 0.5, h: 0.5, r: 1.5 },
+    });
+    // Sam's copy came from the account, which lists fields in its own order.
+    const crop = { h: 0.5, r: 1.5, w: 0.5, x: 0.1, y: 0.1 };
+    expect(isLiveChange(mine, { ...mine, crop, version: 3, stamps: sam })).toBe(true);
   });
 
   it("isn't copied with the object", () => {

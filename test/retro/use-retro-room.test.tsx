@@ -395,6 +395,23 @@ describe("useRetroRoom: a participant's own cards and votes", () => {
     expect(result.current.shownCards?.map((c) => c.text)).toEqual(["Card c1", "Card c2"]);
   });
 
+  it("sends pasted Arabic without the direction mark nobody can see", () => {
+    const { result, ch } = joined(snap(HOST.id, board()));
+    let res = "";
+    act(() => {
+      res = result.current.addCard("start", "نريد اجتماعات أقل\u200F");
+    });
+    expect(res).toBe("sent");
+    expect((ch.sent("retro:intent") as Intent[])[0].intent).toMatchObject({
+      t: "card:add",
+      text: "نريد اجتماعات أقل",
+    });
+    act(() => {
+      res = result.current.addCard("start", "\u200F ");
+    });
+    expect(res).toBe("bad-text");
+  });
+
   it("marks its own cards on a board the host doesn't hide", () => {
     const { result, ch } = joined(snap(HOST.id));
     act(() => {
@@ -923,6 +940,40 @@ describe("useRetroRoom: the host", () => {
     expect(JSON.stringify(latest.cards)).not.toContain(ME.id);
   });
 
+  it("gives members their votes back when a card they voted for is deleted, and Undo spends them again", () => {
+    const { result } = host(board({ phase: "write", cards: [card("c1")] }));
+    const ch = fakeRealtime.last();
+    act(() => {
+      ch.connect();
+      ch.setPresence([HOST, ME, OTHER]);
+    });
+    const used = () => {
+      act(() => vi.advanceTimersByTime(1_000));
+      return states().at(-1)!.votesUsed;
+    };
+    const phase = (p: BoardState["phase"]) =>
+      act(() => result.current.setBoard((b) => ({ ...b, phase: p })));
+    act(() => ch.deliver("retro:intent", addIntent(ME.id, "Pat's own", "p1")));
+    phase("vote");
+    act(() => {
+      ch.deliver("retro:intent", intent(ME.id, "vote", "c1", "v1"));
+      ch.deliver("retro:intent", intent(ME.id, "vote", "p1", "v2"));
+      ch.deliver("retro:intent", intent(OTHER.id, "vote", "p1", "v3"));
+    });
+    expect(used()).toEqual({ [ME.id]: 2, [OTHER.id]: 1 });
+    phase("write");
+    // The host deletes a card, then takes it back.
+    const before = result.current.board.cards;
+    act(() => result.current.setBoard((b) => ({ ...b, cards: before.slice(1) })));
+    expect(used()).toEqual({ [ME.id]: 1, [OTHER.id]: 1 });
+    act(() => result.current.setBoard((b) => ({ ...b, cards: before })));
+    expect(used()).toEqual({ [ME.id]: 2, [OTHER.id]: 1 });
+    // A member deletes their own: both votes on it come back.
+    act(() => ch.deliver("retro:intent", intent(ME.id, "card:delete", "p1", "d1")));
+    expect(result.current.board.cards.map((c) => c.id)).toEqual(["c1"]);
+    expect(used()).toEqual({ [ME.id]: 1 });
+  });
+
   it("gives everyone the board's Votes each, and sends a new budget at once", () => {
     const { result } = host(board({ phase: "vote", votesPerPerson: 5 }));
     const ch = fakeRealtime.last();
@@ -1016,6 +1067,46 @@ describe("useRetroRoom: the host", () => {
     act(() => vi.advanceTimersByTime(600));
     expect(states().length).toBe(before + 1);
     expect(states().at(-1)!.timer).toMatchObject({ running: false, remaining: 90 });
+  });
+
+  it("tells the phones what is left when it sends, not the seconds the timer started from", () => {
+    host(board({ timerRunning: true, timerSeconds: 100, timerEndsAt: Date.now() + 100_000 }));
+    const ch = fakeRealtime.last();
+    act(() => {
+      ch.connect();
+      ch.setPresence([HOST, ME]);
+    });
+    act(() => vi.advanceTimersByTime(1_000));
+    act(() => vi.advanceTimersByTime(VISITOR_LIMITS.keepaliveMs));
+    const last = states().at(-1)!.timer;
+    expect(last.running).toBe(true);
+    expect(last.remaining).toBeLessThanOrEqual(70);
+    expect(last.remaining).toBeGreaterThanOrEqual(68);
+  });
+
+  it("tells the phones at once when a running timer gets a new end", () => {
+    const start = Date.now();
+    const { result } = host(
+      board({ timerRunning: true, timerSeconds: 100, timerEndsAt: start + 100_000 })
+    );
+    const ch = fakeRealtime.last();
+    act(() => {
+      ch.connect();
+      ch.setPresence([HOST, ME]);
+    });
+    act(() => vi.advanceTimersByTime(1_000));
+    const before = states().length;
+    // Ten more minutes, from another tab of the host's or through Amr.
+    act(() =>
+      result.current.setBoard((b) => ({
+        ...b,
+        timerSeconds: 600,
+        timerEndsAt: Date.now() + 600_000,
+      }))
+    );
+    act(() => vi.advanceTimersByTime(600));
+    expect(states().length).toBe(before + 1);
+    expect(states().at(-1)!.timer).toMatchObject({ running: true, remaining: 600 });
   });
 
   it("re-sends on a new member and every 30 s", () => {

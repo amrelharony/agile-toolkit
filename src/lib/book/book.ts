@@ -11,6 +11,7 @@ import { COVER_SIZE, COVER_URL } from "./art";
 export const BOOK_PATH = "/book";
 export const KINDLE_ISBN = "9789779590653";
 export const KINDLE_URL = "https://www.amazon.com/dp/B0HWR9FNDK";
+export const VOLUME_TWO_KINDLE_URL = "https://www.amazon.com/dp/B0HXZ32QM4";
 
 export const BOOK = {
   title: "Agile at Work",
@@ -58,6 +59,7 @@ export function bookJsonLd(): Record<string, unknown> {
           "@type": "Book",
           "@id": AGILE_VOLUME_TWO_URL,
           url: AGILE_VOLUME_TWO_URL,
+          sameAs: VOLUME_TWO_KINDLE_URL,
           name: BOOK.title,
           alternativeHeadline: "Who Invited AI to the Standup?",
           position: 2,

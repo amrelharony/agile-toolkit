@@ -4,12 +4,15 @@ import type {
   Impediment,
   KanbanCard,
   ParkingLotItem,
+  RetroBoard,
   Sprint,
   SprintReview,
   Story,
   Workspace,
 } from "@/lib/stores/workspace-types";
 import { blankReview } from "@/lib/sprints/review-doc";
+import { blankRetroBoard } from "@/lib/retro/board";
+import { retroFormats } from "@/lib/constants/retro-formats";
 
 /**
  * Next steps for the Run-the-sprint tools (Phase 3): each reads the
@@ -87,6 +90,28 @@ describe("kanban", () => {
     expect(done.map((s) => [s.id, s.href])).toEqual([
       ["kanban-review", "/sprint-review?sprint=s2"],
     ]);
+    expect(done[0].detail).toBe("All 2 stories on the board are done.");
+  });
+
+  it("doesn't ask for a review that is already written, and words one story as one", () => {
+    const definitionsOfDone = [
+      {
+        id: "definitionOfDone:current",
+        items: [{ id: "d1", label: "Tests pass", category: "testing" as const, required: true }],
+        history: [],
+      },
+    ];
+    const ws = { sprints: [sprint()], stories: [story({ status: "done" })], definitionsOfDone };
+    const [step] = steps("kanban", { ...ws, sprintReviews: [blankReview(sprint())] });
+    expect(step).toMatchObject({
+      id: "kanban-review",
+      detail: "The one story on the board is done.",
+    });
+    const review: SprintReview = {
+      ...blankReview(sprint()),
+      feedbackItems: [{ id: "f", stakeholder: "Dana", feedback: "Nice", category: "positive" }],
+    };
+    expect(ids("kanban", { ...ws, sprintReviews: [review] })).toEqual([]);
   });
 
   it("stays quiet without an active sprint or Flow board cards", () => {
@@ -120,6 +145,36 @@ describe("kanban", () => {
       ids("kanban", board([...done, card("x", { column: "in_progress", blocked: true })]))
     ).toEqual(["kanban-flow-blocked", "kanban-cycle-time"]);
     expect(ids("kanban", board(done.slice(0, 4)))).toEqual([]);
+
+    // One logged as an impediment from the card is raised already, until that
+    // impediment is resolved or gone.
+    const logged = (targetId: string) =>
+      card(targetId, {
+        column: "in_progress",
+        blocked: true,
+        blockLog: [
+          { from: "2026-10-05T09:00:00.000Z", to: "2026-10-06T09:00:00.000Z" },
+          {
+            from: "2026-10-20T09:00:00.000Z",
+            sentTo: [{ route: "impediment", targetId, at: "2026-10-20T09:05:00.000Z" }],
+          },
+        ],
+      });
+    const impediments = [
+      imp({ id: "open" }),
+      imp({ id: "escalated", escalatedAt: "2026-10-21" }),
+      imp({ id: "resolved", resolvedAt: "2026-10-22" }),
+    ];
+    expect(ids("kanban", { ...board([logged("open"), logged("escalated")]), impediments })).toEqual(
+      []
+    );
+    const [step] = steps("kanban", {
+      ...board([logged("open"), logged("resolved"), logged("deleted")]),
+      impediments,
+    });
+    expect(step.detail).toBe(
+      "2 blocked cards on the Flow board have no impediment. Raise what the team can't unblock itself."
+    );
   });
 });
 
@@ -258,6 +313,38 @@ describe("sprint-review", () => {
     });
     const answered = { ...goal, outcome: { met: "met" as const, decidedAt: "2026-10-16" } };
     expect(ids("sprint-review", { ...ws, sprintGoals: [answered] })).toEqual(["review-retro"]);
+  });
+
+  it("stops asking for the retro once that sprint's retro was held", () => {
+    const s1 = sprint({ id: "s1", name: "Sprint 1", status: "completed", endDate: "2026-10-16" });
+    const review: SprintReview = {
+      ...blankReview(s1),
+      feedbackItems: [{ id: "f", stakeholder: "Dana", feedback: "Nice", category: "positive" }],
+    };
+    const retro = (over: Partial<RetroBoard>): RetroBoard => ({
+      ...blankRetroBoard(retroFormats[0]),
+      id: "retro-1",
+      cards: [
+        {
+          id: "c",
+          columnKey: "start",
+          text: "Pairing",
+          votes: 0,
+          groupedWith: null,
+          isActionItem: false,
+          assignee: "",
+          discussing: false,
+        },
+      ],
+      ...over,
+    });
+    const ws = { sprints: [s1, sprint()], sprintReviews: [review], stories: [] };
+    const held = retro({ sprintId: "s1", archivedAt: "2026-10-16T15:00:00.000Z" });
+    expect(ids("sprint-review", { ...ws, retroBoards: [held] })).toEqual([]);
+    // Another sprint's retro, or this one's board still open, isn't it.
+    const other = retro({ sprintId: "s0", archivedAt: "2026-10-02T15:00:00.000Z" });
+    const open = retro({ id: "retro:current", sprintId: "s1" });
+    expect(ids("sprint-review", { ...ws, retroBoards: [other, open] })).toEqual(["review-retro"]);
   });
 
   it("leads to the retro once a review has content, and to refinement for its stories", () => {

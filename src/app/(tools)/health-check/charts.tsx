@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
+import { cutToWidth } from "@/lib/charts/chart-text";
 import type { HealthTrendRow } from "./chart-text";
 
 /**
@@ -35,6 +36,9 @@ export function HealthTrendChart({ data }: { data: HealthTrendRow[] }) {
         <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
         <XAxis
           dataKey="name"
+          interval="preserveStartEnd"
+          // One long name took the whole axis, and the other checks lost theirs.
+          tickFormatter={(name: string) => cutToWidth(name, 80)}
           tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
           axisLine={{ stroke: chartTheme.gridColor }}
           tickLine={false}

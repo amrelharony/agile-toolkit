@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { PersonPicker } from "@/components/team/person-picker";
+import { useDraftDay } from "@/hooks/use-today";
 import { findRosterMember, nameKey, useTeamRoster } from "@/lib/team/use-team-roster";
 import type { Validation } from "@/lib/utils/form";
 import { isIsoDay } from "./model";
@@ -93,6 +94,7 @@ export function PersonForm({
     resetOnSave: !onCancel,
   });
   const { draft, update, errors, formRef } = form;
+  useDraftDay(form, onCancel ? null : "startDate", initial.startDate);
   useEffect(() => {
     if (focusOnOpen)
       formRef.current?.querySelector<HTMLElement>("input, select, textarea")?.focus();

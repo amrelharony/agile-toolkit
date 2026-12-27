@@ -290,12 +290,12 @@ export function RadarFigure({
           className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-sub"
           aria-hidden="true"
         >
-          <span className="flex min-w-0 items-center gap-1">
+          <span className="flex min-w-0 items-center gap-1 [overflow-wrap:anywhere]">
             <span className="inline-block h-2 w-3 shrink-0 rounded bg-accent" />
             {current.label}
           </span>
           {compare && (
-            <span className="flex min-w-0 items-center gap-1">
+            <span className="flex min-w-0 items-center gap-1 [overflow-wrap:anywhere]">
               <span className="inline-block h-2 w-3 shrink-0 rounded border border-dashed border-sub" />
               {compare.label}
             </span>

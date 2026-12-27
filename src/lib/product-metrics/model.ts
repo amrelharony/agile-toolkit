@@ -41,6 +41,10 @@ import { HYPOTHESIS_UNIT_MAX, formatMetric, isDay } from "@/lib/hypotheses/model
 import { isoDayNumber } from "@/lib/sprints/calendar";
 import { isExampleId } from "@/lib/utils/example-id";
 import { parseNumber, type FormErrors, type Validation } from "@/lib/utils/form";
+import { putBack } from "@/lib/utils/put-back";
+import { putBackList } from "@/lib/utils/put-back-list";
+import { latinCommas } from "@/lib/utils/typed-list";
+import { commaCouldBeEither, hasDecimalComma, numberText } from "@/lib/utils/typed-number";
 
 /* ── Ids and examples ───────────────────────────────────────────────── */
 
@@ -394,6 +398,41 @@ export function withoutReading(m: ProductMetric, readingId: string, now: string)
   return { ...m, readings: sortedReadings(m).filter((r) => r.id !== readingId), updatedAt: now };
 }
 
+/**
+ * `now` with one change to its readings taken back, for an Undo: `was` is
+ * the metric before the change, `saved` as it left it. The readings it took
+ * out, or wrote over, come back, and the ones it added go. A reading added
+ * since stays, and keeps its day: there is one reading a day. `onKept` hears
+ * of a reading that can't come back or go for that.
+ */
+export function withReadingsPutBack(
+  now: ProductMetric,
+  was: ProductMetric,
+  saved: ProductMetric,
+  onKept?: () => void
+): ProductMetric {
+  const here = sortedReadings(now);
+  let kept = false;
+  const back = putBackList(
+    here,
+    sortedReadings(was),
+    sortedReadings(saved),
+    (r) => r.id,
+    () => {
+      kept = true;
+    }
+  );
+  const stayed = back.filter((r) => here.some((x) => x.id === r.id));
+  const returned = back.filter(
+    (r) => !stayed.includes(r) && !stayed.some((x) => x.date === r.date)
+  );
+  if (kept || stayed.length + returned.length < back.length) onKept?.();
+  return {
+    ...putBack(now, was, saved, ["updatedAt"]),
+    readings: sortedReadings({ readings: [...stayed, ...returned] }).slice(-READINGS_MAX),
+  };
+}
+
 /** The same row with every field `undefined` left out (so a stored row never holds one). */
 export function compactMetric(m: ProductMetric): ProductMetric {
   const out: Record<string, unknown> = {};
@@ -580,8 +619,8 @@ export function validateMetric(d: MetricDraft): Validation<MetricValues, MetricF
   if (unit.length > METRIC_UNIT_MAX) errors.unit = tooLong("The unit", METRIC_UNIT_MAX);
   const owner = d.owner.trim();
   if (owner.length > METRIC_OWNER_MAX) errors.owner = tooLong("The owner", METRIC_OWNER_MAX);
-  const baseline = parseNumber(d.baseline);
-  const target = parseNumber(d.target);
+  const baseline = parseNumber(numberText(d.baseline));
+  const target = parseNumber(numberText(d.target));
   if (baseline !== undefined && !Number.isFinite(baseline)) errors.baseline = "Enter a number.";
   if (target !== undefined && !Number.isFinite(target)) errors.target = "Enter a number.";
   if (
@@ -694,7 +733,7 @@ export function validateReading(
   if (!date) errors.date = "Pick the day of the reading.";
   else if (!isDay(date)) errors.date = "Pick a date from the calendar.";
   else if (date > latest) errors.date = "A reading can't be for a day after today.";
-  const value = parseNumber(d.value);
+  const value = parseNumber(numberText(d.value));
   if (value === undefined) errors.value = "Enter the number.";
   else if (!Number.isFinite(value)) errors.value = "Enter a number.";
   const note = d.note.trim();
@@ -710,12 +749,22 @@ export interface PasteProblem {
   reason: string;
 }
 
+/** A pasted line's day and value, `ownCommas` when no comma split them, or null. */
+function readingLine(line: string): { date: string; typed: string; ownCommas: boolean } | null {
+  const plain = latinCommas(line);
+  const m = plain.match(/^(\d{4}-\d{2}-\d{2})\s*(?:[,;\t]|\s)\s*(.+)$/);
+  if (!m) return null;
+  return { date: m[1], typed: m[2].replace(/[%\u066A]/g, ""), ownCommas: /[;\t]/.test(plain) };
+}
+
 /**
  * Pasted readings, one `YYYY-MM-DD, value` per line (a tab, semicolon or
- * spaces also split them; a thousands comma inside the number is fine when
- * a tab or semicolon splits). Blank lines are skipped; at most
- * PASTE_LINES_MAX readings. A later line for the same day wins, as a
- * reading does.
+ * spaces also split them). When a tab or semicolon splits, the number may
+ * hold commas of its own (lib/utils/typed-number): "1,200" is 1200 and
+ * "2,5" is 2.5. In a paste with a decimal comma in it, "1,234" could be
+ * either, so that line is a problem to fix, never a guess. Blank lines are
+ * skipped; at most PASTE_LINES_MAX readings. A later line for the same day
+ * wins, as a reading does.
  */
 export function parseReadingsPaste(
   text: string,
@@ -724,6 +773,10 @@ export function parseReadingsPaste(
   const problems: PasteProblem[] = [];
   const byDay = new Map<string, ReadingValues>();
   const lines = text.split(/\r?\n/);
+  const decimalCommas = lines.some((l) => {
+    const m = readingLine(l.trim());
+    return m?.ownCommas && hasDecimalComma(m.typed) && Number.isFinite(+numberText(m.typed));
+  });
   let counted = 0;
   lines.forEach((raw, i) => {
     const line = raw.trim();
@@ -733,20 +786,22 @@ export function parseReadingsPaste(
       problems.push({ line: i + 1, text: line, reason: `Only ${PASTE_LINES_MAX} lines are read.` });
       return;
     }
-    const m = line.match(/^(\d{4}-\d{2}-\d{2})\s*(?:[,;\t]|\s)\s*(.+)$/);
+    const m = readingLine(line);
     if (!m) {
       problems.push({ line: i + 1, text: line, reason: "Write a day, then the number." });
       return;
     }
-    const [, date, rawValue] = m;
-    const cleaned = /[;\t]/.test(line) ? rawValue.replace(/,/g, "") : rawValue;
-    const value = Number(cleaned.replace(/[%\s]/g, ""));
+    const { date, typed, ownCommas } = m;
+    const value = ownCommas || !typed.includes(",") ? parseNumber(numberText(typed)) : NaN;
     if (!isDay(date)) {
       problems.push({ line: i + 1, text: line, reason: "That day isn't on the calendar." });
     } else if (date > latest) {
       problems.push({ line: i + 1, text: line, reason: "That day is after today." });
-    } else if (!cleaned.trim() || !Number.isFinite(value)) {
+    } else if (value === undefined || !Number.isFinite(value)) {
       problems.push({ line: i + 1, text: line, reason: "The value isn't a number." });
+    } else if (decimalCommas && commaCouldBeEither(typed)) {
+      const reason = `That could be ${value} or ${value / 1000}. Write it without the comma.`;
+      problems.push({ line: i + 1, text: line, reason });
     } else {
       byDay.set(date, { date, value });
     }
@@ -833,7 +888,10 @@ export interface FunnelView {
   stages: FunnelStage[];
   /** False when a share over 100% says the counts don't nest. */
   nested: boolean;
-  /** The lower "of the stage before" of Activation and Retention; null when not nested or not read. */
+  /**
+   * The lower "of the stage before" of Activation and Retention; null when not nested, not
+   * read, or at 100%: a stage that keeps everyone has no leak.
+   */
   leakiest: AarrrStage | null;
 }
 
@@ -926,7 +984,9 @@ export function funnelView(metrics: readonly ProductMetric[] | undefined): Funne
       (s) => (s.stage === "activation" || s.stage === "retention") && s.ofBefore !== null
     );
     candidates.sort((a, b) => (a.ofBefore as number) - (b.ofBefore as number));
-    leakiest = candidates[0]?.stage ?? null;
+    const lowest = candidates[0];
+    // As the page rounds it: "the leakiest stage, at 100%" would send people to fix nothing.
+    if (lowest && Math.round((lowest.ofBefore as number) * 100) < 100) leakiest = lowest.stage;
   }
   return { date, previousDate, stages, nested, leakiest };
 }
@@ -957,6 +1017,18 @@ export function leakWords(funnel: FunnelView): LeakWords | null {
     share: shareOf(leak),
     against: other ? `${AARRR_LABEL[other.stage]} is at ${shareOf(other)}` : null,
   };
+}
+
+/** Why a funnel whose counts nest names no leakiest stage. */
+export function noLeakText(funnel: FunnelView): string {
+  const read = funnel.stages.filter(
+    (s) => (s.stage === "activation" || s.stage === "retention") && s.ofBefore !== null
+  );
+  if (read.length === 0) {
+    return "Add counts for Activation and Retention to find the leakiest stage.";
+  }
+  const names = read.map((s) => AARRR_LABEL[s.stage]).join(" and ");
+  return `No leak: ${names} ${read.length === 1 ? "is" : "are"} at 100% of the stage before.`;
 }
 
 /** A share as a whole percentage: "35%", or "—". */
@@ -1012,7 +1084,7 @@ export function metricsVerdict(
     return `${real.length} ${real.length === 1 ? "metric" : "metrics"}, no North Star yet.`;
   const p = metricProgress(northStar);
   const stale = isStale(northStar, today);
-  const progress = p === null ? "not measured" : `${Math.round(p * 100)}% of the way to its target`;
+  const progress = p === null ? "not measured" : `${progressText(p)} of the way to its target`;
   return `The North Star, “${northStar.name}”, is ${progress}${
     stale ? `, with no reading in ${METRIC_STALE_DAYS} days` : ""
   }.`;
@@ -1049,7 +1121,7 @@ export function validateFunnelPeriod(
   else if (date > latest) errors.date = "A period can't be for a day after today.";
   const counts: Partial<Record<AarrrStage, number>> = {};
   for (const stage of AARRR_STAGES) {
-    const n = parseNumber(d[stage]);
+    const n = parseNumber(numberText(d[stage]));
     if (n === undefined) continue;
     if (!Number.isInteger(n) || n < 0) errors[stage] = "Enter a whole number, 0 or more.";
     else if (!hasMetric[stage]) {

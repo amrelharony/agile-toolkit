@@ -12,6 +12,7 @@ import { StorageHealthBanner } from "@/components/data/storage-health-banner";
 import { NewerCopyBanner } from "@/components/data/newer-copy-banner";
 import { Sidebar } from "./sidebar";
 import { Header } from "./header";
+import { ShellNotices } from "./shell-notices";
 import { ShellDialogs } from "./shell-dialogs";
 import { hydrateWorkspace } from "@/lib/stores/workspace-store";
 import { useLlmStore } from "@/lib/stores/llm-store";
@@ -22,21 +23,20 @@ import { installKudosReceiveBridge } from "@/lib/kudos/receive-bridge";
 import { KudosOwnerBridge } from "@/lib/kudos/owner-bridge";
 import { LegacySprintMigration } from "@/components/sprints/legacy-sprint-migration";
 import { LegacyToolMigrations } from "@/components/data/legacy-tool-migrations";
-// The tool action registry is populated by the owner's agent panel
-// (components/agent/mascot/owner-agent-panel) when it loads — only the
-// agent reads it client-side, so visitors never download it.
 
 // The holiday engine (its Hijri and Coptic calendars) renders nothing until
 // a theme applies after hydration, so it loads right after the page is up
 // instead of in every page's first download. The tool finder, the trophy case
 // and the BYOK settings dialog load when first opened (see ShellDialogs).
-const HolidayEngine = dynamic(() => import("@/lib/holiday/engine").then((m) => m.HolidayEngine), {
-  ssr: false,
-});
+const HolidayEngine = dynamic(
+  part(() => import("@/lib/holiday/engine").then((m) => m.HolidayEngine), { quiet: true }),
+  {
+    ssr: false,
+  }
+);
 
-// Floating 3D mascot + agent chat — dynamic-imported (ssr:false) so the WebGL
-// mascot + agent runtime (SSE parser, tool-execution machinery) only load
-// client-side. Replaces the old right-side agent sheet.
+// Amr and his panel (the tool finder): dynamic-imported (ssr:false), so they
+// only load client-side.
 const MascotAssistant = dynamic(
   () => import("@/components/agent/mascot/mascot-assistant").then((m) => m.MascotAssistant),
   { ssr: false }
@@ -62,7 +62,9 @@ import { Suspense } from "react";
 // framer-motion + KudosCard subtree doesn't land in the eager bundle
 // for users who never send a kudos.
 const FlyingCardPortal = dynamic(
-  () => import("@/lib/kudos/beacon/flying-card").then((m) => m.FlyingCardPortal),
+  part(() => import("@/lib/kudos/beacon/flying-card").then((m) => m.FlyingCardPortal), {
+    quiet: true,
+  }),
   { ssr: false }
 );
 import { ActivityPanel } from "@/components/notify/activity-panel";
@@ -70,6 +72,7 @@ import { MomentChip } from "@/components/notify/moment-chip";
 import { useActivityUiStore } from "@/lib/stores/activity-ui-store";
 import { RecentToolTracker } from "@/lib/tools/tool-prefs";
 import { RouteSignal } from "@/components/motion/route-signal";
+import { part } from "@/components/shared/page-part";
 
 // Routes that bypass the full app chrome (sidebar/header/providers).
 // Every page is reachable signed-out now, so that is no longer what sets
@@ -226,8 +229,10 @@ function FullAppShell({ children }: { children: React.ReactNode }) {
                                 onClose={() => setSidebarOpen(false)}
                               />
                               <div className="flex-1 flex flex-col min-w-0">
-                                <StorageHealthBanner />
-                                <NewerCopyBanner />
+                                <ShellNotices>
+                                  <StorageHealthBanner />
+                                  <NewerCopyBanner />
+                                </ShellNotices>
                                 <BackupReminder />
                                 <PresentationController />
                                 <DockedTimer />

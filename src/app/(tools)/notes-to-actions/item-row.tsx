@@ -7,7 +7,7 @@
  * question), Drop, or Edit in place (kind, words, owner, due, detail).
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Pencil, X } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
@@ -60,7 +60,8 @@ export interface ItemRowProps {
   onLinksChange: (update: (links: readonly HandoffLink[] | undefined) => HandoffLink[]) => void;
   offerAddToRoster: boolean;
   onEdit: (editing: boolean) => void;
-  onSave: (values: ItemValues) => void;
+  /** `opened` is the item as it was when its editor opened. */
+  onSave: (opened: MeetingNoteItem, values: ItemValues) => void;
   onDrop: () => void;
   onAnswer: () => void;
   onReopen: () => void;
@@ -87,14 +88,18 @@ function ItemView({
     <li className="space-y-2 rounded-lg border border-border bg-card p-3" data-note-item={item.id}>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <p className="break-words text-sm font-medium text-text" data-item-text={item.id}>
+          <p
+            className="break-words rounded-sm text-sm font-medium text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            data-item-text={item.id}
+            tabIndex={-1}
+          >
             {item.text}
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-sub">
             <Badge variant="outline" className={STATUS_BADGE[item.status]}>
               {STATUS_TEXT[item.status]}
             </Badge>
-            {item.owner && <span>Owner: {item.owner}</span>}
+            {item.owner && <span className="min-w-0">Owner: {item.owner}</span>}
             {item.due && <span>Due {item.due}</span>}
           </div>
         </div>
@@ -157,11 +162,12 @@ function ItemView({
 }
 
 function ItemEditor({ item, onSave, onEdit, offerAddToRoster }: ItemRowProps) {
+  const [opened] = useState(item);
   const form = useItemForm<ItemDraft, ItemValues, ItemField>({
-    initial: () => itemDraftFrom(item),
+    initial: () => itemDraftFrom(opened),
     validate: validateItem,
     onSave: (values) => {
-      onSave(values);
+      onSave(opened, values);
       onEdit(false);
     },
     resetOnSave: false,

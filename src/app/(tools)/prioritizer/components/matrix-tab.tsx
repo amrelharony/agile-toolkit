@@ -14,6 +14,7 @@ import { useMemo } from "react";
 import dynamic from "next/dynamic";
 import Link from "@/components/motion/transition-link";
 import { ChartFigure } from "@/components/shared/chart-card";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { VE_LABEL, VE_MEANING, VE_QUADRANTS } from "@/lib/prioritization/methods/value-effort";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,7 @@ import type { PrioritizationItem } from "@/lib/stores/workspace-types";
 import type { BacklogItem } from "../types";
 import { TONE_CLASS, quadrantTone } from "../constants";
 import { matrixPoints, matrixText } from "../matrix";
+import { NAME_MAX } from "../hub-form";
 import { itemName } from "../method-text";
 
 const NO_ROWS: readonly PrioritizationItem[] = [];
@@ -28,7 +30,7 @@ const NO_ROWS: readonly PrioritizationItem[] = [];
 // Recharts loads with the scatter, not the page. The fixed-height box holds
 // the space while it loads.
 const ValueEffortScatter = dynamic(
-  () => import("./matrix-tab-charts").then((m) => m.ValueEffortScatter),
+  part(() => import("./matrix-tab-charts").then((m) => m.ValueEffortScatter)),
   { ssr: false }
 );
 
@@ -78,7 +80,9 @@ export function MatrixTab({
                 <ul className="mt-2 space-y-1 text-sm">
                   {inQ.map((p) => (
                     <li key={p.id} className="flex flex-wrap justify-between gap-x-3">
-                      <span className="min-w-0 break-words text-text">{itemName(p.name, 60)}</span>
+                      <span className="min-w-0 break-words text-text">
+                        {itemName(p.name, NAME_MAX)}
+                      </span>
                       <span className="font-data text-xs text-sub">
                         value {p.value} · effort {p.effort}
                       </span>
@@ -93,8 +97,8 @@ export function MatrixTab({
 
       {unplaced.length > 0 && (
         <p className="mt-3 text-xs text-sub">
-          Not placed yet: {unplaced.map((i) => itemName(i.name)).join(", ")}. Give each a value and
-          an effort in the table above, or place them on the{" "}
+          Not placed yet: {unplaced.map((i) => itemName(i.name, NAME_MAX)).join(", ")}. Give each a
+          value and an effort in the table above, or place them on the{" "}
           <Link
             href="/value-effort-matrix"
             className="text-accent underline-offset-2 hover:underline"

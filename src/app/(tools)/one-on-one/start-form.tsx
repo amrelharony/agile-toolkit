@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { PersonPicker } from "@/components/team/person-picker";
+import { useDraftDay } from "@/hooks/use-today";
 import { nameKey } from "@/lib/team/use-team-roster";
 import type { Validation } from "@/lib/utils/form";
 import { isIsoDay } from "./model";
@@ -75,6 +76,7 @@ export function StartForm({
     onSave: onStart,
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, "date", today);
   // Disabled until hydration: text typed earlier would be lost.
   return (
     <ReadyFieldset>

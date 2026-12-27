@@ -120,7 +120,7 @@ export function SpeakersCard({
       <div className="flex flex-col gap-4">
         {turns && (
           <div className="flex items-center justify-between gap-3">
-            <Label htmlFor={switchId} className="text-sm text-text">
+            <Label htmlFor={switchId} className="min-w-0 text-sm text-text">
               {turns.label}
             </Label>
             <Switch id={switchId} checked={turns.checked} onCheckedChange={turns.onChange} />
@@ -178,7 +178,7 @@ export function SpeakersCard({
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="font-data text-xs text-sub">{i + 1}.</span>
-                    <span className="truncate">{p.name}</span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{p.name}</span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1">
                     {status && (

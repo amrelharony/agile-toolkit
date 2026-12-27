@@ -200,7 +200,7 @@ export function WallView({
             id={headingId}
             ref={headingRef}
             tabIndex={-1}
-            className="break-words text-3xl font-bold outline-none sm:text-5xl"
+            className="min-w-0 break-words text-3xl font-bold outline-none sm:text-5xl"
           >
             {title}
           </h1>

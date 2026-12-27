@@ -15,6 +15,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
@@ -22,6 +23,7 @@ import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
 import { SectionCard } from "@/components/shared/section-card";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
+import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -71,6 +73,7 @@ import {
   splitTitle,
   storyLink,
   storyWritePlan,
+  storyWriteTakenBack,
   touched,
   validateMapDraft,
   withCardRestored,
@@ -92,6 +95,8 @@ import { findLink, getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import { sendHandoff, sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import { EXAMPLE_MAPPING_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_READY_TO_GO } from "@/lib/mascot/pictures/ready-to-go";
+import { AMR_STICKY_NOTE } from "@/lib/mascot/pictures/sticky-note";
 import { withRefinedPutBack } from "@/lib/sprints/story-status";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -103,6 +108,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import {
   CaptureLine,
@@ -164,6 +170,8 @@ export function ExampleMappingClient() {
   const [status, setStatus] = useState<string | null>(null);
   const [pendingQuery, setPendingQuery] = useState<URLSearchParams | null>(null);
   const ruleInput = useRef<HTMLInputElement>(null);
+  const newMapRef = useRef<HTMLButtonElement>(null);
+  const newFormRef = useRef<HTMLDivElement>(null);
 
   const current = maps.find((m) => m.id === currentId) ?? maps[0] ?? null;
   const story = current?.storyId ? stories.find((s) => s.id === current.storyId) : undefined;
@@ -293,6 +301,9 @@ export function ExampleMappingClient() {
     });
     setCurrentId(null);
     announce(label);
+    // The map shown next, or the empty page.
+    if (maps.length > 1) focusSoon(() => document.querySelector<HTMLElement>("#map-story button"));
+    else focusAfterClearingExample();
   };
 
   /* Rules */
@@ -470,13 +481,9 @@ export function ExampleMappingClient() {
         `“${shortText(target.title)}” already has these rules and examples${plan.notSent.length > 0 ? `; ${plural(plan.notSent.length, "example", "examples")} didn't fit its 20 scenarios` : ""}.`
       );
     }
-    const before = {
-      criteria: target.acceptanceCriteria,
-      gwt: target.gwt,
-      refined: target.refinedAt,
-    };
     const sentBefore = map.sentAt;
-    let stamp: string | undefined;
+    const sentNow = nowIso();
+    let sent: Story | undefined;
     const lines = plan.rules + plan.examples;
     const label = `Sent ${plural(plan.rules, "rule", "rules")} and ${plural(plan.examples, "example", "examples")} to “${shortText(target.title, 40)}”`;
     undoable({
@@ -485,24 +492,22 @@ export function ExampleMappingClient() {
       apply: () => {
         const store = useWorkspaceStore.getState();
         store.upsertStory(plan.next);
-        stamp = findStory(target.id)?.refinedAt;
-        patchMap(map.id, (m) => touched(m, { sentAt: nowIso() }, nowIso()));
+        sent = findStory(target.id) ?? undefined;
+        patchMap(map.id, (m) => touched(m, { sentAt: sentNow }, nowIso()));
         record(map.id, EXAMPLE_MAPPING_ACTIONS.SENT_TO_STORY, { storyId: target.id, lines });
       },
       revert: () => {
         const cur = findStory(target.id);
-        if (cur) {
-          const restored: Story = { ...cur };
-          if (before.criteria === undefined) delete restored.acceptanceCriteria;
-          else restored.acceptanceCriteria = before.criteria;
-          if (before.gwt === undefined) delete restored.gwt;
-          else restored.gwt = before.gwt;
+        if (cur && sent) {
+          const restored = storyWriteTakenBack(cur, target, sent);
           useWorkspaceStore
             .getState()
-            .upsertStory(withRefinedPutBack(restored, stamp, before.refined));
+            .upsertStory(withRefinedPutBack(restored, sent.refinedAt, target.refinedAt));
         }
         patchMap(map.id, (m) => {
           const next = touched(m, {}, nowIso());
+          // Sent again since: that send still stands.
+          if (m.sentAt !== sentNow) return next;
           if (sentBefore) next.sentAt = sentBefore;
           else delete next.sentAt;
           return next;
@@ -510,7 +515,7 @@ export function ExampleMappingClient() {
       },
     });
     say(
-      `${label}.${plan.notSent.length > 0 ? ` ${plural(plan.notSent.length, "example wasn't", "examples weren't")} sent: already there, or past the story's 20 scenarios.` : ""}`
+      `${label}.${plan.notSent.length > 0 ? ` ${plural(plan.notSent.length, "example wasn't", "examples weren't")} sent: the story already has its 20 scenarios.` : ""}`
     );
     cheer(TOOL_ID, "done");
   };
@@ -647,13 +652,22 @@ export function ExampleMappingClient() {
   if (!hydrated) return wrapper(<WorkspaceLoading>Loading the example maps…</WorkspaceLoading>);
 
   const newForm = (
-    <SectionCard title="Map a story" icon={StickyNote}>
-      <NewMapForm
-        stories={pickable(stories)}
-        onCreate={createMap}
-        onCancel={maps.length > 0 ? () => setCreating(false) : undefined}
-      />
-    </SectionCard>
+    <div ref={newFormRef}>
+      <SectionCard title="Map a story" icon={StickyNote}>
+        <NewMapForm
+          stories={pickable(stories)}
+          onCreate={createMap}
+          onCancel={
+            maps.length > 0
+              ? () => {
+                  setCreating(false);
+                  focusSoon(() => newMapRef.current);
+                }
+              : undefined
+          }
+        />
+      </SectionCard>
+    </div>
   );
 
   return wrapper(
@@ -671,7 +685,11 @@ export function ExampleMappingClient() {
       {maps.length === 0 ? (
         <>
           {newForm}
-          <EmptyState icon={StickyNote} action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            picture={AMR_STICKY_NOTE}
+            icon={StickyNote}
+            action={<LoadExampleButton onLoad={loadExample} />}
+          >
             No maps yet. Pick a story above, or type one, then write its rules, an example for each,
             and the questions nobody can answer yet. 25 minutes is usually enough.
           </EmptyState>
@@ -700,7 +718,18 @@ export function ExampleMappingClient() {
             )}
             <div className="ml-auto flex flex-wrap items-center gap-2 self-end">
               {!creating && (
-                <Button type="button" variant="outline" size="sm" onClick={() => setCreating(true)}>
+                <Button
+                  ref={newMapRef}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setCreating(true);
+                    focusSoon(() =>
+                      newFormRef.current?.querySelector<HTMLElement>("select, input")
+                    );
+                  }}
+                >
                   <Plus aria-hidden="true" />
                   New map
                 </Button>
@@ -1022,7 +1051,7 @@ function MapBoard({
                   ref={title.triggerRef}
                   type="button"
                   onClick={title.start}
-                  className="min-touch-coarse rounded text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="min-touch-coarse max-w-full rounded text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   aria-label={`${map.title}. Rename the story`}
                 >
                   {map.title}
@@ -1031,7 +1060,7 @@ function MapBoard({
             )}
             <p className="text-xs text-sub">
               {story
-                ? `In the backlog${story.points ? ` · ${story.points} points` : ""}`
+                ? `In the backlog${story.points ? ` · ${plural(story.points, "point", "points")}` : ""}`
                 : "Not in the backlog yet"}
               {" · "}
               {plural(counts.rules, "rule", "rules")},{" "}
@@ -1329,7 +1358,7 @@ function MapBoard({
             <li
               key={s.id}
               className={cn(
-                "rounded-md border px-3 py-2 text-sm",
+                "flex items-center gap-3 rounded-md border px-3 py-2 text-sm",
                 s.tone === "ready"
                   ? "border-success/40 bg-success/10 text-text"
                   : s.tone === "warn"
@@ -1337,7 +1366,9 @@ function MapBoard({
                     : "border-border bg-card text-text"
               )}
             >
-              {s.text}
+              {/* Said once at most, when the whole map is ready. */}
+              {s.tone === "ready" && <AmrStill picture={AMR_READY_TO_GO} size="xs" decorative />}
+              <span className="min-w-0">{s.text}</span>
             </li>
           ))}
         </ul>

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { DndContextProps, DragEndEvent } from "@dnd-kit/core";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
@@ -20,6 +21,26 @@ vi.mock("@/components/shared/export-button", () => ({
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: () => {} }),
 }));
+
+const dnd = vi.hoisted(() => ({
+  drop: null as null | ((active: string, over: string, picked: Event) => void),
+}));
+// The page's own drop handler, called as dnd-kit calls it: jsdom has no layout to drag over.
+vi.mock("@dnd-kit/core", async (original) => {
+  const actual = await original<typeof import("@dnd-kit/core")>();
+  return {
+    ...actual,
+    DndContext: (props: DndContextProps) => {
+      dnd.drop = (active, over, activatorEvent) =>
+        props.onDragEnd?.({
+          active: { id: active },
+          over: { id: over },
+          activatorEvent,
+        } as DragEndEvent);
+      return <actual.DndContext {...props} />;
+    },
+  };
+});
 
 import { StoryMapperClient } from "@/app/(tools)/story-mapper/story-mapper-client";
 
@@ -89,5 +110,20 @@ describe("Story Mapper card moves", () => {
         screen.getByRole("button", { name: "Send or move Search" })
       )
     );
+  });
+
+  it("leaves focus alone after a mouse drop: it would keep the card's icons over its title", async () => {
+    render(<StoryMapperClient />);
+    act(() => dnd.drop?.("a::s1::c2", "b::s2::__cell__", new MouseEvent("pointerdown")));
+    expect(cells()?.[1].cards.s2.map((c) => c.title)).toEqual(["Search"]);
+    await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+    expect(document.body).toHaveFocus();
+  });
+
+  it("keeps focus on a card dropped in another cell by keyboard, which mounts it anew", async () => {
+    render(<StoryMapperClient />);
+    act(() => dnd.drop?.("a::s1::c2", "b::s2::__cell__", new KeyboardEvent("keydown")));
+    expect(cells()?.[1].cards.s2.map((c) => c.title)).toEqual(["Search"]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Drag Search" })).toHaveFocus());
   });
 });

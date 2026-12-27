@@ -216,7 +216,7 @@ async function summarize(store: Store) {
           example: isExampleId(ask.id),
           about: ask.about,
           // Who a round is about never leaves the page, yours included
-          // ("Amr can read the totals, never those names").
+          // ("An AI agent you connect can read the totals, never those names").
           subject: ask.about === "me" ? "you" : "a colleague",
           role: ask.role,
           instrumentId: ask.instrumentId,

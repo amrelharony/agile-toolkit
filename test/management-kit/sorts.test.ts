@@ -49,6 +49,7 @@ import {
   validateHandCounts,
   validateValueSet,
   valueName,
+  valueSetDraftOf,
   valuesPileCards,
   withAgreed,
   withLineText,
@@ -58,6 +59,7 @@ import {
 } from "@/lib/management-kit/sorts";
 import {
   MOTIVATOR_IDS,
+  VALUES_DECK_IDS,
   type MotivatorId,
   type MotivatorSort,
   type TeamValueSet,
@@ -172,7 +174,17 @@ describe("motivator sorts", () => {
     const team = teamSortFromSorts(merged, "mot_team", AT, "2026-11-21");
     expect(team).toMatchObject({ kind: "team", source: "sorts", ballots: 3, order: merged.order });
     expect(JSON.stringify(team)).not.toContain("person");
-    expect(teamOrder(team)[0]).toEqual({ id: "mastery", averagePlace: 1.3 });
+    expect(teamOrder(team)[0]).toEqual({ id: "mastery", place: 1, averagePlace: 1.3 });
+  });
+
+  it("gives equal average places the same place in the team's order", () => {
+    // Points out of 3 sorts: two level at first, one alone, the rest level at the end.
+    const order = [...MOTIVATOR_IDS];
+    const points = order.map((_, i) => (i < 2 ? 24 : i === 2 ? 20 : 5));
+    const places = teamOrder({ order, points, ballots: 3 }).map((x) => x.place);
+    expect(places).toEqual([1, 1, 2, 3, 3, 3, 3, 3, 3, 3]);
+    // With no points to go by, the order itself is the place.
+    expect(teamOrder({ order }).map((x) => x.place)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   });
 
   it("keeps the merged view from readers beside a team view saved a sort or two away", () => {
@@ -392,6 +404,42 @@ describe("team value sets", () => {
     expect(changed).not.toHaveProperty("points");
     expect(changed).not.toHaveProperty("ballots");
     expect(changed.shortlist).toEqual(["openness", "fun"]);
+  });
+
+  it("saves only what the form changed since it opened, so another tab's save stays", () => {
+    const at = set({ note: "Old note" });
+    const opened = valueSetDraftOf(at);
+    // Another tab adds a value and changes the note while the form is open.
+    const meanwhile = set({
+      note: "New note",
+      shortlist: ["openness", "focus", "courage", "fun", "ownership"],
+      points: { openness: 4, focus: 2, courage: 1, fun: 0, ownership: 9 },
+      ballots: 4,
+    });
+    const next = withValueSetDetails(meanwhile, { ...opened, title: "Ours" }, AT, null, opened);
+    expect(next).toMatchObject({
+      title: "Ours",
+      note: "New note",
+      shortlist: meanwhile.shortlist,
+      points: meanwhile.points,
+      ballots: 4,
+    });
+  });
+
+  it("checks values level with the third too, never one with no score, and splits no long tie", () => {
+    const tied = set({ points: { openness: 4, focus: 9, courage: 6, fun: 4 }, ballots: 4 });
+    expect(defaultAgreed(tied)).toEqual(["focus", "courage", "openness", "fun"]);
+    const two = set({ points: { openness: 0, focus: 9, courage: 6, fun: 0 }, ballots: 4 });
+    expect(defaultAgreed(two)).toEqual(["focus", "courage"]);
+    const ids = VALUES_DECK_IDS.slice(0, 9);
+    const level = set({
+      shortlist: ids,
+      points: Object.fromEntries(ids.map((id, i) => [id, i === 0 ? 9 : 2])),
+      ballots: 4,
+    });
+    expect(defaultAgreed(level)).toEqual([ids[0]]);
+    // No vote yet: the first three of the shortlist.
+    expect(defaultAgreed(set())).toEqual(["openness", "focus", "courage"]);
   });
 
   it("ranks the shortlist, checks the top three to agree, and goes back to draft", () => {

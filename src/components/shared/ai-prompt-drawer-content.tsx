@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { Sparkles, Copy, Check, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -18,7 +19,10 @@ import { useIsOwner } from "@/lib/auth/use-is-owner";
  * bundle when a user actually clicks "Run with AI". Non-AI users get only
  * the original copy-paste path with no additional code.
  */
-const AiRunPanel = dynamic(() => import("./ai-run-panel"), { ssr: false });
+const AiRunPanel = dynamic(
+  part(() => import("./ai-run-panel")),
+  { ssr: false }
+);
 
 /**
  * Heavy body of the AI prompt drawer. Split into its own file so it can be
@@ -68,14 +72,14 @@ function PromptCard({
 
   return (
     <div className="rounded-lg border border-border bg-surface-deep p-4 space-y-2">
-      <div className="flex items-start justify-between gap-2">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1 basis-40">
           <h4 id={titleId} className="text-sm font-semibold text-text">
             {title}
           </h4>
           <p className="text-xs text-sub mt-0.5">{description}</p>
         </div>
-        <div className="flex gap-1.5 shrink-0">
+        <div className="ml-auto flex gap-1.5 shrink-0">
           {canRun && (
             <Button
               size="sm"
@@ -145,10 +149,10 @@ export default function AiPromptDrawerContent({ config }: AiPromptDrawerContentP
             discover the BYOK feature directly from the drawer. */}
         <div className="pt-1">
           {isReady ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-0.5 rounded-md border border-accent/40 bg-accent/10 text-accent">
-              <Sparkles className="w-3 h-3" />
-              AI: {providerName}
-              {model && <span className="text-sub normal-case">· {model}</span>}
+            <span className="inline-flex max-w-full items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-0.5 rounded-md border border-accent/40 bg-accent/10 text-accent">
+              <Sparkles className="w-3 h-3 shrink-0" />
+              <span className="shrink-0">AI: {providerName}</span>
+              {model && <span className="min-w-0 text-sub normal-case">· {model}</span>}
             </span>
           ) : isOwner ? (
             <span className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-0.5 rounded-md border border-accent/40 bg-accent/10 text-accent">
@@ -169,7 +173,9 @@ export default function AiPromptDrawerContent({ config }: AiPromptDrawerContentP
         </div>
       </SheetHeader>
 
-      <ScrollArea className="h-[calc(100dvh-160px)] px-4 sm:px-6 py-4">
+      {/* A phone on its side leaves about 100 px under the title: there the
+          whole sheet scrolls instead. */}
+      <ScrollArea className="h-[calc(100dvh-160px)] [@media(max-height:30rem)]:h-auto [@media(max-height:30rem)]:shrink-0 px-4 sm:px-6 py-4">
         {hasPrompts ? (
           <div className="space-y-4 pb-6">
             {config.prompts.map((p) => (

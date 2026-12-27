@@ -277,6 +277,19 @@ describe("editing and deleting", () => {
     });
   });
 
+  it("keeps what another tab changed while the form was open", async () => {
+    seed([audit()]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit: Weekly sync" }));
+    act(() => seed([{ ...find("m1")!, minutes: 30 }]));
+    const form = within(card("m1"));
+    fireEvent.change(form.getByRole("textbox", { name: /^What to change/ }), {
+      target: { value: "End with decisions" },
+    });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(find("m1")).toMatchObject({ minutes: 30, notes: "End with decisions" });
+  });
+
   it("deletes a meeting with Undo", async () => {
     seed([audit()]);
     renderPage();
@@ -306,6 +319,66 @@ describe("suggested changes", () => {
     undoLast();
     expect(find("m1")).not.toHaveProperty("notes");
     expect(find("m1")).not.toHaveProperty("verdict");
+  });
+
+  it("keeps a note typed since when an accepted change is undone, and says so", async () => {
+    seed([audit({ meeting: "Daily Scrum", cadence: "daily", minutes: 30, attendees: 8 })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Suggest changes" }));
+    const list = await screen.findByTestId("ai-suggestions");
+    fireEvent.click(within(list).getByRole("button", { name: /^Add to plan: Daily Scrum/ }));
+    const undo = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    act(() => seed([{ ...find("m1")!, notes: "Typed since", minutes: 15 }]));
+    act(() => undo.action.onClick());
+    expect(find("m1")).toMatchObject({ notes: "Typed since", minutes: 15 });
+    expect(find("m1")).not.toHaveProperty("verdict");
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "Not undone: the notes or the verdict have changed since."
+    );
+  });
+
+  it("takes back one accepted change and leaves the next one in the plan", async () => {
+    seed([
+      audit({ meeting: "Status", minutes: 30, attendees: 8, ratings: { outcome: 1, energy: 1 } }),
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Suggest changes" }));
+    const list = await screen.findByTestId("ai-suggestions");
+    const undos: (() => void)[] = [];
+    for (let i = 0; i < 2; i++) {
+      fireEvent.click(within(list).getAllByRole("button", { name: /^Add to plan: Status/ })[0]);
+      const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+      undos.push(() => act(() => opts.action.onClick()));
+    }
+    const [first, second] = find("m1")!.notes!.split("\n");
+    undos[0]();
+    expect(find("m1")).toMatchObject({ notes: second, verdict: "change" });
+    expect(first).not.toBe(second);
+    undos[1]();
+    expect(find("m1")).not.toHaveProperty("notes");
+    expect(find("m1")).not.toHaveProperty("verdict");
+  });
+
+  it("keeps a verdict set by hand between two accepted changes when both are undone", async () => {
+    seed([
+      audit({ meeting: "Status", minutes: 30, attendees: 8, ratings: { outcome: 1, energy: 1 } }),
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Suggest changes" }));
+    const list = await screen.findByTestId("ai-suggestions");
+    const accept = () => {
+      fireEvent.click(within(list).getAllByRole("button", { name: /^Add to plan: Status/ })[0]);
+      const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+      return () => act(() => opts.action.onClick());
+    };
+    const first = accept();
+    act(() => seed([{ ...find("m1")!, verdict: "keep" }]));
+    const second = accept();
+    first();
+    expect(find("m1")).toMatchObject({ verdict: "change" });
+    second();
+    expect(find("m1")).toMatchObject({ verdict: "keep" });
+    expect(find("m1")).not.toHaveProperty("notes");
   });
 
   it("says so when the rules find nothing to change", async () => {
@@ -348,6 +421,58 @@ describe("the ritual reset plan and a new round", () => {
     undoLast();
     await waitFor(() => expect(find("m1")?.verdict).toBe("drop"));
   });
+
+  it("keeps a rating given in the new round, and a meeting deleted since, on Undo", async () => {
+    seed([
+      audit({ ratings: { outcome: 1 }, verdict: "drop" }),
+      audit({ id: "m2", meeting: "Planning", ratings: { purpose: 5 }, verdict: "keep" }),
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Start a new round" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Start a new round" })
+    );
+    act(() => seed([{ ...find("m1")!, ratings: { purpose: 4 } }]));
+    undoLast();
+    expect(find("m1")).toMatchObject({ ratings: { outcome: 1, purpose: 4 }, verdict: "drop" });
+    expect(audits().map((a) => a.id)).toEqual(["m1"]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("says which meetings keep a rating given again in the new round", async () => {
+    seed([
+      audit({ ratings: { outcome: 1 }, verdict: "drop" }),
+      audit({ id: "m2", meeting: "Planning", ratings: { purpose: 5 }, verdict: "keep" }),
+    ]);
+    renderPage();
+    const again = async (...ids: string[]) => {
+      fireEvent.click(await screen.findByRole("button", { name: "Start a new round" }));
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Start a new round" })
+      );
+      act(() =>
+        seed(
+          audits().map((a) =>
+            ids.includes(a.id) ? { ...a, ratings: { outcome: 3, purpose: 3 } } : a
+          )
+        )
+      );
+      undoLast();
+    };
+    await again("m1");
+    expect(find("m1")).toMatchObject({ ratings: { outcome: 3, purpose: 3 }, verdict: "drop" });
+    expect(find("m2")).toMatchObject({ ratings: { purpose: 5 }, verdict: "keep" });
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Weekly sync” since.", {
+      kind: "warning",
+    });
+    act(() => seed(audits().map((a) => ({ ...a, ratings: { purpose: 5, outcome: 5 } }))));
+    await again("m1", "m2");
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on 2 meetings since.", {
+      kind: "warning",
+    });
+  });
 });
 
 describe("the export", () => {
@@ -358,6 +483,19 @@ describe("the export", () => {
     const md = screen.getByTestId("export-markdown").textContent ?? "";
     expect(md).toContain("| Weekly sync | Weekly | 60 | 6 | 6 | — | Drop |");
     expect(md).toContain("- Weekly sync (frees 6 person-hours a week): Write it up");
+  });
+
+  it("keeps the changes agreed for one meeting apart", async () => {
+    seed([
+      audit({ verdict: "change", notes: "Cut it to 30 minutes\nInvite only who it needs" }),
+      audit({ id: "m2", meeting: "Demo", verdict: "keep", notes: "It works.\nKeep it" }),
+    ]);
+    renderPage();
+    await screen.findByRole("heading", { name: "Weekly sync" });
+    const md = screen.getByTestId("export-markdown").textContent;
+    expect(md).toContain("- Weekly sync: Cut it to 30 minutes; Invite only who it needs");
+    // Lines typed as sentences already end.
+    expect(md).toContain("- Demo: It works. Keep it");
   });
 
   it("exports the team's own meetings, not the example beside them", async () => {

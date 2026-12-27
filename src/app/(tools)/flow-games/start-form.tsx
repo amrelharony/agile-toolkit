@@ -3,11 +3,13 @@
 import dynamic from "next/dynamic";
 import { Play } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { part } from "@/components/shared/page-part";
 import { PeoplePicker } from "@/components/team/person-picker";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { Validation } from "@/lib/utils/form";
+import { latinCommas } from "@/lib/utils/typed-list";
 import {
   FLOW_GAMES_BUILT,
   FLOW_GAME_CARDS,
@@ -19,8 +21,10 @@ import { DEBT_DEFAULT_TEAMS, TEAMS_FULL } from "@/lib/flow-games/model";
 import { DEFAULT_PLAYERS, FLOW_GAMES_LIMITS, playerRange } from "@/lib/flow-games/state";
 
 // A game's credit line loads only once the owner cleared one (none ships yet).
-const SectionCreditLine = dynamic(() =>
-  import("@/components/sectioned/section-credit").then((m) => m.SectionCreditLine)
+const SectionCreditLine = dynamic(
+  part(() => import("@/components/sectioned/section-credit").then((m) => m.SectionCreditLine), {
+    quiet: true,
+  })
 );
 
 /**
@@ -93,7 +97,7 @@ const seated = (game: FlowGameId) => FLOW_GAME_CARDS[game].playerWord !== null;
 
 /** The team names typed, one per comma, blanks left out. */
 export const splitTeamNames = (s: string) =>
-  s
+  latinCommas(s)
     .split(",")
     .map((t) => t.replace(/\s+/g, " ").trim())
     .filter(Boolean);

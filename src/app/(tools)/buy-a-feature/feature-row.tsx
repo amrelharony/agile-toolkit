@@ -133,7 +133,7 @@ export function FeatureRow({
     <li className="space-y-2 rounded border border-border bg-surface-deep p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="min-w-0 break-words font-medium text-text">{f.title}</span>
-        <span className="flex shrink-0 flex-wrap items-center gap-2 text-xs">
+        <span className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
           {f.price === null ? (
             <span className="rounded-md border border-border px-2 py-0.5 font-semibold text-sub">
               Not priced

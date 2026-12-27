@@ -35,7 +35,7 @@ export interface ContextHooks {
   want(packs: PackId[]): void;
   /** The page's path. */
   path(): string;
-  /** The visitor's weather (null when it isn't known). */
+  /** The visitor's weather (null when it isn't known). Asked again while the tab stays open. */
   weather(): Promise<WeatherNow | null>;
   /** The visitor's weekend days, 0 = Sunday. */
   weekend(): readonly number[];
@@ -55,7 +55,7 @@ export interface ContextHooks {
 export interface ContextSenses {
   /** The visitor has been idle a while: pass the time with a scene. True if one plays. */
   play(): boolean;
-  /** Look again: a new page, or the hour turned. */
+  /** Look again: a new page, or weather that's getting old. Called every second or so. */
   check(): void;
   dispose(): void;
 }
@@ -64,6 +64,10 @@ export interface ContextSenses {
 export const GREET_MS = 6000;
 /** Waiting for the weather no longer than this before choosing. */
 const WEATHER_WAIT_MS = 4000;
+/** Ask about the weather again this long after the last time, answered or not. */
+const WEATHER_ASK_MS = 30 * 60_000;
+/** A reading older than this says nothing about now: the sun it saw may have set. */
+const WEATHER_STALE_MS = 90 * 60_000;
 /** A pack this long to load before its scene plays. */
 const LOAD_MS = 1200;
 const GREETED_KEY = "mascot_greeted";
@@ -130,15 +134,34 @@ export function installContextSenses(hooks: ContextHooks): ContextSenses {
   const shipped = hooks.shipped ?? ((scene: string) => shippedScene(scene) !== undefined);
   const storage = hooks.storage === undefined ? safeLocalStorage() : hooks.storage;
   let disposed = false;
-  let weather: WeatherNow | null = null;
+  let weather: { at: number; reading: WeatherNow } | null = null;
+  let weatherAsked = 0;
   let lastPastime: string | null = null;
   const timers: unknown[] = [];
 
   const after = (ms: number, fn: () => void) => {
     timers.push(later(() => !disposed && fn(), ms));
   };
+  /** Read the weather, and note when. No answer keeps the last one until it's stale. */
+  const askWeather = () => {
+    const at = now().getTime();
+    weatherAsked = at;
+    void hooks.weather().then(
+      (reading) => {
+        if (reading) weather = { at, reading };
+      },
+      () => undefined
+    );
+  };
+  const weatherNow = () =>
+    weather && now().getTime() - weather.at < WEATHER_STALE_MS ? weather.reading : null;
   const moments = () =>
-    momentsNow({ now: now(), weather, path: hooks.path(), weekend: hooks.weekend() });
+    momentsNow({
+      now: now(),
+      weather: weatherNow(),
+      path: hooks.path(),
+      weekend: hooks.weekend(),
+    });
   const packsOf = (scene: string) => {
     const c = shippedScene(scene);
     return c ? clipPacks(c) : [];
@@ -174,12 +197,7 @@ export function installContextSenses(hooks: ContextHooks): ContextSenses {
     greetedOnArrival = true;
     greet(true);
   };
-  void hooks.weather().then(
-    (w) => {
-      weather = w;
-    },
-    () => undefined
-  );
+  askWeather();
   after(Math.max(GREET_MS - LOAD_MS, WEATHER_WAIT_MS), arrive);
 
   // The theme going dark or light.
@@ -281,6 +299,9 @@ export function installContextSenses(hooks: ContextHooks): ContextSenses {
       return true;
     },
     check() {
+      // A tab stays open for hours, and overnight. Here and not in play(), which
+      // would choose its scene before the answer came.
+      if (now().getTime() - weatherAsked >= WEATHER_ASK_MS) askWeather();
       const path = hooks.path();
       if (path === lastPath) return;
       lastPath = path;

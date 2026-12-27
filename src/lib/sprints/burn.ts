@@ -70,6 +70,7 @@ import {
   idealLine,
   idealRemainingAt,
   localDay,
+  plannedStart,
   remainingAt,
   scopeAt,
   sprintLengthDays,
@@ -532,7 +533,8 @@ interface LogDay {
 function logDay(sprint: Sprint, series: SprintSeries | undefined, day: number): LogDay {
   const typed = dayEntry(series, day)?.remaining ?? null;
   const derived = typed === null ? remainingAt(sprint, series, day) : null;
-  const plan = day === 0 && typed === null && derived === null ? scopeAt(sprint, series, 0) : null;
+  const plan =
+    day === 0 && typed === null && derived === null ? plannedStart(sprint, series) : null;
   return {
     remaining: typed ?? derived ?? plan,
     done: completedAt(sprint, series, day) ?? (plan !== null ? 0 : null),

@@ -6,6 +6,7 @@ import {
   placeScopeLabels,
   scopeLegendEntries,
   scopeMarks,
+  stackTopLabels,
   type BurndownChartRow,
 } from "@/app/(tools)/burndown/charts";
 import { BurnupChart, type BurnupChartRow } from "@/app/(tools)/burnup/charts";
@@ -175,12 +176,43 @@ describe("BurndownChart", () => {
     expect(lineLabels(container)).toEqual(["Today"]);
     expect(screen.getByText("Scope change")).toBeInTheDocument();
   });
+
+  it("settles when the legend it writes changes the plot's height", () => {
+    // A real browser measures the legend, and jsdom's 0 hides what follows: the
+    // names of the bare lines make it taller, the plot shorter, and the labels
+    // are laid out again. That went round for ever, and React stopped the tool
+    // ("Maximum update depth exceeded") on every phone with a scope change.
+    const measure = HTMLElement.prototype.getBoundingClientRect;
+    const spy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (!this.classList.contains("recharts-legend-wrapper")) return measure.call(this);
+        const height = this.querySelectorAll("li").length > 2 ? 48 : 24;
+        return DOMRect.fromRect({ width: 280, height });
+      });
+    try {
+      render(
+        <BurndownChart
+          data={data}
+          scopeChangeDays={[]}
+          todayDay={5}
+          scopeMoves={scopeMoves}
+          width={292}
+          height={200}
+        />
+      );
+      expect(screen.getByText("Scope added")).toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
 
-describe("Burnup's scope markers (shared, outside this fix)", () => {
-  it("keep every amount printed above the plot, as they always were", () => {
+describe("Burnup's scope markers", () => {
+  it("keep every amount printed above the plot, none over another or over Today", () => {
     // Burnup has no tooltip or legend entry for a scope amount, and its scope
-    // line runs along the plot's top edge: its labels stay where they were.
+    // line runs along the plot's top edge: its labels stay above the plot, a
+    // crowded one on a row further up.
     const data: BurnupChartRow[] = Array.from({ length: 15 }, (_, day) => ({
       day,
       scope: 30 + (day >= 3 ? 8 : 0),
@@ -193,16 +225,50 @@ describe("Burnup's scope markers (shared, outside this fix)", () => {
       { day: 6, added: 0, removed: 5 },
     ];
     const { container } = render(
-      <BurnupChart data={data} todayDay={7} scopeMoves={scopeMoves} width={292} height={200} />
+      <BurnupChart data={data} todayDay={7} scopeMoves={scopeMoves} width={292} height={260} />
     );
-    const labels = ["+13 −12", "+10.5 −12.5", "+8", "−5"];
-    expect(lineLabels(container)).toEqual(expect.arrayContaining([...labels, "Today"]));
-    // All on Today's line above the plot: none moved inside or dropped.
-    const y = (text: string) =>
-      Array.from(container.querySelectorAll("text.recharts-label"))
-        .find((t) => t.textContent === text)
-        ?.getAttribute("y");
-    for (const label of labels) expect(y(label)).toBe(y("Today"));
+    const labels = ["+13 −12", "+10.5 −12.5", "+8", "−5", "Today"];
+    expect(lineLabels(container)).toEqual(expect.arrayContaining(labels));
+    const boxes = labels.map((label) => {
+      const el = Array.from(container.querySelectorAll("text.recharts-label")).find(
+        (t) => t.textContent === label
+      )!;
+      const width = label.length * 7;
+      const y = Number(el.getAttribute("y")) + Number(el.getAttribute("dy") ?? 0);
+      return { label, y, from: Number(el.getAttribute("x")) - width / 2, width };
+    });
+    const plotTop = Math.min(
+      ...Array.from(container.querySelectorAll(".recharts-cartesian-grid line")).map((l) =>
+        Number(l.getAttribute("y1"))
+      )
+    );
+    for (const a of boxes) {
+      expect(a.y).toBeLessThan(plotTop);
+      // Its top edge is inside the chart, not cut off above it.
+      expect(a.y).toBeGreaterThanOrEqual(10);
+      for (const b of boxes) {
+        if (a === b || Math.abs(a.y - b.y) >= 14) continue;
+        const apart = a.from + a.width <= b.from || b.from + b.width <= a.from;
+        expect(apart, `${a.label} over ${b.label}`).toBe(true);
+      }
+    }
     expect(screen.queryByText("Scope added")).not.toBeInTheDocument();
+  });
+
+  it("stay on one row while they have the room", () => {
+    expect(
+      stackTopLabels([
+        { x: 40, label: "+8" },
+        { x: 90, label: "−5" },
+        { x: 140, label: "Today" },
+      ])
+    ).toEqual([0, 0, 0]);
+    expect(
+      stackTopLabels([
+        { x: 40, label: "+8" },
+        { x: 55, label: "−5" },
+        { x: 70, label: "Today" },
+      ])
+    ).toEqual([0, 1, 0]);
   });
 });

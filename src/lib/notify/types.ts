@@ -66,7 +66,7 @@ export interface PolicyContext {
   /** A modal dialog or sheet is open. */
   dialogOpen: boolean;
   /**
-   * Amr's chat is open as the phone's full-height sheet, or down the side with
+   * Amr's panel is open as the phone's full-height sheet, or down the side with
    * too little room beside it for a toast (lib/layout/amr-sheet's
    * amrHoldsToasts). Not a dialog for the toaster's lift; the policy holds
    * what can wait.

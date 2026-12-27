@@ -4,7 +4,7 @@
  * AI and for finding things), and nothing for what has no words.
  */
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import { stripRichHtmlTags } from "./search";
+import { noteText } from "./search";
 
 const flat = (text: string | undefined) => (text ?? "").replace(/\s+/g, " ").trim();
 
@@ -12,11 +12,13 @@ export function objectWords(o: WhiteboardObject): string {
   switch (o.type) {
     case "sticky":
     case "text":
+      return flat(noteText(o.content));
+    // Plain text always, as the board draws it.
     case "rect":
     case "ellipse":
     case "diamond":
     case "triangle":
-      return flat(o.content ? stripRichHtmlTags(o.content) : "");
+      return flat(o.content);
     case "card":
       return flat(o.title);
     case "voting":
@@ -34,7 +36,7 @@ export function objectWords(o: WhiteboardObject): string {
     case "table":
       return (o.rows ?? [])
         .flat()
-        .map((cell) => flat(stripRichHtmlTags(cell ?? "")))
+        .map((cell) => flat(cell))
         .filter((cell) => cell !== "")
         .join(", ");
     default:

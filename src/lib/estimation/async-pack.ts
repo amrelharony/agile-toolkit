@@ -38,6 +38,8 @@ import { fromBase64Url, toBase64Url } from "@/lib/realtime/vote-room/crypto";
 import { cleanName, cleanText, shareableText } from "@/lib/realtime/sanitize";
 import { nameKey } from "@/lib/team/names";
 import { wellFormed } from "@/lib/utils/well-formed";
+import { latinCommas } from "@/lib/utils/typed-list";
+import { sameStored } from "@/lib/utils/put-back";
 import {
   POKER_ASYNC_MAX,
   type PokerAsyncReply,
@@ -159,7 +161,7 @@ function decodeJson(code: string): unknown {
 
 /** A typed custom deck as cards: split on commas, trimmed, blanks dropped. */
 export function parseAsyncDeck(input: string): string[] {
-  return input
+  return latinCommas(input)
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
@@ -571,12 +573,11 @@ export function isReplyIn(reply: AsyncReplyCode, round: PokerAsyncRound): boolea
   if (replyProblem(reply, round)) return false;
   const key = nameKey(reply.name);
   const { votes, notes } = replyContent(reply, round);
-  const same = JSON.stringify([votes, notes]);
   return round.replies.some(
     (r) =>
       r.name !== "" &&
       (nameKey(r.name) === key || baseNameKey(r.name) === key) &&
-      JSON.stringify([r.votes, r.notes ?? []]) === same
+      sameStored([r.votes, r.notes ?? []], [votes, notes])
   );
 }
 

@@ -11,6 +11,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { isExampleId } from "@/components/tool-frame/example-data";
 import type { Okr } from "@/lib/stores/workspace-types";
 import { normalizeQuarter } from "@/lib/roadmap/quarters";
+import { AMR_TARGET } from "@/lib/mascot/pictures/target";
 import { krProgressText, okrProgressLabel, resolveLinkedOkrs } from "./okr-links";
 import { focusAfterRemoval } from "./focus";
 
@@ -74,6 +75,7 @@ export function OkrStep({
 
       {okrs.length === 0 ? (
         <EmptyState
+          picture={AMR_TARGET}
           icon={BarChart3}
           padding="md"
           action={
@@ -118,7 +120,7 @@ export function OkrStep({
                   <ul className="ml-7 mt-2 space-y-1 text-xs text-sub" aria-label="Its key results">
                     {okr.keyResults.map((kr) => (
                       <li key={kr.id}>
-                        <span className="text-text">{kr.title}</span>: {krProgressText(kr)}
+                        <bdi className="text-text">{kr.title}</bdi>: {krProgressText(kr)}
                       </li>
                     ))}
                   </ul>
@@ -165,8 +167,10 @@ export function OkrStep({
           </p>
           <ul ref={notesRef} className="space-y-3" aria-label="Key-result notes">
             {notes.map((note, i) => (
-              // Notes are plain strings with no id and never re-sort, so the index is stable.
-              <li key={i} className="flex gap-2">
+              // Notes are plain strings with no id and never re-sort, so the index is
+              // stable; another count (one deleted in another tab) starts the boxes
+              // again, so words being typed are never saved over the next note.
+              <li key={`${notes.length}-${i}`} className="flex gap-2">
                 <BlurInput
                   aria-label={`Key-result note ${i + 1}`}
                   value={note}

@@ -9,12 +9,14 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";
+import { useDraftDay } from "@/hooks/use-today";
 import { isValidScore, type SurveyKind } from "@/lib/nps/score";
 import { NPS_TAG_LIMIT, NPS_TAG_MAX_LENGTH } from "@/lib/stores/workspace-types";
 import {
   RESPONDENT_MAX,
   VERBATIM_MAX,
   emptyResponse,
+  followResponse,
   validateResponse,
   type ResponseDraft,
   type ResponseField,
@@ -94,8 +96,10 @@ export function ResponseForm({
       onSave(values, d);
     },
     resetOnSave: !onCancel,
+    follow: onCancel ? followResponse : false,
   });
   const { draft, update, errors, formRef } = form;
+  useDraftDay(form, onCancel ? null : "date", today);
   useEffect(() => {
     if (autoFocus) formRef.current?.querySelector<HTMLElement>(FIRST_CONTROL)?.focus();
   }, [autoFocus, formRef]);
@@ -171,7 +175,13 @@ export function ResponseForm({
             }
             error={errors.score}
             size="sm"
-            optionsClassName={draft.kind === "nps" ? "grid grid-cols-6 sm:inline-flex" : undefined}
+            // Six to a row on a phone: as wide as the row allows, where the larger
+            // type of presentation mode makes a full-size button too wide for it.
+            optionsClassName={
+              draft.kind === "nps"
+                ? "grid grid-cols-6 gap-0.5 sm:inline-flex sm:gap-1 max-sm:[&>button]:min-w-0"
+                : undefined
+            }
           />
         ) : (
           <p className="text-xs text-sub" data-scale-invalid={errors.score ? "true" : undefined}>

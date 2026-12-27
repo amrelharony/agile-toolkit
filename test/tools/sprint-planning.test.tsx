@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BacklogItem, CapacityPlan, Sprint, Story } from "@/lib/stores/workspace-types";
@@ -23,13 +23,17 @@ vi.mock("@/components/shared/export-button", () => ({
     <pre data-testid="export-markdown">{markdown}</pre>
   ),
 }));
-const undo = vi.hoisted(() => ({ last: null as null | { revert: () => void } }));
+const undo = vi.hoisted(() => ({
+  last: null as null | { revert: () => void; keepOnNavigate?: boolean },
+}));
 vi.mock("@/lib/utils/undoable", () => ({
   undoable: (a: { apply: () => void; revert: () => void }) => {
     undo.last = a;
     a.apply();
   },
 }));
+const notes = vi.hoisted(() => [] as string[]);
+vi.mock("@/lib/utils/undo-note", () => ({ undoNote: (text: string) => notes.push(text) }));
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
@@ -104,6 +108,7 @@ const story = (id: string) => state().stories.find((s) => s.id === id);
 
 beforeEach(() => {
   logs.length = 0;
+  notes.length = 0;
   undo.last = null;
   router.push.mockClear();
   resetSelectedSprint();
@@ -151,6 +156,27 @@ describe("Sprint Planning", () => {
     expect(state().sprints.find((s) => s.id === "s2")?.goal).toBe(
       "Customers can pay with a saved card"
     );
+  });
+
+  it("keeps a goal being typed when another tab saves one, and shows that one where nobody types", () => {
+    renderPlanning();
+    const goal = screen.getByLabelText("Sprint goal");
+    const saved = () => state().sprints.find((s) => s.id === "s2")?.goal;
+    const elsewhere = (text: string) =>
+      act(() => useWorkspaceStore.setState({ sprints: [S1, { ...S2, goal: text }] }));
+    elsewhere("Written there");
+    expect(goal).toHaveValue("Written there");
+    act(() => goal.focus());
+    fireEvent.change(goal, { target: { value: "Typed here" } });
+    elsewhere("Written there again");
+    expect(goal).toHaveValue("Typed here");
+    act(() => goal.blur());
+    expect(saved()).toBe("Typed here");
+    // Left alone, the box never puts its old goal back.
+    act(() => goal.focus());
+    elsewhere("Newer");
+    act(() => goal.blur());
+    expect(saved()).toBe("Newer");
   });
 
   it("moves stories in and out of the sprint", () => {
@@ -226,6 +252,30 @@ describe("Sprint Planning", () => {
       status: "planned",
       pointsPlanned: 0,
     });
+  });
+
+  it("keeps its Undo when the cockpit opens, and takes back only what is still as committed", () => {
+    renderPlanning();
+    fireEvent.click(screen.getByRole("button", { name: "Commit 8 points and start" }));
+    // The page moves on at once, and a plain Undo toast goes with the page it is on.
+    expect(router.push).toHaveBeenCalledWith("/sprint");
+    expect(undo.last?.keepOnNavigate).toBe(true);
+    const s2 = () => state().sprints.find((s) => s.id === "s2")!;
+    state().upsertSprint({ ...s2(), pointsPlanned: 21 });
+    undo.last?.revert();
+    expect(s2()).toMatchObject({ status: "planned", pointsPlanned: 21 });
+  });
+
+  it("leaves the commitment of a sprint that was closed since", () => {
+    renderPlanning();
+    fireEvent.click(screen.getByRole("button", { name: "Commit 8 points and start" }));
+    const s2 = () => state().sprints.find((s) => s.id === "s2")!;
+    const closed = { ...s2(), status: "completed" as const, pointsCompleted: 8 };
+    state().upsertSprint(closed);
+    undo.last?.revert();
+    // Its velocity and say/do read the points planned: closing recorded them.
+    expect(s2()).toEqual(closed);
+    expect(notes).toEqual(["Not undone: Sprint 2 was closed since."]);
   });
 
   it("names the typed number a capacity target and saves the stories' points (J04)", () => {

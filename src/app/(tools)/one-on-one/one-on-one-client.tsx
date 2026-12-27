@@ -19,6 +19,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionCard } from "@/components/shared/section-card";
 import { ResetButton } from "@/components/shared/reset-button";
@@ -33,18 +34,22 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useStableOrder } from "@/hooks/use-stable-order";
 import { useReturnFocus } from "@/hooks/use-return-focus";
+import { useToday } from "@/hooks/use-today";
 import { useInlineEdit } from "@/components/shared/inline-item-editor";
 import { usePersisted } from "@/lib/utils/use-persisted";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { ONE_ON_ONE_ACTIONS } from "@/lib/history/event-actions";
 import { generateOneOnOnePrompts } from "@/lib/ai-prompts/one-on-one";
-import { todayIso } from "@/lib/sprints/series";
-import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
+import { AMR_TWO_CUPS } from "@/lib/mascot/pictures/two-cups";
+import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
+import { findRosterMember, nameKey, useTeamRoster } from "@/lib/team/use-team-roster";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import type { Validation } from "@/lib/utils/form";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import { AGENDA_MAX, AgendaItemRow, STATUS_TONE } from "./agenda-item";
 import { CadenceSection } from "./cadence-section";
 import { DetailsForm } from "./details-form";
@@ -59,7 +64,9 @@ import {
   cadenceByReport,
   cadenceVerdict,
   carriedAgenda,
+  followUpText,
   meetingsThisMonth,
+  memberFor,
   normalizeCadence,
   normalizeMeetings,
   overdueActions,
@@ -126,7 +133,7 @@ export function OneOnOneClient() {
   const { log } = useHistoryLogger("one-on-one");
   const roster = useTeamRoster();
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
 
   // The example lives here only: nothing in it reaches the saved 1:1s.
   const [example, setExample] = useState<OneOnOneExample | null>(null);
@@ -176,7 +183,7 @@ export function OneOnOneClient() {
       ...(values.description ? { description: values.description } : {}),
     };
     // Open topics and unfinished Actions carry over from the prior 1:1.
-    const prior = priorMeeting(meetings, meeting);
+    const prior = priorMeeting(meetings, meeting, preview ? [] : roster);
     if (prior) meeting.agenda = carriedAgenda(prior, () => crypto.randomUUID());
     writeMeetings((list) => [...list, meeting]);
     record(ONE_ON_ONE_ACTIONS.MEETING_LOGGED, {
@@ -210,8 +217,12 @@ export function OneOnOneClient() {
     writeMeetings((list) => list.map((m) => (m.id === meetingId ? { ...m, ...patch } : m)));
 
   const saveDetails = (m: Meeting, values: StartValues) => {
-    const managerMember = findRosterMember(roster, values.manager);
-    const reportMember = findRosterMember(roster, values.report);
+    // A name left as it was is the same person, renamed on the Team page or
+    // not: by name alone the 1:1 would lose them, or go to a namesake.
+    const who = (typed: string, was: string, wasId: string | undefined) =>
+      memberFor(roster, nameKey(typed) === nameKey(was) ? wasId : undefined, typed);
+    const managerMember = who(values.manager, m.manager, m.managerMemberId);
+    const reportMember = who(values.report, m.report, m.reportMemberId);
     writeMeetings((list) =>
       list.map((x) => {
         if (x.id !== m.id) return x;
@@ -301,6 +312,16 @@ export function OneOnOneClient() {
     notesCommittedRef.current = v;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeMeeting?.id]);
+  // Notes saved for this 1:1 in another tab show here too, or the next word
+  // typed here would save this box's older copy over them. Words typed here
+  // and not saved yet stay.
+  const savedNotes = activeMeeting?.notes ?? "";
+  useEffect(() => {
+    if (notesDraft !== notesCommittedRef.current) return;
+    setNotesDraft(savedNotes);
+    notesCommittedRef.current = savedNotes;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedNotes]);
 
   const togglePastExpanded = (id: string) => {
     setExpandedPast((s) => {
@@ -324,19 +345,23 @@ export function OneOnOneClient() {
   };
 
   // A reset clears the 1:1s and the cadences; Undo puts both back.
-  const resetSnapshot = useRef<{ meetings: unknown; cadence: unknown } | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: { meetings: unknown; cadence: unknown } | null = null;
   const reset = () => {
-    resetSnapshot.current = { meetings: stored, cadence: storedCadence };
+    resetSnapshot = { meetings: stored, cadence: storedCadence };
     setStored([]);
     setStoredCadence({});
     setActiveMeetingId(null);
     log(ONE_ON_ONE_ACTIONS.ONE_ON_ONE_RESET, { meetings: meetings.length });
   };
   const undoReset = () => {
-    const snap = resetSnapshot.current;
+    const snap = resetSnapshot;
     if (!snap) return;
-    setStored(snap.meetings);
-    setStoredCadence(snap.cadence);
+    // A 1:1 started since the clear stays.
+    setStored((now: unknown) => putBackDoc(now, snap.meetings, []));
+    setStoredCadence((now: unknown) =>
+      putBackDoc(now, snap.cadence, {}, () => queueMicrotask(keptNote("the cadences")))
+    );
   };
 
   /* ── Numbers ──────────────────────────────────────────────────────── */
@@ -494,7 +519,12 @@ export function OneOnOneClient() {
         />
       </KpiGrid>
 
-      {meetings.length > 0 && <p className="mb-4 text-sm font-medium text-text">{verdict}</p>}
+      {meetings.length > 0 && (
+        <div className="mb-4 flex items-center gap-3">
+          {pastCadence > 0 && <AmrStill picture={AMR_WAITING_TOO_LONG} size="sm" decorative />}
+          <p className="min-w-0 text-sm font-medium text-text">{verdict}</p>
+        </div>
+      )}
 
       <SectionCard title="Start a new 1:1" icon={Plus} className="mb-4">
         <StartForm today={today} onStart={startMeeting} offerAddToRoster={!preview} />
@@ -514,7 +544,9 @@ export function OneOnOneClient() {
                 tabIndex={-1}
                 className="text-sm font-medium text-text break-words rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                {activeMeeting.manager} ↔ {activeMeeting.report} · {activeMeeting.date || "No date"}
+                {/* bdi: after an Arabic name the date would read 10-12-2026. */}
+                <bdi>{activeMeeting.manager}</bdi> ↔ <bdi>{activeMeeting.report}</bdi> ·{" "}
+                {activeMeeting.date || "No date"}
               </h3>
               {activeMeeting.description && !editingDetails && (
                 <p className="mt-1 text-xs text-sub whitespace-pre-wrap">
@@ -612,7 +644,11 @@ export function OneOnOneClient() {
       </div>
 
       {meetings.length === 0 ? (
-        <EmptyState icon={Coffee} action={<LoadExampleButton onLoad={loadExample} />}>
+        <EmptyState
+          picture={AMR_TWO_CUPS}
+          icon={Coffee}
+          action={<LoadExampleButton onLoad={loadExample} />}
+        >
           No 1:1s yet. Start one above to begin tracking your rolling agenda.
         </EmptyState>
       ) : (
@@ -634,14 +670,21 @@ export function OneOnOneClient() {
                       aria-expanded={expanded}
                     >
                       {expanded ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-sub" aria-hidden="true" />
+                        <ChevronDown className="w-3.5 h-3.5 shrink-0 text-sub" aria-hidden="true" />
                       ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-sub" aria-hidden="true" />
+                        <ChevronRight
+                          className="w-3.5 h-3.5 shrink-0 text-sub"
+                          aria-hidden="true"
+                        />
                       )}
                       {/* Wraps on a phone rather than cut the report's name off; one
-                          line, cut short, from sm up where there's room. */}
-                      <span className="min-w-0 break-words text-sm text-text sm:truncate">
-                        {m.date || "No date"} · {m.manager} ↔ {m.report}
+                          line, cut short, from sm up where there's room: the whole
+                          line is its title. */}
+                      <span
+                        className="min-w-0 break-words text-sm text-text sm:truncate"
+                        title={`${m.date || "No date"} · ${m.manager} ↔ ${m.report}`}
+                      >
+                        {m.date || "No date"} · <bdi>{m.manager}</bdi> ↔ <bdi>{m.report}</bdi>
                       </span>
                       <span className="text-xs text-sub shrink-0">
                         {m.agenda.length} item{m.agenda.length === 1 ? "" : "s"}
@@ -685,13 +728,8 @@ export function OneOnOneClient() {
                             {STATUS_LABELS[a.status]}
                           </span>
                           <span className="text-text">{a.text}</span>
-                          {a.action && (
-                            <div className="text-xs mt-1 text-sub">
-                              → {a.action}
-                              {a.owner && ` (${a.owner})`}
-                              {a.dueDate && ` · due ${a.dueDate}`}
-                              {a.status === "done" && a.doneAt && ` · done ${a.doneAt}`}
-                            </div>
+                          {followUpText(a) && (
+                            <div className="text-xs mt-1 text-sub">→ {followUpText(a)}</div>
                           )}
                         </div>
                       ))}

@@ -1,8 +1,9 @@
 "use client";
 
 import { forwardRef, useRef, useState } from "react";
-import { Copy, Lock, Pencil, Trash2 } from "lucide-react";
+import { Copy, Pencil, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -21,12 +22,14 @@ import {
   type PlanValues,
 } from "@/lib/hiring/model";
 import { HIRING_KIT_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_READ_ONLY } from "@/lib/mascot/pictures/read-only";
 import { HIRING_FAIRNESS_NOTE } from "@/lib/site/hiring-disclosure";
 import {
   HIRING_PLAN_STATUSES,
   type HiringPlan,
   type HiringPlanStatus,
 } from "@/lib/stores/workspace-types";
+import { editedOver } from "@/lib/utils/edited-over";
 import { AddQuestions, type AddQuestionsHandle } from "./add-questions";
 import { CompetenciesSection } from "./competencies";
 import { CloseOffer } from "./candidates/close-offer";
@@ -176,8 +179,10 @@ export const PlanTab = forwardRef<
         {editing && (
           <RoleForm
             plan={plan}
-            onSave={(values) => {
+            onSave={(edited) => {
               const out = handle.write(plan.id, (p) => {
+                // Only what was changed here: the form follows `plan`, so it is compared with that.
+                const values = editedOver(roleValues(p), roleValues(plan), roleValues(edited));
                 const { summary: _s, ...rest } = p;
                 void _s;
                 return {
@@ -205,8 +210,9 @@ export const PlanTab = forwardRef<
         )}
         {locked && (
           <div className="flex flex-wrap items-center gap-3 rounded-lg border border-info/30 bg-info/10 px-4 py-3 text-sm text-text">
-            <Lock className="h-4 w-4 shrink-0 text-info" aria-hidden="true" />
-            <p className="min-w-0 flex-1 basis-56">{HIRING_LOCKED_TEXT}</p>
+            <AmrBeside picture={AMR_READ_ONLY} size="xs" className="min-w-0 flex-1 basis-52">
+              <p>{HIRING_LOCKED_TEXT}</p>
+            </AmrBeside>
             <Button type="button" size="sm" variant="outline" onClick={onCopy}>
               <Copy aria-hidden="true" />
               Save a copy
@@ -227,6 +233,12 @@ export const PlanTab = forwardRef<
       <p className="border-t border-border pt-4 text-xs text-sub">{HIRING_FAIRNESS_NOTE}</p>
     </div>
   );
+});
+
+/** What the role's form holds. */
+const roleValues = (p: Pick<PlanValues, "role" | "summary">) => ({
+  role: p.role,
+  summary: p.summary ?? "",
 });
 
 function RoleForm({

@@ -2,13 +2,13 @@
 
 import type { Ref } from "react";
 import { Flag } from "lucide-react";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
-import { InkMoment } from "@/components/ink/ink-moment";
-import { InkTick } from "@/components/ink/ink-tick";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { SectionCard } from "@/components/shared/section-card";
 import type { ChartText } from "@/lib/charts/chart-text";
 import { NO_VALUE } from "@/lib/charts/chart-text";
+import { AMR_THAT_IS_A_WRAP } from "@/lib/mascot/pictures/that-is-a-wrap";
 import { formatClock } from "@/lib/timer/dock-timer";
 import { cn } from "@/lib/utils";
 import { shortClock } from "./agenda";
@@ -98,21 +98,17 @@ export function RunSummary({
   return (
     <SectionCard title="How it went" icon={Flag} titleSize="sm">
       <div className="flex flex-col gap-5">
-        {/* An ink moment for a finished meeting: a tick by the verdict and a
-            flourish under it, drawn once. The verdict states the result. */}
-        <div className="flex items-start gap-2">
-          {report.finished && <InkTick className="mt-px" />}
-          <div className="min-w-0 flex-1">
-            <p
-              ref={verdictRef}
-              tabIndex={-1}
-              className="rounded-sm text-sm font-medium text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              role="status"
-            >
-              {runVerdict(report)}
-            </p>
-            {report.finished && <InkMoment mark="flourish" delay={560} className="mt-1" />}
-          </div>
+        {/* A finished meeting: Amr puts the chairs away. The verdict states the result. */}
+        <div className="flex items-center gap-3">
+          {report.finished && <AmrStill picture={AMR_THAT_IS_A_WRAP} size="sm" decorative />}
+          <p
+            ref={verdictRef}
+            tabIndex={-1}
+            className="min-w-0 flex-1 rounded-sm text-sm font-medium text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            role="status"
+          >
+            {runVerdict(report)}
+          </p>
         </div>
         <ChartFigure label="Planned and actual time" summary={text.summary} table={text.table}>
           <ul className="space-y-3">
@@ -121,8 +117,8 @@ export function RunSummary({
               const over = actual > s.plannedSeconds;
               return (
                 <li key={i} className="grid gap-1 text-xs">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="min-w-0 truncate text-text">{s.label}</span>
+                  <div className="flex min-w-0 items-baseline justify-between gap-2">
+                    <span className="min-w-0 text-text [overflow-wrap:anywhere]">{s.label}</span>
                     <span className={cn("shrink-0 font-data", over ? "text-warning" : "text-sub")}>
                       {formatClock(actual)} / {formatClock(s.plannedSeconds)}
                     </span>
@@ -159,8 +155,9 @@ export function RunSummary({
           </p>
         </ChartFigure>
 
-        {rounds.map((s) => (
-          <div key={s.label} className="flex flex-col gap-2">
+        {rounds.map((s, i) => (
+          // By place: two segments can have the same name.
+          <div key={i} className="flex flex-col gap-2">
             <h3 className="text-sm font-medium text-text">
               {report.segments.length > 1 ? `Turns in ${s.label}` : "Turns"}
             </h3>

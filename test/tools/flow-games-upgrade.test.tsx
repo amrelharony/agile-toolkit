@@ -436,6 +436,54 @@ describe("the penny game", () => {
     expect(penny()).toMatchObject({ coins: 20, flipSeconds: [2, 2, 4, 2], real: timed });
   });
 
+  it("leaves a round timed since the settings were saved alone on Undo", async () => {
+    const timed = [{ batch: 20, allDoneSeconds: 80 }];
+    const play = { coins: 20, flipSeconds: [2, 2, 2, 2], batches: [20, 5, 1], real: timed };
+    seed([pennyRun(1, { play: { ...play, simulated: false } } as Partial<FlowGameRun>)]);
+    renderPage();
+    await screen.findByRole("button", { name: "Save settings" }, SLOW);
+    type("spinbutton", "Coins", "30");
+    click("Save settings");
+    const penny = () => (runById(id(1)) as Extract<FlowGameRun, { game: "penny" }>).play;
+    expect(penny()).toMatchObject({ coins: 30, real: [] });
+    const { revert } = lastUndo();
+    let t = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => t);
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    t += 3_000;
+    click("All done");
+    const since = penny().real;
+    expect(since).toHaveLength(1);
+    act(() => revert());
+    expect(penny()).toMatchObject({ coins: 30, real: since });
+    expect(toastSpy).toHaveBeenCalledWith("Not undone: the game changed again since.", {
+      kind: "warning",
+    });
+    toastSpy.mockClear();
+  });
+
+  it("keeps the keyboard's place through the stopwatch, the station times and the settings", async () => {
+    seed([pennyRun(1)]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Start" }, SLOW));
+    click("First coins out");
+    await waitFor(() => expect(screen.getByRole("button", { name: "All done" })).toHaveFocus());
+    click("All done");
+    for (const box of screen.getAllByRole("spinbutton", { name: /seconds, batches of 20$/ }))
+      fireEvent.change(box, { target: { value: "12.5" } });
+    const save = screen.getByRole("button", { name: "Save station times" });
+    save.focus();
+    fireEvent.click(save);
+    // The boxes stay open, and say it.
+    statusSays(/^Station times saved\.$/);
+    expect(screen.getByRole("button", { name: "Save station times" })).toHaveFocus();
+    type("spinbutton", "Coins", "24");
+    click("Save settings");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Save settings" })).toHaveFocus()
+    );
+  });
+
   it("cancels the stopwatch without saving, and holds Save settings while it runs", async () => {
     seed([pennyRun(1)]);
     renderPage();
@@ -495,6 +543,31 @@ describe("the penny game", () => {
     act(() => lastUndo().revert());
     expect(real()).toEqual([earlier]);
   });
+
+  it("leaves the times taken again since alone when the replaced ones are undone", async () => {
+    const earlier = { batch: 20, allDoneSeconds: 80 };
+    const play = { coins: 20, flipSeconds: [2, 2, 2, 2], batches: [20, 5, 1], real: [earlier] };
+    seed([pennyRun(1, { play: { ...play, simulated: false } } as Partial<FlowGameRun>)]);
+    let t = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => t);
+    renderPage();
+    const time = async (ms: number) => {
+      fireEvent.click(await screen.findByRole("button", { name: "Start" }, SLOW));
+      t += ms;
+      click("All done");
+    };
+    await time(3_000);
+    const { revert } = lastUndo();
+    await time(5_000);
+    act(() => revert());
+    const real = (runById(id(1)) as Extract<FlowGameRun, { game: "penny" }>).play.real;
+    expect(real).toEqual([{ batch: 20, allDoneSeconds: 5 }]);
+    expect(toastSpy).toHaveBeenCalledWith(
+      "Not undone: the times for batches of 20 changed again since.",
+      { kind: "warning" }
+    );
+    toastSpy.mockClear();
+  });
 });
 
 describe("the dot game and the docked timer", () => {
@@ -509,6 +582,12 @@ describe("the dot game and the docked timer", () => {
     });
     expect(dock()?.endsAt).not.toBeNull();
     expect(logs).toEqual([{ action: A.ROUND_STARTED, payload: { game: "dots", round: 1 } }]);
+    // Paused from the pill on another page: this one says so and runs it on.
+    act(() => useDockTimer.getState().pause());
+    expect(screen.getByText("Paused")).toBeInTheDocument();
+    click("Resume");
+    expect(dock()?.endsAt).not.toBeNull();
+    expect(screen.queryByText("Paused")).toBeNull();
     type("spinbutton", "Done", "4");
     type("spinbutton", "In progress", "6");
     type("spinbutton", "Rejected", "1");
@@ -556,6 +635,19 @@ describe("the dot game and the docked timer", () => {
     expect(logs).toEqual([]);
   });
 
+  it("starts no clock on minutes a round can't have, and says why", async () => {
+    seed([dotsRun(1)]);
+    renderPage();
+    await screen.findByRole("button", { name: "Start round" }, SLOW);
+    type("spinbutton", "Minutes", "15");
+    click("Start round");
+    expect(dock()).toBeNull();
+    statusSays(/^A round is 1 to 10 minutes\.$/);
+    type("spinbutton", "Minutes", "5");
+    click("Start round");
+    expect(dock()?.totalSeconds).toBe(300);
+  });
+
   it("refuses a round with counts missing", async () => {
     seed([dotsRun(1)]);
     renderPage();
@@ -566,6 +658,48 @@ describe("the dot game and the docked timer", () => {
 });
 
 describe("ball pass on the step timer", () => {
+  it("never takes half a number for no estimate, and keeps the keyboard's place", async () => {
+    seed([ballRun(1)]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Start round" }, SLOW));
+    const box = () =>
+      screen.getByRole<HTMLInputElement>("spinbutton", { name: "How many balls will you pass?" });
+    await waitFor(() => expect(box()).toHaveFocus());
+    // "1e": the browser gives "" for it.
+    Object.defineProperty(box(), "validity", { value: { badInput: true }, configurable: true });
+    click("Next step");
+    expect(screen.getByText("The estimate is a whole number from 0 to 999.")).toBeInTheDocument();
+    Object.defineProperty(box(), "validity", { value: { badInput: false }, configurable: true });
+    click("Next step");
+    click("+1 ball (0 passed)");
+    const off = screen.getByRole("button", { name: /^Take one off/ });
+    off.focus();
+    fireEvent.click(off);
+    expect(screen.getByRole("button", { name: "Take one off (0 passed)" })).toHaveFocus();
+    fireEvent.click(off);
+    expect(screen.getByRole("button", { name: "+1 ball (0 passed)" })).toBeInTheDocument();
+  });
+
+  it("counts on from what another tab counted in the same round", async () => {
+    seed([ballRun(1)]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Start round" }, SLOW));
+    click("Next step");
+    click("+1 ball (0 passed)");
+    const played = () => (runById(id(1)) as Extract<FlowGameRun, { game: "ball-point" }>).play;
+    act(() => {
+      useFlowGames.setState((s) => ({
+        runs: s.runs.map((r) =>
+          r.game === "ball-point"
+            ? { ...r, play: { ...r.play, rounds: [{ n: 1, actual: 5, dropped: 2 }] } }
+            : r
+        ),
+      }));
+    });
+    click("+1 ball (5 passed)");
+    expect(played().rounds).toEqual([{ n: 1, actual: 6, dropped: 2 }]);
+  });
+
   it("moves the dock through Plan, Play and Improve, saving each step", async () => {
     seed([ballRun(1)]);
     renderPage();

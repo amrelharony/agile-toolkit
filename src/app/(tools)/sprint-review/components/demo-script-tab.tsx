@@ -40,6 +40,7 @@ import {
   demoMinutes,
   moveItem,
   shortName,
+  withOldDemo,
   withStoriesInDemo,
 } from "../doc";
 import { byData, focusMoved, focusSoon } from "../focus";
@@ -110,12 +111,26 @@ export function DemoScriptTab({ source }: { source: ReviewSource }) {
     // Focus moves on to the next item (else the previous one), or to the
     // add form once the script is empty.
     const neighbour = features[index + 1] ?? features[index - 1];
-    removeWithUndo<DemoFeature>({
+    undoable({
       label: f.name.trim()
         ? `Removed “${shortName(f.name)}” from the demo`
         : `Removed demo item ${index + 1}`,
-      update: updateFeatures,
-      match: (x) => x.id === f.id,
+      apply: () => updateFeatures((list) => list.filter((x) => x.id !== f.id)),
+      revert: () => {
+        let kept = false;
+        updateFeatures((list) => {
+          // Its story was added again since: one item, as it was.
+          if (list.some((x) => x.id === f.id)) {
+            const demo = withOldDemo(list, [f], source.stories);
+            kept = demo.kept;
+            return demo.features;
+          }
+          const next = [...list];
+          next.splice(Math.min(index, next.length), 0, f);
+          return next;
+        });
+        if (kept) undoNote("Kept what was changed in the demo since.");
+      },
     });
     record(SPRINT_REVIEW_ACTIONS.ITEM_REMOVED, { featureId: f.id, name: f.name });
     focusSoon(() =>
@@ -306,7 +321,9 @@ function DemoRow({
       </span>
       <div className="min-w-0 flex-1 basis-48 space-y-1">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-text">
-          <span className={f.name.trim() ? "font-medium" : "italic text-sub"}>{name}</span>
+          <span className={cn("min-w-0", f.name.trim() ? "font-medium" : "italic text-sub")}>
+            {name}
+          </span>
           <span className="font-data text-xs text-sub">
             {minutes === null ? "Not timed" : `${fmt(minutes)} min`}
           </span>

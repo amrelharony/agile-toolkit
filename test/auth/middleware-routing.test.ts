@@ -405,8 +405,6 @@ describe("bypass paths", () => {
     "/api/health",
     "/api/mcp",
     "/api/mcp/x",
-    "/api/agent/stream",
-    "/api/agent/visitor",
     "/api/ai/tool/visitor",
     "/api/guest/redeem",
     "/api/comics/hit",
@@ -446,11 +444,11 @@ describe("bypass paths", () => {
     "/api/comics/stats/x",
     "/api/mascot/weather/x",
     "/api/mascot",
-    // Amr's AI for visitors is one exact path, never a prefix.
-    "/api/agent/visitor/x",
-    "/api/agent/visitors",
+    // The removed AI chat's routes: nothing lets them past any more.
+    "/api/agent/stream",
+    "/api/agent/visitor",
     "/api/agent",
-    // The tools' visitor AI is one exact path too; the owner's route beside it
+    // The tools' visitor AI is one exact path, never a prefix; the owner's route beside it
     // and anything under either stay checked.
     "/api/ai/tool",
     "/api/ai/tool/",

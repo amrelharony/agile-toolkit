@@ -8,8 +8,11 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { LongText } from "@/components/shared/long-text";
+import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -19,7 +22,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import type { RedTeamFinding, Workspace } from "@/lib/stores/workspace-types";
 import { generateAIRedTeamPrompts } from "@/lib/ai-prompts/ai-red-team";
 import {
@@ -34,18 +39,24 @@ import {
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { AI_RED_TEAM_ACTIONS } from "@/lib/history/event-actions";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
+import { focusPastDisabled } from "@/lib/utils/focus-soon";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { tint } from "@/lib/utils/theme-color";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
+import { savedDay } from "@/lib/utils/formatters";
 
 // Lazy-load — adapter chunks stay async, so users who only log findings
 // manually never pay the BYOK runtime cost.
-const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
-  ssr: false,
-  loading: () => (
-    <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
-  ),
-});
+const AiRunPanel = dynamic(
+  part(() => import("@/components/shared/ai-run-panel")),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
+    ),
+  }
+);
 
 const SEVERITIES: RedTeamFinding["severity"][] = ["low", "medium", "high", "critical"];
 const COLORS: Record<RedTeamFinding["severity"], string> = SEVERITY_SCALE;
@@ -72,6 +83,7 @@ export function AIRedTeamClient() {
   // button toggles the panel below the prompt textarea.
   const [probeOpen, setProbeOpen] = useState(false);
   const llm = useActiveLlm();
+  const needs = useRequiredBoxes(exportRef, { vector }, { vector: "Enter the attack vector." });
 
   function add() {
     if (!vector.trim() || triesCount === null) return;
@@ -119,8 +131,12 @@ export function AIRedTeamClient() {
     });
   }
 
-  function remove(id: string) {
-    removeOne(id);
+  function remove({ id, attackVector }: RedTeamFinding) {
+    removeRowWithUndo({
+      name: attackVector,
+      lists: ["redTeamFindings"],
+      remove: () => removeOne(id),
+    });
     log(AI_RED_TEAM_ACTIONS.FINDING_REMOVED, { id });
   }
 
@@ -168,7 +184,7 @@ export function AIRedTeamClient() {
       "Tries",
     ],
     rows: list.map((x) => [
-      x.loggedAt.slice(0, 10),
+      savedDay(x.loggedAt),
       x.attackVector,
       x.severity,
       x.successful ? "yes" : "no",
@@ -206,12 +222,17 @@ export function AIRedTeamClient() {
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <Input
-                placeholder="Attack vector (e.g. prompt injection)"
-                aria-label="Attack vector"
-                value={vector}
-                onChange={(e) => setVector(e.target.value)}
-              />
+              <Field label="Attack vector" hideLabel error={needs.missing.vector}>
+                {(field) => (
+                  <Input
+                    {...field}
+                    aria-required
+                    placeholder="Attack vector (e.g. prompt injection)"
+                    value={vector}
+                    onChange={(e) => setVector(e.target.value)}
+                  />
+                )}
+              </Field>
               <Select
                 value={severity}
                 onValueChange={(v) => setSeverity(v as RedTeamFinding["severity"])}
@@ -364,7 +385,10 @@ export function AIRedTeamClient() {
                       <span className="flex items-center gap-2 shrink-0">
                         {state === "open" && (
                           <button
-                            onClick={() => resolve(x.id)}
+                            onClick={(e) => {
+                              focusPastDisabled(e.currentTarget);
+                              resolve(x.id);
+                            }}
                             aria-label={`Mark resolved: ${x.attackVector}`}
                             title="Mark resolved"
                             className="min-touch-coarse -m-1 p-1 text-success hover:text-success"
@@ -373,7 +397,14 @@ export function AIRedTeamClient() {
                           </button>
                         )}
                         <button
-                          onClick={() => remove(x.id)}
+                          data-remove-row
+                          onClick={(e) =>
+                            removeFocusedRow(
+                              e.currentTarget,
+                              () => remove(x),
+                              () => exportRef.current?.querySelector<HTMLElement>("input")
+                            )
+                          }
                           aria-label={`Remove finding: ${x.attackVector}`}
                           className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger"
                         >
@@ -383,7 +414,11 @@ export function AIRedTeamClient() {
                     </div>
                     {x.promptUsed && (
                       <pre className="text-xs text-sub bg-surface rounded p-2 overflow-x-auto whitespace-pre-wrap mt-1">
-                        {x.promptUsed.slice(0, 300)}
+                        <LongText
+                          text={x.promptUsed}
+                          max={300}
+                          of={`the prompt: ${x.attackVector}`}
+                        />
                       </pre>
                     )}
                   </li>

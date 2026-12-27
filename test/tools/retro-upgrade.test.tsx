@@ -409,6 +409,26 @@ describe("common words (keyword grouping)", () => {
     expect(keywordThemes(cards(["a b", "a b"]), { maxThemes: 0 })).toEqual([]);
   });
 
+  it("reads no words in a link or an email address", () => {
+    const themes = keywordThemes(
+      cards([
+        "Flaky build https://ci.example.com/run/41",
+        "Slow review, see https://git.example.com/pr/9",
+        "Ask sam@mail.example.com about access",
+        "Flaky login test",
+        "Demo notes (www.example.com/t)",
+        "Long standups",
+        "Quiet week",
+        "Outage on Tuesday",
+      ])
+    );
+    expect(themes.map((t) => [t.keyword, t.cardIds])).toEqual([["flaky", ["c0", "c3"]]]);
+    // A long run of @ signs is read in one go, not over and over.
+    const start = performance.now();
+    keywordThemes(cards(["@".repeat(3000), "a@".repeat(1500)]));
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it("handles a huge board and caps the themes", () => {
     const many = Array.from({ length: 500 }, (_, i) =>
       card(`h${i}`, "start", { text: `topic${i % 20} detail${i % 7} unique${i}` })

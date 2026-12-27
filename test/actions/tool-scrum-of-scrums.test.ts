@@ -11,18 +11,43 @@
  *   4. staleBlockers surfaces ONLY open blockers aged ≥3 days
  *   5. mark_resolved resolves an entry, is idempotent on an already-
  *      resolved row, and returns {updated:false} for an unknown id
+ *   6. a dependency on the Dependency Map stands where its edge does, and
+ *      resolving it closes the edge, in the tab and over MCP
  *
  * The registry is a process-wide singleton; we import the side-effect
  * registration module once and don't unregister.
  */
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+
+const rows = vi.hoisted(() => new Map<string, unknown>());
+vi.mock("@/lib/actions/server-store", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/actions/server-store")>();
+  return {
+    ...actual,
+    serverListEntities: vi.fn(async (_u: string, kind: string) =>
+      Array.from(rows.entries())
+        .filter(([k]) => k.startsWith(`${kind}/`))
+        .map(([, v]) => v)
+    ),
+    serverGetEntity: vi.fn(
+      async (_u: string, kind: string, id: string) => rows.get(`${kind}/${id}`) ?? null
+    ),
+    serverUpsertEntity: vi.fn(async (_u: string, kind: string, entity: { id: string }) => {
+      rows.set(`${kind}/${entity.id}`, entity);
+    }),
+  };
+});
+
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { SosEntry } from "@/lib/stores/workspace-types";
+import type { DependencyEdge, DependencyMap, SosEntry } from "@/lib/stores/workspace-types";
+import { addDays } from "@/lib/flow/days";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 // Side-effect import — registers the actions on the singleton.
 import "@/lib/actions/tools/scrum-of-scrums";
+import "@/lib/actions/workspace";
 
 const EXPECTED_ACTIONS = [
   "tool.scrum_of_scrums.list_state",
@@ -37,9 +62,9 @@ function ctx() {
   };
 }
 
-/** Date string N whole days before today (UTC), YYYY-MM-DD. */
+/** The local day N whole days before today, YYYY-MM-DD, as the page has it. */
 function daysAgo(n: number): string {
-  return new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+  return addDays(todayLocalISO(), -n) as string;
 }
 
 /** Build a fully-formed SosEntry. Required: id / meetingDate / team /
@@ -199,5 +224,130 @@ describe("tool.scrum_of_scrums.mark_resolved", () => {
     const action = registry.get("tool.scrum_of_scrums.mark_resolved");
     const result = (await action!.handler({ id: "nope" }, ctx())) as { updated: boolean };
     expect(result.updated).toBe(false);
+  });
+});
+
+/**
+ * The page reads a dependency's status from its edge on the Dependency Map,
+ * so an entry resolved without it stayed open there and carried forward.
+ */
+describe.each(["tab", "mcp"] as const)("a dependency on the Dependency Map (%s)", (transport) => {
+  const MAP_ID = "dependency-map:current";
+  const waits = seed({
+    id: "dep",
+    team: "Checkout",
+    kind: "dependency",
+    text: "New API",
+    blockedBy: "Payments",
+    loggedAt: "2026-12-10T09:00:00.000Z",
+  });
+  const own = { sourceRef: { tool: "scrum-of-scrums", id: "dep" } } as Partial<DependencyEdge>;
+  const edge = (id: string, over: Partial<DependencyEdge> = {}): DependencyEdge => ({
+    id,
+    from: "co",
+    to: "pay",
+    kind: "needs",
+    status: "open",
+    ...over,
+  });
+
+  const put = (entry: SosEntry, edges: DependencyEdge[]) => {
+    const map: DependencyMap = {
+      id: MAP_ID,
+      nodes: [
+        { id: "co", label: "Checkout" },
+        { id: "pay", label: "Payments" },
+      ],
+      edges,
+    };
+    if (transport === "tab") {
+      useWorkspaceStore.setState({ sosEntries: [entry], dependencyMaps: [map] });
+    } else {
+      rows.set(`workspace:sosEntry/${entry.id}`, entry);
+      rows.set(`workspace:dependencyMap/${MAP_ID}`, map);
+    }
+  };
+  const edgeNow = (id: string) => {
+    const map =
+      transport === "tab"
+        ? useWorkspaceStore.getState().dependencyMaps?.find((m) => m.id === MAP_ID)
+        : (rows.get(`workspace:dependencyMap/${MAP_ID}`) as DependencyMap);
+    return map?.edges.find((e) => e.id === id);
+  };
+  const run = (id: string, params: unknown) => {
+    const action = registry.get(id)!;
+    return transport === "tab"
+      ? action.handler(params, ctx())
+      : action.mcpHandler!(params, { ...ctx(), source: "mcp" });
+  };
+  const markResolved = () => run("tool.scrum_of_scrums.mark_resolved", { id: "dep" });
+
+  beforeEach(() => {
+    rows.clear();
+    useWorkspaceStore.setState({ sosEntries: [], dependencyMaps: [] });
+  });
+
+  it("is resolved on the map too, whoever drew the edge", async () => {
+    put(waits, [edge("e1", own)]);
+    expect(await markResolved()).toEqual({ updated: true });
+    expect(edgeNow("e1")).toMatchObject({ status: "resolved", resolvedAt: expect.any(String) });
+
+    put(waits, [edge("pi", { sourceRef: { tool: "pi-planning", id: "f1" } })]);
+    await markResolved();
+    expect(edgeNow("pi")?.status).toBe("resolved");
+  });
+
+  it("repairs an entry resolved without its edge, but never closes a later dependency", async () => {
+    const resolved: SosEntry = { ...waits, status: "resolved", resolvedAt: "2026-12-12" };
+    put(resolved, [edge("e1", own), edge("later")]);
+    expect(await markResolved()).toEqual({ updated: true });
+    expect(edgeNow("e1")?.status).toBe("resolved");
+    expect(edgeNow("later")?.status).toBe("open");
+
+    put(resolved, [edge("later")]);
+    await markResolved();
+    expect(edgeNow("later")?.status).toBe("open");
+  });
+
+  it("list_state gives it the status the page shows", async () => {
+    put(waits, [
+      edge("e1", { ...own, status: "resolved", resolvedAt: "2026-12-12T10:00:00.000Z" }),
+    ]);
+    expect(await run("tool.scrum_of_scrums.list_state", {})).toMatchObject({
+      byStatus: { open: 0, resolved: 1 },
+      items: [{ id: "dep", status: "resolved" }],
+    });
+  });
+
+  it("workspace.sos_entry.update resolves and reopens the edge, and leaves it on other edits", async () => {
+    put(waits, [edge("e1", { ...own, status: "at-risk" })]);
+    const update = (patch: Partial<SosEntry>) =>
+      run("workspace.sos_entry.update", { id: "dep", patch });
+    await update({ text: "The new API" });
+    expect(edgeNow("e1")?.status).toBe("at-risk");
+    await update({ status: "resolved", resolvedAt: "2026-12-14" });
+    expect(edgeNow("e1")?.status).toBe("resolved");
+    await update({ status: "open" });
+    expect(edgeNow("e1")).toMatchObject({ status: "open" });
+    expect(edgeNow("e1")).not.toHaveProperty("resolvedAt");
+  });
+
+  it("workspace.sos_entry.update reopens one that was resolved on the map alone", async () => {
+    const delivered = edge("e1", {
+      ...own,
+      status: "resolved",
+      resolvedAt: "2026-12-12T10:00:00.000Z",
+    });
+    const update = (patch: Partial<SosEntry>) =>
+      run("workspace.sos_entry.update", { id: "dep", patch });
+    put(waits, [delivered]);
+    // An edit that sends the stored status along isn't asking to reopen it.
+    await update({ text: "The new API", status: "open" });
+    expect(edgeNow("e1")?.status).toBe("resolved");
+    await update({ status: "open" });
+    expect(edgeNow("e1")?.status).toBe("open");
+    expect(await run("tool.scrum_of_scrums.list_state", {})).toMatchObject({
+      byStatus: { open: 1, resolved: 0 },
+    });
   });
 });

@@ -14,10 +14,12 @@ import {
   Users,
 } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { ResetButton } from "@/components/shared/reset-button";
 import { SectionCard } from "@/components/shared/section-card";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
@@ -27,6 +29,7 @@ import {
   LoadExampleButton,
   isExampleId,
 } from "@/components/tool-frame/example-data";
+import { newestFirst } from "@/lib/ai-prompts/prompt-utils";
 import { generateRefinementPrompts } from "@/lib/ai-prompts/refinement";
 import { liveLink } from "@/lib/handoffs/registry";
 import { sendHandoff } from "@/lib/handoffs/send";
@@ -48,7 +51,11 @@ import {
 import { keptForSprintNote, sprintKeepingStory, storyRemoval } from "@/lib/stories/removal";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
+import { putBack } from "@/lib/utils/put-back";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote as undoKeptNote } from "@/lib/utils/undo-note";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { PassRateAdvanced } from "./advanced";
 import { CriteriaList } from "./criteria-list";
 import { EarlierChecks, type BacklogMatch } from "./earlier-checks";
@@ -87,6 +94,8 @@ import { useEstimationGuideStore } from "@/app/(tools)/estimation-guide/store";
 import { useCardReferences } from "@/app/(tools)/planning-poker/use-card-references";
 import { GUIDE_SCALE, cardsOf } from "@/lib/estimation/decks";
 import { numericCards } from "@/lib/estimation/three-point";
+import { AMR_READY_TO_GO } from "@/lib/mascot/pictures/ready-to-go";
+import { AMR_STORY_CHECK } from "@/lib/mascot/pictures/story-check";
 import { UNSIZED_BATCH_MIN, unsizedBacklog } from "@/lib/relative-sizing/unsized";
 
 /*
@@ -95,19 +104,22 @@ import { UNSIZED_BATCH_MIN, unsizedBacklog } from "@/lib/relative-sizing/unsized
  * earlier sessions once there is one. A refinement with one team never
  * downloads them (nor the AI kit and the Send to menu they bring).
  */
-const StoryTeamRow = dynamic(() => import("./multi-team-row").then((m) => m.StoryTeamRow), {
-  ssr: false,
-});
+const StoryTeamRow = dynamic(
+  part(() => import("./multi-team-row").then((m) => m.StoryTeamRow)),
+  {
+    ssr: false,
+  }
+);
 const StartSessionForm = dynamic(
-  () => import("./multi-team-start").then((m) => m.StartSessionForm),
+  part(() => import("./multi-team-start").then((m) => m.StartSessionForm)),
   { ssr: false }
 );
 const MultiTeamSummaryCard = dynamic(
-  () => import("./multi-team-summary").then((m) => m.MultiTeamSummaryCard),
+  part(() => import("./multi-team-summary").then((m) => m.MultiTeamSummaryCard)),
   { ssr: false }
 );
 const EarlierSessions = dynamic(
-  () => import("./multi-team-earlier").then((m) => m.EarlierSessions),
+  part(() => import("./multi-team-earlier").then((m) => m.EarlierSessions)),
   { ssr: false }
 );
 
@@ -115,6 +127,24 @@ type ResetSnapshot = Pick<
   RefinementStore,
   "criteria" | "history" | "storyName" | "storyDescription" | "currentChecks"
 >;
+
+/** What "Reset checklist" writes over: these fields of the store. */
+const resetFields = (s: RefinementStore): ResetSnapshot => ({
+  criteria: s.criteria,
+  history: s.history,
+  storyName: s.storyName,
+  storyDescription: s.storyDescription,
+  currentChecks: s.currentChecks,
+});
+
+/** The same fields as the reset leaves them. */
+const PRISTINE_CHECKLIST: ResetSnapshot = {
+  criteria: DEFAULT_CRITERIA,
+  history: [],
+  storyName: "",
+  storyDescription: "",
+  currentChecks: {},
+};
 
 /** A story as it is now: example stories live in this tool's store, the rest in the workspace. */
 function findStory(id: string): Story | undefined {
@@ -344,6 +374,7 @@ export function RefinementClient() {
     if (!current) return;
     const before = current.readiness;
     const wasReady = before?.ready === true;
+    let saved = before;
     const { metCount, totalCriteria } = checkCounts(checked, criteria);
     undoable({
       label:
@@ -353,11 +384,16 @@ export function RefinementClient() {
             ? `“${current.title}” is no longer ready`
             : `Saved the checks on “${current.title}”`,
       description: `${metCount} of ${totalCriteria} criteria met`,
-      apply: () => putStory(withReadiness(current, checked, ready)),
+      apply: () => {
+        putStory(withReadiness(current, checked, ready));
+        saved = findStory(current.id)?.readiness;
+      },
       // Only the readiness goes back: points estimated meanwhile stay.
       revert: () => {
         const now = findStory(current.id);
         if (!now) return;
+        // Checked again since: that check stays.
+        if (!stillSaved(now.readiness, saved, `the check of “${now.title}”`)) return;
         const restored: Story = { ...now };
         if (before) restored.readiness = before;
         else delete restored.readiness;
@@ -461,15 +497,20 @@ export function RefinementClient() {
     if (!before || isExampleId(before.id)) return;
     if (storyRemoval(before, sprints) !== "remove-from-sprint") return;
     const sprintName = (before.sprintId && sprintNames.get(before.sprintId)) || "the sprint";
+    let after = before;
     undoable({
       label: `Moved “${before.title}” back to the backlog`,
       description: `It is out of ${sprintName}. Undo puts it back.`,
       apply: () => {
         setStorySprint(before.id, undefined);
         setStoryStatus(before.id, "backlog");
+        after = findStory(before.id) ?? before;
       },
-      // The copy from before the move, sprint moves and all.
-      revert: () => useWorkspaceStore.getState().upsertStory(before),
+      // The move alone, its record with it: what was written since stays.
+      revert: () => {
+        const now = findStory(before.id);
+        if (now) useWorkspaceStore.getState().upsertStory(putBack(now, before, after));
+      },
     });
     log(REFINEMENT_ACTIONS.STORY_UPDATED, { storyId: before.id, removedFromSprint: true });
   }
@@ -587,7 +628,8 @@ export function RefinementClient() {
 
   /* ── Reset and example ────────────────────────────────────────────── */
 
-  const snapshot = useRef<ResetSnapshot | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let snapshot: ResetSnapshot | null = null;
   const pristine =
     history.length === 0 && JSON.stringify(criteria) === JSON.stringify(DEFAULT_CRITERIA);
 
@@ -677,7 +719,9 @@ export function RefinementClient() {
   }, [session, criteria, history]);
 
   const promptConfig = useMemo(() => {
-    const byName = history.map((h) => ({
+    // Stored newest first; newestFirst wants them in the order added.
+    const byName = [...history].reverse().map((h) => ({
+      at: h.date,
       storyName: h.storyName,
       passRate: h.passRate,
       checks: Object.fromEntries((h.checks ?? []).map((c) => [c.criterionId, c.checked])),
@@ -688,6 +732,7 @@ export function RefinementClient() {
         const checked = s.readiness?.checked ?? [];
         const ticked = new Set(checked);
         return {
+          at: s.readiness?.updatedAt,
           storyName: s.title,
           passRate: checkCounts(checked, criteria).passRate,
           checks: Object.fromEntries(criteria.map((c) => [c.id, ticked.has(c.id)])),
@@ -695,7 +740,11 @@ export function RefinementClient() {
       });
     return {
       toolName: "Refinement Checklist",
-      prompts: generateRefinementPrompts({ criteria, history: [...byStory, ...byName] }),
+      // The latest checks first: the prompts list 20 stories.
+      prompts: generateRefinementPrompts({
+        criteria,
+        history: newestFirst([...byStory, ...byName], (c) => c.at),
+      }),
     };
   }, [all, criteria, history]);
 
@@ -747,18 +796,23 @@ export function RefinementClient() {
                 disabled={pristine}
                 onReset={() => {
                   const s = useRefinementStore.getState();
-                  snapshot.current = {
-                    criteria: s.criteria,
-                    history: s.history,
-                    storyName: s.storyName,
-                    storyDescription: s.storyDescription,
-                    currentChecks: s.currentChecks,
-                  };
+                  snapshot = resetFields(s);
                   s.reset();
                   log(REFINEMENT_ACTIONS.REFINEMENT_RESET, {});
                 }}
                 onUndo={() => {
-                  if (snapshot.current) useRefinementStore.setState(snapshot.current);
+                  const was = snapshot;
+                  if (!was) return;
+                  // What was ticked, added or saved since the reset stays;
+                  // its checks go above the ones that come back.
+                  useRefinementStore.setState((s) => {
+                    const now = resetFields(s);
+                    const kept = new Set(s.history.map((h) => h.id));
+                    return {
+                      ...putBackDoc(now, was, PRISTINE_CHECKLIST, undoKeptNote("the checklist")),
+                      history: [...s.history, ...was.history.filter((h) => !kept.has(h.id))],
+                    };
+                  });
                 }}
               />
             </>
@@ -812,7 +866,11 @@ export function RefinementClient() {
           <div className="min-w-0 space-y-6">
             {session.total === 0 ? (
               hydrated ? (
-                <EmptyState icon={ListChecks} action={<LoadExampleButton onLoad={loadExample} />}>
+                <EmptyState
+                  picture={AMR_STORY_CHECK}
+                  icon={ListChecks}
+                  action={<LoadExampleButton onLoad={loadExample} />}
+                >
                   The session lists the backlog stories that aren&rsquo;t ready. Add stories in
                   Sprint Planning or send them to the backlog from another tool, or load an example
                   to see one.
@@ -914,9 +972,12 @@ export function RefinementClient() {
                     }
                   />
                 ) : (
-                  <p className="text-sm text-sub">
-                    Every backlog story is ready. Re-check one below, or plan the sprint with them.
-                  </p>
+                  <AmrBeside picture={AMR_READY_TO_GO}>
+                    <p className="text-sm text-sub">
+                      Every backlog story is ready. Re-check one below, or plan the sprint with
+                      them.
+                    </p>
+                  </AmrBeside>
                 )}
 
                 {walk.length > 0 && (

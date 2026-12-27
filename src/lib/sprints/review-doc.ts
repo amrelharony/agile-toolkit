@@ -292,6 +292,11 @@ export interface ReviewNumbers {
    * they differ from the commitment recorded on the sprint.
    */
   scope?: number;
+  /**
+   * The sprint's stories hold points that aren't used: it is closed, and its
+   * numbers are the ones recorded on it (see reviewFacts).
+   */
+  closed?: true;
 }
 
 /**
@@ -317,7 +322,8 @@ export function reviewNumbers(
   const storyCount = facts ? facts.done.length + facts.notDone.length : 0;
   const doneCount = facts ? facts.done.length : 0;
   const notDonePoints = facts ? totalStoryPoints(facts.notDone) : 0;
-  const base = { storyCount, doneCount, notDonePoints };
+  const closed = !!facts && !facts.fromStories && facts.scope > 0;
+  const base = { storyCount, doneCount, notDonePoints, ...(closed ? { closed } : {}) };
   if (facts?.fromStories) {
     return {
       ...base,

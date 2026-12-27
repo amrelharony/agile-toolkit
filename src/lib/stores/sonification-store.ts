@@ -1,4 +1,5 @@
 "use client";
+import { otherTabsFollower } from "./follow-other-tabs";
 import { safeJSONStorage } from "./safe-storage";
 
 import { create } from "zustand";
@@ -24,6 +25,10 @@ const initial: SonificationPrefs = {
   respectReducedMotion: true,
   lastAutoplayError: undefined,
 };
+
+// A choice made in another tab is made here too, or this tab's next change
+// would put its older ones back.
+const otherTabs = otherTabsFollower("agile-toolkit:sonification");
 
 export const useSonificationStore = create<SonificationPrefs & Actions>()(
   persist(
@@ -54,7 +59,7 @@ export const useSonificationStore = create<SonificationPrefs & Actions>()(
         respectReducedMotion: s.respectReducedMotion,
         // lastAutoplayError intentionally omitted
       }),
-      storage: safeJSONStorage("sonification"),
+      storage: safeJSONStorage("sonification", otherTabs),
       skipHydration: true,
       // v1: sound became opt-in. Everyone who stored prefs under v0 got
       // `enabled: true` as the old default without choosing it, so switch
@@ -68,3 +73,5 @@ export const useSonificationStore = create<SonificationPrefs & Actions>()(
     }
   )
 );
+
+otherTabs.follow(useSonificationStore);

@@ -51,11 +51,11 @@ export function TaskRow({
           {(inDelegate || task.delegateTo) && (
             <span
               className={cn(
-                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5",
+                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 [overflow-wrap:anywhere]",
                 task.delegateTo ? "border-border text-text" : "border-warning/40 text-warning"
               )}
             >
-              <UserRound className="h-3 w-3" aria-hidden="true" />
+              <UserRound className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span className="sr-only">Who takes it: </span>
               {task.delegateTo ?? "Nobody yet"}
             </span>

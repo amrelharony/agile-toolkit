@@ -67,7 +67,11 @@ export function stageMarkdown(b: StageBreakdown): string[] {
   const lines = ["", "## Time in each status", ""];
   if (b.items.length === 0) {
     lines.push(
-      `None of the ${b.approximate} finished items has its moves recorded, so the time in each status isn't known.`
+      `${
+        b.approximate === 1
+          ? "The one finished item has no moves recorded"
+          : `None of the ${b.approximate} finished items has its moves recorded`
+      }, so the time in each status isn't known.`
     );
     return lines;
   }

@@ -5,6 +5,7 @@ import { FileText, Plus, Timer } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
@@ -12,6 +13,7 @@ import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
+import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { StatCard } from "@/components/shared/stat-card";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import {
@@ -22,6 +24,7 @@ import {
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useToday } from "@/hooks/use-today";
 import { generateDaciPrompts } from "@/lib/ai-prompts/daci";
 import { generateDecisionLogPrompts } from "@/lib/ai-prompts/decision-log";
 import { generateRapidPrompts } from "@/lib/ai-prompts/rapid-decision";
@@ -31,6 +34,7 @@ import {
   isDecided,
   templateOf,
   timeToDecide,
+  withChangeUndone,
 } from "@/lib/decisions/model";
 import {
   createDecision,
@@ -44,13 +48,18 @@ import {
 import { DECISION_STATUS_LABEL, TEMPLATES } from "@/lib/decisions/templates";
 import type { DecisionLogConflict } from "@/lib/decisions/legacy-log";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
-import { todayIso } from "@/lib/sprints/series";
+import { AMR_GAVEL } from "@/lib/mascot/pictures/gavel";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Decision, DecisionStatus, DecisionTemplate } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { focusSoon } from "@/lib/utils/focus-soon";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { ConflictNotice, withOldText } from "./conflict-notice";
 import { DecisionCard, type ChangeHow } from "./decision-card";
+import { readExercise, type Exercise } from "@/lib/decisions/exercises";
+import { ExerciseDraft } from "./exercise-draft";
 import { DecisionForm, type NewDecision } from "./decision-form";
 import { buildExample } from "./example";
 import { decisionsToMarkdown } from "./markdown";
@@ -96,9 +105,10 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
   const { log } = useHistoryLogger(page.toolId);
   const history = HISTORY[template];
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [filter, setFilter] = useState<TemplateFilter>("all");
   const [open, setOpen] = useState<ReadonlySet<string>>(NOTHING_OPEN);
+  const [exercise, setExercise] = useState<Exercise | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   // The record to scroll to once it is on screen (from ?id= or a "Supersedes" link).
   const [jumpTo, setJumpTo] = useState<string | null>(null);
@@ -112,6 +122,7 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
   // pressed before the link would hide a record of another form, and the jump would wait.
   const openFromUrl = useCallback((search: URLSearchParams) => {
     const id = readRecordParam(`?${search}`);
+    setExercise(id ? null : readExercise(search));
     if (!id) return;
     setFilter("all");
     setOpen((s) => new Set(s).add(id));
@@ -215,7 +226,20 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
     setOpen((s) => new Set(s).add(id));
     setJumpTo(id);
     const saved = created as Decision | null;
+    if (saved && values.template === "adr") {
+      document.dispatchEvent(
+        new CustomEvent("ae:outcome", { detail: { action: "completed", content: "decision-log" } })
+      );
+    }
     announce(`Added ${saved ? decisionLabel(saved) : "the record"}: ${values.title}`);
+  };
+
+  /** Undo for one change to a record: what was done to it since stays. */
+  const takeBack = (prev: Decision, next: Decision) => {
+    const now = useWorkspaceStore.getState().decisions.find((d) => d.id === prev.id);
+    const back = now && withChangeUndone(now, prev, next, keptNote(decisionLabel(now)));
+    if (back) saveDecision(back);
+    else undoNote(`${decisionLabel(now ?? prev)} has moved on since, so it stays as it is`);
   };
 
   const change = (prev: Decision, next: Decision, how: ChangeHow) => {
@@ -223,7 +247,7 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
       undoable({
         label: how.label,
         apply: () => saveDecision(next),
-        revert: () => saveDecision(prev),
+        revert: () => takeBack(prev, next),
       });
     } else {
       saveDecision(next);
@@ -255,6 +279,7 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
       },
     });
     if (neighbour) setJumpTo(neighbour.id);
+    else focusSoon(() => newRef.current);
     announce(`Deleted ${label}`);
   };
 
@@ -266,7 +291,7 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
     undoable({
       label: `Used the old page's text on ${decisionLabel(d)}`,
       apply: () => saveDecision(next),
-      revert: () => saveDecision(d),
+      revert: () => takeBack(d, next),
     });
     announce(`Used the old page's text on ${decisionLabel(d)}`);
   };
@@ -289,7 +314,11 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
       size="sm"
       className="gap-1"
       aria-expanded={formOpen}
-      onClick={() => setFormOpen((o) => !o)}
+      onClick={() => {
+        setFormOpen((o) => !o);
+        // The empty log's own New button goes as the form opens: the one at the top stays.
+        if (!ref) focusSoon(() => newRef.current);
+      }}
     >
       <Plus className="h-4 w-4" aria-hidden="true" />
       New {spec.label}
@@ -305,14 +334,18 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
     >
       <OnSearchParams onChange={openFromUrl} />
       {!hydrated ? (
-        <p
-          role="status"
-          className="rounded-lg border border-border bg-card px-4 py-10 text-center text-sm text-sub"
-        >
-          Loading decisions…
-        </p>
+        <WorkspaceLoading>Loading decisions…</WorkspaceLoading>
       ) : (
         <div className="space-y-4">
+          {template === "adr" && exercise && (
+            <ExerciseDraft
+              key={exercise.href + exercise.example}
+              exercise={exercise}
+              today={today}
+              disabled={formOpen}
+              onSave={(values) => create(newDecisionId(), values)}
+            />
+          )}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <TemplateSwitch template={template} />
             <div className="flex flex-wrap items-center gap-2">
@@ -375,6 +408,7 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
           {records.length === 0 ? (
             !formOpen && (
               <EmptyState
+                picture={AMR_GAVEL}
                 icon={FileText}
                 action={
                   <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -426,9 +460,11 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
 
               <ResortChip isStale={isStale} onResort={resort} what="Numbers" />
               {ordered.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-border bg-card px-4 py-8 text-center text-sm text-sub">
-                  No {filter === "all" ? "" : `${TEMPLATES[filter].label} `}records yet.
-                </p>
+                <div className="rounded-lg border border-dashed border-border bg-card px-4 py-6 text-sm text-sub">
+                  <AmrBeside picture={AMR_NO_MATCH_FILTER} className="mx-auto w-fit">
+                    <p>No {filter === "all" ? "" : `${TEMPLATES[filter].label} `}records yet.</p>
+                  </AmrBeside>
+                </div>
               ) : (
                 <ul className="space-y-2" aria-label="Decision records">
                   {ordered.map((d) => (

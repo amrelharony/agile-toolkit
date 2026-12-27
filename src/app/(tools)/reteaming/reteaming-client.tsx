@@ -38,6 +38,7 @@ import { Button } from "@/components/ui/button";
 import { useClientToday } from "@/hooks/use-client-today";
 import { RETEAMING_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_RETEAMING } from "@/lib/mascot/pictures/reteaming";
 import { knownTeamNames } from "@/lib/org/team-names";
 import { readOrgTeams } from "@/lib/org/teams";
 import {
@@ -60,6 +61,7 @@ import { reteamingToMarkdown } from "./markdown";
 import type { ReteamingHandle, ReteamingWrite } from "./reteaming-handle";
 import { ReteamingView } from "./reteaming-view";
 import { StartReteaming, type StartDraft, type StartValues } from "./start-form";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TOOL_ID = "reteaming";
 const NONE: readonly never[] = [];
@@ -224,7 +226,7 @@ export function ReteamingClient() {
         ws().upsertReteaming(r);
       }
       setSelectedId(null);
-    });
+    }, cantLoad("the example"));
   const clearExample = () => {
     let removed: Reteaming[] = [];
     undoable({
@@ -274,6 +276,7 @@ export function ReteamingClient() {
           {reteamings.length === 0 ? (
             <>
               <EmptyState
+                picture={AMR_RETEAMING}
                 icon={Split}
                 action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
               >

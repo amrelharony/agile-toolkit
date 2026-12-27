@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { useRouter } from "next/navigation";
-import { BookOpenText, ListChecks, Play, Send, Trash2, Users } from "lucide-react";
+import { BookOpenText, ListChecks, Pencil, Play, Send, Trash2, Users } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -22,7 +22,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -41,9 +40,13 @@ import type { BookEpisode } from "@/lib/comics/book-episodes";
 import { liveLink } from "@/lib/handoffs/registry";
 import { sendHandoffBatch } from "@/lib/handoffs/send";
 import type { HandoffLink, HandoffSource } from "@/lib/handoffs/types";
+import { AMR_OPEN_BOOK } from "@/lib/mascot/pictures/open-book";
 import { useDockTimer } from "@/lib/timer/dock-timer";
 import { currentStep, runSeconds } from "@/lib/timer/step-timer";
+import { editedOver } from "@/lib/utils/edited-over";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { removeWithUndo } from "@/lib/utils/undoable";
+import { ActionEditForm, ActionFields } from "./action-form";
 import { EXAMPLE_EP, buildExample } from "./example";
 import { toMarkdown, type SessionEpisode } from "./markdown";
 import {
@@ -204,6 +207,7 @@ export function SquadSessionClient({
     const wasLive = Boolean(run && !run.finished);
     stopSession();
     if (wasLive) announce("Session stopped.");
+    returnTo("session:start");
   };
 
   // ── Example ───────────────────────────────────────────────
@@ -231,6 +235,23 @@ export function SquadSessionClient({
       match: (a) => a.id === action.id,
     });
 
+  /** The action whose form is open in its row. */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const closeEdit = (id: string) => {
+    setEditingId(null);
+    returnTo(`edit:${id}`);
+  };
+  const saveAction = (id: string, values: ActionDraft, opened: ActionDraft) => {
+    setActions((list) =>
+      list.map((a) =>
+        a.id === id
+          ? { ...a, ...editedOver({ title: a.title, owner: a.owner }, opened, values) }
+          : a
+      )
+    );
+    closeEdit(id);
+  };
+
   const unsent = actions.filter((a) => !isExampleId(a.id) && !liveLink(a.sentTo, "retro-action"));
   const sendAll = () => {
     sendHandoffBatch(
@@ -244,6 +265,8 @@ export function SquadSessionClient({
       })),
       "Added to Retro Actions"
     );
+    // The button goes with nothing left to send: on to the actions it sent.
+    returnTo("actions:list");
   };
 
   return (
@@ -289,6 +312,7 @@ export function SquadSessionClient({
 
         {!episode ? (
           <EmptyState
+            picture={AMR_OPEN_BOOK}
             icon={BookOpenText}
             padding="xl"
             action={<LoadExampleButton onLoad={loadExample} label="Load an example session" />}
@@ -339,7 +363,12 @@ export function SquadSessionClient({
                     </li>
                   ))}
                 </ol>
-                <Button type="button" className="mt-4 gap-1" onClick={start}>
+                <Button
+                  ref={refFor("session:start")}
+                  type="button"
+                  className="mt-4 gap-1"
+                  onClick={start}
+                >
                   <Play aria-hidden="true" />
                   Start the session
                 </Button>
@@ -374,26 +403,7 @@ export function SquadSessionClient({
               {/* Disabled until hydration: text typed earlier would be lost. */}
               <ReadyFieldset>
                 <ItemForm form={form} submitLabel="Add action">
-                  <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
-                    <Field label="What will the team do?" error={form.errors.title} required>
-                      {(control) => (
-                        <Input
-                          {...control}
-                          value={form.draft.title}
-                          onChange={(e) => form.update({ title: e.target.value })}
-                        />
-                      )}
-                    </Field>
-                    <Field label="Who owns it?" error={form.errors.owner}>
-                      {(control) => (
-                        <Input
-                          {...control}
-                          value={form.draft.owner}
-                          onChange={(e) => form.update({ owner: e.target.value })}
-                        />
-                      )}
-                    </Field>
-                  </div>
+                  <ActionFields form={form} />
                 </ItemForm>
               </ReadyFieldset>
 
@@ -402,31 +412,59 @@ export function SquadSessionClient({
                   Nothing agreed yet. Add what the team decides in the last step.
                 </p>
               ) : (
-                <ul className="mt-4 list-none space-y-2">
+                <ul
+                  ref={refFor("actions:list")}
+                  tabIndex={-1}
+                  aria-label="Agreed actions"
+                  className="mt-4 list-none space-y-2 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
                   {actions.map((action) => (
                     <li
                       key={action.id}
                       className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3"
                     >
-                      <span className="min-w-0 flex-1 text-sm text-text">
-                        {action.title}
-                        {action.owner ? (
-                          <span className="block text-xs text-sub">{action.owner}</span>
-                        ) : null}
-                      </span>
-                      <SendToMenu
-                        routes={["retro-action"]}
-                        disabled={isExampleId(action.id)}
-                        item={handoffSource(action)}
-                        sentTo={action.sentTo}
-                        getLinks={() => linksOf(action.id)}
-                        onLinksChange={(fn) => updateLinks(action.id, fn)}
-                      />
-                      <IconButton
-                        label={`Remove ${action.title}`}
-                        icon={<Trash2 aria-hidden="true" />}
-                        onClick={() => removeAction(action)}
-                      />
+                      {editingId === action.id ? (
+                        <ActionEditForm
+                          action={action}
+                          onSave={(values, opened) => saveAction(action.id, values, opened)}
+                          onCancel={() => closeEdit(action.id)}
+                        />
+                      ) : (
+                        <>
+                          <span className="min-w-0 flex-1 basis-48 break-words text-sm text-text">
+                            {action.title}
+                            {action.owner ? (
+                              <span className="block text-xs text-sub">{action.owner}</span>
+                            ) : null}
+                          </span>
+                          <SendToMenu
+                            routes={["retro-action"]}
+                            disabled={isExampleId(action.id)}
+                            item={handoffSource(action)}
+                            sentTo={action.sentTo}
+                            getLinks={() => linksOf(action.id)}
+                            onLinksChange={(fn) => updateLinks(action.id, fn)}
+                          />
+                          <IconButton
+                            ref={refFor(`edit:${action.id}`)}
+                            label={`Edit ${action.title}`}
+                            icon={<Pencil aria-hidden="true" />}
+                            onClick={() => setEditingId(action.id)}
+                          />
+                          <IconButton
+                            label={`Remove ${action.title}`}
+                            icon={<Trash2 aria-hidden="true" />}
+                            data-remove-row=""
+                            onClick={(e) =>
+                              removeFocusedRow(
+                                e.currentTarget,
+                                () => removeAction(action),
+                                () => form.formRef.current?.querySelector("input")
+                              )
+                            }
+                          />
+                        </>
+                      )}
                     </li>
                   ))}
                 </ul>

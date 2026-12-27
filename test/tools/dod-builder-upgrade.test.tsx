@@ -78,10 +78,13 @@ import { EMPTY_CRITERION, validateCriterion } from "@/app/(tools)/dod-builder/fo
 import {
   adherenceChartText,
   adherenceControl,
+  controlSentence,
   adherencePoints,
   adherenceTrend,
+  axisSprint,
 } from "@/app/(tools)/dod-builder/adherence";
 import { COMMON_CRITERIA } from "@/app/(tools)/dod-builder/starter";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 /* ── Fixtures ───────────────────────────────────────────────────────── */
 
@@ -264,6 +267,10 @@ describe("adherence", () => {
     expect(dodVerdict(DOD, three, "Sprint 1")).toMatch(
       /^2 of 3 done stories in Sprint 1 meet the DoD \(67%\)/
     );
+    const one = dodAdherence([story("a", ticked("rev"))], DOD, "s1");
+    expect(dodVerdict(DOD, one, "Sprint 1")).toBe(
+      "0 of 1 done story in Sprint 1 meets the DoD; “Story a” still needs Tests pass in CI."
+    );
     expect(dodVerdict({ items: [] }, a)).toBe("No Definition of Done yet.");
     expect(dodVerdict({ items: [crit("x", "X", false)] }, a)).toBe(
       "1 criterion, none required yet: mark the ones every story must meet."
@@ -290,6 +297,37 @@ describe("adherence", () => {
     );
     // The example never reaches the team's numbers.
     expect(adherenceBySprint(ex.stories, ex.sprints, ex.doc)).toEqual([]);
+  });
+});
+
+describe("a sprint's name on the axis", () => {
+  it("is cut to 12 characters, and keeps the number that tells sprints apart", () => {
+    expect(axisSprint("Sprint 12")).toBe("Sprint 12");
+    expect(axisSprint("Checkout team sprint 2")).toBe("Checkout… 2");
+    expect(axisSprint("Checkout team sprint 21")).toBe("Checkout… 21");
+    expect(axisSprint("Sprint 2026-12")).toBe("Spr… 2026-12");
+    expect(axisSprint("https://files.example.com/x/1")).toBe("https://fil…");
+    expect(axisSprint("Sprint for the payments launch")).toBe("Sprint for …");
+  });
+});
+
+describe("the control limits in a sentence", () => {
+  const points = [80, 80, 0].map((pct, i) => ({
+    sprintId: `s${i}`,
+    name: `Sprint ${i + 1}`,
+    pct,
+    done: 5,
+    meeting: 4,
+  }));
+
+  it("names the sprints outside them, and what they are outside of", () => {
+    const limits = { centerLinePct: 53, uclPct: 100, lclPct: 10 };
+    expect(controlSentence(points, limits)).toBe(
+      "Adherence averages 53% across 3 sprints; Sprint 3 is outside the control limits."
+    );
+    expect(controlSentence(points, { ...limits, lclPct: 0 })).toBe(
+      "Adherence averages 53% across 3 sprints; every sprint is inside the control limits."
+    );
   });
 });
 
@@ -526,6 +564,19 @@ describe("moving the old blob into the workspace", () => {
     history: [{ sprintName: "Sprint 3", totalRequired: 1, completed: 1, ts: "2026-05-01" }],
   };
 
+  it.each([
+    ["Africa/Cairo", CAIRO_NEW_YEAR, "2027-01-01"],
+    ["America/New_York", NEW_YORK_EVENING, "2026-12-24"],
+  ])("gives the day an old check was saved by the clock in %s", (zone, ts, day) =>
+    inZone(zone, () => {
+      const old = { sprintName: "Sprint 3", totalRequired: 1, completed: 1, ts };
+      seed({ definitionsOfDone: [{ ...DOD, history: [old] }] });
+      renderPage();
+      const row = screen.getByText("Sprint 3").closest("tr") as HTMLElement;
+      expect(within(row).getByText(day)).toBeInTheDocument();
+    })
+  );
+
   it("reads the blob until it can move, then copies it once and keeps the blob", () => {
     window.localStorage.setItem(DOD_LEGACY_KEY, JSON.stringify(blob));
     const first = renderPage();
@@ -651,6 +702,15 @@ describe("keyboard focus and in-place edits", () => {
   afterEach(() => vi.unstubAllGlobals());
   /** Runs the frames focusSoon asked for, after React has rendered. */
   const nextFrame = () => act(() => frames.splice(0).forEach((f) => f(0)));
+
+  it("moves focus to the first criterion after starting from the common ones", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Start from common criteria" }));
+    nextFrame();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: new RegExp(`^${COMMON_CRITERIA[0].label}`) })
+    );
+  });
 
   it("moves focus to the next criterion after a delete, then to the add form", () => {
     seed({ definitionsOfDone: [{ ...DOD, items: DOD.items.slice(0, 2) }] });

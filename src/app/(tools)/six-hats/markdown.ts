@@ -1,4 +1,5 @@
 import type { HandoffLink, SixHatsSession, SixHatsThought } from "@/lib/stores/workspace-types";
+import { plural } from "@/lib/charts/chart-text";
 import { hatInfo, hatName } from "./hats";
 import { byHat, hatColumns, isAdoptedSession } from "./session";
 import { balanceSentence } from "./verdict";
@@ -45,7 +46,7 @@ export function toMarkdown(
   } else if (session) {
     const when = [`Started ${mdDate(session.startedAt)}`];
     if (session.closedAt) when.push(`closed ${mdDate(session.closedAt)}`);
-    when.push(`${session.order.length} rounds of ${minutes(session.roundMinutes)}`);
+    when.push(`${plural(session.order.length, "round")} of ${minutes(session.roundMinutes)}`);
     lines.push(when.join(" · "), "");
     lines.push(`**Order:** ${session.order.map((h) => hatInfo(h).name).join(" → ")}`, "");
   }

@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
 import { COMICS_ROUTE } from "@/lib/comics/entry";
 import { comicsArt } from "@/lib/ink/drawings/pages/comics";
+import { AMR_COMING_SOON } from "@/lib/mascot/pictures/coming-soon";
 
 /**
  * A number that isn't released, or doesn't exist. It takes no story on purpose,
@@ -20,6 +21,7 @@ export function ComingSoon() {
       description="Workplace comics by Amr Elharony"
     >
       <EmptyState
+        picture={AMR_COMING_SOON}
         icon={BookImage}
         padding="lg"
         action={

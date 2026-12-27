@@ -8,6 +8,7 @@
  * Pure: no store, no React.
  */
 
+import { editedOver } from "@/lib/utils/edited-over";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import {
   BOARD_LANE_ID_RE,
@@ -24,6 +25,7 @@ import {
   lineKey,
   nextLaneId,
   oneLine,
+  readSessions,
 } from "./model";
 
 /** A space as the form holds it: `id` for one the event already has. */
@@ -107,7 +109,7 @@ export function setupOf(e: OpenSpaceEvent): SetupDraft {
  * The draft with the lane ids the stored event has now added to its
  * `takenIds`: a space or slot added elsewhere while the form was open (Amr's
  * update of the event) is never handed to a new row, so the sessions placed
- * on it go back to Not placed yet rather than under a differently named lane.
+ * on it stay there (`withSetup`) rather than under a differently named lane.
  */
 export function withStoredLanes(
   d: SetupDraft,
@@ -121,6 +123,53 @@ export function withStoredLanes(
       slots: [...(d.takenIds?.slots ?? []), ...stored.slots.map((s) => s.id)],
     },
   };
+}
+
+/**
+ * The spaces (or slots) stored `now` with what the form did to its rows since
+ * it opened on `opened`: one added, changed or removed elsewhere meanwhile
+ * stays that way, after the form's own rows when it is new.
+ */
+function lanesOver<T extends { id: string }>(
+  now: readonly T[],
+  opened: readonly T[],
+  edited: readonly T[],
+  max: number,
+  nameOf: (lane: T) => string
+): T[] {
+  const byId = (lanes: readonly T[]) => new Map(lanes.map((x) => [x.id, x]));
+  const [stored, was] = [byId(now), byId(opened)];
+  const kept = edited.flatMap((x) => {
+    const before = was.get(x.id);
+    const lane = stored.get(x.id);
+    if (!before) return [x];
+    return lane ? [editedOver(lane, before, x)] : [];
+  });
+  const names = new Set(kept.map((x) => lineKey(nameOf(x))));
+  const since = now.filter((x) => !was.has(x.id) && !names.has(lineKey(nameOf(x))));
+  const lanes = [...kept, ...since].slice(0, max);
+  // Each tab took out the other's last one: an event always has a lane.
+  return lanes.length > 0 ? lanes : [...edited];
+}
+
+/**
+ * `now`, the event as stored, with what the set up form changed since it
+ * opened on `opened`: a field nobody touched in the form keeps what another
+ * tab, or Amr, has saved in it meanwhile. Sessions in a space or a time slot
+ * that went go back to Not placed yet.
+ */
+export function withSetup(
+  now: OpenSpaceEvent,
+  opened: OpenSpaceEvent,
+  v: SetupValues
+): OpenSpaceEvent {
+  const { title, theme, date } = v;
+  const next = {
+    ...editedOver(now, opened, { ...opened, title, theme, date }),
+    spaces: lanesOver(now.spaces, opened.spaces, v.spaces, OPEN_SPACE_MAX.spaces, (x) => x.name),
+    slots: lanesOver(now.slots, opened.slots, v.slots, OPEN_SPACE_MAX.slots, (x) => x.label),
+  };
+  return { ...next, sessions: readSessions(now.sessions, next) };
 }
 
 /** A whole number typed in a field: undefined for blank, NaN for anything else. */
@@ -152,6 +201,8 @@ export function validateOpenSpace(d: SetupDraft): Validation<SetupValues, string
   }
   const date = d.date.trim();
   if (date && !isDay(date)) errors.date = "Pick a date, or leave it empty.";
+  // A year left half typed ("0202") is a real day too.
+  else if (date && date < "2000-01-01") errors.date = "Check the year.";
 
   if (d.spaces.length === 0) errors.spaces = "Add at least one space.";
   else if (d.spaces.length > OPEN_SPACE_MAX.spaces) {

@@ -13,14 +13,18 @@ import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { getToolById } from "@/lib/constants/tools";
+import { useFollowedDraft } from "@/hooks/use-followed-draft";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TeamMember } from "@/lib/stores/workspace-types";
 import { nameKey, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
+import { latinCommas } from "@/lib/utils/typed-list";
+import { firstChars } from "@/lib/utils/first-chars";
 import { cn } from "@/lib/utils";
 import { ROSTER_TOOLS } from "./roster-tools";
 import { TeamCharter } from "./charter";
 import { teamArt } from "@/lib/ink/drawings/sections/team";
+import { AMR_NO_TEAM } from "@/lib/mascot/pictures/no-team";
 
 /* -------------------------------------------------------------------------- */
 /*  Helpers                                                                   */
@@ -50,7 +54,7 @@ function toDraft(m: TeamMember): Draft {
 function parseSkills(raw: string): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const part of raw.split(",")) {
+  for (const part of latinCommas(raw).split(",")) {
     const skill = part.trim();
     if (skill && !seen.has(skill.toLowerCase())) {
       seen.add(skill.toLowerCase());
@@ -106,7 +110,7 @@ function initials(name: string): string {
   return (
     words
       .slice(0, 2)
-      .map((w) => w[0])
+      .map((w) => firstChars(w))
       .join("")
       .toUpperCase() || "?"
   );
@@ -145,7 +149,9 @@ function MemberForm({
   onSubmit: (values: MemberValues) => void;
   onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState<Draft>(() => (initial ? toDraft(initial) : EMPTY_DRAFT));
+  const [draft, setDraft] = useFollowedDraft<Draft>(() =>
+    initial ? toDraft(initial) : EMPTY_DRAFT
+  );
   const [submitted, setSubmitted] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const capacityRef = useRef<HTMLInputElement>(null);
@@ -187,7 +193,7 @@ function MemberForm({
       aria-label={initial ? `Edit ${initial.name || "member"}` : "Add a team member"}
       className="flex flex-col gap-3 rounded-lg border border-border bg-surface-deep p-3 sm:p-4"
     >
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Name" required hint={nameHint} error={submitted ? errors.name : undefined}>
           {(props) => (
             <Input
@@ -298,7 +304,7 @@ function MemberRow({
             {member.skills.map((skill) => (
               <li
                 key={skill}
-                className="rounded-full border border-border px-2 py-0.5 text-xs text-sub"
+                className="rounded-full border border-border px-2 py-0.5 text-xs text-sub [overflow-wrap:anywhere]"
               >
                 {skill}
               </li>
@@ -436,6 +442,7 @@ export function TeamClient() {
           </WorkspaceLoading>
         ) : showEmpty ? (
           <EmptyState
+            picture={AMR_NO_TEAM}
             icon={Users}
             padding="xl"
             action={

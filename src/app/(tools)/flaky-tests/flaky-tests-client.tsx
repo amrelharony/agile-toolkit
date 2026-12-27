@@ -9,6 +9,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { ChartCard, ChartFigure } from "@/components/shared/chart-card";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -16,6 +17,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
@@ -23,6 +25,7 @@ import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-f
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useClientToday } from "@/hooks/use-client-today";
 import { generateFlakyPrompts } from "@/lib/ai-prompts/flaky-tests";
 import { xmrLimits } from "@/lib/analytics/control-chart";
 import { enoughData } from "@/lib/analytics/min-sample";
@@ -30,6 +33,9 @@ import { mannKendall } from "@/lib/analytics/trend-test";
 import { plural } from "@/lib/charts/chart-text";
 import { FLAKY_TEST_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_FLAKY_TESTS } from "@/lib/mascot/pictures/flaky-tests";
+import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
 import {
   FLAKY_BOARD_ID,
   FLAKY_HIGH_RATE,
@@ -61,18 +67,28 @@ import {
   weeklyChartText,
   type SortKey,
 } from "./view";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with each chart, not the page. ChartCard reserves the
 // chart's height while the chunk loads.
-const FlakiestTestsChart = dynamic(() => import("./charts").then((m) => m.FlakiestTestsChart), {
-  ssr: false,
-});
-const WeeklyNewChart = dynamic(() => import("./charts").then((m) => m.WeeklyNewChart), {
-  ssr: false,
-});
-const WeeklyControlChart = dynamic(() => import("./charts").then((m) => m.WeeklyControlChart), {
-  ssr: false,
-});
+const FlakiestTestsChart = dynamic(
+  part(() => import("./charts").then((m) => m.FlakiestTestsChart)),
+  {
+    ssr: false,
+  }
+);
+const WeeklyNewChart = dynamic(
+  part(() => import("./charts").then((m) => m.WeeklyNewChart)),
+  {
+    ssr: false,
+  }
+);
+const WeeklyControlChart = dynamic(
+  part(() => import("./charts").then((m) => m.WeeklyControlChart)),
+  {
+    ssr: false,
+  }
+);
 
 // A stable empty list: zustand re-renders forever on a selector that
 // returns a fresh array each call.
@@ -127,7 +143,10 @@ const STATUS_DONE: Record<FlakyStatus, string> = {
 
 export function FlakyTestsClient() {
   const [board, writeStored] = useFlakyBoard();
-  const today = todayLocalISO();
+  // "" in the first HTML, built on another day: a date box's latest day
+  // would stay stuck on it.
+  const day = useClientToday();
+  const today = day || todayLocalISO();
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<FlakyTestBoard | null>(null);
   const preview = example !== null;
@@ -334,12 +353,13 @@ export function FlakyTestsClient() {
 
         <SectionCard title="Log a flaky test" icon={AlertOctagon}>
           <div ref={formRef}>
-            <TestForm key={preview ? "example" : "saved"} today={today} onSave={add} />
+            <TestForm key={preview ? "example" : "saved"} today={day} onSave={add} />
           </div>
         </SectionCard>
 
         {tests.length === 0 ? (
           <EmptyState
+            picture={AMR_FLAKY_TESTS}
             icon={AlertOctagon}
             action={<LoadExampleButton onLoad={() => setExample(buildExample(today))} />}
           >
@@ -348,15 +368,22 @@ export function FlakyTestsClient() {
           </EmptyState>
         ) : (
           <>
-            <p className="text-sm font-medium text-text">{verdict}</p>
+            <div className="flex items-center gap-3">
+              {summary.byStatus.active + summary.byStatus.quarantined === 0 && (
+                <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />
+              )}
+              <p className="min-w-0 text-sm font-medium text-text">{verdict}</p>
+            </div>
 
             {summary.longQuarantined.length > 0 && (
-              <CalloutAlert tone="warning">
-                <strong>Quarantined {QUARANTINE_ALERT_DAYS} days or more:</strong>{" "}
-                {summary.longQuarantined
-                  .map((q) => `${q.name} (${plural(q.days, "day")})`)
-                  .join(", ")}
-                . A quarantined test still hides a bug: plan the fix, or delete the test.
+              <CalloutAlert tone="warning" icon={null}>
+                <AmrBeside picture={AMR_WAITING_TOO_LONG}>
+                  <strong>Quarantined {QUARANTINE_ALERT_DAYS} days or more:</strong>{" "}
+                  {summary.longQuarantined
+                    .map((q) => `${q.name} (${plural(q.days, "day")})`)
+                    .join(", ")}
+                  . A quarantined test still hides a bug: plan the fix, or delete the test.
+                </AmrBeside>
               </CalloutAlert>
             )}
 
@@ -539,7 +566,7 @@ export function FlakyTestsClient() {
                   {trend.trend === "none" || !trend.significant
                     ? "no clear trend in new flaky tests"
                     : `new flaky tests are trending ${trend.trend}`}{" "}
-                  (p = {trend.pValue.toFixed(3)}).
+                  ({pText(trend.pValue, 3)}).
                 </p>
               ) : (
                 <NotEnoughData

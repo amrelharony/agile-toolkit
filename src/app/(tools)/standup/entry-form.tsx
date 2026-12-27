@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Send } from "lucide-react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -230,6 +230,7 @@ export function useEntryForm(
     // The client resets after the save lands: a "Replace entry?" question
     // in between keeps the draft if the user backs out.
     resetOnSave: false,
+    follow: false,
   });
 }
 
@@ -286,31 +287,33 @@ export function EntryForm({
           className="flex-wrap"
         />
       )}
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_11rem]">
-        <PersonPicker
-          label="Team member"
-          value={draft.member}
-          onChange={onMemberChange}
-          error={errors.member}
-          placeholder="Pick or type a name"
-          required
-          offerAddToRoster={offerAddToRoster}
-        />
-        <Field
-          label="Day"
-          error={errors.date}
-          hint={draft.date && draft.date < today ? "Backdated." : undefined}
-        >
-          {(props) => (
-            <Input
-              {...props}
-              type="date"
-              max={today}
-              value={draft.date}
-              onChange={(e) => onDateChange(e.target.value)}
-            />
-          )}
-        </Field>
+      <div className="@container">
+        <div className="grid gap-3 @sm:grid-cols-[minmax(0,1fr)_11rem]">
+          <PersonPicker
+            label="Team member"
+            value={draft.member}
+            onChange={onMemberChange}
+            error={errors.member}
+            placeholder="Pick or type a name"
+            required
+            offerAddToRoster={offerAddToRoster}
+          />
+          <Field
+            label="Day"
+            error={errors.date}
+            hint={draft.date && draft.date < today ? "Backdated." : undefined}
+          >
+            {(props) => (
+              <Input
+                {...props}
+                type="date"
+                max={today}
+                value={draft.date}
+                onChange={(e) => onDateChange(e.target.value)}
+              />
+            )}
+          </Field>
+        </div>
       </div>
       <TextFields
         draft={draft}
@@ -341,14 +344,17 @@ export function EntryEditor({
 }: {
   entry: StandupEntry;
   today: string;
-  onSave: (values: EntryValues) => void;
+  /** `opened` is the entry as it was when the editor opened. */
+  onSave: (opened: StandupEntry, values: EntryValues) => void;
   onCancel: () => void;
 }) {
+  const [opened] = useState(entry);
   const form = useItemForm<EntryDraft, EntryValues, EntryField>({
-    initial: () => draftFrom(entry),
-    // An entry stored with a later day (a clock off by a day) still edits.
-    validate: (d) => validateEntry(d, entry.date > today ? entry.date : today),
-    onSave,
+    initial: () => draftFrom(opened),
+    // The day isn't edited here: an entry stored with one the form for a new
+    // update would refuse (a later day, a year mistyped) still edits.
+    validate: (d) => validateEntry({ ...d, date: today }, today),
+    onSave: (values) => onSave(opened, values),
     resetOnSave: false,
   });
   const { formRef } = form;

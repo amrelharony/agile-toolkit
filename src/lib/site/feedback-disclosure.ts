@@ -15,11 +15,11 @@
 
 /** The notes line, for a visitor. */
 export const FEEDBACK_NOTES_SAVED_VISITOR =
-  "Notes are saved in this browser only. Amr's chat can add a note when you ask, but never reads your notes. Ask Amr to reword sends only the note in the boxes.";
+  "Notes are saved in this browser only. Ask Amr to reword sends only the note in the boxes.";
 
 /** The notes line, for the signed-in owner (the house form, correction 15). */
 export const FEEDBACK_NOTES_SAVED_OWNER =
-  "Notes are saved in this browser and synced to your own account. Amr's chat can add a note when you ask, but never reads your notes. Ask Amr to reword sends only the note in the boxes.";
+  "Notes are saved in this browser and synced to your own account. An AI agent you connect can add a note when you ask, but never reads your notes. Ask Amr to reword sends only the note in the boxes.";
 
 /** Beside Ask Amr to reword, shown only while it will send. */
 export const FEEDBACK_REWRITE_AI_SENDS =
@@ -27,7 +27,7 @@ export const FEEDBACK_REWRITE_AI_SENDS =
 
 /** Under the rounds. */
 export const FEEDBACK_ROUNDS_LINE =
-  "Saved results hold totals only, under a name such as “Upward feedback (Scrum Master)”. Who a round is about and what you plan to try stay with your notes. Amr can read the totals, never those names.";
+  "Saved results hold totals only, under a name such as “Upward feedback (Scrum Master)”. Who a round is about and what you plan to try stay with your notes. An AI agent you connect can read the totals, never those names.";
 
 /** The tick on a round about a colleague. */
 export const FEEDBACK_COLLEAGUE_TICK =

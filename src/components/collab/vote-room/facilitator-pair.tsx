@@ -25,6 +25,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { Calculator, Check, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { focusPastDisabled, focusSoon } from "@/lib/utils/focus-soon";
 import { focusFirstInvalid } from "@/lib/utils/form";
 import { effectiveMinN } from "@/lib/realtime/vote-room/aggregate";
 import {
@@ -151,6 +152,19 @@ export function FacilitatorPair({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature]);
 
+  // The round reworded after its totals were shown: they'd be saved under
+  // the old words. The counts stay, and Show totals gives them again.
+  const words = [
+    sheet.title,
+    sheet.prompts.first,
+    sheet.prompts.second,
+    ...sheet.items.map((x) => x.text),
+  ].join("|");
+  useEffect(() => {
+    setResult((r) => (isSaved(r?.roundId) ? r : null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [words]);
+
   useEffect(() => {
     if (!focusPending) return;
     setFocusPending(false);
@@ -240,6 +254,7 @@ export function FacilitatorPair({
     setBad({});
     setFormError(null);
     setResult(null);
+    focusSoon(() => formRef.current?.querySelector("input"));
   };
 
   return (
@@ -410,7 +425,10 @@ export function FacilitatorPair({
               type="button"
               variant="toolkit"
               className="gap-1.5"
-              onClick={() => save(result)}
+              onClick={(e) => {
+                save(result);
+                focusPastDisabled(e.currentTarget);
+              }}
               disabled={saved}
             >
               <Check className="h-4 w-4" aria-hidden="true" />

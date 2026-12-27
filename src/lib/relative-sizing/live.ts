@@ -16,7 +16,7 @@
 import { consensusOf, type ConsensusLevel } from "@/lib/estimation/consensus";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import { VOTE_LIMITS, type Questionnaire } from "@/lib/realtime/vote-room/protocol";
-import type { SavedSizingRound, SizingBoard, SizingItem } from "./state";
+import type { SavedSizingRound, SizingBoard, SizingItem, SizingRoomTotals } from "./state";
 
 /** Stories one round takes by default: a phone form of 20 stories stays short enough. */
 export const LIVE_BATCH_DEFAULT = 20;
@@ -198,4 +198,51 @@ export function placementsFromRound(
     outliers,
     withheld,
   };
+}
+
+const sameRoom = (a?: SizingRoomTotals, b?: SizingRoomTotals) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.level === b.level &&
+    a.responses === b.responses &&
+    a.counts.length === b.counts.length &&
+    a.counts.every((n, i) => n === b.counts[i]));
+
+/**
+ * The Undo of a saved round: `board` (as it is now) with the cards the round
+ * placed back where `before` had them. A card moved since the save stays
+ * where it was moved to, and everything else done to the board stays too.
+ */
+export function withoutRoundPlacements(
+  board: SizingBoard,
+  before: SizingBoard,
+  placed: SizingBoard,
+  now: string
+): SizingBoard {
+  const was = new Map(before.items.map((i) => [i.id, i]));
+  const became = new Map(placed.items.map((i) => [i.id, i]));
+  const items = board.items.map((item) => {
+    const old = was.get(item.id);
+    const saved = became.get(item.id);
+    if (!old || !saved || old === saved) return item;
+    const next: SizingItem = { ...item };
+    if (
+      item.bucketId === saved.bucketId &&
+      item.moves === saved.moves &&
+      Boolean(item.contested) === Boolean(saved.contested)
+    ) {
+      next.bucketId = old.bucketId;
+      next.moves = old.moves;
+      if (old.contested) next.contested = true;
+      else delete next.contested;
+    }
+    // The round is gone, so its totals leave the card wherever it is now.
+    if (sameRoom(item.room, saved.room)) {
+      if (old.room) next.room = old.room;
+      else delete next.room;
+    }
+    return next;
+  });
+  return { ...board, items, updatedAt: now };
 }

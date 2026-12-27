@@ -19,6 +19,7 @@ import { Calculator, Check, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { focusFirstInvalid } from "@/lib/utils/form";
 import {
   effectiveMinN,
@@ -89,6 +90,7 @@ export function FacilitatorTally({
   const [focusPending, setFocusPending] = useState(false);
   const { save, isSaved } = useSaveRound(onSave);
   const formRef = useRef<HTMLFormElement>(null);
+  const againRef = useRef<HTMLButtonElement>(null);
   const saved = isSaved(result?.roundId);
 
   const signature = questionnaire.id + questionnaire.questions.map((x) => x.id).join("|");
@@ -99,6 +101,39 @@ export function FacilitatorTally({
     setResult(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature]);
+
+  // A custom scale changed under the form has other boxes: each answer that
+  // is still there keeps its counts, and so does one that was reworded.
+  const answers = questionnaire.scale.points.map((p) => p.label);
+  const answersWas = useRef(answers);
+  const answersKey = answers.join("|");
+  useEffect(() => {
+    const was = answersWas.current;
+    answersWas.current = answers;
+    if (was.join("|") === answersKey) return;
+    const gone = was.filter((a) => !answers.includes(a));
+    const reworded = was.length === answers.length && gone.length === 1;
+    const from = answers.map((a) => was.indexOf(reworded && !was.includes(a) ? gone[0] : a));
+    setCells((c) =>
+      saved
+        ? blankCells(questionnaire)
+        : Object.fromEntries(
+            Object.entries(c).map(([id, row]) => [id, from.map((i) => row[i] ?? "")])
+          )
+    );
+    setErrors({});
+    setFormError(null);
+    setResult(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answersKey]);
+
+  // A question reworded after its totals were shown: they'd be saved under
+  // the old words. The counts stay, and Show totals gives them again.
+  const words = [questionnaire.title, ...questionnaire.questions.map((x) => x.text)].join("|");
+  useEffect(() => {
+    setResult((r) => (isSaved(r?.roundId) ? r : null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [words]);
 
   useEffect(() => {
     if (!focusPending) return;
@@ -189,6 +224,7 @@ export function FacilitatorTally({
     setErrors({});
     setFormError(null);
     setResult(null);
+    focusSoon(() => formRef.current?.querySelector("input"));
   };
 
   return (
@@ -279,14 +315,24 @@ export function FacilitatorTally({
               type="button"
               variant="toolkit"
               className="gap-1.5"
-              onClick={() => save(result)}
+              onClick={() => {
+                save(result);
+                // Saved, this button greys out: on to the one for the next round.
+                focusSoon(() => againRef.current);
+              }}
               disabled={saved}
             >
               <Check className="h-4 w-4" aria-hidden="true" />
               {saved ? "Round saved" : "Save round"}
             </Button>
             {saved && (
-              <Button type="button" variant="outline" className="gap-1.5" onClick={startOver}>
+              <Button
+                ref={againRef}
+                type="button"
+                variant="outline"
+                className="gap-1.5"
+                onClick={startOver}
+              >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
                 Enter another round
               </Button>

@@ -4,13 +4,15 @@
  *
  * - FakeChannel: the room's wire. Every event sent goes to every other
  *   client on it (Supabase's broadcast, which doesn't echo to its
- *   sender), queued until `deliver()`, so a test decides when.
+ *   sender), queued until `deliver()`, so a test decides when. A message
+ *   over ROOM_LIMIT is dropped without a word, as Supabase does.
  * - fakeRoom(channel, id): what useRoom returns, for a real
  *   useCanvasRoom (mock "@/lib/realtime/use-room" with it).
  * - Peer: a client in memory, on the new rules (diff-sync's mergeInbound
  *   and outgoingPatches) or an OLD one (master's applyPatch, which knows
  *   no rounds, and a removal sent bare, without tombstones), with its own
- *   copy of the board.
+ *   copy of the board. A new one remembers what was deleted, as the room
+ *   does (deleted-objects).
  * - SessionPeer (PR 13): a new client that also knows the board session
  *   (lib/whiteboard/session): it takes records as the room does, answers
  *   a join (`all`) or a session request after its own delay unless
@@ -24,11 +26,13 @@ import {
   detectDrift,
   mergeInbound,
   outgoingPatches,
+  removalPatches,
   type Differ,
   type WhiteboardHeartbeat,
   type WhiteboardPatch,
   type WhiteboardRequest,
 } from "@/lib/whiteboard/diff-sync";
+import { createDeletedObjects, tombstone } from "@/lib/whiteboard/deleted-objects";
 import { withPictures } from "@/lib/whiteboard/picture-wire";
 import {
   JOIN_CHUNK,
@@ -45,6 +49,9 @@ import { oldApplyPatch } from "./old-diff-sync";
 
 type Handler = (payload: unknown) => void;
 
+/** The most bytes one message on Supabase's free plan carries. */
+export const ROOM_LIMIT = 256 * 1024;
+
 interface Sent {
   from: string;
   event: string;
@@ -56,6 +63,8 @@ export class FakeChannel {
   private queue: Sent[] = [];
   /** Every patch sent, in order, for a test to look at. */
   readonly patches: { from: string; patch: WhiteboardPatch }[] = [];
+  /** Clients whose network is down: nothing they send goes, and nothing reaches them. */
+  readonly away = new Set<string>();
 
   subscribe(owner: string, event: string, fn: Handler): () => void {
     const sub = { owner, event, fn };
@@ -68,7 +77,10 @@ export class FakeChannel {
 
   send(from: string, event: string, payload: unknown): void {
     // As the wire would: what arrives is a copy, never the sender's objects.
-    const copy = JSON.parse(JSON.stringify(payload)) as unknown;
+    if (this.away.has(from)) return;
+    const text = JSON.stringify(payload);
+    if (new TextEncoder().encode(text).length > ROOM_LIMIT) return;
+    const copy = JSON.parse(text) as unknown;
     if (event === "whiteboard:patch") {
       this.patches.push({ from, patch: copy as WhiteboardPatch });
     }
@@ -82,6 +94,7 @@ export class FakeChannel {
       this.queue = [];
       for (const m of batch) {
         for (const s of this.subs.slice()) {
+          if (this.away.has(s.owner)) continue;
           if (s.owner !== m.from && s.event === m.event) s.fn(m.payload);
         }
       }
@@ -109,6 +122,7 @@ export class Peer {
   objects: WhiteboardObject[];
   private readonly differ: Differ;
   private readonly prior = new Map<string, Record<string, string>>();
+  private readonly deleted = createDeletedObjects();
 
   constructor(
     readonly id: string,
@@ -134,6 +148,7 @@ export class Peer {
     this.objects = change(this.objects.slice());
     const result = this.differ.diff(this.objects, this.id);
     if (result.empty) return;
+    for (const o of result.removedCopies) this.deleted.note(tombstone(o, result.value.at));
     const patches =
       this.rules === "new" ? outgoingPatches(result.value, result.removedCopies) : [result.value];
     for (const p of patches) this.channel.send(this.id, "whiteboard:patch", p);
@@ -171,7 +186,11 @@ export class Peer {
         return o?.type === "image" ? o.src : undefined;
       };
       const upserted = patch.upserted.concat(withPictures(patch.moved ?? [], pictureOf));
-      this.objects = mergeInbound(this.objects, [{ ...patch, upserted }], this.prior).merged;
+      const merge = mergeInbound(this.objects, [{ ...patch, upserted }], this.prior, this.deleted);
+      this.objects = merge.merged;
+      for (const p of removalPatches(this.deleted.tombstones(merge.leftOver), this.id)) {
+        this.channel.send(this.id, "whiteboard:patch", p);
+      }
     } else {
       this.objects = oldApplyPatch(this.objects, patch);
     }

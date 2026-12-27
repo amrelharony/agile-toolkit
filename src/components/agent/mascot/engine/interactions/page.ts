@@ -233,10 +233,10 @@ export function installPageSenses(hooks: PageHooks): () => void {
     if (hooks.allow("yes", 15_000)) hooks.act("yes");
   };
   const onOffline = () => {
-    if (hooks.allow("downcast", 10_000, true)) hooks.act("downcast");
+    if (hooks.allow("downcast", 10_000, true)) hooks.act("offline");
   };
   const onOnline = () => {
-    if (hooks.allow("online", 10_000, true)) hooks.act("yes");
+    if (hooks.allow("online", 10_000, true)) hooks.act("online");
   };
 
   // Back after a while → a wave.

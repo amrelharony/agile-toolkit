@@ -26,3 +26,20 @@ export function jsonBytes(value: unknown): number {
   const json = JSON.stringify(value);
   return json === undefined ? 0 : encoder.encode(json).length;
 }
+
+/**
+ * The size the database gives the same value: the length of its jsonb as
+ * text, which has a space after every `:` and `,` that JSON.stringify leaves
+ * out. Its limits on a row are on this. `json` is what JSON.stringify wrote.
+ */
+export function jsonbBytes(json: string): number {
+  let spaces = 0;
+  let inText = false;
+  for (let i = 0; i < json.length; i++) {
+    const c = json[i];
+    if (c === "\\") i++;
+    else if (c === '"') inText = !inText;
+    else if (!inText && (c === ":" || c === ",")) spaces++;
+  }
+  return encoder.encode(json).length + spaces;
+}

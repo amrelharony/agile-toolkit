@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { VisitorBodyProps } from "@/components/agent/mascot/visitor-body";
 
 /**
- * The open panel's visitor views are a chunk of their own (visitor-body), so
- * Amr's chunk, which every page loads, stays small. mascot-assistant fetches
- * it ahead: once the browser is idle after Amr mounts, and when a pointer, a
- * finger or focus first reaches him; never before auth settles, never for the
- * owner, never with Data Saver on. lazy-visitor-body loads it, holds its place while it comes, and
+ * The open panel's body, the tool finder (visitor-guide), is a chunk of its
+ * own, so Amr's chunk, which every page loads, stays small. mascot-assistant
+ * fetches it ahead, for everyone: once the browser is idle after Amr mounts,
+ * and when a pointer, a finger or focus first reaches him; never with Data
+ * Saver on. lazy-visitor-body loads it, holds its place while it comes, and
  * offers Try again when it can't load.
  *
  * The prefetch is watched through a spy in place of prefetchVisitorBody (the
@@ -30,16 +29,8 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth/auth-provider", () => ({ useAuthOptional: () => h.auth }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
-vi.mock("@/lib/agent/client", () => ({ abortInFlight: vi.fn() }));
-vi.mock("@/lib/actions/register-all", () => ({}));
 vi.mock("@/components/agent/mascot/mascot-sprite", () => ({
   default: () => <div data-testid="mascot-sprite" />,
-}));
-vi.mock("@/components/agent/agent-conversation", () => ({
-  AgentConversation: () => <div data-testid="agent-conversation" />,
-}));
-vi.mock("@/components/agent/mascot/rate-limit-bar", () => ({
-  RateLimitBar: () => null,
 }));
 vi.mock("@/components/agent/mascot/lazy-visitor-body", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/agent/mascot/lazy-visitor-body")>()),
@@ -49,17 +40,12 @@ vi.mock("@/components/agent/mascot/lazy-visitor-body", async (importOriginal) =>
 const visitorBody = vi.hoisted(() => async () => {
   h.imports++;
   if (h.gate) await h.gate;
-  if (h.fail) throw new Error("Loading chunk visitor-body failed");
+  if (h.fail) throw new Error("Loading chunk visitor-guide failed");
   return {
-    VisitorBody: ({ ai, note }: VisitorBodyProps) => (
-      <div data-testid="visitor-body">
-        {ai ? "Visitor panel" : "Tool finder"}
-        {note}
-      </div>
-    ),
+    VisitorGuide: () => <div data-testid="visitor-body">Tool finder</div>,
   };
 });
-vi.mock("@/components/agent/mascot/visitor-body", visitorBody);
+vi.mock("@/components/agent/mascot/visitor-guide", visitorBody);
 
 import { MascotAssistant } from "@/components/agent/mascot/mascot-assistant";
 import { AMR_PANEL_TITLE_ID } from "@/components/agent/mascot/panel-header";
@@ -106,14 +92,13 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  useAgentStore.getState().reset();
   useAgentStore.setState({ open: false });
   delete (navigator as { connection?: unknown }).connection;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
-describe("MascotAssistant fetches the visitor body ahead", () => {
+describe("MascotAssistant fetches the tool finder ahead", () => {
   it("once the browser is idle after Amr mounts", () => {
     const idle = stubIdle();
     render(<MascotAssistant />);
@@ -146,39 +131,23 @@ describe("MascotAssistant fetches the visitor body ahead", () => {
     expect(h.prefetch).toHaveBeenCalledTimes(3);
   });
 
-  it("not before auth has settled, and never for the owner", () => {
+  it.each([
+    ["the owner", OWNER],
+    ["a sign-in still loading", { status: "loading", user: null }],
+    ["a page with no auth at all", null],
+  ])("the same for %s", (_who, auth) => {
     const idle = stubIdle();
-    h.auth = { status: "loading", user: null };
+    h.auth = auth;
     const { rerender } = render(<MascotAssistant />);
     idle();
-    expect(h.prefetch).not.toHaveBeenCalled();
-    // Reaching for him while it's still loading: isOwner reads false then, and
-    // this may yet be the owner.
+    expect(h.prefetch).toHaveBeenCalledTimes(1);
     fireEvent.pointerEnter(amrButton());
-    fireEvent.touchStart(amrButton());
-    fireEvent.focus(amrButton());
-    expect(h.prefetch).not.toHaveBeenCalled();
-
-    h.auth = OWNER;
-    rerender(<MascotAssistant />);
-    idle();
-    fireEvent.pointerEnter(amrButton());
-    fireEvent.touchStart(amrButton());
-    fireEvent.focus(amrButton());
-    expect(h.prefetch).not.toHaveBeenCalled();
-  });
-
-  it("reaching for Amr fetches it once auth settles on a visitor", () => {
-    stubIdle(); // never idle here
-    h.auth = { status: "loading", user: null };
-    const { rerender } = render(<MascotAssistant />);
-    fireEvent.pointerEnter(amrButton());
-    expect(h.prefetch).not.toHaveBeenCalled();
-
+    expect(h.prefetch).toHaveBeenCalledTimes(2);
+    // Auth settling asks for nothing more.
     h.auth = VISITOR;
     rerender(<MascotAssistant />);
-    fireEvent.pointerEnter(amrButton());
-    expect(h.prefetch).toHaveBeenCalledTimes(1);
+    idle();
+    expect(h.prefetch).toHaveBeenCalledTimes(2);
   });
 
   it("never with Data Saver on: the body loads when the panel opens", async () => {
@@ -203,7 +172,7 @@ describe("LazyVisitorBody", () => {
   async function freshLoader() {
     vi.resetModules();
     vi.doUnmock("@/components/agent/mascot/lazy-visitor-body");
-    vi.doMock("@/components/agent/mascot/visitor-body", visitorBody);
+    vi.doMock("@/components/agent/mascot/visitor-guide", visitorBody);
     // The announcer too: the fresh loader reads a fresh announcer's context.
     const { LiveAnnouncerProvider } = await import("@/components/a11y/live-announcer");
     return {
@@ -216,15 +185,15 @@ describe("LazyVisitorBody", () => {
     const { LazyVisitorBody, VISITOR_BODY_LOADING } = await freshLoader();
     let release = () => {};
     h.gate = new Promise<void>((resolve) => (release = resolve));
-    const first = render(<LazyVisitorBody ai={false} onNavigate={() => {}} />);
+    const first = render(<LazyVisitorBody onNavigate={() => {}} />);
 
     // The panel keeps its size: the placeholder fills the body's place.
     const loading = screen.getByText(VISITOR_BODY_LOADING);
     expect(loading).toHaveClass("sr-only");
     expect(loading.parentElement).toHaveAttribute("aria-busy", "true");
     expect(loading.parentElement).toHaveClass("h-full");
-    // Never a blank panel: the same pen scribbling as the owner's chat
-    // (PanelLoading), decorative, with no likeness of Amr.
+    // Never a blank panel: a pen scribbling (PanelLoading), decorative, with
+    // no likeness of Amr.
     expect(loading.parentElement).toHaveAttribute("data-panel-loading");
     expect(loading.parentElement!.querySelector(".ink-scribble")).toHaveAttribute(
       "aria-hidden",
@@ -239,9 +208,8 @@ describe("LazyVisitorBody", () => {
 
     // Opened again: drawn in the same render, with no placeholder first.
     first.unmount();
-    render(<LazyVisitorBody ai onNavigate={() => {}} note={<p>A note</p>} />);
-    expect(screen.getByTestId("visitor-body")).toHaveTextContent("Visitor panel");
-    expect(screen.getByText("A note")).toBeInTheDocument();
+    render(<LazyVisitorBody onNavigate={() => {}} />);
+    expect(screen.getByTestId("visitor-body")).toHaveTextContent("Tool finder");
     expect(h.imports).toBe(1);
   });
 
@@ -250,7 +218,7 @@ describe("LazyVisitorBody", () => {
     const prefetched = loadVisitorBody();
     expect(loadVisitorBody()).toBe(prefetched);
     await prefetched;
-    render(<LazyVisitorBody ai={false} onNavigate={() => {}} />);
+    render(<LazyVisitorBody onNavigate={() => {}} />);
     expect(screen.getByTestId("visitor-body")).toBeInTheDocument();
     expect(h.imports).toBe(1);
   });
@@ -260,7 +228,7 @@ describe("LazyVisitorBody", () => {
     h.fail = true;
     render(
       <LiveAnnouncerProvider>
-        <LazyVisitorBody ai={false} onNavigate={() => {}} />
+        <LazyVisitorBody onNavigate={() => {}} />
       </LiveAnnouncerProvider>
     );
 
@@ -291,7 +259,7 @@ describe("LazyVisitorBody", () => {
         <h2 id={AMR_PANEL_TITLE_ID} tabIndex={-1}>
           Amr
         </h2>
-        <LazyVisitorBody ai={false} onNavigate={() => {}} />
+        <LazyVisitorBody onNavigate={() => {}} />
       </LiveAnnouncerProvider>
     );
     const plate = screen.getByRole("heading", { name: "Amr" });
@@ -327,7 +295,7 @@ describe("LazyVisitorBody", () => {
           Amr
         </h2>
         <input aria-label="Elsewhere" />
-        <LazyVisitorBody ai={false} onNavigate={() => {}} />
+        <LazyVisitorBody onNavigate={() => {}} />
       </>
     );
     const first = await screen.findByRole("button", { name: "Try again" });

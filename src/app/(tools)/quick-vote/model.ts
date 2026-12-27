@@ -49,6 +49,7 @@ import {
   type StoredRoundResult,
   type StoredScaleResult,
 } from "@/lib/quick-vote/results";
+import { listAnd } from "@/lib/charts/chart-text";
 import type { Validation } from "@/lib/utils/form";
 import { isExampleId } from "@/lib/utils/example-id";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";

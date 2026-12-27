@@ -5,7 +5,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -332,6 +332,66 @@ describe("actions", () => {
     expect(useSquadSessionStore.getState().actions).toHaveLength(1);
   });
 
+  it("puts an agreed action right in its row, keeping where it was sent and another tab's change", async () => {
+    open(1);
+    addAction("Say what can wiat", "Priya");
+    const [sent] = normalizeActions(useSquadSessionStore.getState().actions);
+    const link = { route: "retro-action", id: "c1", at: "2026-11-20T09:00:00.000Z" };
+    useSquadSessionStore.setState({
+      actions: [{ ...sent, sentTo: [link] } as unknown as typeof sent],
+    });
+    const edit = await screen.findByRole("button", { name: "Edit Say what can wiat" });
+    fireEvent.click(edit);
+    const row = screen.getByRole("group", { name: "Edit Say what can wiat" });
+    const title = within(row).getByRole("textbox", { name: /What will the team do/ });
+    expect(title).toHaveFocus();
+    // An action needs its words.
+    fireEvent.change(title, { target: { value: " " } });
+    fireEvent.click(within(row).getByRole("button", { name: "Save" }));
+    expect(within(row).getByText("Say what the team will do.")).toBeInTheDocument();
+    // Another tab names someone else meanwhile.
+    act(() =>
+      useSquadSessionStore.setState((s) => ({
+        actions: normalizeActions(s.actions).map((a) => ({ ...a, owner: "Sam" })),
+      }))
+    );
+    fireEvent.change(title, { target: { value: "Say what can wait" } });
+    fireEvent.click(within(row).getByRole("button", { name: "Save" }));
+    expect(normalizeActions(useSquadSessionStore.getState().actions)).toEqual([
+      { id: sent.id, ep: 1, title: "Say what can wait", owner: "Sam", sentTo: [link] },
+    ]);
+    expect(screen.getByRole("button", { name: "Edit Say what can wait" })).toHaveFocus();
+    // Escape changes nothing.
+    fireEvent.click(screen.getByRole("button", { name: "Edit Say what can wait" }));
+    const owner = within(screen.getByRole("group", { name: "Edit Say what can wait" })).getByRole(
+      "textbox",
+      { name: /Who owns it/ }
+    );
+    fireEvent.change(owner, { target: { value: "" } });
+    fireEvent.keyDown(owner, { key: "Escape" });
+    expect(normalizeActions(useSquadSessionStore.getState().actions)[0].owner).toBe("Sam");
+    expect(screen.getByRole("button", { name: "Edit Say what can wait" })).toHaveFocus();
+  });
+
+  it("keeps the keyboard's place after a remove, after sending all, and after Stop", async () => {
+    open(1);
+    addAction("First");
+    addAction("Second");
+    fireEvent.click(await screen.findByRole("button", { name: "Remove First" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove Second" })).toHaveFocus()
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Send all to Retro Actions/ }));
+    expect(screen.getByRole("list", { name: "Agreed actions" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Second" }));
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: /What will the team do/ })).toHaveFocus()
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Start the session/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Stop|End)/ }));
+    expect(screen.getByRole("button", { name: /Start the session/ })).toHaveFocus();
+  });
+
   it("sends them to Retro Actions as action items, once each, with Undo", async () => {
     open(1);
     addAction("Say what can wait", "Priya");
@@ -424,7 +484,10 @@ describe("the next step", () => {
     };
     const done = { ...card, id: "c2", done: true };
     const other = { ...card, id: "c3", sourceRef: { tool: "retro", id: "b" } };
-    const [step] = stepsFor([{ cards: [card, done, other] }, { cards: [card] }]);
+    const [step] = stepsFor([
+      { id: "retro:current", cards: [card, done, other] },
+      { id: "retro:1", archivedAt: "2026-09-24T10:00:00.000Z", cards: [card] },
+    ]);
     expect(step.href).toBe("/retro-actions");
     expect(step.detail).toBe("1 action from your squad sessions is still open.");
   });

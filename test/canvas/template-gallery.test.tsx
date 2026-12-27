@@ -33,6 +33,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { TEMPLATE_CATEGORIES, templateBounds } from "@/lib/whiteboard/templates";
 import { ALL_TEMPLATES, getTemplate, templatesIn } from "@/lib/whiteboard/template-pack";
 import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
+import { DIALOG_MAX_H, HEADER_END } from "@/app/(tools)/canvas/components/board-dialog-frame";
 import { TemplateGallery } from "@/app/(tools)/canvas/components/template-gallery";
 import { useCanvasUndoStack } from "@/app/(tools)/canvas/use-undo-stack";
 import { setCanvasAuthorForTest } from "@/app/(tools)/canvas/lib/canvas-author";
@@ -557,10 +558,11 @@ describe("the gallery's cards", () => {
     // its z-index, so the backdrop starts where the bar ends.
     const backdrop = dialog.parentElement!;
     expect(backdrop.getAttribute("role")).toBe("presentation");
-    expect(backdrop.getAttribute("style")).toContain("top: var(--header-h, 0px)");
-    expect(dialog.getAttribute("style")).toContain(
-      "max-height: calc(100dvh - var(--header-h, 0px) - 1.5rem)"
-    );
+    // The app's notices push the bar down (shell-notices).
+    expect(HEADER_END).toBe("calc(var(--shell-notice-h, 0px) + var(--header-h, 0px))");
+    expect(DIALOG_MAX_H).toBe(`calc(100dvh - ${HEADER_END} - 1.5rem)`);
+    expect(backdrop.getAttribute("style")).toContain(`top: ${HEADER_END}`);
+    expect(dialog.getAttribute("style")).toContain(`max-height: ${DIALOG_MAX_H}`);
   });
 
   it("is two across by picture on a phone, its categories a line of chips", () => {

@@ -16,9 +16,11 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { Wand2 } from "lucide-react";
 import { CellBoard } from "@/components/boards/cell-board";
+import { AmrStill } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { TRAY_CELL, cardCell, cellKey, moveCard, type BoardCell } from "@/lib/boards/model";
 import { OPEN_SPACE_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
 import {
   agendaProblems,
   agendaReady,
@@ -67,6 +69,8 @@ export function AgendaPanel({ handle }: { handle: OpenSpaceHandle }) {
     const to = cardCell(after, curLayout);
     undoable({
       id: `os-move-${e.id}`,
+      // The notice names one session: its Undo leaves the ones moved before it in place.
+      chain: false,
       label: `Moved ${quoted(before.text)}`,
       apply: () => {
         const w = handle.write((ev) => ({ ...ev, sessions: next }));
@@ -139,7 +143,14 @@ export function AgendaPanel({ handle }: { handle: OpenSpaceHandle }) {
           To look at
         </h3>
         {problems.length === 0 ? (
-          <p className="text-sm text-sub">Every session has a place, with no clashes.</p>
+          <div className="flex items-center gap-3">
+            {e.sessions.length > 0 && <AmrStill picture={AMR_CLEAR_ROAD} size="sm" decorative />}
+            <p className="min-w-0 text-sm text-sub">
+              {e.sessions.length === 0
+                ? "No sessions yet: add them in the Marketplace."
+                : "Every session has a place, with no clashes."}
+            </p>
+          </div>
         ) : (
           <ul className="list-disc space-y-0.5 pl-5 text-sm text-text">
             {problems.map((p) => (

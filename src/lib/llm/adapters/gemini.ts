@@ -28,6 +28,7 @@ import {
   LlmModelError,
   LlmNetworkError,
   LlmRateLimitError,
+  LlmStopReason,
   ProviderConfig,
 } from "../types";
 import { DEFAULT_MODEL_BY_PROVIDER, MODELS_BY_PROVIDER, outputLimitFor } from "../pricing";
@@ -196,6 +197,7 @@ export const geminiAdapter: LlmAdapter = {
       if (obj.promptFeedback?.blockReason) ending = "blocked";
       const text = geminiPartsText(obj.candidates?.[0]?.content?.parts);
       if (text.length > 0) {
+        answered = true;
         params.onChunk(text);
       }
       if (obj.usageMetadata) {

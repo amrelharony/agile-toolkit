@@ -7,6 +7,7 @@ import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { useHistoryLogger } from "@/lib/history/use-history-logger";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { stickyContent } from "@/lib/whiteboard/paste-text";
 import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
 import { selectToolStyles, useCanvasStore } from "../use-canvas-store";
 import { colorName } from "../components/property-sections/shared";
@@ -203,7 +204,7 @@ export function useListEdits(params: {
                 ? spotInFrame(target, size, board)
                 : { rect: spotInOpen(size, board, p.middle()), growTo: null };
             growTo = spot.growTo;
-            note = makeSticky(ctx, spot.rect, { content: line, style });
+            note = makeSticky(ctx, spot.rect, { content: stickyContent(line), style });
           }
           if (target && growTo !== null) {
             const taller = { ...target, h: growTo } as WhiteboardObject;

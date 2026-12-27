@@ -75,7 +75,7 @@ export interface ProceduralCtx {
   /** A reaction is currently playing. */
   activeReaction: boolean;
   isTalking: boolean;
-  /** Chat panel open. */
+  /** His panel is open. */
   isOpen: boolean;
   reducedMotion: boolean;
   hooks: ProceduralHooks;

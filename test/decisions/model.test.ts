@@ -7,6 +7,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { decisionToMarkdown } from "@/app/(tools)/decision-log/markdown";
 import {
   DECISION_TEXT_MAX,
   DECISION_TITLE_MAX,
@@ -417,6 +418,35 @@ describe("decide, supersede, reopen", () => {
         decider: "Ana",
       })
     );
+  });
+
+  it("deciding again with none of the options clears the one chosen before, in the exports too", () => {
+    const options = [
+      { id: "o1", text: "AWS" },
+      { id: "o2", text: "Azure" },
+    ];
+    const first = decide(rec({ options }), {
+      outcome: "Go with AWS",
+      chosenOptionId: "o1",
+      date: "2026-10-04",
+    });
+    expect(first.chosenOptionId).toBe("o1");
+    const again = decide(reopen(first, "2026-10-20"), {
+      outcome: "Neither: we stay on our own servers",
+      date: "2026-10-21",
+    });
+    expect(again).not.toHaveProperty("chosenOptionId");
+    expect(again.options).toEqual(options);
+    expect(decisionToMarkdown(again, [again])).toContain("- AWS");
+    expect(decisionToMarkdown(again, [again])).not.toContain("(chosen)");
+    // Another option picked the second time is the choice.
+    expect(
+      decide(reopen(first, "2026-10-20"), {
+        outcome: "Azure after all",
+        chosenOptionId: "o2",
+        date: "2026-10-21",
+      }).chosenOptionId
+    ).toBe("o2");
   });
 
   it("decide saves a pre-template ADR's alternatives when one is chosen, and ignores an unknown choice", () => {

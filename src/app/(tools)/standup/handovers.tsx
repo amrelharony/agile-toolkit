@@ -103,7 +103,7 @@ export function HandoversPanel({ rows, today }: { rows: HandoverRow[]; today: st
               className="space-y-1 rounded-md border border-border p-3"
             >
               <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                <span className="font-medium text-text">{r.place.label}</span>
+                <span className="min-w-0 font-medium text-text">{r.place.label}</span>
                 {r.localTime && (
                   <span className="font-data text-xs text-sub">{r.localTime} there</span>
                 )}

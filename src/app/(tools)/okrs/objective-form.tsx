@@ -30,6 +30,7 @@ export function ObjectiveForm({
   quarters,
   offerAddToRoster = true,
   autoFocus = false,
+  follow,
 }: {
   initial: ObjectiveDraft;
   onSave: (values: ObjectiveValues) => void;
@@ -41,12 +42,15 @@ export function ObjectiveForm({
   offerAddToRoster?: boolean;
   /** Opened by a click (New objective, Edit): focus the objective's words. Never on page load. */
   autoFocus?: boolean;
+  /** False while adding: the quarter it starts on is the list's, and moves with its filter. */
+  follow?: boolean;
 }) {
   const form = useItemForm<ObjectiveDraft, ObjectiveValues, ObjectiveField>({
     initial,
     validate: validateObjective,
     onSave,
     resetOnSave: !onCancel,
+    follow,
   });
   const { draft, update, errors, formRef } = form;
   useEffect(() => {

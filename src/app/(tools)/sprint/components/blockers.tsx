@@ -2,6 +2,7 @@
 
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, ShieldAlert } from "lucide-react";
+import { AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import type { Impediment, Story } from "@/lib/stores/workspace-types";
 import {
@@ -10,6 +11,7 @@ import {
   impedimentAgeDays,
   impedimentStatus,
 } from "@/lib/impediments/model";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
 import { cn } from "@/lib/utils";
 import { TOUCH_LINK } from "@/components/ui/touch-target";
 
@@ -45,6 +47,7 @@ export function Blockers({
   blockedStories,
   today,
   boardHref,
+  amr = true,
 }: {
   /** Unresolved impediments in the sprint's window, in order. */
   open: readonly Impediment[];
@@ -54,6 +57,8 @@ export function Blockers({
   today: string;
   /** The sprint board, for the blocked stories. */
   boardHref: string;
+  /** Amr with a clear road when nothing is in the way; not while the page shows him elsewhere. */
+  amr?: boolean;
 }) {
   const shown = open.slice(0, SHOWN);
   const nothing = open.length === 0 && blockedStories.length === 0;
@@ -75,10 +80,13 @@ export function Blockers({
       }
     >
       {nothing ? (
-        <p className="text-sm text-sub">
-          Nothing is blocking the team. Blockers raised in the standup, sent from a retro or flagged
-          on the sprint board land here.
-        </p>
+        <div className="flex items-center gap-3">
+          {amr && <AmrStill picture={AMR_CLEAR_ROAD} size="sm" decorative />}
+          <p className="min-w-0 flex-1 text-sm text-sub">
+            Nothing is blocking the team. Blockers raised in the standup, sent from a retro or
+            flagged on the sprint board land here.
+          </p>
+        </div>
       ) : (
         <div className="space-y-4">
           {shown.length > 0 && (
@@ -95,7 +103,7 @@ export function Blockers({
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-sm text-text">{imp.title}</span>
                       <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-sub">
-                        {meta && <span>{meta}</span>}
+                        {meta && <span className="min-w-0 [overflow-wrap:anywhere]">{meta}</span>}
                         {escalated && (
                           <span className={cn(FLAG, "border-warning/40 text-warning")}>
                             Escalated

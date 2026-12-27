@@ -6,6 +6,7 @@ import { SquareParking } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
@@ -19,15 +20,21 @@ import {
   isExampleId,
 } from "@/components/tool-frame/example-data";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useDayClock } from "@/hooks/use-today";
 import { generateParkingLotPrompts } from "@/lib/ai-prompts/parking-lot";
 import { cheer } from "@/lib/celebrate/cheer";
 import { findLink, getHandoffRoute } from "@/lib/handoffs/registry";
 import { sendHandoff, sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import { PARKING_LOT_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_PARKING_LOT } from "@/lib/mascot/pictures/parking-lot";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HandoffLink, ParkingLotItem, ParkingLotStatus } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { editedOver } from "@/lib/utils/edited-over";
+import { putBack } from "@/lib/utils/put-back";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import {
   DESTINATION_ROUTE,
@@ -120,14 +127,16 @@ export function ParkingLotClient() {
   useWorkspaceStore((s) => s.stories);
   useWorkspaceStore((s) => s.impediments);
   useWorkspaceStore((s) => s.retroBoards);
+  useWorkspaceStore((s) => s.kanbanBoards); // where a retro action may have been sent on
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [now] = useState(() => new Date());
+  const now = useDayClock();
   const [view, setView] = useState<View>("list");
   const [filterChoice, setFilterChoice] = useState<MeetingFilter>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const captureRef = useRef<HTMLInputElement>(null);
-  const cleared = useRef<ParkingLotItem[]>([]);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let cleared: ParkingLotItem[] = [];
 
   const items = useMemo(() => parkingItems(raw), [raw]);
   const meetings = useMemo(() => meetingsOf(items), [items]);
@@ -189,6 +198,25 @@ export function ParkingLotClient() {
     captureRef.current?.focus();
   };
 
+  /**
+   * Take status changes back (`[before, saved]` per point), and nothing else:
+   * the text edited since stays. A point sent, decided again or deleted since
+   * stays as it is, and a line says so, or Undo would seem broken.
+   */
+  const undoStatus = (changes: readonly (readonly [ParkingLotItem, ParkingLotItem])[]) => {
+    const movedOn: ParkingLotItem[] = [];
+    for (const [before, saved] of changes) {
+      if (findParkingItem(before.id)?.status !== saved.status) movedOn.push(before);
+      else patchParkingItem(before.id, (x) => putBack(x, before, saved, ["status", "updatedAt"]));
+    }
+    if (movedOn.length === 0) return;
+    undoNote(
+      movedOn.length === 1
+        ? `“${shortText(movedOn[0].text)}” has moved on since, so it stays as it is`
+        : `${movedOn.length} points have moved on since, so they stay as they are`
+    );
+  };
+
   /** Set a point's status with Undo; false when it is gone. */
   const changeStatus = (
     item: ParkingLotItem,
@@ -199,15 +227,14 @@ export function ParkingLotClient() {
   ): boolean => {
     const prev = findParkingItem(item.id);
     if (!prev) return false;
+    const next = { ...prev, status, updatedAt: nowIso() };
     undoable({
       label,
       apply: () => {
-        saveParkingItem({ ...prev, status, updatedAt: nowIso() });
+        saveParkingItem(next);
         record(item, action, { itemId: item.id, ...payload });
       },
-      revert: () => {
-        saveParkingItem(prev);
-      },
+      revert: () => undoStatus([[prev, next]]),
     });
     announce(label);
     return true;
@@ -345,19 +372,20 @@ export function ParkingLotClient() {
     const drops = todo.filter((x) => x.s.destination === "drop").map((x) => x.item);
     if (drops.length > 0) {
       const prevs = drops.map((d) => findParkingItem(d.id)).filter((d): d is ParkingLotItem => !!d);
+      const at = nowIso();
+      const dropped = prevs.map((p) => ({ ...p, status: "dropped" as const, updatedAt: at }));
       undoable({
         label:
           prevs.length === 1
             ? `Dropped “${shortText(prevs[0].text)}”`
             : `Dropped ${prevs.length} points`,
         apply: () => {
-          const at = nowIso();
-          for (const p of prevs) {
-            saveParkingItem({ ...p, status: "dropped", updatedAt: at });
+          for (const p of dropped) {
+            saveParkingItem(p);
             record(p, PARKING_LOT_ACTIONS.ITEM_DROPPED, { itemId: p.id });
           }
         },
-        revert: () => prevs.forEach(saveParkingItem),
+        revert: () => undoStatus(prevs.map((p, i) => [p, dropped[i]] as const)),
       });
       done += prevs.length;
     }
@@ -372,18 +400,18 @@ export function ParkingLotClient() {
     if (first && done > 0) cheerIfClear(first.item);
   };
 
-  const save = (item: ParkingLotItem, values: ParkingValues) => {
-    const current = findParkingItem(item.id);
+  /** Only what was edited is written: a field changed since in another tab stays. */
+  const save = (opened: ParkingLotItem, values: ParkingValues) => {
     setEditingId(null);
-    if (current) {
-      const fields = changedFields(current, values);
-      if (fields.length > 0) {
-        patchParkingItem(item.id, (x) => editedParkingItem(x, values, nowIso()));
-        record(item, PARKING_LOT_ACTIONS.ITEM_UPDATED, { itemId: item.id, fields });
+    const fields = changedFields(opened, values);
+    if (fields.length > 0) {
+      const edited = editedParkingItem(opened, values, nowIso());
+      if (patchParkingItem(opened.id, (x) => editedOver(x, opened, edited))) {
+        record(opened, PARKING_LOT_ACTIONS.ITEM_UPDATED, { itemId: opened.id, fields });
         announce(`Saved “${shortText(values.text)}”`);
       }
     }
-    focusSoon(item.id);
+    focusSoon(opened.id);
   };
 
   const startEdit = (item: ParkingLotItem | null) => {
@@ -436,17 +464,12 @@ export function ParkingLotClient() {
 
   const clearDecided = () => {
     const ids = decided.map((i) => i.id);
-    cleared.current = ids
-      .map((id) => removeParkingItem(id))
-      .filter((i): i is ParkingLotItem => i !== null);
-    const own = cleared.current.filter((i) => !isExampleId(i.id)).length;
+    cleared = ids.map((id) => removeParkingItem(id)).filter((i): i is ParkingLotItem => i !== null);
+    const own = cleared.filter((i) => !isExampleId(i.id)).length;
     if (own > 0) log(PARKING_LOT_ACTIONS.PARKING_LOT_RESET, { count: own });
     focusSoon(null, captureRef.current);
   };
-  const undoClear = () => {
-    cleared.current.forEach(saveParkingItem);
-    cleared.current = [];
-  };
+  const undoClear = () => cleared.forEach(saveParkingItem);
 
   /**
    * After a status change in the list, keep focus on the page. A point that
@@ -538,7 +561,11 @@ export function ParkingLotClient() {
           </SectionCard>
 
           {items.length === 0 ? (
-            <EmptyState icon={SquareParking} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_PARKING_LOT}
+              icon={SquareParking}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               Nothing parked yet. When a point comes up off topic, type it above and press Enter:
               the meeting stays on track, and the point waits here for the end of the meeting.
             </EmptyState>
@@ -610,10 +637,12 @@ export function ParkingLotClient() {
                       Open ({open.length})
                     </h2>
                     {open.length === 0 ? (
-                      <p className="text-sm text-sub">
-                        No open points{filterName ? ` from ${filterName}` : ""}. Everything parked
-                        is decided.
-                      </p>
+                      <AmrBeside picture={AMR_ALL_DONE}>
+                        <p className="text-sm text-sub">
+                          No open points{filterName ? ` from ${filterName}` : ""}. Everything parked
+                          is decided.
+                        </p>
+                      </AmrBeside>
                     ) : (
                       <ul className="space-y-2" aria-label="Open points, in the order parked">
                         {open.map((item) => (

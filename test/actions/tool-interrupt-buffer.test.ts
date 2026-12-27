@@ -138,6 +138,8 @@ describe("the buffer and the interrupts", () => {
     const a = registry.get("tool.interrupt_buffer.set_buffer")!;
     expect(a.paramsSchema.safeParse({}).success).toBe(false);
     expect(a.paramsSchema.safeParse({ pct: 95 }).success).toBe(false);
+    // It would round to 0 and clear the buffer; the form refuses it too.
+    expect(a.paramsSchema.safeParse({ pct: 0.04 }).success).toBe(false);
     expect(await run("tool.interrupt_buffer.set_buffer", { sprintId: "zz", points: 2 })).toEqual({
       updated: false,
       reason: "No such sprint.",

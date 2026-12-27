@@ -13,6 +13,7 @@ import type { ObjectViewBaseProps } from "./object-view-shared";
 import {
   isShapeVariant,
   opacityOf,
+  shapeFontSize,
   shapeKindOf,
   shapePath,
   shapeTextInset,
@@ -138,20 +139,8 @@ export function ShapeObject({
       <svg width={o.w} height={o.h} style={{ display: "block" }}>
         {shape}
       </svg>
-      {/* Shape font scales with the smaller dimension. Floor 16
-          (matches sticky body text — smallest legible content) and
-          ceiling 64 (matches sticky — a huge shape gets poster-
-          sized text, not chrome-sized). Divisor 7 keeps the ramp
-          the same shape as sticky:
-              80×60 thumbnail → 16 px floor
-              160×120 default → 17 px
-              400×300         → 42 px
-              600×500+        → 64 px ceiling
-          Previously this was floor 14 / ceiling 32, which made
-          shape text noticeably smaller than sticky text on
-          identically-sized objects — inconsistent across types. */}
       {(() => {
-        const shapeFontSize = Math.max(16, Math.min(64, Math.floor(Math.min(o.w, o.h) / 7)));
+        const fontSize = shapeFontSize(o.w, o.h);
         return editing ? (
           <div style={{ position: "absolute", ...inset }}>
             <InlineEditor
@@ -160,7 +149,7 @@ export function ShapeObject({
               label="Shape text"
               multiline
               color={ink}
-              fontSize={shapeFontSize}
+              fontSize={fontSize}
               align="center"
               middle
               padding={8}
@@ -179,7 +168,7 @@ export function ShapeObject({
                 alignItems: "center",
                 justifyContent: "center",
                 color: ink,
-                fontSize: shapeFontSize,
+                fontSize,
                 fontFamily: "ui-sans-serif, system-ui, sans-serif",
                 textAlign: "center",
                 padding: 8,

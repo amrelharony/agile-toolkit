@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { WhiteboardTable, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useCanvasStore } from "../../use-canvas-store";
 import { tableCellAt, toLocalPoint } from "../../lib/board-hit-test";
+import { sayBoardNote } from "../../lib/board-note";
+import { TABLE_ROWS_FULL_NOTE, canAddTableRow } from "../../lib/table-edit";
 import { beginTouchEdit } from "../../hooks/use-edit-on-touch";
 import { useEditSession, type EditSession } from "../../hooks/use-edit-session";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -11,15 +13,7 @@ import { editorFontFit } from "../../lib/touch-text";
 import { DRAG_SLOP_PX, pastDragSlop } from "../../lib/gesture-constants";
 import { drawsOverObjects, isSweepTool } from "../../lib/tool-catalog";
 import { cellColor, tableFractions } from "../../lib/table-edit";
-import { contrastRatio } from "@/lib/whiteboard/color-contrast";
-
-/** The table's text on a coloured cell: dark on a light one, light on a dark one. */
-const DARK_INK = "#0b0f17";
-const LIGHT_INK = "#f8fafc";
-const readableInk = (color: string) =>
-  (contrastRatio(DARK_INK, color) ?? 1) >= (contrastRatio(LIGHT_INK, color) ?? 1)
-    ? DARK_INK
-    : LIGHT_INK;
+import { readableInk } from "@/lib/whiteboard/table-look";
 
 /** The table's text size, px: its cells', and their editor's. */
 const TABLE_FONT_PX = 12;
@@ -153,6 +147,11 @@ export function TableObject({
   }, [boardEditing, editing]);
 
   const commitCell = (row: number, col: number, text: string) => {
+    // A cell opened and left as it was is no change: each took an undo step
+    // that did nothing, and a new version over a teammate's edit elsewhere.
+    // A table with a short row still gets its missing cells (below), or the
+    // next one along isn't there to move to.
+    if (rows[row]?.[col] === text && rows.every((r) => r.length >= numCols)) return;
     const nextRows = rows.map((r) => r.slice());
     if (!nextRows[row]) nextRows[row] = [];
     nextRows[row][col] = text;
@@ -200,6 +199,12 @@ export function TableObject({
   // (two would each start from the rows as they were, the second undoing
   // the first), then on into the new row's cell below this one.
   const commitCellAndAddRow = (row: number, col: number, text: string) => {
+    if (!canAddTableRow(object)) {
+      // The text is kept all the same, and its cell stays open.
+      commitCell(row, col, text);
+      sayBoardNote(TABLE_ROWS_FULL_NOTE);
+      return;
+    }
     const nextRows = rows.map((r) => r.slice());
     if (!nextRows[row]) nextRows[row] = [];
     nextRows[row][col] = text;
@@ -605,7 +610,7 @@ function CellBase({
         borderRight: `1px solid ${borderColor}`,
         borderBottom: `1px solid ${borderColor}`,
         verticalAlign: "top",
-        textAlign: "left",
+        textAlign: "start",
         fontWeight: headerStyle ? 600 : 400,
         background:
           color ?? (headerStyle ? "var(--wb-head, rgba(30, 41, 59, 0.7))" : "transparent"),
@@ -673,6 +678,15 @@ function CellEditor({
 }) {
   const ref = useRef<HTMLInputElement | null>(null);
   const valueRef = useRef(initial);
+  // What the field had when it opened, or at its last commit: with nothing
+  // typed since, the cell keeps the words it has now, which a teammate may
+  // have written there meanwhile.
+  const openedWithRef = useRef(initial);
+  const words = () => {
+    const untouched = valueRef.current === openedWithRef.current;
+    openedWithRef.current = valueRef.current;
+    return untouched ? initial : valueRef.current;
+  };
   // On a touch screen the cell's 12 px text is set at 16 px and scaled
   // back down, as InlineEditor's is (lib/touch-text's editorFontFit): iOS
   // doesn't zoom in, and the row doesn't grow on each Next cell. The
@@ -700,11 +714,11 @@ function CellEditor({
   }, []);
   const commitAnd = (then?: () => void) => {
     markDone();
-    onCommit(valueRef.current);
+    onCommit(words());
     then?.();
   };
-  const latest = useRef({ commitAnd, markDone, onMove, onAddRow });
-  latest.current = { commitAnd, markDone, onMove, onAddRow };
+  const latest = useRef({ commitAnd, markDone, words, onMove, onAddRow });
+  latest.current = { commitAnd, markDone, words, onMove, onAddRow };
   // The edit bar's Prev cell, Next cell and Add row (a touch keyboard has no Tab).
   const session = useMemo<EditSession>(
     () => ({
@@ -712,7 +726,7 @@ function CellEditor({
         move: (dir) => latest.current.commitAnd(() => latest.current.onMove(dir)),
         addRow: () => {
           latest.current.markDone();
-          latest.current.onAddRow(valueRef.current);
+          latest.current.onAddRow(latest.current.words());
         },
       },
     }),
@@ -729,13 +743,14 @@ function CellEditor({
   return (
     <input
       ref={ref}
+      dir="auto"
       aria-label={label}
       defaultValue={initial}
       onChange={(e) => {
         valueRef.current = e.target.value;
       }}
       onBlur={() => {
-        if (!doneRef.current) onCommit(valueRef.current);
+        if (!doneRef.current) onCommit(words());
       }}
       // A touch keyboard's Return key goes on down the column.
       enterKeyHint="next"

@@ -19,8 +19,16 @@ import {
   type ProductCanvas,
   type ProductIdeaStatus,
 } from "@/lib/stores/workspace-types";
+import { putBack } from "@/lib/utils/put-back";
+import { putBackList } from "@/lib/utils/put-back-list";
 import { DEMAND_MAX, NEW_INTAKE, REQUESTERS_MAX, cleanRequesters, isOpenStatus } from "./fields";
-import { finishAll, withIdeaStatus, type CanvasRefused, type TriageStatus } from "./model";
+import {
+  finishAll,
+  readCanvas,
+  withIdeaStatus,
+  type CanvasRefused,
+  type TriageStatus,
+} from "./model";
 
 /** What the inbox can show: the open ideas, one status, or every idea. */
 export const INBOX_FILTERS = ["open", ...PRODUCT_IDEA_STATUSES, "all"] as const;
@@ -112,7 +120,7 @@ export type MergeResult =
  * merged, naming the root. Refused for an idea already merged, a merge
  * into itself or into an idea merged into it (its root would be the
  * duplicate), and a chain that loops or ends in an idea that is gone. Both
- * are stamped `now`; the caller writes both, and its Undo puts both back.
+ * are stamped `now`; the caller writes both, and its Undo is `undoMerge`.
  */
 export function mergeIdeas(
   duplicate: ProductCanvas,
@@ -214,8 +222,8 @@ export type UnmergeResult =
  * to the root, gives back the demand the merge added (never below 1), so
  * merging it again counts its asks once. Who asked stays listed there: a
  * name may have asked for both. An idea that isn't merged is only triaged.
- * All are stamped `now`; the caller writes them all, and its Undo puts
- * them back.
+ * All are stamped `now`; the caller writes them all, and its Undo is
+ * `undoUnmerge`.
  */
 export function unmergeIdea(
   duplicate: ProductCanvas,
@@ -243,4 +251,83 @@ export function unmergeIdea(
   const written = finishAll(given, now);
   if (!written.ok) return written;
   return { ok: true, duplicate: w.canvas, carriers: written.canvases };
+}
+
+/** The ideas an Undo writes back, or why it can't. */
+export type MergeUndo = { ok: true; canvases: ProductCanvas[] } | { ok: false; message: string };
+
+const MOVED_ON: MergeUndo = { ok: false, message: "This idea has moved on since." };
+
+/** `c` with `by` more asks (fewer below 0), its demand kept from 1 to DEMAND_MAX. */
+function withDemandMoved(c: ProductCanvas, by: number): ProductCanvas {
+  const intake = c.intake ?? { ...NEW_INTAKE, requesters: [] };
+  const demand = Math.min(DEMAND_MAX, Math.max(1, intake.demand + by));
+  return { ...c, intake: { ...intake, demand } };
+}
+
+/** An idea with its intake as it was, while that still reads as the change left it; else null. */
+function intakeBack(now: ProductCanvas, was?: ProductCanvas, saved?: ProductCanvas) {
+  // Read as the store's rows are, so both have their fields in one order.
+  const written = saved && readCanvas(saved);
+  if (!was || !written) return null;
+  return JSON.stringify(now.intake) === JSON.stringify(written.intake)
+    ? putBack(now, was, written)
+    : null;
+}
+
+/**
+ * Undo of `mergeIdeas`, on the ideas as they are `now`: the duplicate
+ * stands on its own again, and the root (with any idea it was merged into
+ * since) gives back only what the merge added. An ask counted since stays
+ * counted. Refused once the duplicate is out of the merge, or gone.
+ */
+export function undoMerge(
+  now: readonly ProductCanvas[],
+  was: { root: ProductCanvas; duplicate: ProductCanvas },
+  saved: { root: ProductCanvas; duplicate: ProductCanvas }
+): MergeUndo {
+  const dup = now.find((c) => c.id === saved.duplicate.id);
+  const back = dup && intakeBack(dup, was.duplicate, saved.duplicate);
+  if (!dup || !back) return MOVED_ON;
+  const added = demandOf(saved.root) - demandOf(was.root);
+  const carriers = carriersOf(dup, now).map((c) => {
+    if (c.id !== saved.root.id) return withDemandMoved(c, -added);
+    const whole = intakeBack(c, was.root, saved.root);
+    if (whole) return whole;
+    const less = withDemandMoved(c, -added);
+    const requesters = putBackList(
+      less.intake?.requesters ?? [],
+      was.root.intake?.requesters ?? [],
+      saved.root.intake?.requesters ?? [],
+      (name) => name.toLowerCase()
+    );
+    return { ...less, intake: { ...(less.intake ?? NEW_INTAKE), requesters } };
+  });
+  return { ok: true, canvases: [back, ...carriers] };
+}
+
+/**
+ * Undo of `unmergeIdea`, on the ideas as they are `now`: the idea is merged
+ * again, and each one along its chain takes its asks back on top of what it
+ * counts now. Refused once the idea was triaged or asked for again since,
+ * or the idea it was in is gone or merged into it.
+ */
+export function undoUnmerge(
+  now: readonly ProductCanvas[],
+  was: { duplicate: ProductCanvas; carriers: readonly ProductCanvas[] },
+  saved: { duplicate: ProductCanvas; carriers: readonly ProductCanvas[] }
+): MergeUndo {
+  const dup = now.find((c) => c.id === saved.duplicate.id);
+  const back = dup && intakeBack(dup, was.duplicate, saved.duplicate);
+  if (!dup || !back) return MOVED_ON;
+  // An idea whose merge led nowhere goes back to that; one that had carriers needs them.
+  const root = rootOf(was.duplicate.intake?.mergedInto ?? "", now);
+  if (saved.carriers.length > 0 && (!root || root.id === dup.id)) return MOVED_ON;
+  const carriers = carriersOf(back, now).map((c) => {
+    const old = was.carriers.find((x) => x.id === c.id);
+    const written = saved.carriers.find((x) => x.id === c.id);
+    const given = old && written ? demandOf(old) - demandOf(written) : demandOf(was.duplicate);
+    return intakeBack(c, old, written) ?? withDemandMoved(c, given);
+  });
+  return { ok: true, canvases: [back, ...carriers] };
 }

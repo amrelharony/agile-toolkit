@@ -181,7 +181,7 @@ export function MapsTab({
               className={SELECT_CLASS}
             >
               {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
+                <option key={p.id} value={p.id} dir="auto">
                   {p.name}
                   {isExampleId(p.id) ? " (example)" : ""}
                 </option>

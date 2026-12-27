@@ -35,6 +35,7 @@ import { Award, Gem, Grid2X2, Radio, Scale, Users } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { ExampleNotice, hasExampleItems, isExampleId } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
@@ -60,6 +61,7 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { MK_TAB } from "./fields";
 import type { MkLiveRoom, MkLiveRoomRef, MkPractice } from "./live-slot";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const NONE: readonly unknown[] = [];
 const NO_AREAS: readonly string[] = [];
@@ -102,30 +104,51 @@ const loadingLine = (what: string) =>
     );
   };
 
-const DelegationTab = dynamic(() => import("./delegation-tab").then((m) => m.DelegationTab), {
-  ssr: false,
-  loading: loadingLine("the delegation boards"),
-});
-const MotivatorsTab = dynamic(() => import("./motivators-tab").then((m) => m.MotivatorsTab), {
-  ssr: false,
-  loading: loadingLine("the motivators"),
-});
-const ValuesTab = dynamic(() => import("./values-tab").then((m) => m.ValuesTab), {
-  ssr: false,
-  loading: loadingLine("the values"),
-});
-const MeritTab = dynamic(() => import("./merit-tab").then((m) => m.MeritTab), {
-  ssr: false,
-  loading: loadingLine(PRACTICE_NAMES.merit),
-});
-const GridTab = dynamic(() => import("./grid-tab").then((m) => m.GridTab), {
-  ssr: false,
-  loading: loadingLine(`the ${PRACTICE_NAMES.grid}`),
-});
-const LiveSlot = dynamic(() => import("./live-slot").then((m) => m.LiveSlot), { ssr: false });
-const FootCredit = dynamic(() => import("./foot-credit").then((m) => m.FootCredit), {
-  ssr: false,
-});
+const DelegationTab = dynamic(
+  part(() => import("./delegation-tab").then((m) => m.DelegationTab)),
+  {
+    ssr: false,
+    loading: loadingLine("the delegation boards"),
+  }
+);
+const MotivatorsTab = dynamic(
+  part(() => import("./motivators-tab").then((m) => m.MotivatorsTab)),
+  {
+    ssr: false,
+    loading: loadingLine("the motivators"),
+  }
+);
+const ValuesTab = dynamic(
+  part(() => import("./values-tab").then((m) => m.ValuesTab)),
+  {
+    ssr: false,
+    loading: loadingLine("the values"),
+  }
+);
+const MeritTab = dynamic(
+  part(() => import("./merit-tab").then((m) => m.MeritTab)),
+  {
+    ssr: false,
+    loading: loadingLine(PRACTICE_NAMES.merit),
+  }
+);
+const GridTab = dynamic(
+  part(() => import("./grid-tab").then((m) => m.GridTab)),
+  {
+    ssr: false,
+    loading: loadingLine(`the ${PRACTICE_NAMES.grid}`),
+  }
+);
+const LiveSlot = dynamic(
+  part(() => import("./live-slot").then((m) => m.LiveSlot)),
+  { ssr: false }
+);
+const FootCredit = dynamic(
+  part(() => import("./foot-credit").then((m) => m.FootCredit), { quiet: true }),
+  {
+    ssr: false,
+  }
+);
 
 const ws = () => useWorkspaceStore.getState();
 
@@ -298,10 +321,11 @@ export function ManagementKitClient() {
         // Merit Money's example is page state, counted with the vote kit's own functions,
         // which load on first use, never with the page. A real round being set up or
         // counted stays: nothing of it is saved, so replacing it would lose it for good.
-        void import("@/lib/management-kit/merit").then((m) =>
-          setMerit((cur) => (hasRealMerit(cur) ? cur : m.meritExampleState(ex.merit)))
+        void import("@/lib/management-kit/merit").then(
+          (m) => setMerit((cur) => (hasRealMerit(cur) ? cur : m.meritExampleState(ex.merit))),
+          cantLoad("the Merit Money example")
         );
-      });
+      }, cantLoad("the example"));
     });
 
   const clearExample = () =>

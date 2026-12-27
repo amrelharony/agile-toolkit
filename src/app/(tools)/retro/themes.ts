@@ -38,28 +38,37 @@ export const THEME_MIN_CARDS = MIN_SAMPLE.cluster;
  */
 const TOO_COMMON = 0.6;
 
+const wordList = (list: string) => list.split(/\s+/);
+
+/** Words that only hold a sentence together: they never say what a card is about. */
+const GRAMMAR_WORDS: ReadonlySet<string> = new Set(
+  wordList(
+    "a about above after again against all also am an and any are aren as at be because been " +
+      "before being below between both but by can cannot could couldn did didn do does doesn " +
+      "doing don down during each few for from further had hadn has hasn have haven having he her " +
+      "here hers herself him himself his how i if in into is isn it its itself just let me more " +
+      "most mustn my myself no nor not now of off on once only or other ought our ours ourselves " +
+      "out over own same shan she should shouldn so some such than that the their theirs them " +
+      "themselves then there these they this those through to too under until up us very was " +
+      "wasn we were weren what when where which while who whom why will with won would wouldn you " +
+      "your yours yourself yourselves"
+  )
+);
+
 /**
  * English stop words plus retro filler: words every column uses ("start",
  * "more", "better") that would otherwise top the list on every board.
  */
-const STOP_WORDS = new Set(
-  (
-    "a about above after again against all also am an and any are aren as at be because been " +
-    "before being below between both but by can cannot could couldn did didn do does doesn " +
-    "doing don down during each few for from further had hadn has hasn have haven having he her " +
-    "here hers herself him himself his how i if in into is isn it its itself just let me more " +
-    "most mustn my myself no nor not now of off on once only or other ought our ours ourselves " +
-    "out over own same shan she should shouldn so some such than that the their theirs them " +
-    "themselves then there these they this those through to too under until up us very was " +
-    "wasn we were weren what when where which while who whom why will with won would wouldn you " +
-    "your yours yourself yourselves " +
-    // Retro filler
+const STOP_WORDS: ReadonlySet<string> = new Set([
+  ...Array.from(GRAMMAR_WORDS),
+  // Retro filler
+  ...wordList(
     "start stop continue keep less lot lots really get got getting make made making need " +
-    "needs needed use used using like liked good bad better worse thing things stuff way ways " +
-    "time times sometimes always never still even much many every week weeks day days sprint " +
-    "sprints team something anything everything nothing we're it's don't didn't can't"
-  ).split(/\s+/)
-);
+      "needs needed use used using like liked good bad better worse thing things stuff way ways " +
+      "time times sometimes always never still even much many every week weeks day days sprint " +
+      "sprints team something anything everything nothing we're it's don't didn't can't"
+  ),
+]);
 
 /**
  * "testing" → "test", "stories" → "story", "merged" → "merg" (with "merge"
@@ -93,19 +102,34 @@ export function stem(word: string): string {
  */
 const NOT_WORD = new RegExp("[^\\p{L}\\p{N}']+", "u");
 
+/** Every word of a text, lower-case and without the punctuation around it, stop words too. */
+export function allWords(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/’/g, "'")
+    .split(NOT_WORD)
+    .map((w) => w.replace(/'s$/, "").replace(/^'+|'+$/g, ""))
+    .filter(Boolean);
+}
+
+/** Whether `word` (from `allWords`) only holds a sentence together ("the", "with"). */
+export const isGrammarWord = (word: string): boolean => GRAMMAR_WORDS.has(word);
+
 /**
  * The words of a card worth counting: lower-case, 3+ letters, stop words
  * dropped. Letters in any script count ("réunion", "Überstunden"), and a
  * typographic apostrophe is an apostrophe.
  */
 export function cardWords(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/’/g, "'")
-    .split(NOT_WORD)
-    .map((w) => w.replace(/'s$/, "").replace(/^'+|'+$/g, ""))
-    .filter((w) => w.length >= 3 && w.length <= 30 && !/^\d+$/.test(w) && !STOP_WORDS.has(w));
+  return allWords(text).filter(
+    (w) => w.length >= 3 && w.length <= 30 && !/^\d+$/.test(w) && !STOP_WORDS.has(w)
+  );
 }
+
+const LINKS = /(?:https?:\/\/|www\.)\S+|[^\s@]+@[^\s@]+\.\S+/gi;
+
+/** A card without its links and email addresses: two cards that each have one don't share a subject ("https", "com"). */
+export const withoutLinks = (text: string): string => text.replace(LINKS, " ");
 
 interface Item {
   /** The top-level card. */
@@ -147,7 +171,7 @@ function boardItems(cards: readonly RetroCard[]): Item[] {
       items.set(top, item);
     }
     item.votes += Number.isFinite(c.votes) ? Math.max(0, c.votes) : 0;
-    for (const word of cardWords(c.text)) {
+    for (const word of cardWords(withoutLinks(c.text))) {
       const s = stem(word);
       item.stems.set(s, [...(item.stems.get(s) ?? []), word]);
       if (c.id === top || !item.usedBy.has(s)) item.usedBy.set(s, c.id);

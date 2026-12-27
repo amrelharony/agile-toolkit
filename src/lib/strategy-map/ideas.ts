@@ -33,7 +33,7 @@ export function deliverableIdeas(
   return [
     `A change in the product that makes it easier for ${who} to ${what}`,
     `A message, guide or training that shows ${who} how`,
-    `A small test to see whether ${who} really does it`,
+    `A small test to see whether ${who} would really do it`,
   ]
     .map(cut)
     .filter((idea) => !taken.has(idea.toLowerCase()));

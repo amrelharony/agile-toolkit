@@ -1,5 +1,6 @@
 "use client";
 
+import { AmrStill } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -9,6 +10,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { AMR_ERASE_CHECK } from "@/lib/mascot/pictures/erase-check";
+import type { AmrPicture } from "@/lib/mascot/pictures/picture";
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -22,9 +25,14 @@ export interface ConfirmDialogProps {
   cancelLabel?: string;
   /** `danger` for anything that deletes or discards work. */
   tone?: "danger" | "default";
+  /** What Amr shows beside the question. By default he holds the bin shut, for
+   * `danger` only; null for a question that throws nothing away. */
+  picture?: AmrPicture | null;
   onConfirm: () => void;
   /** More to read or do before deciding, between the description and the buttons. */
   children?: React.ReactNode;
+  /** Where focus goes when the button that opened this can't take it back (it went, or is disabled). */
+  fallbackFocus?: () => readonly HTMLElement[];
 }
 
 /**
@@ -41,19 +49,25 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel = "Cancel",
   tone = "danger",
+  picture = tone === "danger" ? AMR_ERASE_CHECK : undefined,
   onConfirm,
   children,
+  fallbackFocus,
 }: ConfirmDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="max-w-md"
+        fallbackFocus={fallbackFocus}
         {...(description ? {} : { "aria-describedby": undefined })}
       >
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
-        </DialogHeader>
+        <div className="flex items-center gap-3">
+          {picture && <AmrStill picture={picture} size="sm" decorative />}
+          <DialogHeader className="min-w-0 flex-1 text-left">
+            <DialogTitle>{title}</DialogTitle>
+            {description && <DialogDescription>{description}</DialogDescription>}
+          </DialogHeader>
+        </div>
         {children}
         <DialogFooter className="gap-2 sm:gap-0">
           <Button

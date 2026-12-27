@@ -40,14 +40,15 @@ export function isCheerRecent(now: number = Date.now()): boolean {
   return now - lastCheerAt < AFTER_CHEER_QUIET_MS;
 }
 
-/** How Amr celebrates each rarity: a cheer, a dance for the rarest. */
+/** How Amr celebrates each rarity: praise, a cheer, and a dance for the rarest. */
 export function reactionForRarity(rarity: Rarity): MascotReaction | null {
   switch (rarity) {
     case "legendary":
       return "dance";
     case "epic":
-    case "rare":
       return "cheer";
+    case "rare":
+      return "praise"; // a cheer until its sheet ships (engine/reaction-clips.ts)
     default:
       // Lively mode plays common unlocks too: a smaller thumbs-up.
       return "thumbsUp";

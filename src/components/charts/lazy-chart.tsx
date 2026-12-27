@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import type * as Recharts from "recharts";
 import { ChartSketch } from "./chart-sketch";
 
@@ -53,10 +54,13 @@ interface ChartProps {
 // only when <Chart> mounts on the client. `loading` is shown ONLY while
 // the chunk is fetching; once it resolves, only the real chart renders
 // — no layered fallback hiding the chart after load.
-const ChartImpl = dynamic(() => import("./chart-impl").then((m) => ({ default: m.ChartImpl })), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const ChartImpl = dynamic(
+  part(() => import("./chart-impl").then((m) => ({ default: m.ChartImpl }))),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 export function Chart({ height = 280, className, children }: ChartProps): React.ReactElement {
   const heightStyle = typeof height === "number" ? `${height}px` : height;

@@ -131,6 +131,22 @@ export function countedPlan<P extends Pick<CapacityPlan, "members" | "config">>(
     : plan;
 }
 
+/**
+ * What a sprint's first own plan keeps of the general plan that stood in for
+ * it: the people with their availability and days off, and the settings, so
+ * one change doesn't drop the rest of the team. Example and blank rows stay
+ * behind; null when the general plan holds nobody but the example team.
+ */
+export function fromGeneralPlan(
+  general: Pick<CapacityPlan, "members" | "config">
+): Pick<CapacityPlan, "members" | "config"> | null {
+  const people = countedPlan(general).members;
+  const members = people.filter((m) => !isExampleId(m.id));
+  return people.length > 0 && members.length === 0
+    ? null
+    : { members, config: { ...general.config } };
+}
+
 /* ── Person-days ────────────────────────────────────────────────────── */
 
 const round2 = (n: number) => Math.round(n * 100) / 100;

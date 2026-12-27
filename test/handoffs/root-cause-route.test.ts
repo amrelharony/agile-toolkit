@@ -11,11 +11,10 @@ import type { HandoffSource } from "@/lib/handoffs/types";
  * from the same item, its Undo removing a new one.
  */
 
-const undo = vi.hoisted(() => ({
-  last: null as null | { label: string; apply: () => void; revert: () => void },
-}));
+type Undoable = { label: string; description?: string; apply: () => void; revert: () => void };
+const undo = vi.hoisted(() => ({ last: null as null | Undoable }));
 vi.mock("@/lib/utils/undoable", () => ({
-  undoable: (a: { label: string; apply: () => void; revert: () => void }) => {
+  undoable: (a: Undoable) => {
     undo.last = a;
     a.apply();
   },
@@ -125,5 +124,16 @@ describe("openRootCause", () => {
     undo.last!.revert();
     expect(analyses()).toEqual([]);
     expect(openRootCause(src({ title: "  " }))).toBeNull();
+  });
+
+  it("shows in the notice that a long title was cut", () => {
+    openRootCause(
+      src({ title: "Payments were charged twice for every customer who retried the checkout" })
+    );
+    expect(undo.last?.description).toBe("“Payments were charged twice for every c…”");
+    openRootCause(
+      src({ title: "No alert", sourceRef: { tool: "post-mortem", id: "factor:s", doc: "pm1" } })
+    );
+    expect(undo.last?.description).toBe("“No alert”");
   });
 });

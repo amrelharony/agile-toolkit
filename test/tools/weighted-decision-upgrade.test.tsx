@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -51,8 +51,11 @@ vi.mock("@/components/layout/tool-page-wrapper", () => ({
 }));
 vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
 vi.mock("@/components/shared/export-button", () => ({
-  ExportButton: ({ markdown }: { markdown?: string }) => (
-    <pre data-testid="export-markdown">{markdown}</pre>
+  ExportButton: ({ markdown, csvData }: { markdown?: string; csvData?: unknown }) => (
+    <>
+      <pre data-testid="export-markdown">{markdown}</pre>
+      <pre data-testid="export-csv">{JSON.stringify(csvData)}</pre>
+    </>
   ),
 }));
 vi.mock("@/app/(tools)/weighted-decision/charts", () => ({ WeightedScoreChart: () => null }));
@@ -237,6 +240,36 @@ describe("totals, the leader and ties", () => {
     ]);
     expect(many.verdict).toBe(
       "A and C will overtake B once their empty cells are scored: their scores so far already beat B's Total of 15. 1 other option isn't fully scored yet."
+    );
+  });
+
+  it("doesn't say scores already beat a Total they don't beat", () => {
+    const two = [crit("cost", "Cost", 2), crit("speed", "Speed", 3)];
+    const bravo = opt("b", "Bravo", { cost: 6, speed: 3 }); // 21
+    const verdict = (...options: WeightedOption[]) =>
+      matrixResult(M, two, [bravo, ...options]).verdict;
+    // 20 so far, and at least 23: certain to win, but only with the empty cell.
+    const alpha = opt("a", "Alpha", { cost: 10 });
+    expect(verdict(alpha)).toBe(
+      "Alpha will overtake Bravo once Speed is scored: even a 1 there takes it to 23, above Bravo's Total of 21."
+    );
+    // 9 so far draws level with the lead, and doesn't beat it either.
+    expect(
+      matrixResult(
+        M,
+        [crit("cost", "Cost", 1), crit("speed", "Speed", 1), crit("risk", "Risk", 1)],
+        [
+          opt("a", "Alpha", { cost: 9 }), // 9 so far, at least 11
+          opt("b", "Bravo", { cost: 3, speed: 3, risk: 3 }), // 9
+        ]
+      ).verdict
+    ).toBe(
+      "Alpha will overtake Bravo once Speed and Risk are scored: even a 1 in each takes it to 11, above Bravo's Total of 9."
+    );
+    // One of several whose scores so far fall short is enough to say it.
+    const ahead = opt("c", "Chad", { speed: 8 }); // 24 so far
+    expect(verdict(alpha, ahead)).toBe(
+      "Chad and Alpha will overtake Bravo once their empty cells are scored: even a 1 in each takes them above Bravo's Total of 21."
     );
   });
 
@@ -1059,5 +1092,91 @@ describe("review fixes: focus and Undo after a delete", () => {
     expect([linkOf("k1"), linkOf("k2")]).toEqual([undefined, undefined]);
     undoLast();
     expect([linkOf("k1"), linkOf("k2"), linkOf("k3")]).toEqual(["a", "b", undefined]);
+  });
+});
+
+describe("review fixes: a second look", () => {
+  const c = [crit("cost", "Cost", 3), crit("speed", "Speed", 1), crit("risk", "Risk", 1)];
+  const o = [
+    opt("a", "Alpha", { cost: 5, speed: 5, risk: 5 }),
+    opt("b", "Bravo", { cost: 2, speed: 2 }),
+  ];
+  const csv = () =>
+    JSON.parse(screen.getByTestId("export-csv").textContent ?? "") as {
+      headers: string[];
+      rows: (string | number)[][];
+    };
+
+  it("Undo puts a deleted criterion back in its own column, and says how many scores went", () => {
+    seed([matrix], c, [o[0]]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Delete the criterion Cost" }));
+    expect(toastSpy.mock.calls.at(-1)?.[1]).toMatchObject({ description: "and its 1 score" });
+    undoLast();
+    expect(ws().weightedCriteria?.map((x) => x.id)).toEqual(["cost", "speed", "risk"]);
+    expect(ws().weightedOptions?.[0].scores).toEqual({ cost: 5, speed: 5, risk: 5 });
+  });
+
+  it("saving or cancelling the New matrix form returns focus to its button", async () => {
+    renderPage();
+    const button = () => screen.getByRole("button", { name: "New matrix" });
+    fireEvent.click(button());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(button()).toHaveFocus());
+    fireEvent.click(button());
+    fireEvent.change(screen.getByLabelText(/^Matrix name/), { target: { value: "Vendors" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create matrix" }));
+    await waitFor(() => expect(button()).toHaveFocus());
+  });
+
+  it("with every weight at 0 it asks for a weight, not for scores already there", () => {
+    const zero = c.map((x) => ({ ...x, weight: 0 }));
+    seed([matrix], zero, [o[0]]);
+    renderPage();
+    const row = screen.getByDisplayValue("Alpha").closest("tr")!;
+    expect(within(row).getByText("No weights yet")).toBeInTheDocument();
+    expect(screen.queryByText(/0 not scored/)).toBeNull();
+    const r = matrixResult(M, zero, [o[0]]);
+    expect(sendError(matrix, r)).toBe(
+      "Give at least one criterion a weight above 0 first: the record needs a leader."
+    );
+    expect(totalsChartText(r).summary).toBe(
+      "No criterion has a weight above 0, so nothing is charted."
+    );
+    expect(matrixToMarkdown(matrix, r, [o[0]])).toContain("| Alpha | 5 | 5 | 5 | — |");
+  });
+
+  it("the CSV marks every tied option, as the page and the Markdown do", () => {
+    seed([matrix], c, [...o, opt("d", "Delta", { cost: 5, speed: 5, risk: 4 })]);
+    renderPage();
+    const status = csv().headers.indexOf("Status");
+    expect(csv().rows.map((r) => [r[0], r[status]])).toEqual([
+      ["Alpha", "tied for the top"],
+      ["Delta", "tied for the top"],
+      ["Bravo", "partial"],
+    ]);
+  });
+
+  it("the chart's text names no single leader when the highest total is shared", () => {
+    const same = [o[0], opt("b", "Bravo", { cost: 5, speed: 5, risk: 5 })];
+    expect(totalsChartText(matrixResult(M, c, same)).summary).toBe(
+      "2 options fully scored; 2 options share the highest total, 25."
+    );
+    expect(totalsChartText(matrixResult(M, c, [o[0]])).summary).toBe(
+      "1 option fully scored; Alpha has the highest total, 25."
+    );
+  });
+
+  it("an option's note is in the CSV and, when there is one, in the Markdown", () => {
+    const noted = [{ ...o[0], note: "Ask | legal" }, o[1]];
+    seed([matrix], c, noted);
+    renderPage();
+    expect(csv().rows[0][csv().headers.indexOf("Note")]).toBe("Ask | legal");
+    const md = matrixToMarkdown(matrix, matrixResult(M, c, noted), noted);
+    expect(md).toContain(
+      "| Option | Cost | Speed | Risk | Total | Note |\n|---|---|---|---|---|---|"
+    );
+    expect(md).toContain("| Alpha | 5 | 5 | 5 | 25 ★ | Ask \\| legal |");
+    expect(matrixToMarkdown(matrix, matrixResult(M, c, o), o)).not.toContain("Note");
   });
 });

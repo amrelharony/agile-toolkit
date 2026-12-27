@@ -3,15 +3,16 @@
 import { useEffect, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { useRouter } from "next/navigation";
-import { Download, Eye, FileInput } from "lucide-react";
+import { Download, FileInput } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { InkArt } from "@/components/ink/ink-art";
 import { InkScribble } from "@/components/ink/ink-scribble";
-import { brokenLinkArt } from "@/lib/ink/drawings/pages/broken-link";
+import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { MarkdownView } from "@/components/share/markdown-view";
+import { ESCAPING_TOOLS, MarkdownView } from "@/components/share/markdown-view";
 import type { SnapshotData } from "@/components/share/share-link-button";
 import { getToolById } from "@/lib/constants/tools";
+import { AMR_BROKEN_LINK } from "@/lib/mascot/pictures/broken-link";
+import { AMR_READ_ONLY } from "@/lib/mascot/pictures/read-only";
 import {
   SnapshotError,
   decodeSnapshot,
@@ -24,6 +25,9 @@ import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
 
 const MAX_MARKDOWN = 200_000;
+
+/** A title that is only a file name: one lower-case word or words-joined-by-dashes. */
+const FILE_NAME = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
 
 function isSnapshotData(data: unknown): data is SnapshotData {
   const d = data as SnapshotData | null;
@@ -98,8 +102,8 @@ export function SnapshotClient() {
 
   if (view.status === "empty" || view.status === "error") {
     return (
-      <div className="ink-host container-tool max-w-xl py-10">
-        <InkArt drawing={brokenLinkArt} boil rich className="mb-3 h-24 w-24" />
+      <div className="container-tool max-w-xl py-10">
+        <AmrStill picture={AMR_BROKEN_LINK} decorative className="mb-3" />
         <h1 className="font-display text-fluid-h2 font-bold text-text">
           {view.status === "empty" ? "No snapshot in this link" : "Can't open this snapshot"}
         </h1>
@@ -120,39 +124,48 @@ export function SnapshotClient() {
   const importer = SNAPSHOT_IMPORTERS[snapshot.tool];
   const canImport = Boolean(importer && snapshot.data.state !== undefined);
   const shared = snapshot.createdAt ? new Date(snapshot.createdAt) : null;
+  // Most tools send their file name ("raci-matrix") as the title: right for the
+  // download, not for a heading a screen reader reads out.
+  const heading =
+    snapshot.title && !FILE_NAME.test(snapshot.title)
+      ? snapshot.title
+      : `Shared ${tool?.name ?? "snapshot"}`;
 
   const doImport = () => {
     if (!importer) return;
-    let undo: (() => void) | null = null;
-    undoable({
-      label: `Copied into your ${tool?.name ?? "toolkit"}`,
-      apply: () => {
-        undo = importer.importState(snapshot.data.state);
-      },
-      revert: () => undo?.(),
-    });
+    // Copied before the toast: a copy that turns out not to fit says only that.
+    const undo = importer.importState(snapshot.data.state);
     if (!undo) {
       toast.error("This snapshot can't be copied", {
         description: "Its data doesn't match the tool. You can still read it and download it.",
       });
       return;
     }
+    undoable({
+      label: `Copied into your ${tool?.name ?? "toolkit"}`,
+      apply: () => {},
+      revert: undo,
+      // The copy opens the tool at once, and its Undo writes to the store,
+      // so it has to stay up there.
+      keepOnNavigate: true,
+    });
     router.push(importer.href);
   };
 
   return (
     <div className="container-tool max-w-3xl py-8">
       <div className="mb-6 rounded-lg border border-border bg-card px-4 py-3 text-sm">
-        <p className="flex items-center gap-2 font-medium text-text">
-          <Eye className="h-4 w-4 text-accent" aria-hidden="true" />
-          Read-only snapshot{tool ? ` from ${tool.name}` : ""}
-        </p>
-        <p className="mt-1 text-sub">
-          {shared && !Number.isNaN(shared.getTime())
-            ? `Shared ${shared.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}. `
-            : ""}
-          The content travels inside this link and isn&apos;t stored on any server.
-        </p>
+        <AmrBeside picture={AMR_READ_ONLY}>
+          <p className="font-medium text-text">
+            Read-only snapshot{tool ? ` from ${tool.name}` : ""}
+          </p>
+          <p className="mt-1 text-sub">
+            {shared && !Number.isNaN(shared.getTime())
+              ? `Shared ${shared.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}. `
+              : ""}
+            The content travels inside this link and isn&apos;t stored on any server.
+          </p>
+        </AmrBeside>
         <div className="mt-3 flex flex-wrap gap-2">
           {canImport && (
             <Button
@@ -184,9 +197,12 @@ export function SnapshotClient() {
         {canImport && <p className="mt-2 text-xs text-sub">{importer!.describe}</p>}
       </div>
 
-      <article aria-label={snapshot.title ?? "Shared snapshot"}>
-        <h1 className="sr-only">{snapshot.title ?? `Shared ${tool?.name ?? "snapshot"}`}</h1>
-        <MarkdownView markdown={snapshot.data.markdown} />
+      <article aria-label={heading}>
+        <h1 className="sr-only">{heading}</h1>
+        <MarkdownView
+          markdown={snapshot.data.markdown}
+          escaped={ESCAPING_TOOLS.has(snapshot.tool)}
+        />
       </article>
 
       {importer?.replaces && (

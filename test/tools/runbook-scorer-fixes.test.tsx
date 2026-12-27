@@ -419,3 +419,53 @@ describe("Runbook scorer: a new runbook is not scored (E20/T062)", () => {
     );
   });
 });
+
+describe("Runbook scorer: what it refuses, and says", () => {
+  it("asks for a name instead of doing nothing", () => {
+    render(<RunbookScorerClient />);
+    fireEvent.click(screen.getByRole("button", { name: /Add runbook/ }));
+    expect(runbooks()).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a name.");
+    expect(screen.getByLabelText("Name")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "x" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("refuses a review that hasn't happened yet, or in the year 0202, and keeps the saved one", () => {
+    render(<RunbookScorerClient />);
+    setReviewed("2026-10-01");
+    setReviewed("2030-01-01");
+    expect(screen.getByRole("alert")).toHaveTextContent("That day hasn't happened yet.");
+    setReviewed("0202-10-01");
+    expect(screen.getByRole("alert")).toHaveTextContent("Check the year.");
+    expect(runbook().lastReviewedAt).toBe("2026-10-01");
+  });
+
+  it("a review date with a part missing doesn't clear the saved one", () => {
+    render(<RunbookScorerClient />);
+    setReviewed("2026-10-01");
+    const input = screen.getByLabelText("Last reviewed");
+    // What the browser says of a date box with a part missing; its value is "".
+    Object.defineProperty(input, "validity", { configurable: true, value: { badInput: true } });
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.blur(input);
+    expect(runbook().lastReviewedAt).toBe("2026-10-01");
+    expect(screen.getByRole("alert")).toHaveTextContent("Finish the date, or clear it.");
+  });
+
+  it("removing one hands the focus to the next, then to the name box", async () => {
+    render(<RunbookScorerClient />);
+    addRunbook("Cache flush");
+    const press = (name: string) => {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+    };
+    press("Remove Cache flush");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove DB failover" })).toHaveFocus()
+    );
+    press("Remove DB failover");
+    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveFocus());
+  });
+});

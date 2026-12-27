@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import Link from "@/components/motion/transition-link";
 import { Bug, CalendarPlus, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,7 @@ import {
 } from "@/lib/test-sessions/model";
 import type { Validation } from "@/lib/utils/form";
 import { isExampleId } from "@/lib/utils/example-id";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { lengthText } from "./plan-form";
 import { SessionClock } from "./session-clock";
 
@@ -47,8 +48,10 @@ export interface SessionActions {
   restart: (s: TestSession) => void;
   /** Close another page's docked timer that has run out, then start (or restart). */
   closeRunOut: (s: TestSession) => void;
-  end: (s: TestSession) => void;
+  /** `typed` is a note still in its box as End session is pressed: it goes in too. */
+  end: (s: TestSession, typed?: NoteDraft) => void;
   addNote: (s: TestSession, kind: TestNoteKind, text: string) => void;
+  /** `s` is the session as the debrief's form last read it: what the values are held against. */
   debrief: (s: TestSession, values: DebriefValues) => void;
   remove: (s: TestSession) => void;
   followUp: (s: TestSession, note: TestSessionNote) => void;
@@ -76,7 +79,7 @@ const COVERAGE_OPTIONS: ToggleOption<TestSessionCoverage>[] = TEST_SESSION_COVER
 
 /* ── Quick-capture notes ─────────────────────────────────────────────── */
 
-interface NoteDraft {
+export interface NoteDraft {
   kind: TestNoteKind;
   text: string;
 }
@@ -93,9 +96,12 @@ function validateNote(d: NoteDraft): Validation<NoteDraft, "text"> {
 /** A note in one line: pick its kind, type, Enter adds it, stamped with its minutes in. */
 function NoteCapture({
   session,
+  typed,
   onAdd,
 }: {
   session: TestSession;
+  /** The note as it stands in the box, for End session: the box goes with the clock. */
+  typed: MutableRefObject<NoteDraft | null>;
   onAdd: SessionActions["addNote"];
 }) {
   const [kind, setKind] = useState<TestNoteKind>("note");
@@ -104,6 +110,11 @@ function NoteCapture({
     validate: validateNote,
     onSave: (v) => onAdd(session, v.kind, v.text),
   });
+  const { draft } = form;
+  useEffect(() => {
+    const note = validateNote(draft);
+    typed.current = note.ok ? note.values : null;
+  }, [draft, typed]);
   const full = !canAddNote(session);
   return (
     <ItemForm
@@ -183,10 +194,13 @@ const debriefDraftOf = (s: TestSession): DebriefDraft => ({
 
 function DebriefForm({
   session,
+  onTyped,
   onSave,
   onCancel,
 }: {
   session: TestSession;
+  /** Something was filled in: the form holds words nobody has saved. */
+  onTyped: () => void;
   onSave: (v: DebriefValues) => void;
   onCancel?: () => void;
 }) {
@@ -196,7 +210,11 @@ function DebriefForm({
     onSave,
     resetOnSave: false,
   });
-  const { draft, update, errors } = form;
+  const { draft, errors } = form;
+  const update: typeof form.update = (patch) => {
+    onTyped();
+    form.update(patch);
+  };
   const pct = (key: "testing" | "bugs" | "setup", label: string) => (
     <Field label={label} error={errors[key]}>
       {(props) => (
@@ -301,6 +319,7 @@ export function SessionCard({
 }) {
   const [editingDebrief, setEditingDebrief] = useState(false);
   const heading = useRef<HTMLHeadingElement | null>(null);
+  const typedNote = useRef<NoteDraft | null>(null);
   const example = isExampleId(session.id);
   const counts = noteCounts(session);
   const ran = minutesRan(session);
@@ -409,7 +428,7 @@ export function SessionCard({
             example={example}
             busyText={startProblem}
             onRestart={() => actions.restart(session)}
-            onEnd={() => actions.end(session)}
+            onEnd={() => actions.end(session, typedNote.current ?? undefined)}
           />
           {runOutTimer && (
             <Button
@@ -421,7 +440,7 @@ export function SessionCard({
               Close the {runOutTimer} timer and restart
             </Button>
           )}
-          <NoteCapture session={session} onAdd={actions.addNote} />
+          <NoteCapture session={session} typed={typedNote} onAdd={actions.addNote} />
         </div>
       )}
 
@@ -452,7 +471,15 @@ export function SessionCard({
                 size="sm"
                 variant="ghost"
                 className="gap-1"
-                onClick={() => setEditingDebrief(true)}
+                onClick={() => {
+                  setEditingDebrief(true);
+                  // The button goes with the debrief: on to its form.
+                  focusSoon(() =>
+                    heading.current
+                      ?.closest("article")
+                      ?.querySelector<HTMLElement>('form [role="radio"][tabindex="0"]')
+                  );
+                }}
               >
                 <Pencil aria-hidden="true" />
                 Edit debrief
@@ -461,6 +488,8 @@ export function SessionCard({
           ) : (
             <DebriefForm
               session={session}
+              // A first debrief saved in another tab must not take this one's words.
+              onTyped={() => setEditingDebrief(true)}
               onSave={(v) => {
                 actions.debrief(session, v);
                 setEditingDebrief(false);

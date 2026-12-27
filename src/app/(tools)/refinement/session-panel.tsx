@@ -22,6 +22,8 @@ import type { Story, StoryGwt } from "@/lib/stores/workspace-types";
 import type { GwtWrite, StoryDetails } from "@/lib/stories/fields";
 import type { StoryRemoval } from "@/lib/stories/removal";
 import { cn } from "@/lib/utils";
+import { focusSoon } from "@/lib/utils/focus-soon";
+import { followList, itself } from "@/lib/utils/follow-list";
 import {
   isUnsized,
   metCriteria,
@@ -66,7 +68,7 @@ export function PointsBadge({ story }: { story: Story }) {
   }
   return (
     <Badge variant="outline" className="font-mono text-xs">
-      {story.points} pts
+      {story.points} {story.points === 1 ? "pt" : "pts"}
     </Badge>
   );
 }
@@ -75,7 +77,7 @@ export function PointsBadge({ story }: { story: Story }) {
 function TeamChip({ team }: { team: string | undefined }) {
   if (!team) return null;
   return (
-    <Badge variant="outline" className="max-w-full break-words text-xs">
+    <Badge variant="outline" className="max-w-full text-xs [overflow-wrap:anywhere]">
       <span className="sr-only">Likely team: </span>
       {team}
     </Badge>
@@ -186,6 +188,10 @@ export function StoryCheckPanel({
     validate: (d) => validateReady(d, criteria, story),
     onSave: (v) => onMarkReady(v.checked),
     resetOnSave: false,
+    // Tick by tick: a save here must not take out what another device ticked.
+    follow: (d, was, now) => ({
+      checked: followList(d.checked, was.checked, now.checked, itself),
+    }),
   });
 
   useEffect(() => {
@@ -256,7 +262,7 @@ export function StoryCheckPanel({
             <PointsBadge story={story} />
             <ReadinessBadge state={readinessState(story, criteria)} />
             {sprintName && (
-              <Badge variant="outline" className="text-xs">
+              <Badge variant="outline" className="max-w-full text-xs [overflow-wrap:anywhere]">
                 In {sprintName}
               </Badge>
             )}
@@ -467,6 +473,7 @@ function QueueButton({
   describedBy?: string;
   onQueue: () => void;
 }) {
+  const queuedRef = useRef<HTMLSpanElement>(null);
   if (example) {
     return (
       <span className="text-xs text-sub">
@@ -476,7 +483,7 @@ function QueueButton({
   }
   if (queued) {
     return (
-      <span className="inline-flex flex-wrap items-center gap-2 text-sm text-sub">
+      <span ref={queuedRef} className="inline-flex flex-wrap items-center gap-2 text-sm text-sub">
         <Check className="h-4 w-4 text-success" aria-hidden="true" />
         Queued for Poker
         <Link href="/planning-poker" className="text-accent underline-offset-2 hover:underline">
@@ -491,7 +498,11 @@ function QueueButton({
       variant="outline"
       className="gap-1.5"
       aria-describedby={describedBy}
-      onClick={onQueue}
+      onClick={() => {
+        onQueue();
+        // The link takes this button's place, and its focus.
+        focusSoon(() => queuedRef.current?.querySelector("a"));
+      }}
     >
       <Dices className="h-4 w-4" aria-hidden="true" />
       Queue for Poker
@@ -544,7 +555,7 @@ export function StoryQueue({
               <span className="min-w-0 flex-1 basis-40 break-words text-sm text-text">
                 {s.title}
               </span>
-              <span className="flex flex-wrap items-center gap-1.5">
+              <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <PointsBadge story={s} />
                 {metText && (
                   <span className="font-mono text-xs text-sub">
@@ -558,7 +569,7 @@ export function StoryQueue({
                   </Badge>
                 )}
                 <TeamChip team={teams?.get(s.id)} />
-                {sprint && <span className="text-xs text-sub">{sprint}</span>}
+                {sprint && <span className="min-w-0 text-xs text-sub">{sprint}</span>}
               </span>
             </button>
           </li>
@@ -588,12 +599,16 @@ export function ReadyList({
         const at = s.readiness ? new Date(s.readiness.updatedAt) : null;
         const when =
           at && !Number.isNaN(at.getTime())
-            ? at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+            ? at.toLocaleDateString("en-GB", {
+                day: "numeric",
+                month: "short",
+                ...(at.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }),
+              })
             : null;
         return (
           <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
             <span className="min-w-0 flex-1 basis-40 break-words text-sm text-text">{s.title}</span>
-            <span className="flex flex-wrap items-center gap-2 text-xs text-sub">
+            <span className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-sub">
               <PointsBadge story={s} />
               {metText && <span className="font-mono">{metText}</span>}
               <TeamChip team={teams?.get(s.id)} />

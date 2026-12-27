@@ -36,6 +36,7 @@ import {
 import { VOTE_LIMITS } from "@/lib/realtime/vote-room/protocol";
 import { listAnd } from "@/lib/charts/chart-text";
 import { isIsoDate } from "@/lib/sprints/calendar";
+import { savedDay } from "@/lib/utils/formatters";
 
 /** The budget everyone splits. */
 export const HUNDRED = 100;
@@ -271,9 +272,8 @@ export function kitResultOf(round: AllocationRound): AllocationRoundResult {
     unit: round.unit,
     spendAll: round.spendAll,
     // The kit's Markdown prints closedAt's day, but a round's day is `date`
-    // (backdated, or a local day its UTC timestamp disagrees with).
-    closedAt:
-      round.closedAt.slice(0, 10) === round.date ? round.closedAt : `${round.date}T12:00:00.000Z`,
+    // (it can be backdated): the plain day then, which it prints as written.
+    closedAt: savedDay(round.closedAt) === round.date ? round.closedAt : round.date,
     minN: round.minN,
     ballots: round.ballots,
     source: round.source === "room" ? "live" : "facilitator",

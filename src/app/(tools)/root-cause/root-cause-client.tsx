@@ -36,6 +36,7 @@ import {
   isExampleId,
 } from "@/components/tool-frame/example-data";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { generateRootCausePrompts } from "@/lib/ai-prompts/root-cause";
 import { cheer } from "@/lib/celebrate/cheer";
 import { sendHandoff } from "@/lib/handoffs/send";
@@ -43,6 +44,7 @@ import { sourceHref, sourceLabel } from "@/lib/handoffs/registry";
 import { newRootCauseId } from "@/lib/handoffs/targets/root-cause";
 import { ROOT_CAUSE_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_MAGNIFIER } from "@/lib/mascot/pictures/magnifier";
 import {
   ROOT_CAUSE_METHOD_LABEL,
   ROOT_CAUSE_TOOL,
@@ -76,8 +78,10 @@ import {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { cn } from "@/lib/utils";
 import { PM_ID } from "../post-mortem/constants";
+import { focusSoon } from "../sprint-goal/focus";
 import { setWhyCheck, useRootCauseChecks, useWhyChecks, type WhyCheck } from "./checks-store";
 import { buildExample } from "./example";
 import { FiveWhys } from "./five-whys";
@@ -88,10 +92,13 @@ import { Outcome, type PostMortemOption } from "./outcome";
 import { Pareto } from "./pareto";
 
 // The loop view loads when it's opened, not with the page.
-const CausalLoop = dynamic(() => import("./causal-loop").then((m) => m.CausalLoop), {
-  ssr: false,
-  loading: () => <p className="text-xs text-sub">Loading the causal loop…</p>,
-});
+const CausalLoop = dynamic(
+  part(() => import("./causal-loop").then((m) => m.CausalLoop)),
+  {
+    ssr: false,
+    loading: () => <p className="text-xs text-sub">Loading the causal loop…</p>,
+  }
+);
 
 /** The three views, each with its icon. */
 const METHOD_ICON: Record<RootCauseMethod, typeof ListTree> = {
@@ -150,6 +157,8 @@ function AnalysisView({
 }) {
   const announce = useAnnounce();
   const [view, setView] = useState<RootCauseMethod>(analysis.method);
+  // A title left blank isn't saved: a new round puts the saved words back.
+  const [titleRound, setTitleRound] = useState(0);
   const checks = useWhyChecks(analysis.id);
   const example = isExampleId(analysis.id);
   const id = analysis.id;
@@ -262,14 +271,21 @@ function AnalysisView({
     const cause = fresh(id)?.causes.find((c) => c.id === causeId);
     if (!cause) return;
     const was = cause.category;
+    let moved: string = category;
     undoable({
       label: `Moved “${short(cause.text)}” to ${category}`,
       kind: "success",
       apply: () => {
         onWrite((a, now) => withCausePatch(a, causeId, { category }, now));
+        moved = fresh(id)?.causes.find((c) => c.id === causeId)?.category ?? category;
         onLog(ROOT_CAUSE_ACTIONS.ANALYSIS_UPDATED, { analysisId: id, field: "causes" });
       },
-      revert: () => onWrite((a, now) => withCausePatch(a, causeId, { category: was }, now)),
+      revert: () => {
+        const cur = fresh(id)?.causes.find((c) => c.id === causeId);
+        if (!cur || !stillSaved(cur.category, moved, `the place of “${short(cur.text)}”`, was))
+          return;
+        onWrite((a, now) => withCausePatch(a, causeId, { category: was }, now));
+      },
     });
   };
 
@@ -290,12 +306,15 @@ function AnalysisView({
       description: `“${short(clean)}”`,
       kind: "success",
       apply,
-      revert: () =>
+      revert: () => {
+        const cur = fresh(id);
+        if (!cur || !stillSaved(cur.countermeasure, clean, "the countermeasure", was)) return;
         onWrite((a, now) => {
           const next = touched(a, { countermeasure: was }, now);
           if (!was) delete next.countermeasure;
           return next;
-        }),
+        });
+      },
     });
   };
 
@@ -342,13 +361,18 @@ function AnalysisView({
               The problem
             </label>
             <BlurInput
+              key={titleRound}
               id={`rca-title-${id}`}
               value={analysis.title}
               maxLength={TOOL_TEXT_MAX.short}
               className="font-semibold"
               onCommit={(text) => {
                 const title = text.replace(/\s+/g, " ").trim();
-                if (!title) return;
+                if (!title) {
+                  setTitleRound((r) => r + 1);
+                  announce("The problem needs a name, so its old one stays.");
+                  return;
+                }
                 onWrite((a, now) => touched(a, { title }, now));
                 onLog(ROOT_CAUSE_ACTIONS.ANALYSIS_UPDATED, { analysisId: id, field: "title" });
               }}
@@ -513,8 +537,14 @@ export function RootCauseClient() {
   // (on a phone it opens below the list, out of sight), or to the start form.
   const headingRef = useRef<HTMLSpanElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
+  const newRef = useRef<HTMLButtonElement>(null);
   const focusShown = useRef(false);
   const select = (analysisId: string | null) => {
+    // Picked again: nothing re-renders, and the next edit would have taken the focus to the heading.
+    if (analysisId !== null && analysisId === selectedId) {
+      headingRef.current?.focus();
+      return;
+    }
     focusShown.current = true;
     setSelectedId(analysisId);
   };
@@ -616,7 +646,7 @@ export function RootCauseClient() {
   };
 
   const pmTitle = (id: string) => postMortems.find((p) => p.id === id)?.title;
-  const markdown = rootCauseToMarkdown(analyses, { verdict, postMortemTitle: pmTitle });
+  const markdown = rootCauseToMarkdown(analyses, { verdict, postMortemTitle: pmTitle, isLive });
   const promptConfig = useMemo(
     () => ({ toolName: "Root Cause", prompts: generateRootCausePrompts(selected) }),
     [selected]
@@ -638,6 +668,7 @@ export function RootCauseClient() {
           {analyses.length === 0 ? (
             <>
               <EmptyState
+                picture={AMR_MAGNIFIER}
                 icon={Search}
                 action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
               >
@@ -684,16 +715,26 @@ export function RootCauseClient() {
                     })}
                   </ul>
                   {creating ? (
-                    <div className="rounded-lg border border-border bg-card p-3">
-                      <NewAnalysisForm onCreate={create} onCancel={() => setCreating(false)} />
+                    <div ref={startRef} className="rounded-lg border border-border bg-card p-3">
+                      <NewAnalysisForm
+                        onCreate={create}
+                        onCancel={() => {
+                          setCreating(false);
+                          focusSoon(() => newRef.current);
+                        }}
+                      />
                     </div>
                   ) : (
                     <Button
+                      ref={newRef}
                       type="button"
                       variant="outline"
                       size="sm"
                       className="w-full gap-1.5"
-                      onClick={() => setCreating(true)}
+                      onClick={() => {
+                        setCreating(true);
+                        focusSoon(() => startRef.current?.querySelector("input"));
+                      }}
                     >
                       <Plus className="h-4 w-4" aria-hidden="true" />
                       New analysis

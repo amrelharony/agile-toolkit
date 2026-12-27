@@ -41,6 +41,7 @@ import type {
 import { WORKING_AGREEMENT_ID } from "@/lib/stores/workspace-types";
 import { findRosterMember, nameKey } from "@/lib/team/names";
 import { enoughData } from "@/lib/analytics/min-sample";
+import { putBackDoc, withOldIds } from "@/lib/utils/put-back-doc";
 import { normalizeTemplates, readTemplateRef } from "./template-values";
 
 /** The agreement's one document id. */
@@ -898,6 +899,99 @@ export function published(
   };
 }
 
+/** `doc` with its published numbers `by` higher, in the rounds held on them too. */
+const renumbered = (doc: WorkingAgreement, by: number): WorkingAgreement => ({
+  ...doc,
+  meta: { ...doc.meta, version: doc.meta.version + by },
+  ...(doc.versions
+    ? { versions: doc.versions.map((v) => ({ ...v, version: v.version + by })) }
+    : {}),
+  ...(doc.checkIns
+    ? {
+        // A round held before anything was published has no version (0).
+        checkIns: doc.checkIns.map((c) => (c.version > 0 ? { ...c, version: c.version + by } : c)),
+      }
+    : {}),
+});
+
+/**
+ * The charter back after a clear, for its Undo: `was` is what was cleared,
+ * `now` what has been added since, which stays. A charter published on both
+ * sides counted from v1 twice, so the one published later goes on counting
+ * from the other's number. `onKept`: see putBackDoc.
+ */
+export function withClearUndone(
+  now: WorkingAgreement,
+  was: WorkingAgreement,
+  onKept?: () => void
+): WorkingAgreement {
+  // As stored, an old charter can lack what the normalized one has.
+  const old = normalizeAgreement(was);
+  const [a, b] = [now.meta.publishedAt, old.meta.publishedAt];
+  if (!a || !b) return putBackDoc(now, was, emptyAgreement(), onKept);
+  const [early, late] = a < b ? [now, old] : [old, now];
+  const newer = renumbered(late, early.meta.version);
+  const { version, publishedAt } = newer.meta;
+  const [here, back] = late === now ? [newer, old] : [now, newer];
+  // The newest version's number and day hold for both, so neither is a clash.
+  const numbered = (doc: WorkingAgreement): WorkingAgreement => ({
+    ...doc,
+    meta: { ...doc.meta, version, publishedAt },
+  });
+  const doc = putBackDoc(numbered(here), numbered(back), emptyAgreement(), onKept);
+  return {
+    ...doc,
+    versions: [...(doc.versions ?? [])].sort((x, y) => x.version - y.version).slice(-VERSION_CAP),
+  };
+}
+
+/**
+ * A deleted rule back, for its Undo: `was` is the charter before the delete,
+ * `left` what it left. A rule written again since is the old one, with its
+ * answers and check-ins back: the charter holds a rule once. Another rule
+ * reworded to its words since stays, and the old one stays away. `onKept`:
+ * see putBackDoc.
+ */
+export function withRuleBack(
+  now: WorkingAgreement,
+  was: WorkingAgreement,
+  left: WorkingAgreement,
+  onKept?: () => void
+): WorkingAgreement {
+  const stayed = new Set(left.rules.map((r) => r.id));
+  const gone = was.rules.filter((r) => !stayed.has(r.id)).map((r) => ruleKey(r.text));
+  if (now.rules.some((r) => stayed.has(r.id) && gone.includes(ruleKey(r.text)))) {
+    onKept?.();
+    return now;
+  }
+  const here = withOldIds(
+    now,
+    was,
+    (d) => d.rules,
+    (r) => ruleKey(r.text)
+  );
+  const doc = putBackDoc(here, was, left, onKept);
+  return {
+    ...doc,
+    rules: doc.rules.map((r) => (r.consent ? { ...r, agreedBy: agreedByOf(r.consent) } : r)),
+  };
+}
+
+/** The newest version taken back off, for the Undo of its publish. */
+export function withoutLatestVersion(
+  doc: WorkingAgreement,
+  publishedBefore: string | undefined
+): WorkingAgreement {
+  const latest = latestVersion(doc);
+  if (!latest) return doc;
+  const versions = (doc.versions ?? []).slice(0, -1);
+  const meta = { ...doc.meta, version: latest.version - 1 };
+  const publishedAt = latestVersion({ versions })?.publishedAt ?? publishedBefore;
+  if (publishedAt) meta.publishedAt = publishedAt;
+  else delete meta.publishedAt;
+  return { ...doc, meta, versions };
+}
+
 /* ── Words ──────────────────────────────────────────────────────────── */
 
 /** "a, b and c". */
@@ -905,6 +999,10 @@ export function listAnd(parts: readonly string[]): string {
   if (parts.length <= 1) return parts.join("");
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
+
+/** The version a check-in was about: "v2", or "before v1" for one saved before the first publish. */
+export const checkedVersion = (round: { version: number }): string =>
+  round.version > 0 ? `v${round.version}` : "before v1";
 
 /** "12 Sep" (or with the year), from a day or a timestamp; "" when it isn't one. */
 export function dayLabel(value: string | undefined | null, withYear = false): string {

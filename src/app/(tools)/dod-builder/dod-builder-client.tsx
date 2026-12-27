@@ -10,6 +10,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { KpiGrid } from "@/components/shared/kpi-grid";
@@ -19,12 +20,14 @@ import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { generateDodBuilderPrompts } from "@/lib/ai-prompts/dod-builder";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { DOD_ACTIONS } from "@/lib/history/event-actions";
-import { pickDefaultSprint, todayIso } from "@/lib/sprints/series";
+import { pickDefaultSprint } from "@/lib/sprints/series";
 import { sprintHref, useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -49,6 +52,9 @@ import {
   withRequired,
 } from "@/lib/dod/model";
 import { useDefinitionOfDone } from "@/lib/dod/use-definition-of-done";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_CLIPBOARD } from "@/lib/mascot/pictures/clipboard";
+import { savedDay } from "@/lib/utils/formatters";
 import {
   CHART_MIN_SPRINTS,
   adherenceChartText,
@@ -66,12 +72,18 @@ import { dodMarkdown } from "./markdown";
 import { COMMON_CRITERIA } from "./starter";
 
 // Recharts loads with the charts, not the page.
-const DodAdherenceChart = dynamic(() => import("./charts").then((m) => m.DodAdherenceChart), {
-  ssr: false,
-});
-const DodControlChart = dynamic(() => import("./charts").then((m) => m.DodControlChart), {
-  ssr: false,
-});
+const DodAdherenceChart = dynamic(
+  part(() => import("./charts").then((m) => m.DodAdherenceChart)),
+  {
+    ssr: false,
+  }
+);
+const DodControlChart = dynamic(
+  part(() => import("./charts").then((m) => m.DodControlChart)),
+  {
+    ssr: false,
+  }
+);
 
 export const TOOL_ID = "dod-builder";
 
@@ -117,7 +129,7 @@ export function DodBuilderClient() {
   const { sprints: workspaceSprints, selected, select } = useSelectedSprint();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<DodExample | null>(null);
   const [exampleSprintId, setExampleSprintId] = useState<string | undefined>(undefined);
@@ -133,7 +145,8 @@ export function DodBuilderClient() {
     ? (example.sprints.find((s) => s.id === exampleSprintId) ??
       pickDefaultSprint(example.sprints, null))
     : selected;
-  const resetSnapshot = useRef<DodCriterion[] | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: DodCriterion[] | null = null;
   const addRef = useRef<HTMLDivElement>(null);
 
   // The example counts its own rows; the team's numbers never count example rows.
@@ -221,6 +234,8 @@ export function DodBuilderClient() {
       revert: () => write((d) => ({ ...d, items: d.items.filter((c) => !ids.has(c.id)) })),
     });
     announce(`Added ${added.length} common criteria`);
+    // The button goes with the empty state.
+    focusSoon(() => criterionControl("data-criterion-edit", added[0].id));
   };
 
   const editText = (c: DodCriterion, label: string, description: string | undefined) => {
@@ -343,6 +358,7 @@ export function DodBuilderClient() {
 
       {!hasCriteria && !preview && (
         <EmptyState
+          picture={AMR_CLIPBOARD}
           icon={ShieldCheck}
           className="mb-4"
           action={
@@ -468,12 +484,12 @@ export function DodBuilderClient() {
                 confirmLabel="Clear criteria"
                 doneLabel="Cleared the Definition of Done"
                 onReset={() => {
-                  resetSnapshot.current = doc.items;
+                  resetSnapshot = doc.items;
                   writeStore((d) => ({ ...d, items: [] }));
                   log(DOD_ACTIONS.DOD_RESET, { criteria: doc.items.length });
                 }}
                 onUndo={() => {
-                  const items = resetSnapshot.current;
+                  const items = resetSnapshot;
                   if (items) writeStore((d) => ({ ...d, items: [...items, ...d.items] }));
                 }}
               />
@@ -489,7 +505,9 @@ export function DodBuilderClient() {
             {adherence.done === 0 ? (
               <p className="text-sm text-sub">No story is done yet.</p>
             ) : adherence.missing.length === 0 ? (
-              <p className="text-sm text-success">Every done story meets the DoD.</p>
+              <AmrBeside picture={AMR_ALL_DONE}>
+                <p className="text-sm text-success">Every done story meets the DoD.</p>
+              </AmrBeside>
             ) : (
               <ul className="divide-y divide-border" aria-label="Done stories missing the DoD">
                 {adherence.missing.map((m) => (
@@ -535,6 +553,8 @@ export function DodBuilderClient() {
                 unit={["sprint with done stories", "sprints with done stories"]}
                 action="Finish"
                 what="adherence by sprint"
+                // One picture at a time: the card above has it when every story passes.
+                amr={adherence.done === 0 || adherence.missing.length > 0}
               />
             )}
             <p className="mt-2 text-xs text-sub">
@@ -608,7 +628,7 @@ export function DodBuilderClient() {
                       <td className="py-1 pr-3 text-text">
                         {h.completed} of {h.totalRequired}
                       </td>
-                      <td className="py-1 text-sub">{h.ts.slice(0, 10)}</td>
+                      <td className="py-1 text-sub">{savedDay(h.ts)}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -34,6 +34,7 @@ import { ArrowRight, ListPlus, Pencil, Plus, Scale, Trash2 } from "lucide-react"
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { ActionRow } from "@/components/shared/action-row";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
@@ -64,6 +65,7 @@ import {
   areaKey,
   areaTextProblem,
   areasText,
+  boardDraftOf,
   fitsBoardRow,
   newAreaId,
   newBoard,
@@ -79,6 +81,8 @@ import {
 } from "@/lib/management-kit/model";
 import { levelDef } from "@/lib/management-kit/decks";
 import type { HandoffLink } from "@/lib/handoffs/types";
+import { AMR_DELEGATION } from "@/lib/mascot/pictures/delegation";
+import { AMR_FAR_APART } from "@/lib/mascot/pictures/far-apart";
 import { AREAS_AI_LINE } from "@/lib/site/management-kit-disclosure";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -95,6 +99,7 @@ import { BoardForm } from "./board-form";
 import { LIVE_PICKER_REASON, SELECT_CLASS } from "./fields";
 import { delegationMarkdown } from "./delegation-markdown";
 import { slug } from "./markdown-parts";
+import { useShownForm } from "./use-shown-form";
 
 const KIT_TOOL = "management-kit";
 const NO_AREAS: readonly string[] = [];
@@ -153,15 +158,10 @@ export function DelegationTab({
 }) {
   // A rule deleted in the Working Agreement un-marks its area as sent.
   useWorkspaceStore((s) => s.workingAgreements);
-  const [form, setForm] = useState<"new" | "edit" | null>(null);
+  const [form, setForm] = useShownForm(shown, boards);
   const [problem, setProblem] = useState<string | null>(null);
   const tabRef = useRef<HTMLDivElement>(null);
   const live = liveBoardId !== null;
-
-  // Edit board closes once its board has gone (deleted, or cleared with the example).
-  useEffect(() => {
-    if (form === "edit" && !shown) setForm(null);
-  }, [form, shown]);
 
   /** Log for a real board only: nothing done to the example is history. */
   const logFor = (boardId: string, action: string, payload: Record<string, unknown>) => {
@@ -204,8 +204,8 @@ export function DelegationTab({
     focusLater("[data-area-add] input");
   };
 
-  const saveDetails = (b: DelegationBoard, v: BoardDraft) => {
-    write(b.id, (cur, now) => withBoardDetails(cur, v, now));
+  const saveDetails = (b: DelegationBoard, v: BoardDraft, was: BoardDraft) => {
+    write(b.id, (cur, now) => withBoardDetails(cur, v, now, was));
     setForm(null);
     focusLater("[data-board-edit]");
   };
@@ -241,6 +241,7 @@ export function DelegationTab({
     <SectionCard title="Delegation boards" icon={Scale} contentClassName="space-y-3">
       {boards.length === 0 ? (
         <EmptyState
+          picture={AMR_DELEGATION}
           icon={Scale}
           padding="md"
           action={
@@ -323,14 +324,9 @@ export function DelegationTab({
       {form === "edit" && shown && (
         <BoardForm
           key={shown.id}
-          initial={{
-            title: shown.title,
-            note: shown.note ?? "",
-            leader: shown.leader || BOARD_DEFAULTS.leader,
-            team: shown.team || BOARD_DEFAULTS.team,
-          }}
+          initial={boardDraftOf(shown)}
           submitLabel="Save"
-          onSave={(v) => saveDetails(shown, v)}
+          onSave={(v, was) => saveDetails(shown, v, was)}
           onCancel={() => {
             setForm(null);
             focusLater("[data-board-edit]");
@@ -527,7 +523,7 @@ function BoardView({
       apply: () => write(board.id, (b, t) => withLevel(withLevelFrom(b, old), a.id, level, t)),
       revert: () => {
         if (levelRun.current?.areaId === a.id) endRun(false);
-        restoreArea(old);
+        restoreLevel(old, level);
       },
     });
     // The first time every area has a level: the milestone, and Amr's cheer in the same tick.
@@ -544,13 +540,30 @@ function BoardView({
     cheer(KIT_TOOL, "agreed");
   };
 
-  /** Put an area back as it was (if it's still on the board). */
-  const restoreArea = (old: DelegationArea) =>
-    write(board.id, (b, now) =>
-      b.areas.some((x) => x.id === old.id)
-        ? { ...b, areas: b.areas.map((x) => (x.id === old.id ? old : x)), updatedAt: now }
-        : b
-    );
+  /**
+   * Put an area's level back as it was (if the area is still on the board),
+   * its note, rounds and where it was sent as they are now. `since` is the
+   * level the change being undone left: a level agreed or cleared after it stays.
+   */
+  const restoreLevel = (old: DelegationArea, since: DelegationLevel | undefined) =>
+    write(board.id, (b, now) => {
+      const cur = b.areas.find((x) => x.id === old.id);
+      if (!cur || cur.level !== since) return b;
+      // Clearing took the check-again day with the level; without a level there is none.
+      const day =
+        old.level === undefined ? undefined : since === undefined ? old.reviewBy : cur.reviewBy;
+      const back = withLevelFrom(b, old);
+      return {
+        ...back,
+        areas: back.areas.map((x) => {
+          if (x.id !== old.id) return x;
+          const { reviewBy: _r, ...rest } = x;
+          void _r;
+          return day ? { ...rest, reviewBy: day } : rest;
+        }),
+        updatedAt: now,
+      };
+    });
 
   const clearLevel = (a: DelegationArea) => {
     // A run of changes on this area settles first: its level was agreed.
@@ -561,7 +574,7 @@ function BoardView({
       id: `mk-level-clear-${a.id}`,
       label: `Cleared the level of “${a.text}”`,
       apply: () => write(board.id, (b, now) => withLevel(b, a.id, null, now)),
-      revert: () => restoreArea(old),
+      revert: () => restoreLevel(old, undefined),
     });
     focusLater(`[data-area-level="${a.id}"]`);
   };
@@ -655,23 +668,29 @@ function BoardView({
       )}
 
       {talk.length > 0 && (
-        <div className="min-w-0 space-y-1 rounded-md border border-border bg-surface-deep p-3">
-          <p className="text-sm font-semibold text-text">Talk about this first</p>
-          <p className="text-xs text-sub">Picks spanned three levels or more, the widest first.</p>
-          <ol className="list-decimal space-y-0.5 pl-5 text-sm text-text">
-            {talk.map((a) => (
-              <li key={a.id} className="break-words">
-                {a.text}
-              </li>
-            ))}
-          </ol>
+        <div className="min-w-0 rounded-md border border-border bg-surface-deep p-3">
+          <AmrBeside picture={AMR_FAR_APART} className="items-start">
+            <p className="text-sm font-semibold text-text">Talk about this first</p>
+            <p className="mt-1 text-xs text-sub">
+              Picks spanned three levels or more, the widest first.
+            </p>
+            <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-sm text-text">
+              {talk.map((a) => (
+                <li key={a.id} className="break-words">
+                  {a.text}
+                </li>
+              ))}
+            </ol>
+          </AmrBeside>
         </div>
       )}
 
       {board.areas.length === 0 ? (
-        <p className="text-sm text-sub">
-          No decision areas yet. Add the decisions that matter below.
-        </p>
+        <AmrBeside picture={AMR_DELEGATION}>
+          <p className="text-sm text-sub">
+            No decision areas yet. Add the decisions that matter below.
+          </p>
+        </AmrBeside>
       ) : (
         <div className="min-w-0 space-y-2">
           <LevelHeader />
@@ -682,8 +701,8 @@ function BoardView({
                   key={a.id}
                   board={board}
                   area={a}
-                  onDone={(edit) => {
-                    if (edit) write(board.id, (b, now) => withAreaEdit(b, a.id, edit, now));
+                  onDone={(edit, opened) => {
+                    if (edit) write(board.id, (b, now) => withAreaEdit(b, a.id, edit, now, opened));
                     setEditId(null);
                     focusLater(`[data-area-edit="${a.id}"]`);
                   }}

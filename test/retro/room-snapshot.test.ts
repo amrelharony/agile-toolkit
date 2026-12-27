@@ -134,9 +134,22 @@ describe("toRoomSnapshot", () => {
     expect(snap.votesPerPerson).toBe(DEFAULT_RETRO_VOTES);
   });
 
-  it("shares votes only for members still in the room", () => {
+  it("shares the votes of someone who is out for a moment too, for a host who takes over", () => {
     const snap = toRoomSnapshot(hostBoard(), meta());
-    expect(snap.votesUsed).toEqual({ [PAT]: 2 });
+    expect(snap.votesUsed).toEqual({ [PAT]: 2, [GONE]: 3 });
+    expect(readRoomSnapshot(wire(snap))!.votesUsed).toEqual({ [PAT]: 2, [GONE]: 3 });
+  });
+
+  it("counts no more people than a room holds, the ones in it first", () => {
+    const gone = Array.from({ length: VISITOR_LIMITS.maxMembers }, (_, i) => [
+      `gone${String(i).padStart(12, "0")}`,
+      1,
+    ]);
+    const votesUsed = Object.fromEntries([...gone, [PAT, 2]]) as Record<string, number>;
+    const snap = toRoomSnapshot(hostBoard(), meta({ votesUsed }));
+    expect(Object.keys(snap.votesUsed)).toHaveLength(VISITOR_LIMITS.maxMembers);
+    expect(snap.votesUsed[PAT]).toBe(2);
+    expect(readRoomSnapshot(wire(snap))).not.toBeNull();
   });
 
   it("cleans the host's own text so participants accept it", () => {
@@ -207,7 +220,7 @@ describe("toRoomSnapshot", () => {
       MAX_VOTES_PER_PERSON
     );
     const one = toRoomSnapshot(hostBoard(), meta({ votesPerPerson: 1 }));
-    expect(one.votesUsed).toEqual({ [PAT]: 1 });
+    expect(one.votesUsed).toEqual({ [PAT]: 1, [GONE]: 1 });
   });
 });
 

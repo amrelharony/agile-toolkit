@@ -205,6 +205,41 @@ export function emptyPlan(sprintId: string | undefined, sprintDays: number): Cap
   };
 }
 
+/**
+ * The people once "Clear example" or Reset is undone: the rows it took
+ * (`gone`) back where they were, everything done since kept. Putting the
+ * whole old list back threw away whoever was added while Undo was showing.
+ */
+export function membersPutBack(
+  now: readonly CapacityMember[],
+  before: readonly CapacityMember[],
+  gone: (m: CapacityMember) => boolean = () => true
+): CapacityMember[] {
+  const byId = new Map(now.map((m) => [m.id, m]));
+  const had = new Set(before.map((m) => m.id));
+  return [
+    ...before.flatMap((m) => {
+      const kept = byId.get(m.id);
+      return kept ? [kept] : gone(m) ? [m] : [];
+    }),
+    ...now.filter((m) => !had.has(m.id)),
+  ];
+}
+
+/**
+ * The settings once Reset is undone: each one as it was before, except those
+ * set since the reset (no longer at their start value), which stay.
+ */
+export function configPutBack(
+  now: CapacityConfig,
+  before: CapacityConfig,
+  sprintDays: number
+): CapacityConfig {
+  const start = defaultConfig(sprintDays);
+  const since = (Object.keys(start) as (keyof CapacityConfig)[]).filter((k) => now[k] !== start[k]);
+  return { ...before, ...Object.fromEntries(since.map((k) => [k, now[k]])) };
+}
+
 /* ── Adding a member ─────────────────────────────────────────────────── */
 
 export interface MemberDraft {
@@ -424,4 +459,22 @@ export function validateNumber(
     };
   }
   return { ok: true, value: n };
+}
+
+/**
+ * The general plan's commitment as typed: any number from 0, or blank for
+ * none. `badInput` is the field's validity: a number box gives text it can't
+ * read ("5-", "1e") as blank, which would clear the number saved.
+ */
+export function validateCommitment(
+  raw: string,
+  saved: string,
+  badInput = false
+): { ok: true; value: string } | { ok: false; error: string } {
+  const text = raw.trim();
+  const n = Number(text);
+  if (!badInput && (text === "" || (Number.isFinite(n) && n >= 0)))
+    return { ok: true, value: text };
+  const kept = saved.trim() === "" ? "Nothing is saved yet." : `Still counting ${saved.trim()}.`;
+  return { ok: false, error: `The points committed are a number, 0 or more. ${kept}` };
 }

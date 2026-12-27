@@ -19,8 +19,8 @@ import { formatSignedCostUsd } from "@/lib/llm/pricing";
 
 interface DailySpendChartProps {
   data: { date: string; cost: number; tokens: number }[];
-  /** Daily budget line, in USD. */
-  dailyBudgetUsd: number;
+  /** Daily budget line, in USD; null leaves it out. */
+  dailyBudgetUsd: number | null;
 }
 
 export function DailySpendChart({ data, dailyBudgetUsd }: DailySpendChartProps) {
@@ -37,17 +37,22 @@ export function DailySpendChart({ data, dailyBudgetUsd }: DailySpendChartProps) 
           contentStyle={chartTheme.tooltipStyle}
           formatter={(v) => formatSignedCostUsd(Number(v))}
         />
-        <ReferenceLine
-          y={dailyBudgetUsd}
-          stroke={chartTheme.colors.red}
-          strokeDasharray="4 4"
-          label={{
-            value: "daily budget",
-            position: "right",
-            fill: chartTheme.colors.red,
-            fontSize: 10,
-          }}
-        />
+        {/* In the plot: to its right the name fell off the chart's edge. And the
+            axis reaches up to it: a budget above every day's spend had no line. */}
+        {dailyBudgetUsd !== null && (
+          <ReferenceLine
+            y={dailyBudgetUsd}
+            ifOverflow="extendDomain"
+            stroke={chartTheme.colors.red}
+            strokeDasharray="4 4"
+            label={{
+              value: "daily budget",
+              position: "insideBottomRight",
+              fill: chartTheme.colors.red,
+              fontSize: 11,
+            }}
+          />
+        )}
         <Area
           {...chartMotion}
           dataKey="cost"

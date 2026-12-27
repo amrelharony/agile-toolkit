@@ -279,8 +279,8 @@ export function debtSummary(
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** A number for a sentence: whole, or one decimal. */
-const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+/** A number for a sentence, to one decimal: 101.96 reads "102", not "102.0". */
+const num = (n: number) => String(Math.round(n * 10) / 10);
 
 /** "impact 4 ÷ effort 2": how a score is worked out. */
 export const scoreParts = (score: DebtScore): string =>
@@ -323,7 +323,7 @@ export function debtVerdict(
       : `${plural(s.open, "open item")} ${s.open === 1 ? "costs" : "cost"} about ${num(
           s.interestPerSprint
         )} ${
-          s.interestPerSprint === 1 ? "point" : "points"
+          num(s.interestPerSprint) === "1" ? "point" : "points"
         } a sprint${s.unestimated > 0 ? ` (${s.unestimated} not estimated)` : ""}`;
   const age =
     top.ageSprints === null

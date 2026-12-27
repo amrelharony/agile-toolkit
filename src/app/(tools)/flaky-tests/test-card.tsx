@@ -101,11 +101,17 @@ export function TestCard({
       className="space-y-2 rounded-lg border border-border bg-card p-3"
     >
       <div className="flex flex-wrap items-start gap-2">
-        <h3 id={titleId} className="min-w-0 flex-1 break-words text-sm font-medium text-text">
+        <h3
+          id={titleId}
+          className="min-w-0 flex-1 basis-40 break-words text-sm font-medium text-text"
+        >
           {t.name}
         </h3>
         {t.suite && (
-          <Badge variant="outline" className="max-w-full truncate font-data text-xs">
+          <Badge
+            variant="outline"
+            className="max-w-full font-data text-xs [overflow-wrap:anywhere]"
+          >
             {t.suite}
           </Badge>
         )}
@@ -126,7 +132,9 @@ export function TestCard({
       </div>
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-sub">
         {notes.map((n) => (
-          <span key={n}>{n}</span>
+          <span key={n} className="min-w-0">
+            {n}
+          </span>
         ))}
         {quarantine && (
           <span className={longQuarantine ? "font-medium text-warning" : undefined}>

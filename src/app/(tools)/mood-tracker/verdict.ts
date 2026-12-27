@@ -56,7 +56,9 @@ export function moodVerdict(
   { days, trend }: { days: number; trend?: MoodTrend | null }
 ): string {
   if (summary.checkIns === 0) {
-    return `No check-ins in the last ${days} days: pick a face for each person, or run an anonymous pulse.`;
+    // The anonymous mode has no list of people to pick a face for.
+    const how = mode === "anonymous" ? "" : "pick a face for each person, or ";
+    return `No check-ins in the last ${days} days: ${how}run an anonymous pulse.`;
   }
   if (streak) {
     return `Team mood has been low for ${streak.days} check-in days (${fmt(streak.average)} on average, ${streakSpan(streak)}): worth raising at the retro.`;

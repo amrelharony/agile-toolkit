@@ -2,11 +2,9 @@
  * The Konami easter egg, for Amr's every-page chunk (mascot-assistant
  * installs the listener).
  *
- * The vanilla mascot exposed `mascot-aura` / `mascot-game` terminal commands,
- * a "dance" chat command and the Konami code. The toolkit has no terminal:
- * the chat commands are read from the chat's message box before a message
- * reaches the AI, in chat-commands.ts, which only the chat imports; the Konami
- * listener is global.
+ * The vanilla mascot also had terminal and chat commands. The toolkit has no
+ * terminal and no chat: his scenes play from the Scenes tab (scenes-tab.tsx),
+ * and the Konami listener is global.
  */
 
 import { useMascotStore } from "@/lib/agent/mascot/store";
@@ -14,8 +12,7 @@ import { useMascotStore } from "@/lib/agent/mascot/store";
 /**
  * The Konami sweep's colours, red to violet, as theme tokens rather than pure
  * neon hexes, so each step reads on the comic's paper, at night and in high
- * contrast. A colour typed with /mascot-aura stays a hex; the sprite maps a
- * brand hex onto its token through themed() when it paints the aura.
+ * contrast.
  * Exported for tests.
  */
 export const RAINBOW = [

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { recentSignals, __resetSignalBus } from "@/lib/signals/signal-bus";
@@ -14,6 +14,8 @@ import { recentSignals, __resetSignalBus } from "@/lib/signals/signal-bus";
  */
 
 const hist = vi.hoisted(() => ({ log: vi.fn() }));
+const toastSpy = vi.hoisted(() => Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn() }));
+vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -65,6 +67,7 @@ function expectNothingPlotted() {
 beforeEach(() => {
   useWorkspaceStore.setState({ staceyItems: [] });
   hist.log.mockReset();
+  toastSpy.mockReset();
   __resetSignalBus();
 });
 
@@ -143,5 +146,51 @@ describe("Stacey Matrix: the ends of the scale are values", () => {
     fireEvent.change(field("Item or problem"), { target: { value: "New market" } });
     fireEvent.click(screen.getByRole("button", { name: /Plot/ }));
     expect(items()[0]).toMatchObject({ agreement: 0.5, certainty: 0.5, region: "complex" });
+  });
+});
+
+describe("Stacey Matrix: the name, and a delete", () => {
+  it("asks for the name when it is blank, with focus on it", () => {
+    render(<StaceyMatrixClient />);
+    plot("   ", "0.5", "0.5");
+    expectNothingPlotted();
+    expect(messageFor("Item or problem")).toBe("Name the item or problem.");
+    expect(field("Item or problem")).toHaveAttribute("aria-invalid", "true");
+    expect(field("Item or problem")).toHaveFocus();
+    fireEvent.change(field("Item or problem"), { target: { value: "Outage" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("Undo puts a deleted item back in its place, and focus stays in the list", async () => {
+    render(<StaceyMatrixClient />);
+    plot("One", "0.5", "0.5");
+    plot("Two", "0.5", "0.5");
+    plot("Three", "0.5", "0.5");
+    fireEvent.click(screen.getByRole("button", { name: "Remove Two" }));
+    expect(items().map((i) => i.title)).toEqual(["One", "Three"]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove Three" })).toHaveFocus());
+
+    const [label, opts] = toastSpy.mock.calls.at(-1) as unknown as [
+      string,
+      { action: { onClick: () => void } },
+    ];
+    expect(label).toBe("Deleted “Two”");
+    act(() => opts.action.onClick());
+    expect(items().map((i) => i.title)).toEqual(["One", "Two", "Three"]);
+  });
+
+  it("deleting a region's only item moves focus to another region's, not up to the form", async () => {
+    render(<StaceyMatrixClient />);
+    plot("One", "0.5", "0.5");
+    plot("Agreed", "1", "1");
+    fireEvent.click(screen.getByRole("button", { name: "Remove Agreed" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove One" })).toHaveFocus());
+  });
+
+  it("deleting the last item puts focus on the name box", async () => {
+    render(<StaceyMatrixClient />);
+    plot("One", "0.5", "0.5");
+    fireEvent.click(screen.getByRole("button", { name: "Remove One" }));
+    await waitFor(() => expect(field("Item or problem")).toHaveFocus());
   });
 });

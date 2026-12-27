@@ -55,6 +55,7 @@ export function CompetenciesSection({
   const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const room = competencyRoomProblem(plan);
   const numbers = new Map(plan.questions.map((q, i) => [q.id, i + 1]));
 
@@ -112,6 +113,7 @@ export function CompetenciesSection({
         <div className="space-y-3">
           {adding && !room ? (
             <CompetencyForm
+              ref={nameRef}
               others={plan.competencies}
               locked={false}
               submitLabel="Add competency"
@@ -136,7 +138,9 @@ export function CompetenciesSection({
                 aria-disabled={room ? true : undefined}
                 aria-describedby={room ? "hiring-competency-room" : undefined}
                 onClick={() => {
-                  if (!room) setAdding(true);
+                  if (room) return;
+                  setAdding(true);
+                  focusSoon(() => nameRef.current);
                 }}
               >
                 <Plus aria-hidden="true" />
@@ -189,7 +193,7 @@ function CompetencyCard({
 
   /** Null once saved, else why not (shown under the card). */
   const change = (values: CompetencyValues): string | null => {
-    const out = handle.write(plan.id, (p) => withCompetencyChanged(p, c.id, values));
+    const out = handle.write(plan.id, (p) => withCompetencyChanged(p, c.id, values, c));
     setProblem(out);
     if (out) return out;
     handle.log(plan.id, HIRING_KIT_ACTIONS.PLAN_UPDATED, { planId: plan.id });
@@ -344,6 +348,7 @@ function CompetencyCard({
           type="button"
           variant="ghost"
           size="sm"
+          className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
           onClick={() => onAddQuestions(c.id)}
         >
           <MessageSquarePlus aria-hidden="true" />
@@ -449,7 +454,7 @@ function QuestionItem({
           locked={locked}
           submitLabel="Save"
           onSave={(values) => {
-            const out = handle.write(plan.id, (p) => withQuestionChanged(p, q.id, values));
+            const out = handle.write(plan.id, (p) => withQuestionChanged(p, q.id, values, q));
             setProblem(out);
             if (out) return;
             handle.log(plan.id, HIRING_KIT_ACTIONS.PLAN_UPDATED, { planId: plan.id });

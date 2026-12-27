@@ -13,6 +13,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { CalloutAlert } from "@/components/shared/callout-alert";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionCard } from "@/components/shared/section-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
@@ -20,6 +21,7 @@ import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { VoteRoundPanel } from "@/components/collab/vote-room";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -38,13 +40,18 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MOOD_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_LOW_MOOD } from "@/lib/mascot/pictures/low-mood";
+import { AMR_MOOD_CARDS } from "@/lib/mascot/pictures/mood-cards";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { addToRoster, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import {
   MOOD_SCORES,
   MOOD_WINDOW_DAYS,
+  checkInFor,
   dailyMood,
   isMoodScore,
   lastDays,
@@ -79,10 +86,13 @@ import { moodTrend, moodVerdict, shortDay, streakSpan } from "./verdict";
 
 // Recharts loads with the daily-average chart, not the page. The placeholder
 // matches the chart's fixed 220px height so the card doesn't jump.
-const DailyMoodChart = dynamic(() => import("./charts").then((m) => m.DailyMoodChart), {
-  ssr: false,
-  loading: () => <ChartSketch className="h-[220px]" />,
-});
+const DailyMoodChart = dynamic(
+  part(() => import("./charts").then((m) => m.DailyMoodChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch className="h-[220px]" />,
+  }
+);
 
 const MOOD_EVENT: Record<MoodScore, string> = {
   1: "mood-rough",
@@ -196,7 +206,7 @@ export function MoodTrackerClient() {
   const mk = enoughData(values.length, "trend") ? mannKendall(values) : null;
   const trend = moodTrend(mk);
   const dailyText = useMemo(() => dailyMoodText(series), [series]);
-  const verdict = moodVerdict(summary, streak, { days: MOOD_WINDOW_DAYS, trend });
+  const verdict = moodVerdict(summary, streak, { days: MOOD_WINDOW_DAYS, trend, mode });
 
   /* ── Writes ─────────────────────────────────────────────────────────── */
 
@@ -245,10 +255,21 @@ export function MoodTrackerClient() {
     if (preview) return;
     // The Clear button goes with the check-in: focus that person's faces.
     focusAfter(`faces:${entry.memberId}`);
+    // A synced or older workspace can hold two for one day: the other one isn't picked since.
+    const before = new Set((useWorkspaceStore.getState().moodEntries ?? []).map((e) => e.id));
     undoable({
       label: `Cleared ${name}'s check-in for ${shortDay(entry.date.slice(0, 10))}`,
       apply: () => useWorkspaceStore.getState().removeMoodEntry(entry.id),
-      revert: () => useWorkspaceStore.getState().upsertMoodEntry(entry),
+      revert: () => {
+        const now = useWorkspaceStore.getState();
+        // A face picked since then stays: one check-in per person and day.
+        const since = (now.moodEntries ?? []).filter((e) => !before.has(e.id));
+        if (checkInFor(since, entry.memberId, entry.date.slice(0, 10))) {
+          undoNote(`Kept the face picked for ${name} since.`);
+          return;
+        }
+        now.upsertMoodEntry(entry);
+      },
     });
     logEvent(MOOD_ACTIONS.MOOD_REMOVED, { date: entry.date.slice(0, 10) });
     announce(`Cleared ${name}'s check-in`);
@@ -315,14 +336,21 @@ export function MoodTrackerClient() {
   );
   const csvData = useMemo(() => {
     if (mode === "named") {
+      const byName = named.map((e) => [
+        e.date,
+        members.find((m) => m.id === e.memberId)?.name ?? "Former member",
+        e.score,
+        e.note ?? "",
+      ]);
+      // The page counts the pulses in this mode too: a row for each answer.
+      const byPulse = anon.flatMap((p) =>
+        MOOD_SCORES.flatMap((s) =>
+          Array.from({ length: p.counts[s] || 0 }, () => [p.date, "Anonymous", s, ""])
+        )
+      );
       return {
         headers: ["Date", "Member", "Score", "Note"],
-        rows: named.map((e) => [
-          e.date,
-          members.find((m) => m.id === e.memberId)?.name ?? "Former member",
-          e.score,
-          e.note ?? "",
-        ]),
+        rows: [...byName, ...byPulse].sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
       };
     }
     return {
@@ -331,7 +359,7 @@ export function MoodTrackerClient() {
         .filter((d) => d.n > 0)
         .map((d) => [d.date, d.average === null ? "—" : Math.round(d.average * 100) / 100, d.n]),
     };
-  }, [mode, named, members, shownDaily]);
+  }, [mode, named, anon, members, shownDaily]);
 
   const promptConfig = useMemo(
     () => ({
@@ -441,22 +469,24 @@ export function MoodTrackerClient() {
       </KpiGrid>
 
       {streak && streakItem && (
-        <CalloutAlert tone="warning" className="mb-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              <strong>Low mood for {streak.days} check-in days in a row.</strong> The team averaged{" "}
-              {fmt(streak.average)} out of 5, {streakSpan(streak)}.
-            </span>
-            <SendToMenu
-              routes={["retro-topic"]}
-              item={streakItem}
-              sentTo={preview ? undefined : streakLinks(settings, streak)}
-              getLinks={() => streakLinks(settingsDoc(), streak)}
-              disabled={preview}
-              onLinksChange={(update) => writeSettings((d) => withStreakLinks(d, streak, update))}
-              itemLabels={{ "retro-topic": "Retro topic (no names)" }}
-            />
-          </div>
+        <CalloutAlert tone="warning" icon={null} className="mb-4">
+          <AmrBeside picture={AMR_LOW_MOOD}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong>Low mood for {streak.days} check-in days in a row.</strong> The team
+                averaged {fmt(streak.average)} out of 5, {streakSpan(streak)}.
+              </span>
+              <SendToMenu
+                routes={["retro-topic"]}
+                item={streakItem}
+                sentTo={preview ? undefined : streakLinks(settings, streak)}
+                getLinks={() => streakLinks(settingsDoc(), streak)}
+                disabled={preview}
+                onLinksChange={(update) => writeSettings((d) => withStreakLinks(d, streak, update))}
+                itemLabels={{ "retro-topic": "Retro topic (no names)" }}
+              />
+            </div>
+          </AmrBeside>
         </CalloutAlert>
       )}
 
@@ -556,13 +586,15 @@ export function MoodTrackerClient() {
 
         {!hasAny ? (
           <EmptyState
+            picture={AMR_MOOD_CARDS}
             icon={Smile}
             action={
               <LoadExampleButton onLoad={() => setExample(buildExample())} className="mt-4" />
             }
           >
-            No check-ins yet. Pick a face for each person above, or run an anonymous pulse: the
-            team&apos;s average and its trend show here.
+            {mode === "anonymous"
+              ? "No check-ins yet. Run an anonymous pulse above: the team's average and its trend show here."
+              : "No check-ins yet. Pick a face for each person above, or run an anonymous pulse: the team's average and its trend show here."}
           </EmptyState>
         ) : (
           <SectionCard title={<span id={dailyTitleId}>Daily team average</span>} icon={Heart}>
@@ -575,10 +607,16 @@ export function MoodTrackerClient() {
                 <DailyMoodChart data={series} />
               </ChartFigure>
             ) : (
-              <p className="text-sm text-sub">No check-ins in the last {MOOD_WINDOW_DAYS} days.</p>
+              <AmrBeside picture={AMR_NOTHING_YET}>
+                <p className="text-sm text-sub">
+                  No check-ins in the last {MOOD_WINDOW_DAYS} days.
+                </p>
+              </AmrBeside>
             )}
             {summary.average === null && summary.checkIns > 0 && (
               <NotEnoughData
+                // Amr already stands above when the last days have no check-ins.
+                amr={series.length > 0}
                 className="mt-3"
                 have={summary.checkIns}
                 need="average"
@@ -621,7 +659,7 @@ export function MoodTrackerClient() {
                       ? "rising"
                       : "falling"
                     : "not clearly moving"}{" "}
-                  (Mann-Kendall, p = {mk.pValue.toFixed(3)}).
+                  (Mann-Kendall, {pText(mk.pValue, 3)}).
                 </p>
               ) : (
                 <NotEnoughData
@@ -676,7 +714,9 @@ function RecentNotes({
             <div className="flex flex-wrap items-center gap-2 font-data text-xs text-sub">
               <span>{isMoodScore(e.score) ? `${e.score}/5` : "—"}</span>
               <span aria-hidden="true">·</span>
-              <span>{members.find((m) => m.id === e.memberId)?.name ?? "Former member"}</span>
+              <span className="min-w-0">
+                {members.find((m) => m.id === e.memberId)?.name ?? "Former member"}
+              </span>
               <span aria-hidden="true">·</span>
               <span>{shortDay(e.date.slice(0, 10))}</span>
             </div>

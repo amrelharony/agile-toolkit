@@ -10,7 +10,7 @@
  * accepting a drafted part have Undo.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowDown, ArrowUp, ExternalLink, Lightbulb, Play, Trash2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import {
   draftModuleInputFor,
   trainingDraftModuleTask,
@@ -56,6 +57,9 @@ import {
 } from "@/lib/training/model";
 import { FOUR_C_LABEL, FOUR_C_MEANING } from "@/lib/training/parts";
 import { undoable } from "@/lib/utils/undoable";
+import { latinCommas } from "@/lib/utils/typed-list";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import { cn } from "@/lib/utils";
 import type { PlanHandle, PlanWrite } from "./plan-handle";
 
@@ -64,6 +68,13 @@ const short = (s: string, max = 40) => {
   const t = s.replace(/\s+/g, " ").trim();
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 };
+
+/**
+ * The minutes typed in a box, where a cleared one means none. A slip the
+ * browser can't read ("10-") gives "" too: that is no number, not none.
+ */
+const minutesIn = (el: HTMLInputElement, typed: string) =>
+  el.validity?.badInput ? Number.NaN : Number(typed.trim() || "0");
 
 /** Where a part's tool chip goes: the tool's own page (Liberating Structures opens the structure). */
 function toolLink(part: TrainingPart): { href: string; name: string } | null {
@@ -104,10 +115,8 @@ export function ModuleCard({
   const { plan } = handle;
   const title = module.title;
   const minutes = moduleMinutes(module);
-  const [titleDraft, setTitleDraft] = useState(title);
-  useEffect(() => setTitleDraft(title), [title]);
-  const [breakDraft, setBreakDraft] = useState(String(module.breakAfter ?? 0));
-  useEffect(() => setBreakDraft(String(module.breakAfter ?? 0)), [module.breakAfter]);
+  const [titleDraft, setTitleDraft] = useTypedDraft(title);
+  const [breakDraft, setBreakDraft] = useTypedDraft(String(module.breakAfter ?? 0));
   const [problem, setProblem] = useState<string | null>(null);
   const headingId = `${module.id}-module-heading`;
 
@@ -124,8 +133,8 @@ export function ModuleCard({
     }
     if (next !== title) save({ ...module, title: next });
   };
-  const commitBreak = () => {
-    const n = Number(breakDraft.trim() || "0");
+  const commitBreak = (el: HTMLInputElement) => {
+    const n = minutesIn(el, breakDraft);
     if (!Number.isInteger(n) || n < 0 || n > BREAK_MAX) {
       setProblem(`A break is a whole number of minutes, 0 to ${BREAK_MAX}.`);
       setBreakDraft(String(module.breakAfter ?? 0));
@@ -206,7 +215,20 @@ export function ModuleCard({
       revert: () => {
         const now = storedModule();
         if (!now) return;
-        saveModule({ ...now, parts: now.parts.map((x) => before.get(x.c) ?? x) });
+        // Only what the suggestion wrote goes back: words typed over it since stay.
+        let kept = false;
+        const stays = () => {
+          kept = true;
+        };
+        saveModule({
+          ...now,
+          parts: now.parts.map((x) => {
+            const was = before.get(x.c);
+            const put = next.parts.find((n) => n.c === x.c);
+            return was && put ? putBackDoc(x, was, put, stays) : x;
+          }),
+        });
+        if (kept) keptNote(`“${short(now.title)}”`)();
       },
     });
     setProblem(why);
@@ -289,9 +311,9 @@ export function ModuleCard({
             max={BREAK_MAX}
             value={breakDraft}
             onChange={(e) => setBreakDraft(e.target.value)}
-            onBlur={commitBreak}
+            onBlur={(e) => commitBreak(e.currentTarget)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") commitBreak();
+              if (e.key === "Enter") commitBreak(e.currentTarget);
             }}
           />
         </label>
@@ -320,46 +342,53 @@ export function ModuleCard({
         </fieldset>
       )}
 
-      <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-        {module.parts.map((part) => (
-          <PartCard
-            key={part.c}
-            part={part}
-            moduleTitle={title}
-            moduleId={module.id}
-            onChange={(patch) => changePart(part.c, patch)}
-            onIdea={(ideaId) => {
-              const idea = ideaById(ideaId);
-              if (!idea) return null;
-              const before = part;
-              const next = withPart(module, part.c, {
-                activity: `${idea.label}${/[.?!:]$/.test(idea.label) ? " " : ". "}${idea.how}`,
-                minutes: idea.minutes,
-                tool: idea.tool,
-                structure: idea.structure,
-              });
-              if (!next.ok) return next.message;
-              const w = saveModule(next.module);
-              if (!w.ok) return w.message;
-              undoable({
-                id: `training-idea-${module.id}-${part.c}`,
-                label: `Used “${short(idea.label)}”`,
-                // Written just above.
-                apply: () => {},
-                revert: () => {
-                  const cur = handle.read()?.modules.find((m) => m.id === module.id);
-                  if (!cur) return;
-                  saveModule({
-                    ...cur,
-                    parts: cur.parts.map((x) => (x.c === part.c ? before : x)),
-                  });
-                },
-              });
-              return null;
-            }}
-          />
-        ))}
-      </ul>
+      <div className="@container">
+        <ul className="grid gap-3 @sm:grid-cols-2 @[40rem]:grid-cols-4">
+          {module.parts.map((part) => (
+            <PartCard
+              key={part.c}
+              part={part}
+              moduleTitle={title}
+              moduleId={module.id}
+              onChange={(patch) => changePart(part.c, patch)}
+              onIdea={(ideaId) => {
+                const idea = ideaById(ideaId);
+                if (!idea) return null;
+                const before = part;
+                const next = withPart(module, part.c, {
+                  activity: `${idea.label}${/[.?!:]$/.test(idea.label) ? " " : ". "}${idea.how}`,
+                  minutes: idea.minutes,
+                  tool: idea.tool,
+                  structure: idea.structure,
+                });
+                if (!next.ok) return next.message;
+                const w = saveModule(next.module);
+                if (!w.ok) return w.message;
+                undoable({
+                  id: `training-idea-${module.id}-${part.c}`,
+                  label: `Used “${short(idea.label)}”`,
+                  // Written just above.
+                  apply: () => {},
+                  revert: () => {
+                    const cur = handle.read()?.modules.find((m) => m.id === module.id);
+                    if (!cur) return;
+                    const put = next.module.parts.find((x) => x.c === part.c) ?? before;
+                    saveModule({
+                      ...cur,
+                      parts: cur.parts.map((x) =>
+                        x.c === part.c
+                          ? putBackDoc(x, before, put, keptNote(`“${short(cur.title)}”`))
+                          : x
+                      ),
+                    });
+                  },
+                });
+                return null;
+              }}
+            />
+          ))}
+        </ul>
+      </div>
 
       <p role="status" className={cn("text-sm", problem ? "text-warning" : "sr-only")}>
         {problem}
@@ -457,19 +486,16 @@ function PartCard({
 }) {
   const label = FOUR_C_LABEL[part.c];
   const where = `${label} in “${short(moduleTitle)}”`;
-  const [minutes, setMinutes] = useState(String(part.minutes));
-  useEffect(() => setMinutes(String(part.minutes)), [part.minutes]);
-  const [activity, setActivity] = useState(part.activity);
-  useEffect(() => setActivity(part.activity), [part.activity]);
+  const [minutes, setMinutes] = useTypedDraft(String(part.minutes));
+  const [activity, setActivity] = useTypedDraft(part.activity);
   const materialsText = (part.materials ?? []).join(", ");
-  const [materials, setMaterials] = useState(materialsText);
-  useEffect(() => setMaterials(materialsText), [materialsText]);
+  const [materials, setMaterials] = useTypedDraft(materialsText);
   const [error, setError] = useState<string | null>(null);
   const link = toolLink(part);
   const errorId = `${moduleId}-${part.c}-error`;
 
-  const commitMinutes = () => {
-    const n = Number(minutes.trim() || "0");
+  const commitMinutes = (el: HTMLInputElement) => {
+    const n = minutesIn(el, minutes);
     if (!Number.isInteger(n) || n < 0 || n > TRAINING_MODULE_MAX_MINUTES) {
       setError(`Minutes are a whole number from 0 to ${TRAINING_MODULE_MAX_MINUTES}.`);
       setMinutes(String(part.minutes));
@@ -489,7 +515,7 @@ function PartCard({
     setError(onChange({ activity: next }));
   };
   const commitMaterials = () => {
-    const list = materials
+    const list = latinCommas(materials)
       .split(/[,;\n]/)
       .map((m) => m.replace(/\s+/g, " ").trim().slice(0, TRAINING_MATERIAL_MAX))
       .filter(Boolean)
@@ -519,9 +545,9 @@ function PartCard({
           aria-describedby={error ? errorId : undefined}
           value={minutes}
           onChange={(e) => setMinutes(e.target.value)}
-          onBlur={commitMinutes}
+          onBlur={(e) => commitMinutes(e.currentTarget)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") commitMinutes();
+            if (e.key === "Enter") commitMinutes(e.currentTarget);
           }}
         />
       </label>

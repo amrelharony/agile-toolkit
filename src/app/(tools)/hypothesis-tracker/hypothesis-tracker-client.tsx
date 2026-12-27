@@ -9,12 +9,14 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import {
@@ -24,7 +26,8 @@ import {
   isExampleId,
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
-import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
+import { ToggleGroup, focusFirstOption, type ToggleOption } from "@/components/ui/toggle-group";
+import { useToday } from "@/hooks/use-today";
 import { generateHypothesisTrackerPrompts } from "@/lib/ai-prompts/hypothesis-tracker";
 import { sourceLabel } from "@/lib/handoffs/registry";
 import { HYPOTHESIS_ACTIONS } from "@/lib/history/event-actions";
@@ -34,6 +37,7 @@ import {
   applyHypothesisValues,
   formatMetric,
   hypothesisVerdict,
+  isResolved,
   missingFields,
   withHypothesis,
   type HypothesisValues,
@@ -51,7 +55,8 @@ import type {
   Story,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { todayLocalISO } from "@/lib/utils/formatters";
+import { editedOver } from "@/lib/utils/edited-over";
+import { undoNote } from "@/lib/utils/undo-note";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import {
   AB_RESULT_REASON,
@@ -70,6 +75,8 @@ import {
   withMeasuredBy,
   type ValueCheckValues,
 } from "@/lib/hypotheses/value";
+import { AMR_HYPOTHESIS } from "@/lib/mascot/pictures/hypothesis";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { buildExample } from "./example";
 import {
   HypothesisCard,
@@ -100,10 +107,13 @@ import {
 } from "./view";
 
 // Recharts loads with the survival chart, not the page.
-const SurvivalCurveChart = dynamic(() => import("./charts").then((m) => m.SurvivalCurveChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const SurvivalCurveChart = dynamic(
+  part(() => import("./charts").then((m) => m.SurvivalCurveChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 // Stable empty lists: zustand re-renders forever on a selector that
 // returns a fresh array each call.
@@ -144,7 +154,7 @@ export function HypothesisTrackerClient() {
   const hydrated = useWorkspaceHydrated();
   const trackers = useWorkspaceStore((s) => s.hypothesisTrackers) ?? NO_TRACKERS;
   const list = trackers.find((d) => d.id === HYPOTHESIS_TRACKER_ID)?.hypotheses ?? NONE;
-  const today = todayLocalISO();
+  const today = useToday();
   const { log } = useHistoryLogger("hypothesis-tracker");
   const announce = useAnnounce();
   const [filter, setFilter] = useState<StatusFilter>("all");
@@ -153,6 +163,7 @@ export function HypothesisTrackerClient() {
   const [pendingMetric, setPendingMetric] = useState<string | null>(null);
   const exportRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
+  const filterRef = useRef<HTMLDivElement>(null);
 
   // What value checks and the A/B line read (P2.5).
   const metrics = useWorkspaceStore((s) => s.productMetrics) ?? NO_METRICS;
@@ -272,8 +283,20 @@ export function HypothesisTrackerClient() {
    * puts the row back without logging anything.
    */
   function valueAction(h: Hypothesis, action: ValueAction) {
-    const prev = current()?.hypotheses.find((x) => x.id === h.id);
+    const fresh = () => current()?.hypotheses.find((x) => x.id === h.id);
+    const prev = fresh();
     if (!prev) return;
+    const reads = (x: Hypothesis) => JSON.stringify([x.actual, x.outcome]);
+    // Undo on the row as it is then: a verdict or a note written since stays.
+    const takeBack = (saved: Hypothesis) => {
+      const now = fresh();
+      if (!now) return;
+      const back = resultPutBack(now, prev, saved);
+      put(back);
+      if (reads(saved) !== reads(prev) && reads(back) === reads(now)) {
+        undoNote(`Not undone: the result of “${titleOf(now)}” has changed since.`);
+      }
+    };
     if (action.kind === "measured-by") {
       put(withMeasuredBy(prev, action.measuredBy));
       record(h.id, HYPOTHESIS_ACTIONS.MEASURED_BY_SET, {
@@ -300,7 +323,7 @@ export function HypothesisTrackerClient() {
             actual: next.actual,
           });
         },
-        revert: () => put(prev),
+        revert: () => takeBack(next),
       });
       announce(readSuggestion(next, tests).text ?? label);
       return;
@@ -327,7 +350,7 @@ export function HypothesisTrackerClient() {
           });
         }
       },
-      revert: () => put(prev),
+      revert: () => takeBack(r.next),
     });
     announce(
       r.comparison
@@ -357,8 +380,16 @@ export function HypothesisTrackerClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link, when the workspace is in
   }, [pendingMetric, hydrated, metrics]);
 
-  function save(h: Hypothesis, values: HypothesisValues, what: CardChange) {
-    const next = applyHypothesisValues(h, values);
+  function save(row: Hypothesis, values: HypothesisValues, what: CardChange) {
+    // Over the stored row, only what differs from the `row` on the card: a status
+    // or a day set in another tab stays, unless it was changed here too.
+    const h = current()?.hypotheses.find((x) => x.id === row.id) ?? row;
+    const next = editedOver(h, row, applyHypothesisValues(row, values));
+    // Fields that go in pairs, whichever tab set them: a day with a result,
+    // a measured number with a target. The card refuses one without the other.
+    if (!isResolved(next.status)) delete next.resolvedAt;
+    else next.resolvedAt ??= values.resolvedAt;
+    if (!next.target) delete next.actual;
     if (JSON.stringify(next) === JSON.stringify(h)) return;
     put(next);
     if (next.status !== h.status) {
@@ -516,7 +547,11 @@ export function HypothesisTrackerClient() {
 
         {list.length === 0 ? (
           hydrated && (
-            <EmptyState icon={Lightbulb} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_HYPOTHESIS}
+              icon={Lightbulb}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No hypotheses yet. Use “New hypothesis” to frame a bet you can test, or load an
               example to see the tracker filled in. Assumptions, experiments and complex problems
               sent from Riskiest Assumption, the Opportunity Tree and Cynefin land here too.
@@ -583,7 +618,7 @@ export function HypothesisTrackerClient() {
               </p>
               {value.total > 0 && <p className="text-sm text-text">{valueSummaryText(value)}</p>}
 
-              <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+              <div ref={filterRef} className="flex flex-wrap items-end gap-x-4 gap-y-2">
                 <div className="flex min-w-0 flex-col gap-1.5">
                   <span className="text-sm text-text" aria-hidden="true">
                     Show
@@ -621,6 +656,8 @@ export function HypothesisTrackerClient() {
                       onClick={() => {
                         setFilter("all");
                         setKind("all");
+                        // This button goes once every hypothesis shows.
+                        focusFirstOption(filterRef.current);
                       }}
                     >
                       <X aria-hidden="true" />
@@ -631,7 +668,9 @@ export function HypothesisTrackerClient() {
               </div>
 
               {shown.length === 0 ? (
-                <p className="text-sm text-sub">No hypotheses match this filter.</p>
+                <AmrBeside picture={AMR_NO_MATCH_FILTER}>
+                  <p className="text-sm text-sub">No hypotheses match this filter.</p>
+                </AmrBeside>
               ) : (
                 // Stored order, newest first: an edit never moves a card.
                 <ul className="space-y-3" aria-label="Hypotheses, newest first">

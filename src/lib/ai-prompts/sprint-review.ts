@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable, truncateData } from "./prompt-utils";
+import { buildPreamble, formatTable, latestNote } from "./prompt-utils";
 
 interface SprintReviewData {
   sprintName: string;

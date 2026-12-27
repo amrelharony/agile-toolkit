@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { IDENTITY_INK } from "@/lib/squads/colors";
+import { firstChars } from "@/lib/utils/first-chars";
 import { LogOut, ArrowRight } from "lucide-react";
-import { InkArt } from "@/components/ink/ink-art";
-import { hourglassArt } from "@/lib/ink/drawings/pages/hourglass";
+import { AmrStill } from "@/components/shared/amr-still";
+import { AMR_WAITING_FOR_HOST } from "@/lib/mascot/pictures/waiting-for-host";
 
 interface Session {
   id: string;
@@ -87,7 +88,7 @@ export function GuestHomeClient({ profile }: Props) {
               style={{ backgroundColor: profile.color, color: IDENTITY_INK }}
               aria-hidden="true"
             >
-              {profile.displayName.slice(0, 1).toUpperCase()}
+              {firstChars(profile.displayName).toUpperCase()}
             </div>
             <div className="min-w-0">
               <h1 className="text-base font-semibold text-text truncate">{profile.displayName}</h1>
@@ -124,8 +125,8 @@ export function GuestHomeClient({ profile }: Props) {
         ) : sessions.length === 0 ? (
           <div className="rounded-lg bg-bg">
             <section className="border border-dashed border-border rounded-lg p-8 text-center bg-surface/40">
-              {/* Waiting on the owner: the hourglass, as on History. */}
-              <InkArt drawing={hourglassArt} rich className="mx-auto mb-3 h-20 w-20" />
+              {/* Waiting on the owner, beside an empty chair. */}
+              <AmrStill picture={AMR_WAITING_FOR_HOST} decorative className="mx-auto mb-3" />
               <h2 className="text-sm font-semibold text-text mb-1">No sessions yet</h2>
               <p className="text-xs text-sub max-w-sm mx-auto">
                 When the owner shares a tool session with your squad, it&apos;ll appear here. Leave

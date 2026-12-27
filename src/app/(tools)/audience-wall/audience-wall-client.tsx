@@ -34,8 +34,10 @@ import {
   type WallKind,
 } from "@/lib/audience-wall/model";
 import { hydrateAudienceWall, updateWalls, useAudienceWallStore } from "@/lib/audience-wall/store";
+import { plural } from "@/lib/charts/chart-text";
 import { AUDIENCE_WALL_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_AUDIENCE_WALL } from "@/lib/mascot/pictures/audience-wall";
 import { useVoteRoomsAvailable } from "@/lib/realtime/vote-room/use-vote-room";
 import type { WallRoundResult } from "@/lib/realtime/wall-room/protocol";
 import { hasExampleItems, isExampleId } from "@/lib/utils/example-id";
@@ -106,7 +108,9 @@ export function AudienceWallClient() {
       mode: "manual",
       posts: session.posts.length,
     });
-    announce(`Saved the wall with ${session.posts.length} posts. It's under Saved walls.`);
+    announce(
+      `Saved the wall with ${plural(session.posts.length, "post")}. It's under Saved walls.`
+    );
   };
 
   const loadExample = () => {
@@ -198,6 +202,7 @@ export function AudienceWallClient() {
         <div ref={savedRef}>
           {ready && sessions.length === 0 ? (
             <EmptyState
+              picture={AMR_AUDIENCE_WALL}
               icon={MessagesSquare}
               action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
             >

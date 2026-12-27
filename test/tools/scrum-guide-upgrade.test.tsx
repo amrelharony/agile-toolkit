@@ -490,6 +490,28 @@ describe("Patterns", () => {
     expect(markOf("yesterdays-weather")).toBeUndefined();
   });
 
+  it("leaves a pattern marked again since alone when the suggestion is undone", async () => {
+    renderPage();
+    await openPatterns();
+    fireEvent.change(screen.getByLabelText("What keeps happening?"), {
+      target: { value: "We plan more than we finish" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Find without AI" }));
+    const found = await screen.findByRole("region", { name: "Patterns that may fit" });
+    fireEvent.click(
+      within(found).getByRole("button", { name: "Mark as trying: Yesterday's Weather" })
+    );
+    act(() => {
+      const log = patternLog()!;
+      useWorkspaceStore.getState().upsertScrumPatternLog({
+        ...log,
+        marks: log.marks.map((m) => ({ ...m, status: "using" as const })),
+      });
+    });
+    undo("Marked Yesterday's Weather as trying");
+    expect(markOf("yesterdays-weather")).toMatchObject({ status: "using" });
+  });
+
   it("says a marked suggestion once (its Undo toast), and why one already marked leaves", async () => {
     const polite = () => screen.getByTestId("live-polite");
     const settle = () =>
@@ -711,6 +733,37 @@ describe("Patterns", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save note: Kaizen Pulse" }));
     expect(screen.getByRole("alert")).toHaveTextContent(/500 characters/);
     expect(markOf("kaizen-pulse")!.note).toBe("Change one thing a sprint");
+  });
+
+  it("keeps a note being typed when the saved one changes in another tab", async () => {
+    const m = { ...mark(), note: "First" };
+    seed(m);
+    renderPage();
+    await openPatterns();
+    const field = screen.getByLabelText("Note on Kaizen Pulse");
+    // Not being typed: the other tab's note shows.
+    act(() => seed({ ...m, note: "Second" }));
+    expect(field).toHaveValue("Second");
+    fireEvent.change(field, { target: { value: "Half a thought" } });
+    act(() => seed({ ...m, note: "Third" }));
+    expect(field).toHaveValue("Half a thought");
+  });
+
+  it("takes a note saved with a space at its end as saved, and keeps the keyboard's place", async () => {
+    seed(mark());
+    renderPage();
+    await openPatterns();
+    const field = screen.getByLabelText("Note on Kaizen Pulse");
+    fireEvent.change(field, { target: { value: "Mine " } });
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save note: Kaizen Pulse" });
+    save.focus();
+    // What Enter does: a click would count as the mouse's here, and leave the focus.
+    fireEvent.keyDown(save, { key: "Enter" });
+    act(() => save.form!.requestSubmit(save));
+    expect(field).toHaveValue("Mine");
+    expect(field).toHaveFocus();
+    act(() => seed({ ...markOf("kaizen-pulse")!, note: "Theirs" }));
+    expect(field).toHaveValue("Theirs");
   });
 
   it("sends a mark to Retro Actions with its sourceRef, and logs it", async () => {

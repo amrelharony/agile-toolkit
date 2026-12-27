@@ -125,6 +125,28 @@ describe("digest", () => {
     );
     expect(standupDigest([], "2026-10-23")).toBe("# Standup — 2026-10-23\n\nNo updates posted.");
   });
+
+  it("leaves a resolved blocker out of the blockers, and marks it under its person", () => {
+    const resolved = entry("a", {
+      member: "Bo",
+      today: "Write tests",
+      blockers: "Waiting for the VPN",
+      blockerDri: "Cy",
+      blockerResolved: true,
+    });
+    const alone = standupDigest([resolved], "2026-10-23");
+    expect(alone).toBe(
+      [
+        "# Standup — 2026-10-23",
+        "",
+        "## Bo",
+        "- **Today**: Write tests",
+        "- **Blockers**: Waiting for the VPN (DRI: Cy) (resolved)",
+      ].join("\n")
+    );
+    const mixed = standupDigest([resolved, entry("b", { blockers: "No keys" })], "2026-10-23");
+    expect(mixed).toContain("## Blockers\n- **Alice**: No keys\n\n## Bo");
+  });
 });
 
 describe("digest: formats, DRIs, hand-overs and places", () => {

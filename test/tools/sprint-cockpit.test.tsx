@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render as rtlRender, screen, within } from "@testing-library/react";
+import { act, fireEvent, render as rtlRender, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -246,6 +246,57 @@ describe("with a sprint", () => {
     expect(logs.map((l) => l.action)).toContain("day_logged");
   });
 
+  it("keeps points typed and not logged when another tab logs the same day", () => {
+    const logged = (...extra: { day: number; remaining: number }[]) => [
+      { id: "s2", days: [...SERIES2.days!, ...extra] },
+    ];
+    seed([S2], logged());
+    useWorkspaceStore.setState({ stories: [] });
+    render(<SprintCockpit />);
+    const elsewhere = (...extra: { day: number; remaining: number }[]) =>
+      act(() => useWorkspaceStore.setState({ sprintSeries: logged(...extra) }));
+    const left = () => screen.getByLabelText(/^Points left/);
+    const day = (n: number) =>
+      fireEvent.change(screen.getByLabelText("Day"), { target: { value: String(n) } });
+
+    // Untouched, the box shows what the other tab logged.
+    elsewhere({ day: 7, remaining: 9 });
+    expect(left()).toHaveValue(9);
+    fireEvent.change(left(), { target: { value: "12" } });
+    elsewhere({ day: 7, remaining: 8 });
+    expect(left()).toHaveValue(12);
+    // Another day still shows its own number, never the one typed for today.
+    day(2);
+    expect(left()).toHaveValue(27);
+    day(7);
+    expect(left()).toHaveValue(8);
+
+    // Logged, the box follows again.
+    fireEvent.change(left(), { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log" }));
+    elsewhere({ day: 7, remaining: 5 });
+    expect(left()).toHaveValue(5);
+  });
+
+  it("shows a picked day's own points when it holds the same number as the day before it", () => {
+    seed([S2], [{ id: "s2", days: [...SERIES2.days!, { day: 3, remaining: 27 }] }]);
+    useWorkspaceStore.setState({ stories: [] });
+    render(<SprintCockpit />);
+    const left = () => screen.getByLabelText(/^Points left/);
+    const day = (n: number) =>
+      fireEvent.change(screen.getByLabelText("Day"), { target: { value: String(n) } });
+    day(2);
+    fireEvent.change(left(), { target: { value: "12" } });
+    day(3);
+    expect(left()).toHaveValue(27);
+
+    // Typed for a day with nothing logged, it goes along to another such day.
+    day(5);
+    fireEvent.change(left(), { target: { value: "14" } });
+    day(6);
+    expect(left()).toHaveValue(14);
+  });
+
   it("gives the ceremony and blocker links a 44px touch height", () => {
     useWorkspaceStore.setState({
       stories: STORIES.map((s) => (s.id === "b" ? { ...s, blocked: true } : s)),
@@ -379,6 +430,28 @@ describe("with a sprint", () => {
     expect(logs.map((l) => l.action)).toContain("sprint_closed");
   });
 
+  it("says what was done of a sprint nothing was committed to, not 'of 0 committed'", () => {
+    seed([{ ...S2, pointsPlanned: 0 }]);
+    render(<SprintCockpit />);
+    fireEvent.click(screen.getByRole("button", { name: "Close sprint" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Back to the backlog/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Close sprint/ }));
+    expect(dialog).toHaveTextContent("8 points done. Velocity,");
+  });
+
+  it("tells a closed or cancelled sprint to plan the next one, never to close it", () => {
+    const ceremony = () => screen.getByRole("region", { name: "Next ceremony" });
+    seed([S1]);
+    const { unmount } = render(<SprintCockpit />);
+    expect(ceremony()).toHaveTextContent("This sprint is closed. Plan the next one.");
+    unmount();
+    seed([{ ...S2, status: "cancelled" }]);
+    render(<SprintCockpit />);
+    expect(ceremony()).toHaveTextContent("This sprint was cancelled. Plan the next one.");
+    expect(ceremony()).not.toHaveTextContent("Daily Scrum");
+  });
+
   it("exports a sprint report with every section", () => {
     render(<SprintCockpit />);
     const md = screen.getByTestId("export-markdown").textContent ?? "";
@@ -404,5 +477,27 @@ describe("with a sprint", () => {
 describe("cadence defaults", () => {
   it("documents the two-week default", () => {
     expect(DEFAULT_CADENCE.sprintLengthDays).toBe(14);
+  });
+});
+
+describe("correcting the first day", () => {
+  it("leaves today's points left on today, and the earlier readings on their dates", () => {
+    seed([S2], [{ id: "s2", days: [...SERIES2.days!, { day: 7, remaining: 20, note: "Thu 22" }] }]);
+    useWorkspaceStore.setState({ stories: [] });
+    render(<SprintCockpit />);
+    expect(screen.getByLabelText(/Points left today/)).toHaveValue(20);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    const first = screen.getByLabelText("First day");
+    fireEvent.change(first, { target: { value: "2026-10-16" } });
+    fireEvent.keyDown(first, { key: "Enter" });
+
+    expect(state().sprints[0].startDate).toBe("2026-10-16");
+    // Day 6 of the sprint now: the box used to empty, and 20 sat on tomorrow.
+    expect(screen.getByLabelText(/Points left today/)).toHaveValue(20);
+    expect(state().sprintSeries?.[0].days).toEqual([
+      { day: 1, remaining: 27 },
+      { day: 6, remaining: 20, note: "Thu 22" },
+    ]);
   });
 });

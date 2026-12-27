@@ -17,7 +17,7 @@
  * big to save; the card then shows the reason.
  */
 
-import { useId, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import { SectionItemsCard } from "@/components/sectioned/section-items-card";
 import { PersonInPlace } from "@/components/team/person-in-place";
 import { LIBERATING_STRUCTURES_ACTIONS } from "@/lib/history/event-actions";
@@ -33,8 +33,10 @@ import {
   sendProblem,
   shortText,
   withItemPatch,
+  withLinesChanged,
   withMarks,
   withSectionItems,
+  type AnswersOf,
 } from "@/lib/liberating-structures/runs";
 import {
   TOOL_TEXT_MAX,
@@ -142,8 +144,10 @@ export function RunSection({
     const w = write((cur, now) => withSectionItems(cur, def.id, next, now));
     if (!w.ok) return w.message ?? undefined;
   };
+  /** What answered each line deleted here, for its Undo. */
+  const answers = useRef<AnswersOf>(new Map());
   const update = (fn: (items: readonly WorkshopRunItem[]) => WorkshopRunItem[]): string | void => {
-    const w = write((cur, now) => withSectionItems(cur, def.id, fn(itemsOf(cur, def.id)), now));
+    const w = write((cur, now) => withLinesChanged(cur, def.id, fn, answers.current, now));
     if (!w.ok) return w.message ?? undefined;
   };
   const setLinks =

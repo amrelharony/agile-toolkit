@@ -10,12 +10,13 @@
  * sprint now, before they are committed.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useFollowedDraft } from "@/hooks/use-followed-draft";
 import type { Sprint, SprintInterruptBuffer } from "@/lib/stores/workspace-types";
 import {
   BUFFER_FORM_TEXT,
@@ -31,6 +32,7 @@ import {
   type BufferDraft,
 } from "@/lib/sprints/interrupts";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
+import { sameStored } from "@/lib/utils/put-back";
 
 const SELECT =
   "flex h-11 pointer-fine:md:h-9 w-full rounded-md border border-input bg-card px-3 text-base pointer-fine:md:text-sm text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -81,6 +83,7 @@ export function bufferPlanLine(
     : `${kept} To fit ${target} with it, plan about ${pointsText(fits.room)} of stories.`;
 }
 
+/** Key it (or what it is in) by the sprint: a number typed for one is not another's. */
 export function PlanningBuffer({
   sprint,
   plannedPoints,
@@ -102,22 +105,29 @@ export function PlanningBuffer({
   example: boolean;
   onSave: (buffer: SprintInterruptBuffer | undefined) => void;
 }) {
-  const [draft, setDraft] = useState<BufferDraft>(() => bufferDraftFor(sprint));
+  // A buffer set elsewhere shows while nothing was typed here. The number and
+  // its unit are one answer: a typed 25% must not turn into 25 points.
+  const [draft, setDraft] = useFollowedDraft<BufferDraft>(
+    () => bufferDraftFor(sprint),
+    (typed, was, now) => (sameStored(typed, was) ? now : typed)
+  );
   const [error, setError] = useState<string | undefined>();
   const key = JSON.stringify(sprint.interruptBuffer ?? null);
-  useEffect(() => {
-    setDraft(bufferDraftFor(sprint));
-    setError(undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, sprint.id]);
+  useEffect(() => setError(undefined), [key]);
 
+  const valueInput = useRef<HTMLInputElement>(null);
   const save = () => {
-    const v = validateBufferDraft(draft);
+    // A number field gives text it can't read ("5-") as blank, which would
+    // clear the buffer without a word: it is checked as typed instead.
+    const unreadable = valueInput.current?.validity?.badInput === true;
+    const v = validateBufferDraft(unreadable ? { ...draft, value: "?" } : draft);
     if (!v.ok) {
       setError(v.errors.value);
       return;
     }
     setError(undefined);
+    // The box shows what is kept: the number rounded.
+    setDraft(bufferDraftFor({ interruptBuffer: v.values }));
     if (!sameBuffer(v.values, sprint.interruptBuffer)) onSave(v.values);
   };
 
@@ -154,6 +164,7 @@ export function PlanningBuffer({
           {(control) => (
             <Input
               {...control}
+              ref={valueInput}
               type="number"
               inputMode="decimal"
               min={0}

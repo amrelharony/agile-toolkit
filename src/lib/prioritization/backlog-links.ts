@@ -19,6 +19,9 @@
 
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BacklogItem, PrioritizationItem } from "@/lib/stores/workspace-types";
+import { cutText } from "@/lib/utils/cut-text";
+import { putBackList } from "@/lib/utils/put-back-list";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import {
   applyItemPatch,
@@ -38,7 +41,7 @@ const ws = () => useWorkspaceStore.getState();
 /** A name short enough for a one-line toast. */
 function shortName(name: string, max = 40): string {
   const t = name.trim() || "Untitled item";
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+  return t.length > max ? `${cutText(t, max - 1).trimEnd()}…` : t;
 }
 
 /**
@@ -412,8 +415,10 @@ export function renameEverywhere(backlogItemId: string, name: string): void {
 /**
  * Delete a backlog item with Undo. The store's removeBacklogItem freezes a
  * copy of the values each linked row showed (so a WSJF row keeps its
- * scores) and unlinks the rows; Undo brings the item back and re-links
- * those rows.
+ * scores) and unlinks the rows; Undo brings the item back in its place in
+ * the list and re-links those rows. A place in the order that another item was given since stays
+ * with that item: the deleted one comes back as Not ordered yet, so no two
+ * items share a rank.
  */
 export function removeBacklogItemWithUndo(id: string, onRemoved?: () => void): void {
   const item = findBacklogItem(id);
@@ -421,14 +426,30 @@ export function removeBacklogItemWithUndo(id: string, onRemoved?: () => void): v
   const linkedRowIds = new Set(
     (ws().prioritizations ?? []).filter((p) => p.backlogItemId === id).map((p) => p.id)
   );
+  const was = ws().backlogItems ?? [];
+  let left = was;
   undoable({
     label: `Deleted “${shortName(item.name)}”`,
     apply: () => {
       ws().removeBacklogItem(id);
+      left = ws().backlogItems ?? [];
       onRemoved?.();
     },
     revert: () => {
-      if (!findBacklogItem(id)) ws().upsertBacklogItem(item);
+      if (!findBacklogItem(id)) {
+        const { rank, ...unranked } = item;
+        const taken =
+          rank !== undefined && (ws().backlogItems ?? []).some((other) => other.rank === rank);
+        const old: BacklogItem[] = taken ? was.map((i) => (i.id === id ? unranked : i)) : was;
+        useWorkspaceStore.setState((s) => ({
+          backlogItems: putBackList(s.backlogItems ?? [], old, left, (i) => i.id),
+        }));
+        if (taken) {
+          undoNote(
+            `“${shortName(item.name)}” is back, not ordered yet: another item has its place now.`
+          );
+        }
+      }
       for (const row of ws().prioritizations ?? []) {
         if (linkedRowIds.has(row.id) && !row.backlogItemId) {
           ws().upsertPrioritization({ ...row, backlogItemId: id });

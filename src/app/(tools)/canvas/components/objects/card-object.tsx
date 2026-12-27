@@ -24,6 +24,8 @@ interface CardObjectProps {
   onPointerDown?: (e: React.PointerEvent) => void;
   onDoubleClick?: () => void;
   onCommitEdit?: (text: string) => void;
+  /** Its column's name, for its tag (lib/kanban-columns cardStatusLabel). */
+  statusLabel?: string;
 }
 
 function CardObjectImpl({
@@ -33,6 +35,7 @@ function CardObjectImpl({
   onPointerDown,
   onDoubleClick,
   onCommitEdit,
+  statusLabel,
 }: CardObjectProps) {
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
@@ -87,6 +90,7 @@ function CardObjectImpl({
       {editing ? (
         <textarea
           ref={taRef}
+          dir="auto"
           aria-label="Card title"
           defaultValue={o.title}
           onBlur={(e) => onCommitEdit?.(e.target.value)}
@@ -163,13 +167,17 @@ function CardObjectImpl({
                   display: "inline-flex",
                   alignItems: "center",
                   gap: 3,
+                  maxWidth: "100%",
+                  boxSizing: "border-box",
                   padding: "2px 6px",
                   borderRadius: 10,
                   background: "color-mix(in srgb, var(--accent) 10%, transparent)",
                 }}
               >
-                <User style={{ width: 9, height: 9 }} />
-                {o.assignee}
+                <User style={{ width: 9, height: 9, flexShrink: 0 }} />
+                <span dir="auto" className="truncate">
+                  {o.assignee}
+                </span>
               </span>
             )}
             {due && (
@@ -207,14 +215,17 @@ function CardObjectImpl({
             {o.status && (
               <span
                 style={{
-                  display: "inline-flex",
-                  alignItems: "center",
+                  // One line, whatever the length of the column's name.
+                  maxWidth: "100%",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
                   padding: "2px 6px",
                   borderRadius: 10,
                   background: "rgba(148,163,184,0.15)",
                 }}
               >
-                {o.status.replace("_", " ")}
+                {statusLabel ?? o.status.replace(/_/g, " ")}
               </span>
             )}
             {o.tags?.slice(0, 3).map((tag) => (
@@ -224,14 +235,18 @@ function CardObjectImpl({
                   display: "inline-flex",
                   alignItems: "center",
                   gap: 3,
+                  maxWidth: "100%",
+                  boxSizing: "border-box",
                   padding: "2px 6px",
                   borderRadius: 10,
                   background: "rgba(52,211,153,0.1)",
                   color: "var(--wb-green, #6ee7b7)",
                 }}
               >
-                <TagIcon style={{ width: 9, height: 9 }} />
-                {tag}
+                <TagIcon style={{ width: 9, height: 9, flexShrink: 0 }} />
+                <span dir="auto" className="truncate">
+                  {tag}
+                </span>
               </span>
             ))}
           </div>

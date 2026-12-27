@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { errorMessage, portalApi, type LicenceRequest } from "./portal-api";
 
 function when(iso: string): string {
@@ -128,7 +130,11 @@ export function LicenceView({
   const handled = requests.filter((r) => r.handled_at);
   return (
     <div className="space-y-4">
-      {waiting.length === 0 ? <p className="text-sm text-sub">No requests waiting.</p> : null}
+      {waiting.length === 0 ? (
+        <AmrBeside picture={AMR_NOTHING_YET}>
+          <p className="text-sm text-sub">No requests waiting.</p>
+        </AmrBeside>
+      ) : null}
       {waiting.map((request) => (
         <RequestCard key={request.id} request={request} onChanged={onChanged} />
       ))}

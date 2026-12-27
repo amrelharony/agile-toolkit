@@ -19,12 +19,11 @@ import Link from "@/components/motion/transition-link";
 import { BookCheck, MessageSquare, MessagesSquare, Pencil, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
-import { Input } from "@/components/ui/input";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPRINT_REVIEW_ACTIONS } from "@/lib/history/event-actions";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
@@ -44,6 +43,7 @@ import { feedbackStoryTitle, isFeedbackCategory, shortName } from "../doc";
 import { byData, focusSoon } from "../focus";
 import { STORY_STATUS_LABEL, dayLabel } from "../markdown";
 import type { FeedbackItem, ReviewSource } from "../types";
+import { ReviewDateField } from "./form-fields";
 import { FeedbackAddForm, FeedbackEditor, type FeedbackValues } from "./feedback-form";
 
 const ROUTES = ["backlog-story"] as const;
@@ -52,14 +52,17 @@ const ROUTES = ["backlog-story"] as const;
  * The feedback room (an Audience Wall room) loads only when asked for, so
  * the review page doesn't carry the room kit for everyone.
  */
-const FeedbackRoomLazy = dynamic(() => import("./feedback-room").then((m) => m.FeedbackRoom), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-sm text-sub">
-      Loading the feedback room…
-    </p>
-  ),
-});
+const FeedbackRoomLazy = dynamic(
+  part(() => import("./feedback-room").then((m) => m.FeedbackRoom)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-sm text-sub">
+        Loading the feedback room…
+      </p>
+    ),
+  }
+);
 
 export function FeedbackTab({
   source,
@@ -150,16 +153,13 @@ export function FeedbackTab({
   return (
     <div className="space-y-6">
       <SectionCard title="Feedback" icon={MessageSquare} contentClassName="space-y-5">
-        <Field label="Review date" hint={hint} className="max-w-xs">
-          {(props) => (
-            <Input
-              {...props}
-              type="date"
-              value={doc.meetingDate}
-              onChange={(e) => setMeetingDate(e.target.value)}
-            />
-          )}
-        </Field>
+        <ReviewDateField
+          label="Review date"
+          hint={hint}
+          className="max-w-xs"
+          value={doc.meetingDate}
+          onCommit={setMeetingDate}
+        />
 
         {items.length === 0 ? (
           <p className="text-sm text-sub">
@@ -294,7 +294,7 @@ function FeedbackRow({
   return (
     <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
       <div className="min-w-0 flex-1 basis-56 space-y-1">
-        <p className="flex flex-wrap items-center gap-2 text-xs text-sub">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-sub">
           {category ? (
             <Badge className={cn("border text-xs", CATEGORY_COLORS[category])}>
               {CATEGORY_LABELS[category]}
@@ -304,8 +304,10 @@ function FeedbackRow({
               Not categorised
             </Badge>
           )}
-          <span className={item.stakeholder.trim() ? "text-text" : "italic"}>{who}</span>
-        </p>
+          <span className={cn("min-w-0", item.stakeholder.trim() ? "text-text" : "italic")}>
+            {who}
+          </span>
+        </div>
         <p
           className={cn(
             "break-words text-sm",
@@ -317,9 +319,9 @@ function FeedbackRow({
         {link && (
           <Link
             href={getHandoffRoute("backlog-story").targetHref(link.targetId)}
-            className="min-touch-coarse inline-flex items-center gap-1 py-1 text-xs text-success underline-offset-2 hover:underline"
+            className="min-touch-coarse inline-flex max-w-full items-center gap-1 py-1 text-xs text-success underline-offset-2 [overflow-wrap:anywhere] hover:underline"
           >
-            <BookCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            <BookCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {story ? `On the backlog: “${shortName(story.title, 60)}”` : "On the backlog"}
             {story &&
               story.status !== "backlog" &&

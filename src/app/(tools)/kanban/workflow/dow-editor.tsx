@@ -43,7 +43,12 @@ import {
   type PoliciesInput,
   type PoliciesOutput,
 } from "@/lib/ai/tasks/kanban.lite";
-import { focusFirstInvalid, type FormErrors } from "@/lib/utils/form";
+import {
+  focusFirstInvalid,
+  unreadableInputs,
+  unreadableMessage,
+  type FormErrors,
+} from "@/lib/utils/form";
 import {
   CLASSES,
   applyWorkflowValues,
@@ -197,8 +202,13 @@ export function DowEditor({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const v = validateWorkflowDraft(draft);
-    if (!v.ok) {
-      setErrors(v.errors);
+    // "1e" in a number box reads as "", which would clear what was saved.
+    const unread = unreadableInputs(formRef.current);
+    if (!v.ok || unread.length > 0) {
+      setErrors({
+        ...(v.ok ? {} : v.errors),
+        ...Object.fromEntries(unread.map((el) => [el.name, unreadableMessage(el)])),
+      });
       requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       return;
     }
@@ -500,6 +510,7 @@ export function DowEditor({
             {(p) => (
               <Input
                 {...p}
+                name="sleDays"
                 type="number"
                 inputMode="numeric"
                 min={1}
@@ -557,6 +568,7 @@ export function DowEditor({
               {(p) => (
                 <Input
                   {...p}
+                  name={draftKeys.targetKey(t)}
                   type="number"
                   inputMode="numeric"
                   min={0}

@@ -228,7 +228,7 @@ export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
           <div className="flex items-center gap-2 min-w-0">
             <Link
               href="/guest"
-              className="min-touch-coarse inline-flex items-center gap-1 -mx-1 px-1 rounded text-xs text-sub hover:text-text"
+              className="min-touch-coarse inline-flex shrink-0 items-center gap-1 -mx-1 px-1 rounded text-xs text-sub hover:text-text"
               aria-label="Back to guest home"
             >
               <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
@@ -257,7 +257,7 @@ export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
           </div>
           <div className="flex items-center gap-1.5 text-xs text-sub">
             {compact && !presenting && <UndoRedo boardId={boardId} className="-my-2" />}
-            <Users className="w-3 h-3" aria-hidden="true" />
+            <Users className="w-3 h-3 shrink-0" aria-hidden="true" />
             {realtimeOn ? "Live" : "Local-only"}
           </div>
         </header>

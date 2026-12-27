@@ -38,7 +38,7 @@ import {
 import { decidedOrder } from "@/lib/prioritization/rank";
 import { rememberedPeriod, type HubMethodId } from "../hub-form";
 import { HUB_EDITED, itemName } from "../method-text";
-import { rankOf } from "../order";
+import { orderPlaces, rankOf } from "../order";
 import { useFrozenSort, type SortValues } from "../use-frozen-sort";
 import { MethodCell } from "./score-editor";
 import { NameCell } from "./name-cell";
@@ -100,6 +100,7 @@ export function ItemsTable({
     [items, methodRows]
   );
   const period = useMemo(() => rememberedPeriod(items), [items]);
+  const places = useMemo(() => orderPlaces(items), [items]);
   // The table's sort, held here (a header or "Sort by" on a phone), so the
   // values hold still only while it's sorted.
   const [sort, setSort] = useState<DataTableSort | null>(null);
@@ -174,13 +175,13 @@ export function ItemsTable({
   );
 
   const orderText = (r: Row) => {
-    const rank = rankOf(r.item);
-    return rank === undefined ? (
+    const place = places.get(r.item.id);
+    return place === undefined ? (
       <span className="text-xs text-sub">Not ordered yet</span>
     ) : (
       <span className="font-data text-sm text-text">
         <span className="sr-only">Rank </span>
-        {rank}
+        {place}
       </span>
     );
   };

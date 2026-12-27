@@ -38,7 +38,9 @@ export function generateBugTriagePrompts(
       overTarget(b, today) ? "yes" : "no",
     ])
   );
-  const note = truncated ? `\n(Showing ${shown.length} of ${totalCount} open bugs)\n` : "";
+  const note = truncated
+    ? `\n(Showing the oldest ${shown.length} of ${totalCount} open bugs)\n`
+    : "";
   const counts = bugCounts(bugs, today);
   const data = wrapUserContent(`${table}${note}`);
   return [

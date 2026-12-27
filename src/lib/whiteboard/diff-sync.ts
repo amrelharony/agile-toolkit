@@ -37,8 +37,9 @@
  */
 
 import type { WhiteboardObject, WhiteboardVoting } from "@/lib/stores/workspace-types";
+import { fromBefore, tombstone, type DeletedObjects } from "./deleted-objects";
 import { MAX_VERSION } from "./object-validator";
-import type { MovedPicture } from "./picture-wire";
+import { WIRE_CHARS, weight, type MovedPicture } from "./picture-wire";
 import { mergeStamps, withStamps } from "./stamps";
 
 export interface WhiteboardPatch {
@@ -61,6 +62,11 @@ export interface WhiteboardPatch {
    * whole object at the next heartbeat.
    */
   moved?: MovedPicture[];
+  /**
+   * Removals told again to whoever was away (removalPatches), who keeps
+   * what they changed meanwhile (applyPatch). Old clients ignore it.
+   */
+  again?: true;
 }
 
 export interface WhiteboardHeartbeat {
@@ -161,16 +167,20 @@ export interface Differ {
    * its removals cascaded to (a connector, a frame's child) unless a
    * local change to it is still waiting to go, which then goes with the
    * cascade in it; an open vote the merge wrote with a teammate's ballot
-   * and my waiting one goes again too. Everything else keeps its baseline, so a local change
-   * made inside the room's gap between patches still goes out: a reset to
-   * the whole board here took it as sent, and peers got it only from a
-   * heartbeat's drift request.
+   * and my waiting one goes again too, as does a reveal the merge kept
+   * over a teammate's later copy (keptReveal). Everything else keeps its
+   * baseline, so a local change made inside the room's gap between
+   * patches still goes out: a reset to the whole board here took it as
+   * sent, and peers got it only from a heartbeat's drift request. Returns
+   * whether it left any of the merge's writes for the next diff: a kept
+   * reveal may have no send of mine waiting to carry it, so the room
+   * then sends.
    */
   settle(
     before: readonly WhiteboardObject[],
     after: readonly WhiteboardObject[],
     incoming: readonly WhiteboardObject[]
-  ): void;
+  ): boolean;
   /** Read-only view for debugging / heartbeat sampling. */
   size(): number;
 }
@@ -227,6 +237,7 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
       const was = new Map(before.map((o) => [o.id, o]));
       const now = new Map(after.map((o) => [o.id, o]));
       const written = new Set(incoming);
+      let unsent = false;
       was.forEach((o, id) => {
         if (!now.has(id)) prevById.delete(id);
       });
@@ -234,6 +245,13 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
         const old = was.get(id);
         // The store keeps an object it didn't write as it was.
         if (old === o) return;
+        // My reveal kept over a teammate's later copy, one version past
+        // it (mergeVoting): that version is this peer's own, and a peer
+        // holding the later copy takes the reveal only from it. It goes.
+        if (old !== undefined && keptReveal(old, o)) {
+          unsent = true;
+          return;
+        }
         // A cascade's change goes too if mine to it hasn't yet; so does a
         // vote whose teammate's ballot merged in with mine still waiting
         // (mergeVoting keeps my slot): a receiver takes only my slot from
@@ -242,15 +260,48 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
         // the teammate's copy that won hasn't got it.
         if (!written.has(o) || openVoteMerge(old, o) || (old?.stamps && o.stamps)) {
           const base = prevById.get(id);
-          if (old && (base === undefined || base.version !== old.version)) return;
+          if (old && (base === undefined || base.version !== old.version)) {
+            unsent = true;
+            return;
+          }
         }
         prevById.set(id, { ...o });
       });
+      return unsent;
     },
     size() {
       return prevById.size;
     },
   };
+}
+
+/**
+ * A revealed vote a merge kept as it was and only moved on a version
+ * (mergeVoting: a teammate's later copy came in unrevealed). `before` and
+ * `after` are this peer's copies around the merge. It's this peer's to
+ * send (Differ.settle), and no teammate's change (the canvas room's undo
+ * notes): nothing of theirs went into it but their stamps, which merge
+ * whichever copy wins and which an undo leaves as they are (stamps.ts).
+ */
+export function keptReveal(before: WhiteboardObject, after: WhiteboardObject): boolean {
+  if (before.type !== "voting" || after.type !== "voting") return false;
+  if (!before.revealed || !after.revealed || after.version <= before.version) return false;
+  return sameButVersionAndStamps(before, after);
+}
+
+/** Two copies of an object alike in every field but their version and stamps. */
+function sameButVersionAndStamps(a: WhiteboardObject, b: WhiteboardObject): boolean {
+  const x = a as unknown as Record<string, unknown>;
+  const y = b as unknown as Record<string, unknown>;
+  return Object.keys(x)
+    .concat(Object.keys(y))
+    .every(
+      (k) =>
+        k === "version" ||
+        k === "stamps" ||
+        x[k] === y[k] ||
+        JSON.stringify(x[k]) === JSON.stringify(y[k])
+    );
 }
 
 /** A vote merged over another in the same round, neither revealed: its ballots are each voter's own (mergeVoting). */
@@ -271,46 +322,64 @@ export const MAX_PATCH_ITEMS = 5_000;
 export const REMOVAL_CHUNK = 2_000;
 
 /**
- * A removed object's last copy, one version on and written now: sent in
- * the removal's own patch, it makes the sender the object's last writer
- * on every receiver, whose ownership check then takes the removal.
- */
-function tombstone(copy: WhiteboardObject, at: string): WhiteboardObject {
-  const last = { ...copy, version: Math.min(copy.version + 1, MAX_VERSION), updatedAt: at };
-  // It goes in the same breath as it comes: no need to send the picture.
-  return last.type === "image" ? { ...last, src: "" } : last;
-}
-
-/**
  * What to broadcast for a local change (`patch`, from Differ.diff): as it
  * is when it removes nothing. A removal goes with its tombstones (the
  * baseline's `removedCopies`, one version on) in the same patch, so a
  * receiver, old or new, upserts them first and then takes the removal
  * from their now last writer: a teammate's delete sticks. Removals go in
- * patches of at most REMOVAL_CHUNK ids; the change's other objects lead
- * the first, or go alone first when the two would pass a receiver's cap.
+ * patches of at most REMOVAL_CHUNK ids and WIRE_CHARS, the most a room's
+ * message carries; the change's other objects lead the first, or go alone
+ * first when there's no room beside them.
  */
 export function outgoingPatches(
   patch: WhiteboardPatch,
   removedCopies: readonly WhiteboardObject[]
 ): WhiteboardPatch[] {
   if (patch.removed.length === 0) return [patch];
-  const copyById = new Map(removedCopies.map((o) => [o.id, o]));
+  return withTombstones(
+    patch,
+    removedCopies.map((o) => tombstone(o, patch.at))
+  );
+}
+
+/** Tells a peer that was away of deletions it missed: the removal of each of `tombstones`, again. */
+export function removalPatches(
+  tombstones: readonly WhiteboardObject[],
+  by: string
+): WhiteboardPatch[] {
+  if (tombstones.length === 0) return [];
+  const removed = tombstones.map((o) => o.id);
+  const at = new Date().toISOString();
+  return withTombstones({ upserted: [], removed, by, at, again: true }, tombstones);
+}
+
+/** `patch` in messages a room carries, each removal with its tombstone beside it. */
+function withTombstones(
+  patch: WhiteboardPatch,
+  tombstones: readonly WhiteboardObject[]
+): WhiteboardPatch[] {
+  const lastById = new Map(tombstones.map((o) => [o.id, o]));
   const out: WhiteboardPatch[] = [];
-  let lead = patch.upserted;
-  if (lead.length + REMOVAL_CHUNK > MAX_PATCH_ITEMS) {
-    out.push({ ...patch, upserted: lead, removed: [] });
-    lead = [];
-  }
-  for (let i = 0; i < patch.removed.length; i += REMOVAL_CHUNK) {
-    const ids = patch.removed.slice(i, i + REMOVAL_CHUNK);
-    const tombstones: WhiteboardObject[] = [];
-    for (const id of ids) {
-      const copy = copyById.get(id);
-      if (copy) tombstones.push(tombstone(copy, patch.at));
+  const { moved, ...rest } = patch;
+  let next: WhiteboardPatch = { ...patch, upserted: patch.upserted.slice(), removed: [] };
+  let size = patch.upserted.reduce((n, o) => n + weight(o), JSON.stringify(moved ?? []).length);
+  for (const id of patch.removed) {
+    const last = lastById.get(id);
+    const w = id.length + 3 + (last ? weight(last) : 0);
+    const full =
+      next.removed.length >= REMOVAL_CHUNK ||
+      next.upserted.length >= MAX_PATCH_ITEMS ||
+      size + w > WIRE_CHARS;
+    if (full && next.upserted.length + next.removed.length + (next.moved?.length ?? 0) > 0) {
+      out.push(next);
+      next = { ...rest, upserted: [], removed: [] };
+      size = 0;
     }
-    out.push({ ...patch, upserted: i === 0 ? lead.concat(tombstones) : tombstones, removed: ids });
+    if (last) next.upserted.push(last);
+    next.removed.push(id);
+    size += w;
   }
+  out.push(next);
   return out;
 }
 
@@ -354,9 +423,10 @@ export function voteRound(o: { round?: number }): number {
  */
 export function applyPatch(
   local: readonly WhiteboardObject[],
-  patch: WhiteboardPatch,
+  sent: WhiteboardPatch,
   opts: ApplyPatchOptions = {}
 ): WhiteboardObject[] {
+  const patch = sent.again ? withoutChangedSince(local, sent) : sent;
   const map = new Map(local.map((o) => [o.id, o]));
   // SECURITY: stamp the local copy of every accepted upsert with
   // `updatedBy = patch.by`. The peer can claim any string in their
@@ -414,7 +484,12 @@ export function applyPatch(
     }
     if (incoming.version > existing.version) {
       if (incoming.type === "voting" && existing.type === "voting") {
-        map.set(incoming.id, stamp(mergeVoting(existing, incoming, patch.by), existing));
+        const merged = mergeVoting(existing, incoming, patch.by);
+        // A reveal kept over a later, unrevealed copy takes nothing of the
+        // carrier's (mergeVoting only moves its version on): it stays this
+        // copy's writer's, so the carrier isn't made its last writer.
+        const kept = existing.revealed === true && incoming.revealed !== true;
+        map.set(incoming.id, kept ? merged : stamp(merged, existing));
       } else {
         map.set(incoming.id, stamp(incoming, existing));
       }
@@ -489,6 +564,45 @@ export function applyPatch(
   return Array.from(map.values());
 }
 
+/**
+ * `patch`'s removals, told again, without those of objects changed here
+ * since they were deleted. The ownership check alone would let the
+ * object's maker take away what a teammate wrote in it while away.
+ */
+function withoutChangedSince(
+  local: readonly WhiteboardObject[],
+  patch: WhiteboardPatch
+): WhiteboardPatch {
+  const here = new Map(local.map((o) => [o.id, o]));
+  const changed = new Set<string>();
+  for (const last of patch.upserted) {
+    const o = here.get(last.id);
+    if (o && !fromBefore(o, last)) changed.add(o.id);
+  }
+  if (changed.size === 0) return patch;
+  return {
+    ...patch,
+    upserted: patch.upserted.filter((o) => !changed.has(o.id)),
+    removed: patch.removed.filter((id) => !changed.has(id)),
+  };
+}
+
+/**
+ * The deletions `batch` tells of again that `local` still has the object
+ * of, and that were made before `at`: a backup restored here then put
+ * those objects back, with the version and time they had.
+ */
+export function deletedBefore(
+  local: readonly WhiteboardObject[],
+  batch: readonly WhiteboardPatch[],
+  at: string
+): WhiteboardObject[] {
+  const last = batch.flatMap((p) => (p.again ? p.upserted : [])).filter((o) => o.updatedAt < at);
+  if (last.length === 0) return last;
+  const here = new Set(local.map((o) => o.id));
+  return last.filter((o) => here.has(o.id));
+}
+
 /** What a batch of peers' patches does to a board. */
 export interface InboundMerge {
   /** The board after every patch. */
@@ -501,6 +615,8 @@ export interface InboundMerge {
   upserted: WhiteboardObject[];
   /** The ids gone. */
   removed: string[];
+  /** The ids a peer still had from before they were deleted, passed by (deleted-objects). */
+  leftOver: string[];
 }
 
 /**
@@ -510,17 +626,23 @@ export interface InboundMerge {
  * ballots there, merged over any it held before, as each patch lands. A
  * later patch in the same batch may need them: a "New round" and its
  * undo queued together (a tab in the background holds every frame's
- * patches) bring back what the first cleared.
+ * patches) bring back what the first cleared. `deleted` is what this
+ * client knows is gone: a copy left over from before is passed by, and
+ * the removals the batch brings join it.
  */
 export function mergeInbound(
   local: readonly WhiteboardObject[],
   batch: readonly WhiteboardPatch[],
-  priorBallots?: Map<string, Record<string, string>>
+  priorBallots?: Map<string, Record<string, string>>,
+  deleted?: DeletedObjects
 ): InboundMerge {
   let merged: WhiteboardObject[] = local.slice();
-  for (const patch of batch) {
+  const leftOver: string[] = [];
+  for (const sent of batch) {
+    const patch = deleted ? withoutLeftOver(merged, sent, deleted, leftOver) : sent;
     const next = applyPatch(merged, patch, { priorBallots });
     if (priorBallots) rememberBallots(merged, next, patch, priorBallots);
+    if (deleted) rememberRemovals(merged, next, patch, deleted);
     merged = next;
   }
   const localById = new Map(local.map((o) => [o.id, o]));
@@ -537,7 +659,42 @@ export function mergeInbound(
     if (was !== o) upserted.push(o);
   }
   const removed = local.filter((o) => !kept.has(o.id)).map((o) => o.id);
-  return { merged, upserted, removed };
+  return { merged, upserted, removed, leftOver };
+}
+
+/**
+ * `patch` without the copies left over from before their object was
+ * deleted here, whose ids go in `leftOver`. A removal's own tombstone is
+ * no such copy: it goes with it.
+ */
+function withoutLeftOver(
+  board: readonly WhiteboardObject[],
+  patch: WhiteboardPatch,
+  deleted: DeletedObjects,
+  leftOver: string[]
+): WhiteboardPatch {
+  const old = new Set(patch.upserted.filter((o) => deleted.isLeftOver(o)).map((o) => o.id));
+  if (old.size === 0) return patch;
+  for (const o of board) old.delete(o.id);
+  for (const id of patch.removed) old.delete(id);
+  if (old.size === 0) return patch;
+  old.forEach((id) => leftOver.push(id));
+  return { ...patch, upserted: patch.upserted.filter((o) => !old.has(o.id)) };
+}
+
+/** What `patch` removed (`before` → `after`), and what it says is gone that wasn't here. */
+function rememberRemovals(
+  before: readonly WhiteboardObject[],
+  after: readonly WhiteboardObject[],
+  patch: WhiteboardPatch,
+  deleted: DeletedObjects
+): void {
+  if (patch.removed.length === 0) return;
+  const gone = new Set(patch.removed);
+  // Kept: a teammate's newer edit the deletion hadn't seen.
+  for (const o of after) gone.delete(o.id);
+  for (const o of before) if (gone.has(o.id)) deleted.note(tombstone(o, patch.at));
+  for (const o of patch.upserted) if (gone.has(o.id)) deleted.note(o);
 }
 
 /** The ballots of each vote `patch` moved to a later round (`before` → `after`), kept in `prior`. */
@@ -604,14 +761,28 @@ function mergeVoting(
     incoming = { ...incoming, votes: {} };
   }
   // Higher-version writer wins for non-vote fields (question,
-  // options, revealed).
-  const baseFromWinner = incoming.version >= existing.version ? incoming : existing;
+  // options, revealed, position). At the same version the winner is the
+  // same on every peer, whichever copy arrives last
+  // (sameVersionWinnerIsIncoming): taking the later arrival let a relayed
+  // copy flip them back and forth, and two peers that edited from the
+  // same copy each end with the other's.
+  const incomingWins =
+    incoming.version > existing.version ||
+    (incoming.version === existing.version && sameVersionWinnerIsIncoming(existing, incoming));
+  const baseFromWinner = incomingWins ? incoming : existing;
   // If EITHER side is revealed, freeze votes to the revealed snapshot.
   // Use the snapshot from whichever side flipped to revealed (it's the
   // authoritative tally).
   if (existing.revealed && !incoming.revealed) {
     // Existing already revealed — late incoming patch cannot un-reveal
-    // or add votes.
+    // or add votes. Over a later copy (a teammate voted again before the
+    // reveal reached them) it moves one version past it, as nextRound
+    // does: a peer holding that copy drops a lower version, so the
+    // reveal at its own version would never reach it, and this peer
+    // would keep merging the later copy back into its reveal.
+    if (incoming.version > existing.version) {
+      return { ...existing, version: Math.min(incoming.version + 1, MAX_VERSION) };
+    }
     return { ...existing };
   }
   if (incoming.revealed && !existing.revealed) {

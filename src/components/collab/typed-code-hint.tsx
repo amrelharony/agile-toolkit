@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "@/components/motion/transition-link";
+import { AmrBeside } from "@/components/shared/amr-still";
+import type { AmrPicture } from "@/lib/mascot/pictures/picture";
 
 /**
  * For a room that stays empty: someone who typed a bare code at `/join`
@@ -14,11 +16,14 @@ export function TypedCodeHint({
   code,
   toolName,
   afterMs = 0,
+  picture,
 }: {
   code: string;
   /** What the host's screen calls this room, e.g. "Planning Poker". */
   toolName: string;
   afterMs?: number;
+  /** What Amr shows beside it, where no other line of the page has him. */
+  picture?: AmrPicture;
 }) {
   const [show, setShow] = useState(afterMs <= 0);
   useEffect(() => {
@@ -27,7 +32,7 @@ export function TypedCodeHint({
     return () => window.clearTimeout(t);
   }, [afterMs]);
   if (!show) return null;
-  return (
+  const hint = (
     <p className="max-w-sm text-sm text-sub">
       Typed the code? Check that the host&apos;s screen says {toolName}, or{" "}
       <Link
@@ -39,4 +44,5 @@ export function TypedCodeHint({
       .
     </p>
   );
+  return picture ? <AmrBeside picture={picture}>{hint}</AmrBeside> : hint;
 }

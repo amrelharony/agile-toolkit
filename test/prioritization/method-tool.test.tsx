@@ -47,6 +47,7 @@ vi.stubGlobal(
 import {
   MethodTool,
   exportRows,
+  shortName,
   validateMethodDraft,
   validatePartialDraft,
   type MethodInputsSlotProps,
@@ -55,6 +56,7 @@ import {
 import { MethodInputControl, MethodInputs } from "@/components/prioritization/method-inputs";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
+import { AMR_BIG_AND_SMALL } from "@/lib/mascot/pictures/big-and-small";
 import { saveBacklogItem } from "@/lib/prioritization/backlog-links";
 import { RICE, WSJF } from "@/lib/prioritization/methods";
 import { MOSCOW_BUCKETS, MOSCOW_LABEL } from "@/lib/prioritization/methods/moscow";
@@ -67,6 +69,7 @@ const CONFIG: MethodToolConfig = {
   title: "WSJF Calculator",
   description: "Weighted Shortest Job First.",
   icon: Scale,
+  picture: AMR_BIG_AND_SMALL,
   noun: { one: "feature", many: "features" },
   titleLabel: "Feature title",
   listLabel: "Features, highest WSJF first",
@@ -213,6 +216,22 @@ describe("MethodTool", () => {
     expect(storedItem("b1")?.jobSize).toBe(3);
   });
 
+  it("refuses a title over 200 characters instead of cutting its end off", () => {
+    const long = `As a customer ${"I want to pay ".repeat(15)}by card`;
+    const values = { businessValue: 8, timeCriticality: 5, rrOe: 3, jobSize: 5 };
+    const refused = validateMethodDraft(WSJF, { ...values, title: long });
+    expect(refused).toEqual({
+      ok: false,
+      errors: { title: `Keep the title to 200 characters (it has ${long.length}).` },
+    });
+    const kept = validateMethodDraft(WSJF, { ...values, title: "x".repeat(200) });
+    expect(kept.ok && kept.values.title).toHaveLength(200);
+  });
+
+  it("cuts a long name between characters, never through an emoji", () => {
+    expect(shortName(`${"a".repeat(38)}🚀🚀`)).toBe(`${"a".repeat(38)}…`);
+  });
+
   it("deletes with Undo", () => {
     useWorkspaceStore.setState({
       prioritizations: [
@@ -263,6 +282,41 @@ describe("MethodTool", () => {
     fireEvent.change(within(editor).getByLabelText(/^Effort/), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(rows()[0].fields).toEqual({ bucket: "must" });
+  });
+
+  it("keeps what another tab saved to the row while the editor was open", () => {
+    const row = {
+      id: "w1",
+      framework: "wsjf" as const,
+      title: "Passkeys",
+      fields: { businessValue: 1, timeCriticality: 2, rrOe: 8, jobSize: 1 },
+      updatedAt: STAMP,
+    };
+    useWorkspaceStore.setState({ prioritizations: [row] });
+    renderTool();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Passkeys" }));
+    const editor = screen.getByRole("button", { name: "Save" }).closest("form") as HTMLElement;
+    act(() =>
+      useWorkspaceStore.setState({
+        prioritizations: [
+          { ...row, title: "Passkeys only", fields: { ...row.fields, businessValue: 20 } },
+        ],
+      })
+    );
+    fireEvent.click(
+      within(within(editor).getByRole("radiogroup", { name: "Time criticality" })).getByRole(
+        "radio",
+        { name: "13" }
+      )
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(rows()[0].title).toBe("Passkeys only");
+    expect(rows()[0].fields).toEqual({
+      businessValue: 20,
+      timeCriticality: 13,
+      rrOe: 8,
+      jobSize: 1,
+    });
   });
 
   it("clears both Value/Effort inputs on a linked row: back to Not placed yet, item too", () => {
@@ -517,6 +571,13 @@ describe("MethodTool focus", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete Alpha" }));
     expect(rows()).toEqual([]);
     expect(screen.getByLabelText(/Feature title/)).toHaveFocus();
+  });
+
+  it("moves focus to the backlog link that takes the place of Add to the backlog", () => {
+    useWorkspaceStore.setState({ prioritizations: [wsjfRow("a", "Alpha", full(13))] });
+    renderTool();
+    fireEvent.click(screen.getByRole("button", { name: "Add Alpha to the backlog" }));
+    expect(screen.getByRole("link", { name: /linked to Alpha/ })).toHaveFocus();
   });
 
   it("skips the row open in the editor when it picks where focus goes after a delete", () => {
@@ -776,6 +837,18 @@ describe("Choice inputs", () => {
     );
     expect(screen.getByRole("radiogroup", { name: "Bucket" })).not.toHaveAttribute("aria-required");
     expect(container).not.toHaveTextContent("Bucket*");
+  });
+
+  it("keeps focus in the group when Clear takes the choice, and itself, away", () => {
+    renderTool(MOSCOW_CONFIG);
+    pick("Bucket", MOSCOW_LABEL.should);
+    fireEvent.click(screen.getByRole("button", { name: "Clear Bucket" }));
+    expect(screen.queryByRole("button", { name: "Clear Bucket" })).toBeNull();
+    const first = within(screen.getByRole("radiogroup", { name: "Bucket" })).getAllByRole(
+      "radio"
+    )[0];
+    expect(first).toHaveFocus();
+    expect(first).not.toBeChecked();
   });
 
   it("marks MoSCoW's bucket required in the tool's add form", () => {

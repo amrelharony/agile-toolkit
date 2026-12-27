@@ -16,6 +16,7 @@ import {
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ActionRow } from "@/components/shared/action-row";
 import { DataTable } from "@/components/shared/data-table";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -38,8 +39,11 @@ import type {
 import { findRosterMember } from "@/lib/team/names";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { plural } from "@/lib/charts/chart-text";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
+import { AMR_ROLE_CARDS } from "@/lib/mascot/pictures/role-cards";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
+import { undoNote } from "@/lib/utils/undo-note";
 import {
   RACI_ID,
   RACI_LETTERS,
@@ -63,6 +67,7 @@ import {
   unassignedActivities,
   withActivity,
   withCell,
+  withClearUndone,
   withRole,
   withoutActivity,
   withoutRole,
@@ -142,7 +147,8 @@ export function RACIClient() {
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
   const exportRef = useRef<HTMLDivElement>(null);
-  const resetSnapshot = useRef<RaciMatrix | null>(null);
+  // For the clear's Undo. Not a ref: a clear made after this one would write over it.
+  let cleared: RaciMatrix | null = null;
   const addRef = useRef<HTMLDivElement>(null);
   const addActivityRef = useRef<HTMLDivElement>(null);
   // The example lives here only: nothing in it reaches the workspace.
@@ -457,6 +463,7 @@ export function RACIClient() {
 
       {empty && !preview && (
         <EmptyState
+          picture={AMR_ROLE_CARDS}
           icon={Grid3X3}
           action={
             <div className="flex flex-wrap justify-center gap-2">
@@ -518,16 +525,21 @@ export function RACIClient() {
               }
             >
               {issues.length + warnings.length === 0 ? (
-                <p className="text-sm text-success">
-                  Every assigned activity has one Accountable and someone Responsible, and no one
-                  carries too much.
-                </p>
+                <div className="flex items-center gap-3">
+                  {unassigned.length === 0 && (
+                    <AmrStill picture={AMR_CLEAR_ROAD} size="sm" decorative />
+                  )}
+                  <p className="min-w-0 text-sm text-success">
+                    Every assigned activity has one Accountable and someone Responsible, and no one
+                    carries too much.
+                  </p>
+                </div>
               ) : (
                 <ul className="space-y-1.5 text-sm" aria-label="Checks">
                   {issues.map((i) => (
                     <li key={`${i.kind}:${i.activityId}`} className="flex gap-2 text-danger">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>{i.message}</span>
+                      <span className="min-w-0">{i.message}</span>
                     </li>
                   ))}
                   {warnings.map((w) => (
@@ -536,7 +548,7 @@ export function RACIClient() {
                       className="flex gap-2 text-warning"
                     >
                       <Scale className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>{w.message}</span>
+                      <span className="min-w-0">{w.message}</span>
                     </li>
                   ))}
                 </ul>
@@ -594,7 +606,15 @@ export function RACIClient() {
                 rows={counts}
                 rowKey={(c) => c.roleId}
                 columns={[
-                  { key: "name", header: "Role", cell: (c) => c.name, primary: true },
+                  {
+                    key: "name",
+                    header: "Role",
+                    // One long word would push the letters' columns off the table.
+                    cell: (c) => (
+                      <span className="block min-w-24 [overflow-wrap:anywhere]">{c.name}</span>
+                    ),
+                    primary: true,
+                  },
                   ...RACI_LETTERS.map((l) => ({
                     key: l,
                     header: RACI_LETTER_NAME[l],
@@ -647,7 +667,7 @@ export function RACIClient() {
             confirmLabel="Clear matrix"
             doneLabel="Cleared the RACI matrix"
             onReset={() => {
-              resetSnapshot.current = doc;
+              cleared = doc;
               writeStore(() => emptyRaci());
               log(RACI_ACTIONS.RACI_RESET, {
                 roles: doc.roles.length,
@@ -655,8 +675,16 @@ export function RACIClient() {
               });
             }}
             onUndo={() => {
-              const snapshot = resetSnapshot.current;
-              if (snapshot) writeStore(() => snapshot);
+              const was = cleared;
+              if (!was) return;
+              // What was added since the clear stays.
+              let kept = 0;
+              writeStore((d) => {
+                const back = withClearUndone(d, was);
+                kept = back.kept;
+                return back.doc;
+              });
+              if (kept > 0) undoNote(`Kept ${plural(kept, "cell")} assigned again since.`);
             }}
           />
         </div>

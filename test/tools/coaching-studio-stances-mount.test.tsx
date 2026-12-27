@@ -7,9 +7,9 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
 /**
  * Coaching Studio keeps the Stances tab, and the team round in it, mounted
- * while the round's room is open, so switching to another tab never ends
- * the room; once the room closes, the tab unmounts when it's hidden as any
- * other does. The team round itself is a stand-in here (its room is tested
+ * once it has been shown, so switching to another tab never ends an open
+ * room, nor loses the points and the slips counted so far when there is
+ * none. The team round itself is a stand-in here (its room is tested
  * in coaching-studio-stances.test.tsx): it keeps a count, which a remount
  * would lose, and reports the room opening and closing as the vote kit
  * does.
@@ -95,8 +95,8 @@ async function askTheTeam() {
   expect(screen.getByText("Counted 1")).toBeInTheDocument();
 }
 
-describe("the Stances tab while its team round is live", () => {
-  it("stays mounted, hidden, while another tab shows, and can't hide the round", async () => {
+describe("the Stances tab while another shows", () => {
+  it("stays mounted, hidden, with its live round, which it can't hide", async () => {
     renderPage();
     await askTheTeam();
     fireEvent.click(screen.getByRole("button", { name: "Open the room" }));
@@ -118,20 +118,33 @@ describe("the Stances tab while its team round is live", () => {
     expect(screen.getByText("Counted 1")).toBeInTheDocument();
   });
 
-  it("unmounts with the tab once the room has closed", async () => {
+  it("keeps what was counted once the room has closed", async () => {
     renderPage();
     await askTheTeam();
     fireEvent.click(screen.getByRole("button", { name: "Open the room" }));
     fireEvent.click(screen.getByRole("button", { name: "Close the room" }));
     expect(screen.getByRole("button", { name: "Hide the team round" })).toBeEnabled();
     openTab("Sessions");
-    await waitFor(() => expect(screen.queryByTestId("team-round")).toBeNull());
+    expect(screen.getByTestId("team-round")).not.toBeVisible();
+    openTab("Stances");
+    expect(screen.getByTestId("team-round")).toBeVisible();
+    expect(screen.getByText("Counted 1")).toBeInTheDocument();
   });
 
-  it("isn't kept mounted when no room was opened", async () => {
+  it("keeps what was counted, and the points spread, when no room was opened", async () => {
     renderPage();
     await askTheTeam();
+    fireEvent.click(screen.getByRole("button", { name: "Add a point to Coach" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a point to Coach" }));
+    fireEvent.change(screen.getByLabelText("Note (optional)"), {
+      target: { value: "A quiet week" },
+    });
+    expect(screen.getByText("18 points left to spread.")).toBeInTheDocument();
     openTab("Agreements");
-    await waitFor(() => expect(screen.queryByTestId("team-round")).toBeNull());
+    expect(screen.getByTestId("team-round")).not.toBeVisible();
+    openTab("Stances");
+    expect(screen.getByText("Counted 1")).toBeVisible();
+    expect(screen.getByText("18 points left to spread.")).toBeVisible();
+    expect(screen.getByLabelText("Note (optional)")).toHaveValue("A quiet week");
   });
 });

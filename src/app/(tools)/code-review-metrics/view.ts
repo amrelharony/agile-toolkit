@@ -125,6 +125,7 @@ export function whenText(value: string | undefined): string {
   const day = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString("en-GB", {
     day: "numeric",
     month: "short",
+    ...(m[1] === today.slice(0, 4) ? {} : { year: "numeric" }),
   });
   return m[4] ? `${day}, ${m[4]}:${m[5]}` : day;
 }

@@ -10,6 +10,7 @@ import {
   recentPassRate,
   type CharterDocs,
 } from "@/app/(meta)/team/charter-view";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 const EMPTY: CharterDocs = {
   members: [],
@@ -206,6 +207,17 @@ describe("the working agreement card", () => {
     expect(agreementVerdict({ ...doc, meta: dated }, ROSTER)).toMatch(/last published as v2 \(/);
     expect(agreement({ meta: dated }).detail).toBe("Version 2, published 2026-10-05");
   });
+
+  it.each([
+    ["Africa/Cairo", CAIRO_NEW_YEAR, "2027-01-01"],
+    ["America/New_York", NEW_YORK_EVENING, "2026-12-24"],
+  ])("gives the day it was published by the clock in %s", (zone, publishedAt, day) =>
+    inZone(zone, () => {
+      expect(agreement({ meta: { version: 2, publishedAt } }).detail).toBe(
+        `Version 2, published ${day}`
+      );
+    })
+  );
 });
 
 describe("the Definition of Done card", () => {

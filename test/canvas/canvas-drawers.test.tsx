@@ -9,7 +9,7 @@
  * board under it stays in use; wider screens keep the right-hand panel.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { cardFixture, stickyFixture } from "./object-fixtures";
 import { stubBoardLayout, stubFrames } from "./touch-harness";
 
@@ -23,7 +23,10 @@ vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { ActivityStream } from "@/app/(tools)/canvas/components/activity-stream";
+import { CommentDrawer } from "@/app/(tools)/canvas/components/comment-drawer";
+import { DIALOG_MAX_H, HEADER_END } from "@/app/(tools)/canvas/components/board-dialog-frame";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import { PANEL_EDGES } from "@/app/(tools)/canvas/components/canvas-sheet";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -207,6 +210,16 @@ describe("the drawers in the board's portal host", () => {
     expect(screen.getByRole("application").contains(card)).toBe(false);
   });
 
+  it("a card's details open below the site's top bar, no taller than the room left", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => chrome().openCardDetail("c1"));
+    const card = screen.getByRole("dialog", { name: "Card details" });
+    // As the board's other dialogs (BoardDialogFrame): the bar stacks over the
+    // backdrop, and in a short window it covered this one's Close.
+    expect(card.parentElement!.getAttribute("style")).toContain(`top: ${HEADER_END}`);
+    expect(card.getAttribute("style")).toContain(`max-height: ${DIALOG_MAX_H}`);
+  });
+
   it("the board viewport is its own stacking context", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     expect(screen.getByRole("application")).toHaveClass("isolate");
@@ -219,11 +232,16 @@ describe("the drawers on a wider screen", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     const ai = aiSheet()!;
     expect(ai).toHaveAttribute("data-sheet-placement", "panel");
+    // Its edges are worked out (canvas-sheet.test) from how tall the bars are.
     expect(ai).toHaveClass(
       "right-3",
-      "top-[calc(var(--header-h,3.5rem)+4.5rem)]",
-      "bottom-[4.25rem]"
+      "[--bar-above:4.5rem]",
+      "[--bar-below:4.25rem]",
+      "pointer-coarse:[--bar-above:5rem]",
+      "pointer-coarse:[--bar-below:4.75rem]"
     );
+    expect(ai.style.top).toBe(PANEL_EDGES.top);
+    expect(ai.style.bottom).toBe(PANEL_EDGES.bottom);
     act(() => chrome().openCommentThread("t1"));
     expect(commentSheet()).toHaveAttribute("data-sheet-placement", "panel");
     expect(screen.queryByTestId("canvas-sheet-scrim")).toBeNull();
@@ -233,6 +251,86 @@ describe("the drawers on a wider screen", () => {
     const activity = screen.getByRole("dialog", { name: "Board activity" });
     expect(activity).toHaveAttribute("data-sheet-placement", "panel");
     expect(activity).toHaveClass("w-[min(18.75rem,calc(100vw-1.5rem))]");
+  });
+
+  it("a new comment in a short window is on to its field, and the buttons that fit", async () => {
+    const into = vi.fn(function (this: Element) {});
+    const had = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+    Element.prototype.scrollIntoView = into;
+    // jsdom has no layout: the panel's scroller is 111 px, and holds this much.
+    let holds = 187;
+    const isScroller = (el: Element) => el.hasAttribute("data-sheet-scroll");
+    const spies = [
+      vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (
+        this: Element
+      ) {
+        return isScroller(this) ? 111 : 0;
+      }),
+      vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (
+        this: Element
+      ) {
+        return isScroller(this) ? holds : 0;
+      }),
+    ];
+    const open = async () => {
+      const thread = { id: "new", boardId: BOARD, x: 0, y: 0, comments: [] };
+      render(<CommentDrawer thread={thread} onClose={() => {}} />);
+      const field = screen.getByRole("textbox");
+      await waitFor(() => expect(field).toHaveFocus());
+      return field;
+    };
+    try {
+      const field = await open();
+      expect(into.mock.contexts).toEqual([field.closest("[data-sheet-footer]")]);
+      expect(into).toHaveBeenCalledWith({ block: "nearest" });
+      cleanup();
+      // With room for all of it nothing moves.
+      into.mockClear();
+      holds = 111;
+      await open();
+      expect(into).not.toHaveBeenCalled();
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+      if (had) Object.defineProperty(Element.prototype, "scrollIntoView", had);
+      else delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+});
+
+describe("the comment thread in a narrow or short sheet", () => {
+  it("lets the resolved badge go under its title, not over All comments", () => {
+    render(<CommentDrawer thread={{ ...thread, resolved: true }} onClose={() => {}} />);
+    const title = screen.getByText("resolved").parentElement!;
+    expect(title).toHaveTextContent(/^Thread\s*resolved$/);
+    expect(title).toHaveClass("flex", "flex-wrap");
+    expect(title.closest("h2")).not.toBeNull();
+  });
+
+  it("hangs its list of teammates from the sheet's footer, or its foot, never from inside it", () => {
+    const had = useWorkspaceStore.getState().teamMembers;
+    useWorkspaceStore.setState({ teamMembers: [{ id: "tm_1", name: "Alex Doe" }] as never });
+    try {
+      render(<CommentDrawer thread={thread} onClose={() => {}} />);
+      fireEvent.change(screen.getByRole("textbox", { name: "Reply" }), {
+        target: { value: "Over to @al" },
+      });
+      const list = screen.getByRole("listbox", { name: "Mention a teammate" });
+      expect(within(list).getByRole("option", { name: /Alex Doe/ })).toBeInTheDocument();
+      expect(list).toHaveClass("absolute");
+      // Where the two scroll as one, a box in there would hold it, and cut it off
+      // (canvas-sheet.test has the footer's own).
+      const between: string[] = [];
+      const foot = list.closest("[data-sheet-footer]")!;
+      for (let el = list.parentElement!; el !== foot; el = el.parentElement!) {
+        between.push(...Array.from(el.classList));
+      }
+      expect(between).not.toHaveLength(0);
+      for (const held of ["relative", "absolute", "fixed", "sticky"]) {
+        expect(between).not.toContain(held);
+      }
+    } finally {
+      useWorkspaceStore.setState({ teamMembers: had });
+    }
   });
 });
 
@@ -247,6 +345,16 @@ describe("the drawers on a phone", () => {
     expect(screen.getByTestId("canvas-sheet-scrim")).toBeInTheDocument();
     const reply = within(sheet).getByRole("textbox", { name: "Reply" });
     expect(reply.closest("[data-sheet-body]")).toBeNull();
+    // Its buttons wrap: in a narrow sheet, or large text, Delete was cut off.
+    const buttons = within(sheet).getByRole("button", { name: "Delete" }).parentElement!;
+    expect(buttons).toContainElement(within(sheet).getByRole("button", { name: "Resolve" }));
+    expect(buttons).toHaveClass("flex-wrap");
+    // Armed it is still one word: with two the row wrapped there, and the
+    // button moved out from under the finger.
+    const del = within(buttons).getByRole("button", { name: "Delete" });
+    fireEvent.click(del);
+    expect(del).toHaveAccessibleName("Confirm delete");
+    expect(del).toHaveTextContent(/^Confirm$/);
     // A tap on the scrim closes it.
     fireEvent.click(screen.getByTestId("canvas-sheet-scrim"));
     expect(chrome().sheet).toBeNull();

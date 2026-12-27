@@ -206,7 +206,7 @@ const TOOLS: [string, () => ReactElement, string][] = [
   ["WSJF", page(<WsjfClient />), "input"],
   ["Cost of Delay", page(<CostOfDelayClient />), "input"],
   ["Eisenhower", page(<EisenhowerClient />), "input"],
-  ["Stacey Matrix", page(<StaceyMatrixClient />), 'input[aria-label="Item or problem"]'],
+  ["Stacey Matrix", page(<StaceyMatrixClient />), 'input[placeholder="Item / problem"]'],
   ["Tech Radar", page(<TechRadarClient />), 'input[aria-label="Blip name"]'],
 ];
 

@@ -28,6 +28,7 @@ import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-e
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Textarea } from "@/components/ui/textarea";
+import { useToday } from "@/hooks/use-today";
 import { generateStrategyTreePrompts } from "@/lib/ai-prompts/strategy-tree";
 import {
   TREE_DRAFT_CONTEXT_MAX,
@@ -44,6 +45,7 @@ import type { HandoffLink } from "@/lib/handoffs/types";
 import { STRATEGY_TREE_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HYPOTHESIS_TRACKER_ID, linkedTest, type LinkedTest } from "@/lib/hypotheses/model";
+import { AMR_SMALL_TREE } from "@/lib/mascot/pictures/small-tree";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   Hypothesis,
@@ -90,10 +92,11 @@ import {
 import { strategySource } from "@/lib/strategy-map/send";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
+import { editedOver } from "@/lib/utils/edited-over";
 import { EXPORT_SKIP } from "@/lib/utils/export-skip";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { jsonBytes } from "@/lib/utils/json-bytes";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { buildExamples } from "./example";
 import type { NewTreeValues } from "./form";
 import { strategyTreeMarkdown } from "./markdown";
@@ -150,7 +153,14 @@ export function StrategyTreeClient() {
   const exportRef = useRef<HTMLElement>(null);
 
   const open = trees.find((t) => t.id === openId) ?? trees[0];
-  const today = todayLocalISO();
+  const today = useToday();
+
+  // Stay on the tree that is shown: the newest comes first, so a change to another
+  // one (in a second tab) would put that one here and drop what was being typed.
+  const shownId = open?.id;
+  useEffect(() => {
+    if (shownId && shownId !== openId) setOpenId(shownId);
+  }, [shownId, openId]);
 
   // A ?tree= link opens that tree once it has loaded, then leaves the address.
   useEffect(() => {
@@ -199,6 +209,14 @@ export function StrategyTreeClient() {
     }
   };
 
+  /** Focus a part's Edit button once the page has drawn: the control just pressed is gone. */
+  const focusPart = (id: string | null) =>
+    focusSoon(() =>
+      Array.from(document.querySelectorAll<HTMLElement>("[data-node-edit]")).find(
+        (b) => b.getAttribute("data-node-edit") === id
+      )
+    );
+
   function createTree(v: NewTreeValues) {
     const tree = newStrategyMap({
       id: `strategyMap_${nanoid(8)}`,
@@ -213,6 +231,7 @@ export function StrategyTreeClient() {
     setSuggested(null);
     record(tree.id, STRATEGY_TREE_ACTIONS.TREE_CREATED, { treeId: tree.id, format: tree.format });
     announce(`Started the ${STRATEGY_FORMATS[tree.format].label} “${tree.title}”`);
+    focusPart(tree.nodes[0].id);
   }
 
   function removeTree(tree: StrategyMap) {
@@ -220,7 +239,10 @@ export function StrategyTreeClient() {
     undoable({
       label: `Deleted the tree “${snapshot.title}”`,
       apply: () => ws().removeStrategyMap(tree.id),
-      revert: () => ws().upsertStrategyMap(snapshot),
+      revert: () => {
+        ws().upsertStrategyMap(snapshot);
+        setOpenId(snapshot.id);
+      },
     });
     if (openId === tree.id) setOpenId(null);
     setSuggested(null);
@@ -255,11 +277,14 @@ export function StrategyTreeClient() {
     const next = applyNodeValues(node, values, tree.format);
     if (JSON.stringify(next) === JSON.stringify(node)) return;
     const before = freshTree(tree.id) ?? tree;
-    const retitle = node.parentId === null && tree.title.trim() === node.text.trim();
+    // The map's title follows its goal, when this edit changed it.
+    const retitle =
+      node.parentId === null && next.text !== node.text && tree.title.trim() === node.text.trim();
     const after = write(tree.id, (m) => ({
       ...m,
       ...(retitle ? { title: next.text } : {}),
-      nodes: m.nodes.map((n) => (n.id === node.id ? applyNodeValues(n, values, tree.format) : n)),
+      // Only what this edit changed: another tab may have changed the rest since.
+      nodes: m.nodes.map((n) => (n.id === node.id ? editedOver(n, node, next) : n)),
     }));
     if (!after) return;
     const textChanged = ["text", "detail", "measure", "owner", "note"].some(
@@ -279,6 +304,7 @@ export function StrategyTreeClient() {
     if (!after) return;
     statusMoments(before, after, node.id);
     announce(`“${nodeTitle(node, tree.format)}” is ${STATUS_LABEL[status].toLowerCase()}`);
+    focusPart(node.id);
   }
 
   function askDelete(tree: StrategyMap, node: StrategyMapNode) {
@@ -310,12 +336,7 @@ export function StrategyTreeClient() {
       removed: ids.size,
     });
     announce(label);
-    requestAnimationFrame(() => {
-      const el = Array.from(document.querySelectorAll<HTMLElement>("[data-node-edit]")).find(
-        (b) => b.getAttribute("data-node-edit") === node.parentId
-      );
-      el?.focus();
-    });
+    focusPart(node.parentId);
   }
 
   function send(tree: StrategyMap, node: StrategyMapNode, route: "hypothesis" | "epic") {
@@ -356,6 +377,7 @@ export function StrategyTreeClient() {
         ? `“${nodeTitle(node, tree.format)}” is now a hypothesis to test`
         : `“${nodeTitle(node, tree.format)}” is on the roadmap`
     );
+    focusPart(node.id);
   }
 
   function acceptDrafts(tree: StrategyMap, branches: readonly DraftedBranch[]) {
@@ -392,7 +414,8 @@ export function StrategyTreeClient() {
         ? `${fit.left} ${fit.left === 1 ? "part was" : "parts were"} left out: a tree holds at most ${STRATEGY_NODES_MAX}.`
         : null;
     setNotice(left);
-    announce(`Added ${fit.nodes.length} parts.${left ? ` ${left}` : ""}`);
+    const count = fit.nodes.length;
+    announce(`Added ${count} ${count === 1 ? "part" : "parts"}.${left ? ` ${left}` : ""}`);
   }
 
   const loadExample = () => {
@@ -401,6 +424,7 @@ export function StrategyTreeClient() {
     setOpenId(examples[0].id);
   };
   const clearExample = () => {
+    const shown = openId;
     let removed: StrategyMap[] = [];
     undoable({
       label: "Cleared the example",
@@ -411,6 +435,7 @@ export function StrategyTreeClient() {
       revert: () => {
         const kept = ws().strategyMaps ?? [];
         for (const m of removed) if (!kept.some((x) => x.id === m.id)) ws().upsertStrategyMap(m);
+        if (removed.some((m) => m.id === shown)) setOpenId(shown);
       },
     });
     setOpenId(null);
@@ -422,12 +447,13 @@ export function StrategyTreeClient() {
 
   const markdown = open ? strategyTreeMarkdown(open, { hypotheses, today }) : "";
   const csvData = {
-    headers: ["Level", "Part", "Under", "Measure", "Owner", "Status", "Note"],
+    headers: ["Level", "Part", "Under", "Detail", "Measure", "Owner", "Status", "Note"],
     rows: open
       ? open.nodes.map((n) => [
           levelOf(open.format, n.level).label,
           n.text,
           n.parentId ? (open.nodes.find((p) => p.id === n.parentId)?.text ?? "") : "",
+          n.detail ?? "",
           n.measure ?? "",
           n.owner ?? "",
           STATUS_LABEL[n.status ?? "proposed"],
@@ -620,7 +646,11 @@ export function StrategyTreeClient() {
           <WorkspaceLoading>Loading the trees…</WorkspaceLoading>
         ) : trees.length === 0 ? (
           !creating && (
-            <EmptyState icon={TreeDeciduous} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_SMALL_TREE}
+              icon={TreeDeciduous}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No strategy trees yet. Pick a shape, DIBB, a Lean Value Tree or Hoshin Kanri, write
               its root, then add each level under the one above. Or load an example of each.
             </EmptyState>
@@ -631,7 +661,7 @@ export function StrategyTreeClient() {
               <nav aria-label="Your strategy trees">
                 <ul className="flex flex-wrap gap-2">
                   {trees.map((t) => (
-                    <li key={t.id}>
+                    <li key={t.id} className="min-w-0 max-w-full">
                       <Button
                         type="button"
                         size="sm"

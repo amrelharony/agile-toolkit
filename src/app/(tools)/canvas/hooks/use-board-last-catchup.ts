@@ -46,12 +46,13 @@ function save(state: Stored): void {
  * Returns `[lastCatchupAt, markCaughtUp]`:
  *   - `lastCatchupAt`: timestamp; events with `at > lastCatchupAt`
  *     are "new since last catch-up".
- *   - `markCaughtUp()`: writes `Date.now()` and advances the local
- *     state so the count resets to zero.
+ *   - `markCaughtUp(upTo)`: writes the time of the newest event that was
+ *     covered and advances the local state. Never the time of the click: an
+ *     event that came in since is still new.
  */
 export function useBoardLastCatchup(boardId: string): {
   lastCatchupAt: number;
-  markCaughtUp: () => void;
+  markCaughtUp: (upTo: number) => void;
 } {
   const [lastCatchupAt, setLastCatchupAt] = useState<number>(() => {
     if (typeof window === "undefined") return Date.now();
@@ -67,13 +68,17 @@ export function useBoardLastCatchup(boardId: string): {
     setLastCatchupAt(all[boardId] ?? Date.now() - 7 * 24 * 60 * 60 * 1000);
   }, [boardId]);
 
-  const markCaughtUp = useCallback(() => {
-    const now = Date.now();
-    setLastCatchupAt(now);
-    const all = load();
-    all[boardId] = now;
-    save(all);
-  }, [boardId]);
+  const markCaughtUp = useCallback(
+    (upTo: number) => {
+      const all = load();
+      // Never back: another tab may have caught up further.
+      const at = Math.max(upTo, all[boardId] ?? 0);
+      setLastCatchupAt(at);
+      all[boardId] = at;
+      save(all);
+    },
+    [boardId]
+  );
 
   return { lastCatchupAt, markCaughtUp };
 }

@@ -79,6 +79,7 @@ export default function RootLayout({
       </head>
       <body className="font-sans antialiased touch-manipulation">
         <DocumentBody>{children}</DocumentBody>
+        <Script src="/ae-outcomes.js" strategy="afterInteractive" />
         <Script src="/amr-network.js" strategy="afterInteractive" />
       </body>
     </html>

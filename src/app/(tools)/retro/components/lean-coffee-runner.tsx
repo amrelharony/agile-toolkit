@@ -38,9 +38,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Coffee, Play, SkipForward, ThumbsDown, ThumbsUp, TimerReset } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { AmrStill } from "@/components/shared/amr-still";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { groupTopicsTask } from "@/lib/ai/tasks/retro.lite";
 import type { AiSource } from "@/lib/ai/task-types";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import {
   LEAN_COFFEE_EXTEND_CHOICES,
   LEAN_COFFEE_TIMEBOX_CHOICES,
@@ -205,12 +207,18 @@ export function LeanCoffeeRunner({
   // leaves focus on Ask), so a vote opened later at time's up takes none.
   const closeRef = useRef<HTMLButtonElement>(null);
   const totalsRef = useRef<HTMLParagraphElement>(null);
-  const focusNextRef = useRef<"close" | "totals" | null>(null);
+  // Start, Keep going, the last Done and Count again go too: focus goes to
+  // the topic being discussed (or the line that says there's none left), and
+  // to the thumbs being counted.
+  const nowRef = useRef<HTMLParagraphElement>(null);
+  const countRef = useRef<HTMLButtonElement>(null);
+  const focusNextRef = useRef<"close" | "totals" | "now" | "count" | null>(null);
   useEffect(() => {
     const next = focusNextRef.current;
     if (!next) return;
     focusNextRef.current = null;
-    (next === "close" ? closeRef : totalsRef).current?.focus();
+    const places = { close: closeRef, totals: totalsRef, now: nowRef, count: countRef };
+    places[next].current?.focus();
   });
   const askRoom = (text: string) => {
     if (!thumbs) return;
@@ -225,6 +233,7 @@ export function LeanCoffeeRunner({
 
   const start = (topic: LeanTopic) => {
     const seconds = settings.timeboxMin * 60;
+    focusNextRef.current = "now";
     onUpdate((prev) => withTopicStarted(prev, topic.id, seconds));
     setExtensions({ topicId: topic.id, count: 0 });
     setHand({ keep: 0, move: 0 });
@@ -236,6 +245,7 @@ export function LeanCoffeeRunner({
   const keepGoing = () => {
     if (!current) return;
     const seconds = settings.extendMin * 60;
+    focusNextRef.current = "now";
     onUpdate((prev) => withTopicExtended(prev, seconds));
     setExtensions({ topicId: current.id, count: extendedTimes + 1 });
     setHand({ keep: 0, move: 0 });
@@ -247,6 +257,7 @@ export function LeanCoffeeRunner({
   const moveOn = () => {
     if (!current) return;
     const following = queue.find((t) => t.id !== current.id) ?? null;
+    if (timeUp || !following) focusNextRef.current = "now";
     onUpdate((prev) => {
       const finished = withTopicDone(prev, current.id);
       return following
@@ -272,6 +283,7 @@ export function LeanCoffeeRunner({
     if (list.length === 0) return;
     const ids = new Set(list.flatMap((g) => g.topicIds));
     const before = placesOf(state.cards, ids);
+    const merged = list.reduce((board, g) => withTopicsMerged(board, g.topicIds), state).cards;
     const one = list.length === 1 ? list[0] : null;
     undoable({
       label: one
@@ -292,11 +304,16 @@ export function LeanCoffeeRunner({
       revert: () =>
         onUpdate((prev) => {
           const was = new Map(before.map((b) => [b.id, b]));
+          // A card moved or grouped again since stays where it is.
+          const put = new Map(merged.map((b) => [b.id, b]));
           return {
             ...prev,
             cards: prev.cards.map((c) => {
               const b = was.get(c.id);
-              return b ? { ...c, groupedWith: b.groupedWith, columnKey: b.columnKey } : c;
+              const p = put.get(c.id);
+              return b && p?.groupedWith === c.groupedWith && p?.columnKey === c.columnKey
+                ? { ...c, groupedWith: b.groupedWith, columnKey: b.columnKey }
+                : c;
             }),
           };
         }),
@@ -494,7 +511,7 @@ export function LeanCoffeeRunner({
 
       {current ? (
         <div className="space-y-2">
-          <p className="text-sm text-text">
+          <p ref={nowRef} tabIndex={-1} className={totalsClass}>
             <span className="font-semibold">Now:</span> {current.text}{" "}
             <span className="text-xs text-sub">
               · {current.votes} {current.votes === 1 ? "vote" : "votes"}
@@ -531,6 +548,7 @@ export function LeanCoffeeRunner({
                     type="button"
                     size="sm"
                     variant="outline"
+                    ref={countRef}
                     className="gap-1"
                     onClick={() => setHand((h) => ({ ...h, keep: h.keep + 1 }))}
                     aria-label={`One more thumb up, ${hand.keep} so far`}
@@ -559,7 +577,10 @@ export function LeanCoffeeRunner({
                         size="sm"
                         variant="ghost"
                         className="h-7 px-2 text-xs"
-                        onClick={() => setHand({ keep: 0, move: 0 })}
+                        onClick={() => {
+                          focusNextRef.current = "count";
+                          setHand({ keep: 0, move: 0 });
+                        }}
                       >
                         Count again
                       </Button>
@@ -637,11 +658,14 @@ export function LeanCoffeeRunner({
           </Button>
         </div>
       ) : (
-        <p className="text-sm text-sub">
-          {done.length > 0
-            ? "Every topic has been discussed. Move on to Actions to agree what you'll do."
-            : "No topics in To Discuss yet. Go back to Write to add some."}
-        </p>
+        <div className="flex items-center gap-3">
+          {done.length > 0 && <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />}
+          <p ref={nowRef} tabIndex={-1} className={cn("min-w-0 flex-1", totalsClass, "text-sub")}>
+            {done.length > 0
+              ? "Every topic has been discussed. Move on to Actions to agree what you'll do."
+              : "No topics in To Discuss yet. Go back to Write to add some."}
+          </p>
+        </div>
       )}
 
       {queue.filter((t) => t.id !== current?.id).length > 0 && (

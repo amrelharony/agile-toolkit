@@ -16,6 +16,7 @@
 
 import { nanoid } from "nanoid";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
+import { linkedCardIds } from "@/lib/retro/carried";
 import {
   SM_AUDIT_ANSWERS,
   SM_GROWTH_STEP_STATUSES,
@@ -591,15 +592,9 @@ export function withStatus(
 
 /* ── Links that still reach their card ─────────────────────────────── */
 
-/** Every retro card's id, on every board (what an audit line's send reaches). */
-export function retroCardIds(boards: unknown): Set<string> {
-  const ids = new Set<string>();
-  for (const b of Array.isArray(boards) ? boards : []) {
-    if (!isRecord(b) || !Array.isArray(b.cards)) continue;
-    for (const c of b.cards) if (isRecord(c) && typeof c.id === "string") ids.add(c.id);
-  }
-  return ids;
-}
+/** Every retro card an audit line's send reaches: on a board, or as a copy a later retro carried over. */
+export const retroCardIds = (boards: unknown): Set<string> =>
+  linkedCardIds(boards as Parameters<typeof linkedCardIds>[0]);
 
 /** The routes of a line's sends whose card is still on a retro board. */
 export function liveRoutes(

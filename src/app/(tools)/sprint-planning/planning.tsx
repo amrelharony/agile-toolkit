@@ -26,6 +26,7 @@ import type {
 import { isExampleId } from "@/lib/utils/example-id";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_NO_SPRINT } from "@/lib/mascot/pictures/no-sprint";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
@@ -115,6 +116,7 @@ export function SprintPlanning({ onPreviewChange }: NextStepPreviewProps = {}) {
     return (
       <>
         <EmptyState
+          picture={AMR_NO_SPRINT}
           icon={CalendarRange}
           action={
             <div className="flex flex-wrap justify-center gap-2">

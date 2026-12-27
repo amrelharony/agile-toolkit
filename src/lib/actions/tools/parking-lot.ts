@@ -38,6 +38,7 @@ import {
   TOOL_TEXT_MAX,
   type HandoffLink,
   type Impediment,
+  type KanbanBoard,
   type ParkingLotItem,
   type RetroBoard,
   type Story,
@@ -52,6 +53,7 @@ import { isResolved } from "@/lib/impediments/model";
 import { stampStoryWrite } from "@/lib/sprints/story-status";
 import { cleanStoryFields } from "@/lib/stories/fields";
 import { retroFormats } from "@/lib/constants/retro-formats";
+import { sentActionState, targetDoneIn } from "@/lib/retro/actions";
 import { RETRO_CURRENT_ID, blankRetroBoard, newestArchivedRetro } from "@/lib/retro/board";
 import { isExampleId } from "@/lib/utils/example-id";
 import {
@@ -75,6 +77,7 @@ import { routeByRules } from "@/lib/parking-lot/route-rules";
 const KIND_STORY = "workspace:story";
 const KIND_IMPEDIMENT = "workspace:impediment";
 const KIND_RETRO = "workspace:retroBoard";
+const KIND_KANBAN = "workspace:kanbanBoard";
 
 const ws = () => useWorkspaceStore.getState();
 
@@ -120,10 +123,12 @@ function serverStore(userId: string): ParkingStore {
   let stories: Promise<Story[]> | undefined;
   let impediments: Promise<Impediment[]> | undefined;
   let boards: Promise<RetroBoard[]> | undefined;
+  let kanban: Promise<KanbanBoard[]> | undefined;
   const loadStories = () => (stories ??= serverListEntities<Story>(userId, KIND_STORY));
   const loadImpediments = () =>
     (impediments ??= serverListEntities<Impediment>(userId, KIND_IMPEDIMENT));
   const loadBoards = () => (boards ??= serverListEntities<RetroBoard>(userId, KIND_RETRO));
+  const loadKanban = () => (kanban ??= serverListEntities<KanbanBoard>(userId, KIND_KANBAN));
   return {
     items: () => serverListEntities<ParkingLotItem>(userId, PARKING_LOT_ITEM_KIND),
     put: async (item) => {
@@ -139,11 +144,15 @@ function serverStore(userId: string): ParkingStore {
         return !i ? "gone" : isResolved(i) ? "done" : "live";
       }
       if (link.route === "retro-action") {
-        for (const b of await loadBoards()) {
-          const card = b.cards.find((c) => c.id === link.targetId);
-          if (card) return card.done ? "done" : "live";
-        }
-        return "gone";
+        // As the route reads it, where the action was sent on included.
+        const [all, stories, impediments, kanbanBoards] = await Promise.all([
+          loadBoards(),
+          loadStories(),
+          loadImpediments(),
+          loadKanban(),
+        ]);
+        const targetDone = targetDoneIn({ stories, impediments, kanbanBoards });
+        return sentActionState(all, link.targetId, targetDone);
       }
       return "gone";
     },

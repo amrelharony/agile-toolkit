@@ -158,7 +158,7 @@ export function overallVerdict({
         : `${plural(ships, "ship")} so far: ${more} more to see how often releases go out on time`;
     return next ? `${next.replace(/\.$/, "")}. ${sofar}.` : `${sofar}.`;
   }
-  const onTime = `${stats.onTime} of ${ships} ships were on time`;
+  const onTime = `${stats.onTime} of ${ships} ships ${stats.onTime === 1 ? "was" : "were"} on time`;
   const rolledBack =
     stats.rolledBack === 0
       ? "none was rolled back"

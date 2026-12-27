@@ -17,11 +17,13 @@ import { ExportButton } from "@/components/shared/export-button";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { QUIZ_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_QUIZ_LOBBY } from "@/lib/mascot/pictures/quiz-lobby";
 import { plural } from "@/lib/quiz-tool/format";
 import type { QuizValues } from "@/lib/quiz-tool/form";
 import { readyLine, toCheckCount } from "@/lib/quiz-tool/pick";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { QuizBank } from "@/lib/stores/workspace-types";
+import { editedOver } from "@/lib/utils/edited-over";
 import { isExampleId } from "@/lib/utils/example-id";
 import { cn } from "@/lib/utils";
 import { undoable } from "@/lib/utils/undoable";
@@ -69,12 +71,15 @@ export function QuizzesTab({
 }) {
   const announce = useAnnounce();
   const [creating, setCreating] = useState(false);
-  const [editingQuiz, setEditingQuiz] = useState(false);
+  /** The quiz in the edit form. */
+  const [editingId, setEditingId] = useState<string | null>(null);
   const headingRef = useRef<HTMLSpanElement>(null);
   const newRef = useRef<HTMLButtonElement>(null);
   const focus = useRef<"heading" | "new" | "form" | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
   const selected = quizzes.find((b) => b.id === selectedId) ?? quizzes[0] ?? null;
+  // Another tab may delete the quiz being edited: the form goes with it.
+  const editingQuiz = editingId !== null && editingId === selected?.id;
   // Pin what shows: a quiz Amr or another tab adds lands first in the list,
   // and the one shown stays put.
   useEffect(() => {
@@ -109,15 +114,14 @@ export function QuizzesTab({
     announce(`Made the quiz “${shortText(bank.title)}”.`);
   };
 
+  /** `bank` is the quiz as the form last read it: only what differs from it is written. */
   const saveQuiz = (bank: QuizBank, values: QuizValues) => {
-    const w = writeQuiz(bank.id, (cur, at) => {
-      const next: QuizBank = { ...cur, title: values.title, updatedAt: at };
-      if (values.about) next.about = values.about;
-      else delete next.about;
-      return next;
-    });
+    const w = writeQuiz(bank.id, (cur, at) => ({
+      ...editedOver<QuizBank>(cur, bank, { ...bank, title: values.title, about: values.about }),
+      updatedAt: at,
+    }));
     if (!w.ok) return;
-    setEditingQuiz(false);
+    setEditingId(null);
     focus.current = "heading";
     logFor(bank.id)(QUIZ_ACTIONS.QUIZ_UPDATED, { quizId: bank.id });
   };
@@ -140,7 +144,7 @@ export function QuizzesTab({
         onSelect(bank.id);
       },
     });
-    setEditingQuiz(false);
+    setEditingId(null);
     onSelect(neighbour?.id ?? null);
     focus.current = neighbour ? "heading" : "new";
   };
@@ -180,6 +184,7 @@ export function QuizzesTab({
     return (
       <div className="min-w-0 space-y-4">
         <EmptyState
+          picture={AMR_QUIZ_LOBBY}
           icon={ListChecks}
           action={
             <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -224,7 +229,7 @@ export function QuizzesTab({
                   aria-current={current ? "true" : undefined}
                   onClick={() => {
                     setCreating(false);
-                    setEditingQuiz(false);
+                    setEditingId(null);
                     onSelect(b.id);
                     focus.current = "heading";
                   }}
@@ -265,13 +270,13 @@ export function QuizzesTab({
               </span>
             </h2>
             {editingQuiz ? (
-              <div className="min-w-0 rounded-lg border border-border bg-card p-3">
+              <div ref={formRef} className="min-w-0 rounded-lg border border-border bg-card p-3">
                 <QuizForm
                   initial={{ title: selected.title, about: selected.about ?? "" }}
                   submitLabel="Save quiz"
                   onSave={(values) => saveQuiz(selected, values)}
                   onCancel={() => {
-                    setEditingQuiz(false);
+                    setEditingId(null);
                     focus.current = "heading";
                   }}
                 />
@@ -286,7 +291,10 @@ export function QuizzesTab({
                   variant="ghost"
                   size="sm"
                   className="gap-1.5"
-                  onClick={() => setEditingQuiz(true)}
+                  onClick={() => {
+                    setEditingId(selected.id);
+                    focus.current = "form";
+                  }}
                 >
                   <PencilLine aria-hidden="true" />
                   Edit quiz

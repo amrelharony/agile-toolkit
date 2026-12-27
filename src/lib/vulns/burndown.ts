@@ -40,6 +40,13 @@ export const isOverdue = (v: Vulnerability, today: string): boolean =>
   isActive(v) && ageDays(v, today) > v.slaTargetDays;
 
 /**
+ * Not fixed in time: overdue now, or fixed after its deadline. isOverdue
+ * alone says "no" the day a late one is fixed, as if it had been on time.
+ */
+export const missedDeadline = (v: Vulnerability, today: string): boolean =>
+  v.status !== "accepted" && ageDays(v, today) > v.slaTargetDays;
+
+/**
  * Days to fix, suggested from the severity, then shortened when it is being
  * exploited. The two exploited figures follow the deadlines CISA gave US
  * federal agencies in June 2026 (BOD 26-04), kept to what a team can tell

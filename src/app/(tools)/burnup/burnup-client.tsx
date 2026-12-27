@@ -16,6 +16,7 @@ import { ChartCard } from "@/components/shared/chart-card";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ import { useChartHeight } from "@/hooks/use-chart-height";
 import { generateBurnupPrompts } from "@/lib/ai-prompts/burnup";
 import { BURNUP_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger, type HistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_BURNUP } from "@/lib/mascot/pictures/burnup";
 import { useToolSonification } from "@/lib/sonification/use-sonification";
 import {
   burnSeries,
@@ -65,9 +67,12 @@ import { burnupView } from "./view";
 
 // Recharts loads with the chart, not the page. ChartCard reserves the
 // chart's height while the chunk loads.
-const BurnupChart = dynamic(() => import("./charts").then((m) => m.BurnupChart), {
-  ssr: false,
-});
+const BurnupChart = dynamic(
+  part(() => import("./charts").then((m) => m.BurnupChart)),
+  {
+    ssr: false,
+  }
+);
 
 type Log = HistoryLogger["log"];
 
@@ -179,7 +184,7 @@ function BurnupLog({
 
       {/* One compact row per day; the note is a single-line input to keep
           the rhythm of the tracker. */}
-      <div className="mb-2 hidden grid-cols-[96px_1fr_1fr_1.2fr_auto] gap-3 border-b border-border px-1 pb-2 sm:grid">
+      <div className="mb-2 hidden grid-cols-[96px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] gap-3 border-b border-border px-1 pb-2 sm:grid">
         <span className="text-xs font-medium uppercase tracking-wider text-sub">Day</span>
         <span className="text-xs font-medium uppercase tracking-wider text-sub">
           Scope (total pts)
@@ -213,7 +218,7 @@ function BurnupLog({
           return (
             <div
               key={e.id}
-              className="grid grid-cols-[1fr_auto] gap-2 rounded-md border border-border p-2 sm:grid-cols-[96px_1fr_1fr_1.2fr_auto] sm:items-start sm:gap-3 sm:border-0 sm:p-0"
+              className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-md border border-border p-2 sm:grid-cols-[96px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] sm:items-start sm:gap-3 sm:border-0 sm:p-0"
             >
               <div className="flex flex-col sm:pt-1.5">
                 <span className="font-data text-sm font-semibold text-accent">Day {e.day}</span>
@@ -232,7 +237,10 @@ function BurnupLog({
                 className="min-touch-coarse h-9 w-9 justify-self-end disabled:opacity-30 sm:order-last"
               />
 
-              <div className="col-span-2 sm:col-span-1">
+              {/* The column headings are for a wider screen: on a phone each box
+                  says which number it takes. */}
+              <div className="col-span-2 space-y-1 sm:col-span-1">
+                <span className="text-xs text-sub sm:hidden">Scope (total pts)</span>
                 <DraftInput
                   id={inputId(e.day)}
                   type="number"
@@ -249,11 +257,17 @@ function BurnupLog({
                   className="font-data focus:border-accent-magenta/50 focus:ring-accent-magenta/20"
                 />
                 {planScope && (
-                  <DerivedCaption id={scopeCaptionId} value={e.scopeInForce} from="the plan" />
+                  <DerivedCaption
+                    id={scopeCaptionId}
+                    value={e.scopeInForce}
+                    // Without a plan it is what Burndown's first reading says is left.
+                    from={e.scopeInForce === sprint.pointsPlanned ? "the plan" : "Burndown"}
+                  />
                 )}
               </div>
 
-              <div className="col-span-2 sm:col-span-1">
+              <div className="col-span-2 space-y-1 sm:col-span-1">
+                <span className="text-xs text-sub sm:hidden">Completed (pts)</span>
                 <DraftInput
                   type="number"
                   inputMode="decimal"
@@ -640,6 +654,7 @@ export function BurnupClient() {
         example={exampleBurnup}
         renderEmpty={({ onCreate, onLoadExample }) => (
           <EmptyState
+            picture={AMR_BURNUP}
             icon={TrendingUp}
             padding="xl"
             action={

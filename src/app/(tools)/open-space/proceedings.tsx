@@ -62,6 +62,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { OPEN_SPACE_GONE, type OpenSpaceHandle } from "./event-handle";
 
 /** The tool an action's hand-off links back to. */
@@ -289,6 +290,9 @@ function SessionProceedings({
   const notes = session.notes ?? [];
   const actions = session.actions ?? [];
   const name = oneLine(session.text) || "Untitled session";
+  /** Has held a line: the box stays as it is when its last one goes, or it would fold over the field in use. */
+  const held = useRef(false);
+  if (notes.length + actions.length > 0) held.current = true;
 
   useEffect(() => {
     const want = refocus.current;
@@ -395,11 +399,11 @@ function SessionProceedings({
   return (
     <details
       className="group min-w-0 rounded-lg border border-border bg-card"
-      open={notes.length + actions.length > 0 || undefined}
+      open={held.current || undefined}
     >
       <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-2 px-3 py-2 text-sm">
         <span className="min-w-0 break-words font-medium text-text">{name}</span>
-        <span className="text-xs text-sub">
+        <span className="min-w-0 text-xs text-sub">
           {isPlaced(e, session) ? placeName(e, session) : "Not placed"} · {notes.length}{" "}
           {notes.length === 1 ? "note" : "notes"} · {actions.length}{" "}
           {actions.length === 1 ? "action" : "actions"}
@@ -558,6 +562,8 @@ export function ProceedingsPanel({ handle }: { handle: OpenSpaceHandle }) {
         if (!w.ok && w.message) setNote(w.message);
       },
       revert: () => {
+        const now = handle.read();
+        if (!now || !stillSaved(now.proceedings, text, "the summary", before)) return;
         handle.write((ev) => {
           const { proceedings: _now, ...rest } = ev;
           void _now;

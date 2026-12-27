@@ -18,6 +18,7 @@ import {
   isExampleId,
 } from "@/components/tool-frame/example-data";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useToday } from "@/hooks/use-today";
 import { generateUserInterviewsPrompts } from "@/lib/ai-prompts/user-interviews";
 import { useIsOwner } from "@/lib/auth/use-is-owner";
 import { liveLink } from "@/lib/handoffs/registry";
@@ -33,6 +34,7 @@ import {
   themeCounts,
   type RenameChoice,
 } from "@/lib/interviews/model";
+import { AMR_INTERVIEW } from "@/lib/mascot/pictures/interview";
 import { treeNodes } from "@/lib/opportunity-tree/model";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -44,7 +46,6 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { toast } from "@/lib/utils/toast";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { useShallow } from "zustand/react/shallow";
@@ -101,7 +102,7 @@ export function UserInterviewsClient() {
   const trees = useWorkspaceStore((s) => s.opportunityTrees) ?? NO_TREES;
   const interviews = logs.find((d) => d.id === UI_ID)?.interviews ?? NONE;
   const nodes = treeNodes(trees);
-  const today = todayLocalISO();
+  const today = useToday();
   const { log } = useHistoryLogger("user-interviews");
   const announce = useAnnounce();
   // Only the owner's data leaves the browser (cloud sync is owner-only).
@@ -111,6 +112,7 @@ export function UserInterviewsClient() {
   const [anonymise, setAnonymise] = useState(true);
   const paneRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
+  const themesRef = useRef<HTMLDivElement>(null);
   // Each rename made here, numbered, with its boxes; an undone one leaves.
   // A delete's Undo makes those since the delete again, each with its own
   // boxes, on what it puts back (renamedSince).
@@ -454,7 +456,11 @@ export function UserInterviewsClient() {
 
         {interviews.length === 0 ? (
           hydrated && (
-            <EmptyState icon={Quote} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_INTERVIEW}
+              icon={Quote}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No interviews yet. Use “New interview” after each conversation, add the quotes that
               stood out and tag their themes, or load an example to see the themes counted.
             </EmptyState>
@@ -474,16 +480,18 @@ export function UserInterviewsClient() {
             </KpiGrid>
 
             {themes.length > 0 && (
-              <ThemePanel
-                themes={themes}
-                people={people}
-                active={tag}
-                label={view.tag}
-                onToggle={(t) => {
-                  if (anonymise && t !== tag) closeBesideTheme();
-                  setActiveTag((cur) => (cur === t ? null : t));
-                }}
-              />
+              <div ref={themesRef}>
+                <ThemePanel
+                  themes={themes}
+                  people={people}
+                  active={tag}
+                  label={view.tag}
+                  onToggle={(t) => {
+                    if (anonymise && t !== tag) closeBesideTheme();
+                    setActiveTag((cur) => (cur === t ? null : t));
+                  }}
+                />
+              </div>
             )}
             {tag && (
               <TaggedQuotes
@@ -492,7 +500,14 @@ export function UserInterviewsClient() {
                 interviews={interviews}
                 shownAs={shownAs}
                 onOpen={open}
-                onClear={() => setActiveTag(null)}
+                onClear={() => {
+                  // "Clear filter" goes with the quotes: back to the theme that opened
+                  // them, or the first one when "Show fewer" has folded it away.
+                  const theme = (which: string) =>
+                    themesRef.current?.querySelector<HTMLElement>(`li button${which}`);
+                  (theme('[aria-pressed="true"]') ?? theme(""))?.focus();
+                  setActiveTag(null);
+                }}
               />
             )}
 

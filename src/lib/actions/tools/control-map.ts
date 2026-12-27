@@ -22,6 +22,7 @@ import { z } from "zod";
 import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
+import { evidenceLink } from "@/lib/control-map/evidence-link";
 import type {
   ControlMap,
   ComplianceControl,
@@ -105,7 +106,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Register a control. controlId is the framework's control number (e.g. 'CC6.1'); framework is soc2|iso27001|hipaa|gdpr|custom; status defaults to 'not_started'. Creates the doc if absent. Returns {added: true, id} (id is the row id, distinct from controlId).",
+    "Register a control. controlId is the framework's control number (e.g. 'CC6.1'); framework is soc2|iso27001|hipaa|gdpr|custom; status defaults to 'not_started'. Creates the doc if absent. evidenceLinks are http(s) addresses; https:// is added to one without a scheme. Returns {added: true, id} (id is the row id, distinct from controlId), or {added: false, reason: 'bad_link', badLinks} when one of them isn't such an address: nothing is added then.",
   paramsSchema: z.object({
     controlId: z.string().min(1).max(100),
     framework: FrameworkSchema,
@@ -116,15 +117,19 @@ registry.register({
     description: z.string().max(2000).optional(),
   }),
   handler: async (params) => {
+    const links = evidenceLinksOf(params.evidenceLinks);
+    if (!links.ok) return links.result;
     const base = browserDoc() ?? emptyDoc();
-    const control = newControl(params);
+    const control = newControl({ ...params, evidenceLinks: links.links });
     ws().upsertControlMap({ ...base, id: CM_ID, controls: [...base.controls, control] });
     return { added: true, id: control.id };
   },
   mcpHandler: async (params, ctx) => {
+    const links = evidenceLinksOf(params.evidenceLinks);
+    if (!links.ok) return links.result;
     const base =
       (await serverGetEntity<ControlMap>(ctx.userId, KIND_CONTROL_MAP, CM_ID)) ?? emptyDoc();
-    const control = newControl(params);
+    const control = newControl({ ...params, evidenceLinks: links.links });
     await serverUpsertEntity<ControlMap>(ctx.userId, KIND_CONTROL_MAP, {
       ...base,
       id: CM_ID,
@@ -170,31 +175,48 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Append an evidence link to a control (by row id). Returns {updated: false} when the doc or control id is unknown.",
+    "Append an evidence link to a control (by row id): an http(s) address; https:// is added to one without a scheme. Returns {updated: false} when the doc or control id is unknown, {updated: false, reason: 'bad_link'} when the link isn't such an address.",
   paramsSchema: z.object({
     id: z.string().describe("The control's row id (from list_state)."),
     link: z.string().min(1).max(2000),
   }),
   handler: async (params) => {
+    const link = evidenceLink(params.link);
+    if (!link) return { updated: false, reason: "bad_link" };
     const next = mutateControl(browserDoc(), params.id, (c) => ({
       ...c,
-      evidenceLinks: [...c.evidenceLinks, params.link],
+      evidenceLinks: [...c.evidenceLinks, link],
     }));
     if (!next) return { updated: false };
     ws().upsertControlMap(next);
     return { updated: true };
   },
   mcpHandler: async (params, ctx) => {
+    const link = evidenceLink(params.link);
+    if (!link) return { updated: false, reason: "bad_link" };
     const base = await serverGetEntity<ControlMap>(ctx.userId, KIND_CONTROL_MAP, CM_ID);
     const next = mutateControl(base ?? null, params.id, (c) => ({
       ...c,
-      evidenceLinks: [...c.evidenceLinks, params.link],
+      evidenceLinks: [...c.evidenceLinks, link],
     }));
     if (!next) return { updated: false };
     await serverUpsertEntity<ControlMap>(ctx.userId, KIND_CONTROL_MAP, next);
     return { updated: true };
   },
 });
+
+/** A new control's links as they are stored; one bad link refuses the lot, so none goes missing unsaid. */
+function evidenceLinksOf(
+  raw: readonly string[] = []
+):
+  | { ok: true; links: string[] }
+  | { ok: false; result: { added: false; reason: "bad_link"; badLinks: string[] } } {
+  const badLinks = raw.filter((l) => evidenceLink(l) === null);
+  if (badLinks.length > 0) {
+    return { ok: false, result: { added: false, reason: "bad_link", badLinks } };
+  }
+  return { ok: true, links: raw.flatMap((l) => evidenceLink(l) ?? []) };
+}
 
 function newControl(params: {
   controlId: string;

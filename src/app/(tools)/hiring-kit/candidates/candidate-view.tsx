@@ -79,6 +79,10 @@ export const CandidateView = forwardRef<
 ) {
   const announce = useAnnounce();
   const [editing, setEditing] = useState<{ card: HiringScorecard | null } | null>(null);
+  // The card as it is now, not as it was when its form opened.
+  const openCard = editing?.card
+    ? (candidate.scorecards.find((s) => s.id === editing.card?.id) ?? editing.card)
+    : null;
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
@@ -115,7 +119,7 @@ export const CandidateView = forwardRef<
   };
 
   const saveCard = (draft: ScorecardDraft, submit: boolean): string | null => {
-    const prev = editing?.card ?? null;
+    const prev = openCard;
     const now = nowIso();
     const questions = stageQuestions(plan, prev?.stageId ?? draft.stageId);
     const { card, dropped } = scorecardFromDraft(
@@ -272,7 +276,7 @@ export const CandidateView = forwardRef<
           ref={formRef}
           plan={plan}
           candidate={candidate}
-          card={editing.card}
+          card={openCard}
           onSave={saveCard}
           onCancel={() => closeForm(editing.card?.id ?? null)}
           onDirtyChange={onScoringChange}

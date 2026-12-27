@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { OPEN_SPACE_MAX } from "@/lib/open-space/model";
 import type { OpenSpaceEvent } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import {
   validateOpenSpace,
   withStoredLanes,
@@ -39,7 +40,7 @@ export function SetupForm({
   editing,
   stored,
 }: {
-  initial: SetupDraft;
+  initial: SetupDraft | (() => SetupDraft);
   submitLabel: string;
   onSave: (values: SetupValues) => void;
   onCancel?: () => void;
@@ -189,7 +190,14 @@ export function SetupForm({
                   )}
                   aria-label={`Remove space ${n}${s.name.trim() ? `, ${s.name.trim()}` : ""}`}
                   disabled={draft.spaces.length <= 1}
-                  onClick={() => update({ spaces: draft.spaces.filter((_, j) => j !== i) })}
+                  data-remove-row={draft.spaces.length > 1 || undefined}
+                  onClick={(e) =>
+                    removeFocusedRow(
+                      e.currentTarget,
+                      () => update({ spaces: draft.spaces.filter((_, j) => j !== i) }),
+                      () => lastSpace.current
+                    )
+                  }
                 >
                   <X aria-hidden="true" />
                 </Button>
@@ -308,7 +316,14 @@ export function SetupForm({
                   )}
                   aria-label={`Remove slot ${n}${s.label.trim() ? `, ${s.label.trim()}` : ""}`}
                   disabled={draft.slots.length <= 1}
-                  onClick={() => update({ slots: draft.slots.filter((_, j) => j !== i) })}
+                  data-remove-row={draft.slots.length > 1 || undefined}
+                  onClick={(e) =>
+                    removeFocusedRow(
+                      e.currentTarget,
+                      () => update({ slots: draft.slots.filter((_, j) => j !== i) }),
+                      () => lastSlot.current
+                    )
+                  }
                 >
                   <X aria-hidden="true" />
                 </Button>

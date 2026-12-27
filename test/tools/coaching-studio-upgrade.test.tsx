@@ -222,6 +222,23 @@ describe("the page, the empty state and the example", () => {
     expect(logs).toEqual([]);
   });
 
+  it("gives focus to the shown tab's own button after Clear example, not a hidden tab's", async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /Load an example/ }));
+    await waitFor(() => expect(sessions()).toHaveLength(2));
+    openTab("Agreements");
+    fireEvent.click(screen.getByRole("button", { name: /Clear example/ }));
+    // Sessions is still in the page, hidden, with the same button in its empty state.
+    expect(screen.getAllByText("Load an example")).toHaveLength(2);
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("tabpanel", { name: "Agreements" })).getByRole("button", {
+          name: "Load an example",
+        })
+      ).toHaveFocus()
+    );
+  });
+
   it("builds an example of made-up people, with every id an example's", () => {
     const ex = buildExample(new Date("2026-12-01T12:00:00Z"));
     const all = [...ex.sessions, ...ex.agreements, ...ex.readings, ...ex.plans];
@@ -461,9 +478,9 @@ describe("a session's steps", () => {
     clock.today = "2026-12-01";
     renderPage();
     expect(screen.getAllByText("Past its date")).toHaveLength(1);
-    fireEvent.change(screen.getByLabelText("Due day for “Ask the team”"), {
-      target: { value: "2026-12-03" },
-    });
+    const due = screen.getByLabelText("Due day for “Ask the team”");
+    fireEvent.change(due, { target: { value: "2026-12-03" } });
+    fireEvent.blur(due);
     expect(byId("csession_1").sections.will[0].due).toBe("2026-12-03");
     expect(screen.getByText("by 3 Dec 2026")).toBeInTheDocument();
     expect(screen.getByText(/1 action past its date/)).toBeInTheDocument();
@@ -474,6 +491,27 @@ describe("a session's steps", () => {
     expect(screen.queryByText(/past its date/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Open again" }));
     expect(screen.getAllByText("Past its date")).toHaveLength(1);
+  });
+
+  it("keeps a saved due day while a day is half typed, and clears it only when emptied", () => {
+    useWorkspaceStore.setState({
+      coachingSessions: [
+        session({ sections: { will: [item("w1", "Ask the team", { due: "2026-12-10" })] } }),
+      ],
+    });
+    renderPage();
+    const due = screen.getByLabelText("Due day for “Ask the team”");
+    // A browser reports a day with a part missing as "" with validity.badInput.
+    const half = (bad: boolean) =>
+      Object.defineProperty(due, "validity", { configurable: true, value: { badInput: bad } });
+    half(true);
+    fireEvent.change(due, { target: { value: "" } });
+    fireEvent.blur(due);
+    expect(byId("csession_1").sections.will[0].due).toBe("2026-12-10");
+    expect(screen.getByRole("alert")).toHaveTextContent("Finish the date, or clear it.");
+    half(false);
+    fireEvent.blur(due);
+    expect(byId("csession_1").sections.will[0]).not.toHaveProperty("due");
   });
 
   it("marks a session done (logged, with Amr's cheer), reads only, then opens again", () => {
@@ -620,6 +658,153 @@ describe("a session's steps", () => {
   });
 });
 
+describe("opening something saved keeps a half-filled new form", () => {
+  const title = () => screen.getByRole("textbox", { name: /^Title/ });
+
+  it("beside the session clicked in the list", () => {
+    useWorkspaceStore.setState({
+      coachingSessions: [
+        session(),
+        session({ id: "csession_2", title: "A quiet retro", date: "2026-11-10" }),
+      ],
+    });
+    renderPage();
+    const list = screen.getByRole("navigation", { name: "Coaching sessions" });
+    const open = (name: RegExp) => fireEvent.click(within(list).getByRole("button", { name }));
+    fireEvent.click(within(list).getByRole("button", { name: "New session" }));
+    fireEvent.change(title(), { target: { value: "Moving into the PO role" } });
+    open(/^A quiet retro/);
+    expect(screen.getByRole("heading", { name: "A quiet retro" })).toBeInTheDocument();
+    expect(title()).toHaveValue("Moving into the PO role");
+    // Cancel is what drops it, and a form with nothing in it closes as before.
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("textbox", { name: /^Title/ })).not.toBeInTheDocument();
+    fireEvent.click(within(list).getByRole("button", { name: "New session" }));
+    expect(title()).toHaveValue("");
+    open(/^My Daily Scrum/);
+    expect(screen.queryByRole("textbox", { name: /^Title/ })).not.toBeInTheDocument();
+  });
+
+  it("beside the agreement opened from a session or clicked in the list", () => {
+    useWorkspaceStore.setState({
+      coachingSessions: [session({ self: false, who: "Sam", agreementId: "cagree_1" })],
+      coachingAgreements: [agreement(), agreement({ id: "cagree_2", title: "Coaching Ana" })],
+    });
+    renderPage();
+    openTab("Agreements");
+    fireEvent.click(screen.getByRole("button", { name: "New agreement" }));
+    fireEvent.change(title(), { target: { value: "Coaching a new PO" } });
+    openTab("Sessions");
+    fireEvent.click(screen.getByRole("button", { name: /Coaching Sam/ }));
+    expect(screen.getByRole("heading", { name: "Coaching Sam" })).toBeInTheDocument();
+    expect(title()).toHaveValue("Coaching a new PO");
+    fireEvent.click(screen.getByRole("button", { name: /^Coaching Ana/ }));
+    expect(screen.getByRole("heading", { name: "Coaching Ana" })).toBeInTheDocument();
+    expect(title()).toHaveValue("Coaching a new PO");
+  });
+
+  it("when the example is loaded, and when the last session is deleted", async () => {
+    renderPage();
+    fireEvent.change(title(), { target: { value: "Moving into the PO role" } });
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await waitFor(() => expect(sessions().length).toBeGreaterThan(0));
+    expect(title()).toHaveValue("Moving into the PO role");
+    act(() => {
+      for (const s of sessions()) ws().removeCoachingSession(s.id);
+    });
+    expect(title()).toHaveValue("Moving into the PO role");
+    // Started: the next new session is an empty form again.
+    fireEvent.click(screen.getByRole("button", { name: /^About my own situation/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Start session" }));
+    expect(sessions()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    expect(title()).toHaveValue("");
+  });
+});
+
+describe("Cancel on a new form", () => {
+  it("goes back to the button that opened it", async () => {
+    useWorkspaceStore.setState({
+      coachingSessions: [session()],
+      coachingAgreements: [agreement()],
+    });
+    renderPage();
+    for (const name of ["New session", "New agreement"]) {
+      if (name === "New agreement") openTab("Agreements");
+      fireEvent.click(screen.getByRole("button", { name }));
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.getByRole("button", { name })).toHaveFocus());
+    }
+  });
+});
+
+describe("a look at another tab keeps what was entered", () => {
+  const title = () => screen.getByRole("textbox", { name: /^Title/ });
+  const who = () => screen.getByRole("combobox", { name: /^Who you coach/ });
+  const under = () => screen.getByRole("combobox", { name: /^Runs under/ });
+
+  it("in a new session, which can then run under an agreement started meanwhile", () => {
+    renderPage();
+    fireEvent.change(title(), { target: { value: "Moving into the PO role" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Someone I coach/ }));
+    fireEvent.change(who(), { target: { value: "Sam" } });
+
+    openTab("Agreements");
+    fireEvent.change(title(), { target: { value: "Coaching a new PO" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /^Person coached/ }), {
+      target: { value: "Sam" },
+    });
+    openTab("Sessions");
+    expect(title()).toHaveValue("Moving into the PO role");
+    // The half-filled agreement waits too.
+    openTab("Agreements");
+    expect(title()).toHaveValue("Coaching a new PO");
+    fireEvent.click(screen.getByRole("button", { name: "Start agreement" }));
+
+    openTab("Sessions");
+    expect(title()).toHaveValue("Moving into the PO role");
+    expect(who()).toHaveValue("Sam");
+    fireEvent.change(under(), { target: { value: agreements()[0].id } });
+    fireEvent.click(screen.getByRole("button", { name: "Start session" }));
+    expect(sessions()[0]).toMatchObject({
+      title: "Moving into the PO role",
+      who: "Sam",
+      agreementId: agreements()[0].id,
+    });
+  });
+
+  it("in a new session, without an agreement deleted meanwhile", () => {
+    useWorkspaceStore.setState({ coachingAgreements: [agreement()] });
+    renderPage();
+    fireEvent.change(title(), { target: { value: "Moving into the PO role" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Someone I coach/ }));
+    fireEvent.change(who(), { target: { value: "Sam" } });
+    fireEvent.change(under(), { target: { value: agreement().id } });
+    openTab("Agreements");
+    act(() => ws().removeCoachingAgreement(agreement().id));
+    openTab("Sessions");
+    fireEvent.click(screen.getByRole("button", { name: "Start session" }));
+    expect(sessions()[0]).toMatchObject({ title: "Moving into the PO role", who: "Sam" });
+    expect(sessions()[0].agreementId).toBeUndefined();
+  });
+
+  it("in a practice being set up", async () => {
+    renderPage();
+    openTab("Practise");
+    const about = await screen.findByRole(
+      "textbox",
+      { name: /^What it's about/ },
+      { timeout: 5000 }
+    );
+    fireEvent.change(about, { target: { value: "New work arrives mid-sprint" } });
+    openTab("Sessions");
+    openTab("Practise");
+    expect(screen.getByRole("textbox", { name: /^What it's about/ })).toHaveValue(
+      "New work arrives mid-sprint"
+    );
+  });
+});
+
 describe("agreements", () => {
   it("starts an agreement with a sponsor (logged three-way), after asking for the people", () => {
     renderPage();
@@ -631,7 +816,9 @@ describe("agreements", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start agreement" }));
     expect(screen.getByText("Give the agreement a title.")).toBeInTheDocument();
     expect(screen.getByText("Name the person you coach.")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Coaching a new PO" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Title/ }), {
+      target: { value: "Coaching a new PO" },
+    });
     fireEvent.change(screen.getByLabelText(/^Person coached/), { target: { value: "Sam" } });
     fireEvent.change(screen.getByLabelText(/^Sponsor/), { target: { value: "Head of product" } });
     fireEvent.click(screen.getByRole("button", { name: "Start agreement" }));
@@ -832,9 +1019,48 @@ describe("agreements", () => {
     expect(day).toHaveFocus();
     expect(day).toHaveAccessibleDescription("Set the next review day.");
     fireEvent.change(day, { target: { value: "2027-01-15" } });
+    fireEvent.blur(day);
     expect(agreementById("cagree_1").reviewOn).toBe("2027-01-15");
     expect(screen.queryByText("Set the next review day.")).toBeNull();
     expect(screen.getByText(/Next review 15 Jan 2027/)).toBeInTheDocument();
+  });
+
+  it("keeps the review day while a day is half typed", () => {
+    useWorkspaceStore.setState({ coachingAgreements: [agreement({ reviewOn: "2026-12-10" })] });
+    renderPage();
+    openTab("Agreements");
+    const day = screen.getByLabelText("Next review");
+    Object.defineProperty(day, "validity", { configurable: true, value: { badInput: true } });
+    fireEvent.change(day, { target: { value: "" } });
+    fireEvent.blur(day);
+    expect(agreementById("cagree_1").reviewOn).toBe("2026-12-10");
+    expect(screen.getByRole("alert")).toHaveTextContent("Finish the date, or clear it.");
+  });
+
+  it("keeps a keyboard's place as an agreement's status changes", async () => {
+    useWorkspaceStore.setState({
+      coachingAgreements: [
+        agreement({
+          parties: [
+            { role: "coach", name: "Me", agreedAt: AT },
+            { role: "coachee", name: "Sam", agreedAt: AT },
+          ],
+        }),
+      ],
+    });
+    renderPage();
+    openTab("Agreements");
+    for (const [name, line] of [
+      ["Mark agreed", /^Agreed/],
+      ["End agreement", /^Ended/],
+      ["Reopen", /^Agreed/],
+      ["Back to draft", /^A draft/],
+    ] as const) {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+      await waitFor(() => expect(document.activeElement).toHaveTextContent(line));
+    }
   });
 
   it("keeps the review day when a review is logged before it", () => {

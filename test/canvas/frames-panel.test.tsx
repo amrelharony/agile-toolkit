@@ -75,6 +75,18 @@ describe("the Frames panel", () => {
     expect(screen.getByTitle("Go to Intro")).toHaveTextContent("Empty");
   });
 
+  it("shows a slide where a row has room for it and the name, or the name alone", () => {
+    panel();
+    const row = screen.getByTitle("Go to Plan").closest("li")!;
+    // On a phone held upright the sheet at the board's side is 17.5rem: beside
+    // a slide and the row's buttons, 27 px were left for the name.
+    expect(row).toHaveClass("@container");
+    const slide = row.querySelector("[data-frame-thumbnail]");
+    expect(slide).toHaveClass("[@container_(max-width:16.99rem)]:hidden");
+    // And a browser that knows no container queries shows it.
+    expect(slide).not.toHaveClass("hidden");
+  });
+
   it("goes to a frame, and stays open", () => {
     panel();
     fireEvent.click(screen.getByTitle("Go to Plan"));
@@ -157,6 +169,38 @@ describe("the Frames panel", () => {
     expect(api.edit!.patchStyles).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     expect(names()).toEqual(["Intro", "Plan", "Close"]);
+  });
+
+  it("gives focus back to the row as its name or notes close", async () => {
+    panel();
+    const grip = () => screen.getByRole("button", { name: /^Move Intro/ });
+    const frameAfter = () => act(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+    for (const [item, field, key] of [
+      ["Rename", "Frame name", { key: "Enter" }],
+      ["Rename", "Frame name", { key: "Escape" }],
+      ["Add speaker notes", "Speaker notes for Intro", { key: "Enter", ctrlKey: true }],
+    ] as const) {
+      await pick("Intro", item);
+      const box = screen.getByRole("textbox", { name: field });
+      box.focus();
+      fireEvent.keyDown(box, key);
+      await frameAfter();
+      expect(grip()).toHaveFocus();
+    }
+  });
+
+  it("leaves a name and notes changed elsewhere alone when its fields close as they opened", async () => {
+    const { rerender } = panel();
+    const changed = { ...intro, label: "Welcome", presenterNotes: "From the other tab" };
+    const others = objects.filter((o) => o !== intro);
+    await pick("Intro", "Rename");
+    rerender(<FramesPanel objects={[...others, changed]} onExport={onExport} onClose={onClose} />);
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Frame name" }), { key: "Enter" });
+    rerender(<FramesPanel objects={objects} onExport={onExport} onClose={onClose} />);
+    await pick("Intro", "Add speaker notes");
+    rerender(<FramesPanel objects={[...others, changed]} onExport={onExport} onClose={onClose} />);
+    fireEvent.blur(screen.getByRole("textbox", { name: "Speaker notes for Welcome" }));
+    expect(api.edit!.patchStyles).not.toHaveBeenCalled();
   });
 
   it("gives a viewer the list, the slides and the files, not the order or the words", async () => {

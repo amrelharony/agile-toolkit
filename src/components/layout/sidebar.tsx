@@ -40,6 +40,25 @@ import { afterPageTransition, isPageTransitionRunning } from "@/lib/motion/page-
  */
 const SECTION_TRIGGER_TOUCH = "pointer-coarse:min-h-11";
 
+/** Which sections are open. All lower case: the account refuses a key with a capital in it. */
+const OPEN_SECTIONS_KEY = "agile-toolkit:sidebar:open-sections";
+/** Its name before, which had one, so it never synced and stopped every restore of a backup. */
+const OLD_OPEN_SECTIONS_KEY = "agile-toolkit:sidebar:openCategories:v2";
+
+/** Carry what this browser (or an older backup restored to it) holds under the old name over. */
+function moveOpenSections(): void {
+  try {
+    const saved = window.localStorage.getItem(OLD_OPEN_SECTIONS_KEY);
+    if (saved === null) return;
+    if (window.localStorage.getItem(OPEN_SECTIONS_KEY) === null) {
+      window.localStorage.setItem(OPEN_SECTIONS_KEY, saved);
+    }
+    window.localStorage.removeItem(OLD_OPEN_SECTIONS_KEY);
+  } catch {
+    /* storage full or blocked: it stays under the old name for the next load */
+  }
+}
+
 interface SidebarProps {
   /** Mobile drawer open state (parent-controlled). */
   mobileOpen?: boolean;
@@ -151,10 +170,12 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
   const expanded = mobileOpen || !collapsed || hoverExpanded;
   // Sections (lib/constants/sections) start collapsed, except the one
   // holding the current tool. Sections the user opens or closes are
-  // persisted. The key predates sections: old entries are category names,
+  // persisted. The value predates sections: old entries are category names,
   // which no section id matches, so they are simply ignored.
+  // Before the hook, whose own effect reads the key.
+  useEffect(moveOpenSections, []);
   const [openCategories, setOpenCategories] = usePersisted<Record<string, boolean>>(
-    "agile-toolkit:sidebar:openCategories:v2",
+    OPEN_SECTIONS_KEY,
     {}
   );
   const asideRef = useRef<HTMLElement>(null);

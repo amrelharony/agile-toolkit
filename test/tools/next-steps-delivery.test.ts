@@ -4,6 +4,7 @@ import type {
   FeatureFlag,
   KanbanCard,
   Release,
+  RetroBoard,
   Sprint,
   Story,
   ValueStreamStage,

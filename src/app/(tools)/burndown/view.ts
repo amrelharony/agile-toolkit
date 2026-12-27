@@ -15,7 +15,13 @@
  */
 
 import type { Sprint, SprintSeries } from "@/lib/stores/workspace-types";
-import { dayEntry, remainingAt, scopeAt, sprintLengthDays } from "@/lib/sprints/series";
+import {
+  dayEntry,
+  plannedStart,
+  remainingAt,
+  scopeAt,
+  sprintLengthDays,
+} from "@/lib/sprints/series";
 import type { BurndownConfig, DayEntry } from "./markdown";
 
 export type ValueSource = "typed" | "derived" | "plan";
@@ -64,7 +70,7 @@ export function burndownView(sprint: Sprint, series: SprintSeries | undefined): 
     const typed = stored?.remaining ?? null;
     const derived = typed === null ? remainingAt(sprint, series, day) : null;
     const plan =
-      day === 0 && typed === null && derived === null ? scopeAt(sprint, series, 0) : null;
+      day === 0 && typed === null && derived === null ? plannedStart(sprint, series) : null;
     const remaining = typed ?? derived ?? plan;
     if (stored?.scopeChange) scopeDays.add(day);
     if (day > 0 && stored?.scope != null && stored.scope !== scopeAt(sprint, series, day - 1)) {

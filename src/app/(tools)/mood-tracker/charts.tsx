@@ -35,6 +35,7 @@ export function DailyMoodChart({ data, changepoints = [] }: DailyMoodChartProps)
         <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
         <XAxis
           dataKey="date"
+          interval="preserveStartEnd"
           tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
           axisLine={{ stroke: chartTheme.gridColor }}
           tickLine={false}

@@ -2,15 +2,19 @@
 
 import { useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { MonitorPlay, X } from "lucide-react";
 import { create } from "zustand";
 import { Button } from "@/components/ui/button";
 
 // Facilitator Timers' soundboard dock: loaded the first time someone
 // presents, and shown only when it was turned on there.
-const SoundboardDock = dynamic(() => import("./soundboard-dock").then((m) => m.SoundboardDock), {
-  ssr: false,
-});
+const SoundboardDock = dynamic(
+  part(() => import("./soundboard-dock").then((m) => m.SoundboardDock), { quiet: true }),
+  {
+    ssr: false,
+  }
+);
 
 /**
  * Presentation mode, for running a ceremony on a shared screen.
@@ -141,7 +145,12 @@ export function PresentationController() {
         size="sm"
         variant="outline"
         onClick={stopPresenting}
-        className="fixed right-3 top-3 z-[95] bg-card/90 backdrop-blur max-sm:size-11 max-sm:px-0"
+        // Under the storage banner (the browser stopped saving, or this page
+        // stopped syncing until it reloads), the one notice still up while
+        // presenting (layout/shell-notices): the button hid its words, or its
+        // own buttons. 50vh: a banner taller than the screen (large text on a
+        // phone) never takes the way out with it.
+        className="fixed right-3 top-[min(calc(0.75rem+var(--shell-notice-h,0px)),50vh)] z-[95] bg-card/90 backdrop-blur max-sm:size-11 max-sm:px-0"
       >
         <X aria-hidden="true" />
         {/* Icon-only on phones; screen readers still hear the whole name. */}

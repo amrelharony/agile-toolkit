@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
@@ -15,8 +15,12 @@ vi.mock("@/components/shared/ai-prompt-generator", () => ({
   AiPromptGenerator: () => null,
 }));
 vi.mock("@/components/shared/export-button", () => ({
-  ExportButton: () => null,
+  ExportButton: ({ csvData }: { csvData?: { headers: string[]; rows: unknown[][] } }) => (
+    <pre data-testid="csv">{JSON.stringify(csvData)}</pre>
+  ),
 }));
+const toastSpy = vi.hoisted(() => Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn() }));
+vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: () => {} }),
 }));
@@ -29,6 +33,7 @@ const create = () => fireEvent.click(screen.getByRole("button", { name: "Create 
 const polarities = () => useWorkspaceStore.getState().polarities ?? [];
 
 beforeEach(() => {
+  toastSpy.mockReset();
   useWorkspaceStore.setState({ polarities: [], polarityPoles: [] });
 });
 
@@ -45,6 +50,11 @@ describe("Polarity Map: Create polarity validation", () => {
     expect(screen.getByLabelText("Left pole label")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByLabelText("Right pole label")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByLabelText("Polarity title")).not.toHaveAttribute("aria-invalid");
+    // The first empty one has focus, on each try.
+    expect(screen.getByLabelText("Left pole label")).toHaveFocus();
+    type("Left pole label", "Autonomy");
+    create();
+    expect(screen.getByLabelText("Right pole label")).toHaveFocus();
   });
 
   it("asks for all three when the form is empty", () => {
@@ -66,5 +76,70 @@ describe("Polarity Map: Create polarity validation", () => {
 
     expect(polarities()).toHaveLength(1);
     expect(useWorkspaceStore.getState().polarityPoles).toHaveLength(2);
+  });
+});
+
+describe("Polarity Map: a delete, and the CSV", () => {
+  const pole = (id: string, polarityId: string, side: "left" | "right", label: string) => ({
+    id,
+    polarityId,
+    side,
+    label,
+    upsides: [`${label} up`],
+    downsides: [],
+  });
+
+  beforeEach(() =>
+    useWorkspaceStore.setState({
+      polarities: [
+        { id: "a", title: "First", greaterPurpose: "Thrive", deeperFear: "Stall" },
+        { id: "b", title: "Second" },
+      ],
+      polarityPoles: [
+        pole("a1", "a", "left", "Speed"),
+        pole("a2", "a", "right", "Quality"),
+        pole("b1", "b", "left", "Team"),
+        pole("b2", "b", "right", "Task"),
+      ],
+    })
+  );
+
+  it("Undo puts a deleted polarity back in its place with both poles", async () => {
+    render(<PolarityMapClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove polarity: First" }));
+    expect(polarities().map((p) => p.id)).toEqual(["b"]);
+    expect(useWorkspaceStore.getState().polarityPoles?.map((p) => p.id)).toEqual(["b1", "b2"]);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove polarity: Second" })).toHaveFocus()
+    );
+
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    act(() => opts.action.onClick());
+    expect(polarities().map((p) => p.id)).toEqual(["a", "b"]);
+    const back = useWorkspaceStore.getState().polarityPoles ?? [];
+    expect(back.map((p) => p.id)).toEqual(["a1", "a2", "b1", "b2"]);
+    expect(back[0].upsides).toEqual(["Speed up"]);
+  });
+
+  it("deleting the last one puts focus on the title box", async () => {
+    render(<PolarityMapClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove polarity: First" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove polarity: Second" }));
+    await waitFor(() => expect(screen.getByLabelText("Polarity title")).toHaveFocus());
+  });
+
+  it("the CSV holds the greater purpose, the deeper fear and a polarity with no poles yet", () => {
+    useWorkspaceStore.setState({
+      polarities: [...polarities(), { id: "c", title: "Unnamed poles", deeperFear: "Drift" }],
+    });
+    render(<PolarityMapClient />);
+    const csv = JSON.parse(screen.getByTestId("csv").textContent ?? "") as {
+      headers: string[];
+      rows: string[][];
+    };
+    expect(csv.headers.slice(-2)).toEqual(["Greater purpose", "Deeper fear"]);
+    expect(csv.rows[0]).toEqual(["First", "Speed", "left", "Speed up", "", "Thrive", "Stall"]);
+    expect(csv.rows).toHaveLength(5);
+    expect(csv.rows[4]).toEqual(["Unnamed poles", "", "", "", "", "", "Drift"]);
   });
 });

@@ -20,6 +20,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { otherTabsFollower } from "@/lib/stores/follow-other-tabs";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
 import { isExampleId } from "@/components/tool-frame/example-data";
 import type { ScopeSource } from "./scope-source";
@@ -315,6 +316,10 @@ interface ReleasePlannerStore {
 
 export const RELEASE_PLANNER_STORAGE_KEY = "agile-toolkit:release-planner";
 
+// What another tab saves is taken here too, or this tab's next edit would put
+// its older copy back over it.
+const otherTabs = otherTabsFollower(RELEASE_PLANNER_STORAGE_KEY);
+
 export const useReleasePlannerStore = create<ReleasePlannerStore>()(
   persist(
     (set) => ({
@@ -325,7 +330,7 @@ export const useReleasePlannerStore = create<ReleasePlannerStore>()(
     }),
     {
       name: RELEASE_PLANNER_STORAGE_KEY,
-      storage: safeJSONStorage("release-planner"),
+      storage: safeJSONStorage("release-planner", otherTabs),
       version: 1,
       partialize: (s) => ({ config: s.config }),
       migrate: (persisted, version) => {
@@ -339,3 +344,5 @@ export const useReleasePlannerStore = create<ReleasePlannerStore>()(
     }
   )
 );
+
+otherTabs.follow(useReleasePlannerStore);

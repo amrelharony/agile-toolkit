@@ -5,6 +5,7 @@
 
 import { sessionMarkdown, wallsMarkdown } from "@/lib/audience-wall/markdown";
 import type { WallSession } from "@/lib/audience-wall/model";
+import { savedDay } from "@/lib/utils/formatters";
 
 /** The page's export: every wall on screen. */
 export function toMarkdown(sessions: readonly WallSession[]): string {
@@ -18,5 +19,5 @@ export function wallMarkdown(session: WallSession): string {
 
 /** A file name for one wall's export: "audience-wall-2026-11-12". */
 export function wallFilename(session: Pick<WallSession, "savedAt">): string {
-  return `audience-wall-${session.savedAt.slice(0, 10)}`;
+  return `audience-wall-${savedDay(session.savedAt)}`;
 }

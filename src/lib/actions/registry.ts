@@ -5,9 +5,8 @@ import { isDestructiveAction } from "./destructive";
 
 /**
  * Singleton registry of all callable actions. Populated by side-effect
- * imports from `register-all.ts`. Both the in-app agent runtime and
- * the MCP server consume the same registry instance, so a single
- * action definition is reachable from every entry point.
+ * imports from `register-all.ts`. The MCP server reads it, so one
+ * definition is all an action needs to be reachable by an agent.
  */
 class ToolActionRegistry {
   private actions = new Map<string, AnyToolAction>();
@@ -99,43 +98,6 @@ class ToolActionRegistry {
   }
 
   /**
-   * Serialise the registry as OpenAI / GLM function-calling tool defs.
-   * Schema: `[{ type: "function", function: { name, description, parameters } }]`.
-   * Tool names use the same dot→underscore munging as the Anthropic
-   * variant (OpenAI tool names must match `^[a-zA-Z0-9_-]+$`), so
-   * `registry.resolve(toolCall.function.name)` still finds the dotted
-   * registry id.
-   */
-  toOpenAiTools(): Array<{
-    type: "function";
-    function: {
-      name: string;
-      description: string;
-      parameters: Record<string, unknown>;
-    };
-  }> {
-    const tools: Array<{
-      type: "function";
-      function: {
-        name: string;
-        description: string;
-        parameters: Record<string, unknown>;
-      };
-    }> = [];
-    this.actions.forEach((a) => {
-      tools.push({
-        type: "function",
-        function: {
-          name: claudeNameFromId(a.id),
-          description: a.description,
-          parameters: zodToJsonSchema(a.paramsSchema),
-        },
-      });
-    });
-    return tools;
-  }
-
-  /**
    * Serialise the registry as MCP tool definitions. MCP's `tools/list`
    * response wants `name`, `description`, and `inputSchema` (note the
    * camelCase — different from Anthropic's snake_case), plus the
@@ -181,10 +143,10 @@ export interface McpToolAnnotations {
  * - `readOnlyHint` is true for a `read` action, the actions a read-only PAT
  *   may call (lib/mcp/capability.ts), and false for writes and intents.
  * - `destructiveHint` is true for a write or intent that deletes, removes,
- *   resets, clears or archives (isDestructiveAction, the rule that makes the
- *   in-app agent always ask). Other writes leave it out: MCP reads a missing
- *   `destructiveHint` as "may be destructive", while `false` would promise
- *   only additive changes, which an update that overwrites a field is not.
+ *   resets, clears or archives (isDestructiveAction). Other writes leave it
+ *   out: MCP reads a missing `destructiveHint` as "may be destructive", while
+ *   `false` would promise only additive changes, which an update that
+ *   overwrites a field is not.
  */
 export function mcpToolAnnotations(
   action: Pick<AnyToolAction, "name" | "category">

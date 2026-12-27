@@ -253,6 +253,14 @@ const undoLast = () => {
   expect(opts?.action).toBeTruthy();
   act(() => opts?.action?.onClick());
 };
+/** Press Undo on an earlier toast that still shows, by its id. */
+const undoToast = (id: string) => {
+  const opts = toastSpy.mock.calls.map((c) => c[1]).findLast((o) => o?.id === id) as
+    | { action?: { onClick: () => void } }
+    | undefined;
+  expect(opts?.action).toBeTruthy();
+  act(() => opts?.action?.onClick());
+};
 const lastToastId = () => (toastSpy.mock.calls.at(-1)?.[1] as { id?: string } | undefined)?.id;
 
 const renderPage = async ({ boards = true }: { boards?: boolean } = {}) => {
@@ -628,6 +636,48 @@ describe("delegation", () => {
     );
   });
 
+  it("saves a board's field set back or cleared after another tab changed it", async () => {
+    const start = board("dlg_a", [], { note: undefined });
+    const elsewhere = board("dlg_a", [], { leader: "Team lead", note: "Until spring" });
+    useWorkspaceStore.setState({ delegationBoards: [start] });
+    await renderPage();
+    const leader = () => screen.getByRole("textbox", { name: "Leader" });
+    const note = () => screen.getByRole("textbox", { name: "What this board is for" });
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit board: Checkout" }));
+      act(() => ws().upsertDelegationBoard(elsewhere));
+      expect(leader()).toHaveValue("Team lead");
+      expect(note()).toHaveValue("Until spring");
+    };
+    open();
+    fireEvent.change(leader(), { target: { value: "Manager" } });
+    fireEvent.change(note(), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(stored("dlg_a")?.leader).toBe("Manager");
+    expect(stored("dlg_a")?.note).toBeUndefined();
+    // Left alone, the other tab's values stay.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(stored("dlg_a")).toMatchObject({ leader: "Team lead", note: "Until spring" });
+  });
+
+  it("closes the board form when its board is deleted elsewhere, instead of editing the next one", async () => {
+    const other = board("dlg_b", [], { title: "Payments" });
+    useWorkspaceStore.setState({ delegationBoards: [board("dlg_a", []), other] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit board: Checkout" }));
+    act(() => ws().removeDelegationBoard("dlg_a"));
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    // Another board picked while the form is open takes the form with it, as before.
+    act(() => ws().upsertDelegationBoard(board("dlg_c", [])));
+    fireEvent.click(screen.getByRole("button", { name: "Edit board: Payments" }));
+    fireEvent.change(screen.getByLabelText("Board"), { target: { value: "dlg_c" } });
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Checkout");
+    act(() => ws().removeDelegationBoard("dlg_c"));
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(ws().delegationBoards).toEqual([other]);
+  });
+
   it("edits a board's details and deletes it with Undo, focus back on the picker", async () => {
     useWorkspaceStore.setState({
       delegationBoards: [board("dlg_a", []), board("dlg_b", [], { title: "Payments" })],
@@ -917,6 +967,81 @@ describe("delegation", () => {
     ]);
   });
 
+  it("Undo of a level keeps the note written since and where the area was sent", async () => {
+    useWorkspaceStore.setState({
+      delegationBoards: [board("dlg_a", [area("a1", "Tools"), area("a2", "Hours")])],
+    });
+    await renderPage();
+    openLevel("Tools");
+    pick("Tools", "5 Advise");
+    fireEvent.click(screen.getByRole("button", { name: "In three months" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit area: Tools" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /Note/ }), {
+      target: { value: "Ask Finance first" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    // Sent as a rule meanwhile: the link lands on the area, as Send to… writes it.
+    const sentTo = [{ route: "agreement-rule" as const, targetId: "r1", at: AT }];
+    act(() =>
+      useWorkspaceStore.setState((st) => ({
+        delegationBoards: st.delegationBoards!.map((b) => ({
+          ...b,
+          areas: b.areas.map((a) => (a.id === "a1" ? { ...a, sentTo } : a)),
+        })),
+      }))
+    );
+    undoToast("mk-level-a1");
+    // The level goes, with the check-again day that only an agreed level has.
+    expect(stored("dlg_a")!.areas[0]).toEqual({
+      id: "a1",
+      text: "Tools",
+      note: "Ask Finance first",
+      sentTo,
+    });
+  });
+
+  it("Undo of a cleared level brings back its check-again day and keeps the note written since", async () => {
+    const before = {
+      level: 5,
+      agreedAt: AT,
+      reviewBy: "2027-02-16",
+      history: [{ at: AT, level: 3 }],
+    } satisfies Partial<DelegationArea>;
+    useWorkspaceStore.setState({
+      delegationBoards: [board("dlg_a", [area("a1", "Tools", before), area("a2", "Hours")])],
+    });
+    await renderPage();
+    openLevel("Tools");
+    fireEvent.click(screen.getByRole("button", { name: "Clear the level" }));
+    expect(stored("dlg_a")!.areas[0].level).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Edit area: Tools" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /Note/ }), {
+      target: { value: "Ask Finance first" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    undoToast("mk-level-clear-a1");
+    expect(stored("dlg_a")!.areas[0]).toEqual({
+      id: "a1",
+      text: "Tools",
+      note: "Ask Finance first",
+      ...before,
+    });
+  });
+
+  it("Undo of a cleared level leaves a level agreed since alone", async () => {
+    useWorkspaceStore.setState({
+      delegationBoards: [
+        board("dlg_a", [area("a1", "Tools", { level: 5, agreedAt: AT }), area("a2", "Hours")]),
+      ],
+    });
+    await renderPage();
+    openLevel("Tools");
+    fireEvent.click(screen.getByRole("button", { name: "Clear the level" }));
+    pick("Tools", "2 Sell");
+    undoToast("mk-level-clear-a1");
+    expect(stored("dlg_a")!.areas[0].level).toBe(2);
+  });
+
   it("takes arrow keys through the levels as one agreement: one history entry, one log, one Undo", async () => {
     useWorkspaceStore.setState({
       delegationBoards: [
@@ -975,6 +1100,27 @@ describe("delegation", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("saves a typed check-again day once the box is left, never a year typed in part", async () => {
+    useWorkspaceStore.setState({
+      delegationBoards: [
+        board("dlg_a", [area("a1", "Tools", { level: 5, agreedAt: AT, reviewBy: "2030-01-15" })]),
+      ],
+    });
+    await renderPage();
+    openLevel("Tools");
+    const day = screen.getByLabelText("Check again by");
+    // Backspace over the year: the browser gives "" until the day is whole again.
+    fireEvent.change(day, { target: { value: "" } });
+    expect(stored("dlg_a")!.areas[0].reviewBy).toBe("2030-01-15");
+    fireEvent.change(day, { target: { value: "0203-01-15" } });
+    fireEvent.blur(day);
+    expect(stored("dlg_a")!.areas[0].reviewBy).toBe("2030-01-15");
+    expect(screen.getByText("Check the year.")).toBeInTheDocument();
+    fireEvent.change(day, { target: { value: "2031-01-15" } });
+    fireEvent.blur(day);
+    expect(stored("dlg_a")!.areas[0].reviewBy).toBe("2031-01-15");
   });
 
   it("sets a check-again day, marks it due once passed, in British dates, and clears the level", async () => {
@@ -1178,10 +1324,28 @@ const openTab = async (name: string, heading: RegExp | string) => {
   return screen.findByRole("heading", { name: heading }, LOADED);
 };
 const storedSet = (id = "tvs_a") => (ws().teamValueSets ?? []).find((s) => s.id === id);
+/** A browser reports "5-" in a number box as "" with validity.badInput. */
+const unread = (el: HTMLElement) =>
+  Object.defineProperty(el, "validity", { configurable: true, value: { badInput: true } });
 const openMenu = (name: string) =>
   fireEvent.keyDown(screen.getByRole("button", { name }), { key: "Enter" });
 
 describe("motivators", () => {
+  it("saves over another tab's change to the same sort only what was moved here", async () => {
+    useWorkspaceStore.setState({ motivatorSorts: [mot("mot_a", { person: "Sam" })] });
+    await renderPage({ boards: false });
+    await openTab("Motivators", /^My sort/);
+    fireEvent.click(screen.getByRole("button", { name: /^Open: Sam, / }));
+    // Another tab gives the sort its real name, while this one moves a card.
+    act(() => useWorkspaceStore.getState().upsertMotivatorSort(mot("mot_a", { person: "Samira" })));
+    fireEvent.click(screen.getByRole("button", { name: "Move Honour up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    const [saved] = ws().motivatorSorts ?? [];
+    expect(saved.person).toBe("Samira");
+    expect(saved.order[0]).toBe("honour");
+    expect(screen.getByLabelText("Whose sort (optional)")).toHaveValue("Samira");
+  });
+
   it("orders the cards with named Move buttons, announced once, and saves with and without a name", async () => {
     await renderPage({ boards: false });
     await openTab("Motivators", /^My sort/);
@@ -1442,9 +1606,9 @@ describe("motivators", () => {
 });
 
 describe("values", () => {
-  it("words the values sort's person note for what Amr sees of it (appended for owner approval, D14)", () => {
+  it("words the values sort's person note for what a connected AI agent sees of it (appended for owner approval, D14)", () => {
     expect(VALUES_SORT_NOTE).toBe(
-      "A sort with a name says what matters to that person. Save one under a name only if they agree, and delete it when they ask. It's saved in this browser, and in your account too when you're signed in. Amr sees only how many sorts there are and, from 3 sorts with a top five, how many top fives hold each value, never a name or one person's sort."
+      "A sort with a name says what matters to that person. Save one under a name only if they agree, and delete it when they ask. It's saved in this browser, and in your account too when you're signed in. An AI agent you connect sees only how many sorts there are and, from 3 sorts with a top five, how many top fives hold each value, never a name or one person's sort."
     );
     expect(VALUES_SORT_NOTE).not.toMatch(/[—–]| - |average order/);
     expect(meritTotalsLine(4, 3)).toBe("From 4 slips, in name order. They show from 3 slips.");
@@ -1613,6 +1777,44 @@ describe("values", () => {
     expect(items().slice(0, 2)).toEqual(["Openness · 3 top fives", "Focus · 1 top five"]);
   });
 
+  it("saves a value set's title and shortlist set back after another tab changed them", async () => {
+    const start = valueSet();
+    const elsewhere = valueSet({ title: "Ours", shortlist: ["openness", "focus", "courage"] });
+    useWorkspaceStore.setState({ teamValueSets: [start] });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    const title = () => screen.getByLabelText("Title");
+    const shortlist = () => screen.getByRole("group", { name: /^Shortlist \(/ });
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit value set: What we work by" }));
+      act(() => ws().upsertTeamValueSet(elsewhere));
+      expect(title()).toHaveValue("Ours");
+      expect(within(shortlist()).getByRole("checkbox", { name: "Fun" })).not.toBeChecked();
+    };
+    open();
+    fireEvent.change(title(), { target: { value: "What we work by" } });
+    fireEvent.click(within(shortlist()).getByRole("checkbox", { name: "Fun" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(storedSet()).toMatchObject({ title: start.title, shortlist: start.shortlist });
+    // Left alone, the other tab's title and shortlist stay.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(storedSet()).toMatchObject({ title: "Ours", shortlist: elsewhere.shortlist });
+  });
+
+  it("closes the value set form when its set is deleted elsewhere, instead of editing the next one", async () => {
+    const other = valueSet({ id: "tvs_b", title: "How we meet", date: "2026-11-01" });
+    useWorkspaceStore.setState({ teamValueSets: [valueSet(), other] });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    fireEvent.click(screen.getByRole("button", { name: "Edit value set: What we work by" }));
+    expect(screen.getByLabelText("Title")).toHaveValue("What we work by");
+    act(() => ws().removeTeamValueSet("tvs_a"));
+    expect(screen.queryByLabelText("Title")).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit value set: How we meet" })).toBeInTheDocument();
+    expect(ws().teamValueSets).toEqual([other]);
+  });
+
   it("refuses a shortlist under 2 values", async () => {
     await renderPage({ boards: false });
     await openTab("Values", /^My values/);
@@ -1624,6 +1826,20 @@ describe("values", () => {
       await screen.findByText("Pick at least 2 values for the shortlist.")
     ).toBeInTheDocument();
     expect(ws().teamValueSets).toEqual([]);
+  });
+
+  it("doesn't save hands typed as text the browser can't read as 0", async () => {
+    useWorkspaceStore.setState({ teamValueSets: [valueSet()] });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    const form = await screen.findByRole("form", { name: "Count hands" });
+    fireEvent.change(within(form).getByLabelText("Focus"), { target: { value: "3" } });
+    fireEvent.change(within(form).getByLabelText("People there"), { target: { value: "4" } });
+    unread(within(form).getByLabelText("Openness"));
+    fireEvent.click(within(form).getByRole("button", { name: "Save the hands" }));
+    expect(storedSet()).not.toHaveProperty("counts");
+    expect(within(form).getByLabelText("Openness")).toHaveAttribute("aria-invalid", "true");
+    await waitFor(() => expect(within(form).getByLabelText("Openness")).toHaveFocus());
   });
 
   it("counts hands on one screen: checked, saved with Undo", async () => {
@@ -1651,6 +1867,37 @@ describe("values", () => {
     });
     undoLast();
     expect(storedSet()).not.toHaveProperty("counts");
+  });
+
+  it("checks the new top values when hands are counted again with as many people", async () => {
+    const first = { counts: { openness: 3, focus: 2, courage: 1, fun: 0 }, ballots: 4 };
+    useWorkspaceStore.setState({ teamValueSets: [valueSet({ ...first, source: "hands" })] });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    const boxes = () => within(screen.getByRole("group", { name: "Values to agree" }));
+    expect(boxes().getByRole("checkbox", { name: /Openness/ })).toBeChecked();
+    const again = { openness: 0, focus: 2, courage: 1, fun: 4 };
+    act(() => useWorkspaceStore.getState().upsertTeamValueSet({ ...storedSet()!, counts: again }));
+    expect(boxes().getByRole("checkbox", { name: /Openness/ })).not.toBeChecked();
+    expect(boxes().getByRole("checkbox", { name: /Fun/ })).toBeChecked();
+  });
+
+  it("leaves a vote saved over the hands since alone on Undo", async () => {
+    useWorkspaceStore.setState({ teamValueSets: [valueSet()] });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    const form = await screen.findByRole("form", { name: "Count hands" });
+    fireEvent.change(within(form).getByLabelText("Openness"), { target: { value: "3" } });
+    fireEvent.change(within(form).getByLabelText("People there"), { target: { value: "4" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save the hands" }));
+    const { counts: _c, ...rest } = storedSet()!;
+    void _c;
+    const vote = { points: { openness: 1, focus: 9, courage: 2, fun: 0 }, ballots: 5 };
+    act(() =>
+      useWorkspaceStore.getState().upsertTeamValueSet({ ...rest, ...vote, source: "room" })
+    );
+    undoLast();
+    expect(storedSet()).toMatchObject({ ...vote, source: "room" });
   });
 
   it("agrees values with the top three checked, logs the milestone with a cheer, and goes back to draft with Undo", async () => {
@@ -1683,6 +1930,39 @@ describe("values", () => {
     expect(lastToastId()).toBe("mk-values-agree-tvs_a");
     undoLast();
     expect(storedSet()?.agreed).toEqual(["focus", "courage"]);
+  });
+
+  it("leaves values agreed again since alone when Back to draft is undone", async () => {
+    useWorkspaceStore.setState({
+      teamValueSets: [valueSet({ agreed: ["focus", "courage"] })],
+    });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    fireEvent.click(await screen.findByRole("button", { name: "Back to draft" }));
+    act(() =>
+      useWorkspaceStore.getState().upsertTeamValueSet({ ...storedSet()!, agreed: ["fun"] })
+    );
+    undoLast();
+    expect(storedSet()?.agreed).toEqual(["fun"]);
+  });
+
+  it("says nothing wrong when Back to draft was pressed twice and both are undone", async () => {
+    useWorkspaceStore.setState({ teamValueSets: [valueSet({ agreed: ["focus", "courage"] })] });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    const draft = async () =>
+      fireEvent.click(await screen.findByRole("button", { name: "Back to draft" }));
+    await draft();
+    act(() =>
+      useWorkspaceStore.getState().upsertTeamValueSet({ ...storedSet()!, agreed: ["courage"] })
+    );
+    await draft();
+    undoLast();
+    // Agreed as it was before the second press, so nothing stayed undone.
+    expect(storedSet()?.agreed).toEqual(["courage"]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
   });
 
   it("drafts lines without AI, adding nothing until accepted, and a line to fill in can't be sent", async () => {
@@ -1963,6 +2243,63 @@ describe("merit money", () => {
     expect(screen.getByText("Enter a whole number from 10 to 9,999.")).toBeInTheDocument();
   });
 
+  it("refuses a slip with text the browser can't read, rather than count it as 0", async () => {
+    await start();
+    for (const [name, v] of Object.entries({ Zoë: "60", ada: "40" })) {
+      fireEvent.change(screen.getByLabelText(name), { target: { value: v } });
+    }
+    const box = screen.getByLabelText("Bilal");
+    unread(box);
+    fireEvent.click(screen.getByRole("button", { name: "Add slip" }));
+    expect(screen.getByText("Enter a whole number, 0 or more.")).toBeInTheDocument();
+    expect(screen.getByText("No slips added yet.")).toBeInTheDocument();
+    await waitFor(() => expect(box).toHaveFocus());
+  });
+
+  it("gives the slips back with Undo after a look at Totals only, and keeps the keyboard's place", async () => {
+    await start();
+    await waitFor(() => expect(screen.getByLabelText("Zoë")).toHaveFocus());
+    slip({ Zoë: "0", ada: "60", Bilal: "40" });
+    slip({ Zoë: "50", ada: "0", Bilal: "50" });
+    fireEvent.click(screen.getByRole("button", { name: "Totals only" }));
+    expect(screen.queryByText("2 slips added.")).toBeNull();
+    expect(lastToastId()).toBe("mk-merit-mode");
+    undoLast();
+    expect(screen.getByText("2 slips added.")).toBeInTheDocument();
+    slip({ Zoë: "30", ada: "70", Bilal: "0" });
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "The totals" })).toHaveFocus());
+    expect(screen.getByRole("table")).toHaveTextContent(/ada130 pts/);
+    fireEvent.click(screen.getByRole("button", { name: "Back to the slips" }));
+    await waitFor(() => expect(screen.getByLabelText("Zoë")).toHaveFocus());
+    const undo = screen.getByRole("button", { name: "Undo last slip" });
+    undo.focus();
+    fireEvent.click(undo);
+    expect(undo).toBeDisabled();
+    await waitFor(() => expect(document.body).not.toHaveFocus());
+  });
+
+  it("doesn't put the slips back over totals shown since, or into a round started over", async () => {
+    await start();
+    slip({ Zoë: "0", ada: "60", Bilal: "40" });
+    fireEvent.click(screen.getByRole("button", { name: "Totals only" }));
+    for (const [name, v] of Object.entries({ Zoë: "100", ada: "100", Bilal: "100" })) {
+      fireEvent.change(screen.getByLabelText(name), { target: { value: v } });
+    }
+    fireEvent.change(screen.getByLabelText("How many slips"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    expect(screen.getByRole("table")).toHaveTextContent(/Zoë100 pts/);
+    undoLast();
+    expect(screen.getByRole("table")).toHaveTextContent(/Zoë100 pts/);
+    // Started over: the slips of the last round don't come back into the new one.
+    fireEvent.click(screen.getByRole("button", { name: "Back to the slips" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paper slips" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start counting" }));
+    undoLast();
+    expect(await screen.findByText("No slips added yet.")).toBeInTheDocument();
+  });
+
   it("types paper slips, undoes the last, shows nothing before 3, then the totals in name order once", async () => {
     await start();
     expect(
@@ -2023,6 +2360,16 @@ describe("merit money", () => {
     expect(screen.getByText(MERIT_POOL_NOTE)).toBeInTheDocument();
     expect(screen.getByText("66.67")).toBeInTheDocument();
     expect(screen.getByText("33.33")).toBeInTheDocument();
+    // A comma can mean two things, so the page says what it read.
+    fireEvent.change(screen.getByLabelText("Split a pool (optional)"), {
+      target: { value: "1,234" },
+    });
+    expect(screen.getByText("Read as 1,234.00.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Split a pool (optional)"), {
+      target: { value: "1000,50" },
+    });
+    expect(screen.getByText("Read as 1,000.50.")).toBeInTheDocument();
+    expect(screen.getByText("667.00")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Split a pool (optional)"), {
       target: { value: "1.234" },
     });

@@ -341,6 +341,74 @@ describe("send", () => {
   });
 });
 
+describe("a point sent to Retro Actions, carried into the next retro and done there", () => {
+  const card = (over: Partial<RetroBoard["cards"][number]>): RetroBoard["cards"][number] => ({
+    id: "c1",
+    columnKey: "start",
+    text: "Add an alert on error rate",
+    votes: 0,
+    groupedWith: null,
+    isActionItem: true,
+    assignee: "Sam",
+    discussing: false,
+    ...over,
+  });
+  const retro = (over: Partial<RetroBoard>): RetroBoard => ({
+    id: "retro:current",
+    format: retroFormats[0],
+    phase: "actions",
+    cards: [],
+    userVotes: 0,
+    timerSeconds: 0,
+    timerRunning: false,
+    discussingIndex: 0,
+    ...over,
+  });
+  const past = retro({
+    id: "retro:2026-11-13T10:00:00.000Z",
+    archivedAt: "2026-11-13T10:00:00.000Z",
+    cards: [card({})],
+  });
+  const sentPoint = item({
+    status: "sent",
+    sentTo: [{ route: "retro-action", targetId: "c1", at: "2026-11-12T10:00:00.000Z" }],
+  });
+  const boards = (copy: Partial<RetroBoard["cards"][number]>) => [
+    retro({ cards: [card({ id: "c2", carriedFrom: "c1", ...copy })] }),
+    past,
+  ];
+  const target = async (onServer: boolean) => {
+    const r = await run<{ items: { sentTo: { target: string }[] }[] }>(
+      "tool.parking_lot.list_state",
+      {},
+      onServer
+    );
+    return r.items[0].sentTo[0].target;
+  };
+
+  it.each([
+    ["in the browser", false],
+    ["over MCP", true],
+  ])("reads as done %s", async (_where, onServer) => {
+    const store = (b: RetroBoard[]) => {
+      if (onServer) for (const x of b) server.rows.set(`workspace:retroBoard/${x.id}`, x);
+      else useWorkspaceStore.setState({ retroBoards: b });
+    };
+    if (onServer) server.rows.set("workspace:parkingLotItem/p1", sentPoint);
+    else useWorkspaceStore.setState({ parkingLotItems: [sentPoint] });
+    store(boards({}));
+    expect(await target(onServer)).toBe("live");
+    store(boards({ done: true }));
+    expect(await target(onServer)).toBe("done");
+    // Done through the story the copy was sent on as, as Retro Actions reads it.
+    const story: Story = { id: "s9", title: "Alert", status: "done" };
+    if (onServer) server.rows.set("workspace:story/s9", story);
+    else useWorkspaceStore.setState({ stories: [story] });
+    store(boards({ sentTo: [{ route: "backlog-story", targetId: "s9", at: "2026-11-14" }] }));
+    expect(await target(onServer)).toBe("done");
+  });
+});
+
 describe("suggest_routes", () => {
   it("suggests by the keyword rules for the team's open points", async () => {
     useWorkspaceStore.setState({

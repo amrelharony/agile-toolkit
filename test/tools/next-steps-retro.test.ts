@@ -239,6 +239,49 @@ describe("retro-actions", () => {
   });
 });
 
+describe("squad-session", () => {
+  const sourceRef = { tool: "squad-session", id: "s1-0" };
+  const past = (cards: RetroCard[]) =>
+    board("retro:2026-10-01", cards, { archivedAt: "2026-10-01T10:00:00Z" });
+
+  it("counts an action carried onto a later retro once, until its copy is done", () => {
+    const first = action("a1", { sourceRef });
+    const copy = action("a2", { sourceRef, carriedFrom: "a1" });
+    const open = steps("squad-session", {
+      retroBoards: [board("retro:current", [copy]), past([first])],
+    });
+    expect(open.map((s) => s.detail)).toEqual(["1 action from your squad sessions is still open."]);
+    expect(
+      ids("squad-session", {
+        retroBoards: [board("retro:current", [{ ...copy, done: true }]), past([first])],
+      })
+    ).toEqual([]);
+  });
+
+  it("is quiet once the action is finished where it was sent on to", () => {
+    const sent = action("a1", {
+      sourceRef,
+      sentTo: [{ route: "impediment", targetId: "imp1", at: "2026-10-02T09:00:00Z" }],
+    });
+    const impediment = {
+      id: "imp1",
+      title: "Staging down",
+      severity: "high" as const,
+      raisedAt: "2026-10-02",
+    };
+    const retroBoards = [board("retro:current", [sent])];
+    expect(ids("squad-session", { retroBoards, impediments: [impediment] })).toEqual([
+      "squad-session-follow-up",
+    ]);
+    expect(
+      ids("squad-session", {
+        retroBoards,
+        impediments: [{ ...impediment, resolvedAt: "2026-10-05" }],
+      })
+    ).toEqual([]);
+  });
+});
+
 describe("premortem", () => {
   const risk = (id: string, over: Partial<Risk> = {}): Risk => ({
     id,

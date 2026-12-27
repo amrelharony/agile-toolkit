@@ -32,7 +32,19 @@ export function ScoreOverTimeChart({ data, series }: ScoreOverTimeChartProps) {
         <XAxis dataKey="date" stroke={chartTheme.axisColor} fontSize={11} />
         <YAxis domain={[0, 1]} stroke={chartTheme.axisColor} fontSize={11} />
         <Tooltip contentStyle={chartTheme.tooltipStyle} />
-        <Legend wrapperStyle={{ fontSize: 11 }} />
+        {/* One line for each dataset: long names wrapped here left the plot no height. */}
+        <Legend
+          wrapperStyle={{ fontSize: 11 }}
+          formatter={(name) => (
+            <span
+              dir="auto"
+              title={String(name)}
+              className="inline-block max-w-56 truncate align-bottom"
+            >
+              {name}
+            </span>
+          )}
+        />
         <ReferenceLine y={0.8} stroke={chartTheme.colors.green} strokeDasharray="4 4" />
         {series.map((d, i) => (
           <Line

@@ -12,6 +12,7 @@ import { useReturnFocus } from "@/hooks/use-return-focus";
 import { useStableOrder } from "@/hooks/use-stable-order";
 import { icebreakers } from "@/lib/constants/icebreakers";
 import { plural } from "@/lib/charts/chart-text";
+import { AMR_ICEBREAKER } from "@/lib/mascot/pictures/icebreaker";
 import { RECENT_DAYS, daysAgo, daysAgoText, usedOnDay } from "../filter";
 import type { IcebreakerUse } from "../store";
 import { dayOfUse } from "../uses";
@@ -71,6 +72,7 @@ export function RecentlyUsed({
   if (uses.length === 0) {
     return (
       <EmptyState
+        picture={AMR_ICEBREAKER}
         icon={History}
         action={canLoadExample ? <LoadExampleButton onLoad={onLoadExample} /> : undefined}
       >

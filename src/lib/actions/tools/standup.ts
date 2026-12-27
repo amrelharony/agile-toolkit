@@ -43,6 +43,7 @@ import {
   postedEntry,
   standupMode,
 } from "@/lib/standup/entries";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 const KIND_STANDUP = "workspace:standupEntry";
 const KIND_ASYNC = "workspace:asyncUpdate";
@@ -50,6 +51,8 @@ const KIND_TEAM = "workspace:teamMember";
 
 const ws = () => useWorkspaceStore.getState();
 
+/** Server-side "today" (UTC): an MCP agent has no locale. The browser
+ *  handlers use the person's own day, as the page does. */
 function todayUTC(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -84,9 +87,12 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the standup for a day (defaults to today, UTC), live and async entries together. Returns {date, total, todaysCount, byMode: {live, async}, submittedToday: string[], missingMembers: string[] (roster members with no entry), openBlockers, resolvedBlockers, todaysEntries (each with mode: live | async)}.",
+    "Summarise the standup for a day (default today; over MCP the server's (UTC) day), live and async entries together. Returns {date, total, todaysCount, byMode: {live, async}, submittedToday: string[], missingMembers: string[] (roster members with no entry), openBlockers, resolvedBlockers, todaysEntries (each with mode: live | async)}.",
   paramsSchema: z.object({
-    date: z.string().optional().describe("Day to summarise, YYYY-MM-DD. Defaults to today (UTC)."),
+    date: z
+      .string()
+      .optional()
+      .describe("Day to summarise, YYYY-MM-DD. Default today; over MCP the server's (UTC) day."),
   }),
   handler: async (params) => {
     const s = ws();
@@ -95,7 +101,7 @@ registry.register({
       ...e,
       mode: standupMode(e),
     }));
-    return summarize(entries, names, params.date ?? todayUTC());
+    return summarize(entries, names, params.date ?? todayLocalISO());
   },
   mcpHandler: async (params, ctx) => {
     const [entries, updates, members] = await Promise.all([
@@ -166,7 +172,7 @@ const PostParams = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional()
-    .describe("YYYY-MM-DD. Defaults to today (UTC)."),
+    .describe("YYYY-MM-DD. Default today; over MCP the server's (UTC) day."),
   yesterday: z.string().max(4000),
   today: z.string().trim().min(1).max(4000),
   blockers: z.string().max(4000).optional(),
@@ -181,11 +187,11 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Post one member's live standup entry for a day (defaults to today, UTC): yesterday, today (required), optional blockers and notes. One entry per person per day, either mode: posting again replaces that day's entry under its id, keeping its blocker's resolution and hand-offs while the blocker text is unchanged. Returns {posted: true, id, replaced}.",
+    "Post one member's live standup entry for a day (default today; over MCP the server's (UTC) day): yesterday, today (required), optional blockers and notes. One entry per person per day, either mode: posting again replaces that day's entry under its id, keeping its blocker's resolution and hand-offs while the blocker text is unchanged. Returns {posted: true, id, replaced}.",
   paramsSchema: PostParams,
   handler: async (params) => {
     const s = ws();
-    const date = params.date ?? todayUTC();
+    const date = params.date ?? todayLocalISO();
     const existing = entryFor(
       allStandupEntries(s.standupEntries, s.asyncUpdates),
       params.member,

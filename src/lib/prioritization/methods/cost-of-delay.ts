@@ -311,9 +311,12 @@ export const COST_OF_DELAY: PrioritizationMethod = {
   write,
   validate(draft) {
     const errors = inputErrors(INPUTS, draft);
-    if (toChoice(COD_URGENCIES, draft.urgency) === "fixed_date" && !errors.fixedDate) {
-      if (toDay(draft.fixedDate) === undefined)
-        errors.fixedDate = "Enter the date it must land by.";
+    if (toChoice(COD_URGENCIES, draft.urgency) !== "fixed_date") {
+      // The other profiles don't show the date: one left wrong there would
+      // block the save with nothing on screen to say why.
+      delete errors.fixedDate;
+    } else if (!errors.fixedDate && toDay(draft.fixedDate) === undefined) {
+      errors.fixedDate = "Enter the date it must land by.";
     }
     const duration = toNumber(draft.durationWeeks);
     if (!errors.durationWeeks && duration !== undefined && duration < COD_DURATION_MIN) {

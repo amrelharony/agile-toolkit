@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { BarChart3, CheckCircle2, ListChecks, Plus, Rocket, Settings2 } from "lucide-react";
@@ -10,15 +10,18 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { useDefinitionOfDone } from "@/lib/dod/use-definition-of-done";
 import { generateReleaseReadinessPrompts } from "@/lib/ai-prompts/release-readiness";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
@@ -52,7 +55,6 @@ import type { AiSource } from "@/lib/ai/task-types";
 import { releaseStats, shipEvents, wentOut } from "@/lib/releases/model";
 import { planMoves } from "@/lib/releases/plans";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
-import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   FeatureFlag,
@@ -64,6 +66,7 @@ import type {
   Story,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { putBack } from "@/lib/utils/put-back";
 import { undoable, removeWithUndo } from "@/lib/utils/undoable";
 import {
   passChartText,
@@ -101,14 +104,20 @@ import {
 // Recharts loads with the charts, not the page. Each chart sits in a
 // fixed-height box, so the placeholder fills it and the layout holds still.
 const chartPlaceholder = () => <ChartSketch />;
-const GatePassControlChart = dynamic(() => import("./charts").then((m) => m.GatePassControlChart), {
-  ssr: false,
-  loading: chartPlaceholder,
-});
-const SkippedGatesChart = dynamic(() => import("./charts").then((m) => m.SkippedGatesChart), {
-  ssr: false,
-  loading: chartPlaceholder,
-});
+const GatePassControlChart = dynamic(
+  part(() => import("./charts").then((m) => m.GatePassControlChart)),
+  {
+    ssr: false,
+    loading: chartPlaceholder,
+  }
+);
+const SkippedGatesChart = dynamic(
+  part(() => import("./charts").then((m) => m.SkippedGatesChart)),
+  {
+    ssr: false,
+    loading: chartPlaceholder,
+  }
+);
 
 const NO_FLAGS: FeatureFlag[] = [];
 const NO_BOARDS: RetroBoard[] = [];
@@ -141,31 +150,20 @@ function retroLinksOf(boards: readonly RetroBoard[] | undefined, releaseId: stri
     .map((c) => ({ route: "retro-topic" as const, targetId: c.id, at: "" }));
 }
 
+/** What a ship, a rollback or a reopen writes, all of it together. */
+const SHIP_FIELDS: readonly (keyof Release)[] = [
+  "status",
+  "shippedDate",
+  "rolledBackAt",
+  "gateIds",
+  "gates",
+  "gatesOpenAtShip",
+  "previousShips",
+];
+
 /** Focus what `find` returns once React has re-rendered (a deleted card took focus with it). */
 function focusSoon(find: () => HTMLElement | null | undefined) {
   requestAnimationFrame(() => find()?.focus());
-}
-
-/**
- * Today's local day, kept current: release day often starts in a tab left
- * open overnight, whose Ship dialog would otherwise open on yesterday and
- * refuse the real today as the future. A minute's tick costs nothing (the
- * same day doesn't re-render), and a tab coming back checks at once.
- */
-function useToday(): string {
-  const [today, setToday] = useState(() => todayIso());
-  useEffect(() => {
-    const refresh = () => setToday(todayIso());
-    const id = window.setInterval(refresh, 60 * 1000);
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("focus", refresh);
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("focus", refresh);
-    };
-  }, []);
-  return today;
 }
 
 /**
@@ -287,6 +285,9 @@ export function ReleaseReadinessClient() {
     labelOf,
     next: next ? verdicts.get(next.id) : undefined,
   });
+  // The verdict leads with the next release until enough have shipped: is it ready?
+  const nextGates = quotable ? [] : (rows.find((x) => x.release.id === next?.id)?.results ?? []);
+  const nextReady = nextGates.length > 0 && nextGates.every((g) => g.passed);
   const gates = storedGates(doc);
   const markdown = toMarkdown({
     today,
@@ -308,18 +309,49 @@ export function ReleaseReadinessClient() {
 
   const currentOf = (id: string, d: ReleaseReadiness) => d.releases.find((r) => r.id === id);
 
-  /** Replace a release with Undo; `before` is what Undo puts back. */
-  const change = (before: Release, after: Release, label: string, onApply: () => void) => {
+  /**
+   * Replace a release with Undo. It takes back what this change wrote
+   * (`restore`, given the release as it is by then): the gates ticked and
+   * the notes saved since stay. Changes that share a `toastId` share one
+   * toast, whose Undo is the latest one's.
+   */
+  const change = (
+    before: Release,
+    after: Release,
+    label: string,
+    onApply: () => void,
+    restore: (now: Release) => Release = (now) => putBack(now, before, after),
+    toastId?: string
+  ) => {
     undoable({
       label,
       apply: () => {
         write((d) => withRelease(d, after));
         onApply();
       },
-      revert: () => write((d) => (currentOf(before.id, d) ? withRelease(d, before) : d)),
+      revert: () =>
+        write((d) => {
+          const now = currentOf(before.id, d);
+          return now ? withRelease(d, restore(now)) : d;
+        }),
+      ...(toastId ? { id: toastId, chain: false } : {}),
     });
     announce(label);
   };
+
+  /**
+   * Ship, roll back or reopen. Undo puts the whole ship back at once, the
+   * gates it froze included, and nothing once the release moved on again.
+   */
+  const move = (before: Release, after: Release, label: string, onApply: () => void) =>
+    change(
+      before,
+      after,
+      label,
+      onApply,
+      (now) => (now.status === after.status ? putBack(now, before, now, SHIP_FIELDS) : now),
+      `release-status:${before.id}`
+    );
 
   const add = (v: ReleaseValues) => {
     const release = newRelease(v, crypto.randomUUID(), today);
@@ -356,7 +388,7 @@ export function ReleaseReadinessClient() {
     if (r.status !== "planning") return;
     const shipped = shipRelease(r, doc, releaseChecks(r, flags, dod, today, stories), day, fixes);
     const open = shipped.gatesOpenAtShip ?? 0;
-    change(
+    move(
       r,
       shipped,
       `Shipped “${nameOf(r)}” on ${dayLabel(day)}${open > 0 ? ` with ${plural(open, "gate")} open` : ""}`,
@@ -373,21 +405,17 @@ export function ReleaseReadinessClient() {
 
   const rollBack = (r: Release, day: string) => {
     if (r.status !== "shipped") return;
-    change(
-      r,
-      rollBackRelease(r, day),
-      `Marked “${nameOf(r)}” rolled back on ${dayLabel(day)}`,
-      () =>
-        record(RELEASE_READINESS_ACTIONS.RELEASE_ROLLED_BACK, {
-          releaseId: r.id,
-          rolledBackAt: day,
-        })
+    move(r, rollBackRelease(r, day), `Marked “${nameOf(r)}” rolled back on ${dayLabel(day)}`, () =>
+      record(RELEASE_READINESS_ACTIONS.RELEASE_ROLLED_BACK, {
+        releaseId: r.id,
+        rolledBackAt: day,
+      })
     );
   };
 
   const reopen = (r: Release) => {
     if (r.status === "planning") return;
-    change(
+    move(
       r,
       reopenRelease(r, doc, new Date()),
       `Reopened “${nameOf(r)}” for planning; its ship still counts`,
@@ -422,6 +450,17 @@ export function ReleaseReadinessClient() {
   /** What a release links as the notes read it (the example's own links in the example). */
   const linkedOf = (r: Release) => linkedIds(notesDoc.releases.find((x) => x.id === r.id) ?? r);
 
+  /** Undo of a link (`from` to `to`): takes off the stories it added, puts back those it took off. */
+  const relink = (from: string[], to: string[]) => (now: Release) => {
+    const ids = linkedIds(now).filter((id) => from.includes(id) || !to.includes(id));
+    from.forEach((id, i) => {
+      if (!to.includes(id) && !ids.includes(id)) ids.splice(i, 0, id);
+    });
+    const { storyIds, ...rest } = now;
+    void storyIds;
+    return ids.length > 0 || preview ? { ...rest, storyIds: ids } : rest;
+  };
+
   // Every release lives in one synced row: a change that would grow it
   // past the row's cap is refused, with the sentence the panel shows (as
   // an alert, so it is announced there).
@@ -431,8 +470,12 @@ export function ReleaseReadinessClient() {
     if (added === 0) return null;
     const next: Release = { ...r, storyIds: all };
     if (growsPastRow(doc, next)) return LINKS_ROW_FULL;
-    change(r, next, `Linked ${plural(added, "story", "stories")} to “${nameOf(r)}”`, () =>
-      record(RELEASE_READINESS_ACTIONS.STORIES_LINKED, { releaseId: r.id, count: added })
+    change(
+      r,
+      next,
+      `Linked ${plural(added, "story", "stories")} to “${nameOf(r)}”`,
+      () => record(RELEASE_READINESS_ACTIONS.STORIES_LINKED, { releaseId: r.id, count: added }),
+      relink(linkedOf(r), all)
     );
     return null;
   };
@@ -448,7 +491,8 @@ export function ReleaseReadinessClient() {
       r,
       next,
       `Unlinked “${story.title || "the story"}” from “${nameOf(r)}”`,
-      () => undefined
+      () => undefined,
+      relink(linkedOf(r), rest)
     );
   };
 
@@ -478,7 +522,9 @@ export function ReleaseReadinessClient() {
         record(RELEASE_READINESS_ACTIONS.NOTES_SAVED, {
           releaseId: r.id,
           audience: notes?.audience ?? r.releaseNotes?.audience ?? "customers",
-        })
+        }),
+      undefined,
+      `release-notes:${r.id}`
     );
     return null;
   };
@@ -658,7 +704,12 @@ export function ReleaseReadinessClient() {
           />
         </KpiGrid>
 
-        {doc.releases.length > 0 && <p className="text-sm font-medium text-text">{verdict}</p>}
+        {doc.releases.length > 0 && (
+          <div className="flex items-center gap-3">
+            {nextReady && <AmrStill picture={AMR_READY_TO_GO} size="sm" decorative />}
+            <p className="min-w-0 flex-1 text-sm font-medium text-text">{verdict}</p>
+          </div>
+        )}
 
         <SectionCard title="Add a release" icon={Plus} titleSize="lg">
           <div ref={addRef}>
@@ -681,6 +732,7 @@ export function ReleaseReadinessClient() {
 
         {doc.releases.length === 0 ? (
           <EmptyState
+            picture={AMR_DORA}
             icon={Rocket}
             action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
           >

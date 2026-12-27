@@ -53,8 +53,8 @@ export function KudosSeed({
       className="space-y-2 rounded-lg border border-border bg-card p-3"
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <HeartHandshake className="h-4 w-4 text-accent" aria-hidden="true" />
-        <h2 id={headingId} className="text-sm font-semibold text-text">
+        <HeartHandshake className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+        <h2 id={headingId} className="min-w-0 text-sm font-semibold text-text">
           Kudos from {sprintName}
         </h2>
         <span className="text-xs text-sub">
@@ -87,6 +87,7 @@ export function KudosSeed({
           type="button"
           variant="outline"
           size="sm"
+          className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
           onClick={() => {
             focusAfterAdd.current = true;
             onAdd(pending);

@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { useSearchParams } from "next/navigation";
 import { X, Sparkles } from "lucide-react";
 import { useHolidayStore } from "@/lib/stores/holiday-store";
+import { useMascotStore } from "@/lib/agent/mascot/store";
 import { getActiveHolidayIds, windowKey } from "./detect";
 import { todayInCairo } from "./calendars/gregorian";
 import { loadTheme, HOLIDAY_IDS } from "./themes";
@@ -62,10 +64,13 @@ async function initParticles(): Promise<boolean> {
   return particlesInitPromise;
 }
 
-const Particles = dynamic(() => import("@tsparticles/react").then((m) => m.default), {
-  ssr: false,
-  loading: () => null,
-});
+const Particles = dynamic(
+  part(() => import("@tsparticles/react").then((m) => m.default)),
+  {
+    ssr: false,
+    loading: () => null,
+  }
+);
 
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined") return false;
@@ -107,6 +112,10 @@ interface ResolvedTheme extends HolidayTheme {
   window: HolidayWindow;
 }
 
+/** How long the artwork greets before it fades, and how long the fade takes. */
+const GREETING_MS = 7000;
+const FADE_MS = 1000;
+
 export function HolidayEngine() {
   const searchParams = useSearchParams();
   const previewParam = searchParams?.get("previewHoliday") as HolidayId | null;
@@ -119,6 +128,11 @@ export function HolidayEngine() {
   const dismissedWindows = useHolidayStore((s) => s.dismissedWindows);
   const previewThemeId = useHolidayStore((s) => s.previewThemeId);
   const dismiss = useHolidayStore((s) => s.dismiss);
+  // The dismiss chip keeps out of Amr's way: beside him while the bottom right
+  // is his corner, and gone while his panel is open. His own corner, not where
+  // he has stepped aside to, so the chip never takes the spot he comes back to.
+  const amrInCorner = useMascotStore((s) => s.corner === "bottomRight");
+  const amrPanelOpen = useMascotStore((s) => s.panel !== null);
 
   // Rehydrate the store, then mark hydrated. rehydrate() can return a Promise
   // on async storages — set hydrated only after it resolves so the first
@@ -311,6 +325,38 @@ export function HolidayEngine() {
     } as ISourceOptions;
   }, [theme, moodProfile.particleSpeed, windMultiplier]);
 
+  // One element per set of options. Particles starts over whenever it renders
+  // again, so a new one on every render had all the dots jump each time Amr's
+  // panel opened or closed, and each minute as the weather badge ticks.
+  const particles = useMemo(
+    () =>
+      theme && particleOptions ? (
+        <Particles
+          id={`holiday-particles-${theme.id}`}
+          options={particleOptions}
+          className="h-full w-full"
+        />
+      ) : null,
+    [theme, particleOptions]
+  );
+
+  // The artwork greets, then goes. It stands over the top of the page, so for
+  // as long as the holiday lasted it covered the tool's name and its buttons.
+  // The dots, the colours and the label stay. A preview keeps it up.
+  const isPreview = !!previewParam || !!previewThemeId;
+  const [artwork, setArtwork] = useState<"up" | "fading" | "gone">("up");
+  useEffect(() => {
+    setArtwork("up");
+    if (!theme?.overlay || isPreview) return;
+    const fade = window.setTimeout(() => setArtwork("fading"), GREETING_MS);
+    const go = window.setTimeout(() => setArtwork("gone"), GREETING_MS + FADE_MS);
+    return () => {
+      window.clearTimeout(fade);
+      window.clearTimeout(go);
+    };
+  }, [theme, isPreview]);
+  const artworkGone = artwork === "gone";
+
   // ------------------------------------------------------------------------
   // SVG overlay + GSAP animation
   // ------------------------------------------------------------------------
@@ -330,7 +376,7 @@ export function HolidayEngine() {
   }, [windMultiplier]);
 
   useEffect(() => {
-    if (!theme?.overlay) return;
+    if (!theme?.overlay || artworkGone) return;
     if (prefersReducedMotion()) return;
     if (isSaveData()) return;
 
@@ -378,22 +424,25 @@ export function HolidayEngine() {
         }
       }
     };
-  }, [theme]);
+  }, [theme, artworkGone]);
+
+  // One html object per theme. Next's React writes innerHTML again whenever
+  // this object changes, without comparing the markup, so a new one on every
+  // render threw away the nodes GSAP was moving and the artwork stood still.
+  const overlayHtml = useMemo(() => ({ __html: theme?.overlay?.svg ?? "" }), [theme]);
 
   if (!theme) return null;
 
-  const showParticles =
-    particleOptions && particlesReady && !prefersReducedMotion() && !isSaveData();
+  const showParticles = particles && particlesReady && !prefersReducedMotion() && !isSaveData();
 
   const dismissKey = windowKey(theme.id, theme.window);
-  const isPreview = !!previewParam || !!previewThemeId;
 
   // Position offsets need to clear the sticky header. The header runs across
   // the full width at ~64–80px tall (search bar + XP bar + user cluster), so
   // overlays anchored at top-16/top-20 sat right under the header and looked
   // visually empty. Starting at top-24/top-28 gives a comfortable gutter on
   // both mobile and desktop. Bottom positions also clear the dismiss chip
-  // (which lives at bottom-20 right-3 / bottom-16 right-4).
+  // (which lives at bottom-20 / bottom-16, beside Amr or in the right corner).
   const overlayPositionClass = (() => {
     switch (theme.overlay?.position) {
       case "top-left":
@@ -401,7 +450,7 @@ export function HolidayEngine() {
       case "bottom-left":
         return "bottom-32 left-3 md:bottom-28 md:left-6";
       case "bottom-right":
-        // Stay above the dismiss chip — chip is at bottom-20/bottom-16 z-60.
+        // Stay above the dismiss chip — chip is at bottom-20/bottom-16 z-45.
         return "bottom-40 right-3 md:bottom-36 md:right-6";
       case "center":
         return "top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2";
@@ -421,25 +470,22 @@ export function HolidayEngine() {
           aria-hidden="true"
           data-holiday-canvas={theme.id}
         >
-          <Particles
-            id={`holiday-particles-${theme.id}`}
-            options={particleOptions}
-            className="h-full w-full"
-          />
+          {particles}
         </div>
       ) : null}
 
-      {theme.overlay ? (
+      {theme.overlay && !artworkGone ? (
         <div
           ref={overlayRef}
           // Header sits at z-100; the overlay must NOT exceed that or it
           // covers nav controls. z-[7] keeps it just above particles (z-[5])
           // and the layer between, with no risk of obscuring header dropdowns
-          // or the dismiss chip (z-[60]). Geometric clearance — not z-stacking
+          // or the dismiss chip (z-[45]). Geometric clearance — not z-stacking
           // — is what keeps it from hiding behind the header (see position
           // class offsets above).
           className={cn(
-            "pointer-events-none fixed z-[7]",
+            "pointer-events-none fixed z-[7] transition-opacity duration-1000 motion-reduce:transition-none",
+            artwork === "fading" && "opacity-0",
             overlayPositionClass,
             theme.overlay.className
           )}
@@ -449,38 +495,47 @@ export function HolidayEngine() {
           // particleConfig. The SVG strings are authored statically inside
           // /themes and never touch user input, so injection here can't carry
           // anything we didn't ship ourselves.
-          dangerouslySetInnerHTML={{ __html: theme.overlay.svg }}
+          dangerouslySetInnerHTML={overlayHtml}
         />
       ) : null}
 
-      {/* Dismiss chip — bottom-right, stays above particles, below XP bar */}
-      <button
-        type="button"
-        onClick={() => {
-          if (isPreview) {
-            useHolidayStore.getState().setPreview(null);
-            return;
-          }
-          dismiss(dismissKey);
-        }}
-        className={cn(
-          // Respect iOS safe-area when sitting at the screen edge — the
-          // home-indicator otherwise overlaps the dismiss target. Also
-          // `min-touch-coarse` lifts the 28-px chip to the 44-px touch
-          // floor on phones.
-          "fixed z-[60] rounded-full border border-border bg-card/80 backdrop-blur-sm",
-          "px-3 py-1.5 text-xs text-sub hover:text-text hover:border-accent/40 transition",
-          "min-touch-coarse flex items-center gap-1.5 shadow-lg",
-          "bottom-[max(5rem,calc(env(safe-area-inset-bottom)+1rem))] right-[max(0.75rem,env(safe-area-inset-right))] md:bottom-16 md:right-4",
-          "active-press"
-        )}
-        aria-label={`Dismiss ${theme.name} theme`}
-        data-no-sound="true"
-      >
-        <Sparkles className="w-3 h-3 holiday-accent-text" aria-hidden="true" />
-        <span>{theme.name}</span>
-        <X className="w-3 h-3 opacity-60" aria-hidden="true" />
-      </button>
+      {/* Dismiss chip — bottom right, beside Amr. Above the particles, below him
+          and his panel (z-50): on top of his phone sheet it took the taps meant
+          for Send and Dictate. */}
+      {amrPanelOpen ? null : (
+        <button
+          type="button"
+          onClick={() => {
+            if (isPreview) {
+              useHolidayStore.getState().setPreview(null);
+              return;
+            }
+            dismiss(dismissKey);
+          }}
+          className={cn(
+            // Respect iOS safe-area when sitting at the screen edge — the
+            // home-indicator otherwise overlaps the dismiss target. Also
+            // `min-touch-coarse` lifts the 28-px chip to the 44-px touch
+            // floor on phones.
+            "fixed z-[45] rounded-full border border-border bg-card/80 backdrop-blur-sm",
+            "px-3 py-1.5 text-xs text-sub hover:text-text hover:border-accent/40 transition",
+            "min-touch-coarse flex items-center gap-1.5 shadow-lg",
+            "bottom-[max(5rem,calc(env(safe-area-inset-bottom)+1rem))] md:bottom-16",
+            // Past his box and its 8 px inset: 96 px wide on phones, 132 from sm
+            // (amr-geometry's MASCOT_BOX_PHONE and MASCOT_BOX).
+            amrInCorner
+              ? "right-[calc(112px+env(safe-area-inset-right,0px))] sm:right-[calc(148px+env(safe-area-inset-right,0px))]"
+              : "right-[max(0.75rem,env(safe-area-inset-right))] md:right-4",
+            "active-press"
+          )}
+          aria-label={`Dismiss ${theme.name} theme`}
+          data-no-sound="true"
+        >
+          <Sparkles className="w-3 h-3 holiday-accent-text" aria-hidden="true" />
+          <span>{theme.name}</span>
+          <X className="w-3 h-3 opacity-60" aria-hidden="true" />
+        </button>
+      )}
     </>
   );
 }

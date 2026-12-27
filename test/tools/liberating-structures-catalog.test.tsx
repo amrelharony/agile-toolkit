@@ -130,6 +130,24 @@ describe("the From filter", () => {
     expect(LS_FILTER_NAME.family).toBe("From");
   });
 
+  it("names every structure that ties for the quickest", () => {
+    const say = (...names: string[]) =>
+      lsVerdict({
+        matches: LS_CATALOG.filter((s) => names.includes(s.name)),
+        filters: { ...NO_FILTERS, timing: "30+ min" },
+      });
+    expect(say("TRIZ", "Heard, Seen, Respected", "Critical Uncertainties")).toBe(
+      "3 structures fit in 30 minutes or more; TRIZ and Heard, Seen, Respected are the quickest (35 min)."
+    );
+    // 55-70 min and 60 min plan the same hour.
+    expect(say("What I Need From You (WINFY)", "Social Network Webbing")).toBe(
+      "2 structures fit in 30 minutes or more; What I Need From You (WINFY) and Social Network Webbing are the quickest (about 60 min)."
+    );
+    expect(say("Troika Consulting", "Sparring", "Force Field", "25/10 Crowd Sourcing")).toBe(
+      "4 structures fit in 30 minutes or more; 4 of them are the quickest (30 min)."
+    );
+  });
+
   it("is relaxed last on a tie, and named when it is the one to remove", () => {
     // Two people to prioritize from the other formats: removing People shows
     // two, Purpose one, From none.

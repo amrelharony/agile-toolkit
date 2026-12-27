@@ -14,8 +14,14 @@ import { useEffect, useState } from "react";
 export function useNow(everyMs = 60 * 60 * 1000): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), everyMs);
-    return () => clearInterval(id);
+    const tick = () => setNow(new Date());
+    const id = setInterval(tick, everyMs);
+    // A tab that slept has missed its ticks: catch up as somebody comes back.
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, [everyMs]);
   return now;
 }

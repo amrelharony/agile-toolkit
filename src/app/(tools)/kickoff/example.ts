@@ -7,6 +7,7 @@
 
 import type { Kickoff, KickoffItem } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
+import { localDayFrom } from "@/lib/utils/local-day";
 
 const DAY_MS = 86_400_000;
 
@@ -16,7 +17,7 @@ const lines = (prefix: string, texts: readonly string[]): KickoffItem[] =>
 
 export function buildExample(now: Date = new Date()): Kickoff[] {
   const at = (daysAgo: number) => new Date(now.getTime() - daysAgo * DAY_MS).toISOString();
-  const day = (daysAgo: number) => at(daysAgo).slice(0, 10);
+  const day = (daysAgo: number) => localDayFrom(now, -daysAgo);
 
   const tapId = exampleId("kickoff-tap");
   const worryPartner = exampleId("tap-worries-1");

@@ -1,7 +1,7 @@
 import { normalizedRect, rectUnion, type Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { TIDY_GAP } from "@/lib/whiteboard/layout";
-import { frameOf, tidyContentsLayout } from "./frame-membership";
+import { frameOf, heldApart, tidyContentsLayout } from "./frame-membership";
 import { FRAME_INSET, moveUnits, shiftedBy, spotInFrame, type ListMove } from "./list-moves";
 
 /**
@@ -105,6 +105,27 @@ export function commonFrame(
   return first && chosen.every((o) => frameOf(o, objects, byId)?.id === first.id) ? first : null;
 }
 
+/**
+ * `lots` with each group in one of them: the one with the most of it (the
+ * first on a tie), as Tidy leaves a group two frames share (heldApart). A
+ * group moves as one, so in two lots it would be laid out in both.
+ */
+function groupsApart(lots: readonly NoteLot[], objects: readonly WhiteboardObject[]): NoteLot[] {
+  const byId = new Map(objects.map((o) => [o.id, o]));
+  const held = new Map(lots.map((l) => [l.name, l.ids.flatMap((id) => byId.get(id) ?? [])]));
+  const apart = heldApart(
+    lots.map((l) => ({ id: l.name })),
+    held
+  );
+  const all = Array.from(held.values()).flat();
+  return lots.map(({ name }) => {
+    const own = apart.get(name) ?? [];
+    const groups = new Set(own.map((o) => o.groupId).filter(Boolean));
+    const mates = all.filter((o) => groups.has(o.groupId) && !own.includes(o));
+    return { name, ids: [...own, ...mates].map((o) => o.id) };
+  });
+}
+
 export interface SortedLots extends ListMove {
   /** The new frames, among `changed`: the view goes to them. */
   frames: WhiteboardFrame[];
@@ -129,7 +150,7 @@ export function lotsInFrames(
   let x = all.x + all.w + CLEAR;
   let y = all.y;
   let rowH = 0;
-  for (const lot of lots) {
+  for (const lot of groupsApart(lots, objects)) {
     const { units, kept: stuck } = moveUnits(lot.ids, objects);
     kept += stuck;
     if (units.length === 0) continue;
@@ -173,7 +194,7 @@ export function lotsInFrame(
   frame: WhiteboardFrame,
   objects: readonly WhiteboardObject[]
 ): ListMove {
-  const parts = lots.map((l) => moveUnits(l.ids, objects));
+  const parts = groupsApart(lots, objects).map((l) => moveUnits(l.ids, objects));
   const units = parts.flatMap((p) => p.units);
   const lifted = new Set(units.flatMap((u) => u.members.map((o) => o.id)));
   let board = objects.filter((o) => !lifted.has(o.id));

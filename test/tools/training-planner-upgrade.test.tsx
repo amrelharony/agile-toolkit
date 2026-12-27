@@ -8,6 +8,7 @@ import {
   FOUR_CS,
   type PracticeCommunity,
   type SkillsMatrix,
+  type TrainingDelivery,
   type TrainingModule,
   type TrainingPlan,
 } from "@/lib/stores/workspace-types";
@@ -375,6 +376,19 @@ describe("starting a plan", () => {
     fireEvent.click(within(chips).getByRole("button", { name: /SQL/ }));
     expect(await screen.findByDisplayValue("SQL")).toBeInTheDocument();
   });
+
+  it("offers a skill again once the person who was learning it left the team", async () => {
+    // Sam, who was learning Go, is gone from the Team page; the pair is still in the matrix.
+    useWorkspaceStore.setState({
+      skillsMatrices: [matrix],
+      teamMembers: [{ id: "m1", name: "Dee" }] as never,
+    });
+    renderPage();
+    const chips = await screen.findByRole("group", { name: "From your Team Skills Matrix" });
+    expect(
+      within(chips).getByRole("button", { name: "Go: nobody on the team can do this yet" })
+    ).toBeInTheDocument();
+  });
 });
 
 describe("editing a plan", () => {
@@ -396,6 +410,31 @@ describe("editing a plan", () => {
     expect(screen.getByLabelText(/^Community of practice/)).toHaveValue("");
     fireEvent.click(screen.getByRole("button", { name: "Save the plan" }));
     expect(stored().communityId).toBeUndefined();
+  });
+
+  it("saves an objective reworded here together with the one added elsewhere", async () => {
+    seed(plan());
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit plan" }));
+    fireEvent.change(screen.getByLabelText("Objective 1"), { target: { value: "Run the events" } });
+    act(() =>
+      seed(
+        plan({
+          objectives: [
+            { id: "o1", text: "Know the events" },
+            { id: "o2", text: "Write a goal" },
+          ],
+        })
+      )
+    );
+    expect(screen.getByLabelText("Objective 1")).toHaveValue("Run the events");
+    expect(screen.getByLabelText("Objective 2")).toHaveValue("Write a goal");
+    fireEvent.click(screen.getByRole("button", { name: "Save the plan" }));
+    expect(stored().objectives).toEqual([
+      { id: "o1", text: "Run the events" },
+      { id: "o2", text: "Write a goal" },
+    ]);
   });
 });
 
@@ -497,6 +536,32 @@ describe("modules and parts", () => {
     expect(stored().modules[0].parts[2].minutes).toBe(150);
   });
 
+  it("never saves minutes it can't read as none: the saved ones come back", async () => {
+    seed(plan({ modules: [mod("a", [10, 20, 30, 10], { breakAfter: 15 })] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    // A browser reports "30-" in a number box as "" with validity.badInput.
+    const slip = (el: HTMLElement) => {
+      fireEvent.change(el, { target: { value: "" } });
+      Object.defineProperty(el, "validity", { configurable: true, value: { badInput: true } });
+      fireEvent.blur(el);
+      Object.defineProperty(el, "validity", { configurable: true, value: { badInput: false } });
+    };
+    const part = screen.getByLabelText("Minutes for Concrete practice in “Module a”");
+    slip(part);
+    expect(screen.getByText("Minutes are a whole number from 0 to 240.")).toBeInTheDocument();
+    expect(part).toHaveValue(30);
+    const rest = screen.getByLabelText("Break after “Module a” (minutes)");
+    slip(rest);
+    expect(screen.getByText(/^A break is a whole number of minutes/)).toBeInTheDocument();
+    expect(rest).toHaveValue(15);
+    expect(stored().modules[0]).toMatchObject({ breakAfter: 15 });
+    expect(stored().modules[0].parts[2].minutes).toBe(30);
+    // A cleared box means none, as before.
+    typeAndLeave(part, "");
+    expect(stored().modules[0].parts[2].minutes).toBe(0);
+  });
+
   it("says once, beside the part, why a part's change wasn't saved", async () => {
     seed(plan({ modules: [mod("a", [10, 20, 30, 10])] }));
     renderPage();
@@ -539,6 +604,56 @@ describe("modules and parts", () => {
       activity: "Do practice in a",
     });
     expect(stored().modules[0].parts[2].tool).toBeUndefined();
+  });
+
+  it("keeps the minutes typed since when an idea is undone", async () => {
+    seed(plan({ modules: [mod("a", [5, 10, 20, 5])] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.keyDown(
+      screen.getByRole("button", { name: "Pick an idea for Concrete practice in “Module a”" }),
+      { key: "Enter" }
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Split a story together/ }));
+    act(() =>
+      useWorkspaceStore.getState().upsertTrainingPlan({
+        ...stored(),
+        modules: stored().modules.map((m) => ({
+          ...m,
+          parts: m.parts.map((p, i) => (i === 2 ? { ...p, minutes: 25 } : p)),
+        })),
+      })
+    );
+    undo(/^Used “Split a story together/);
+    expect(stored().modules[0].parts[2]).toMatchObject({
+      minutes: 25,
+      activity: "Do practice in a",
+    });
+  });
+
+  it("keeps the words typed over an idea since, and says so", async () => {
+    seed(plan({ modules: [mod("a", [5, 10, 20, 5])] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.keyDown(
+      screen.getByRole("button", { name: "Pick an idea for Concrete practice in “Module a”" }),
+      { key: "Enter" }
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Split a story together/ }));
+    act(() =>
+      useWorkspaceStore.getState().upsertTrainingPlan({
+        ...stored(),
+        modules: stored().modules.map((m) => ({
+          ...m,
+          parts: m.parts.map((p, i) => (i === 2 ? { ...p, activity: "Split our own" } : p)),
+        })),
+      })
+    );
+    undo(/^Used “Split a story together/);
+    expect(stored().modules[0].parts[2].activity).toBe("Split our own");
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Module a” since.", {
+      kind: "warning",
+    });
   });
 
   it("links a structure to its Liberating Structures card, and hides an unknown tool", async () => {
@@ -659,6 +774,16 @@ describe("the outline and the module draft, without AI", () => {
     expect(screen.getByRole("button", { name: /^Add: Two/ })).toBeInTheDocument();
   });
 
+  it("splits a part's materials on the Arabic comma too", async () => {
+    seed(plan({ modules: [mod("a", [5, 10, 20, 5])] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    const box = screen.getAllByRole("textbox", { name: /^Materials for/ })[0];
+    fireEvent.change(box, { target: { value: "ورق لاصق، مؤقت" } });
+    fireEvent.blur(box);
+    expect(stored().modules[0].parts[0].materials).toEqual(["ورق لاصق", "مؤقت"]);
+  });
+
   it("drafts a module's empty parts; Use one, then Undo", async () => {
     seed(
       plan({
@@ -686,6 +811,30 @@ describe("the outline and the module draft, without AI", () => {
     });
     undo("Used the Connections suggestion");
     expect(stored().modules[0].parts[0].activity).toBe("");
+  });
+
+  it("keeps the words typed over a suggestion since, on Undo", async () => {
+    const parts = FOUR_CS.map((c) => ({ c, minutes: 5, activity: "" }));
+    seed(plan({ modules: [mod("a", [5, 5, 5, 5], { parts })] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.click(screen.getByRole("button", { name: "Draft without AI" }));
+    await screen.findByRole("heading", { name: "Parts for “Module a”" });
+    fireEvent.click(screen.getByRole("button", { name: /^Use: Connections/ }));
+    act(() =>
+      useWorkspaceStore.getState().upsertTrainingPlan({
+        ...stored(),
+        modules: stored().modules.map((m) => ({
+          ...m,
+          parts: m.parts.map((p, i) => (i === 0 ? { ...p, activity: "Our own opener" } : p)),
+        })),
+      })
+    );
+    undo("Used the Connections suggestion");
+    expect(stored().modules[0].parts[0].activity).toBe("Our own opener");
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Module a” since.", {
+      kind: "warning",
+    });
   });
 
   it("uses all the drafted parts in one write, with one Undo that empties them again", async () => {
@@ -789,6 +938,8 @@ describe("running a module", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Log this session" }));
     expect(await screen.findByRole("button", { name: "Log the session" })).toBeInTheDocument();
+    // The form opens far below the run's panel, which goes: focus goes to it.
+    await waitFor(() => expect(screen.getByLabelText(/^Day it ran/)).toHaveFocus());
   });
 
   it("says who holds the timer when another page does", async () => {
@@ -862,6 +1013,16 @@ describe("the ROTI and Log a session", () => {
     expect(stored().deliveries ?? []).toEqual([]);
   });
 
+  it("puts focus back on the ROTI's button when its panel is closed", async () => {
+    seed(plan());
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    const ask = screen.getByRole("button", { name: "Ask the room for a ROTI" });
+    fireEvent.click(ask);
+    fireEvent.click(await screen.findByRole("button", { name: "Close the ROTI" }));
+    await waitFor(() => expect(ask).toHaveFocus());
+  });
+
   it("logs a session once, with the cheer, and an edit later is a plain change", async () => {
     seed(plan({ modules: [mod("a", [5, 5, 20, 5])] }));
     renderPage();
@@ -904,12 +1065,34 @@ describe("the ROTI and Log a session", () => {
     expect(h.cheers).toHaveLength(1);
   });
 
+  it("saves a session's counts and modules edited here together with the ones from elsewhere", async () => {
+    const session = (over: Partial<TrainingDelivery>): Partial<TrainingPlan> => ({
+      modules: [mod("a", [5, 5, 20, 5]), mod("b", [5, 5, 20, 5])],
+      deliveries: [{ id: "d1", date: "2026-11-01", source: "typed", createdAt: AT, ...over }],
+    });
+    seed(plan(session({ roti: [0, 0, 1, 2, 3] })));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit the session on 1 Nov 2026" }));
+    const edit = screen.getByRole("button", { name: "Save session" }).closest("form")!;
+    fireEvent.change(within(edit).getByLabelText("3: More than I gave"), {
+      target: { value: "4" },
+    });
+    fireEvent.click(within(edit).getByLabelText("Module a"));
+    // Another device corrects another count and ticks the other module.
+    act(() => seed(plan(session({ roti: [0, 0, 5, 2, 3], moduleIds: ["b"] }))));
+    fireEvent.click(within(edit).getByRole("button", { name: "Save session" }));
+    expect(stored().deliveries?.[0].roti).toEqual([0, 0, 5, 4, 3]);
+    expect([...(stored().deliveries?.[0].moduleIds ?? [])].sort()).toEqual(["a", "b"]);
+  });
+
   it("puts focus back on what opened a session's form when it's cancelled", async () => {
     seed(plan({ deliveries: [{ id: "d1", date: "2026-11-01", source: "typed", createdAt: AT }] }));
     renderPage();
     await screen.findByRole("heading", { name: "Scrum basics" });
     const log = screen.getByRole("button", { name: "Log a session" });
     fireEvent.click(log);
+    await waitFor(() => expect(screen.getByLabelText(/^Day it ran/)).toHaveFocus());
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole("button", { name: "Log a session" }))

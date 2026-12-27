@@ -401,6 +401,22 @@ describe("WallJoinRoom", () => {
     expect(lockOf(withdraw.key)).toBe(postReq.lock);
   });
 
+  it("posts an Arabic sentence pasted with a hidden direction mark, without the mark", async () => {
+    const { ch } = await joined();
+    const box = screen.getByLabelText("Your post");
+    fireEvent.change(box, { target: { value: "نريد اجتماعات أقل\u200F" } });
+    // The count is of what goes on the wall.
+    expect(screen.getByText("17 of 280 characters.")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Post" }));
+    });
+    await flush();
+    expect(screen.queryByText("Write something first.")).not.toBeInTheDocument();
+    expect(box).toHaveValue("");
+    const [post] = await sentIntents(ch);
+    expect(post.intent).toMatchObject({ t: "post", text: "نريد اجتماعات أقل" });
+  });
+
   it("shows only a count and this tab's own posts while the host hides the wall", async () => {
     const { ch } = await joined();
     await deliver(

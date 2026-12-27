@@ -2,6 +2,7 @@
 
 import { ChevronDown, Menu, MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { firstChars } from "@/lib/utils/first-chars";
 import { openSiteMenu } from "@/lib/layout/site-menu";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useBoardManagement } from "../hooks/use-board-management";
@@ -47,7 +48,7 @@ export function PresenceStack({
             )}
             style={{ background: p.color }}
           >
-            {p.name.charAt(0).toUpperCase()}
+            {firstChars(p.name).toUpperCase()}
           </span>
         ))}
         {more > 0 && (

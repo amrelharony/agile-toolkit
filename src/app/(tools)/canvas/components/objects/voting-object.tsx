@@ -33,14 +33,21 @@
  * it can call upsertStory); this component just emits the mutations.
  */
 
-import { memo, useMemo } from "react";
+import { memo, useMemo, useRef } from "react";
 import { CheckCircle2, Eye, RotateCcw, ThumbsDown, ThumbsUp, type LucideIcon } from "lucide-react";
 import type { WhiteboardVoting } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { firstChars } from "@/lib/utils/first-chars";
 import { MAX_TITLE_LEN } from "@/lib/whiteboard/object-validator";
 import { useBoardPeopleStore } from "../../lib/board-people";
 import { formatResult, newRoundPatch, voteResults } from "../../lib/vote-stats";
-import { VOTE_KINDS, voteKindOf, voteKindPatch, type VoteKind } from "../../lib/vote-kinds";
+import {
+  VOTE_KINDS,
+  voteHeight,
+  voteKindOf,
+  voteKindPatch,
+  type VoteKind,
+} from "../../lib/vote-kinds";
 import { useBoardChromeStore } from "../../hooks/use-board-chrome-store";
 import { useNewRoundTooSoon } from "../../hooks/use-new-round-guard";
 import { InlineEditor } from "./object-render-primitives";
@@ -125,6 +132,9 @@ function VotingObjectImpl({
   // match, then opens the question to be typed over.
   const kind = voteKindOf(o.options);
   const choosing = useBoardChromeStore((s) => s.voteSetupId === o.id) && voters.length === 0;
+  // Two lines of question beside the options (lib/vote-kinds), and one more
+  // for each line the vote is taller: a longer one pushed them out of it.
+  const questionLines = 2 + Math.max(0, Math.floor((o.h - voteHeight(o.options, o.w)) / 16));
   const pickKind = (to: VoteKind) => {
     useBoardChromeStore.getState().setVoteSetupId(null);
     const patch = voteKindPatch(live(), to);
@@ -180,6 +190,8 @@ function VotingObjectImpl({
             fontSize: 13,
             fontWeight: 600,
             flex: 1,
+            minWidth: 0,
+            overflowWrap: "anywhere",
             lineHeight: 1.2,
             ...(editing ? { position: "relative", minHeight: 32 } : null),
           }}
@@ -199,7 +211,13 @@ function VotingObjectImpl({
           ) : choosing ? (
             "What kind of vote?"
           ) : (
-            o.question || <span style={{ opacity: 0.6 }}>Untitled vote</span>
+            <span
+              className="line-clamp-2"
+              title={o.question || undefined}
+              style={{ WebkitLineClamp: questionLines, opacity: o.question ? undefined : 0.6 }}
+            >
+              {o.question || "Untitled vote"}
+            </span>
           )}
         </div>
         {/* The round's button: Reveal, then New round. Its presses are its own. */}
@@ -271,7 +289,8 @@ function VotingObjectImpl({
                 // (min-touch-coarse) can win over it, as an inline one can't.
                 className="min-touch-coarse min-w-9"
                 onClick={() => castVote(opt)}
-                aria-label={`Vote ${opt}${o.revealed ? ` (${count} votes)` : ""}`}
+                aria-label={`Vote ${opt}${o.revealed ? ` (${count} vote${count === 1 ? "" : "s"})` : ""}`}
+                title={row ? opt : undefined}
                 aria-pressed={isMine}
                 style={{
                   ...(row
@@ -279,7 +298,7 @@ function VotingObjectImpl({
                     : kind === "yesNo"
                       ? { flex: "1 1 0", height: 48, justifyContent: "center", gap: 8 }
                       : { height: 36, justifyContent: "center" }),
-                  padding: row ? "4px 10px" : "0 8px",
+                  padding: row ? "0 10px" : "0 8px",
                   borderRadius: 6,
                   border: isMine ? "2px solid var(--accent)" : "1px solid var(--wb-line, #475569)",
                   // A list's result is how far its row fills; the rest of
@@ -300,7 +319,7 @@ function VotingObjectImpl({
                   fontSize: isPicture(opt) ? 20 : 14,
                   lineHeight: 1.2,
                   fontWeight: row ? 500 : 700,
-                  textAlign: "left",
+                  textAlign: "start",
                   cursor: "pointer",
                   display: "flex",
                   alignItems: "center",
@@ -308,7 +327,12 @@ function VotingObjectImpl({
                 }}
               >
                 {Icon && <Icon style={{ width: 16, height: 16 }} aria-hidden="true" />}
-                <span style={row ? { flex: 1, minWidth: 0, overflowWrap: "anywhere" } : undefined}>
+                {/* A row holds two lines: more ran over the options around it. */}
+                <span
+                  className={
+                    row ? "line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere]" : undefined
+                  }
+                >
                   {opt}
                 </span>
                 {o.revealed && count > 0 && (
@@ -370,6 +394,10 @@ const isPicture = (opt: string) => PICTURE.test(opt.trim());
 
 /** A vote just placed: what is it for? One press sets its question and options. */
 function KindChooser({ onPick }: { onPick: (kind: VoteKind) => void }) {
+  // The finger's tap that places a vote ends in a click on what is under it
+  // by then, the middle choice here: only a press that began here picks (or
+  // a key's click, which counts no presses).
+  const pressedRef = useRef(false);
   return (
     <div
       role="group"
@@ -382,9 +410,14 @@ function KindChooser({ onPick }: { onPick: (kind: VoteKind) => void }) {
           type="button"
           data-board-control
           className="min-touch-coarse border border-slate-600 bg-slate-800 hover:border-accent"
-          onPointerDown={stop}
+          onPointerDown={(e) => {
+            stop(e);
+            pressedRef.current = true;
+          }}
           onDoubleClick={stop}
-          onClick={() => onPick(k.id)}
+          onClick={(e) => {
+            if (pressedRef.current || e.detail === 0) onPick(k.id);
+          }}
           style={{
             flex: 1,
             display: "flex",
@@ -421,11 +454,18 @@ function VoteResultsLine({ results: r }: { results: ReturnType<typeof voteResult
   return (
     <>
       {r.consensus && (
-        <span data-vote-consensus="" style={consensusBadge}>
+        <span
+          data-vote-consensus=""
+          className="line-clamp-2 [overflow-wrap:anywhere]"
+          title={r.top[0]}
+          style={consensusBadge}
+        >
           Consensus: {r.top[0]}
         </span>
       )}
-      <span>{parts.join(" · ")}</span>
+      <span className="line-clamp-2 [overflow-wrap:anywhere]" title={parts.join(" · ")}>
+        {parts.join(" · ")}
+      </span>
     </>
   );
 }
@@ -465,7 +505,7 @@ function Voters({ voters }: { voters: readonly string[] }) {
             color: "#0b0f17",
           }}
         >
-          {f.person?.name.trim().charAt(0).toUpperCase() || "?"}
+          {firstChars(f.person?.name ?? "").toUpperCase() || "?"}
         </span>
       ))}
       {faces.length > MAX_FACES && <span>+{faces.length - MAX_FACES}</span>}

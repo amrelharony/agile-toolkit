@@ -22,16 +22,22 @@ import { useEffect, useRef, useState, type JSX } from "react";
 import { Hand } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { VisitorRoomChip } from "@/components/collab/visitor-room-chip";
 import { RoomClosedPanel, signedRoomClosedCopy } from "@/components/collab/room-closed-panel";
 import { RoomCountdownCard } from "@/components/collab/room-countdown";
 import { RoomReactions } from "@/components/collab/room-reactions";
+import { RoomWaitingLine } from "@/components/collab/room-waiting-line";
 import { useRoomExtras } from "@/lib/realtime/use-room-extras";
 import { visitorRoomsEnabled, type VisitorIdentity } from "@/lib/realtime/visitor-rooms";
 import { readVoteLinkFragment, type VoteCrypto } from "@/lib/realtime/vote-room/crypto";
 import { isSignedRoomClosed } from "@/lib/realtime/use-signed-room";
 import type { WallPost, WallRefusal, WallRoomTool } from "@/lib/realtime/wall-room/protocol";
 import { useWallRoom, type MyPost } from "@/lib/realtime/wall-room/use-wall-room";
+import { AMR_AUDIENCE_WALL } from "@/lib/mascot/pictures/audience-wall";
+import { AMR_HIDDEN_UNTIL_REVEAL } from "@/lib/mascot/pictures/hidden-until-reveal";
+import { AMR_RESULTS_ARE_IN } from "@/lib/mascot/pictures/results-are-in";
+import { AMR_WAITING_FOR_HOST } from "@/lib/mascot/pictures/waiting-for-host";
 import { WallPostForm } from "./wall-post-form";
 import { WallPostList } from "./wall-post-list";
 import { WallScoreCard } from "./wall-score-card";
@@ -233,7 +239,7 @@ function ParticipantWallRoom({
   return (
     <main className="mx-auto min-h-screen-dvh w-full max-w-3xl space-y-5 px-4 py-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-1">
           <h1 className="break-words text-xl font-bold text-text">
             {round?.prompt ?? `Live ${toolName}`}
           </h1>
@@ -262,9 +268,9 @@ function ParticipantWallRoom({
         <RoomClosedPanel {...signedRoomClosedCopy(status, room.endReason)} onLeave={onLeave} />
       ) : status !== "live" ? (
         <div className="space-y-3">
-          <p role="status" className="text-sm text-sub">
+          <RoomWaitingLine waiting={status === "waiting"}>
             {status === "waiting" ? "Waiting for the host…" : "Connecting to the room…"}
-          </p>
+          </RoomWaitingLine>
           <Button type="button" variant="outline" onClick={handleLeave}>
             Leave
           </Button>
@@ -273,9 +279,11 @@ function ParticipantWallRoom({
         <div className="space-y-5">
           <RoomCountdownCard timer={extras.timer} />
           {!round ? (
-            <p role="status" className="text-sm text-sub">
-              Waiting for the host to put up a prompt…
-            </p>
+            <AmrBeside picture={AMR_WAITING_FOR_HOST}>
+              <p role="status" className="text-sm text-sub">
+                Waiting for the host to put up a prompt…
+              </p>
+            </AmrBeside>
           ) : (
             <>
               {round.scoring === "open" && round.posts ? (
@@ -287,9 +295,11 @@ function ParticipantWallRoom({
                   headingRef={scoreHeadingRef}
                 />
               ) : round.scoring === "shown" ? (
-                <p ref={totalsRef} tabIndex={-1} className="text-sm text-sub outline-none">
-                  The host is showing the totals: the best-scored posts come first.
-                </p>
+                <AmrBeside picture={AMR_RESULTS_ARE_IN}>
+                  <p ref={totalsRef} tabIndex={-1} className="text-sm text-sub outline-none">
+                    The host is showing the totals: the best-scored posts come first.
+                  </p>
+                </AmrBeside>
               ) : handsFirst ? (
                 handRow
               ) : round.open ? (
@@ -309,10 +319,15 @@ function ParticipantWallRoom({
 
               {handsFirst ? null : round.posts === null ? (
                 <section className="space-y-2" aria-label="Your posts">
-                  <p className="rounded-lg border border-dashed border-border px-3 py-2.5 text-sm text-sub">
-                    {round.count} {round.count === 1 ? "post" : "posts"} so far. The host shows them
-                    all at once.
-                  </p>
+                  <AmrBeside
+                    picture={AMR_HIDDEN_UNTIL_REVEAL}
+                    className="rounded-lg border border-dashed border-border px-3 py-2.5"
+                  >
+                    <p className="text-sm text-sub">
+                      {round.count} {round.count === 1 ? "post" : "posts"} so far. The host shows
+                      them all at once.
+                    </p>
+                  </AmrBeside>
                   {room.mine.length > 0 && (
                     <ol className="space-y-2">
                       {room.mine.map((p) => (
@@ -356,6 +371,7 @@ function ParticipantWallRoom({
                         : undefined
                     }
                     emptyText="Nothing on the wall yet."
+                    emptyPicture={round.open && !round.scoring ? AMR_AUDIENCE_WALL : undefined}
                   />
                   {room.mine
                     .filter((p) => !round.posts?.some((x) => x.id === p.id))

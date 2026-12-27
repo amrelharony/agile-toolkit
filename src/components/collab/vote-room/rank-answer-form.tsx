@@ -197,7 +197,7 @@ export function RankAnswerForm({
                 type="button"
                 variant="outline"
                 data-unplaced=""
-                className="h-auto w-full justify-start whitespace-normal py-2.5 text-left"
+                className="h-auto md-fine:h-auto w-full justify-start whitespace-normal py-2.5 text-left"
                 onClick={() => place(option.id, i)}
               >
                 <span className="font-data text-sub">{ordinal(order.length + 1)}:</span>

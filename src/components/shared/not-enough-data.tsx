@@ -4,6 +4,8 @@ import { needMore, type SampleKind } from "@/lib/analytics/min-sample";
 import { cn } from "@/lib/utils";
 import { InkArt } from "@/components/ink/ink-art";
 import { NO_DATA } from "@/lib/ink/drawings/marks";
+import { AmrStill } from "@/components/shared/amr-still";
+import { AMR_NEED_MORE } from "@/lib/mascot/pictures/need-more";
 
 /**
  * In place of a chart or statistic that needs more data:
@@ -38,12 +40,17 @@ export function NotEnoughData({
     <p
       role="status"
       className={cn(
-        "flex items-center gap-2 rounded-lg border border-dashed border-border px-3 py-2.5 text-sm text-sub",
+        "flex items-center rounded-lg border border-dashed border-border px-3 py-2.5 text-sm text-sub",
+        amr ? "gap-3" : "gap-2",
         className
       )}
     >
-      {/* An empty chart with a pencil about to plot its next point. */}
-      <InkArt drawing={NO_DATA} className="-my-1.5 h-8 w-8 shrink-0" pace={700} />
+      {amr ? (
+        <AmrStill picture={AMR_NEED_MORE} size="sm" decorative />
+      ) : (
+        /* An empty chart with a pencil about to plot its next point. */
+        <InkArt drawing={NO_DATA} className="-my-1.5 h-8 w-8 shrink-0" pace={700} />
+      )}
       <span>
         {instead ?? `${action} ${more} more ${more === 1 ? unit[0] : unit[1]} to see ${what}.`}
       </span>

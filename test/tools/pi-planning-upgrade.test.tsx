@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -34,6 +34,8 @@ import {
   type PiState,
 } from "@/app/(tools)/pi-planning/store";
 import { cellLoad, overloads, teamLoad } from "@/app/(tools)/pi-planning/load";
+import { loadChartText } from "@/app/(tools)/pi-planning/load-chart";
+import { generatePiPlanningPrompts } from "@/lib/ai-prompts/pi-planning";
 import { piVerdict } from "@/app/(tools)/pi-planning/verdict";
 import { toMarkdown } from "@/app/(tools)/pi-planning/markdown";
 import { buildExample, withoutExample } from "@/app/(tools)/pi-planning/example";
@@ -171,6 +173,47 @@ describe("load vs capacity", () => {
   });
 });
 
+describe("decimal points (153)", () => {
+  const tenths = (velocity: number, points: number[], over: Partial<PiState> = {}) =>
+    board({
+      teams: [{ id: "t1", name: "Orders", velocity }],
+      items: points.map((n, i) => item(`f${i}`, { points: n })),
+      ...over,
+    });
+
+  it("reads 1.1 and 2.2 points as exactly a velocity of 3.3, not over it", () => {
+    const s = tenths(3.3, [1.1, 2.2]);
+    expect(cellLoad(s, s.teams[0], 0)).toMatchObject({ planned: 3.3, capacity: 3.3, over: false });
+    expect(overloads(s)).toEqual([]);
+    const low = tenths(0.8, [0.1, 0.7]);
+    expect(cellLoad(low, low.teams[0], 0).planned).toBe(0.8);
+    // Velocity × iterations has the same noise: 1.1 × 3.
+    const pi = tenths(1.1, [1]);
+    expect(teamLoad(pi, pi.teams[0]).capacity).toBe(3.3);
+    // A size typed with more decimals is still compared as typed.
+    const fine = tenths(3.326, [3.326]);
+    expect(cellLoad(fine, fine.teams[0], 0).over).toBe(false);
+  });
+
+  it("shows the sums as typed on the board, its tiles, the chart's table and the export", () => {
+    const s = tenths(3.3, [1.1, 2.2, 0.1]);
+    s.teams.push({ id: "t2", name: "Ledger", velocity: 1.1 });
+    s.items.push(
+      item("l", { teamId: "t2", points: 0.2 }),
+      item("m", { teamId: "t2", points: 0.1 })
+    );
+    seedBoard(s);
+    renderBoard();
+    expect(screen.getByText("Over capacity by 0.1 pts")).toBeInTheDocument();
+    expect(document.body.textContent).toContain("3.4 / 3.3 pts");
+    expect(document.body.textContent).toContain("0.3 of 3.3 pts planned");
+    expect(document.body.textContent).toContain("of 13.2 capacity");
+    expect(`${document.body.textContent}${toMarkdown(s, map(), TODAY)}`).not.toMatch(
+      /\d\.\d{4,}|e-\d/
+    );
+  });
+});
+
 describe("verdict", () => {
   it("states planned against capacity, overloads and open dependencies", () => {
     expect(piVerdict(board({ teams: [] }), { nodes: [], edges: [] }, TODAY)).toBe(
@@ -191,6 +234,29 @@ describe("verdict", () => {
     expect(piVerdict(noVelocity, { nodes: [], edges: [] }, TODAY)).toBe(
       "2 teams plan 0 feature points (1 team without a velocity yet); no team is over capacity."
     );
+    const alone = board({ teams: [{ id: "t1", name: "Checkout", velocity: 10 }] });
+    expect(piVerdict(alone, { nodes: [], edges: [] }, TODAY)).toBe(
+      "1 team plans 0 feature points against a capacity of 30 (0%); no team is over capacity."
+    );
+  });
+
+  it("names no most loaded team while every team's load is the same", () => {
+    expect(loadChartText(board()).summary).toBe(
+      "2 teams have each planned 0% of their PI capacity."
+    );
+    expect(loadChartText(board({ items: [item("a", { points: 6 })] })).summary).toBe(
+      "Checkout is the most loaded at 20% of its PI capacity; Payments has the most room at 0%."
+    );
+  });
+
+  it("tells an AI prompt a velocity isn't set instead of giving it 0", () => {
+    const [balance] = generatePiPlanningPrompts({
+      teams: [{ id: "t1", name: "Checkout" }],
+      items: [],
+      iterations: 3,
+      overloads: [],
+    });
+    expect(balance.prompt).toContain("| Checkout | Not set |");
   });
 
   it("says how many features aren't sized, since the points leave them out", () => {
@@ -803,6 +869,110 @@ describe("PI Planning, after review", () => {
     expect(screen.getByRole("button", { name: "Edit Refund API v2" })).toHaveFocus();
   });
 
+  const renameTeam = (from: string, to: string) => {
+    fireEvent.click(screen.getByRole("button", { name: `Edit team ${from}` }));
+    const form = editorOf("Save team");
+    fireEvent.change(within(form).getByLabelText(/^Team name/), { target: { value: to } });
+    fireEvent.submit(form);
+  };
+  const labels = () => map().nodes.map((x) => x.label);
+
+  it("lets a long team name an item waits on wrap on a phone", () => {
+    seedBoard(board({ items: [linked("d1", "Refund API")] }));
+    renderBoard();
+    expect(screen.getByText("Waits on Payments")).toHaveClass("min-w-0");
+  });
+
+  it("renames a team that others wait on everywhere: the item, the map and the Move menu (150)", () => {
+    const d = linked("d1", "Refund API");
+    // Its edge was deleted on the map: the card goes by the name it stored.
+    const loose = item("d2", { kind: "dependency", title: "Refund status", dependsOn: "payments" });
+    seedBoard(board({ items: [d, { ...loose, points: undefined }] }));
+    renderBoard();
+    renameTeam("Payments", "Billing");
+    expect(labels()).toEqual(["Checkout", "Billing"]);
+    expect(map().edges.map((x) => x.id)).toEqual([d.edgeId]);
+    expect(screen.getByText("Waits on Billing")).toBeInTheDocument();
+    expect(screen.getByText(/^Waits on Billing\. Not on the Dependency Map/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/payments/i);
+    expect(stored().items.map((i) => [i.edgeId, i.dependsOn])).toEqual([
+      [d.edgeId, "Billing"],
+      [undefined, "Billing"],
+    ]);
+    // A team can't wait on itself, under its new name either.
+    openMenu("Move Refund API");
+    expect(
+      screen.getByRole("menuitem", { name: "Billing, iteration 1 (waits on this team)" })
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("moves the dependencies onto a node that already has the team's new name (150)", () => {
+    const a = linked("d1", "Refund API");
+    seedBoard(board({ items: [a] }));
+    useWorkspaceStore.getState().upsertDependencyMap({
+      ...map(),
+      nodes: [...map().nodes, { id: "b", label: "Billing" }],
+      edges: [...map().edges, { id: "theirs", from: "b", to: map().nodes[1].id, kind: "needs" }],
+    });
+    const [checkout, payments] = map().nodes.map((x) => x.id);
+    renderBoard();
+    renameTeam("Payments", "Billing");
+    expect(screen.getByText("Waits on Billing")).toBeInTheDocument();
+    // Someone else's edge, and the node it hangs on, stay as they drew them.
+    expect(map().edges).toMatchObject([
+      { id: a.edgeId, from: checkout, to: "b" },
+      { id: "theirs", from: "b", to: payments },
+    ]);
+    expect(labels()).toEqual(["Checkout", "Payments", "Billing"]);
+  });
+
+  it("joins the same open dependency already on the map, filling its gaps, not doubling it (150)", () => {
+    const a = linked("d1", "Refund API");
+    seedBoard(board({ items: [a] }));
+    const [checkout] = map().nodes.map((x) => x.id);
+    useWorkspaceStore.getState().upsertDependencyMap({
+      ...map(),
+      nodes: [...map().nodes, { id: "b", label: "Billing" }],
+      edges: [
+        ...map().edges.map((e) => ({ ...e, due: "2026-11-30", status: "at-risk" as const })),
+        { id: "theirs", from: checkout, to: "b", kind: "needs", owner: "Nour" },
+      ],
+    });
+    renderBoard();
+    renameTeam("Payments", "Billing");
+    expect(map().edges).toEqual([
+      {
+        id: "theirs",
+        from: checkout,
+        to: "b",
+        kind: "needs",
+        owner: "Nour",
+        due: "2026-11-30",
+        note: "Refund API",
+        status: "at-risk",
+      },
+    ]);
+    expect(stored().items[0]).toMatchObject({ edgeId: "theirs", dependsOn: "Billing" });
+    expect(screen.getByText("Waits on Billing")).toBeInTheDocument();
+  });
+
+  it("never turns a dependency into a team waiting on itself (150)", () => {
+    // Checkout waits on "Card scheme", which isn't a team here; then takes that name.
+    const d = item("d1", { kind: "dependency", title: "Rules", dependsOn: "Card scheme" });
+    const edgeId = syncDependencyEdge(null, d, {
+      teamName: "Checkout",
+      dependsOn: "Card scheme",
+      title: d.title,
+    });
+    seedBoard(board({ items: [{ ...d, points: undefined, edgeId }] }));
+    renderBoard();
+    renameTeam("Checkout", "Card scheme");
+    const [edge] = map().edges;
+    expect(map().edges).toHaveLength(1);
+    expect(edge.from).not.toBe(edge.to);
+    expect(edge.id).toBe(edgeId);
+  });
+
   it("keeps an item's edge when only its title changes after nodes were renamed on the map", () => {
     const d = linked("d1", "Refund API");
     seedBoard(board({ items: [d] }));
@@ -842,6 +1012,21 @@ describe("PI Planning, after review", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("Cut the PI to 1 iteration?");
   });
 
+  it("keeps iterations added since the cut, and the items in them, when it is undone", () => {
+    seedBoard(board({ iterations: 2, items: [item("late", { iteration: 1 })] }));
+    renderBoard();
+    const count = () => screen.getByLabelText(/^Iterations in the PI/);
+    fireEvent.change(count(), { target: { value: "1" } });
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Remove iterations" })
+    );
+    const back = lastToast()[1];
+    fireEvent.change(count(), { target: { value: "4" } });
+    expect(count()).toHaveValue("4");
+    act(() => back.action.onClick());
+    expect(count()).toHaveValue("4");
+  });
+
   it("puts focus back on an objective's Edit button after cancelling", () => {
     seedBoard(
       board({ objectives: [{ id: "o1", teamId: "t1", title: "Guest checkout", committed: true }] })
@@ -850,6 +1035,39 @@ describe("PI Planning, after review", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit objective Guest checkout" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("button", { name: "Edit objective Guest checkout" })).toHaveFocus();
+  });
+
+  it("moves focus to a place still on the page when an item, objective or team is removed", async () => {
+    seedBoard(
+      board({
+        items: [item("a", { title: "Saved cards" })],
+        objectives: [
+          { id: "o1", teamId: "t1", title: "Guest checkout", committed: true },
+          { id: "o2", teamId: "t1", title: "One page", committed: true },
+        ],
+      })
+    );
+    renderBoard();
+    const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    press("Delete Saved cards");
+    expect(screen.getByRole("button", { name: "Add item to Checkout, iteration 1" })).toHaveFocus();
+    press("Delete objective Guest checkout");
+    expect(screen.getByRole("button", { name: "Edit objective One page" })).toHaveFocus();
+    press("Delete objective One page");
+    expect(screen.getByLabelText(/^Team\b(?! name)/)).toHaveFocus();
+    press("Remove team Checkout");
+    expect(screen.getByRole("button", { name: "Edit team Payments" })).toHaveFocus();
+    press("Remove team Payments");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Load an example" })).toHaveFocus()
+    );
+  });
+
+  it("gives a due date's year when it isn't this year's", () => {
+    const { edgeId } = linkDependency({ from: "Checkout", to: "Payments", due: "2099-12-31" })!;
+    seedBoard(board({ items: [item("d", { kind: "dependency", dependsOn: "Payments", edgeId })] }));
+    renderBoard();
+    expect(screen.getByText("due 31 Dec 2099")).toBeInTheDocument();
   });
 
   it("leaves an old item titled like its own team to edit rather than drawing a self-wait", () => {

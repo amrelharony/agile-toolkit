@@ -9,7 +9,14 @@
  * use whatever it was.
  */
 
-import { cardWords, keywordThemes, stem } from "@/app/(tools)/retro/themes";
+import {
+  allWords,
+  cardWords,
+  isGrammarWord,
+  keywordThemes,
+  stem,
+  withoutLinks,
+} from "@/app/(tools)/retro/themes";
 import type { RetroCard } from "@/app/(tools)/retro/types";
 
 /** Filler common in a room's answers and questions, on top of Retro's stop words. */
@@ -53,9 +60,21 @@ export const WALL_STOP_WORDS: ReadonlySet<string> = new Set([
   "anyone",
 ]);
 
-/** The words of a post worth counting: Retro's rules, then the wall's own filler. */
+/** The words of a post worth counting: Retro's rules, without links, then the wall's own filler. */
 export function postWords(text: string): string[] {
-  return cardWords(text).filter((w) => !WALL_STOP_WORDS.has(w));
+  return cardWords(withoutLinks(text)).filter((w) => !WALL_STOP_WORDS.has(w));
+}
+
+/**
+ * What a post says when every word of it is filler: "good", "very good" and
+ * "no" are whole answers to "In one word, how is the sprint going?". Its
+ * grammar words only when it has nothing else to say and is one word.
+ */
+function fillerAnswer(text: string): string[] {
+  if (postWords(text).length > 0) return [];
+  const all = allWords(withoutLinks(text)).filter((w) => w.length <= 30);
+  const said = all.filter((w) => !isGrammarWord(w));
+  return said.length > 0 || all.length > 1 ? said : all;
 }
 
 /** Part of a word: a letter or mark (any script), a digit or an apostrophe. */
@@ -191,12 +210,24 @@ export function wordCloud(
   return wordCloudView(texts, { max }).words;
 }
 
-/** The word cloud (`wordCloud`), with the count of words it leaves out. */
+/**
+ * The word cloud (`wordCloud`), with the count of words it leaves out. With
+ * `answers` each text is somebody's answer: filler that is all one of them
+ * says ("good") counts, in every post that uses it.
+ */
 export function wordCloudView(
   texts: readonly (string | readonly string[])[],
   { max = 40 }: { max?: number } = {}
 ): WordCloudView {
   const byStem = new Map<string, { posts: number; forms: Map<string, number> }>();
+  const said = new Set(answers ? texts.flatMap(fillerAnswer) : []);
+  // A grammar word counts only where it is the whole answer: "no" as one
+  // doesn't make "no tests" and "no docs" posts about it.
+  const wordsOf = (text: string) => {
+    if (said.size === 0) return postWords(text);
+    const filler = allWords(withoutLinks(text)).filter((w) => said.has(w) && !isGrammarWord(w));
+    return [...postWords(text), ...filler, ...fillerAnswer(text).filter(isGrammarWord)];
+  };
   for (const text of texts) {
     const seen = new Set<string>();
     for (const w of typeof text === "string" ? postWords(text) : text) {
@@ -266,8 +297,9 @@ export function keywordGroups(
   const cards: RetroCard[] = posts.map((p) => ({
     id: p.id,
     columnKey: "wall",
-    // Only the wall's own filler is taken out first; Retro drops the rest.
-    text: postWords(p.text).join(" "),
+    // Only the wall's own filler is taken out first; Retro drops the rest. A
+    // post that is only a link stays one, so that it counts as a post.
+    text: withoutLinks(p.text).trim() ? postWords(p.text).join(" ") : p.text,
     votes: p.votes ?? 0,
     groupedWith: null,
     isActionItem: false,

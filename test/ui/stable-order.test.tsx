@@ -87,5 +87,25 @@ describe("ResortChip", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Ratings changed since the last sort.");
     fireEvent.click(screen.getByRole("button", { name: "Re-sort" }));
     expect(onResort).toHaveBeenCalledTimes(1);
+    // The button goes with the sort: focus stays here, not on the page's body.
+    rerender(<ResortChip isStale={false} onResort={onResort} what="Ratings" />);
+    expect(screen.getByRole("status")).toHaveFocus();
+  });
+
+  it("keeps its place above the rows, so showing up doesn't push them down", () => {
+    const { rerender } = render(<ResortChip isStale={false} onResort={vi.fn()} />);
+    const place = screen.getByRole("status").className;
+    // As tall as the small button inside it, with a mouse and on a touch screen.
+    expect(place.split(" ")).toEqual(
+      expect.arrayContaining(["min-h-9", "pointer-coarse:min-h-11"])
+    );
+    expect(place).not.toMatch(/flex-wrap/);
+
+    rerender(<ResortChip isStale onResort={vi.fn()} />);
+    expect(screen.getByRole("status").className).toBe(place);
+    // One row: the text wraps beside the button instead of pushing it under.
+    const button = screen.getByRole("button", { name: "Re-sort" });
+    expect(button.parentElement).toBe(screen.getByRole("status"));
+    expect(button).toHaveClass("shrink-0", "min-h-[36px]", "pointer-coarse:min-h-11");
   });
 });

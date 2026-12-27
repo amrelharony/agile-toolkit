@@ -9,8 +9,9 @@
  * "Add the next six sessions to your calendar".
  */
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarPlus, Trash2, UserPlus } from "lucide-react";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PeoplePicker, PersonPicker } from "@/components/team/person-picker";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ import {
   withMember,
 } from "@/lib/community/model";
 import { COMMUNITY_OF_PRACTICE_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_NO_TEAM } from "@/lib/mascot/pictures/no-team";
 import {
   COMMUNITY_CADENCES,
   COMMUNITY_MEMBER_ROLES,
@@ -144,11 +146,14 @@ function Members({ handle, today }: { handle: CommunityHandle; today: string }) 
       >
         Members
       </h3>
-      <p className="text-sm text-sub">
-        {members.length === 0
-          ? "No members yet."
-          : `${plural(members.length, "member")}: ${counts.core} core, ${counts.regular} regular, ${counts["drop-in"]} ${counts["drop-in"] === 1 ? "drops" : "drop"} in.`}
-      </p>
+      <div className="flex items-center gap-3">
+        {members.length === 0 && <AmrStill picture={AMR_NO_TEAM} size="sm" decorative />}
+        <p className="min-w-0 text-sm text-sub">
+          {members.length === 0
+            ? "No members yet."
+            : `${plural(members.length, "member")}: ${counts.core} core, ${counts.regular} regular, ${counts["drop-in"]} ${counts["drop-in"] === 1 ? "drops" : "drop"} in.`}
+        </p>
+      </div>
       {members.length > 0 && (
         <ul className="divide-y divide-border rounded-md border border-border">
           {members.map((m) => (
@@ -292,6 +297,9 @@ export function validateRhythm(d: RhythmDraft): Validation<RhythmValues, keyof R
   };
 }
 
+const sameRhythm = (a: RhythmDraft, b: RhythmDraft) =>
+  a.every === b.every && a.from === b.from && a.time === b.time && a.minutes === b.minutes;
+
 const draftOf = (c: PracticeCommunity): RhythmDraft => ({
   every: c.cadence?.every ?? "",
   from: c.cadence?.from ?? "",
@@ -321,6 +329,16 @@ function Rhythm({ handle, today }: { handle: CommunityHandle; today: string }) {
       log(COMMUNITY_OF_PRACTICE_ACTIONS.COMMUNITY_UPDATED, { communityId: c.id });
     },
   });
+  // The tab stays mounted while another shows: a rhythm saved elsewhere (another
+  // tab, Amr) shows here too, unless one is being typed.
+  const stored = useRef(draftOf(c));
+  useEffect(() => {
+    const was = stored.current;
+    stored.current = draftOf(c);
+    if (!sameRhythm(was, stored.current) && sameRhythm(form.draft, was)) form.reset(stored.current);
+    // Only when the saved rhythm changes: typing alone never resets the form.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.cadence]);
   const next = nextSessionDays(c.cadence, today, 3);
   const noTime = !c.cadence?.time;
 
@@ -410,7 +428,7 @@ function Rhythm({ handle, today }: { handle: CommunityHandle; today: string }) {
         <Button
           type="button"
           variant="outline"
-          className="gap-1.5"
+          className="h-auto max-w-full gap-1.5 whitespace-normal py-1.5 md-fine:h-auto"
           disabled={noTime || next.length === 0}
           aria-describedby={noTime ? `${c.id}-calendar-why` : undefined}
           onClick={() => void addToCalendar()}

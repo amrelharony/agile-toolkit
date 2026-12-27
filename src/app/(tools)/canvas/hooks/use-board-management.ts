@@ -26,8 +26,13 @@ export interface BoardManagement {
   duplicateBoard: () => void;
   /** Makes a board called `name` of `objects` (an earlier version of the open one) and opens it. */
   openAsBoard: (objects: readonly WhiteboardObject[], name: string) => void;
-  /** Renames the open board (blank names become "Untitled board"). */
-  renameBoard: (name: string) => void;
+  /**
+   * Renames the open board (blank names become "Untitled board"). `opened`
+   * is the board as its name field opened on it: a name left as it was
+   * saves nothing, nor does one typed for a board no longer open, so a
+   * rename from another tab or person meanwhile stays.
+   */
+  renameBoard: (name: string, opened?: Whiteboard) => void;
   /**
    * Deletes the open board, at once, and opens the next one. Asking
    * first is the caller's job (DeleteBoardDialog).
@@ -57,7 +62,11 @@ export function useBoardManagement(): BoardManagement {
   const createBoard = useCallback(() => {
     const now = new Date().toISOString();
     const id = wbId("wb_board");
-    upsertBoard({ id, name: `Board ${boards.length + 1}`, createdAt: now, updatedAt: now });
+    // The next number free: with one deleted, the count's name is taken.
+    const taken = new Set(boards.map((b) => b.name));
+    let n = boards.length + 1;
+    while (taken.has(`Board ${n}`)) n += 1;
+    upsertBoard({ id, name: `Board ${n}`, createdAt: now, updatedAt: now });
     setActiveBoard(id);
     log(CANVAS_ACTIONS.BOARD_CREATED, { boardId: id, totalBoards: boards.length + 1 });
     // Cross-tool signal — anything subscribed to "whiteboard.boardCreated"
@@ -69,7 +78,7 @@ export function useBoardManagement(): BoardManagement {
       toolId: "canvas",
       payload: { boardId: id },
     });
-  }, [boards.length, upsertBoard, setActiveBoard, log]);
+  }, [boards, upsertBoard, setActiveBoard, log]);
 
   /** A copy of the open board as `objects` has it, called `name`, and opened. */
   const openCopy = useCallback(
@@ -115,8 +124,9 @@ export function useBoardManagement(): BoardManagement {
   }, [board, boards, openCopy]);
 
   const renameBoard = useCallback(
-    (name: string) => {
+    (name: string, opened?: Whiteboard) => {
       if (!board) return;
+      if (opened && (opened.id !== board.id || name === opened.name)) return;
       // R11-fix: reject empty / whitespace-only names. The previous
       // implementation accepted "" and the board picker rendered a
       // blank <option> the user couldn't visually identify or recover.

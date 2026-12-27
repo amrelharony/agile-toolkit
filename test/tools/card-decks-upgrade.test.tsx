@@ -216,11 +216,37 @@ describe("the table", () => {
     expect(readCardDecks().rounds.retro).toHaveLength(2);
   });
 
+  it("keeps a card dealt since the shuffle on the table when the shuffle is undone", async () => {
+    await mount();
+    click(button("Deal a card"));
+    click(button("Deal a card"));
+    click(button("Shuffle"));
+    vi.spyOn(Math, "random").mockReturnValue(0.99);
+    click(button("Deal a card"));
+    const [since] = readCardDecks().rounds.retro[0];
+    expect(dealt()).toHaveLength(1);
+    const shown = dealt()[0];
+    await undoOf("Shuffled Retro prompts: 2 cards back in the deck")();
+    expect(dealt()).toEqual([shown]);
+    const round = readCardDecks().rounds.retro;
+    expect(round.at(-1)).toEqual([since]);
+    expect(new Set(round.flat()).size).toBe(3);
+  });
+
   it("says a fresh deck is already shuffled, without an Undo", async () => {
     await mount();
     click(button("Shuffle"));
-    expect(tableStatus()).toContain("The deck is shuffled");
+    expect(tableStatus()).toContain(
+      `The deck is shuffled. All ${retro.cards.length} cards can be dealt.`
+    );
     expect(h.toast).not.toHaveBeenCalled();
+  });
+
+  it("counts only the starred cards when a fresh deck is shuffled under starred-only", async () => {
+    useCardDecks.setState({ starredOnly: true, starred: [`retro/${retro.cards[0].id}`] });
+    await mount();
+    click(button("Shuffle"));
+    expect(tableStatus()).toContain("The deck is shuffled. The starred card can be dealt.");
   });
 
   it("ends the round when every card is dealt, cheers once, and keeps focus on Deal", async () => {
@@ -273,6 +299,9 @@ describe("the table", () => {
     const table = screen.getByRole("list", { name: "The card dealt" });
     expect(table.textContent).toContain("Spike");
     expect(table.textContent).toContain("timeboxed piece of research");
+    // A link on a card can't push the page wider than a phone (jsdom has no
+    // layout; measured in a browser at 360 px, where it was 436 px wide).
+    expect(within(table).getByRole("listitem")).toHaveClass("min-w-0");
     expect(readCardDecks().deckId).toBe("splitting");
   });
 
@@ -331,6 +360,19 @@ describe("marks", () => {
       })
     );
     expect(counts()).toBe(`0 of ${n - 1} cards dealt this round · ${n - 1} left · 1 set aside`);
+  });
+
+  it("says how many starred cards a shuffle brings back under starred-only", async () => {
+    useCardDecks.setState({
+      starredOnly: true,
+      starred: [`retro/${retro.cards[0].id}`, `retro/${retro.cards[1].id}`],
+      rounds: { retro: [[retro.cards[0].id]] },
+    });
+    await mount();
+    click(button("Shuffle"));
+    expect(tableStatus()).toContain("Shuffled. All 2 starred cards can be dealt again.");
+    undoOf("Shuffled Retro prompts: 1 card back in the deck")();
+    expect(tableStatus()).not.toContain("Shuffled");
   });
 
   it("counts the starred cards under starred-only", async () => {
@@ -457,6 +499,73 @@ describe("the team's own decks", () => {
     expect(readCardDecks().decks[0].cards).toEqual(OWN.cards);
   });
 
+  it("writes only what the form changed, so another tab's cards and name stay", async () => {
+    useCardDecks.setState({ decks: [OWN], deckId: "deck_own" });
+    await mount();
+    click(button("Edit Offsite"));
+    // Another tab takes the first card out and adds one, while the form is open.
+    act(() =>
+      useCardDecks.setState({
+        decks: [{ ...OWN, cards: [OWN.cards[1], { id: "c9", text: "From the other tab?" }] }],
+      })
+    );
+    fireEvent.change(screen.getByLabelText(/Deck name/), { target: { value: "Away day" } });
+    click(button("Save the deck"));
+    const deck = readCardDecks().decks[0];
+    expect(deck.name).toBe("Away day");
+    expect(deck.cards.map((c) => c.text)).toEqual(["Second question?", "From the other tab?"]);
+    expect(h.toast).not.toHaveBeenCalled();
+  });
+
+  it("offers New deck again when the deck being edited is deleted in another tab", async () => {
+    useCardDecks.setState({ decks: [OWN], deckId: "deck_own" });
+    await mount();
+    click(button("Edit Offsite"));
+    expect(screen.queryByRole("button", { name: "New deck" })).toBeNull();
+    act(() => useCardDecks.setState({ decks: [], deckId: "retro" }));
+    expect(button("New deck")).toBeTruthy();
+    expect(screen.getByText(/No decks of your own yet/)).toBeTruthy();
+  });
+
+  it("keeps a new deck's draft when another deck is deleted", async () => {
+    useCardDecks.setState({ decks: [OWN], deckId: "deck_own" });
+    await mount();
+    click(button("New deck"));
+    fireEvent.change(cardsField(), { target: { value: "One?\nTwo?\none?" } });
+    expect(screen.getByText(/2 so far/)).toBeTruthy();
+    click(button("Delete Offsite"));
+    expect((cardsField() as HTMLTextAreaElement).value).toBe("One?\nTwo?\none?");
+  });
+
+  // Finding 213: the card taken out was back in the deck, but no longer dealt.
+  it("puts the cards an edit took out back as dealt this round, keeping what came since", async () => {
+    const cards = ["Alpha?", "Bravo?", "Charlie?", "Delta?", "Echo?"].map((text) => ({
+      id: text[0],
+      text,
+    }));
+    useCardDecks.setState({
+      decks: [{ ...OWN, cards }],
+      deckId: "deck_own",
+      rounds: { deck_own: [["A"], ["D"], ["E"]] },
+    });
+    await mount();
+    click(button("Edit Offsite"));
+    fireEvent.change(cardsField(), { target: { value: "Bravo?\nCharlie?\nEcho?" } });
+    click(button("Save the deck"));
+    expect(readCardDecks().rounds.deck_own).toEqual([["E"]]);
+    // A deal and a new card before Undo.
+    click(button("Deal a card"));
+    fireEvent.change(screen.getByLabelText(/New card for Offsite/), { target: { value: "Golf?" } });
+    click(button("Add the card"));
+    await undoOf("Saved Offsite: 2 cards taken out")();
+    const state = readCardDecks();
+    expect(state.decks[0].cards.map((c) => c.text)).toEqual([...cards.map((c) => c.text), "Golf?"]);
+    expect(state.rounds.deck_own).toEqual([["A"], ["D"], ["E"], ["B"]]);
+    // Only the cards nobody has had come up from here.
+    click(button("Deal a card"));
+    expect(dealt()).toEqual(["Charlie?"]);
+  });
+
   it("deletes a deck with Undo, which puts back its round and its place on the table", async () => {
     useCardDecks.setState({ decks: [OWN], deckId: "deck_own", rounds: { deck_own: [["c1"]] } });
     await mount();
@@ -473,6 +582,18 @@ describe("the team's own decks", () => {
     expect(dealt()).toEqual(["First question?"]);
   });
 
+  it("leaves the deck picked since on the table when a deleted deck comes back", async () => {
+    useCardDecks.setState({ decks: [OWN], deckId: "deck_own", rounds: { deck_own: [["c1"]] } });
+    await mount();
+    click(button("Delete Offsite"));
+    click(screen.getByRole("radio", { name: "Story splitting" }));
+    const picked = readCardDecks().deckId;
+    await undoOf("Deleted Offsite")();
+    expect(readCardDecks().decks.map((d) => d.id)).toEqual(["deck_own"]);
+    expect(readCardDecks().rounds.deck_own).toEqual([["c1"]]);
+    expect(readCardDecks().deckId).toBe(picked);
+  });
+
   it("puts a removed card back as dealt this round when Undo comes before another deal", async () => {
     useCardDecks.setState({ decks: [OWN], deckId: "deck_own", rounds: { deck_own: [["c1"]] } });
     await mount();
@@ -482,6 +603,42 @@ describe("the team's own decks", () => {
     await undoOf("Removed a card from Offsite")();
     expect(readCardDecks().decks[0].cards).toEqual(OWN.cards);
     expect(readCardDecks().rounds.deck_own).toEqual([["c1"]]);
+  });
+
+  it("deals a removed card back on Undo after another deal, so it can't come up twice", async () => {
+    const cards = [...OWN.cards, { id: "c3", text: "Third question?" }];
+    useCardDecks.setState({
+      decks: [{ ...OWN, cards }],
+      deckId: "deck_own",
+      rounds: { deck_own: [["c1"]] },
+    });
+    await mount();
+    const list = screen.getByRole("region", { name: "Cards in Offsite" });
+    click(within(list).getAllByRole("button", { name: REMOVE_CARD })[0]);
+    click(button("Deal a card"));
+    await undoOf("Removed a card from Offsite")();
+    expect(readCardDecks().rounds.deck_own).toEqual([["c1"], ["c2"]]);
+  });
+
+  it("deals two removed cards back whichever Undo is pressed first", async () => {
+    const cards = [...OWN.cards, { id: "c3", text: "Third question?" }];
+    useCardDecks.setState({
+      decks: [{ ...OWN, cards }],
+      deckId: "deck_own",
+      rounds: { deck_own: [["c1"], ["c2"], ["c3"]] },
+    });
+    await mount();
+    const list = screen.getByRole("region", { name: "Cards in Offsite" });
+    click(within(list).getAllByRole("button", { name: REMOVE_CARD })[0]);
+    const undoFirst = undoOf("Removed a card from Offsite");
+    click(within(list).getAllByRole("button", { name: REMOVE_CARD })[0]);
+    const undoSecond = undoOf("Removed a card from Offsite");
+    expect(readCardDecks().rounds.deck_own).toEqual([["c3"]]);
+    await undoFirst();
+    await undoSecond();
+    const { decks, rounds } = readCardDecks();
+    expect(decks[0].cards).toHaveLength(3);
+    expect(rounds.deck_own.flat().sort()).toEqual(["c1", "c2", "c3"]);
   });
 
   it("adds a card to the deck on the table (no repeats) and removes one with Undo", async () => {
@@ -625,6 +782,18 @@ describe("Ask Amr: a card for the mood", () => {
     );
     await undoOf("Dealt the card Amr picked")();
     expect(readCardDecks().rounds.retro).toBeUndefined();
+  });
+
+  it("takes back only the card it dealt: a card dealt since stays dealt", async () => {
+    await mount();
+    click(button("Pick a card for the mood"));
+    click(within(screen.getByTestId("ai-suggestions")).getByRole("button", { name: /^Deal: / }));
+    const [picked] = readCardDecks().rounds.retro[0];
+    click(button("Deal a card"));
+    const since = readCardDecks().rounds.retro.at(-1);
+    await undoOf("Dealt the card Amr picked")();
+    expect(readCardDecks().rounds.retro).toEqual([since]);
+    expect(since).not.toContain(picked);
   });
 
   it("picks a gentle card for a low mood", async () => {

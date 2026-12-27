@@ -10,7 +10,7 @@
  * dismissing them puts focus back on the button that asked.
  */
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { FileText, NotebookPen, Plus } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AiButton, AiSuggestions } from "@/components/ai";
@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay } from "@/hooks/use-today";
 import type { AiSource } from "@/lib/ai/task-types";
 import { notebookTagInput, notebookTagTask } from "@/lib/ai/tasks/sm-notebook.lite";
 import {
@@ -57,22 +58,28 @@ interface Suggested {
 
 export function NoteForm({
   initial,
+  start,
   today,
   stored,
   knownTags,
   submitLabel,
+  onDraft,
   onSave,
   onCancel,
   resetOnSave = true,
   className,
 }: {
   initial: () => NoteDraft;
+  /** What was left in the form when it was last closed with its tab. */
+  start?: NoteDraft;
   today: string;
   /** The saved note, when editing. */
   stored?: NotebookEntry;
   /** The notebook's tags, most used first, for Amr to reuse. */
   knownTags: readonly string[];
   submitLabel: string;
+  /** What the form holds, each time it changes, for a page that keeps it. */
+  onDraft?: (draft: NoteDraft) => void;
   onSave: (values: NoteValues) => void;
   onCancel?: () => void;
   resetOnSave?: boolean;
@@ -81,6 +88,7 @@ export function NoteForm({
   const [suggested, setSuggested] = useState<Suggested | null>(null);
   const form = useItemForm<NoteDraft, NoteValues, NoteField>({
     initial,
+    start,
     validate: (d) => validateNote(d, today, stored),
     onSave: (values) => {
       setSuggested(null);
@@ -89,6 +97,10 @@ export function NoteForm({
     resetOnSave,
   });
   const { draft, update, errors } = form;
+  const onDraftRef = useRef(onDraft);
+  onDraftRef.current = onDraft;
+  useEffect(() => onDraftRef.current?.(draft), [draft]);
+  useDraftDay(form, stored ? null : "date", today);
   const tools = pickableTools(draft.linkedTool || stored?.linkedTool);
   const blank = !draft.body.trim();
   const announce = useAnnounce();

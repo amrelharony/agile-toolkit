@@ -58,6 +58,8 @@ import { knowSettings, updateKnowSettings } from "@/lib/know-each-other/store";
 import { KNOW_PROMPTS_AI_SENDS } from "@/lib/site/know-disclosure";
 import { KNOW_MAX } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackList } from "@/lib/utils/put-back-list";
+import { keptNote } from "@/lib/utils/undo-note";
 
 const TITLE: Record<KnowPromptPart, string> = {
   manual: "Prompts",
@@ -189,11 +191,16 @@ export function PromptsPanel({
 
   const putStarter = () => {
     const before = list.map((l) => ({ ...l }));
+    const starters = starterPrompts(part).map(promptLine);
     undoable({
       id: `know-prompt-starter-${part}-${nanoid(6)}`,
       label: `Put back the starter ${noun.many}`,
-      apply: () => writeList(part, () => starterPrompts(part).map(promptLine)),
-      revert: () => writeList(part, () => before),
+      apply: () => writeList(part, () => starters),
+      // A line added or edited since stays, with the old lines back around it.
+      revert: () =>
+        writeList(part, (l) =>
+          putBackList(l, before, starters, (x) => x.id, keptNote(`the ${noun.many}`))
+        ),
     });
     logged("starter");
   };

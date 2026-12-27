@@ -21,6 +21,8 @@ export interface PackLoader {
   /** Start loading these packs (no-op for ones loading, loaded or failed). */
   ensure(packs: readonly PackId[]): void;
   isReady(pack: PackId): boolean;
+  /** Its last fetch failed, and it hasn't been fetched again since. */
+  hasFailed(pack: PackId): boolean;
   /** Reuse the same decoded pixels when articulating an active weather pose. */
   image(pack: PackId): HTMLImageElement | undefined;
   /** The URL to paint a pack's cells from. */
@@ -86,6 +88,7 @@ export function createPackLoader(
       }
     },
     isReady: (pack) => state.get(pack) === "ready",
+    hasFailed: (pack) => state.get(pack) === "failed",
     image: (pack) => (state.get(pack) === "ready" ? images.get(pack) : undefined),
     url,
     rows: (pack) => Math.ceil(PACKS[pack].frames / PACK_COLUMNS),

@@ -10,7 +10,7 @@ import {
   type ImpedimentStatus,
 } from "@/lib/impediments/model";
 import { NO_VALUE } from "@/lib/charts/chart-text";
-import { categoryLabel, dayLabel, daysText, severityLabel, titleOf } from "./helpers";
+import { categoryLabel, dayLabel, dayNear, daysText, severityLabel, titleOf } from "./helpers";
 import { impedimentVerdict } from "./verdict";
 
 /** A table cell: one line, pipes escaped. */
@@ -28,7 +28,7 @@ function dueCell(i: Impediment, today: string): string {
   const due = impedimentDueDate(i);
   if (!due) return NO_VALUE;
   const late = daysOverdue(i, today);
-  return late > 0 ? `${dayLabel(due)}, overdue by ${daysText(late)}` : dayLabel(due);
+  return late > 0 ? `${dayNear(due, today)}, overdue by ${daysText(late)}` : dayNear(due, today);
 }
 
 const ageCell = (i: Impediment, today: string) => {
@@ -44,7 +44,7 @@ function unresolvedTable(rows: readonly Impediment[], today: string): string[] {
       (i) =>
         `| ${md(titleOf(i))} | ${md(severityLabel(i.severity))} | ${md(categoryLabel(i.category))} | ${orDash(
           i.owner
-        )} | ${dayLabel(i.raisedAt)} | ${ageCell(i, today)} | ${dueCell(i, today)} |`
+        )} | ${dayNear(i.raisedAt, today)} | ${ageCell(i, today)} | ${dueCell(i, today)} |`
     ),
   ];
 }
@@ -57,7 +57,7 @@ function resolvedTable(rows: readonly Impediment[], today: string): string[] {
       (i) =>
         `| ${md(titleOf(i))} | ${md(severityLabel(i.severity))} | ${md(categoryLabel(i.category))} | ${orDash(
           i.owner
-        )} | ${dayLabel(i.raisedAt)} | ${dayLabel(i.resolvedAt)} | ${ageCell(i, today)} |`
+        )} | ${dayNear(i.raisedAt, today)} | ${dayNear(i.resolvedAt, today)} | ${ageCell(i, today)} |`
     ),
   ];
 }

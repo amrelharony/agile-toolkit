@@ -17,10 +17,11 @@ import {
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useDayClock } from "@/hooks/use-today";
 import { generateOkrsPrompts } from "@/lib/ai-prompts/okrs";
-import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
 import { OKR_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_TARGET } from "@/lib/mascot/pictures/target";
 import {
   isConfidence,
   krBaseline,
@@ -42,6 +43,7 @@ import type {
   Sprint,
   SprintGoal,
 } from "@/lib/stores/workspace-types";
+import { cutText } from "@/lib/utils/cut-text";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
@@ -53,8 +55,8 @@ import {
   newCheckIn,
   newKeyResult,
   newObjective,
-  withKeyResultValues,
-  withObjectiveValues,
+  withKeyResultEdits,
+  withObjectiveEdits,
   type KeyResultValues,
   type ObjectiveValues,
 } from "./forms";
@@ -79,7 +81,7 @@ const NO_SPRINTS: Sprint[] = [];
 /** A name short enough for a one-line toast. */
 function shortName(name: string, max = 40): string {
   const t = name.trim();
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+  return t.length > max ? `${cutText(t, max - 1).trimEnd()}…` : t;
 }
 
 const sameIds = (a: readonly KeyResultCheckIn[] = [], b: readonly KeyResultCheckIn[] = []) =>
@@ -136,15 +138,8 @@ function OkrTracker() {
   const removeOkr = useWorkspaceStore((s) => s.removeOkr);
   const { log } = useHistoryLogger("okrs");
   const announce = useAnnounce();
-  const [now, setNow] = useState(() => new Date());
+  const now = useDayClock();
   const today = todayLocalISO(now);
-  // A page left open past midnight moves on to the new day: the check-in
-  // form would otherwise refuse today as "in the future" and count stale
-  // days from yesterday.
-  useVisibilityTick(true, 60_000, () => {
-    const next = new Date();
-    if (todayLocalISO(next) !== today) setNow(next);
-  });
   const [creating, setCreating] = useState(false);
   const newRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -220,9 +215,11 @@ function OkrTracker() {
     focusSoon(() => newRef.current);
   };
 
-  const editObjective = (okrId: string, values: ObjectiveValues) => {
+  const editObjective = (was: Okr, values: ObjectiveValues) => {
+    const okrId = was.id;
     const before = okrs.find((o) => o.id === okrId);
-    const next = write(okrId, (o) => withObjectiveValues(o, values));
+    // Only what the form changed is written: a field changed since in another tab stays.
+    const next = write(okrId, (o) => withObjectiveEdits(o, was, values));
     if (!before || !next) return;
     const fields = changed(before, next, ["objective", "quarter", "owner", "description"]);
     if (fields.length > 0) record(okrId, OKR_ACTIONS.OBJECTIVE_UPDATED, { okrId, fields });
@@ -280,10 +277,11 @@ function OkrTracker() {
     announce(`Added key result “${shortName(kr.title)}”`);
   };
 
-  const editKr = (okrId: string, krId: string, values: KeyResultValues) => {
+  const editKr = (okrId: string, was: KeyResult, values: KeyResultValues) => {
+    const krId = was.id;
     const before = findKr(okrId, krId);
     if (!before) return;
-    const after = withKeyResultValues(before, values);
+    const after = withKeyResultEdits(before, was, values);
     writeKr(okrId, krId, () => after);
     const fields = changed(before, after, [
       "title",
@@ -458,12 +456,12 @@ function OkrTracker() {
               "Confidence",
               "Last check-in",
             ],
-            rows: shown.flatMap((o) =>
-              o.keyResults.map((kr) => [
-                quarterKey(o.quarter),
-                o.objective,
-                o.owner ?? "",
-                o.description ?? "",
+            rows: shown.flatMap((o) => {
+              const own = [quarterKey(o.quarter), o.objective, o.owner ?? "", o.description ?? ""];
+              // One with no key results yet still has its row, its other cells blank.
+              if (o.keyResults.length === 0) return [[...own, ...Array<string>(10).fill("")]];
+              return o.keyResults.map((kr) => [
+                ...own,
                 kr.title,
                 kr.description ?? "",
                 krDirection(kr),
@@ -474,8 +472,8 @@ function OkrTracker() {
                 krPercent(kr),
                 isConfidence(kr.confidence) ? kr.confidence : "",
                 lastCheckIn(kr)?.date ?? "",
-              ])
-            ),
+              ]);
+            }),
           }}
           jsonData={okrs}
           markdown={markdown}
@@ -499,6 +497,7 @@ function OkrTracker() {
             <ObjectiveForm
               initial={emptyObjective(filter === ALL_QUARTERS ? "" : normalizeQuarter(filter))}
               quarters={quarters}
+              follow={false}
               autoFocus
               submitLabel="Add objective"
               onSave={addObjective}
@@ -509,7 +508,11 @@ function OkrTracker() {
 
         {okrs.length === 0 ? (
           !creating && (
-            <EmptyState icon={Flag} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_TARGET}
+              icon={Flag}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No objectives yet. Press &ldquo;New objective&rdquo; to set one for a quarter, then
               give it key results measured from where they start.
             </EmptyState>
@@ -527,10 +530,13 @@ function OkrTracker() {
                     variant={filter === c.key ? "default" : "outline"}
                     aria-pressed={filter === c.key}
                     onClick={() => setChosen(c.key)}
+                    className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                   >
                     {c.key}
-                    {c.current && <span className="ml-1 text-xs opacity-80">(this quarter)</span>}
-                    <span className="ml-1 font-mono text-xs opacity-80">{c.count}</span>
+                    {c.current && (
+                      <span className="ml-1 shrink-0 text-xs opacity-80">(this quarter)</span>
+                    )}
+                    <span className="ml-1 shrink-0 font-mono text-xs opacity-80">{c.count}</span>
                   </Button>
                 ))}
                 <Button
@@ -557,10 +563,10 @@ function OkrTracker() {
                   sprints={sprints}
                   example={isExampleId(o.id)}
                   handlers={{
-                    onEdit: (v) => editObjective(o.id, v),
+                    onEdit: editObjective,
                     onDelete: () => deleteObjective(o.id),
                     onAddKr: (v) => addKr(o.id, v),
-                    onEditKr: (krId, v) => editKr(o.id, krId, v),
+                    onEditKr: (was, v) => editKr(o.id, was, v),
                     onDeleteKr: (krId) => deleteKr(o.id, krId),
                     onCheckIn: (krId, v) => checkIn(o.id, krId, v),
                     onRemoveCheckIn: (krId, c) => removeCheckIn(o.id, krId, c),

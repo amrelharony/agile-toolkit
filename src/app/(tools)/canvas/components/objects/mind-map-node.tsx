@@ -288,6 +288,7 @@ function NodeEditor({
   return (
     <textarea
       ref={ref}
+      dir="auto"
       aria-label="Mind-map node text"
       maxLength={500}
       defaultValue={initial}

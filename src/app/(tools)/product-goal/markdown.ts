@@ -5,6 +5,7 @@
 
 import type { ProductGoal } from "@/lib/stores/workspace-types";
 import { GOAL_STATUS_LABEL, goalChecks, targetText } from "@/lib/product-goal/model";
+import { savedDay } from "@/lib/utils/formatters";
 
 const line = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ").trim();
 
@@ -44,7 +45,7 @@ export function toMarkdown({
     lines.push("None yet.");
   } else {
     for (const g of history) {
-      const when = (g.closedAt ?? g.updatedAt).slice(0, 10);
+      const when = savedDay(g.closedAt ?? g.updatedAt);
       lines.push(
         `- ${GOAL_STATUS_LABEL[g.status]} ${when}: ${line(g.statement)}${g.note?.trim() ? ` (${line(g.note)})` : ""}`
       );

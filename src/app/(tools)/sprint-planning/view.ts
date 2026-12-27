@@ -46,6 +46,7 @@ import {
 } from "@/lib/sprints/capacity";
 import { hasExampleItems, isExampleId } from "@/components/tool-frame/example-data";
 import { isExampleOnly } from "@/app/(tools)/capacity-planner/model";
+import { orderPlaces } from "@/app/(tools)/prioritizer/order";
 import { listAnd } from "@/lib/charts/chart-text";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { storyNotes } from "@/lib/stories/fields";
@@ -109,6 +110,27 @@ export function backlogStories(
   ).sort(compareBacklogOrder);
 }
 
+/**
+ * The place each backlog story shows, by its id: its item's place in the
+ * decided order as the Prioritizer counts it (`orderPlaces`), not the stored
+ * rank the list is sorted by. A story whose item was deleted shows none, as
+ * its number may be another row's now. With no backlog items to read, each
+ * shows the rank it holds.
+ */
+export function backlogPlaces(
+  stories: readonly Story[],
+  backlogItems: readonly BacklogItem[]
+): ReadonlyMap<string, number> {
+  const places = orderPlaces(backlogItems);
+  const out = new Map<string, number>();
+  for (const s of stories) {
+    const itemId = s.sourceRef?.tool === BACKLOG_SOURCE_TOOL ? s.sourceRef.id : undefined;
+    const place = backlogItems.length === 0 ? s.backlogRank : itemId && places.get(itemId);
+    if (typeof place === "number" && Number.isFinite(place)) out.set(s.id, place);
+  }
+  return out;
+}
+
 /* ── Left over from a closed sprint ──────────────────────────────────── */
 
 /** A sprint that is over: its unfinished stories wait to be carried over. */
@@ -117,10 +139,26 @@ export function isClosed(sprint: Pick<Sprint, "status">): boolean {
 }
 
 export interface LeftoverGroup {
-  sprint: Sprint;
-  /** The closed sprint's stories that aren't done, in stored order. */
+  /** The closed sprint they are from. None: they are in no sprint at all (`strayStories`). */
+  sprint?: Sprint;
+  /** The stories that aren't done, in stored order. */
   stories: Story[];
   points: number;
+}
+
+/**
+ * Unfinished stories that no sprint and no backlog list shows: planned or
+ * started but in no sprint, or in a sprint that is no longer stored.
+ * Removing a sprint used to leave its stories like this (and an agent's
+ * delete kept the dead sprint's id on them), so people still have some.
+ * Shown to be settled here, never rewritten on their own: a story an agent
+ * tracks without sprints looks the same, and the backlog clears its start.
+ */
+export function strayStories(sprints: readonly Sprint[], stories: readonly Story[]): Story[] {
+  const known = new Set(sprints.map((s) => s.id));
+  return stories.filter(
+    (s) => s.status !== "done" && (s.sprintId ? !known.has(s.sprintId) : s.status !== "backlog")
+  );
 }
 
 /**
@@ -128,17 +166,36 @@ export interface LeftoverGroup {
  * stories pointing at it, so they showed in neither the sprint being
  * planned nor the backlog; here each closed sprint with open stories gets
  * a group, newest first, until they are carried over or sent back. The
- * sprint being planned is never its own leftover.
+ * sprint being planned is never its own leftover. Stories in no sprint at
+ * all come last, in a group of their own.
  */
 export function leftoverGroups(
   sprints: readonly Sprint[],
   stories: readonly Story[],
   planningId?: string
 ): LeftoverGroup[] {
-  return sprintsNewestFirst(sprints)
-    .filter((s) => isClosed(s) && s.id !== planningId)
-    .map((sprint) => ({ sprint, ...carryOver(sprint, stories) }))
-    .filter((g) => g.stories.length > 0);
+  const strays = strayStories(sprints, stories);
+  return [
+    ...sprintsNewestFirst(sprints)
+      .filter((s) => isClosed(s) && s.id !== planningId)
+      .map((sprint) => ({ sprint, ...carryOver(sprint, stories) })),
+    { stories: strays, points: totalStoryPoints(strays) },
+  ].filter((g) => g.stories.length > 0);
+}
+
+/** The group's heading: "Left over from Sprint 4", or "In no sprint". */
+export function leftoverTitle(group: Pick<LeftoverGroup, "sprint">): string {
+  return group.sprint ? `Left over from ${group.sprint.name}` : "In no sprint";
+}
+
+/** Why its stories are left over: "Not done when Sprint 4 closed, so they are". */
+export function leftoverReason(group: Pick<LeftoverGroup, "sprint" | "stories">): string {
+  const one = group.stories.length === 1;
+  const soItIs = one ? "so it is" : "so they are";
+  if (group.sprint) return `Not done when ${group.sprint.name} closed, ${soItIs}`;
+  return one
+    ? `Planned or started, but its sprint was removed or it never had one, ${soItIs}`
+    : `Planned or started, but their sprint was removed or they never had one, ${soItIs}`;
 }
 
 /** "Carry over 2 stories (8 points)" */
@@ -481,9 +538,11 @@ export interface StoryDraft {
   title: string;
   /** As typed: blank means "not sized yet". */
   points: string;
+  /** The number field holds text it can't read ("5-"), which it gives as blank. */
+  pointsBad?: boolean;
 }
 
-export type StoryField = keyof StoryDraft;
+export type StoryField = "title" | "points";
 export interface StoryValues {
   title: string;
   points?: number;
@@ -497,7 +556,7 @@ export function validateStory(d: StoryDraft): Validation<StoryValues, StoryField
   const title = d.title.trim().replace(/\s+/g, " ").slice(0, 200);
   if (!title) errors.title = "Enter the story's title.";
   const points = parseNumber(d.points);
-  if (points !== undefined && (!Number.isFinite(points) || points < 0)) {
+  if (d.pointsBad || (points !== undefined && (!Number.isFinite(points) || points < 0))) {
     errors.points = "Points are a number, 0 or more. Leave it blank if it isn't sized yet.";
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors };

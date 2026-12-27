@@ -12,7 +12,7 @@ import {
 import { createClickInteraction } from "@/components/agent/mascot/engine/interactions/clicks";
 import { pickPastime } from "@/components/agent/mascot/engine/interactions/context";
 import { createDirector } from "@/components/agent/mascot/engine/director";
-import { chatBusy, helloFor } from "@/components/agent/mascot/engine/senses";
+import { engaged, helloFor } from "@/components/agent/mascot/engine/senses";
 import {
   HIDE_MS,
   POKE_MEMORY_MS,
@@ -399,35 +399,31 @@ describe("his mind, for this tab", () => {
     expect(loadMemory(localStorage)).toMatchObject({ counts: { pat: 2 }, recent: ["ball"] });
   });
 
-  it("waves at someone who's back, cheers a third day running, and leaves a first visit be", () => {
+  it("opens his arms to someone who's back, cheers a third day running, and leaves a first visit be", () => {
     expect(helloFor({ kind: "first" })).toBeNull();
     expect(helloFor({ kind: "same-day" })).toBeNull();
-    expect(helloFor({ kind: "back", daysAway: 5 })).toBe("wave");
+    expect(helloFor({ kind: "back", daysAway: 5 })).toBe("welcome");
     expect(helloFor({ kind: "next-day", streak: 2 })).toBe("wave");
     expect(helloFor({ kind: "next-day", streak: 3 })).toBe("cheer");
     expect(helloFor({ kind: "next-day", streak: 7 })).toBe("cheer");
   });
 });
 
-describe("when the chat has him busy", () => {
+describe("when his panel or his own words have him", () => {
   afterEach(() => {
-    useAgentStore.setState({ open: false, streaming: false });
+    useAgentStore.setState({ open: false });
     useMascotStore.getState().setTalking(false);
   });
 
-  it("counts a turn that runs with the panel shut, not only while his words stream", () => {
-    useAgentStore.setState({ open: false, streaming: false });
+  it("counts his panel being open, and his speaking", () => {
+    useAgentStore.setState({ open: false });
     useMascotStore.getState().setTalking(false);
-    expect(chatBusy()).toBe(false);
-    // A tool running, the gap between rounds, or a card waiting for the OK:
-    // the turn outlived the panel and no words stream, but he's at work.
-    useAgentStore.setState({ streaming: true });
-    expect(chatBusy()).toBe(true);
-    useAgentStore.setState({ streaming: false, open: true });
-    expect(chatBusy()).toBe(true);
+    expect(engaged()).toBe(false);
+    useAgentStore.setState({ open: true });
+    expect(engaged()).toBe(true);
     useAgentStore.setState({ open: false });
     useMascotStore.getState().setTalking(true);
-    expect(chatBusy()).toBe(true);
+    expect(engaged()).toBe(true);
   });
 });
 

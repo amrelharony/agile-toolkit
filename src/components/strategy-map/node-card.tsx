@@ -54,6 +54,7 @@ export interface NodeCardProps {
   /** An example part takes nothing new: "Clear example" would leave it orphaned. */
   example: boolean;
   validate: (draft: NodeDraft, level: number) => Validation<NodeValues, NodeField>;
+  /** `node` is the part as its form shows it: the form follows a change made elsewhere. */
   onSave: (node: StrategyMapNode, values: NodeValues) => void;
   onAdd: (parent: StrategyMapNode, values: NodeValues) => void;
   onDelete: (node: StrategyMapNode) => void;

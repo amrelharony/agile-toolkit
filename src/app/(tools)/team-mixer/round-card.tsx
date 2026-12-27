@@ -88,7 +88,7 @@ export function RoundCard({ round, roster, onMove, onName }: RoundCardProps) {
                   const trait = traitOf(roster, p, round.balance);
                   return (
                     <li key={p} className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                      <span className="break-words text-text">{p}</span>
+                      <span className="min-w-0 break-words text-text">{p}</span>
                       {trait && <span className="break-words text-xs text-sub">{trait}</span>}
                     </li>
                   );

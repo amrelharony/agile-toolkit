@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { FacilitatorAllocation } from "@/components/collab/vote-room/facilitator-allocation";
 import type { SaveAllocationRound } from "@/components/collab/vote-room/save-round";
@@ -207,6 +207,24 @@ describe("FacilitatorAllocation: paper splits", () => {
     expect(screen.getByText("1 split added.")).toBeInTheDocument();
     // Only the one before the last is kept.
     expect(screen.getByRole("button", { name: "Undo last split" })).toBeDisabled();
+  });
+
+  it("keeps a keyboard's place after Undo last split, Save round and Enter another round", async () => {
+    const { split, show, box } = setup();
+    const press = (name: string) => {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+    };
+    for (const s of SPLITS) split(s);
+    press("Undo last split");
+    await waitFor(() => expect(box(/Search/)).toHaveFocus());
+    show();
+    press("Save round");
+    const again = screen.getByRole("button", { name: "Enter another round" });
+    await waitFor(() => expect(again).toHaveFocus());
+    fireEvent.click(again);
+    await waitFor(() => expect(box(/Search/)).toHaveFocus());
   });
 
   it("applies the minN rule, shows the totals, and the spread only from 5", () => {

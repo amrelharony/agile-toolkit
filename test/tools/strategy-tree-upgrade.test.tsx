@@ -48,15 +48,22 @@ vi.mock("@/components/layout/tool-page-wrapper", () => ({
 vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
 /** The element the page's PNG export would capture, as the last render passed it. */
 const pngTarget = vi.hoisted(() => ({ ref: null as { current: HTMLElement | null } | null }));
+/** The table the page's CSV export would write, as the last render passed it. */
+const csv = vi.hoisted(() => ({
+  data: null as { headers: string[]; rows: unknown[][] } | null,
+}));
 vi.mock("@/components/shared/export-button", () => ({
   ExportButton: ({
     markdown,
+    csvData,
     targetRef,
   }: {
     markdown?: string;
+    csvData?: { headers: string[]; rows: unknown[][] };
     targetRef?: { current: HTMLElement | null };
   }) => {
     pngTarget.ref = targetRef ?? null;
+    csv.data = csvData ?? null;
     return <pre data-testid="export-markdown">{markdown}</pre>;
   },
 }));
@@ -248,6 +255,18 @@ describe("empty state and examples", () => {
     ).toEqual([...loaded].sort());
   });
 
+  it("shows the example tree that was open again on Undo, beside a newer one of your own", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Load an example/ }));
+    act(() => ws().upsertStrategyMap({ ...dibb(), updatedAt: "2099-01-01T00:00:00.000Z" }));
+    const shown = () => screen.getByRole("heading", { level: 2 }).textContent;
+    expect(shown()).toBe("Why people cancel after a price change");
+    fireEvent.click(screen.getByRole("button", { name: /Clear example/ }));
+    expect(shown()).toBe("4 in 10 cancel after a price change");
+    lastToast().undo();
+    expect(shown()).toBe("Why people cancel after a price change");
+  });
+
   it("builds three examples that keep the rules, in example ids", () => {
     const ex = buildExamples(new Date("2026-11-20T00:00:00Z"));
     expect(ex.map((t) => t.format)).toEqual(["dibb", "lean-value-tree", "hoshin"]);
@@ -371,6 +390,61 @@ describe("status and the catchball", () => {
     ]);
     expect(logged(STRATEGY_TREE_ACTIONS.NODE_UPDATED)).toHaveLength(1);
     expect(screen.getByText(": Who owns win-back emails?")).toBeInTheDocument();
+  });
+
+  it("saves only what the form changed, over another tab's change to the same part", async () => {
+    seed([hoshin()]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Make skipping easy" }));
+    const form = group("Edit improvement priority “Make skipping easy”");
+    // Meanwhile another tab names its owner and says more about it.
+    act(() => {
+      useWorkspaceStore.setState((s) => ({
+        strategyMaps: s.strategyMaps?.map((m) => ({
+          ...m,
+          nodes: m.nodes.map((n) => (n.id === "pri" ? { ...n, owner: "Mona", detail: "Q1" } : n)),
+        })),
+      }));
+    });
+    type(within(form).getByLabelText(/^Improvement priority/), "Make skipping a tap");
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(nodeOf("pri")).toMatchObject({
+      text: "Make skipping a tap",
+      owner: "Mona",
+      detail: "Q1",
+    });
+  });
+
+  it("saves a field set back to what it was before another tab changed it", async () => {
+    seed([hoshin()]);
+    renderPage();
+    const edit = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Edit Make skipping easy" }));
+      return group("Edit improvement priority “Make skipping easy”");
+    };
+    const inAnotherTab = () =>
+      act(() => {
+        useWorkspaceStore.setState((s) => ({
+          strategyMaps: s.strategyMaps?.map((m) => ({
+            ...m,
+            nodes: m.nodes.map((n) => (n.id === "pri" ? { ...n, detail: "Q1" } : n)),
+          })),
+        }));
+      });
+    let form = await edit();
+    expect(within(form).getByLabelText(/^Detail/)).toHaveValue("");
+    inAnotherTab();
+    expect(within(form).getByLabelText(/^Detail/)).toHaveValue("Q1");
+    type(within(form).getByLabelText(/^Detail/), "");
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(nodeOf("pri")?.detail).toBeUndefined();
+    expect(logged(STRATEGY_TREE_ACTIONS.NODE_UPDATED)).toHaveLength(1);
+    // Saved with nothing typed, the other tab's change stays, and it isn't logged as made here.
+    form = await edit();
+    inAnotherTab();
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(nodeOf("pri")).toMatchObject({ detail: "Q1" });
+    expect(logged(STRATEGY_TREE_ACTIONS.NODE_UPDATED)).toHaveLength(1);
   });
 
   it("marks the tree agreed once, on the change that agrees its last part", async () => {
@@ -715,7 +789,79 @@ describe("drafting branches", () => {
   }, 15_000);
 });
 
+describe("keeping your place", () => {
+  it("goes to the new tree's root, and to a part whose Agree or send was pressed", async () => {
+    seed([]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "New tree" }));
+    const form = group("New strategy tree");
+    fireEvent.click(within(form).getByRole("radio", { name: "Lean Value Tree" }));
+    type(within(form).getByLabelText(/^Vision/), "Good dinners");
+    fireEvent.click(within(form).getByRole("button", { name: "Start the tree" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Edit Good dinners" })).toHaveFocus()
+    );
+
+    act(() => seed([lvt()]));
+    const press = async (button: string, part: string) => {
+      const el = await screen.findByRole("button", { name: button });
+      el.focus();
+      fireEvent.click(el);
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: `Edit ${part}` })).toHaveFocus()
+      );
+    };
+    const bet = "Favourites make reordering easy";
+    const initiative = "Favourites on the home screen";
+    await press(`Agree: ${bet}`, bet);
+    await press(`Test as a hypothesis: ${bet}`, bet);
+    await press(`Put on the roadmap: ${initiative}`, initiative);
+  });
+
+  it("stays on the tree shown when another one changes in a second tab", async () => {
+    const other = {
+      ...hoshin(),
+      id: "strategyMap_h",
+      title: "Repeat customers",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    seed([dibb(), other]);
+    renderPage();
+    const heading = { level: 2, name: "4 in 10 cancel after a price change" };
+    expect(await screen.findByRole("heading", heading)).toBeInTheDocument();
+    act(() => ws().upsertStrategyMap({ ...other, updatedAt: "2026-12-01T00:00:00.000Z" }));
+    expect(screen.getByRole("heading", heading)).toBeInTheDocument();
+  });
+
+  it("shows a deleted tree again on Undo", async () => {
+    seed([lvt(), { ...dibb(), id: "strategyMap_d", updatedAt: "2027-01-01T00:00:00.000Z" }]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Lean Value Tree/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete the tree Good dinners without the planning" })
+    );
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    lastToast().undo();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Good dinners without the planning" })
+    ).toBeInTheDocument();
+  });
+});
+
 describe("export and links", () => {
+  it("writes a part's detail to the CSV", async () => {
+    const t = dibb();
+    seed([
+      { ...t, nodes: [{ ...t.nodes[0], detail: "From the exit survey" }, ...t.nodes.slice(1)] },
+    ]);
+    renderPage();
+    await screen.findByTestId("export-markdown");
+    const at = csv.data?.headers.indexOf("Detail") ?? -1;
+    expect(at).toBeGreaterThan(-1);
+    expect(csv.data?.rows[0][at]).toBe("From the exit survey");
+    expect(csv.data?.rows.every((row) => row.length === csv.data?.headers.length)).toBe(true);
+  });
+
   it("exports the tree with levels, fields and statuses, and Hoshin's targets table", () => {
     const t = {
       ...hoshin(),

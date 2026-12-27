@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "@/components/motion/transition-link";
-import { CheckCircle2, Send, UserMinus, UserPlus, Users } from "lucide-react";
+import { Send, UserMinus, UserPlus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_NO_TEAM } from "@/lib/mascot/pictures/no-team";
 import { byFocusKey, focusSoon } from "./focus";
 import { personKey } from "./model";
 
@@ -77,14 +80,14 @@ export function AwayList({
         {away.map((name) => (
           <li
             key={name}
-            className="inline-flex items-center gap-1 rounded-full border border-border bg-card py-0.5 pl-3 pr-1 text-sm text-sub"
+            className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-card py-0.5 pl-3 pr-1 text-sm text-sub [overflow-wrap:anywhere]"
           >
             {name}
             <Button
               type="button"
               size="sm"
               variant="ghost"
-              className="h-7 gap-1 px-2 text-xs"
+              className="h-7 shrink-0 gap-1 px-2 text-xs"
               aria-label={`Back in today's standup: ${name}`}
               data-focus-key={backKey(name)}
               onClick={() => onBack(name)}
@@ -107,6 +110,7 @@ export function NotPostedPanel({
   rosterSize,
   notYet,
   away,
+  posted,
   onPostFor,
   onAway,
   onBack,
@@ -114,6 +118,8 @@ export function NotPostedPanel({
   rosterSize: number;
   notYet: readonly string[];
   away: readonly string[];
+  /** Someone has posted today. Until then the empty list below has Amr's picture. */
+  posted: boolean;
   onPostFor: (name: string) => void;
   onAway: (name: string) => void;
   onBack: (name: string) => void;
@@ -129,39 +135,48 @@ export function NotPostedPanel({
   return (
     <SectionCard title="Who hasn't posted" icon={Users} contentClassName="space-y-4">
       {rosterSize === 0 ? (
-        <p className="text-sm text-sub">
-          Add your team on the{" "}
-          <Link href="/team" className="text-accent underline-offset-2 hover:underline">
-            Team page
-          </Link>{" "}
-          to see who hasn&apos;t posted yet.
-        </p>
+        <div className="flex items-center gap-3">
+          {posted && <AmrStill picture={AMR_NO_TEAM} size="sm" decorative />}
+          <p className="min-w-0 flex-1 text-sm text-sub">
+            Add your team on the{" "}
+            <Link href="/team" className="text-accent underline-offset-2 hover:underline">
+              Team page
+            </Link>{" "}
+            to see who hasn&apos;t posted yet.
+          </p>
+        </div>
       ) : notYet.length === 0 ? (
-        <p className="flex items-center gap-2 text-sm text-success" role="status">
-          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Everyone in today&apos;s standup has posted.
-        </p>
+        <AmrBeside picture={AMR_ALL_DONE}>
+          <p className="text-sm text-success" role="status">
+            Everyone in today&apos;s standup has posted.
+          </p>
+        </AmrBeside>
       ) : (
         <ul className="space-y-1.5" aria-label="Not posted yet">
           {notYet.map((name) => (
             <li
               key={name}
-              className="flex min-w-0 items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5"
+              className="flex min-w-0 flex-wrap items-center gap-x-2 rounded-md border border-border bg-card px-3 py-1.5"
             >
-              <span className="min-w-0 flex-1 truncate text-sm text-text">{name}</span>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="gap-1 text-xs"
-                // Starts with the visible text, so "click Post for" works by voice.
-                aria-label={`Post for ${name}`}
-                onClick={() => onPostFor(name)}
-              >
-                <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                Post for
-              </Button>
-              <AwayButton name={name} onAway={markAway} />
+              {/* Beside the buttons a narrow panel cut "Mona Hassan": they go under a name with no room. */}
+              <span className="min-w-0 flex-1 basis-24 text-sm text-text [overflow-wrap:anywhere]">
+                {name}
+              </span>
+              <span className="ml-auto flex shrink-0 items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="gap-1 text-xs"
+                  // Starts with the visible text, so "click Post for" works by voice.
+                  aria-label={`Post for ${name}`}
+                  onClick={() => onPostFor(name)}
+                >
+                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                  Post for
+                </Button>
+                <AwayButton name={name} onAway={markAway} />
+              </span>
             </li>
           ))}
         </ul>

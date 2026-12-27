@@ -23,11 +23,12 @@ import React, {
 } from "react";
 import { Lock, StickyNote } from "lucide-react";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { useDraftSource } from "../../hooks/use-edit-draft";
 import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit, returnAddsLine } from "../../lib/touch-text";
 import { cn } from "@/lib/utils";
-import { modKeyName } from "@/lib/whiteboard/keyboard";
-import { cleanRichHtml } from "../../lib/rich-html";
+import { CANVAS_BOARD_ATTR, modKeyName } from "@/lib/whiteboard/keyboard";
+import { cleanRichHtml, wordsDir } from "../../lib/rich-html";
 import { isMacContextClick } from "../../lib/secondary-click";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -54,12 +55,24 @@ export const RichContent = memo(function RichContent({
   style?: React.CSSProperties;
 }) {
   const clean = cleanRichHtml(html);
+  const ref = useRef<HTMLDivElement | null>(null);
+  // A list's bullets and a quote's bar go on the side its own words start
+  // (an Arabic one's, the right): only an element's direction moves them.
+  // All of a list goes by its first words, a list within it too.
+  useIsomorphicLayoutEffect(() => {
+    const root = ref.current;
+    root?.querySelectorAll<HTMLElement>("ul, ol, blockquote").forEach((el) => {
+      const list = el.parentElement?.closest("ul, ol");
+      if (!list || !root.contains(list)) el.dir = wordsDir(el.textContent ?? "");
+    });
+  }, [clean]);
   if (!clean) return null;
   return (
     // The links' own presses: the keyboard's way to one is the menu's Open
     // link (lib/object-link).
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
+      ref={ref}
       className={cn("wb-rich", className)}
       style={style}
       onPointerDown={linkPress}
@@ -185,6 +198,7 @@ export function InlineEditor({
   }, []);
   return (
     <textarea
+      dir="auto"
       ref={ref}
       aria-label={label}
       aria-description={
@@ -296,7 +310,7 @@ export function InlineEditor({
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
         fontSize: fit.fontSize,
         fontWeight: fontWeight ?? 400,
-        textAlign: align ?? "left",
+        textAlign: align ?? "start",
         whiteSpace: "pre-wrap",
         wordWrap: "break-word",
         resize: "none",
@@ -360,23 +374,52 @@ export function FramePresenterNotesAffordance({
   onCommit: (text: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(notes);
+  // Notes changed from upstream (peer edit, undo) show, but not over words being typed.
+  const [draft, setDraft] = useTypedDraft(notes);
   const fieldId = useId();
-  // Re-sync draft when notes change from upstream (peer edit, undo).
-  useEffect(() => {
-    setDraft(notes);
-  }, [notes]);
+  // A press on the board deselects the frame, and the field goes with this
+  // pill before any blur: what was typed is saved as it does.
+  const unsavedRef = useRef<(() => void) | null>(null);
+  unsavedRef.current = open && draft !== notes ? () => onCommit(draft) : null;
+  useEffect(() => () => unsavedRef.current?.(), []);
+  const save = () => {
+    unsavedRef.current?.();
+    unsavedRef.current = null;
+    setOpen(false);
+  };
+  const pillRef = useRef<HTMLButtonElement | null>(null);
+  // The pill goes with the selection (Esc once more, Delete): the board gets
+  // the focus it had, or its keys would do nothing.
+  useIsomorphicLayoutEffect(() => {
+    const pill = pillRef.current;
+    return () => {
+      if (!pill || document.activeElement !== pill) return;
+      document.querySelector<HTMLElement>(`[${CANVAS_BOARD_ATTR}]`)?.focus({ preventScroll: true });
+    };
+  }, []);
+  /** Esc, or the pill pressed again: focus goes back to the pill, on the board. */
+  const close = () => {
+    save();
+    pillRef.current?.focus();
+  };
   const hasNotes = notes.trim().length > 0;
   return (
     <>
       <button
+        ref={pillRef}
         type="button"
         aria-label={hasNotes ? "Edit speaker notes" : "Add speaker notes"}
         title={hasNotes ? "Edit speaker notes" : "Add speaker notes"}
         onPointerDown={(e) => e.stopPropagation()}
+        // Pressed to close: the field's blur would close it first, and the
+        // click open it again.
+        onMouseDown={(e) => {
+          if (open) e.preventDefault();
+        }}
         onClick={(e) => {
           e.stopPropagation();
-          setOpen((v) => !v);
+          if (open) close();
+          else setOpen(true);
         }}
         style={{
           position: "absolute",
@@ -440,19 +483,16 @@ export function FramePresenterNotesAffordance({
           </label>
           <textarea
             id={`${fieldId}-notes`}
+            dir="auto"
             aria-describedby={`${fieldId}-hint`}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => {
-              if (draft !== notes) onCommit(draft);
-              setOpen(false);
-            }}
+            onBlur={save}
             onKeyDown={(e) => {
               e.stopPropagation();
               if (e.key === "Escape") {
                 e.preventDefault();
-                if (draft !== notes) onCommit(draft);
-                setOpen(false);
+                close();
               }
             }}
             autoFocus

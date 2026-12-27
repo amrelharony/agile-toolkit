@@ -1,6 +1,8 @@
 import { saveAs } from "file-saver";
 import { exportToCSV, exportToJSON } from "@/lib/utils/export";
+import { savedDay, savedTime } from "@/lib/utils/formatters";
 import { formatActionLabel } from "./event-actions";
+import { payloadText } from "./payload-text";
 import type { HistoryEvent } from "./types";
 
 export function exportEventsAsJSON(events: HistoryEvent[], filename = "agile-history") {
@@ -37,16 +39,17 @@ export function exportEventsAsCSV(events: HistoryEvent[], filename = "agile-hist
 export function exportEventsAsMarkdown(events: HistoryEvent[], filename = "agile-history") {
   const grouped = new Map<string, HistoryEvent[]>();
   for (const e of events) {
-    const day = e.occurredAt.slice(0, 10);
+    const day = savedDay(e.occurredAt);
     const list = grouped.get(day) ?? [];
     list.push(e);
     grouped.set(day, list);
   }
 
+  const now = new Date().toISOString();
   const lines: string[] = [
     `# Agile Toolkit — history digest`,
     "",
-    `Exported ${new Date().toISOString()}`,
+    `Exported ${savedDay(now)} at ${savedTime(now)}`,
     "",
     `**Total events:** ${events.length}`,
     "",
@@ -66,9 +69,9 @@ export function exportEventsAsMarkdown(events: HistoryEvent[], filename = "agile
   )) {
     lines.push(`### ${day}`, "");
     for (const e of dayEvents) {
-      const time = e.occurredAt.slice(11, 16);
+      const time = savedTime(e.occurredAt);
       const milestone = e.isMilestone ? " ⭐" : "";
-      const summary = summarisePayload(e.payload);
+      const summary = payloadText(e.payload, { fields: 3, letters: 40, between: " · " });
       lines.push(
         `- \`${time}\` **${e.toolId}** · ${formatActionLabel(e.action)}${milestone}${
           summary ? ` — ${summary}` : ""
@@ -80,25 +83,4 @@ export function exportEventsAsMarkdown(events: HistoryEvent[], filename = "agile
 
   const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
   saveAs(blob, `${filename}.md`);
-}
-
-function summarisePayload(payload: unknown): string {
-  if (!payload || typeof payload !== "object") return "";
-  return Object.entries(payload as Record<string, unknown>)
-    .slice(0, 3)
-    .map(([k, v]) => {
-      // `JSON.stringify(undefined)` returns `undefined`, not a string, so a
-      // bare `s.length` throws TypeError and the whole Markdown export
-      // silently produces no file. `sanitizePayload` keeps `undefined`
-      // values (e.g. adkar logs `{owner: undefined}` for a blank Owner
-      // field), so coerce whatever stringify hands back.
-      const s =
-        typeof v === "string"
-          ? v
-          : typeof v === "number" || typeof v === "boolean"
-            ? String(v)
-            : String(JSON.stringify(v) ?? v);
-      return `${k}: ${s.length > 40 ? `${s.slice(0, 40)}…` : s}`;
-    })
-    .join(" · ");
 }

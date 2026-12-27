@@ -68,6 +68,7 @@ import {
   WORKSHOP_ITEM_MAX,
   type WorkshopRun,
 } from "@/lib/stores/workspace-types";
+import { CAIRO_NEW_YEAR, inZone } from "../utils/in-zone";
 
 const NOW = "2026-12-06T10:00:00.000Z";
 const LATER = "2026-12-06T11:00:00.000Z";
@@ -578,6 +579,16 @@ describe("the Markdown", () => {
     expect(md).toContain("- Two people can sign off, not one · 6 votes · effort 1/5 · impact 5/5");
     expect(md).toContain("After AJ&Smart's Lightning Decision Jam");
     expect(md.trim().endsWith("Exported 6 Dec 2026.")).toBe(true);
+  });
+
+  // The run's own date is already a local day, so the three have to agree.
+  it("gives the days it was done and exported on the reader's clock, not in UTC", async () => {
+    await inZone("Africa/Cairo", () => {
+      const run: WorkshopRun = { ...ldj(), date: "2027-01-01", doneAt: CAIRO_NEW_YEAR };
+      const md = runToMarkdown(run, { today: CAIRO_NEW_YEAR });
+      expect(md).toContain("Lightning Decision Jam · 1 Jan 2027 · Done 1 Jan 2027 · 7 people");
+      expect(md.trim().endsWith("Exported 1 Jan 2027.")).toBe(true);
+    });
   });
 
   it("adds Force Field's totals and How-Now-Wow's colours", () => {

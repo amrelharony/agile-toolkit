@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PeoplePicker, PersonPicker } from "@/components/team/person-picker";
+import { useDraftDay } from "@/hooks/use-today";
 import type {
   Decision,
   DecisionOption,
@@ -21,6 +22,7 @@ import { DECISION_TEMPLATES } from "@/lib/decisions/model";
 import { TEMPLATES } from "@/lib/decisions/templates";
 import { findRosterMember } from "@/lib/team/names";
 import type { FormErrors, Validation } from "@/lib/utils/form";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { DECISION_TEXT_MAX, DECISION_TITLE_MAX, NAME_MAX, raisedDayError } from "./view";
 
 export interface DecisionDraft {
@@ -153,6 +155,7 @@ function OptionsDraft({
   error?: string;
 }) {
   const listRef = useRef<HTMLUListElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
   const focusRow = (i: number) =>
     window.setTimeout(() => listRef.current?.querySelectorAll("input")[i]?.focus(), 0);
   const add = () => {
@@ -184,13 +187,27 @@ function OptionsDraft({
               <IconButton
                 label={`Remove option ${i + 1}`}
                 icon={<X className="h-4 w-4" />}
-                onClick={() => onChange(values.filter((_, j) => j !== i))}
+                data-remove-row
+                onClick={(e) =>
+                  removeFocusedRow(
+                    e.currentTarget,
+                    () => onChange(values.filter((_, j) => j !== i)),
+                    () => addRef.current
+                  )
+                }
               />
             </li>
           ))}
         </ul>
       )}
-      <Button type="button" variant="outline" size="sm" className="gap-1" onClick={add}>
+      <Button
+        ref={addRef}
+        type="button"
+        variant="outline"
+        size="sm"
+        className="gap-1"
+        onClick={add}
+      >
         <Plus className="h-4 w-4" aria-hidden="true" />
         Add an option
       </Button>
@@ -238,6 +255,7 @@ export function DecisionForm({
     },
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, "date", today);
   const spec = TEMPLATES[draft.template];
   const setRole = (role: DecisionRole, names: string[]) =>
     update({ roles: { ...draft.roles, [role]: names } });

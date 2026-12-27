@@ -25,7 +25,7 @@ function risingSunAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () =>
     tl.from(sun, { y: 40, opacity: 0, duration: 1.4, ease: "power3.out" });
   }
   if (rays) {
-    ctx.gsap.set(rays, { transformOrigin: "60px 70px" });
+    ctx.gsap.set(rays, { svgOrigin: "60 70" });
     ctx.gsap.to(rays, {
       rotation: 360,
       duration: 60,
@@ -39,7 +39,7 @@ function risingSunAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () =>
       {
         opacity: 0.85,
         scale: 1.08,
-        transformOrigin: "60px 70px",
+        svgOrigin: "60 70",
         duration: 3,
         repeat: -1,
         yoyo: true,

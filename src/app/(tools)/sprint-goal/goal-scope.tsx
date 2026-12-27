@@ -11,6 +11,10 @@ import { withoutExample } from "./example";
 
 const BANNER = "rounded-lg border p-3 text-sm text-text flex flex-col gap-2";
 
+/** A button that names a sprint wraps: a long name would push the page wider than a phone. */
+const NAMES_SPRINT =
+  "h-auto max-w-full whitespace-normal py-1.5 [overflow-wrap:anywhere] md-fine:h-auto";
+
 /**
  * Which goal is on screen: a sprint's (picked with the shared sprint
  * picker) or the draft that isn't tied to one. A draft with content is
@@ -84,7 +88,7 @@ export function GoalScope({
           </p>
           <div className="flex flex-wrap gap-2">
             {draft && (
-              <Button type="button" size="sm" onClick={onUseDraft}>
+              <Button type="button" size="sm" className={NAMES_SPRINT} onClick={onUseDraft}>
                 Use it for {target.name}
               </Button>
             )}
@@ -93,7 +97,13 @@ export function GoalScope({
                 Discard draft
               </Button>
             )}
-            <Button type="button" size="sm" variant="outline" onClick={onCloseDraft}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className={NAMES_SPRINT}
+              onClick={onCloseDraft}
+            >
               Back to {selected.name}
             </Button>
           </div>
@@ -110,7 +120,7 @@ export function GoalScope({
           </p>
           <div className="flex flex-wrap gap-2">
             {!targetHasGoal && (
-              <Button type="button" size="sm" onClick={onUseDraft}>
+              <Button type="button" size="sm" className={NAMES_SPRINT} onClick={onUseDraft}>
                 Use it for {target.name}
               </Button>
             )}
@@ -152,7 +162,7 @@ export function GoalConflictBanner({
   return (
     <div className={`${BANNER} mb-4 border-warning/40 bg-warning/5`} role="status">
       <p className="font-medium">{heading}</p>
-      <dl className="grid gap-1 sm:grid-cols-[auto_1fr] sm:gap-x-3">
+      <dl className="grid grid-cols-1 gap-1 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-x-3">
         {onSprint && (
           <>
             <dt className="text-sub">On the sprint</dt>
@@ -183,7 +193,7 @@ export function GoalConflictBanner({
           </Button>
         )}
         {here && (
-          <Button type="button" size="sm" onClick={onSetOnSprint}>
+          <Button type="button" size="sm" className={NAMES_SPRINT} onClick={onSetOnSprint}>
             Set this goal on {sprint.name}
           </Button>
         )}

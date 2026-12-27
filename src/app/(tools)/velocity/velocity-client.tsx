@@ -21,6 +21,7 @@ import { CloseSprintDialog, type CarryOverPlan } from "@/components/sprints/clos
 import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 import { nextSprintName } from "@/components/sprints/sprint-picker";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -54,7 +55,7 @@ import { changepointMarkers as buildChangepointMarkers } from "./changepoints";
 import { forecastChartText, velocityChartText } from "./chart-text";
 import type { VelocityChartRow } from "./charts";
 import { buildExample, type VelocityExample } from "./example";
-import { SprintRow, validatePoints } from "./sprint-row";
+import { POINTS_ERROR, SprintRow, validatePoints } from "./sprint-row";
 import { velocityVerdict } from "./verdict";
 import {
   completedPointsPatch,
@@ -67,15 +68,22 @@ import {
   toVelocityRows,
   velocitySummary,
 } from "./view";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the chart, not the page; the chart boxes reserve the
 // space while it does.
-const VelocityChart = dynamic(() => import("./charts").then((m) => m.VelocityChart), {
-  ssr: false,
-});
-const ForecastChart = dynamic(() => import("./charts").then((m) => m.ForecastChart), {
-  ssr: false,
-});
+const VelocityChart = dynamic(
+  part(() => import("./charts").then((m) => m.VelocityChart)),
+  {
+    ssr: false,
+  }
+);
+const ForecastChart = dynamic(
+  part(() => import("./charts").then((m) => m.ForecastChart)),
+  {
+    ssr: false,
+  }
+);
 
 const NO_PLANS: CapacityPlan[] = [];
 const NO_STORIES: Story[] = [];
@@ -127,7 +135,7 @@ export function VelocityClient() {
   const stories = useWorkspaceStore((s) => s.stories) ?? NO_STORIES;
   const allSeries = useWorkspaceStore((s) => s.sprintSeries) ?? NO_SERIES;
   const [cadence] = useCeremonyCadence();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
 
   // The example: read-only, in memory, gone on "Clear example".
   const [example, setExample] = useState<VelocityExample | null>(null);
@@ -170,15 +178,22 @@ export function VelocityClient() {
     const label = name
       ? `Removed “${name}” from every sprint tool`
       : "Removed a sprint from every sprint tool";
+    // Said here, so nobody looks for the sprint's open work in vain.
+    const open = carryOver(sprint, useWorkspaceStore.getState().stories).stories.length;
+    const description =
+      open > 0
+        ? `${open} unfinished ${open === 1 ? "story" : "stories"} went back to the backlog.`
+        : undefined;
     undoable({
       label,
+      description,
       apply: () => {
         restore = removeSprintWithSeries(sprint.id);
         log(VELOCITY_ACTIONS.SPRINT_REMOVED, { sprintId: sprint.id, name: sprint.name });
       },
       revert: () => restore?.(),
     });
-    announce(label);
+    announce(description ? `${label}. ${description}` : label);
   };
 
   const closing = closingId ? ownSprints.find((s) => s.id === closingId) : undefined;
@@ -432,7 +447,10 @@ export function VelocityClient() {
   const planInput = useRef<HTMLInputElement>(null);
   const planNext = (e: React.FormEvent) => {
     e.preventDefault();
-    const check = validatePoints(planDraft, true);
+    // Text a number box can't read ("5-") comes as blank, which here means the velocity.
+    const check = planInput.current?.validity?.badInput
+      ? { ok: false as const, error: POINTS_ERROR }
+      : validatePoints(planDraft, true);
     if (!check.ok) {
       setPlanError(check.error);
       // Submitted with the button: take the user to the field that's wrong.
@@ -505,6 +523,7 @@ export function VelocityClient() {
   if (rows.length === 0) {
     return wrap(
       <EmptyState
+        picture={AMR_VELOCITY}
         icon={Activity}
         action={
           <div className="flex flex-wrap justify-center gap-2">
@@ -692,6 +711,7 @@ export function VelocityClient() {
           unit={finishedUnit}
           action="Close"
           what="a trend line"
+          amr
         />
       )}
 

@@ -33,7 +33,7 @@ const COMPONENTS: WardleyComponent[] = [
   { id: "a", name: "Payments", evolution: 0.5, visibility: 0.5 },
   { id: "b", name: "Billing", evolution: 0.5, visibility: 0.5 },
   { id: "c", name: "Ledger", evolution: 0.52, visibility: 0.51 },
-  { id: "d", name: "Power", evolution: 0.95, visibility: 0.05 },
+  { id: "d", name: "Power", evolution: 0.8, visibility: 0.05 },
 ];
 
 /** The map's label for `name`, and the dot drawn just before it. */
@@ -74,6 +74,108 @@ describe("Wardley Map labels at the same spot", () => {
     expect(stored).toEqual(COMPONENTS);
     // Both stay in the list.
     expect(screen.getAllByRole("button", { name: /^Remove (Payments|Billing)$/ })).toHaveLength(2);
+  });
+});
+
+/**
+ * Widths of names at the map's font and size (10), measured in Chromium
+ * (getBBox): jsdom has no layout, and the map is 376 wide.
+ */
+const WIDTH: Record<string, number> = {
+  Electricity: 47.5,
+  "Cloud hosting": 65.7,
+  "Card payments": 71.7,
+  "Database hosting": 82.6,
+  "Payment gateway": 84.6,
+  Power: 30.2,
+  "Data centre": 55.2,
+  WWWWWWWWWW: 101.4,
+  "بوابة الدفع": 42.8,
+};
+const MAP_W = 376;
+const MAP_H = 298;
+/** Where a name is really drawn, from its spot and its measured width. */
+const drawn = (name: string, spot: { x: number; y: number; anchor?: "end" }) => {
+  const w = WIDTH[name];
+  const x0 = spot.anchor === "end" ? spot.x - w : spot.x;
+  return { x0, x1: x0 + w, y0: spot.y - 8, y1: spot.y + 3 };
+};
+
+describe("names on the Commodity side (137)", () => {
+  it("draws every name inside the map, left of its dot when the right has no room", () => {
+    const at = Object.keys(WIDTH).flatMap((name) =>
+      [0.7, 0.8, 0.85, 0.9, 0.95, 1].map((evolution) => ({ name, cx: 60 + evolution * 300 }))
+    );
+    for (const { name, cx } of at) {
+      const spot = labelSpots([{ id: "a", name, cx, cy: 100 }], MAP_H, MAP_W).get("a")!;
+      const box = drawn(name, spot);
+      expect(spot.text).toBeUndefined();
+      expect(box.x0, `${name} at ${cx}`).toBeGreaterThanOrEqual(0);
+      expect(box.x1, `${name} at ${cx}`).toBeLessThanOrEqual(MAP_W);
+      // Beside its dot, on its line.
+      expect(spot.y).toBe(103);
+      expect([cx + 8, cx - 8]).toContain(spot.x);
+    }
+    // A name that fits on the right stays there.
+    const fits = labelSpots([{ id: "a", name: "Payment gateway", cx: 276, cy: 66 }], MAP_H, MAP_W);
+    expect(fits.get("a")).toEqual({ x: 284, y: 69 });
+  });
+
+  it("keeps a name drawn on the left off the dots and names there, and names apart", () => {
+    const dots = [
+      { id: "a", name: "Card payments", cx: 300, cy: 141 },
+      { id: "b", name: "Electricity", cx: 345, cy: 141 },
+      { id: "c", name: "Cloud hosting", cx: 345, cy: 141 },
+      { id: "d", name: "Data centre", cx: 330, cy: 136 },
+    ];
+    const spots = labelSpots(dots, MAP_H, MAP_W);
+    const boxes = dots.map((d) => drawn(d.name, spots.get(d.id)!));
+    boxes.forEach((a, i) => {
+      expect(a.x1).toBeLessThanOrEqual(MAP_W);
+      for (const b of boxes.slice(i + 1)) {
+        expect(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1).toBe(false);
+      }
+      for (const dot of dots) {
+        const over =
+          a.x0 < dot.cx + 5 && a.x1 > dot.cx - 5 && a.y0 < dot.cy + 5 && a.y1 > dot.cy - 5;
+        expect(over, `${dots[i].name} over ${dot.name}'s dot`).toBe(false);
+      }
+    });
+  });
+
+  it("cuts a name neither side holds, on the side with more room", () => {
+    const name = "A very long component name nobody will shorten for the map";
+    const spots = labelSpots(
+      [
+        { id: "left", name, cx: 100, cy: 60 },
+        { id: "right", name: `${name}, and then some`, cx: 330, cy: 200 },
+      ],
+      MAP_H,
+      MAP_W
+    );
+    expect(spots.get("left")).toMatchObject({ x: 108, y: 63 });
+    expect(spots.get("left")!.text).toMatch(/^A very long component name .*…$/);
+    expect(spots.get("right")).toMatchObject({ x: 322, y: 203, anchor: "end" });
+    expect(spots.get("right")!.text).toMatch(/^A very long component name .*…$/);
+  });
+
+  it("ends the name at its dot on the page's own map", () => {
+    useWorkspaceStore.setState({
+      wardleyMaps: [
+        {
+          id: WM_ID,
+          components: [{ id: "e", name: "Electricity", evolution: 0.95, visibility: 0.2 }],
+          links: [],
+        },
+      ],
+    });
+    render(<WardleyMapClient />);
+    const e = labelOf("Electricity");
+    expect([e.x, e.y]).toEqual([e.cx - 8, e.cy + 3]);
+    const text = Array.from(document.querySelectorAll("svg text")).find(
+      (t) => t.textContent === "Electricity"
+    );
+    expect(text).toHaveAttribute("text-anchor", "end");
   });
 });
 

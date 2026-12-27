@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Activity, AlertTriangle, Archive, Clock, Plus, ToggleLeft } from "lucide-react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
@@ -9,17 +9,20 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 import { generateFeatureFlagPrompts } from "@/lib/ai-prompts/feature-flag-tracker";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { plural } from "@/lib/charts/chart-text";
@@ -36,11 +39,15 @@ import {
 } from "@/lib/flags/model";
 import { FEATURE_FLAG_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_FEATURE_FLAGS } from "@/lib/mascot/pictures/feature-flags";
+import { AMR_NEEDS_AN_OWNER } from "@/lib/mascot/pictures/needs-an-owner";
 import { RELEASE_DOC_ID } from "@/lib/releases/gates";
-import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { FeatureFlag, HandoffLink } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { putBack } from "@/lib/utils/put-back";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { undoable } from "@/lib/utils/undoable";
 import {
   ageBuckets,
@@ -73,14 +80,20 @@ import { flagVerdict } from "./verdict";
 // Recharts loads with each chart, not the page. The fixed-height boxes
 // around them reserve the space while the chunk loads.
 const chartPlaceholder = () => <ChartSketch />;
-const FlagSurvivalChart = dynamic(() => import("./charts").then((m) => m.FlagSurvivalChart), {
-  ssr: false,
-  loading: chartPlaceholder,
-});
-const FlagAgeChart = dynamic(() => import("./charts").then((m) => m.FlagAgeChart), {
-  ssr: false,
-  loading: chartPlaceholder,
-});
+const FlagSurvivalChart = dynamic(
+  part(() => import("./charts").then((m) => m.FlagSurvivalChart)),
+  {
+    ssr: false,
+    loading: chartPlaceholder,
+  }
+);
+const FlagAgeChart = dynamic(
+  part(() => import("./charts").then((m) => m.FlagAgeChart)),
+  {
+    ssr: false,
+    loading: chartPlaceholder,
+  }
+);
 
 // A stable empty list: zustand re-renders forever on a selector that
 // returns a fresh array each call.
@@ -115,7 +128,7 @@ export function FeatureFlagTrackerClient() {
   const releaseDocs = useWorkspaceStore((s) => s.releaseReadinesses);
   const { log } = useHistoryLogger("feature-flag-tracker");
   const announce = useAnnounce();
-  const [today, setToday] = useState(() => todayIso());
+  const today = useToday();
   const formRef = useRef<HTMLDivElement>(null);
   const exportRef = useRef<HTMLDivElement>(null);
   // The example lives here only: nothing in it reaches the workspace.
@@ -127,12 +140,6 @@ export function FeatureFlagTrackerClient() {
     [example, storedFlags]
   );
   const legacyPending = useLegacyFlagMove(stored);
-
-  // Ages and staleness count days: catch up if the page stays open past midnight.
-  useEffect(() => {
-    const id = window.setInterval(() => setToday(todayIso()), 60 * 60 * 1000);
-    return () => window.clearInterval(id);
-  }, []);
 
   // Fixed for the render an edit starts in, so its Undo goes back to the
   // same place even if the example is loaded or cleared in between. The
@@ -150,6 +157,16 @@ export function FeatureFlagTrackerClient() {
   const removeOne: (id: string) => void = preview
     ? (id) => setExample((list) => (list ? list.filter((x) => x.id !== id) : list))
     : (id) => useWorkspaceStore.getState().removeFeatureFlag(id);
+  /**
+   * An Undo on one flag, given as it is by then; nothing when it is gone.
+   * `example` as this render sees it is from before the change to undo.
+   */
+  const undoOn: (id: string, fn: (now: FeatureFlag) => FeatureFlag) => void = preview
+    ? (id, fn) => setExample((list) => list && list.map((x) => (x.id === id ? fn(x) : x)))
+    : (id, fn) => {
+        const now = useWorkspaceStore.getState().featureFlags?.find((x) => x.id === id);
+        if (now) upsert(fn(now));
+      };
   const record: typeof log = preview ? noLog : log;
 
   const releases = (releaseDocs ?? []).find((d) => d.id === RELEASE_DOC_ID)?.releases;
@@ -213,16 +230,18 @@ export function FeatureFlagTrackerClient() {
   };
 
   const retire = (f: FeatureFlag, day: string) => {
-    const before = f;
     undoable({
       label: `Retired “${f.name}”`,
       apply: () => {
         upsert(withRetired(f, day));
         record(FEATURE_FLAG_ACTIONS.FLAG_RETIRED, { flagId: f.id, retiredAt: day });
       },
-      revert: () => {
-        if (current(f.id)) upsert(before);
-      },
+      revert: () =>
+        undoOn(f.id, (now) =>
+          stillSaved(now.status, "retired", `“${f.name}”`, f.status)
+            ? putBack(now, f, now, ["status", "retiredAt"])
+            : now
+        ),
     });
     announce(`Retired “${f.name}” on ${day}`);
   };
@@ -262,6 +281,7 @@ export function FeatureFlagTrackerClient() {
     validate: (d) => validateFlag(d, today),
     onSave: add,
   });
+  useDraftDay(form, "createdAt", today);
 
   const loadExample = () => setExample(buildExample(today));
   const clearExample = () => setExample(null);
@@ -384,6 +404,7 @@ export function FeatureFlagTrackerClient() {
         {flags.length === 0 ? (
           !legacyPending && (
             <EmptyState
+              picture={AMR_FEATURE_FLAGS}
               icon={ToggleLeft}
               action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
             >
@@ -426,15 +447,22 @@ export function FeatureFlagTrackerClient() {
               />
             </KpiGrid>
 
-            <div className="space-y-1">
-              <p className="text-sm font-medium text-text">{verdict}</p>
-              {summary.noOwner > 0 && (
-                <p className="text-xs text-sub">
-                  {summary.noOwner === 1
-                    ? "1 flag not retired has no owner. Somebody has to remove it: pick one with Edit."
-                    : `${summary.noOwner} flags not retired have no owner. Somebody has to remove them: pick an owner with Edit.`}
-                </p>
+            <div className="flex items-center gap-3">
+              {summary.noOwner > 0 ? (
+                <AmrStill picture={AMR_NEEDS_AN_OWNER} size="sm" decorative />
+              ) : (
+                summary.live === 0 && <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />
               )}
+              <div className="min-w-0 space-y-1">
+                <p className="text-sm font-medium text-text">{verdict}</p>
+                {summary.noOwner > 0 && (
+                  <p className="text-xs text-sub">
+                    {summary.noOwner === 1
+                      ? "1 flag not retired has no owner. Somebody has to remove it: pick one with Edit."
+                      : `${summary.noOwner} flags not retired have no owner. Somebody has to remove them: pick an owner with Edit.`}
+                  </p>
+                )}
+              </div>
             </div>
 
             <section aria-label="Flags" className="space-y-2">

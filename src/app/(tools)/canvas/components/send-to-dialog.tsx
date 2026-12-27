@@ -267,7 +267,11 @@ export function SendToDialog({
                 >
                   {r.title || (r.object.type === "card" ? "Card" : "Sticky note")}
                 </span>
-                {r.owner && <span className="shrink-0 text-xs text-sub">{r.owner}</span>}
+                {r.owner && (
+                  <span className="max-w-[40%] truncate text-xs text-sub" title={r.owner}>
+                    {r.owner}
+                  </span>
+                )}
                 {r.status === "sent" && r.href ? (
                   <Link
                     href={r.href}

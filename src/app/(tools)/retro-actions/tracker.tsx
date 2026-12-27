@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, ListChecks, Plus, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ExportButton } from "@/components/shared/export-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionCard } from "@/components/shared/section-card";
@@ -12,6 +13,7 @@ import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -21,16 +23,19 @@ import {
   useNextStepPreview,
   type NextStepPreviewProps,
 } from "@/components/tool-frame/next-step-preview";
+import { useToday } from "@/hooks/use-today";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { carriedOverCard } from "@/app/(tools)/retro/archive";
-import { restoreRemovedCards } from "@/app/(tools)/retro/helpers";
+import { restoreRemovedCards, votesFreedBy, withVotesSpent } from "@/app/(tools)/retro/helpers";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroBoard, Sprint } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RETRO_ACTIONS_ACTIONS } from "@/lib/history/event-actions";
-import { todayIso } from "@/lib/sprints/series";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_CHECK_LAST_TIME } from "@/lib/mascot/pictures/check-last-time";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import {
@@ -61,7 +66,7 @@ import {
 } from "./follow-through";
 import { actionsToCsv } from "./csv";
 import { actionsToMarkdown } from "./markdown";
-import { EVERYONE, NO_OWNER, matchesOwner, ownerOptions } from "./owners";
+import { EVERYONE, NO_OWNER, matchesOwner, ownerLabel, ownerOptions } from "./owners";
 import { QuickAddForm } from "./quick-add";
 import { retroActionsVerdict } from "./verdict";
 import { isOverallRetro } from "@/lib/retro/overall-format";
@@ -71,14 +76,17 @@ export const TOOL_ID = "retro-actions";
 
 // Recharts loads with the chart, not the page; the fixed-height box
 // reserves the space while it does.
-const FollowThroughChart = dynamic(() => import("./charts").then((m) => m.FollowThroughChart), {
-  ssr: false,
-});
+const FollowThroughChart = dynamic(
+  part(() => import("./charts").then((m) => m.FollowThroughChart)),
+  {
+    ssr: false,
+  }
+);
 
 // The recurring themes load with their panel, not the page: its Ask Amr
 // brings the AI kit and the task's schemas, which the page needs no sooner.
 const RecurringThemesPanel = dynamic(
-  () => import("./recurring-themes-panel").then((m) => m.RecurringThemesPanel),
+  part(() => import("./recurring-themes-panel").then((m) => m.RecurringThemesPanel)),
   { ssr: false }
 );
 
@@ -174,7 +182,7 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
   const roster = useTeamRoster();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [filter, setFilter] = useState<Filter>("open");
   const [owner, setOwner] = useState(EVERYONE);
   // Rows changed since the filters were last set stay on screen, so ticking
@@ -243,6 +251,8 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
   // isn't rated yet: the verdict, chart and export read the others.
   const target = quickAddBoard(boards);
   const verdict = retroActionsVerdict(summary, settled);
+  // Amr shows one thing: all done, else nothing matching, else what the chart needs.
+  const allDone = actions.length > 0 && summary.open === 0;
 
   const sprintName: SprintNameOf = (id) =>
     id ? (example?.sprintNames[id] ?? sprints.find((s) => s.id === id)?.name) : undefined;
@@ -432,6 +442,8 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
     // was grouped under it, and keeps edits made to other cards meanwhile.
     const before = board.cards;
     const removed = new Set([a.id]);
+    // The votes on it are free to use again, as when it's deleted on the board.
+    const freed = votesFreedBy(board, removed);
     // Focus moves to the next row on screen (or the one before) as this one goes.
     const at = shown.findIndex((s) => s.id === a.id);
     const neighbour = shown[at + 1] ?? shown[at - 1];
@@ -439,12 +451,16 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
     undoable({
       label: `Deleted “${a.text}”`,
       apply: () => {
-        if (write(a.boardId, withoutCard(a.id))) {
+        const without: BoardUpdate = (b) => withoutCard(a.id)(withVotesSpent(b, freed, -1));
+        if (write(a.boardId, without)) {
           record(ACTION_REMOVED, { boardId: a.boardId, cardId: a.id, text: a.text });
         }
       },
       revert: () => {
-        write(a.boardId, (b) => ({ ...b, cards: restoreRemovedCards(b.cards, before, removed) }));
+        write(a.boardId, (b) => ({
+          ...withVotesSpent(b, freed, 1),
+          cards: restoreRemovedCards(b.cards, before, removed),
+        }));
         setFocusId(a.id);
       },
     });
@@ -485,6 +501,7 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
 
       {actions.length === 0 ? (
         <EmptyState
+          picture={AMR_CHECK_LAST_TIME}
           icon={ListChecks}
           action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
         >
@@ -498,9 +515,12 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
         </EmptyState>
       ) : (
         <>
-          <p className="text-sm font-medium text-text">{verdict}</p>
+          <div className="flex items-center gap-3">
+            {allDone && <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />}
+            <p className="min-w-0 flex-1 text-sm font-medium text-text">{verdict}</p>
+          </div>
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="flex flex-wrap items-end gap-4">
+            <div className="flex min-w-0 flex-wrap items-end gap-4">
               <div>
                 <p id={filterId} className="mb-1 text-xs font-medium text-sub">
                   Show
@@ -529,7 +549,7 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
                   ))}
                 </div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <label htmlFor={ownerId} className="mb-1 block text-xs font-medium text-sub">
                   Filter by owner
                 </label>
@@ -541,11 +561,15 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
                 >
                   <option value={EVERYONE}>Everyone</option>
                   {owners.map((o) => (
-                    <option key={o.name} value={o.name}>
-                      {o.open > 0 ? `${o.name} (${o.open} open)` : o.name}
+                    <option key={o.name} value={o.name} dir="auto">
+                      {ownerLabel(o)}
                     </option>
                   ))}
-                  {ownerMissing && <option value={owner}>{owner}</option>}
+                  {ownerMissing && (
+                    <option value={owner} dir="auto">
+                      {owner}
+                    </option>
+                  )}
                   <option value={NO_OWNER}>
                     {unowned > 0 ? `No owner (${unowned} open)` : "No owner"}
                   </option>
@@ -561,9 +585,10 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
           </div>
 
           {groups.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-border bg-card px-4 py-8 text-center text-sm text-sub">
-              Nothing matches. Try another filter.
-            </p>
+            <div className="flex items-center justify-center gap-3 rounded-lg border border-dashed border-border bg-card px-4 py-8">
+              {!allDone && <AmrStill picture={AMR_NO_MATCH_FILTER} size="sm" decorative />}
+              <p className="min-w-0 text-sm text-sub">Nothing matches. Try another filter.</p>
+            </div>
           ) : (
             groups.map((group) => {
               const sprint = sprintOfBoard.get(group.boardId);
@@ -616,6 +641,7 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
                 unit={["retro with actions", "retros with actions"]}
                 action="Hold"
                 what="the follow-through per retro"
+                amr={!allDone && groups.length > 0}
               />
             )}
             {rated.length >= CHART_MIN_RETROS && (

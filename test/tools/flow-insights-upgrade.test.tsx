@@ -354,6 +354,13 @@ describe("the example", () => {
     expect(md).not.toMatch(/\b(Eli|Fay|Ana|Ben)\b/);
     expect(md).toContain("## Data notes");
   });
+
+  it("words one guessed and one unsorted item as one", () => {
+    const one = { ...x, totals: { ...x.totals, finished: 8, guessed: 1, unsorted: 1 } };
+    const md = toMarkdown(one, TODAY);
+    expect(md).toContain("- 1 of the 8 finished items is sorted by a guess from their title");
+    expect(md).toContain("- 1 isn't sorted yet.");
+  });
 });
 
 /* ── The page ───────────────────────────────────────────────────────── */
@@ -541,8 +548,11 @@ describe("the target mix", () => {
     expect(
       within(gaps).getByText("Debt 1 of 4 sorted (25%: 0 set, 1 guessed) vs 15% target")
     ).toBeInTheDocument();
+    expect(screen.getByText("Saved the target mix.")).toBeInTheDocument();
     undoLast();
     expect(targetSplitOf(ws().workflowDefinitions?.[0])).toBeNull();
+    // The line that said so goes with it.
+    expect(screen.queryByText("Saved the target mix.")).toBeNull();
   });
 });
 
@@ -567,6 +577,8 @@ describe("sorting the work", () => {
     });
     undoLast();
     expect(story("d")).not.toHaveProperty("workType");
+    // It is unsorted again, so the line that said it was sorted goes.
+    expect(screen.queryByText("Sorted “Pay with a saved card” as feature.")).toBeNull();
   });
 
   it("moves focus to the next item once one is sorted, then to the list's last line", async () => {
@@ -646,6 +658,30 @@ describe("sorting the work", () => {
     fireEvent.click(within(list).getByRole("button", { name: /^Accept all/ }));
     await waitFor(() => expect(story("d")?.workType).toBe("feature"));
     expect(story("c")?.workType).toBe("debt");
+  });
+
+  it("drops the suggestion for an item sorted by hand, so Accept all keeps that type", async () => {
+    seed();
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Sort by keywords" }));
+    const list = () => within(screen.getByTestId("ai-suggestions"));
+    await screen.findByTestId("ai-suggestions");
+    const before = list().getAllByRole("listitem").length;
+    expect(list().getByRole("button", { name: /^Accept: Fix the totals/ })).toBeInTheDocument();
+
+    const row = within(sortList());
+    fireEvent.change(row.getByRole("combobox", { name: "Type of Fix the totals" }), {
+      target: { value: "risk" },
+    });
+    fireEvent.click(row.getByRole("button", { name: "Set the type of Fix the totals" }));
+    expect(list().queryByRole("button", { name: /^Accept: Fix the totals/ })).toBeNull();
+
+    fireEvent.click(list().getByRole("button", { name: `Accept all ${before - 1}` }));
+    await waitFor(() => expect(story("d")?.workType).toBe("feature"));
+    expect(story("b")?.workType).toBe("risk");
+    undoLast();
+    expect(story("b")?.workType).toBe("risk");
+    expect(story("d")).not.toHaveProperty("workType");
   });
 });
 

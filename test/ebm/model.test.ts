@@ -269,6 +269,19 @@ describe("the board", () => {
     });
   });
 
+  it("names every area level at the bottom, and none as the weakest when all are", () => {
+    const verdict = (values: number[]) =>
+      ebmVerdict(measuresByArea(fourAreas(values).slice(0, values.length)), null, TODAY);
+    expect(verdict([0, 0, 0, 0])).toBe("4 of 4 areas measured, all at 0%. No review yet.");
+    expect(verdict([0, 0])).toBe("2 of 4 areas measured, both at 0%. No review yet.");
+    expect(verdict([500, 0, 0, 200])).toBe(
+      "4 of 4 areas measured; Unrealized Value and Time to Market are the weakest at 0%. No review yet."
+    );
+    expect(verdict([500, 0])).toBe(
+      "2 of 4 areas measured; Unrealized Value is the weakest at 0%. No review yet."
+    );
+  });
+
   it("knows when the example is loaded, and says a verdict", () => {
     const ex = buildEbmExample(TODAY, NOW);
     expect(ebmExampleLoaded(ex.metrics, null)).toBe(true);
@@ -278,6 +291,14 @@ describe("the board", () => {
     expect(
       ebmVerdict(measuresByArea(ex.metrics), withReview(null, ex.reviews[1], NOW), TODAY)
     ).toMatch(/4 of 4 areas measured; .* is the weakest at \d+%\. Last review 35 days ago\./);
+    const reviewed = (date: string) =>
+      ebmVerdict(
+        measuresByArea(ex.metrics),
+        withReview(null, { ...ex.reviews[1], date }, NOW),
+        TODAY
+      );
+    expect(reviewed(TODAY)).toMatch(/Last review today\.$/);
+    expect(reviewed("2026-11-19")).toMatch(/Last review yesterday\.$/);
   });
 });
 

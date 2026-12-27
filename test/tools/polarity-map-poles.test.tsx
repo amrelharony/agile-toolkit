@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 /**
@@ -45,7 +45,7 @@ describe("Polarity Map: an agent's polarity is one the page draws", () => {
     expect(screen.getAllByText("Upsides (one per line)")).toHaveLength(2);
   });
 
-  it("shows a polarity stored without poles and asks for their labels", () => {
+  it("shows a polarity stored without poles and asks for their labels", async () => {
     useWorkspaceStore.setState({ polarities: [{ id: "old", title: "Speed and quality" }] });
     render(<PolarityMapClient />);
     expect(screen.getByText("Speed and quality")).toBeInTheDocument();
@@ -58,6 +58,7 @@ describe("Polarity Map: an agent's polarity is one the page draws", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Enter a right pole label to map this polarity."
     );
+    expect(screen.getByLabelText("Right pole label for Speed and quality")).toHaveFocus();
     expect(useWorkspaceStore.getState().polarityPoles).toEqual([]);
 
     fireEvent.change(screen.getByLabelText("Right pole label for Speed and quality"), {
@@ -72,5 +73,48 @@ describe("Polarity Map: an agent's polarity is one the page draws", () => {
     ]);
     expect(screen.queryByText(/This polarity has no poles yet/)).not.toBeInTheDocument();
     expect(screen.getAllByText("Upsides (one per line)")).toHaveLength(2);
+    // The form went as it was used: focus is on the first list to fill in.
+    await waitFor(() =>
+      expect(screen.getAllByLabelText(/Upsides \(one per line\)/)[0]).toHaveFocus()
+    );
+  });
+
+  it("keeps the lines being typed when another device changes the same list, and drops a blank line", () => {
+    const pole = (side: "left" | "right", upsides: string[]) => ({
+      id: side,
+      polarityId: "p",
+      side,
+      label: side,
+      upsides,
+      downsides: [],
+    });
+    const show = (upsides: string[]) =>
+      useWorkspaceStore.setState({
+        polarities: [{ id: "p", title: "Speed and quality" }],
+        polarityPoles: [pole("left", upsides), pole("right", [])],
+      });
+    const upsides = () => useWorkspaceStore.getState().polarityPoles?.[0].upsides;
+    show(["Fast"]);
+    render(<PolarityMapClient />);
+    const list = screen.getAllByLabelText(/Upsides \(one per line\)/)[0];
+    act(() => list.focus());
+    fireEvent.change(list, { target: { value: "Fast\nCheap" } });
+    act(() => show(["Fast", "Theirs"]));
+    expect(list).toHaveValue("Fast\nCheap");
+    act(() => list.blur());
+    expect(upsides()).toEqual(["Fast", "Cheap"]);
+
+    act(() => list.focus());
+    fireEvent.change(list, { target: { value: "Fast\nCheap\n\n" } });
+    act(() => list.blur());
+    expect(list).toHaveValue("Fast\nCheap");
+    act(() => show(["Fast", "Theirs"]));
+    expect(list).toHaveValue("Fast\nTheirs");
+
+    // A list stored with a blank line and a space: passing through it saves nothing.
+    act(() => show(["Fast ", "", "Cheap"]));
+    act(() => list.focus());
+    act(() => list.blur());
+    expect(upsides()).toEqual(["Fast ", "", "Cheap"]);
   });
 });

@@ -4,7 +4,7 @@
  * He stands over the page in a corner, and his figure takes taps (a poke, a pat,
  * the panel). On a phone that corner often holds a control the visitor wants: the
  * retro timer's Start at 360 px, a card's Delete or vote button, an empty state's
- * "Create the sprint". A tap meant for it opened his chat instead (mobile audit,
+ * "Create the sprint". A tap meant for it opened his panel instead (mobile audit,
  * 8 November 2026). So before he settles, he looks at what is under his figure
  * and, if a control is, he moves: a little up from his edge, or to the other side
  * of the screen, whichever clears it with the smallest move. He never hides.
@@ -148,8 +148,29 @@ function contains(r: Rect, x: number, y: number): boolean {
 }
 
 function isEnabled(control: Element): boolean {
-  if (control.matches(":disabled")) return false;
-  return !control.closest("[aria-disabled='true'], [inert]");
+  const field = control instanceof HTMLLabelElement ? (control.control ?? control) : control;
+  if (field.matches(":disabled")) return false;
+  return !field.closest("[aria-disabled='true'], [inert]");
+}
+
+/** A field kept only for screen readers and the keyboard (sr-only): its label is what's drawn. */
+function drawnByLabel(field: Element): boolean {
+  const r = field.getBoundingClientRect();
+  return r.width * r.height <= 4;
+}
+
+/** What the visitor sees of a control: a colour's or a pill's label, else the control itself. */
+export function shownControl(control: Element): Element {
+  const label = control instanceof HTMLInputElement ? control.labels?.[0] : undefined;
+  return label && drawnByLabel(control) ? label : control;
+}
+
+/** The control a tap on `el` is meant for. */
+function controlOf(el: Element): Element | null {
+  const control = el.closest(CONTROL_SELECTOR);
+  if (control) return control;
+  const label = el.closest("label");
+  return label?.control && drawnByLabel(label.control) ? label : null;
 }
 
 /** A control under his box, with how much of it he covers. */
@@ -171,46 +192,67 @@ export interface HitTesting {
    * reaches them whether he's there or not, so he's never in their way.
    */
   above?: (el: Element) => boolean;
+  /** Which controls he makes way for. Absent: every one. */
+  counts?: (control: Element) => boolean;
+  /** One control to look for itself: a 16 px button fits between the sampled points. */
+  look?: Element | null;
+}
+
+/** The points of his box sampled for controls, and the middle of what he covers of `look`. */
+function samplePoints(rect: Rect, look: Element | null | undefined): { x: number; y: number }[] {
+  const { cols, rows, inset } = GRID;
+  const points = Array.from({ length: cols * rows }, (_, n) => ({
+    x: rect.left + inset + ((rect.width - 2 * inset) * Math.floor(n / rows)) / (cols - 1),
+    y: rect.top + inset + ((rect.height - 2 * inset) * (n % rows)) / (rows - 1),
+  }));
+  if (look) {
+    const r = look.getBoundingClientRect();
+    if (overlapArea(rect, r) > 0) {
+      const middle = (a: number, aSize: number, b: number, bSize: number) =>
+        (Math.max(a, b) + Math.min(a + aSize, b + bSize)) / 2;
+      points.push({
+        x: middle(rect.left, rect.width, r.left, r.width),
+        y: middle(rect.top, rect.height, r.top, r.height),
+      });
+    }
+  }
+  return points;
 }
 
 /** The enabled controls a tap on `rect` would have reached if he weren't there. */
 export function controlsUnder(rect: Rect, hit: HitTesting): Covered[] {
   const seen = new Map<Element, Covered | null>();
-  const { cols, rows, inset } = GRID;
-  for (let i = 0; i < cols; i++) {
-    for (let j = 0; j < rows; j++) {
-      const x = rect.left + inset + ((rect.width - 2 * inset) * i) / (cols - 1);
-      const y = rect.top + inset + ((rect.height - 2 * inset) * j) / (rows - 1);
-      // The topmost element that isn't him is what the tap would reach...
-      const stack = hit.elementsFromPoint(x, y);
-      const at = stack.findIndex((el) => !hit.ignore(el));
-      if (at < 0) continue;
-      const top = stack[at];
-      // ...but only if he's what's in the way: where he stands now, something
-      // stacked above him (the header, a popover) takes the tap anyway.
-      const his = stack.findIndex((el) => hit.ignore(el));
-      if ((his >= 0 && his > at) || hit.above?.(top)) continue;
-      // Board content he looks through (AMR_PASS_ATTR).
-      if (top.closest(`[${AMR_PASS_ATTR}]`)) continue;
-      const control = top.closest(CONTROL_SELECTOR);
-      if (!control || seen.has(control)) continue;
-      if (!isEnabled(control)) {
-        seen.set(control, null);
-        continue;
-      }
-      const r = control.getBoundingClientRect();
-      const area = r.width * r.height;
-      if (area <= 0) {
-        seen.set(control, null);
-        continue;
-      }
-      const box = { left: r.left, top: r.top, width: r.width, height: r.height };
-      seen.set(control, {
-        control,
-        share: overlapArea(rect, box) / area,
-        centre: contains(rect, box.left + box.width / 2, box.top + box.height / 2),
-      });
+  for (const { x, y } of samplePoints(rect, hit.look)) {
+    // The topmost element that isn't him is what the tap would reach...
+    const stack = hit.elementsFromPoint(x, y);
+    const at = stack.findIndex((el) => !hit.ignore(el));
+    if (at < 0) continue;
+    const top = stack[at];
+    // ...but only if he's what's in the way: where he stands now, something
+    // stacked above him (the header, a popover) takes the tap anyway.
+    const his = stack.findIndex((el) => hit.ignore(el));
+    if ((his >= 0 && his > at) || hit.above?.(top)) continue;
+    // Board content he looks through (AMR_PASS_ATTR).
+    if (top.closest(`[${AMR_PASS_ATTR}]`)) continue;
+    const control = controlOf(top);
+    if (!control || seen.has(control)) continue;
+    if (hit.counts && !hit.counts(control)) continue;
+    if (!isEnabled(control)) {
+      seen.set(control, null);
+      continue;
     }
+    const r = control.getBoundingClientRect();
+    const area = r.width * r.height;
+    if (area <= 0) {
+      seen.set(control, null);
+      continue;
+    }
+    const box = { left: r.left, top: r.top, width: r.width, height: r.height };
+    seen.set(control, {
+      control,
+      share: overlapArea(rect, box) / area,
+      centre: contains(rect, box.left + box.width / 2, box.top + box.height / 2),
+    });
   }
   return Array.from(seen.values()).filter(
     (c): c is Covered => c !== null && (c.centre || c.share >= MIN_SHARE)

@@ -10,6 +10,7 @@
 import dynamic from "next/dynamic";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import type { RootCauseCause } from "@/lib/stores/workspace-types";
 import {
   PARETO_MIN_CAUSES,
@@ -20,9 +21,12 @@ import {
 import type { ChartText } from "@/lib/charts/chart-text";
 import type { ParetoPoint } from "./pareto-chart";
 
-const ParetoChart = dynamic(() => import("./pareto-chart").then((m) => m.ParetoChart), {
-  ssr: false,
-});
+const ParetoChart = dynamic(
+  part(() => import("./pareto-chart").then((m) => m.ParetoChart)),
+  {
+    ssr: false,
+  }
+);
 
 const pct = (share: number) => `${Math.round(share * 100)}%`;
 
@@ -52,6 +56,7 @@ export function Pareto({ causes }: { causes: readonly RootCauseCause[] }) {
   if (rows.length < PARETO_MIN_CAUSES) {
     return (
       <NotEnoughData
+        amr
         have={rows.length}
         need={PARETO_MIN_CAUSES}
         unit={["cause with a count", "causes with a count"]}
@@ -83,7 +88,7 @@ export function Pareto({ causes }: { causes: readonly RootCauseCause[] }) {
       <ol className="space-y-0.5 text-xs text-sub" aria-label="Causes in Pareto order">
         {rows.map((r, i) => (
           <li key={r.id} className={r.vital ? "font-medium text-text" : undefined}>
-            {i + 1}. {r.text} · {r.count} · {pct(r.cumulative)}
+            {i + 1}. <bdi>{r.text}</bdi> · {r.count} · {pct(r.cumulative)}
             {r.vital ? " · vital few" : ""}
           </li>
         ))}

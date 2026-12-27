@@ -19,6 +19,8 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useFollowedDraft } from "@/hooks/use-followed-draft";
+import { useDraftDay } from "@/hooks/use-today";
 import type {
   HypothesisMeasuredBy,
   MeasuredByKind,
@@ -43,6 +45,7 @@ import {
 } from "@/lib/hypotheses/value";
 import { addDays } from "@/lib/flow/days";
 import type { FormErrors } from "@/lib/utils/form";
+import { sameStored } from "@/lib/utils/put-back";
 import { SELECT_CLASS } from "./hypothesis-fields";
 
 const MEASURE_LABEL: Record<MeasuredByKind, string> = {
@@ -190,8 +193,15 @@ export function MeasuredByEditor({
   onSave: (m: HypothesisMeasuredBy | null) => void;
   onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState<MeasureDraft>(() => measureDraftFrom(current));
+  // A measure set elsewhere shows while nothing was picked here. The kind and
+  // its metric, key result or words are one answer: they move together.
+  const [draft, setDraft] = useFollowedDraft<MeasureDraft>(
+    () => measureDraftFrom(current),
+    (picked, was, now) => (sameStored(picked, was) ? now : picked)
+  );
   const [error, setError] = useState<{ field: keyof MeasureDraft; text: string } | null>(null);
+  // Another answer, picked here or set elsewhere: what was wrong with the last one goes.
+  useEffect(() => setError(null), [draft]);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>("[role=radio][aria-checked=true]")?.focus();
@@ -211,10 +221,7 @@ export function MeasuredByEditor({
     <div ref={ref} className="space-y-2 rounded-md border border-accent/40 bg-card p-2.5">
       <MeasureChoice
         draft={draft}
-        onChange={(patch) => {
-          setDraft((d) => ({ ...d, ...patch }));
-          setError(null);
-        }}
+        onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
         errors={error ? { [error.field]: error.text } : {}}
         metrics={metrics}
         okrs={okrs}
@@ -400,6 +407,7 @@ function ValueCheckForm({
     resetOnSave: false,
   });
   const { draft, update, errors, formRef } = form;
+  useDraftDay(form, candidate.doneAt ? null : "shippedOn", today);
   useEffect(() => {
     formRef.current?.querySelector<HTMLElement>("input")?.focus();
   }, [formRef]);

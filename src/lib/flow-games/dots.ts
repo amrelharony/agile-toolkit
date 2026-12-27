@@ -6,7 +6,7 @@
  * Pure: no store, no React.
  */
 
-import { fmt, plural } from "@/lib/charts/chart-text";
+import { fmt, listAnd, plural } from "@/lib/charts/chart-text";
 import type { Validation } from "@/lib/utils/form";
 import {
   DOT_DEFAULTS,
@@ -57,12 +57,20 @@ export function dotRoundLine(r: DotRound): string {
 
 /**
  * What changed, in a sentence: the round that finished most a minute
- * against round 1. Empty with fewer than two rounds.
+ * against round 1, or every round that ties for it. Empty with fewer than
+ * two rounds.
  */
 export function dotsTakeaway(rounds: readonly DotRound[]): string {
   if (rounds.length < 2) return "";
   const first = rounds[0];
   const best = rounds.reduce((a, b) => (notesAMinute(b) > notesAMinute(a) ? b : a));
+  const most = notesAMinute(best);
+  if (most === 0) return "No round has finished a note yet.";
+  const tied = rounds.filter((r) => notesAMinute(r) === most);
+  if (tied.length > 1) {
+    const against = best === first ? "" : `, against ${fmt(notesAMinute(first))} in round 1`;
+    return `Rounds ${listAnd(tied.map((r) => String(r.n)))} finished the most: ${plural(most, "note")} a minute each${against}.`;
+  }
   if (best === first) {
     return `Round 1 (${DOT_RULE_NAMES[first.rule].toLowerCase()}) still finished the most: ${plural(notesAMinute(first), "note")} a minute.`;
   }

@@ -33,6 +33,7 @@ import {
   type HiringRoleTemplate,
   type HiringStage,
 } from "@/lib/stores/workspace-types";
+import { editedOver } from "@/lib/utils/edited-over";
 import type { Validation } from "@/lib/utils/form";
 import { questionFlags } from "./flags";
 
@@ -400,6 +401,14 @@ export interface CompetencyValues {
   high?: string;
 }
 
+const competencyValues = (c: HiringCompetency): CompetencyValues => ({
+  name: c.name,
+  ...(c.why ? { why: c.why } : {}),
+  weight: c.weight,
+  ...(c.low ? { low: c.low } : {}),
+  ...(c.high ? { high: c.high } : {}),
+});
+
 /** A competency's form; `others` are the plan's other competencies (for a name taken). */
 export function validateCompetency(
   d: CompetencyDraft,
@@ -448,6 +457,13 @@ export interface QuestionValues {
   followUps: string[];
 }
 
+const questionValues = (q: HiringQuestion): QuestionValues => ({
+  text: q.text,
+  kind: q.kind,
+  lookFor: q.lookFor,
+  followUps: q.followUps ?? [],
+});
+
 /** Lines typed one per line, blank ones left out. */
 export const splitLines = (text: string) =>
   (text ?? "")
@@ -493,6 +509,13 @@ export interface StageValues {
   interviewers: string[];
   questionIds: string[];
 }
+
+const stageValues = ({ name, minutes, interviewers, questionIds }: HiringStage): StageValues => ({
+  name,
+  minutes,
+  interviewers,
+  questionIds,
+});
 
 /** A stage's form: a name, 10–480 minutes, up to 6 interviewers and up to 12 of the plan's questions. */
 export function validateStage(
@@ -664,15 +687,20 @@ export function withCompetency(
  * the form gives back as it shows the stored one (the name on one line, an
  * anchor trimmed) keeps the stored text, so a locked plan, whose name,
  * weight and anchors can't change, still takes a change of why it matters
- * when a row was stored with spaces the form trims.
+ * when a row was stored with spaces the form trims. `shown` is the row the
+ * form followed: only what differs from it is written.
  */
 export function withCompetencyChanged(
   plan: HiringPlan,
   id: string,
-  values: CompetencyValues
+  edited: CompetencyValues,
+  shown?: HiringCompetency
 ): HiringPlan | string {
   const current = plan.competencies.find((c) => c.id === id);
   if (!current) return "That competency isn't in the plan any more.";
+  const values = shown
+    ? editedOver(competencyValues(current), competencyValues(shown), edited)
+    : edited;
   const checked = validateCompetency(
     {
       name: values.name,
@@ -878,14 +906,19 @@ export function withoutQuestionIds(plan: HiringPlan, ids: readonly string[]): Hi
  * longer the bank's; a change of case or spacing keeps it). Words and
  * look-fors the form gives back as it shows the stored ones (spaces aside)
  * keep the stored text, so a locked plan still takes a change of follow-ups.
+ * `shown` as in `withCompetencyChanged`.
  */
 export function withQuestionChanged(
   plan: HiringPlan,
   id: string,
-  values: QuestionValues
+  edited: QuestionValues,
+  shown?: HiringQuestion
 ): HiringPlan | string {
   const current = plan.questions.find((q) => q.id === id);
   if (!current) return "That question isn't in the plan any more.";
+  const values = shown
+    ? editedOver(questionValues(current), questionValues(shown), edited)
+    : edited;
   const checked = validateQuestion({
     text: values.text,
     kind: values.kind,
@@ -976,13 +1009,16 @@ export function withStage(plan: HiringPlan, values: StageValues, id: string): Hi
   return { ...plan, stages: [...plan.stages, { id, ...values }] };
 }
 
-/** The plan with one stage changed. */
+/** The plan with one stage changed; `shown` as in `withCompetencyChanged`. */
 export function withStageChanged(
   plan: HiringPlan,
   id: string,
-  values: StageValues
+  edited: StageValues,
+  shown?: HiringStage
 ): HiringPlan | string {
-  if (!plan.stages.some((s) => s.id === id)) return "That stage isn't in the plan any more.";
+  const current = plan.stages.find((s) => s.id === id);
+  if (!current) return "That stage isn't in the plan any more.";
+  const values = shown ? editedOver(stageValues(current), stageValues(shown), edited) : edited;
   return { ...plan, stages: plan.stages.map((s) => (s.id === id ? { id, ...values } : s)) };
 }
 

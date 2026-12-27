@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
 /** Whether this page runs the worker: production, a browser with workers, not switched off. */
@@ -20,6 +20,14 @@ function workerWanted() {
  * change and a redeploy.
  */
 export function ServiceWorker() {
+  // Whether a worker saw this page load, read as this renders: before the
+  // effect below registers one, which then takes over the open page at once
+  // (clients.claim in public/sw.js). On a slow phone that is before SavePages
+  // has hydrated, so it can't tell by itself any more.
+  const [seenByWorker] = useState(
+    () => workerWanted() && Boolean(navigator.serviceWorker.controller)
+  );
+
   useEffect(() => {
     if (process.env.NODE_ENV !== "production") return;
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
@@ -45,7 +53,7 @@ export function ServiceWorker() {
   // nearest Suspense in the browser, and this one holds only SavePages.
   return (
     <Suspense fallback={null}>
-      <SavePages />
+      <SavePages seenByWorker={seenByWorker} />
     </Suspense>
   );
 }
@@ -61,7 +69,7 @@ export function ServiceWorker() {
  * page the worker controlled as it loaded was saved then. The query counts
  * because stories are /comics?ep=N.
  */
-function SavePages() {
+function SavePages({ seenByWorker }: { seenByWorker: boolean }) {
   const pathname = usePathname() ?? "";
   const query = useSearchParams()?.toString() ?? "";
   const firstPage = useRef(true);
@@ -70,14 +78,14 @@ function SavePages() {
     const first = firstPage.current;
     firstPage.current = false;
     if (!workerWanted()) return;
-    if (first && navigator.serviceWorker.controller) return;
+    if (first && seenByWorker) return;
     const url = window.location.href;
     void navigator.serviceWorker.ready
       .then((registration) => {
         registration.active?.postMessage({ type: "save-page", url, files: loadedFiles() });
       })
       .catch(() => {});
-  }, [pathname, query]);
+  }, [pathname, query, seenByWorker]);
 
   return null;
 }

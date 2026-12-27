@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { nanoid } from "nanoid";
 import Link from "@/components/motion/transition-link";
 import { Earth } from "lucide-react";
@@ -22,6 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { generateTeamTimePrompts } from "@/lib/ai-prompts/team-time";
 import { TEAM_TIME_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_GLOBE } from "@/lib/mascot/pictures/globe";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   CeremonyCadenceDoc,
@@ -34,9 +35,11 @@ import type {
 import { personName, placeLabel } from "@/lib/team-time/format";
 import { readPeople, readPolls, readRotations, savedCadence } from "@/lib/team-time/model";
 import { scheduleNoteInput } from "@/lib/team-time/note";
+import { samePerson } from "@/lib/team-time/rows";
 import { canonicalZone, zoneLabel } from "@/lib/team-time/zones";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import type { TeamTimeCtx } from "./context";
 import { buildTeamTimeExample, type TeamTimeExample } from "./example";
 import { SELECT_CLASS } from "./fields";
@@ -217,7 +220,8 @@ export function TeamTimeClient() {
     });
     return snapshot;
   };
-  const resetSnapshot = useRef<ReturnType<typeof clearAll> | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: ReturnType<typeof clearAll> | null = null;
 
   const loadExample = () => setExample(buildTeamTimeExample(new Date()));
   const clearExample = () => {
@@ -298,24 +302,46 @@ export function TeamTimeClient() {
               confirmLabel="Clear Team Time"
               doneLabel="Cleared Team Time"
               onReset={() => {
-                resetSnapshot.current = clearAll();
+                resetSnapshot = clearAll();
               }}
               onUndo={() => {
-                const was = resetSnapshot.current;
+                const was = resetSnapshot;
                 if (!was) return;
-                useWorkspaceStore.setState({
-                  teamTimePeople: was.people,
-                  teamTimePolls: was.polls,
-                  teamTimeRotations: was.rotations,
+                // Someone set up, or a poll started, since the clear stays. Someone
+                // set up again keeps their new hours, once, under the id the
+                // rotations that come back know them by, in newer ones too.
+                const now = useWorkspaceStore.getState().teamTimePeople ?? [];
+                const oldId = new Map<string, string>();
+                const people = (was.people ?? []).map((p) => {
+                  const again = now.find((x) => samePerson(x, p));
+                  if (again) oldId.set(again.id, p.id);
+                  return again ? { ...again, id: p.id } : p;
                 });
-                resetSnapshot.current = null;
+                const added = now.filter((x) => !people.some((p) => samePerson(x, p)));
+                useWorkspaceStore.setState((s) => ({
+                  teamTimePeople: putBackDoc(added, people, []),
+                  teamTimePolls: putBackDoc(s.teamTimePolls ?? [], was.polls, []),
+                  teamTimeRotations: putBackDoc(
+                    (s.teamTimeRotations ?? []).map((r) =>
+                      r.attendees?.some((id) => oldId.has(id))
+                        ? { ...r, attendees: r.attendees.map((id) => oldId.get(id) ?? id) }
+                        : r
+                    ),
+                    was.rotations,
+                    []
+                  ),
+                }));
               }}
             />
           )}
         </ActionRow>
 
         {!hasRows && !preview && (
-          <EmptyState icon={Earth} action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            picture={AMR_GLOBE}
+            icon={Earth}
+            action={<LoadExampleButton onLoad={loadExample} />}
+          >
             No one&apos;s time zone yet. Start on People: set each person&apos;s zone, hours and
             office days. Then see the hours you share, poll for a meeting time and rotate the late
             calls fairly.

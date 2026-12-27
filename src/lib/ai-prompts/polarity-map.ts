@@ -1,19 +1,26 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
+import { buildPreamble, latestNote, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
 import type { Polarity, PolarityPole, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 
-export function generatePolarityPrompts(data: { polarities: Polarity[]; poles: PolarityPole[] }, workspace?: Workspace | null): PromptDefinition[] {
+export function generatePolarityPrompts(
+  data: { polarities: Polarity[]; poles: PolarityPole[] },
+  workspace?: Workspace | null
+): PromptDefinition[] {
   if (data.polarities.length === 0) return [];
   const context = workspace ? buildWorkspaceContext(workspace) : "";
   // Title, purpose, fear, pole labels, upsides, and downsides are all
   // user-typed. Sanitize each cell and clamp the upside/downside lists
   // to 10 items so a noisy paste can't overflow the prompt budget.
   const sanList = (arr: string[]) =>
-    arr.slice(0, 10).map((u) => sanitizePromptCell(u, 80)).join(", ");
+    arr
+      .slice(0, 10)
+      .map((u) => sanitizePromptCell(u, 80))
+      .join(", ");
   const lines = wrapUserContent(
     data.polarities
-      .slice(0, 20)
+      // The store adds to the end: too many to list means the last ones added.
+      .slice(-20)
       .map((pol) => {
         const l = data.poles.find((p) => p.polarityId === pol.id && p.side === "left");
         const r = data.poles.find((p) => p.polarityId === pol.id && p.side === "right");
@@ -25,7 +32,7 @@ export function generatePolarityPrompts(data: { polarities: Polarity[]; poles: P
           `- Right "${sanitizePromptCell(r?.label ?? "—", 40)}" upsides: ${sanList(r?.upsides ?? [])} | downsides: ${sanList(r?.downsides ?? [])}`
         );
       })
-      .join("\n\n"),
+      .join("\n\n")
   );
   return [
     {
@@ -34,7 +41,10 @@ export function generatePolarityPrompts(data: { polarities: Polarity[]; poles: P
       description: "For each polarity, identify warning signs of over-focus and corrective moves.",
       prompt:
         buildPreamble("Polarity Map", "It manages chronic tensions instead of solving them.") +
-        lines + "\n" + context +
+        lines +
+        latestNote(20, data.polarities.length, "polarities") +
+        "\n" +
+        context +
         `\n## Questions\n\n` +
         `1. For each polarity, what are 2–3 early warning signs we've over-rotated to one pole?\n` +
         `2. What action steps move us toward the upside of the under-used pole?\n` +

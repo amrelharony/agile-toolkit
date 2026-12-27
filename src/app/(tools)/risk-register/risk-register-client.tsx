@@ -8,11 +8,13 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
@@ -25,6 +27,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useToday } from "@/hooks/use-today";
 import { generateRiskRegisterPrompts } from "@/lib/ai-prompts/risk-register";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
@@ -32,6 +35,9 @@ import { sendHandoff } from "@/lib/handoffs/send";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { RISK_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
+import { AMR_RISK_SIGN } from "@/lib/mascot/pictures/risk-sign";
+import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
 import type { RiskRegisterConflict } from "@/lib/risks/legacy-register";
 import {
   RISK_STATUS_LABEL,
@@ -53,11 +59,12 @@ import {
   type RiskRecordSnapshot,
 } from "@/lib/risks/store";
 import { emit as sonify } from "@/lib/sonification/emit";
-import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Risk } from "@/lib/stores/workspace-types";
 import { findRosterMember } from "@/lib/team/names";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { putBack } from "@/lib/utils/put-back";
+import { keptNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import {
   CHART_MIN_WEEKS,
@@ -86,9 +93,12 @@ export const TOOL_ID = "risk-register";
 
 // Recharts loads with the chart, not the page; the fixed-height box
 // reserves the space while it does.
-const OpenRisksChart = dynamic(() => import("./charts").then((m) => m.OpenRisksChart), {
-  ssr: false,
-});
+const OpenRisksChart = dynamic(
+  part(() => import("./charts").then((m) => m.OpenRisksChart)),
+  {
+    ssr: false,
+  }
+);
 
 const keyOf = (r: Risk) => r.id;
 
@@ -143,7 +153,7 @@ export function RiskRegisterClient() {
   const roster = useTeamRoster();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [formOpen, setFormOpen] = useState(false);
   const [view, setView] = useState<MatrixView>("now");
   const newRef = useRef<HTMLButtonElement>(null);
@@ -262,9 +272,15 @@ export function RiskRegisterClient() {
           to: status,
         });
       },
+      // Only the status and its day: the plan written since stays.
       revert: () => {
-        saveRisk(prev);
+        patchRisk(r.id, (x) =>
+          x.status === status ? putBack(x, prev, x, ["status", "resolvedAt"]) : x
+        );
       },
+      // Its latest status is the one that can be taken back.
+      id: `risk-status:${r.id}`,
+      chain: false,
     });
     announce(label);
   };
@@ -305,14 +321,17 @@ export function RiskRegisterClient() {
     const prev = currentRisks().find((x) => x.id === c.id);
     settleConflict(c);
     if (!prev) return;
+    const next = withBlobValue(prev, c);
     const label = `Used the old page's value on “${shortName(prev.title)}”`;
     undoable({
       label,
       apply: () => {
-        saveRisk(withBlobValue(prev, c));
+        saveRisk(next);
       },
       revert: () => {
-        saveRisk(prev);
+        patchRisk(prev.id, (x) =>
+          putBack(x, prev, next, undefined, keptNote(`“${shortName(prev.title)}”`))
+        );
       },
     });
     announce(label);
@@ -443,6 +462,7 @@ export function RiskRegisterClient() {
           {records.length === 0 ? (
             !formOpen && (
               <EmptyState
+                picture={AMR_RISK_SIGN}
                 icon={ShieldAlert}
                 action={
                   <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -457,7 +477,17 @@ export function RiskRegisterClient() {
             )
           ) : (
             <>
-              <p className="text-sm font-medium text-text">{verdict}</p>
+              <div className="flex items-center gap-3">
+                {/* The example's own notice, just above, already has him. */}
+                {!hasExampleItems(records) && (summary.overdue > 0 || active === 0) && (
+                  <AmrStill
+                    picture={active === 0 ? AMR_CLEAR_ROAD : AMR_WAITING_TOO_LONG}
+                    size="sm"
+                    decorative
+                  />
+                )}
+                <p className="min-w-0 text-sm font-medium text-text">{verdict}</p>
+              </div>
 
               <KpiGrid cols={[2, 3, 3]} marginBottom="none">
                 <StatCard
@@ -568,6 +598,7 @@ export function RiskRegisterClient() {
                 ) : (
                   <>
                     <NotEnoughData
+                      amr
                       have={weeks.length}
                       need={CHART_MIN_WEEKS}
                       unit={["week", "weeks"]}

@@ -1,4 +1,4 @@
-import { NO_VALUE, fmt, plural } from "@/lib/charts/chart-text";
+import { NO_VALUE, plural } from "@/lib/charts/chart-text";
 import {
   lastDaysText,
   paceText,
@@ -68,21 +68,26 @@ export function cycleTimeToMarkdown(input: {
     `**${noStartVerdict(stats.summary.count + read.earlier, withoutStart) ?? cycleTimeVerdict(stats, ageing, sle, read)}**`,
     "",
     `- Finished items: ${s.count}`,
-    `- Average: ${stats.averageQuoted && s.average !== null ? `${fmt(s.average)} days` : NO_VALUE}`,
-    `- Median: ${stats.distributionQuoted && s.median !== null ? `${fmt(s.median)} days` : NO_VALUE}`,
-    `- 85th percentile: ${stats.distributionQuoted && s.p85 !== null ? `${fmt(s.p85)} days` : NO_VALUE}`,
-    `- Spread (standard deviation): ${stats.distributionQuoted && s.spread !== null ? `${fmt(s.spread)} days` : NO_VALUE}`,
+    `- Average: ${stats.averageQuoted && s.average !== null ? plural(s.average, "day") : NO_VALUE}`,
+    `- Median: ${stats.distributionQuoted && s.median !== null ? plural(s.median, "day") : NO_VALUE}`,
+    `- 85th percentile: ${stats.distributionQuoted && s.p85 !== null ? plural(s.p85, "day") : NO_VALUE}`,
+    `- Spread (standard deviation): ${stats.distributionQuoted && s.spread !== null ? plural(s.spread, "day") : NO_VALUE}`,
   ];
   if (stats.distributionQuoted) {
     lines.push(
       "",
       "## Service level expectation",
       "",
-      sle.days !== null ? `${sle.pct}% of items finish within ${sle.days} days.` : NO_VALUE,
+      sle.days !== null
+        ? `${sle.pct}% of items finish within ${plural(sle.days, "day")}.`
+        : NO_VALUE,
       "",
       "| Percentile | Cycle time |",
       "|---|---:|",
-      ...PERCENTILE_KEYS.map((p) => `| ${p}th | ${stats.percentiles[p] ?? NO_VALUE} days |`)
+      ...PERCENTILE_KEYS.map((p) => {
+        const d = stats.percentiles[p];
+        return `| ${p}th | ${d === null ? NO_VALUE : plural(d, "day")} |`;
+      })
     );
   }
   if (ageing.length > 0) {
@@ -92,7 +97,7 @@ export function cycleTimeToMarkdown(input: {
       "",
       `| Item | Stage | Owner | Age | Over the P85 |${
         paces
-          ? ` Pace in this stage | Finish within ${goalDays ? `${goalDays} days` : "the target"}? |`
+          ? ` Pace in this stage | Finish within ${goalDays ? plural(goalDays, "day") : "the target"}? |`
           : ""
       }`,
       `|---|---|---|---:|---|${paces ? "---|---|" : ""}`,
@@ -100,7 +105,7 @@ export function cycleTimeToMarkdown(input: {
         (a) =>
           `| ${md(a.title)}${a.blocked ? " (blocked)" : ""} | ${STAGE_LABEL[a.stage] ?? a.stage} | ${
             md(a.owner) || NO_VALUE
-          } | ${a.ageDays} days | ${a.overP85 === null ? NO_VALUE : a.overP85 ? "Yes" : "No"} |${
+          } | ${plural(a.ageDays, "day")} | ${a.overP85 === null ? NO_VALUE : a.overP85 ? "Yes" : "No"} |${
             paces
               ? ` ${paceText(paces.get(`${a.kind}:${a.id}`)?.stage ?? null) ?? NO_VALUE} | ${
                   goalDays ? chanceText(paces.get(`${a.kind}:${a.id}`)) : NO_VALUE

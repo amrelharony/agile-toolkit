@@ -10,13 +10,14 @@ import { useMemo } from "react";
 import dynamic from "next/dynamic";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ChartFigure } from "@/components/shared/chart-card";
+import { part } from "@/components/shared/page-part";
 import { histogramText, PERCENTILE_MARKERS, type QuotedPercentiles } from "../chart-text";
 import type { HistogramDatum } from "../types";
 
 // Recharts loads with the chart, not the page. The placeholder keeps the
 // chart's 380px height while the chunk loads.
 const CycleTimeHistogramChart = dynamic(
-  () => import("../charts").then((m) => m.CycleTimeHistogramChart),
+  part(() => import("../charts").then((m) => m.CycleTimeHistogramChart)),
   {
     ssr: false,
     loading: () => <ChartSketch className="h-[380px]" />,

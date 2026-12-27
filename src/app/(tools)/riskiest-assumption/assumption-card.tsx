@@ -57,7 +57,8 @@ export interface AssumptionCardProps {
   example: boolean;
   /** The first in the ranking, in Test first: test this one first. */
   first: boolean;
-  onWords: (a: Assumption, values: AssumptionValues) => void;
+  /** `was` is the assumption as its editor last read it: what the values are held against. */
+  onWords: (was: Assumption, values: AssumptionValues) => void;
   onRate: (
     a: Assumption,
     key: "riskLevel" | "evidenceLevel",
@@ -66,6 +67,8 @@ export interface AssumptionCardProps {
   onStatus: (a: Assumption, status: AssumptionStatus) => void;
   onTest: (a: Assumption) => void;
   onRemove: (a: Assumption) => void;
+  /** Its editor opened or closed. While it is open the page keeps the card in its list. */
+  onEditing: (a: Assumption, open: boolean) => void;
 }
 
 export function AssumptionCard({
@@ -81,6 +84,7 @@ export function AssumptionCard({
   onStatus,
   onTest,
   onRemove,
+  onEditing,
 }: AssumptionCardProps) {
   const [editing, setEditing] = useState(false);
   const titleId = useId();
@@ -97,6 +101,14 @@ export function AssumptionCard({
     if (editing || !refocus.current) return;
     refocus.current = false;
     editRef.current?.focus();
+  }, [editing]);
+  useEffect(() => {
+    if (!editing) return;
+    onEditing(a, true);
+    // The card going away (deleted in another tab) closes it too.
+    return () => onEditing(a, false);
+    // Once as it opens and once as it closes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
 
   if (editing) {

@@ -305,6 +305,16 @@ describe("Epic Roadmap stories", () => {
     });
   });
 
+  it("writes a story of one point as 1 pt", () => {
+    useWorkspaceStore.setState({
+      stories: [{ ...story("s1", "done", 1), epicId: "e1" }, story("s2", "todo", 1)],
+    });
+    renderRoadmap();
+    fireEvent.click(screen.getByRole("button", { name: /^Stories \(1\) in Onboarding/ }));
+    expect(screen.getByText("1 pt")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /· 1 pt$/ })).toBeInTheDocument();
+  });
+
   it("links and unlinks backlog stories, rolling progress up from them", () => {
     renderRoadmap();
     expect(screen.getByText("90%", { selector: "p" })).toBeInTheDocument();
@@ -338,6 +348,42 @@ describe("Epic Roadmap stories", () => {
     expect(lastToast()[0]).toBe("Unlinked “Story s3”");
     undoLast();
     expect(stories().find((s) => s.id === "s3")?.epicId).toBe("e1");
+  });
+
+  it("leaves a story linked again since where it is on Undo", () => {
+    renderRoadmap();
+    fireEvent.click(screen.getByRole("button", { name: /^Stories \(0\) in Onboarding/ }));
+    fireEvent.change(screen.getByLabelText(/^Link a story/), { target: { value: "s1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Link story" }));
+    const put = (epicId: string) =>
+      act(() => {
+        const s1 = stories().find((s) => s.id === "s1")!;
+        useWorkspaceStore.getState().upsertStory({ ...s1, epicId });
+      });
+    put("e2");
+    undoLast();
+    expect(stories().find((s) => s.id === "s1")?.epicId).toBe("e2");
+
+    put("e1");
+    fireEvent.click(screen.getByRole("button", { name: "Unlink Story s1" }));
+    put("e2");
+    undoLast();
+    expect(stories().find((s) => s.id === "s1")?.epicId).toBe("e2");
+  });
+
+  it("says nothing on Undo of an unlink when the story was linked back by hand", () => {
+    useWorkspaceStore.setState({ stories: [story("s1", "done", 3, "e1")] });
+    renderRoadmap();
+    fireEvent.click(screen.getByRole("button", { name: /^Stories \(1\) in Onboarding/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Unlink Story s1" }));
+    const unlinked = lastToast()[1] as { action: { onClick: () => void } };
+    fireEvent.change(screen.getByLabelText(/^Link a story/), { target: { value: "s1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Link story" }));
+    act(() => unlinked.action.onClick());
+    expect(stories()[0].epicId).toBe("e1");
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
   });
 
   it("queues the epic's unestimated stories for Planning Poker, with Undo", () => {
@@ -420,6 +466,8 @@ describe("Epic Roadmap view range", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fit to epics" }));
     expect(screen.getByLabelText(/^View to/)).toHaveValue("2028 Q2");
     expect(screen.queryByRole("button", { name: "Fit to epics" })).not.toBeInTheDocument();
+    // The button is gone: focus stays with the pickers it reset, not on <body>.
+    expect(screen.getByLabelText("View from")).toHaveFocus();
   });
 });
 

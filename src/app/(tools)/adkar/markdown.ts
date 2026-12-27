@@ -59,11 +59,19 @@ function lensLines(i: AdkarInitiative): string[] {
     }
     if (lean.experiments.length > 0) {
       lines.push(
-        row(["Experiment", "Stage", "Look back on", "What we learned", "Decision"]),
-        row(["---", "---", "---", "---", "---"]),
+        row([
+          "Experiment",
+          "What we expect",
+          "Stage",
+          "Look back on",
+          "What we learned",
+          "Decision",
+        ]),
+        row(["---", "---", "---", "---", "---", "---"]),
         ...lean.experiments.map((e) =>
           row([
             e.text,
+            e.expect ?? "—",
             LEAN_STAGE_LABEL[e.stage],
             e.reviewOn ?? "—",
             e.learned ?? "—",
@@ -90,6 +98,7 @@ function lensLines(i: AdkarInitiative): string[] {
   return lines;
 }
 
+const daysText = (n: number) => (n === 1 ? "1 day" : `${n} days`);
 const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ").trim();
 /** A table cell: one line, with pipes escaped so they don't split the cell. */
 const cell = (v: string | number) => oneLine(String(v)).replace(/\|/g, "\\|");
@@ -131,7 +140,7 @@ export function adkarToMarkdown(initiatives: readonly AdkarInitiative[], today: 
     const days = daysInStage(i, today);
     lines.push(`## ${oneLine(i.name)}`, "");
     const meta = [
-      `Stage: ${ELEMENT_LABEL[i.currentStage]} (${days === 1 ? "1 day" : `${days} days`})`,
+      `Stage: ${ELEMENT_LABEL[i.currentStage]} (${daysText(days)})`,
       i.owner ? `Owner: ${oneLine(i.owner)}` : null,
       `Started ${formatDate(i.startDate)}`,
     ].filter(Boolean);
@@ -159,8 +168,8 @@ export function adkarToMarkdown(initiatives: readonly AdkarInitiative[], today: 
     for (const d of stageDurations(i, today)) {
       lines.push(
         d.to
-          ? `- ${ELEMENT_LABEL[d.stage]}: ${d.from} to ${d.to} (${d.days} days)`
-          : `- ${ELEMENT_LABEL[d.stage]}: since ${d.from} (${d.days} days so far)`
+          ? `- ${ELEMENT_LABEL[d.stage]}: ${d.from} to ${d.to} (${daysText(d.days)})`
+          : `- ${ELEMENT_LABEL[d.stage]}: since ${d.from} (${daysText(d.days)} so far)`
       );
     }
     lines.push("");

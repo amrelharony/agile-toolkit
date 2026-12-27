@@ -16,6 +16,8 @@ import {
 } from "@/lib/sprints/burn";
 import { remainingToday, storyProgress } from "@/lib/sprints/progress";
 import { sprintStatus } from "@/lib/sprints/metrics";
+import { withBurndownDay } from "@/lib/sprints/day-writes";
+import { scopeAt } from "@/lib/sprints/series";
 import { exampleBurndown } from "@/app/(tools)/burndown/example";
 import { cockpitBurndown, cockpitChartText } from "@/app/(tools)/sprint/view";
 
@@ -355,6 +357,64 @@ describe("the working-day ideal line and the numbers", () => {
     expect(idealBase({ pointsPlanned: 30 }, 21)).toBe(30);
     const b = burnSeries(input({ sprint: { ...SPRINT, pointsPlanned: 0 } }));
     expect(b.base).toBe(38);
+  });
+
+  it("reads a log without a plan against what its first reading says there was", () => {
+    // The New sprint dialog leaves the points at 0 when they are blank: the
+    // log then read "0 of 0 points done, behind by 32 points".
+    const sprint = { ...SPRINT, pointsPlanned: 0 };
+    const series: SprintSeries = {
+      id: "s1",
+      days: [
+        { day: 0, remaining: 40 },
+        { day: 1, remaining: 36 },
+        { day: 2, remaining: 32 },
+      ],
+    };
+    const b = burnSeries(input({ sprint, stories: [], series, today: "2026-10-07" }));
+    expect([b.base, b.scopeNow, b.done, b.scopeAdded]).toEqual([40, 40, 8, 0]);
+    // 40 points over 10 working days: 32 left after two of them.
+    const s = burnStatus(b, sprint);
+    expect([s.gap, s.completionPct]).toEqual([0, 20]);
+    expect(s.verdict).toMatch(/^Day 2 of 14: 8 of 40 points done, on the ideal line; /);
+    expect(s.scopeVerdict).toMatch(/^Day 2 of 14: 8 of 40 points done \(20%\); /);
+    // The hub and the cockpit's tiles say the same, and no scope was added.
+    expect(sprintStatus(sprint, series, { calendar: DEFAULT_CALENDAR })).toMatchObject({
+      scopeNow: 40,
+      scopeChange: 0,
+      done: 8,
+      gap: 0,
+    });
+    // A later first reading says nothing about day 0, which stays blank.
+    const late: SprintSeries = { id: "s1", days: [{ day: 2, remaining: 32, completed: 5 }] };
+    const l = burnSeries(input({ sprint, stories: [], series: late, today: "2026-10-07" }));
+    expect([l.days[0].remaining, l.days[0].from, l.scopeNow, l.done]).toEqual([null, null, 37, 5]);
+    // Nothing logged, a plan or a typed scope: as before.
+    const none = burnSeries(input({ sprint, stories: [], today: "2026-10-07" }));
+    expect([none.days[0].remaining, none.scopeNow]).toEqual([0, 0]);
+    const typed: SprintSeries = { id: "s1", days: [{ day: 0, scope: 50, remaining: 45 }] };
+    expect(burnSeries(input({ sprint, stories: [], series: typed })).scopeNow).toBe(50);
+  });
+
+  it("without a plan, counts points done before the first reading, and a rise flagged on day 0 once", () => {
+    const sprint = { ...SPRINT, pointsPlanned: 0 };
+    // Burnup typed 5 done on day 1, Burndown 30 left on day 2: 35 to start with.
+    const both: SprintSeries = {
+      id: "s1",
+      days: [
+        { day: 1, completed: 5 },
+        { day: 2, remaining: 30 },
+      ],
+    };
+    const b = burnSeries(input({ sprint, stories: [], series: both, today: "2026-10-07" }));
+    expect([b.scopeNow, b.days[1].remaining, b.done]).toEqual([35, 30, 5]);
+    // "Mark change" on day 0: the 40 points are the scope, not added to themselves.
+    const day0: SprintSeries = { id: "s1", days: [{ day: 0, remaining: 40 }] };
+    const flagged = withBurndownDay(sprint, day0, 0, { scopeChange: true });
+    expect(scopeAt(sprint, flagged, 0)).toBe(40);
+    expect(scopeAt(sprint, withBurndownDay(sprint, flagged, 0, { scopeChange: false }), 0)).toBe(
+      40
+    );
   });
 
   it("can't tell the pace while every pointed story is done and others have no points", () => {

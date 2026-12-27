@@ -11,6 +11,9 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { WORKFLOW_DEFINITION_ID, type WorkflowDefinition } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
+import type { takeSaveBack } from "@/lib/kanban/workflow-undo";
 
 const storedDefinition = () =>
   (useWorkspaceStore.getState().workflowDefinitions ?? []).find(
@@ -37,7 +40,19 @@ export interface WorkflowController {
   closeExample: () => void;
 }
 
-export function useWorkflow(): WorkflowController {
+/**
+ * The controller as the board holds it: whoever saves brings what its Undo
+ * runs, so the board doesn't load it (workflow-section does).
+ */
+export interface WorkflowStore extends Omit<WorkflowController, "save"> {
+  save: (
+    build: (current: WorkflowDefinition | null) => WorkflowDefinition | null,
+    label: string,
+    takeBack: typeof takeSaveBack
+  ) => WorkflowDefinition | null;
+}
+
+export function useWorkflow(): WorkflowStore {
   const stored =
     useWorkspaceStore((s) =>
       (s.workflowDefinitions ?? []).find((d) => d.id === WORKFLOW_DEFINITION_ID)
@@ -52,7 +67,7 @@ export function useWorkflow(): WorkflowController {
   const write = useCallback(
     (
       build: (cur: WorkflowDefinition | null) => WorkflowDefinition | null,
-      label: string | null
+      undo: { label: string; takeBack: typeof takeSaveBack } | null
     ): WorkflowDefinition | null => {
       if (exampleRef.current) {
         const next = build(exampleRef.current);
@@ -65,16 +80,30 @@ export function useWorkflow(): WorkflowController {
       const next = build(before);
       if (!next || next === before) return null;
       const upsert = useWorkspaceStore.getState().upsertWorkflowDefinition;
-      if (label === null) {
+      if (!undo) {
         upsert(next);
         return next;
       }
+      let saved: WorkflowDefinition | null = null;
       undoable({
-        label,
-        apply: () => upsert(next),
+        label: undo.label,
+        apply: () => {
+          upsert(next);
+          saved = storedDefinition();
+        },
+        // Only what this save wrote goes back: a later save (another toast) stays.
         revert: () => {
-          if (before) useWorkspaceStore.getState().upsertWorkflowDefinition(before);
-          else useWorkspaceStore.getState().removeWorkflowDefinition(WORKFLOW_DEFINITION_ID);
+          const ws = useWorkspaceStore.getState();
+          const now = storedDefinition();
+          if (!now) return;
+          if (before) {
+            const { back, kept } = undo.takeBack(now, before, saved ?? next);
+            if (back !== now) ws.upsertWorkflowDefinition(back);
+            if (kept && back === now) undoNote("Not undone: the definition changed again since.");
+            else if (kept) keptNote("the definition")();
+          } else if (stillSaved(now, saved ?? next, "the definition")) {
+            ws.removeWorkflowDefinition(WORKFLOW_DEFINITION_ID);
+          }
         },
       });
       return next;
@@ -87,7 +116,7 @@ export function useWorkflow(): WorkflowController {
       def: example ?? stored,
       example: example !== null,
       current,
-      save: (build, label) => write(build, label),
+      save: (build, label, takeBack) => write(build, { label, takeBack }),
       saveQuietly: (build) => write(build, null),
       openExample: (def) => {
         exampleRef.current = def;

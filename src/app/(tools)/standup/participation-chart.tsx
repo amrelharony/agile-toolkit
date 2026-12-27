@@ -83,7 +83,11 @@ export function ParticipationChart({
                 d.date === today && "ring-1 ring-accent"
               )}
             >
-              <div className="truncate text-xs text-sub">{shortDay(d.date)}</div>
+              {/* A phone's tile holds one of the two: the day's number has its own line there. */}
+              <div className="text-xs text-sub">
+                {shortDay(d.date).split(" ")[0]}{" "}
+                <span className="max-sm:block">{shortDay(d.date).split(" ")[1]}</span>
+              </div>
               <div className="font-data text-sm text-text">{d.count}</div>
             </li>
           ))}

@@ -287,7 +287,7 @@ describe("RICE results", () => {
     expect(figure).toHaveTextContent("“Alpha” leads at RICE 300; “Beta” follows at 200.");
     // Three scores are too few for an outlier check (five make a spread).
     expect(
-      screen.getByText("Score 2 more scored initiatives to see which scores sit far from the rest.")
+      screen.getByText("Score 2 more initiatives to see which scores sit far from the rest.")
     ).toBeInTheDocument();
   });
 

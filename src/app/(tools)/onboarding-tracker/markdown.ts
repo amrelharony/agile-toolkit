@@ -84,6 +84,22 @@ export function rampText(points: readonly RampPoint[]): ChartText {
   };
 }
 
+/** The CSV's rows, one per milestone; a joiner with none still gets their row. */
+export function onboardingCsvRows(people: readonly Onboardee[]): (string | number)[][] {
+  return people.flatMap((p) => {
+    const who = [p.name, p.role ?? "", p.buddy ?? "", p.startDate, p.description ?? ""];
+    if (p.milestones.length === 0) return [[...who, "", "", "", "", ""]];
+    return p.milestones.map((m) => [
+      ...who,
+      m.name,
+      m.targetDays,
+      m.completedAt ?? "",
+      daysToComplete(p, m) ?? "",
+      m.notes ?? "",
+    ]);
+  });
+}
+
 /**
  * The tracker as Markdown: the verdict and KPIs, each person's milestones
  * (target, the day reached, days taken, status), and the ramp table.

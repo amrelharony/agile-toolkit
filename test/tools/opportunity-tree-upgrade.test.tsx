@@ -573,3 +573,41 @@ describe("after review", () => {
     ).toBe(1);
   });
 });
+
+describe("a node's form open while another tab saves", () => {
+  it("writes only what the form changed", () => {
+    seed(TREE);
+    renderPage();
+    fireEvent.click(
+      within(card("Leads can't see blocked work")).getByRole("button", { name: /^Edit/ })
+    );
+    act(() => seed(TREE.map((n) => (n.id === "op1" ? { ...n, evidence: "8 of 8 leads" } : n))));
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "Every day" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(one("op1")).toMatchObject({ evidence: "8 of 8 leads", description: "Every day" });
+  });
+
+  it("saves a field set back or cleared after another tab changed it", () => {
+    const start = TREE.find((n) => n.id === "op1")!;
+    const elsewhere = { ...start, text: "Blocked work is hidden", evidence: "8 of 8 leads" };
+    seed(TREE);
+    renderPage();
+    const open = () => {
+      fireEvent.click(within(card(start.text)).getByRole("button", { name: /^Edit/ }));
+      act(() => seed(TREE.map((n) => (n.id === "op1" ? elsewhere : n))));
+      const form = within(screen.getByRole("button", { name: "Save" }).closest("form")!);
+      expect(form.getByDisplayValue(elsewhere.text)).toBeInTheDocument();
+      expect(form.getByLabelText(/^Evidence/)).toHaveValue("8 of 8 leads");
+      return form;
+    };
+    const form = open();
+    fireEvent.change(form.getByDisplayValue(elsewhere.text), { target: { value: start.text } });
+    fireEvent.change(form.getByLabelText(/^Evidence/), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(one("op1")).toEqual(start);
+    // Left alone, the other tab's words stay.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(one("op1")).toEqual(elsewhere);
+  });
+});

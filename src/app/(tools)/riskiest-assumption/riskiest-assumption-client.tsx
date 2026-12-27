@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import { CheckCircle2, CircleDashed, FlaskConical, Grid2x2, ListOrdered } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useAnnounce } from "@/components/a11y/live-announcer";
@@ -12,6 +12,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
+import { AmrStill } from "@/components/shared/amr-still";
 import { StatCard } from "@/components/shared/stat-card";
 import {
   ExampleNotice,
@@ -34,6 +35,8 @@ import type { HandoffLink } from "@/lib/handoffs/types";
 import { RISKIEST_ASSUMPTION_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HYPOTHESIS_TRACKER_ID, linkedTest } from "@/lib/hypotheses/model";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_TRY_IT_OUT } from "@/lib/mascot/pictures/try-it-out";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   Assumption,
@@ -46,6 +49,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
+import { editedOver } from "@/lib/utils/edited-over";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { AssumptionCard, type AssumptionCardProps } from "./assumption-card";
 import { AddAssumptionForm } from "./assumption-form";
@@ -74,7 +78,10 @@ const keyOf = (a: Assumption) => a.id;
 const titleOf = (a: Pick<Assumption, "statement">) => a.statement?.trim() || "Untitled assumption";
 
 /** The control on a card that takes focus back after a change. */
-type FocusTarget = "riskLevel" | "evidenceLevel" | "status" | "test";
+type FocusTarget = "riskLevel" | "evidenceLevel" | "status" | "test" | "edit";
+
+/** The lists of the team's own assumptions. */
+type ListName = "ranked" | "unrated" | "tested";
 
 /** The card for `id`, wherever it is drawn now; ids go in no selector, so need no escaping. */
 function cardOf(id: string): HTMLElement | undefined {
@@ -87,8 +94,8 @@ function cardOf(id: string): HTMLElement | undefined {
  * Put focus back on `target` in the card for `id` once the page has drawn
  * the change, when focus was lost: a rating or a status moves the card to
  * another list (Ranked, Not rated, Tested), which draws it anew, and Test
- * and "Mark …" swap the control that had focus for another. A control
- * that kept focus is left alone.
+ * and "Mark …" swap the control that had focus for another. A closed editor's
+ * card may go to another list as well. A control that kept focus is left alone.
  */
 function refocus(id: string, target: FocusTarget) {
   requestAnimationFrame(() => {
@@ -101,9 +108,11 @@ function refocus(id: string, target: FocusTarget) {
         ? card.querySelector<HTMLElement>("select")
         : target === "test"
           ? card.querySelector<HTMLElement>("[data-assumption-test]")
-          : card.querySelector<HTMLElement>(
-              `[data-rating="${target}"] [role="radio"][tabindex="0"]`
-            );
+          : target === "edit"
+            ? null
+            : card.querySelector<HTMLElement>(
+                `[data-rating="${target}"] [role="radio"][tabindex="0"]`
+              );
     (el ?? card.querySelector<HTMLElement>("[data-assumption-edit]"))?.focus();
   });
 }
@@ -147,12 +156,33 @@ export function RiskiestAssumptionClient() {
     () => new Map((aside?.ranked ?? []).map((r) => [r.assumption.id, r])),
     [aside]
   );
+  // The list each card with an open editor was in as that opened: it stays
+  // there until the editor closes. A rating or a status set in another tab
+  // would draw the card anew in another list, without what was typed.
+  const [held, setHeld] = useState<Readonly<Record<string, ListName>>>({});
+  const listOf = (a: Assumption): ListName =>
+    held[a.id] ?? (rankOf.has(a.id) ? "ranked" : view.unrated.includes(a) ? "unrated" : "tested");
+  const unrated = counted.rows.filter((a) => listOf(a) === "unrated");
+  const tested = counted.rows.filter((a) => listOf(a) === "tested");
+  const onEditing = (a: Assumption, open: boolean) => {
+    const list = listOf(a);
+    setHeld((was) => {
+      const next = { ...was };
+      if (open) next[a.id] = list;
+      else delete next[a.id];
+      return next;
+    });
+    if (!open) refocus(a.id, "edit");
+  };
   // The ranking as it was last sorted: a rating change marks it stale
   // ("Re-sort") instead of moving the card being rated.
   const { ordered, isStale, resort } = useStableOrder(
-    view.ranked.map((r) => r.assumption),
+    counted.rows.filter((a) => listOf(a) === "ranked"),
     keyOf,
-    (x, y) => (rankOf.get(x.id)?.rank ?? 0) - (rankOf.get(y.id)?.rank ?? 0)
+    // One held here with no rank any more goes last.
+    (x, y) =>
+      (rankOf.get(x.id)?.rank ?? counted.rows.length + 1) -
+      (rankOf.get(y.id)?.rank ?? counted.rows.length + 1)
   );
   const verdict = assumptionsVerdict(view);
 
@@ -191,8 +221,8 @@ export function RiskiestAssumptionClient() {
   function focusPast(id: string) {
     const shown = [
       ...ordered,
-      ...view.unrated,
-      ...view.tested,
+      ...unrated,
+      ...tested,
       ...(aside
         ? [...aside.ranked.map((r) => r.assumption), ...aside.unrated, ...aside.tested]
         : []),
@@ -231,13 +261,8 @@ export function RiskiestAssumptionClient() {
       evidenceLevel: a.evidenceLevel,
     });
     if (JSON.stringify(next) === JSON.stringify(a)) return;
-    patch(a.id, (x) =>
-      applyAssumptionValues(x, {
-        ...values,
-        riskLevel: x.riskLevel,
-        evidenceLevel: x.evidenceLevel,
-      })
-    );
+    // Only what the form changed is written: a field changed since in another tab stays.
+    patch(a.id, (x) => editedOver(x, a, next));
     record(a.id, RISKIEST_ASSUMPTION_ACTIONS.ASSUMPTION_UPDATED, {
       assumptionId: a.id,
       statement: next.statement,
@@ -390,6 +415,7 @@ export function RiskiestAssumptionClient() {
       onStatus: setStatus,
       onTest: test,
       onRemove: remove,
+      onEditing,
     };
   };
 
@@ -423,17 +449,26 @@ export function RiskiestAssumptionClient() {
 
         {list.length === 0 ? (
           hydrated && (
-            <EmptyState icon={ListOrdered} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_TRY_IT_OUT}
+              icon={ListOrdered}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No assumptions yet. Add the beliefs your plan rests on and rate how risky and how
               proven each is, or load an example to see the ranking and the matrix.
             </EmptyState>
           )
         ) : (
           <>
-            <p className="text-sm font-medium text-text">
-              {verdict}
-              {counted.example && <span className="text-sub"> (the example)</span>}
-            </p>
+            <div className="flex items-center gap-3">
+              {view.tested.length > 0 && view.ranked.length + view.unrated.length === 0 && (
+                <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />
+              )}
+              <p className="min-w-0 text-sm font-medium text-text">
+                {verdict}
+                {counted.example && <span className="text-sub"> (the example)</span>}
+              </p>
+            </div>
             <KpiGrid cols={4}>
               <StatCard
                 variant="compact"
@@ -496,7 +531,7 @@ export function RiskiestAssumptionClient() {
             )}
 
             <SectionCard
-              title={`Ranked (${view.ranked.length})`}
+              title={`Ranked (${ordered.length})`}
               icon={ListOrdered}
               titleSuffix={
                 <span className="text-xs text-sub">
@@ -524,14 +559,14 @@ export function RiskiestAssumptionClient() {
               )}
             </SectionCard>
 
-            {view.unrated.length > 0 && (
+            {unrated.length > 0 && (
               <SectionCard
-                title={`Not rated (${view.unrated.length})`}
+                title={`Not rated (${unrated.length})`}
                 icon={CircleDashed}
                 titleSuffix={<span className="text-xs text-sub">rate both to rank</span>}
               >
                 <ul className="space-y-3" aria-label="Assumptions not rated yet">
-                  {view.unrated.map((a) => (
+                  {unrated.map((a) => (
                     <li key={a.id} className="min-w-0">
                       <AssumptionCard {...cardProps(a)} />
                     </li>
@@ -540,10 +575,10 @@ export function RiskiestAssumptionClient() {
               </SectionCard>
             )}
 
-            {view.tested.length > 0 && (
-              <SectionCard title={`Tested (${view.tested.length})`} icon={CheckCircle2}>
+            {tested.length > 0 && (
+              <SectionCard title={`Tested (${tested.length})`} icon={CheckCircle2}>
                 <ul className="space-y-3" aria-label="Tested assumptions">
-                  {view.tested.map((a) => (
+                  {tested.map((a) => (
                     <li key={a.id} className="min-w-0">
                       <AssumptionCard {...cardProps(a)} />
                     </li>

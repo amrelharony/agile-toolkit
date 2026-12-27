@@ -31,6 +31,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { SectionCard } from "@/components/shared/section-card";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { IconButton } from "@/components/ui/icon-button";
@@ -52,9 +53,13 @@ import {
   consensusLabel,
   consensusOf,
   consensusVerdictParts,
+  tidyNumber,
   type Consensus,
   type ConsensusLevel,
 } from "@/lib/estimation/consensus";
+import { AMR_CARD_FAN } from "@/lib/mascot/pictures/card-fan";
+import { AMR_FAR_APART } from "@/lib/mascot/pictures/far-apart";
+import { AMR_WAITING_FOR_HOST } from "@/lib/mascot/pictures/waiting-for-host";
 import { AcceptEstimate } from "./accept-estimate";
 import { AddStoryForm } from "./add-story-form";
 import { CardReferencePanel } from "./card-reference";
@@ -207,23 +212,14 @@ function calcStats(votes: string[]): {
   const sorted = [...nums].sort((a, b) => a - b);
   const average = nums.reduce((a, b) => a + b, 0) / nums.length;
   const mid = Math.floor(sorted.length / 2);
-  const median = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+  const median =
+    sorted.length % 2 === 0 ? tidyNumber((sorted[mid - 1] + sorted[mid]) / 2) : sorted[mid];
   const freq: Record<string, number> = {};
   for (const v of votes) freq[v] = (freq[v] ?? 0) + 1;
-  let topCount = 0;
-  let modeVal = votes[0];
-  for (const val of Object.keys(freq)) {
-    const count = freq[val];
-    if (count > topCount) {
-      topCount = count;
-      modeVal = val;
-      continue;
-    }
-    if (count === topCount && isNumeric(val) && isNumeric(modeVal)) {
-      if (Number(val) < Number(modeVal)) modeVal = val;
-    }
-  }
-  return { average, median, mode: modeVal };
+  // Two cards played equally often: no one card is the most common.
+  const topCount = Math.max(...Object.values(freq));
+  const top = Object.keys(freq).filter((v) => freq[v] === topCount);
+  return { average, median, mode: top.length === 1 ? top[0] : null };
 }
 
 const CONSENSUS_TONES: Record<ConsensusLevel, { box: string; dot: string; text: string }> = {
@@ -471,23 +467,27 @@ export function SessionScreen({
     onUpdateSession((s) => editStory(s, id, next));
   };
 
-  // Undo puts the story back in its place in the queue.
+  // Undo puts the story back in its place in the queue, with its round.
   const deleteStory = (id: string) => {
     if (!isHost) return;
     const index = session.stories.findIndex((st) => st.id === id);
     if (index === -1) return;
     const story = session.stories[index];
     const wasCurrent = index === session.currentStoryIdx;
+    const round = wasCurrent
+      ? { participants: session.participants, revealed: session.revealed }
+      : null;
     if (wasCurrent) closeDecks();
     undoable({
       label: `Deleted “${shortName(story.title)}”`,
       apply: () => onUpdateSession((s) => removeStory(s, id)),
-      revert: () => onUpdateSession((s) => restoreStory(s, story, index, wasCurrent)),
+      revert: () => onUpdateSession((s) => restoreStory(s, story, index, round)),
     });
   };
 
   const goToStory = (idx: number) => {
-    if (!isHost) return;
+    // The story already up: a stray tap in the queue doesn't clear its votes.
+    if (!isHost || idx === session.currentStoryIdx) return;
     closeDecks();
     onUpdateSession((s) => ({
       ...s,
@@ -539,7 +539,7 @@ export function SessionScreen({
     } = { storyId: null, title: null, voteCount: 0, values: [] };
     onUpdateSession((s) => {
       const story = s.stories[s.currentStoryIdx];
-      const cast = s.participants.map((p) => p.vote).filter((v): v is string => v !== null);
+      const cast = castVotes(s.participants);
       logPayload = {
         storyId: story?.id ?? null,
         title: story?.title ?? null,
@@ -629,9 +629,7 @@ export function SessionScreen({
       ? `You'll leave the live room and everyone in it will see that the host has left. This session's ${storyCount} ${storyNoun} and their estimates will be cleared from this browser.`
       : "You'll leave the live room. The session carries on for everyone else.";
 
-  const votes = session.revealed
-    ? session.participants.map((p) => p.vote).filter((v): v is string => v !== null)
-    : [];
+  const votes = session.revealed ? castVotes(session.participants) : [];
 
   const stats = session.revealed ? calcStats(votes) : null;
   // Counted in cards on this session's deck, so T-shirt decks get a verdict too.
@@ -699,7 +697,7 @@ export function SessionScreen({
       {/* Both groups wrap: at 375 px the owner's four header buttons don't fit one row. */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-3 py-3 sm:px-5">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <div className="flex flex-col">
+          <div className="flex min-w-0 flex-col">
             <span className="text-sm font-semibold text-text">{session.sessionName}</span>
             {showRoomCode && (
               <span className="text-xs text-sub">
@@ -735,6 +733,7 @@ export function SessionScreen({
         onOpenChange={setConfirmLeaveOpen}
         title="Leave this session?"
         description={leaveDescription}
+        picture={leaveClearsSession ? undefined : null}
         confirmLabel="Leave session"
         tone={leaveClearsSession || isHost ? "danger" : "default"}
         onConfirm={onLeave}
@@ -748,6 +747,7 @@ export function SessionScreen({
           }}
           title={removeTarget ? `Remove ${removeTarget.name} from the room?` : "Remove?"}
           description="They leave the room and their vote is dropped. Anyone with the link can still come back under another name; to keep someone out, end the room and share a new link."
+          picture={null}
           confirmLabel="Remove"
           onConfirm={() => {
             const target = removeTarget;
@@ -837,9 +837,11 @@ export function SessionScreen({
 
                   {currentStory.finalEstimate && (
                     <div className="flex items-center gap-2 text-sm text-accent-green">
-                      <Check className="h-4 w-4" />
+                      <Check className="h-4 w-4 shrink-0" />
                       Final estimate:{" "}
-                      <span className="font-data font-bold">{currentStory.finalEstimate}</span>
+                      <span className="min-w-0 font-data font-bold">
+                        {currentStory.finalEstimate}
+                      </span>
                     </div>
                   )}
 
@@ -857,7 +859,12 @@ export function SessionScreen({
               </CardContent>
             </Card>
           ) : (
-            <EmptyState icon={ListPlus} padding="md" className="border-border">
+            <EmptyState
+              picture={isHost ? AMR_CARD_FAN : AMR_WAITING_FOR_HOST}
+              icon={ListPlus}
+              padding="md"
+              className="border-border"
+            >
               {isHost
                 ? "Add a story to begin estimating: type it in the queue, or paste a list."
                 : "Waiting for the host to add a story."}
@@ -891,7 +898,9 @@ export function SessionScreen({
                     />
                     <div className="flex items-center gap-1.5">
                       <Avatar name={p.name} size={20} />
-                      <span className="text-xs text-sub max-w-[80px] truncate">{p.name}</span>
+                      <span dir="auto" className="text-xs text-sub max-w-[80px] truncate">
+                        {p.name}
+                      </span>
                       {p.vote !== null && !session.revealed && !facilitating && (
                         <Check className="h-3 w-3 text-accent-green" />
                       )}
@@ -938,12 +947,16 @@ export function SessionScreen({
                           tone ? CONSENSUS_TONES[tone].box : "border-border bg-surface-deep"
                         }`}
                       >
-                        <span
-                          aria-hidden="true"
-                          className={`mt-1.5 h-3 w-3 rounded-full shrink-0 ${
-                            tone ? CONSENSUS_TONES[tone].dot : "bg-sub"
-                          }`}
-                        />
+                        {tone === "spread" ? (
+                          <AmrStill picture={AMR_FAR_APART} size="sm" decorative />
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className={`mt-1.5 h-3 w-3 rounded-full shrink-0 ${
+                              tone ? CONSENSUS_TONES[tone].dot : "bg-sub"
+                            }`}
+                          />
+                        )}
                         <div className="flex min-w-0 flex-col gap-0.5">
                           {consensusTag && (
                             <span
@@ -975,9 +988,9 @@ export function SessionScreen({
                         </div>
                       )}
                       {stats.mode !== null && (
-                        <div className="flex flex-col items-center gap-1">
+                        <div className="flex min-w-0 flex-col items-center gap-1">
                           <span className="text-xs text-sub">Mode</span>
-                          <span className="font-data text-xl font-bold text-text">
+                          <span className="max-w-full font-data text-xl font-bold text-text">
                             {stats.mode}
                           </span>
                         </div>
@@ -1217,7 +1230,9 @@ export function SessionScreen({
                 <Avatar name={p.name} size={28} />
                 {/* The name is cut, never its (host) or (you): they sit outside the cut. */}
                 <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-sm text-text">
-                  <span className="truncate">{p.name}</span>
+                  <span dir="auto" className="truncate">
+                    {p.name}
+                  </span>
                   {p.id === session.hostId && (
                     <span className="shrink-0 text-xs text-sub">(host)</span>
                   )}
@@ -1227,7 +1242,9 @@ export function SessionScreen({
                 </span>
                 {p.vote !== null ? (
                   session.revealed ? (
-                    <span className="font-data text-sm font-bold text-accent">{p.vote}</span>
+                    <span className="max-w-[50%] text-right font-data text-sm font-bold text-accent">
+                      {p.vote}
+                    </span>
                   ) : (
                     <Check className="h-4 w-4 text-accent-green shrink-0" />
                   )

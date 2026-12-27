@@ -15,8 +15,8 @@ export default function SquadsPage() {
       <SettingsHeader title="Squads" art={squadArt}>
         Invite squad members to join collaborative tool sessions as guests. Create a squad, share
         the code, and members join at <code className="font-mono text-text">/guest/join</code>. Each
-        member picks a display name + color on first redeem and resumes the same identity on later
-        visits.
+        member picks a display name + color on first redeem and keeps them on later visits in the
+        same browser, until they sign out.
       </SettingsHeader>
       <SquadsClient />
     </div>

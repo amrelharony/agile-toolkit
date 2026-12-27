@@ -28,6 +28,7 @@ import {
   openTechDebt,
   readSource,
 } from "@/lib/ebm/sources";
+import { formatMetric } from "@/lib/hypotheses/model";
 
 const TODAY = "2026-11-20";
 
@@ -97,6 +98,18 @@ describe("the DORA sources", () => {
     });
     expect(doraDeploys(data, TODAY)?.value).toBe(4);
     expect(doraChangeFail(data, TODAY)?.value).toBe(12.5);
+  });
+
+  it("reads a short lead time and a rare deploy as they are, never as 0 (145)", () => {
+    const lead = (leadTimeHours: number) =>
+      doraLeadTime({ dora: doc([{ ...sample, leadTimeHours }]) }, TODAY)?.value;
+    const deploys = (deployFreqPerWeek: number) =>
+      doraDeploys({ dora: doc([{ ...sample, deployFreqPerWeek }]) }, TODAY)?.value;
+    expect([lead(1), lead(0.5), lead(1 / 6)]).toEqual([0.042, 0.021, 0.0069]);
+    expect(formatMetric(lead(1) as number, "days")).toBe("0.04 days");
+    // Twice a year, monthly, and one that is a day or a deploy a week again.
+    expect([deploys(0.04), deploys(0.23), deploys(1), deploys(0)]).toEqual([0.04, 0.23, 1, 0]);
+    expect([lead(24), lead(30), lead(0)]).toEqual([1, 1.3, 0]);
   });
 
   it("reads no change failure rate for a quarter not measuring it or with 0 deploys (E04)", () => {

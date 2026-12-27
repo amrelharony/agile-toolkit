@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { BOOK_PATH } from "@/lib/book/book";
 import { VIP_TITLE } from "@/lib/vip/constants";
 import { vipArt } from "@/lib/ink/drawings/sections/vip";
+import { AMR_BOOK_KEY } from "@/lib/mascot/pictures/book-key";
+import { AMR_BROKEN_LINK } from "@/lib/mascot/pictures/broken-link";
 
 /**
  * What a VIP address shows without access. It takes no props on purpose, so it
@@ -24,6 +26,7 @@ export function VipLockPanel() {
 export function VipLockedMessage({ invalidLink = false }: { invalidLink?: boolean }) {
   return (
     <EmptyState
+      picture={invalidLink ? AMR_BROKEN_LINK : AMR_BOOK_KEY}
       icon={KeyRound}
       padding="xl"
       action={

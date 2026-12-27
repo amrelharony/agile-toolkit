@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { OVERALL_RETRO_FORMAT, type RetroFormat } from "@/lib/constants/retro-formats";
 import { plural } from "@/lib/charts/chart-text";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { isExampleId } from "@/lib/utils/example-id";
 import { undoable } from "@/lib/utils/undoable";
 import type { RetroBoard, Sprint } from "@/lib/stores/workspace-types";
 import { RETRO_ACTIONS } from "@/lib/history/event-actions";
@@ -15,7 +17,7 @@ import {
   newestArchivedRetro,
   nextRetroSprint,
 } from "@/lib/retro/board";
-import { sprintsNewestFirst, todayIso } from "@/lib/sprints/series";
+import { sprintsNewestFirst } from "@/lib/sprints/series";
 import { readSprintParam } from "@/lib/sprints/use-selected-sprint";
 import type { BoardState } from "./types";
 import { FormatSelector } from "./components/format-selector";
@@ -33,7 +35,10 @@ import {
   isOverallExampleBoard,
   withoutExampleCards,
 } from "./example";
+import { votesFreedBy, withVotesSpent } from "./helpers";
 import { clearPlan } from "./plan-store";
+import { placeOnEmptiedPage } from "@/components/tool-frame/after-clear-example";
+import { focusSoon } from "../sprint-goal/focus";
 
 // ── Root Client ──────────────────────────────────────────────
 
@@ -56,6 +61,15 @@ export function RetroClient() {
   // RetroBoard is structurally BoardState + id, so it reads as BoardState here.
   const boardState: BoardState | null = board ?? null;
   const logger = useHistoryLogger("retro");
+  // Starting a retro and New Retro swap the whole page, the pressed button
+  // with it: focus goes to the new page's heading.
+  const swapped = useRef(false);
+  const hasBoard = boardState !== null;
+  useEffect(() => {
+    if (!swapped.current) return;
+    swapped.current = false;
+    focusSoon(placeOnEmptiedPage);
+  }, [hasBoard]);
 
   // ── The sprint a new board looks back on ──
   const allSprints = useWorkspaceStore((s) => s.sprints) ?? NO_SPRINTS;
@@ -73,10 +87,11 @@ export function RetroClient() {
   // tool.retro.start's): the week after a sprint's retro was archived, the
   // next board is the next sprint's, not a second one for the same sprint.
   // Picking that sprint is still possible.
+  const today = useToday();
   const defaultSprintId = useMemo(() => {
     if (linkedSprint && allSprints.some((s) => s.id === linkedSprint)) return linkedSprint;
-    return nextRetroSprint(retroBoards ?? [], allSprints, todayIso())?.id;
-  }, [linkedSprint, allSprints, retroBoards]);
+    return nextRetroSprint(retroBoards ?? [], allSprints, today)?.id;
+  }, [linkedSprint, allSprints, retroBoards, today]);
   const newBoardSprintId =
     sprintChoice === undefined ? defaultSprintId : (sprintChoice ?? undefined);
 
@@ -91,6 +106,7 @@ export function RetroClient() {
       // The new retro follows the newest archived one, whose actions it
       // offers to carry over, and looks back on the sprint shown above.
       const previous = newestArchivedRetro(useWorkspaceStore.getState().retroBoards ?? []);
+      swapped.current = true;
       upsertRetroBoard(
         blankRetroBoard(format, {
           ...(previous ? { previousRetroId: previous.id } : {}),
@@ -122,6 +138,7 @@ export function RetroClient() {
         ...(previous ? { previousRetroId: previous.id } : {}),
         teams,
       });
+      swapped.current = true;
       upsertRetroBoard(board);
       setOurs(oursTeam);
       setSprintChoice(undefined);
@@ -142,6 +159,7 @@ export function RetroClient() {
     const boards = useWorkspaceStore.getState().retroBoards ?? [];
     const cur = boards.find((b) => b.id === RB_ID);
     if (!cur) return;
+    swapped.current = true;
     if (cur.cards.length === 0) {
       // An empty board has nothing to keep or to undo.
       removeRetroBoard(RB_ID);
@@ -229,8 +247,13 @@ export function RetroClient() {
       });
       return;
     }
-    if (cards.length === 0) removeRetroBoard(RB_ID);
-    else upsertRetroBoard({ ...cur, cards });
+    if (cards.length === 0) {
+      removeRetroBoard(RB_ID);
+      return;
+    }
+    // Votes given to the example's cards are free for the team's own.
+    const gone = new Set(cur.cards.filter((c) => isExampleId(c.id)).map((c) => c.id));
+    upsertRetroBoard({ ...withVotesSpent(cur, votesFreedBy(cur, gone), -1), cards });
   }, [removeRetroBoard, upsertRetroBoard]);
 
   const handleDeletePast = useCallback(

@@ -34,6 +34,7 @@ import type {
   PostMortemTimelineEntry,
 } from "@/lib/stores/workspace-types";
 import { publishGaps } from "@/lib/post-mortem/readiness";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 const KIND_PM = "workspace:postMortem";
 // MUST match PM_ID in post-mortem-client.tsx.
@@ -42,11 +43,13 @@ const PM_ID = "postMortem:current";
 const ws = () => useWorkspaceStore.getState();
 
 const nowISO = () => new Date().toISOString();
-const todayISO = () => new Date().toISOString().slice(0, 10);
+/** Server-side "today" (UTC): an MCP agent has no locale. The browser
+ *  handlers use the person's own day, as the page does. */
+const todayUTC = () => new Date().toISOString().slice(0, 10);
 
-function isOverdue(a: PostMortemAction): boolean {
+function isOverdue(a: PostMortemAction, today: string): boolean {
   if (a.status === "done" || !a.dueDate) return false;
-  return a.dueDate < todayISO();
+  return a.dueDate < today;
 }
 
 function emptyDoc(): PostMortemLog {
@@ -57,7 +60,7 @@ function browserDoc(): PostMortemLog | null {
   return (ws().postMortemLogs ?? []).find((d) => d.id === PM_ID) ?? null;
 }
 
-function summarize(doc: PostMortemLog | null) {
+function summarize(doc: PostMortemLog | null, today: string) {
   const pms = doc?.postmortems ?? [];
   const byStatus = { draft: 0, review: 0, published: 0 };
   let openActions = 0;
@@ -66,7 +69,7 @@ function summarize(doc: PostMortemLog | null) {
     byStatus[pm.status]++;
     for (const a of pm.actions) {
       if (a.status !== "done") openActions++;
-      if (isOverdue(a)) overdueActions++;
+      if (isOverdue(a, today)) overdueActions++;
     }
   }
   return {
@@ -99,10 +102,10 @@ registry.register({
   description:
     "Summarise post-mortems. Returns {exists, total, byStatus:{draft,review,published}, openActions (status≠done), overdueActions (open & past dueDate), postmortems:{id,title,incidentDate,status,factorCount,timelineCount,actionCount,openActionCount,createdAt,publishedAt}[]}.",
   paramsSchema: z.object({}),
-  handler: async () => summarize(browserDoc()),
+  handler: async () => summarize(browserDoc(), todayLocalISO()),
   mcpHandler: async (_params, ctx) => {
     const doc = await serverGetEntity<PostMortemLog>(ctx.userId, KIND_PM, PM_ID);
-    return summarize(doc ?? null);
+    return summarize(doc ?? null, todayUTC());
   },
 });
 
@@ -124,13 +127,13 @@ registry.register({
   paramsSchema: addParams,
   handler: async (params) => {
     const base = browserDoc() ?? emptyDoc();
-    const pm = newPostMortem(params);
+    const pm = newPostMortem(params, todayLocalISO());
     ws().upsertPostMortemLog({ ...base, id: PM_ID, postmortems: [pm, ...base.postmortems] });
     return { added: true, id: pm.id };
   },
   mcpHandler: async (params, ctx) => {
     const base = (await serverGetEntity<PostMortemLog>(ctx.userId, KIND_PM, PM_ID)) ?? emptyDoc();
-    const pm = newPostMortem(params);
+    const pm = newPostMortem(params, todayUTC());
     await serverUpsertEntity<PostMortemLog>(ctx.userId, KIND_PM, {
       ...base,
       id: PM_ID,
@@ -320,11 +323,11 @@ registry.register({
   },
 });
 
-function newPostMortem(params: z.infer<typeof addParams>): PostMortem {
+function newPostMortem(params: z.infer<typeof addParams>, today: string): PostMortem {
   return {
     id: crypto.randomUUID(),
     title: params.title,
-    incidentDate: params.incidentDate || todayISO(),
+    incidentDate: params.incidentDate || today,
     status: "draft",
     contributingFactors: [],
     timeline: [],

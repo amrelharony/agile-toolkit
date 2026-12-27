@@ -139,12 +139,24 @@ describe("migrateLegacyKeysNow", () => {
 
   it("keeps the keys when the write couldn't be saved, and the next run finishes without writing", () => {
     localStorage.setItem(A, "first");
-    useStorageHealth.setState({ writeFailed: true });
+    const real = Storage.prototype.setItem;
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      k: string,
+      v: string
+    ) {
+      if (k === "agile-toolkit:workspace") throw new DOMException("full", "QuotaExceededError");
+      return real.call(this, k, v);
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const first = migrateLegacyKeysNow(opts({ saved: undefined }));
     expect(first.kept).toEqual([A]);
     expect(localStorage.getItem(A)).toBe("first");
 
-    useStorageHealth.setState({ writeFailed: false });
+    // Room again, and any later change saves the workspace with the row in it.
+    full.mockRestore();
+    useWorkspaceStore.setState((s) => ({ decisions: [...s.decisions] }));
+    expect(useStorageHealth.getState().writeFailed).toBe(false);
     const move = decisionsMove();
     let wrote = true;
     const second = migrateLegacyKeysNow(

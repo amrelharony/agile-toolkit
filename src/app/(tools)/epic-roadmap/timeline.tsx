@@ -134,28 +134,35 @@ export function RoadmapTimeline({
                     className="h-2.5 w-2.5 shrink-0 rounded-full"
                     style={{ background: colorVar(color) }}
                   />
-                  <span className="truncate">{epicName(v.epic)}</span>
+                  {/* Two lines: on one, a plain "Usage-based billing" lost its end at every width. */}
+                  <span
+                    className="line-clamp-2 min-w-0 leading-tight [overflow-wrap:anywhere]"
+                    title={epicName(v.epic)}
+                  >
+                    {epicName(v.epic)}
+                  </span>
                 </div>
                 <div
                   // `isolate` keeps the label's z-index inside the bar, so
                   // scrolled sideways on a phone the percentage slides under
                   // the pinned names (both were z-10, and the label won).
                   className={cn(
-                    "relative isolate mx-0.5 flex h-7 items-center overflow-hidden",
+                    "relative isolate mx-0.5 flex h-7 items-center self-center overflow-hidden",
                     !bar.clippedStart && "rounded-l-md",
                     !bar.clippedEnd && "rounded-r-md"
                   )}
                   style={{
                     gridColumn: `${bar.start + 2} / span ${bar.span}`,
                     gridRow: row + 2,
-                    background: colorTint(color, 16),
+                    background: colorTint(color, 12),
                     borderLeft: bar.clippedStart ? undefined : `3px solid ${colorVar(color)}`,
                     borderRight: bar.clippedEnd ? undefined : `3px solid ${colorVar(color)}`,
                   }}
                 >
                   <div
                     className="absolute inset-y-0 left-0"
-                    style={{ width: `${bar.fill}%`, background: colorTint(color, 45) }}
+                    // Any stronger and the figure on it falls under 4.5:1 in the dark theme.
+                    style={{ width: `${bar.fill}%`, background: colorTint(color, 30) }}
                   />
                   <span className="relative z-10 flex w-full items-center justify-between px-1.5 font-data text-xs text-text">
                     <span>{bar.clippedStart ? "‹" : ""}</span>

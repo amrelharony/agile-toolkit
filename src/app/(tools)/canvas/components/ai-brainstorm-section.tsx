@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { Sparkles, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
@@ -14,7 +15,10 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
  * bundle when the user actually clicks Generate. Non-AI users pay
  * zero — they see only the Generate button + the BYOK nudge.
  */
-const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), { ssr: false });
+const AiRunPanel = dynamic(
+  part(() => import("@/components/shared/ai-run-panel")),
+  { ssr: false }
+);
 
 /**
  * Best-effort JSON extractor for LLM responses.

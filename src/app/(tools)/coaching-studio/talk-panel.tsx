@@ -140,15 +140,20 @@ export function TalkPanel({ handle }: TalkPanelProps) {
   const mapRef = useRef<NameMap>({});
   const answerRef = useRef<HTMLTextAreaElement>(null);
   const buttonsRef = useRef<HTMLDivElement>(null);
+  const sumRef = useRef<HTMLDivElement>(null);
   const focusNext = useRef<"answer" | "ask" | null>(null);
   const ask = useToolAi(coachNextQuestionTask);
+
+  /** The first button to ask with, or the first to sum up with once the talk asks no more. */
+  const firstButton = () =>
+    (buttonsRef.current ?? sumRef.current)?.querySelector<HTMLButtonElement>("button") ?? null;
 
   useEffect(() => {
     const want = focusNext.current;
     if (!want) return;
     focusNext.current = null;
     if (want === "answer" && answerRef.current) answerRef.current.focus();
-    else buttonsRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    else firstButton()?.focus();
   });
 
   const format = COACH_FORMATS[s.model];
@@ -445,7 +450,7 @@ export function TalkPanel({ handle }: TalkPanelProps) {
                           setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]))
                         }
                         className={cn(
-                          "inline-flex min-h-8 items-center justify-center rounded-md border px-2 text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                          "inline-flex min-h-8 max-w-full items-center justify-center rounded-md border px-2 text-xs [overflow-wrap:anywhere] pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                           picked.includes(i)
                             ? "border-accent bg-accent/15 text-text"
                             : "border-border bg-card text-sub hover:border-accent/40"
@@ -509,7 +514,10 @@ export function TalkPanel({ handle }: TalkPanelProps) {
             </div>
           )}
 
-          <div className="flex flex-wrap items-start gap-2 border-t border-border pt-3">
+          <div
+            ref={sumRef}
+            className="flex flex-wrap items-start gap-2 border-t border-border pt-3"
+          >
             {sends ? (
               <AiButton
                 task={coachSumUpTask}
@@ -587,9 +595,7 @@ export function TalkPanel({ handle }: TalkPanelProps) {
               onAccept={(l) => accept([l]).length === 0}
               onAcceptAll={(items) => accept(items)}
               onDismiss={() => setOffer(null)}
-              returnFocus={() =>
-                buttonsRef.current?.querySelector<HTMLButtonElement>("button") ?? null
-              }
+              returnFocus={firstButton}
             />
           )}
           {offer && offer.tools.length > 0 && (

@@ -158,6 +158,22 @@ export function isActionDone(
 }
 
 /**
+ * How an action sent to a retro stands, from the id of the card the send
+ * made: "done" once that card or a copy carried onto a later retro is
+ * (marked, or through its own hand-off, as Retro Actions reads it), "gone"
+ * when no board has any of them.
+ */
+export function sentActionState(
+  boards: readonly RetroBoard[] | undefined,
+  cardId: string,
+  targetDone?: (link: HandoffLink) => boolean
+): "gone" | "live" | "done" {
+  const line = carriedLine(boards, cardId);
+  if (line.length === 0) return "gone";
+  return line.some((c) => isActionDone(c, targetDone)) ? "done" : "live";
+}
+
+/**
  * Every action item, the current board's first, then the archives newest
  * first. An action that was carried onto a later board (the current one or
  * an archive) is left out: the carried copy is the live one. Example cards

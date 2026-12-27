@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowRight, Keyboard, Layers } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionCard } from "@/components/shared/section-card";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
@@ -18,21 +19,23 @@ import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/exampl
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
+import { useToday } from "@/hooks/use-today";
 import { generateCFDPrompts } from "@/lib/ai-prompts/cumulative-flow";
 import { enoughData } from "@/lib/analytics/min-sample";
-import { fmt } from "@/lib/charts/chart-text";
+import { fmt, plural } from "@/lib/charts/chart-text";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CFD_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_NEED_MORE } from "@/lib/mascot/pictures/need-more";
+import { AMR_NO_SPRINT } from "@/lib/mascot/pictures/no-sprint";
+import { AMR_WIP_OVER } from "@/lib/mascot/pictures/wip-over";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { KANBAN_BOARD_ID, type Story } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cadenceCalendar } from "@/lib/sprints/cadence";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
-import { todayIso } from "@/lib/sprints/series";
-import { parseNumber } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
-import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { cn } from "@/lib/utils";
 import { DEFAULT_FLOW_RANGE, FLOW_RANGES, flowRangeLabel, type FlowRangeDays } from "./constants";
 import { useCFDStore } from "./use-cfd-store";
@@ -59,6 +62,7 @@ import { WipControlChart } from "./components/wip-control-chart";
 import { DataEntryTable } from "./components/data-entry-table";
 import { SnapshotForm } from "./components/snapshot-form";
 import { ColumnsCard } from "./components/columns-card";
+import { wipLimitError } from "./form";
 
 export const TOOL_ID = "cumulative-flow";
 
@@ -108,6 +112,20 @@ function focusSoon(find: () => HTMLElement | null | undefined) {
   requestAnimationFrame(() => find()?.focus());
 }
 
+/** What an Undo says when newer snapshots or a newer WIP limit stayed; "" when none did. */
+function keptSinceNote(dates: readonly string[], limit: boolean): string {
+  const newer =
+    dates.length === 1
+      ? `snapshot typed for ${dates[0]}`
+      : `snapshots typed for ${fmt(dates.length)} dates`;
+  return [
+    dates.length > 0 ? `Kept the ${newer} since: one date has one snapshot.` : "",
+    limit ? "Kept the WIP limit set since." : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /**
  * Cumulative Flow Diagram: how many items sat in each stage, day by day.
  * Generated from the Sprint board's status history (the selected sprint's
@@ -144,12 +162,13 @@ export function CFDClient() {
   } = useCFDStore();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [flowDays, setFlowDays] = useState<FlowRangeDays>(DEFAULT_FLOW_RANGE);
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<CfdExample | null>(null);
   const preview = example !== null;
-  const resetSnapshot = useRef<TypedSnapshotState | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let cleared: Pick<TypedSnapshotState, "entries" | "wipLimit"> | null = null;
   const snapshotFormRef = useRef<HTMLDivElement>(null);
   const flowTitleId = useId();
 
@@ -243,7 +262,7 @@ export function CFDClient() {
       // date during the Undo window stays, and this one doesn't come back.
       revert: () => {
         if (!restoreEntry(entry, index)) {
-          toast(`Kept the snapshot typed for ${entry.date} since: one date has one snapshot.`);
+          undoNote(keptSinceNote([entry.date], false));
           announce(`Not restored: ${entry.date} already has a snapshot`);
         }
       },
@@ -297,12 +316,10 @@ export function CFDClient() {
   const [wipDraft, setWipDraft] = useState("");
   const [wipError, setWipError] = useState<string | null>(null);
   const applyWip = () => {
-    const n = parseNumber(wipDraft);
-    if (n === undefined || !Number.isInteger(n) || n < 1) {
-      setWipError("Enter the most items you allow in progress: a whole number from 1.");
-      return;
-    }
-    setWipError(null);
+    const err = wipLimitError(wipDraft);
+    setWipError(err);
+    if (err) return;
+    const n = Number(wipDraft);
     setWipLimit(n);
     setWipDraft("");
     announce(`WIP limit set to ${n}`);
@@ -376,6 +393,7 @@ export function CFDClient() {
 
         {nothing ? (
           <EmptyState
+            picture={AMR_NEED_MORE}
             icon={Layers}
             action={
               <div className="flex flex-wrap justify-center gap-2">
@@ -456,13 +474,15 @@ export function CFDClient() {
             </div>
 
             {source === "sprint" && !preview && sprints.length === 0 && (
-              <p className="text-sm text-sub">
-                No sprints yet.{" "}
-                <Link href="/sprint-planning" className="font-medium text-accent hover:underline">
-                  Plan one in Sprint Planning
-                </Link>{" "}
-                and its stories chart here as they move.
-              </p>
+              <AmrBeside picture={AMR_NO_SPRINT}>
+                <p className="text-sm text-sub">
+                  No sprints yet.{" "}
+                  <Link href="/sprint-planning" className="font-medium text-accent hover:underline">
+                    Plan one in Sprint Planning
+                  </Link>{" "}
+                  and its stories chart here as they move.
+                </p>
+              </AmrBeside>
             )}
 
             {view && metrics && (
@@ -471,57 +491,61 @@ export function CFDClient() {
                   {verdict}
                 </p>
 
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                  <StatCard
-                    label={
-                      view.source === "typed" ? "Items (latest snapshot)" : "Items on the board"
-                    }
-                    value={latest ? latest.total : "—"}
-                    accent
-                  />
-                  <StatCard
-                    label="Work in progress"
-                    value={latest?.wip ?? "—"}
-                    unit={
-                      latest?.wip == null
-                        ? // Only when there's no column to count it in; with no snapshot
-                          // yet, the line under the tiles says what's missing.
-                          view.source === "typed" && !hasActiveStage
-                          ? "add a middle column"
+                <div className="@container">
+                  <div className="grid grid-cols-2 gap-4 @xl:grid-cols-4">
+                    <StatCard
+                      label={
+                        view.source === "typed" ? "Items (latest snapshot)" : "Items on the board"
+                      }
+                      value={latest ? latest.total : "—"}
+                      accent
+                    />
+                    <StatCard
+                      label="Work in progress"
+                      value={latest?.wip ?? "—"}
+                      unit={
+                        latest?.wip == null
+                          ? // Only when there's no column to count it in; with no snapshot
+                            // yet, the line under the tiles says what's missing.
+                            view.source === "typed" && !hasActiveStage
+                            ? "add a middle column"
+                            : undefined
+                          : limit !== null
+                            ? `of ${limit} allowed`
+                            : undefined
+                      }
+                      warning={overLimit}
+                    />
+                    <StatCard
+                      label="Throughput"
+                      value={
+                        metrics.throughputPerDay === null ? "—" : fmt(metrics.throughputPerDay, 2)
+                      }
+                      unit={
+                        metrics.throughputPerDay === null ? undefined : `${itemNoun(view)} a day`
+                      }
+                    />
+                    <StatCard
+                      label="Lead time (Little's Law)"
+                      value={metrics.littles ? `≈ ${fmt(metrics.littles.leadTimeDays)}` : "—"}
+                      unit={
+                        metrics.littles
+                          ? fmt(metrics.littles.leadTimeDays) === "1"
+                            ? "day"
+                            : "days"
                           : undefined
-                        : limit !== null
-                          ? `of ${limit} allowed`
+                      }
+                      footer={
+                        leadLines.length > 0
+                          ? leadLines.map((line) => (
+                              <span key={line} className="block">
+                                {line}
+                              </span>
+                            ))
                           : undefined
-                    }
-                    warning={overLimit}
-                  />
-                  <StatCard
-                    label="Throughput"
-                    value={
-                      metrics.throughputPerDay === null ? "—" : fmt(metrics.throughputPerDay, 2)
-                    }
-                    unit={metrics.throughputPerDay === null ? undefined : `${itemNoun(view)} a day`}
-                  />
-                  <StatCard
-                    label="Lead time (Little's Law)"
-                    value={metrics.littles ? `≈ ${fmt(metrics.littles.leadTimeDays)}` : "—"}
-                    unit={
-                      metrics.littles
-                        ? fmt(metrics.littles.leadTimeDays) === "1"
-                          ? "day"
-                          : "days"
-                        : undefined
-                    }
-                    footer={
-                      leadLines.length > 0
-                        ? leadLines.map((line) => (
-                            <span key={line} className="block">
-                              {line}
-                            </span>
-                          ))
-                        : undefined
-                    }
-                  />
+                      }
+                    />
+                  </div>
                 </div>
                 {!metrics.enough && view.days.length > 0 && (
                   <NotEnoughData
@@ -530,14 +554,16 @@ export function CFDClient() {
                     unit={unit}
                     action={view.source === "typed" ? "Log" : "Wait"}
                     what="throughput and a Little's Law lead time"
+                    amr={!overLimit}
                   />
                 )}
                 {overLimit && (
-                  <p className="flex items-start gap-2 text-sm text-warning">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                    {latest?.wip} in progress, over the limit of {limit}: finish something before
-                    pulling more in.
-                  </p>
+                  <AmrBeside picture={AMR_WIP_OVER}>
+                    <p className="text-sm text-warning">
+                      {latest?.wip} in progress, over the limit of {limit}: finish something before
+                      pulling more in.
+                    </p>
+                  </AmrBeside>
                 )}
 
                 <SectionCard
@@ -561,21 +587,20 @@ export function CFDClient() {
                         <ResetButton
                           label="Clear snapshots"
                           title="Clear every typed snapshot?"
-                          description={`All ${entries.length} snapshots and the WIP limit go; the columns stay. You can undo this for a few seconds.`}
+                          description={`${entries.length === 1 ? "The one snapshot" : `All ${entries.length} snapshots`} and the WIP limit go; the columns stay. You can undo this for a few seconds.`}
                           confirmLabel="Clear snapshots"
                           doneLabel="Cleared the typed snapshots"
                           onReset={() => {
                             const s = useCFDStore.getState();
-                            resetSnapshot.current = {
-                              columns: s.columns,
-                              entries: s.entries,
-                              wipLimit: s.wipLimit,
-                            };
+                            cleared = { entries: s.entries, wipLimit: s.wipLimit };
                             reset();
                             log(CFD_ACTIONS.CFD_RESET, { entries: s.entries.length });
                           }}
                           onUndo={() => {
-                            if (resetSnapshot.current) restore(resetSnapshot.current);
+                            if (!cleared) return;
+                            const { dates, limit: newer } = restore(cleared);
+                            const kept = keptSinceNote(dates, newer);
+                            if (kept) undoNote(kept);
                           }}
                         />
                       )}
@@ -739,7 +764,7 @@ export function CFDClient() {
                     className={cn("mt-2 text-xs", wipLimit !== null ? "text-warning" : "text-sub")}
                   >
                     {wipLimit !== null
-                      ? `WIP limit set at ${wipLimit} items — shown as a dashed line on the WIP control chart (Advanced analysis).`
+                      ? `WIP limit set at ${plural(wipLimit, "item")} — shown as a dashed line on the WIP control chart (Advanced analysis).`
                       : "Shown as a dashed line on the WIP control chart, under Advanced analysis."}
                   </p>
                 </SectionCard>

@@ -7,6 +7,7 @@ import {
   hoverAttract,
   makeOverlay,
   polygonPath,
+  PALE_ARTWORK,
 } from "./_shared";
 
 const PRIMARY = "#e63946";
@@ -20,7 +21,7 @@ function snowflakeAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () =>
   const arms = svg.querySelectorAll<SVGElement>("[data-cc-arm]");
 
   if (flake) {
-    ctx.gsap.set(flake, { transformOrigin: "60px 60px" });
+    ctx.gsap.set(flake, { svgOrigin: "60 60" });
     ctx.gsap.to(flake, {
       rotation: 360,
       duration: 22,
@@ -98,7 +99,7 @@ const theme: HolidayTheme = {
       hoverAttract({ distance: 150, duration: 0.5 })
     ),
   }),
-  overlay: makeOverlay(snowflakeSvg, snowflakeAnimate, "top-left"),
+  overlay: makeOverlay(snowflakeSvg, snowflakeAnimate, "top-left", PALE_ARTWORK),
   accessibility: { reducedMotionFallback: "accent-only" },
 };
 export default theme;

@@ -22,8 +22,12 @@ function ornateCrossAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () 
 
   const tl = ctx.gsap.timeline();
   if (cross) {
-    ctx.gsap.set(cross, { transformOrigin: "60px 60px" });
-    tl.from(cross, { opacity: 0, scale: 0.8, duration: 1, ease: "back.out(1.4)" });
+    ctx.gsap.set(cross, { svgOrigin: "60 60" });
+    tl.fromTo(
+      cross,
+      { opacity: 0, scale: 0.8 },
+      { opacity: 1, scale: 1, duration: 1, ease: "back.out(1.4)" }
+    );
   }
   if (halo) {
     tl.to(
@@ -31,7 +35,7 @@ function ornateCrossAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () 
       {
         opacity: 0.7,
         scale: 1.12,
-        transformOrigin: "60px 60px",
+        svgOrigin: "60 60",
         duration: 2.4,
         repeat: -1,
         yoyo: true,

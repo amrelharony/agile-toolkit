@@ -4,6 +4,7 @@ import { useId, useMemo, useState, type Ref } from "react";
 import dynamic from "next/dynamic";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { BarChart3, Calendar, Target, TrendingUp } from "lucide-react";
+import { AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { StatCard } from "@/components/shared/stat-card";
@@ -13,6 +14,7 @@ import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { changeText } from "@/lib/analytics/changepoint";
 import { coverageText, enoughData } from "@/lib/analytics/min-sample";
 import { fmt, plural } from "@/lib/charts/chart-text";
+import { AMR_NO_ESTIMATES } from "@/lib/mascot/pictures/no-estimates";
 import { simulationHistogramText } from "./chart-text";
 import { finishDate, formatDay, ITERATIONS, MAX_SPRINTS } from "@/lib/sprints/release-forecast";
 import { p85Range, paceChange, type P85Range } from "./advanced";
@@ -23,7 +25,7 @@ import { cappedSprintsNote, releaseVerdict } from "./verdict";
 // Recharts loads with the chart, not the page; the placeholder holds the
 // chart's 350px height while it does.
 const SimulationHistogramChart = dynamic(
-  () => import("./charts").then((m) => m.SimulationHistogramChart),
+  part(() => import("./charts").then((m) => m.SimulationHistogramChart)),
   {
     ssr: false,
     loading: () => <ChartSketch className="h-[350px]" />,
@@ -163,6 +165,8 @@ export function ForecastView({
   const verdict = releaseVerdict(plan);
   const f = plan.forecast;
   const showForecast = plan.blocked === null && f !== null;
+  // There are stories or cards to forecast, and none has a number on it yet.
+  const unpointed = plan.blocked === "no-scope" && plan.scope.items > 0;
   const targetSprints = plan.target && plan.target.sprints >= 1 ? plan.target.sprints : null;
 
   const histogramText = useMemo(
@@ -212,11 +216,18 @@ export function ForecastView({
             unit={unit}
             action={plan.velocitySource === "sprints" ? "Close" : "Type"}
             what="a forecast"
+            amr
           />
         ) : (
-          <p className="text-sm font-medium text-text" data-testid="release-verdict">
-            {verdict}
-          </p>
+          <div className="flex items-center gap-3">
+            {unpointed && <AmrStill picture={AMR_NO_ESTIMATES} size="sm" decorative />}
+            <p
+              className="min-w-0 flex-1 text-sm font-medium text-text"
+              data-testid="release-verdict"
+            >
+              {verdict}
+            </p>
+          </div>
         )}
 
         {/* Without a forecast (no scope, or out of reach) the date's answers

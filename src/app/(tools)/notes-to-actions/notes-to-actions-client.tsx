@@ -8,6 +8,7 @@ import { AiButton, AiSuggestions } from "@/components/ai";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
@@ -23,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 import { generateNotesToActionsPrompts } from "@/lib/ai-prompts/notes-to-actions";
 import { notesToActionsExtractTask } from "@/lib/ai/tasks/notes-to-actions.lite";
 import type { AiSource } from "@/lib/ai/task-types";
@@ -34,6 +36,10 @@ import { sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { NOTES_TO_ACTIONS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
+import { AMR_NOTEPAD } from "@/lib/mascot/pictures/notepad";
+import { AMR_NOTES_IN } from "@/lib/mascot/pictures/notes-in";
 import { groundedItems, type FoundItem } from "@/lib/notes-to-actions/extract";
 import { isDay } from "@/lib/notes-to-actions/due";
 import {
@@ -51,6 +57,7 @@ import {
   newMeetingNote,
   noteCounts,
   readMeetingNotes,
+  recallText,
   rememberedMeeting,
   roomForItems,
   routeOf,
@@ -71,6 +78,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
+import { editedOver } from "@/lib/utils/edited-over";
 import { undoable } from "@/lib/utils/undoable";
 import { buildExample } from "./example";
 import {
@@ -117,6 +125,8 @@ const byData = (attr: string, id: string) =>
   Array.from(document.querySelectorAll<HTMLElement>(`[${attr}]`)).find(
     (e) => e.getAttribute(attr) === id
   );
+/** An item whose pressed button has gone (Save, Answered, Drop, Send all): focus its words. */
+const focusItem = (id: string) => focusSoon(() => byData("data-item-text", id));
 
 /** Whether the item a send made still exists there. */
 const linkLive = (l: HandoffLink) =>
@@ -257,7 +267,11 @@ export function NotesToActionsClient() {
         record(noteId, NOTES_TO_ACTIONS_ACTIONS.ITEMS_KEPT, { count: kept.length });
       },
       revert: () => {
-        patchNote(noteId, (n) => ({ ...n, items: n.items.filter((i) => !ids.has(i.id)) }));
+        // One sent since stays: taken away, it would be found, kept and sent a second time.
+        patchNote(noteId, (n) => ({
+          ...n,
+          items: n.items.filter((i) => !ids.has(i.id) || i.status === "sent"),
+        }));
       },
     });
     announce(label);
@@ -314,6 +328,7 @@ export function NotesToActionsClient() {
       record(n.id, NOTES_TO_ACTIONS_ACTIONS.ITEMS_SENT, { route, count: sent });
       announce(`Sent ${plural(sent, "item")} to ${ROUTE_PLACE[route]}`);
       cheerIfDone(n.id, wasDone);
+      focusItem(open[0].id);
     }
   };
 
@@ -338,26 +353,28 @@ export function NotesToActionsClient() {
           record(n.id, NOTES_TO_ACTIONS_ACTIONS.ITEM_ANSWERED, { itemId: item.id });
       },
       revert: () => {
-        patchItem(n.id, item.id, () => prev);
+        // Only the status, and only while it is the one set here: an edit or
+        // a send made since stays.
+        patchItem(n.id, item.id, (x) => (x.status === status ? { ...x, status: prev.status } : x));
       },
     });
     announce(label);
+    focusItem(item.id);
     if (status !== "open") cheerIfDone(n.id, wasDone);
   };
 
+  /** Only what was edited is written: a field changed since in another tab stays. */
   const saveItem = (
     n: MeetingNote,
-    item: MeetingNoteItem,
+    opened: MeetingNoteItem,
     v: { kind: MeetingNoteItemKind; text: string; owner?: string; due?: string; detail?: string }
   ) => {
-    patchItem(n.id, item.id, (x) => {
-      const next: MeetingNoteItem = { ...x, kind: v.kind, text: v.text };
-      for (const k of ["owner", "due", "detail"] as const) {
-        if (v[k]) next[k] = v[k];
-        else delete next[k];
-      }
-      return next;
-    });
+    const edited: MeetingNoteItem = { ...opened, kind: v.kind, text: v.text };
+    for (const k of ["owner", "due", "detail"] as const) {
+      if (v[k]) edited[k] = v[k];
+      else delete edited[k];
+    }
+    patchItem(n.id, opened.id, (x) => editedOver(x, opened, edited));
     announce(`Saved “${short(v.text)}”`);
   };
 
@@ -370,7 +387,9 @@ export function NotesToActionsClient() {
         patchNote(n.id, (x) => forgetText(x, nowIso()));
         record(n.id, NOTES_TO_ACTIONS_ACTIONS.NOTES_TEXT_FORGOTTEN);
       },
-      revert: () => saveNote(before),
+      revert: () => {
+        patchNote(n.id, (x) => recallText(x, before));
+      },
     });
     if (found?.noteId === n.id) setFound(null);
     announce("Forgot the pasted notes. The items you kept stay.");
@@ -424,15 +443,17 @@ export function NotesToActionsClient() {
     setFound(null);
   };
 
+  const today = useToday();
   const pasteForm = useItemForm<PasteDraft, PasteValues, PasteField>({
     initial: () => ({
       text: "",
       meeting: rememberedMeeting(readMeetingNotes(currentNotes())),
-      date: todayIso(),
+      date: today,
     }),
     validate: validatePaste,
     onSave: addNotes,
   });
+  useDraftDay(pasteForm, "date", today);
 
   const onParams = (params: URLSearchParams) => {
     const id = params.get("note");
@@ -539,7 +560,11 @@ export function NotesToActionsClient() {
         </section>
 
         {notes.length === 0 ? (
-          <EmptyState icon={ListTodo} action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            picture={AMR_NOTEPAD}
+            icon={ListTodo}
+            action={<LoadExampleButton onLoad={loadExample} />}
+          >
             No meeting notes yet. Paste the notes from a meeting above, then find the actions,
             decisions, blockers and bugs in them and send each to the tool that tracks it.
           </EmptyState>
@@ -576,7 +601,7 @@ export function NotesToActionsClient() {
                 menuLinks={(item) => menuLinks(note, item)}
                 onSendAll={(kind) => sendAll(note, kind)}
                 onStatus={(item, status) => setStatus(note, item, status)}
-                onSaveItem={(item, v) => saveItem(note, item, v)}
+                onSaveItem={(opened, v) => saveItem(note, opened, v)}
                 onForget={() => forget(note)}
                 onDelete={() => removeWholeNote(note)}
               />
@@ -609,7 +634,7 @@ export function NotesToActionsClient() {
                         }}
                       >
                         <span className="min-w-0 break-words font-medium text-text">
-                          {n.meeting || "No meeting named"} · {n.date}
+                          <bdi>{n.meeting || "No meeting named"}</bdi> · {n.date}
                         </span>
                         <span className="text-xs text-sub">
                           {c.open} open, {c.sent} sent{n.forgottenAt ? ", notes forgotten" : ""}
@@ -645,7 +670,7 @@ interface NoteViewProps {
   onSendAll: (kind: MeetingNoteItemKind) => void;
   onStatus: (item: MeetingNoteItem, status: MeetingNoteItemStatus) => void;
   onSaveItem: (
-    item: MeetingNoteItem,
+    opened: MeetingNoteItem,
     v: { kind: MeetingNoteItemKind; text: string; owner?: string; due?: string; detail?: string }
   ) => void;
   onForget: () => void;
@@ -684,8 +709,14 @@ function NoteView({
       <SectionCard
         title={
           // Focus lands here once "Forget the notes" (in the card's header) is gone.
-          <span tabIndex={-1} data-note-heading={note.id}>
-            {`${note.meeting || "Meeting"} · ${note.date}`}
+          // A card's title is one line: a long meeting name pushed the day out of it.
+          <span
+            tabIndex={-1}
+            data-note-heading={note.id}
+            className="whitespace-normal [overflow-wrap:anywhere]"
+          >
+            {/* bdi: after an Arabic name the day would read 10-12-2026. */}
+            <bdi>{note.meeting || "Meeting"}</bdi> · {note.date}
           </span>
         }
         icon={ListTodo}
@@ -712,10 +743,13 @@ function NoteView({
         }
       >
         <div className="space-y-3">
-          <p className="text-sm text-text">
-            {plural(counts.total, "item")} kept: {counts.open} open, {counts.sent} sent,{" "}
-            {counts.answered} answered, {counts.dropped} dropped.
-          </p>
+          <div className="flex items-center gap-3">
+            {isNoteDone(note) && !found && <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />}
+            <p className="min-w-0 text-sm text-text">
+              {plural(counts.total, "item")} kept: {counts.open} open, {counts.sent} sent,{" "}
+              {counts.answered} answered, {counts.dropped} dropped.
+            </p>
+          </div>
           {forgotten ? (
             <p className="text-sm text-sub">
               The pasted notes were forgotten. The items kept from them stay below.
@@ -768,15 +802,20 @@ function NoteView({
                 returnFocus={askButton}
               />
             ) : (
-              <p className="text-sm text-sub">Nothing new to follow up in these notes.</p>
+              <AmrBeside picture={AMR_NO_MATCH_SEARCH}>
+                <p className="text-sm text-sub">Nothing new to follow up in these notes.</p>
+              </AmrBeside>
             ))}
         </div>
       </SectionCard>
 
       {note.items.length === 0 ? (
-        <p className="text-sm text-sub">
-          No items kept yet. Find the actions above, then keep the ones that are real.
-        </p>
+        <div className="flex items-center gap-3">
+          {!found && <AmrStill picture={AMR_NOTES_IN} size="sm" decorative />}
+          <p className="min-w-0 text-sm text-sub">
+            No items kept yet. Find the actions above, then keep the ones that are real.
+          </p>
+        </div>
       ) : (
         MEETING_NOTE_ITEM_KINDS.map((kind) => {
           const items = note.items.filter((i) => i.kind === kind);
@@ -823,8 +862,11 @@ function NoteView({
                       getLinks={links.getLinks}
                       onLinksChange={links.onLinksChange}
                       offerAddToRoster={offerAddToRoster}
-                      onEdit={(on) => setEditingItem(on ? item.id : null)}
-                      onSave={(v) => onSaveItem(item, v)}
+                      onEdit={(on) => {
+                        setEditingItem(on ? item.id : null);
+                        if (!on) focusItem(item.id);
+                      }}
+                      onSave={onSaveItem}
                       onDrop={() => onStatus(item, "dropped")}
                       onAnswer={() => onStatus(item, "answered")}
                       onReopen={() => onStatus(item, "open")}

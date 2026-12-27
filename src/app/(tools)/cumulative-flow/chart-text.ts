@@ -31,7 +31,9 @@ export function flowChartText(days: readonly FlowDay[], stages: readonly FlowSta
         ? `One day, ${last.date}: ${plural(total, "item")}, ${fmt(count(last, done.id))} in ${
             done.label
           }${wipClause}.`
-        : `${done.label} ${move(count(first, done.id), count(last, done.id))} items between ${
+        : `${done.label} ${move(count(first, done.id), count(last, done.id))} ${
+            count(last, done.id) === 1 ? "item" : "items"
+          } between ${
             first.date
           } and ${last.date}${wipClause ? `${wipClause} on the last day` : ""}.`;
   }

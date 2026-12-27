@@ -18,6 +18,7 @@ import type {
   ValuesSort,
 } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
+import { localDayFrom } from "@/lib/utils/local-day";
 
 /** Merit Money's example: page state only, never saved. */
 export interface MeritExample {
@@ -42,8 +43,7 @@ const DAY_MS = 86_400_000;
 /** The example, dated around `now`. */
 export function buildExample(now: Date = new Date()): ManagementKitExample {
   const ago = (days: number) => new Date(now.getTime() - days * DAY_MS).toISOString();
-  const dayIn = (days: number) =>
-    new Date(now.getTime() + days * DAY_MS).toISOString().slice(0, 10);
+  const dayIn = (days: number) => localDayFrom(now, days);
   const roundAt = ago(14);
   const board: DelegationBoard = {
     id: exampleId("dlg-checkout"),

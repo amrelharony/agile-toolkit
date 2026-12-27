@@ -9,7 +9,7 @@
  *   life at once and the update finishes as a plain swap.
  * - `html[data-vt]` carries the running kind ("page", "turn", ...). The
  *   VIEW TRANSITIONS block in globals.css names the held layers (Amr, his
- *   bubble and chat panel, the docked timer, the top bar) only under it, so
+ *   bubble and panel, the docked timer, the top bar) only under it, so
  *   it must never outlive the transition. It is removed when the transition
  *   finishes, when it is skipped, when the update fails and when the browser
  *   refuses it (a rejected `ready`, for example two elements given one name).

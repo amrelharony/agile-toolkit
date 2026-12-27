@@ -69,6 +69,7 @@ vi.mock("@/lib/whiteboard/ai-actions", async (importOriginal) => {
 });
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { HEADER_END } from "@/app/(tools)/canvas/components/board-dialog-frame";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
 import { BottomRowBar } from "@/app/(tools)/canvas/components/selection-action-bar";
@@ -449,7 +450,7 @@ describe("Send to… with a mouse", () => {
     expect(dialog).toHaveAttribute("aria-modal", "true");
     // BoardDialogFrame: the backdrop starts under the site's header.
     const backdrop = dialog.parentElement as HTMLElement;
-    expect(backdrop.style.top).toBe("var(--header-h, 0px)");
+    expect(backdrop.style.top).toBe(HEADER_END);
     // In the portal host at <body> level, its backdrop is under Amr (z-50),
     // who stays in sight and in reach, not over him at z-modal.
     expect(backdrop.closest("[data-board-portal-host]")).not.toBeNull();

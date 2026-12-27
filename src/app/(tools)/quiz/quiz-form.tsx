@@ -24,6 +24,7 @@ export function QuizForm({
     initial: initial ?? { title: "", about: "" },
     validate: validateQuiz,
     onSave: (values) => onSave(values),
+    follow: initial !== undefined,
   });
   return (
     <ItemForm form={form} submitLabel={submitLabel} onCancel={onCancel}>

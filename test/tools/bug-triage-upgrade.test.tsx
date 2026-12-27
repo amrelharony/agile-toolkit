@@ -59,6 +59,7 @@ vi.mock("@/components/shared/export-button", () => ({
 }));
 
 import { BugTriageClient } from "@/app/(tools)/bug-triage/bug-triage-client";
+import { dayText } from "@/app/(tools)/bug-triage/bug-detail";
 import { buildExample } from "@/app/(tools)/bug-triage/example";
 import { bugsCsv, toMarkdown } from "@/app/(tools)/bug-triage/markdown";
 
@@ -368,6 +369,39 @@ describe("the triage queue", () => {
     expect(stored("typo")?.status).toBe("new");
   });
 
+  it("undoing a placed suggestion keeps what was done to the bug since", async () => {
+    seed([bug({ id: "typo", title: "Typo on the delivery page" })]);
+    renderPage();
+    await screen.findAllByText("Typo on the delivery page");
+    const accept = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Suggest severities without AI" }));
+      const row = (
+        await screen.findByText("Typo on the delivery page: Cosmetic × Some day")
+      ).closest("li")!;
+      fireEvent.click(within(row).getByRole("button", { name: /^Place/ }));
+    };
+    const change = (patch: Partial<BugReport>) =>
+      act(() => ws().upsertBugReport({ ...stored("typo")!, ...patch }));
+    await accept();
+    change({ steps: "Open the delivery page" });
+    undoLast();
+    expect(stored("typo")).toMatchObject({ status: "new", steps: "Open the delivery page" });
+    expect(stored("typo")).not.toHaveProperty("severity");
+
+    // Moved to another cell since: it stays there.
+    await accept();
+    change({ severity: "major", priority: "next" });
+    undoLast();
+    expect(stored("typo")).toMatchObject({
+      status: "triaged",
+      severity: "major",
+      priority: "next",
+    });
+    expect(toastSpy).toHaveBeenLastCalledWith("Not undone for 1 bug: moved again since.", {
+      kind: "warning",
+    });
+  });
+
   it("keeps focus on the page when the last suggestion placed empties the queue", async () => {
     seed([bug({ id: "crash", title: "The app crashes on start" })]);
     renderPage();
@@ -589,6 +623,38 @@ describe("a bug's panel", () => {
     expect(stored("bug_b")).toBeDefined();
   });
 
+  it("undoing a closing keeps what was written on the bug since", async () => {
+    seed([bug()]);
+    renderPage();
+    await screen.findAllByText("The receipt shows the wrong currency");
+    const before = stored("bug_a")!;
+    fireEvent.click(within(queueItem("bug_a")).getByRole("button", { name: "Details" }));
+    fireEvent.click(within(detail()).getByRole("button", { name: "Close bug" }));
+    expect(stored("bug_a")).toMatchObject({ status: "closed", closedAt: expect.any(String) });
+    act(() => ws().upsertBugReport({ ...stored("bug_a")!, steps: "Open the cart" }));
+    undoLast();
+    expect(stored("bug_a")).toEqual({ ...before, steps: "Open the cart" });
+  });
+
+  it("undoing a closing keeps a reason given again since, and says so", async () => {
+    seed([bug()]);
+    renderPage();
+    await screen.findAllByText("The receipt shows the wrong currency");
+    fireEvent.click(within(queueItem("bug_a")).getByRole("button", { name: "Details" }));
+    fireEvent.click(within(detail()).getByRole("button", { name: "Close bug" }));
+    const { closeReason } = stored("bug_a")!;
+    const other = closeReason === "duplicate" ? "fixed" : "duplicate";
+    act(() => ws().upsertBugReport({ ...stored("bug_a")!, closeReason: other }));
+    undoLast();
+    expect(stored("bug_a")?.closeReason).toBe(other);
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      "Kept what was changed on “The receipt shows the wrong currency” since.",
+      {
+        kind: "warning",
+      }
+    );
+  });
+
   it("places a bug from its panel and keeps focus on the panel's heading", async () => {
     seed([bug()]);
     renderPage();
@@ -668,6 +734,57 @@ describe("all bugs", () => {
     expect(within(table).getAllByRole("row")).toHaveLength(2);
     fireEvent.click(within(table).getByText("Minor one"));
     expect(within(detail()).getByRole("heading", { name: "Minor one" })).toBeInTheDocument();
+  });
+});
+
+describe("bugs with a history", () => {
+  it("keeps who found it in sight while it's filled, though More details is closed", async () => {
+    renderPage();
+    await screen.findByText(/No bugs yet/);
+    fireEvent.click(screen.getByRole("button", { name: "More details" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Who found it" }), {
+      target: { value: "Sam" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "More details" }));
+    expect(screen.getByRole("combobox", { name: "Who found it" })).toHaveValue("Sam");
+  });
+
+  it("gives a day in another year with its year", () => {
+    expect(dayText("2027-02-03", "2026-12-25")).toBe("3 Feb 2027");
+    expect(dayText("2026-01-19", "2026-12-25")).toBe("19 Jan");
+  });
+
+  it("lists every bug again once the area it was filtered by is gone", async () => {
+    seed([placed({ area: "Checkout" })]);
+    renderPage();
+    await screen.findByText("The grid");
+    const area = screen.getByRole("combobox", { name: "Area" });
+    fireEvent.change(area, { target: { value: "Checkout" } });
+    act(() => useWorkspaceStore.setState({ bugReports: [placed({ area: "Payments" })] }));
+    expect(screen.queryByText("No bugs match these filters.")).toBeNull();
+    expect(
+      within(screen.getByRole("table", { name: "All bugs" })).getAllByRole("row")
+    ).toHaveLength(2);
+  });
+
+  it("moves focus into the details editor and back to its button", async () => {
+    seed([placed()]);
+    renderPage();
+    await screen.findByText("The grid");
+    fireEvent.click(cellButton(/^Major × Next/));
+    fireEvent.click(
+      within(screen.getByTestId("cell-bugs")).getByRole("button", {
+        name: "The receipt shows the wrong currency",
+      })
+    );
+    fireEvent.click(within(detail()).getByRole("button", { name: "Edit details" }));
+    await waitFor(() =>
+      expect(within(detail()).getByRole("textbox", { name: /^What's wrong/ })).toHaveFocus()
+    );
+    fireEvent.click(within(detail()).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(within(detail()).getByRole("button", { name: "Edit details" })).toHaveFocus()
+    );
   });
 });
 
@@ -780,6 +897,29 @@ describe("the export", () => {
     } finally {
       process.env.TZ = zone;
     }
+  });
+
+  it("gives a tracker the whole report in the CSV, not only its title", () => {
+    const told = placed({
+      steps: "1. Open the cart\n2. Pay",
+      expected: "A receipt",
+      actual: "A blank page",
+      environment: "Chrome, Android",
+    });
+    const { headers, rows } = bugsCsv(
+      [told, placed()],
+      { stories: [], interrupts: [] },
+      "2026-10-22"
+    );
+    const of = (row: number) =>
+      ["Steps", "Expected", "What happened", "Where"].map((h) => rows[row][headers.indexOf(h)]);
+    expect(of(0)).toEqual([
+      "1. Open the cart\n2. Pay",
+      "A receipt",
+      "A blank page",
+      "Chrome, Android",
+    ]);
+    expect(of(1)).toEqual(["", "", "", ""]);
   });
 
   it("caps the open bugs it lists at 100, counting the rest", () => {

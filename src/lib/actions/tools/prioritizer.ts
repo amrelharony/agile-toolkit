@@ -55,6 +55,7 @@ import {
   FIBONACCI_VALUES,
   isFibonacci,
 } from "@/lib/prioritization/methods/fibonacci";
+import { orderPlaces } from "@/app/(tools)/prioritizer/order";
 import { clientStore, serverStore, type MethodStore } from "./_method-rows";
 
 /** One method's result for an item, as list_state reports it. */
@@ -87,6 +88,7 @@ function summarize(items: readonly BacklogItem[], rows: readonly PrioritizationI
       used.map((r) => r.method)
     ).map((c) => [c.itemId, c])
   );
+  const places = orderPlaces(items);
   const scored = items.map((i) => {
     const fs = frameworkScores(i, rows);
     const all = evaluateItem(i, rows);
@@ -100,7 +102,7 @@ function summarize(items: readonly BacklogItem[], rows: readonly PrioritizationI
       moscow: fs.moscow,
       wsjf: fs.wsjf,
       rice: fs.rice,
-      rank: typeof i.rank === "number" ? i.rank : null,
+      rank: places.get(i.id) ?? null,
       frameworkScores: fs,
       methods,
       methodRanks: c?.perMethod ?? {},
@@ -279,7 +281,7 @@ const decideOrder = async (store: MethodStore, params: z.infer<typeof DecideSche
     consensus: consensus.map((c) => ({
       id: c.itemId,
       name: byId.get(c.itemId)?.name ?? "",
-      rank: byId.get(c.itemId)?.rank ?? null,
+      rank: places.get(c.itemId) ?? null,
       borda: bordaPercent(c.borda),
       coverage: c.coverage,
       spread: c.spread,

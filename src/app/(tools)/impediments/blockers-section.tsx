@@ -16,10 +16,12 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Layers, Plus } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { ChartFigure } from "@/components/shared/chart-card";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useDayClock } from "@/hooks/use-today";
 import type { AiSource } from "@/lib/ai/task-types";
 import {
   CLUSTER_BLOCKERS_MAX,
@@ -68,11 +70,11 @@ import {
   type ClusterTarget,
   type ClusterWrite,
 } from "./blocker-writes";
-import { dayLabel } from "./helpers";
+import { dayLabel, impedimentsText } from "./helpers";
 
 // Recharts loads with the chart, not the page.
 const BlockersParetoChart = dynamic(
-  () => import("./blockers-chart").then((m) => m.BlockersParetoChart),
+  part(() => import("./blockers-chart").then((m) => m.BlockersParetoChart)),
   { ssr: false }
 );
 
@@ -186,7 +188,7 @@ export function BlockersSection({
   const cards = useMemo(() => boards.find((b) => b.id === KANBAN_BOARD_ID)?.cards ?? [], [boards]);
   const { log } = useHistoryLogger("impediments");
   const [view, setView] = useState<View>("90");
-  const [now] = useState(() => Date.now());
+  const now = useDayClock().getTime();
   const [status, setStatus] = useState("");
   const [suggested, setSuggested] = useState<{
     items: ClusterSuggestion[];
@@ -312,6 +314,10 @@ export function BlockersSection({
     });
     log(IMPEDIMENT_ACTIONS.CLUSTER_RAISED, { impedimentId: item.id, size });
     setStatus(`Raised “${item.title}” as an impediment.`);
+    // The link to the new impediment takes the button's place, and its focus.
+    focusSoon(
+      () => document.querySelector<HTMLElement>(`[data-raised="${item.id}"]`) ?? verdictRef.current
+    );
   }
 
   /* ── Amr ── */
@@ -495,7 +501,7 @@ export function BlockersSection({
             <p className="text-sm text-text">
               {read.split.externalPct === null
                 ? "Nothing clustered inside or outside the team yet."
-                : `Inside the team: ${byDays ? days(read.split.internal.blockedDays) : `${read.split.internal.impediments} impediments`}. Outside it: ${byDays ? days(read.split.external.blockedDays) : `${read.split.external.impediments} impediments`} (${read.split.externalPct}%).`}
+                : `Inside the team: ${byDays ? days(read.split.internal.blockedDays) : impedimentsText(read.split.internal.impediments)}. Outside it: ${byDays ? days(read.split.external.blockedDays) : impedimentsText(read.split.external.impediments)} (${read.split.externalPct}%).`}
             </p>
           </>
         )}

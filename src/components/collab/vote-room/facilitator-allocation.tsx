@@ -35,6 +35,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { focusFirstInvalid } from "@/lib/utils/form";
 import { effectiveMinN } from "@/lib/realtime/vote-room/aggregate";
 import {
@@ -131,6 +132,7 @@ export function FacilitatorAllocation({
   const [switchTo, setSwitchTo] = useState<Mode | null>(null);
   const { save, isSaved } = useSaveRound(onSave);
   const formRef = useRef<HTMLFormElement>(null);
+  const againRef = useRef<HTMLButtonElement>(null);
   const saved = isSaved(result?.roundId);
 
   const reset = () => {
@@ -142,6 +144,9 @@ export function FacilitatorAllocation({
     setPrevious(null);
     setResult(null);
   };
+
+  /** Undo last split greys out and Enter another round goes: on to the first box. */
+  const toFirstBox = () => focusSoon(() => formRef.current?.querySelector("input"));
 
   // A new sheet starts a new round.
   const signature = `${sheet.id}|${sheet.budget}|${sheet.spendAll}|${sheet.items.map((x) => `${x.id}:${x.cap ?? ""}`).join("|")}`;
@@ -268,6 +273,7 @@ export function FacilitatorAllocation({
     setResult(null);
     setFormError(null);
     announce(`Last split taken out. ${previous.ballots} left.`);
+    toFirstBox();
   };
 
   const showFrom = (t: AllocationTally) => {
@@ -555,14 +561,27 @@ export function FacilitatorAllocation({
               type="button"
               variant="toolkit"
               className="gap-1.5"
-              onClick={() => save(result)}
+              onClick={() => {
+                save(result);
+                // Saved, this button greys out: on to the one for the next round.
+                focusSoon(() => againRef.current);
+              }}
               disabled={saved}
             >
               <Check className="h-4 w-4" aria-hidden="true" />
               {saved ? "Round saved" : "Save round"}
             </Button>
             {saved && (
-              <Button type="button" variant="outline" className="gap-1.5" onClick={reset}>
+              <Button
+                ref={againRef}
+                type="button"
+                variant="outline"
+                className="gap-1.5"
+                onClick={() => {
+                  reset();
+                  toFirstBox();
+                }}
+              >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
                 Enter another round
               </Button>

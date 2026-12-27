@@ -60,6 +60,26 @@ function teamRate(team: RecentLoad): string {
     : `In the last ${RATE_WEEKS} weeks each person on call got ${team.per7Days.toFixed(1)} pages per 7 days on average.`;
 }
 
+/** The shift table's rows at most, and how many of them may be shifts still to come. */
+const MAX_SHIFTS = 20;
+const MAX_AHEAD = 5;
+
+/**
+ * The shifts the table lists, by start date: the latest ones up to today and
+ * the next few. A roster planned months ahead leaves most of the table to
+ * the shifts that have pages.
+ */
+function shiftsAround(shifts: readonly ShiftLite[], today: string): ShiftLite[] {
+  const byStart = [...shifts].sort((a, b) =>
+    a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0
+  );
+  const started = byStart.filter((s) => s.startDate <= today);
+  const ahead = byStart
+    .slice(started.length)
+    .slice(0, Math.max(MAX_AHEAD, MAX_SHIFTS - started.length));
+  return [...started, ...ahead].slice(-MAX_SHIFTS);
+}
+
 export function generateOncallRosterPrompts(data: {
   shifts: ShiftLite[];
   /** By person, most pages first; planned shifts are in no rate. */

@@ -28,6 +28,7 @@ import {
   type PiState,
 } from "@/lib/pi-planning/model";
 import { presetById } from "@/lib/quick-vote/presets";
+import { useReturnFocus } from "@/hooks/use-return-focus";
 import { cn } from "@/lib/utils";
 import { undoable } from "@/lib/utils/undoable";
 import { dayLabel } from "../dependency-map/format";
@@ -76,7 +77,10 @@ export function SavedVotes({ state, update }: { state: PiState; update: Update }
   const latest = votes[votes.length - 1];
   const earlier = votes.slice(0, -1).reverse();
 
+  const { refFor, returnTo } = useReturnFocus();
+
   const remove = (vote: PiConfidenceVote) => {
+    returnTo("votes", { keepPlace: true });
     let index = -1;
     undoable({
       label: `Deleted the vote for ${scopeInText(state, vote.scope, vote.scopeName)}`,
@@ -99,16 +103,22 @@ export function SavedVotes({ state, update }: { state: PiState; update: Update }
   const deleteLabel = (v: PiConfidenceVote) =>
     `Delete the vote for ${scopeInText(state, v.scope, v.scopeName)} from ${dayLabel(localDayOf(v.at))}`;
 
-  const voteLine = (v: PiConfidenceVote) =>
-    `${scopeLabel(state, v.scope, v.scopeName)} · ${dayLabel(localDayOf(v.at), true)} · ${
-      v.ballots
-    } ${v.ballots === 1 ? "vote" : "votes"} · average ${averageText(v.counts)} of 5`;
+  // The name on its own, so the date after an Arabic one isn't drawn before it.
+  const voteLine = (v: PiConfidenceVote) => (
+    <>
+      <bdi>{scopeLabel(state, v.scope, v.scopeName)}</bdi> · {dayLabel(localDayOf(v.at), true)} ·{" "}
+      {v.ballots} {v.ballots === 1 ? "vote" : "votes"} · average {averageText(v.counts)} of 5
+    </>
+  );
 
   return (
     <>
       {latest ? (
         <div className="space-y-2 border-t border-border pt-3">
-          <h3 className="text-sm font-semibold text-text">Latest vote</h3>
+          {/* Focus comes here when a vote is deleted, its button gone with it. */}
+          <h3 ref={refFor("votes")} tabIndex={-1} className="text-sm font-semibold text-text">
+            Latest vote
+          </h3>
           <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
             <p className="min-w-0 flex-1 basis-56 text-sm text-text">{voteLine(latest)}</p>
             <IconButton
@@ -121,7 +131,7 @@ export function SavedVotes({ state, update }: { state: PiState; update: Update }
           <VoteBars vote={latest} />
         </div>
       ) : (
-        <p className="text-sm text-sub">
+        <p ref={refFor("votes")} tabIndex={-1} className="text-sm text-sub">
           No vote saved yet. Run one as planning ends, before the train commits to its objectives.
         </p>
       )}

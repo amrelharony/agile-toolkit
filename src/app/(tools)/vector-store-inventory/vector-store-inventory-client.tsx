@@ -7,14 +7,18 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { unreadableNote } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { VectorCollection, Workspace } from "@/lib/stores/workspace-types";
 import { generateVectorInventoryPrompts } from "@/lib/ai-prompts/vector-store-inventory";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VECTOR_INVENTORY_ACTIONS } from "@/lib/history/event-actions";
+import { focusInView, unreadableInputs } from "@/lib/utils/form";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { toast } from "@/lib/utils/toast";
 import { parseVectorDim } from "@/lib/vector-store/dim";
 
@@ -25,6 +29,7 @@ export function VectorStoreInventoryClient() {
   const { log } = useHistoryLogger("vector-store-inventory");
   const exportRef = useRef<HTMLDivElement>(null);
 
+  const formRef = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
   const [model, setModel] = useState("");
   const [dim, setDim] = useState("");
@@ -35,6 +40,13 @@ export function VectorStoreInventoryClient() {
   function add() {
     if (!name.trim() || !model.trim()) {
       toast.error("Name and embedding model are required.");
+      return;
+    }
+    // "5-" in Doc count reads as an empty box, and was saved as 0 documents.
+    const [unread] = unreadableInputs(formRef.current);
+    if (unread) {
+      toast.error(unreadableNote(unread));
+      focusInView(unread);
       return;
     }
     // BUG-RD3-vector-store-inventory-1: surface bad input instead of
@@ -80,8 +92,12 @@ export function VectorStoreInventoryClient() {
     setOwner("");
   }
 
-  function remove(id: string) {
-    removeOne(id);
+  function remove({ id, name }: VectorCollection) {
+    removeRowWithUndo({
+      name,
+      lists: ["vectorCollections"],
+      remove: () => removeOne(id),
+    });
     log(VECTOR_INVENTORY_ACTIONS.COLLECTION_REMOVED, { id });
   }
 
@@ -133,7 +149,7 @@ export function VectorStoreInventoryClient() {
         <SectionCard title="Add collection" icon={Plus}>
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div ref={formRef} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <Input
                 placeholder="Collection name"
                 aria-label="Collection name"
@@ -214,19 +230,36 @@ export function VectorStoreInventoryClient() {
                 <tbody>
                   {list.map((c) => (
                     <tr key={c.id} className="border-t border-border">
-                      <td className="p-2 font-mono text-xs">{c.name}</td>
-                      <td className="p-2 text-sub text-xs">{c.embeddingModel}</td>
+                      <td className="p-2 font-mono text-xs">
+                        <span className="block max-w-48 break-words">{c.name}</span>
+                      </td>
+                      <td className="p-2 text-sub text-xs">
+                        <span className="block max-w-48 break-words">{c.embeddingModel}</span>
+                      </td>
                       <td className="p-2 text-right font-mono text-xs">
                         {Number.isFinite(c.dim) ? c.dim : 0}
                       </td>
                       <td className="p-2 text-right font-mono text-xs">
                         {(Number.isFinite(c.docCount) ? c.docCount : 0).toLocaleString()}
                       </td>
-                      <td className="p-2 text-xs">{c.refreshCadence ?? "—"}</td>
-                      <td className="p-2 text-xs">{c.owner ?? "—"}</td>
+                      <td className="p-2 text-xs">
+                        <span className="block max-w-48 break-words">
+                          {c.refreshCadence ?? "—"}
+                        </span>
+                      </td>
+                      <td className="p-2 text-xs">
+                        <span className="block max-w-48 break-words">{c.owner ?? "—"}</span>
+                      </td>
                       <td className="p-2">
                         <button
-                          onClick={() => remove(c.id)}
+                          data-remove-row
+                          onClick={(e) =>
+                            removeFocusedRow(
+                              e.currentTarget,
+                              () => remove(c),
+                              () => formRef.current?.querySelector<HTMLElement>("input")
+                            )
+                          }
                           aria-label={`Remove collection ${c.name}`}
                           className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
                         >

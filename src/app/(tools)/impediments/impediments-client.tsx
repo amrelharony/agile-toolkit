@@ -6,10 +6,12 @@ import { AlertTriangle, ListChecks, Trash2, TrendingUp, X } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { part } from "@/components/shared/page-part";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
 import {
@@ -19,8 +21,9 @@ import {
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
+import { ToggleGroup, focusFirstOption, type ToggleOption } from "@/components/ui/toggle-group";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useDayClock, useToday } from "@/hooks/use-today";
 import { generateImpedimentPrompts } from "@/lib/ai-prompts/impediments";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import { plural } from "@/lib/charts/chart-text";
@@ -41,9 +44,12 @@ import {
   impedimentDueDate,
   impedimentStatus,
   impedimentSummary,
+  sortImpediments,
   withImpedimentStatus,
   type ImpedimentStatus,
 } from "@/lib/impediments/model";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { KANBAN_BOARD_ID } from "@/lib/stores/workspace-types";
@@ -55,7 +61,6 @@ import type {
   Story,
   WhiteboardObject,
 } from "@/lib/stores/workspace-types";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { analyseImpediments } from "./analysis";
 import { ImpedimentsAdvanced } from "./advanced";
@@ -87,17 +92,20 @@ import { impedimentVerdict } from "./verdict";
 // Recharts loads with the chart, not the page; the fixed-height box
 // reserves the space while it does.
 const WeeklyImpedimentsChart = dynamic(
-  () => import("./charts").then((m) => m.WeeklyImpedimentsChart),
+  part(() => import("./charts").then((m) => m.WeeklyImpedimentsChart)),
   { ssr: false }
 );
 
 // The Blockers section (its clustering, the AI kit and the retro themes)
 // loads after the page, as Kanban's workflow section does: nothing above it
 // needs that code, so the tracker's first load doesn't carry it.
-const BlockersSection = dynamic(() => import("./blockers-section").then((m) => m.BlockersSection), {
-  ssr: false,
-  loading: () => <div className="h-40 animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />,
-});
+const BlockersSection = dynamic(
+  part(() => import("./blockers-section").then((m) => m.BlockersSection)),
+  {
+    ssr: false,
+    loading: () => <div className="h-40 animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />,
+  }
+);
 
 // A stable empty list: zustand re-renders forever on a selector that
 // returns a fresh array each call.
@@ -193,8 +201,8 @@ export function ImpedimentsClient() {
   const stories = useWorkspaceStore((s) => s.stories) ?? NO_STORIES;
   const boards = useWorkspaceStore((s) => s.kanbanBoards) ?? NO_BOARDS;
   const cards = useMemo(() => boards.find((b) => b.id === KANBAN_BOARD_ID)?.cards ?? [], [boards]);
-  const [now] = useState(() => Date.now());
-  const today = todayLocalISO();
+  const now = useDayClock().getTime();
+  const today = useToday();
   // With no impediment logged, the Blockers section still shows once a story
   // or a card was blocked in the widest window it offers.
   const blockedBeforeLog = useMemo(
@@ -211,6 +219,7 @@ export function ImpedimentsClient() {
   const exportRef = useRef<HTMLDivElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const clearFiltersRef = useRef<HTMLButtonElement>(null);
+  const showRef = useRef<HTMLDivElement>(null);
   const [filters, setFilters] = useState<ImpedimentFilters>(NO_FILTERS);
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
 
@@ -373,7 +382,8 @@ export function ImpedimentsClient() {
     () => ({
       toolName: "Impediment Tracker",
       prompts: generateImpedimentPrompts({
-        impediments: list.map((i) => ({
+        // What is in the way now first: the prompts list the first 20.
+        impediments: sortImpediments(list, today).map((i) => ({
           title: titleOf(i),
           description: i.description ?? "",
           category: categoryLabel(i.category),
@@ -386,7 +396,7 @@ export function ImpedimentsClient() {
         })),
       }),
     }),
-    [list]
+    [list, today]
   );
 
   const csvData = {
@@ -433,6 +443,8 @@ export function ImpedimentsClient() {
   ).map(([value, label]) => ({ value, label: `${label} (${counts[value]})` }));
 
   const filtered = isFiltered(filters);
+  // Then Amr stands beside the verdict, and not again beside an empty filter.
+  const allResolved = list.length > 0 && summary.open + summary.escalated === 0;
 
   return (
     <ToolPageWrapper
@@ -460,7 +472,11 @@ export function ImpedimentsClient() {
         {list.length === 0 ? (
           <>
             {!legacyPending && (
-              <EmptyState icon={AlertTriangle} action={<LoadExampleButton onLoad={loadExample} />}>
+              <EmptyState
+                picture={AMR_CLEAR_ROAD}
+                icon={AlertTriangle}
+                action={<LoadExampleButton onLoad={loadExample} />}
+              >
                 No impediments logged. Use “Log impediment” for anything in the team’s way, or load
                 an example to see the tracker filled in. Blockers sent from other tools land here
                 too.
@@ -483,27 +499,31 @@ export function ImpedimentsClient() {
           </>
         ) : (
           <>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Stat term="Open" value={summary.open} tone="text-accent" />
-              <Stat term="Escalated" value={summary.escalated} tone="text-warning" />
-              <Stat
-                term="Overdue"
-                value={summary.overdue}
-                tone={summary.overdue > 0 ? "text-danger" : "text-text"}
-              />
-              <Stat
-                term="Average time to resolve"
-                value={
-                  enoughData(took.length, "average") ? avgDaysText(summary.avgResolutionDays) : "—"
-                }
-                note={
-                  enoughData(took.length, "average")
-                    ? `Over ${took.length} resolved`
-                    : `Shows once ${MIN_SAMPLE.average} are resolved`
-                }
-                tone="text-success"
-              />
-            </dl>
+            <div className="@container">
+              <dl className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
+                <Stat term="Open" value={summary.open} tone="text-accent" />
+                <Stat term="Escalated" value={summary.escalated} tone="text-warning" />
+                <Stat
+                  term="Overdue"
+                  value={summary.overdue}
+                  tone={summary.overdue > 0 ? "text-danger" : "text-text"}
+                />
+                <Stat
+                  term="Average time to resolve"
+                  value={
+                    enoughData(took.length, "average")
+                      ? avgDaysText(summary.avgResolutionDays)
+                      : "—"
+                  }
+                  note={
+                    enoughData(took.length, "average")
+                      ? `Over ${took.length} resolved`
+                      : `Shows once ${MIN_SAMPLE.average} are resolved`
+                  }
+                  tone="text-success"
+                />
+              </dl>
+            </div>
 
             <SectionCard
               title={`Impediments (${list.length})`}
@@ -545,7 +565,12 @@ export function ImpedimentsClient() {
               contentClassName="space-y-4"
             >
               <div className="space-y-1">
-                <p className="text-sm font-medium text-text">{impedimentVerdict(list, today)}</p>
+                <div className="flex items-center gap-3">
+                  {allResolved && <AmrStill picture={AMR_CLEAR_ROAD} size="sm" decorative />}
+                  <p className="min-w-0 flex-1 text-sm font-medium text-text">
+                    {impedimentVerdict(list, today)}
+                  </p>
+                </div>
                 {byCategory.length > 0 && (
                   <p className="text-xs text-sub">
                     Unresolved by category:{" "}
@@ -555,7 +580,7 @@ export function ImpedimentsClient() {
               </div>
 
               <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-                <div className="flex min-w-0 flex-col gap-1.5">
+                <div ref={showRef} className="flex min-w-0 flex-col gap-1.5">
                   <span className="text-sm text-text" aria-hidden="true">
                     Show
                   </span>
@@ -606,7 +631,11 @@ export function ImpedimentsClient() {
                       variant="ghost"
                       size="sm"
                       className="gap-1"
-                      onClick={() => setFilters(NO_FILTERS)}
+                      onClick={() => {
+                        setFilters(NO_FILTERS);
+                        // This button goes with the filters: on to "All".
+                        focusFirstOption(showRef.current);
+                      }}
                     >
                       <X aria-hidden="true" />
                       Clear filters
@@ -617,7 +646,12 @@ export function ImpedimentsClient() {
 
               <ResortChip isStale={isStale} onResort={resort} what="Statuses or dates" />
               {ordered.length === 0 ? (
-                <p className="text-sm text-sub">No impediments match these filters.</p>
+                <div className="flex items-center gap-3">
+                  {!allResolved && <AmrStill picture={AMR_NO_MATCH_FILTER} size="sm" decorative />}
+                  <p className="min-w-0 flex-1 text-sm text-sub">
+                    No impediments match these filters.
+                  </p>
+                </div>
               ) : (
                 <ul
                   className="grid grid-cols-1 gap-3 lg:grid-cols-2"

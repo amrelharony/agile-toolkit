@@ -312,6 +312,16 @@ export function hubTiles(
       tone: "default",
       empty: true,
     });
+  } else if (status.remaining === 0 && status.scopeNow === 0) {
+    // Nothing planned yet reads 0 left as well, and isn't finished work.
+    tiles.push({
+      id: "finish",
+      label: "Projected finish",
+      value: "No points yet",
+      hint: "Nothing is planned to finish",
+      tone: "default",
+      empty: true,
+    });
   } else if (status.remaining === 0) {
     tiles.push({
       id: "finish",

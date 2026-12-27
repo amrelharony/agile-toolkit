@@ -2,7 +2,6 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import {
   aabbContains,
   aabbIntersect,
-  normalizedRect,
   pointInPolygon,
   rectOverlapsPolygon,
   type Rect,
@@ -11,6 +10,7 @@ import {
 import { sayBoardNote } from "./board-note";
 import { hitsObject } from "./board-hit-test";
 import { liveContainerOf } from "./live-board-ids";
+import { drawnRect } from "./turn";
 
 /**
  * Locked objects are the board's background: a locked column frame, an
@@ -79,8 +79,9 @@ export function marqueeTakes(
   rect: Rect,
   byId: ReadonlyMap<string, WhiteboardObject>
 ): boolean {
-  // normalizedRect: an up-left line has negative w/h.
-  const box = normalizedRect(o);
+  // drawnRect: an up-left line has negative w/h, and a turned object covers
+  // the board it's drawn on, not its own box.
+  const box = drawnRect(o);
   return takenWhole(o, byId) ? aabbContains(rect, box) : aabbIntersect(rect, box);
 }
 
@@ -90,7 +91,7 @@ export function lassoTakes(
   flat: readonly number[],
   byId: ReadonlyMap<string, WhiteboardObject>
 ): boolean {
-  const box = normalizedRect(o);
+  const box = drawnRect(o);
   if (!takenWhole(o, byId)) return rectOverlapsPolygon(box, flat);
   const { x, y, w, h } = box;
   return [

@@ -12,6 +12,7 @@ import { Lightbulb, Plus } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
+import { useDraftDay } from "@/hooks/use-today";
 import type { Hypothesis, HypothesisMeasuredBy } from "@/lib/stores/workspace-types";
 import {
   TRACKER_FULL,
@@ -65,6 +66,8 @@ export function NewHypothesisForm({
     resetOnSave: false,
   });
   const { formRef, reset } = form;
+  useDraftDay(form, "raisedAt", today);
+  useDraftDay(form, "resolvedAt", today);
 
   function close() {
     setOpen(false);

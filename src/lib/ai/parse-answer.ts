@@ -86,12 +86,25 @@ function shorten(text: string, max: number): string {
 }
 
 /**
+ * Whether a refused value only says that there is none, as models write it for
+ * a field they should leave out: null, blank text, or text that a text field's
+ * own format refuses (a due date of "soon" or "2026-12-1"). A wrong number, name
+ * from a list or yes/no does say something, so the schema judges the item by it.
+ */
+function notGiven(schema: ZodType, value: unknown): boolean {
+  if (value === null) return true;
+  if (typeof value !== "string") return false;
+  return value.trim() === "" || unwrap(schema)._zod.def.type === "string";
+}
+
+/**
  * Make `value` fit `schema` where it safely can, before the real check:
  *   - a list keeps only the items that pass (each salvaged first), up to its
  *     maximum count;
  *   - text over its maximum length is shortened, ending in "…";
- *   - an object's fields are salvaged one by one; unknown fields are left for
- *     the schema to judge.
+ *   - an object's fields are salvaged one by one, and an optional one the
+ *     model filled with "not given" is left out (notGiven), so it can't cost
+ *     the whole item; unknown fields are left for the schema to judge.
  * Anything else is returned as it is. Never throws.
  */
 export function salvageArrays(schema: ZodType, value: unknown): unknown {
@@ -112,7 +125,15 @@ export function salvageArrays(schema: ZodType, value: unknown): unknown {
     const shape = s.shape as Record<string, ZodType>;
     const out: Record<string, unknown> = { ...(value as Record<string, unknown>) };
     for (const [key, child] of Object.entries(shape)) {
-      if (key in out) out[key] = salvageArrays(child, out[key]);
+      if (!(key in out)) continue;
+      out[key] = salvageArrays(child, out[key]);
+      if (
+        notGiven(child, out[key]) &&
+        !child.safeParse(out[key]).success &&
+        child.safeParse(undefined).success
+      ) {
+        delete out[key];
+      }
     }
     return out;
   }

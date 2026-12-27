@@ -168,6 +168,22 @@ export function pastedTable(text: string): string[][] | null {
   return rows;
 }
 
+/** `table` as a board holds it, cut to the limits above, and how much of it that leaves out. */
+export function fitTable(table: readonly string[][]): {
+  rows: string[][];
+  droppedRows: number;
+  droppedCols: number;
+} {
+  const cols = table[0]?.length ?? 0;
+  return {
+    rows: table
+      .slice(0, PASTE_TABLE_MAX_ROWS)
+      .map((r) => r.slice(0, PASTE_TABLE_MAX_COLS).map((cell) => cell.slice(0, MAX_TEXT_LEN))),
+    droppedRows: Math.max(0, table.length - PASTE_TABLE_MAX_ROWS),
+    droppedCols: Math.max(0, cols - PASTE_TABLE_MAX_COLS),
+  };
+}
+
 /** What a paste of `text` makes (see the top of this file). */
 export function readPastedText(text: string): PastedText {
   if (typeof text !== "string" || text.trim().length === 0) return { kind: "none" };
@@ -175,10 +191,8 @@ export function readPastedText(text: string): PastedText {
   if (url) return { kind: "url", url };
   const table = pastedTable(text);
   if (table) {
-    const rows = table
-      .slice(0, PASTE_TABLE_MAX_ROWS)
-      .map((r) => r.slice(0, PASTE_TABLE_MAX_COLS).map((cell) => cell.slice(0, MAX_TEXT_LEN)));
-    return { kind: "table", rows, dropped: Math.max(0, table.length - PASTE_TABLE_MAX_ROWS) };
+    const { rows, droppedRows } = fitTable(table);
+    return { kind: "table", rows, dropped: droppedRows };
   }
   const { lines, dropped } = pastedLines(text);
   return lines.length > 0 ? { kind: "lines", lines, dropped } : { kind: "none" };
@@ -192,18 +206,27 @@ function escapeHtml(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
+/** Plain text as rich text that reads the same: each line a paragraph, each character itself. */
+export function plainToRich(text: string): string {
+  return text
+    .split(/\r\n|\n|\r/)
+    .map((line) => `<p>${escapeHtml(line)}</p>`)
+    .join("");
+}
+
 /**
- * A pasted line as a sticky's content: the text as it is, or, when it has
- * a "<" or an "&" in it, escaped in a paragraph, as a typed sticky keeps
- * its text. A line that starts like a tag ("<div> breaks on Safari") the
+ * Plain text (a pasted line, a title from another tool) as a sticky's
+ * content: the text as it is, or, when it has a "<" or an "&" in it,
+ * escaped, a paragraph to a line, as a typed sticky keeps its text. Text
+ * that starts like a tag ("<div> breaks on Safari") the
  * sticky would render as markup, and its editor reads any content as HTML,
  * so a tag or an entity mid-line ("Swap <div> for <main>") would be lost
  * on the first edit. Never longer than the validator takes.
  */
-export function stickyContent(line: string): string {
-  if (!/[<&]/.test(line)) return line.slice(0, MAX_TEXT_LEN);
-  // An escaped character is at most 6 long (&quot;), and <p></p> is 7.
-  const fits =
-    line.length * 6 + 7 <= MAX_TEXT_LEN ? line : line.slice(0, Math.floor((MAX_TEXT_LEN - 7) / 6));
-  return `<p>${escapeHtml(fits)}</p>`;
+export function stickyContent(text: string): string {
+  if (!/[<&]/.test(text)) return text.slice(0, MAX_TEXT_LEN);
+  const rich = plainToRich(text);
+  if (rich.length <= MAX_TEXT_LEN) return rich;
+  // An escaped character is at most 6 long (&quot;), a line's <p></p> 7.
+  return plainToRich(text.slice(0, Math.floor((MAX_TEXT_LEN - 7) / 7)));
 }

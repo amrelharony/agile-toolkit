@@ -694,6 +694,64 @@ describe("more of the contract", () => {
     expect(metrics()[0].readings.map((r) => r.id)).toEqual(["r"]);
   });
 
+  it("Undo keeps a reading added since, and only gives back the area it took", async () => {
+    useWorkspaceStore.setState({ productMetrics: [{ ...measured(), role: "north-star" }] });
+    renderPage();
+    const cv = await screen.findByRole("region", { name: "Current Value" });
+    fireEvent.click(within(cv).getByRole("button", { name: "Reading for “Renewals”" }));
+    const panel = screen.getByRole("region", { name: "Readings for Renewals" });
+    fireEvent.click(
+      within(panel).getByRole("button", { name: "Delete the reading for 2026-10-01" })
+    );
+    const add = (id: string, date: string) =>
+      act(() => {
+        const [m] = metrics();
+        useWorkspaceStore.getState().upsertProductMetric({
+          ...m,
+          readings: [...m.readings, { id, date, value: 5 }],
+          updatedAt: "2026-11-02T00:00:00.000Z",
+        });
+      });
+    add("r8", "2026-10-08");
+    undoLast();
+    expect(metrics()[0].readings.map((r) => r.id)).toEqual(["r", "r8"]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove “Renewals” from Current Value" }));
+    add("r15", "2026-10-15");
+    undoLast();
+    expect(metrics()[0].kva).toBe("current-value");
+    expect(metrics()[0].readings.map((r) => r.id)).toEqual(["r", "r8", "r15"]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("says so when a measure's area or a day's reading was set again before the Undo", async () => {
+    useWorkspaceStore.setState({ productMetrics: [measured()] });
+    renderPage();
+    const cv = await screen.findByRole("region", { name: "Current Value" });
+    fireEvent.click(within(cv).getByRole("button", { name: "Reading for “Renewals”" }));
+    const panel = screen.getByRole("region", { name: "Readings for Renewals" });
+    fireEvent.click(
+      within(panel).getByRole("button", { name: "Delete the reading for 2026-10-01" })
+    );
+    const since = (over: Partial<ProductMetric>) =>
+      act(() => useWorkspaceStore.getState().upsertProductMetric({ ...metrics()[0], ...over }));
+    since({ readings: [{ id: "again", date: "2026-10-01", value: 6 }] });
+    undoLast();
+    expect(metrics()[0].readings).toEqual([{ id: "again", date: "2026-10-01", value: 6 }]);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Renewals” since.", {
+      kind: "warning",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Remove “Renewals” from Current Value" }));
+    toastSpy.mock.calls.splice(0, toastSpy.mock.calls.length - 1);
+    since({ kva: "time-to-market" });
+    undoLast();
+    expect(metrics()[0].kva).toBe("time-to-market");
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Renewals” since.", {
+      kind: "warning",
+    });
+  });
+
   it("edits a measure and keeps the views it sits in", async () => {
     useWorkspaceStore.setState({ productMetrics: [measured()] });
     renderPage();
@@ -785,6 +843,84 @@ describe("more of the contract", () => {
     fireEvent.click(within(list).getByRole("button", { name: /^Add all/ }));
     expect(metrics()).toHaveLength(60);
     expect(metrics().filter((m) => m.kva === "unrealized-value")).toHaveLength(2);
+  });
+});
+
+describe("keeping your place", () => {
+  const press = (scope: HTMLElement, name: string | RegExp) => {
+    const button = within(scope).getByRole("button", { name });
+    button.focus();
+    fireEvent.click(button);
+  };
+  const focusOn = (find: () => HTMLElement) => waitFor(() => expect(find()).toHaveFocus());
+  const seedOne = () =>
+    useWorkspaceStore.setState({
+      productMetrics: [metric({ id: "metric_cv", name: "Renewals", kva: "current-value" })],
+    });
+
+  it("goes to the strategic goal's box, and back to its button on save and cancel", async () => {
+    renderPage();
+    const goals = await screen.findByRole("region", { name: "Goals" });
+    const box = () => within(goals).getByLabelText(/^Strategic goal/);
+    press(goals, /^Write it/);
+    await focusOn(box);
+    fireEvent.change(box(), { target: { value: "Teams that trust their plan" } });
+    press(goals, "Save the goal");
+    await focusOn(() => within(goals).getByRole("button", { name: /^Edit/ }));
+    press(goals, /^Edit/);
+    await focusOn(box);
+    press(goals, "Cancel");
+    await focusOn(() => within(goals).getByRole("button", { name: /^Edit/ }));
+  });
+
+  it("goes to a measure's editor above the areas, and back to the button that opened it", async () => {
+    seedOne();
+    renderPage();
+    const cv = await screen.findByRole("region", { name: "Current Value" });
+    const edit = () => within(cv).getByRole("button", { name: "Edit “Renewals”" });
+    press(cv, "Edit “Renewals”");
+    await focusOn(() => screen.getByLabelText(/^Name/));
+    press(document.body, "Cancel");
+    await focusOn(edit);
+    press(cv, "Edit “Renewals”");
+    await focusOn(() => screen.getByLabelText(/^Name/));
+    press(document.body, "Save the measure");
+    await focusOn(edit);
+
+    press(cv, "Reading for “Renewals”");
+    const panel = screen.getByRole("region", { name: "Readings for Renewals" });
+    await focusOn(() => within(panel).getByLabelText(/^Day/));
+    press(panel, "Paste readings");
+    await focusOn(() => within(panel).getByLabelText(/^Paste readings/));
+    press(panel, "Cancel");
+    await focusOn(() => within(panel).getByRole("button", { name: "Paste readings" }));
+    press(panel, "Done");
+    await focusOn(() => within(cv).getByRole("button", { name: "Reading for “Renewals”" }));
+  });
+
+  it("goes to a new measure's form, then to its first reading", async () => {
+    renderPage();
+    const cv = await screen.findByRole("region", { name: "Current Value" });
+    press(cv, "Add a measure");
+    await focusOn(() => within(cv).getByLabelText(/^Name/));
+    press(cv, "Cancel");
+    await focusOn(() => within(cv).getByRole("button", { name: "Add a measure" }));
+    press(cv, "Add a measure");
+    await focusOn(() => within(cv).getByLabelText(/^Name/));
+    fireEvent.change(within(cv).getByLabelText(/^Name/), { target: { value: "Renewals" } });
+    press(cv, "Add to Current Value");
+    await focusOn(() =>
+      within(screen.getByRole("region", { name: "Readings for Renewals" })).getByLabelText(/^Day/)
+    );
+  });
+
+  it("moves to the next idea when one is added", async () => {
+    renderPage();
+    const ai = await screen.findByRole("region", { name: "Ability to Innovate" });
+    const ideas = Array.from(ai.querySelectorAll<HTMLButtonElement>("button[data-remove-row]"));
+    expect(ideas.length).toBeGreaterThan(1);
+    press(ai, ideas[0].textContent ?? "");
+    await focusOn(() => ideas[1]);
   });
 });
 

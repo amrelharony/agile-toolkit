@@ -13,6 +13,9 @@
  *
  * Usage tokens arrive in the final non-[DONE] event when `stream_options:
  * { include_usage: true }` is set, which we always set.
+ *
+ * The last choice carries `finish_reason`, and a failure part way through an
+ * answer arrives as `data: {"error":{...}}`.
  */
 
 import {
@@ -25,6 +28,7 @@ import {
   LlmModelError,
   LlmNetworkError,
   LlmRateLimitError,
+  LlmStopReason,
   ProviderConfig,
   ProviderId,
 } from "../types";
@@ -83,6 +87,15 @@ function tokenLimitField(modelId: string, maxTokens: number): Record<string, num
     ? { max_completion_tokens: maxTokens }
     : { max_tokens: maxTokens };
 }
+
+/** `finish_reason` values that mean the answer isn't whole. The last three are GLM's. */
+const STOPPED_BY_FINISH_REASON: Record<string, LlmStopReason | undefined> = {
+  length: "limit",
+  content_filter: "declined",
+  model_context_window_exceeded: "limit",
+  sensitive: "declined",
+  network_error: "interrupted",
+};
 
 /**
  * AbortSignal.any() polyfill — older browsers (Safari < 17.5) lack it but
@@ -250,7 +263,15 @@ function createOpenAiCompatible(
           model?: string;
           choices?: Array<{ delta?: { content?: string }; finish_reason?: string | null }>;
           usage?: { prompt_tokens?: number; completion_tokens?: number };
+          error?: { type?: string; code?: string | number; message?: string };
         };
+        if (obj.error) {
+          stopped = "interrupted";
+          // Worth another try, as long as no text would be lost.
+          if (!answered && /rate_limit|overloaded/.test(`${obj.error.type} ${obj.error.code}`)) {
+            busy = new LlmRateLimitError(null, obj.error.message || `${displayName} rate limited`);
+          }
+        }
         if (obj.usage) {
           if (typeof obj.usage.prompt_tokens === "number") inputTokens = obj.usage.prompt_tokens;
           if (typeof obj.usage.completion_tokens === "number")
@@ -260,8 +281,12 @@ function createOpenAiCompatible(
         reason = obj.choices?.[0]?.finish_reason || reason;
         const text = obj.choices?.[0]?.delta?.content;
         if (typeof text === "string" && text.length > 0) {
+          answered = true;
           params.onChunk(text);
         }
+        const reason = obj.choices?.[0]?.finish_reason;
+        if (reason) ended = true;
+        stopped = STOPPED_BY_FINISH_REASON[reason ?? ""] ?? stopped;
       }).catch((err: unknown) => {
         // The `[DONE]` abort is expected — re-throw anything else.
         if (doneSignal.signal.aborted && !params.signal.aborted) return;

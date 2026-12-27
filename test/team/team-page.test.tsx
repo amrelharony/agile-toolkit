@@ -93,9 +93,26 @@ describe("Team page — add", () => {
     });
     expect(screen.getByRole("list", { name: "Team members" })).toHaveTextContent("Ana");
 
+    fireEvent.change(field("Name"), { target: { value: "منى" } });
+    fireEvent.change(field("Skills"), { target: { value: "تصميم، اختبار" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add member" }));
+    expect(roster()[1]).toMatchObject({ skills: ["تصميم", "اختبار"] });
+
     // Cleared and focused for the next person.
     expect(field("Name")).toHaveValue("");
     expect(field("Name")).toHaveFocus();
+  });
+
+  it.each([
+    ["🦊 Sara", "🦊S"],
+    ["Nadia 🌟", "N🌟"],
+    ["سارة أحمد", "سأ"],
+    ["ana", "A"],
+  ])("shows %s as %s in the avatar", (name, letters) => {
+    useWorkspaceStore.setState({ teamMembers: [{ id: "m1", name }] });
+    render(<TeamClient />);
+    const row = within(screen.getByRole("list", { name: "Team members" })).getByRole("listitem");
+    expect(row.querySelector("[aria-hidden=true]")).toHaveTextContent(letters);
   });
 
   it("leaves optional fields off when blank", () => {
@@ -153,6 +170,19 @@ describe("Team page — edit", () => {
     ]);
     expect(screen.queryByRole("form")).toBeNull();
     expect(screen.getByRole("button", { name: "Edit Anna" })).toHaveFocus();
+  });
+
+  it("keeps the role another device set while the name was edited here", () => {
+    useWorkspaceStore.setState({ teamMembers: [{ id: "m1", name: "Ana", role: "Developer" }] });
+    render(<TeamClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit Ana" }));
+    fireEvent.change(field("Name"), { target: { value: "Anna" } });
+    act(() =>
+      useWorkspaceStore.setState({ teamMembers: [{ id: "m1", name: "Ana", role: "Tester" }] })
+    );
+    expect(field("Role")).toHaveValue("Tester");
+    fireEvent.click(within(screen.getByRole("form")).getByRole("button", { name: "Save" }));
+    expect(roster()).toEqual([{ id: "m1", name: "Anna", role: "Tester" }]);
   });
 
   it("Escape cancels without saving", () => {

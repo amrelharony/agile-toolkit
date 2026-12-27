@@ -33,6 +33,22 @@ import type { HistoryEvent } from "@/lib/history/types";
 
 const INPUT_EVENTS = ["click", "pointerover", "keydown", "scroll", "popstate"];
 
+/** A retro format picked, as the history log keeps it. */
+const ev = (id: string, format: string) =>
+  ({
+    id,
+    clientEventId: id,
+    clientId: "c",
+    toolRunId: "r",
+    userId: null,
+    toolId: "retro",
+    action: "format_changed",
+    payload: { format },
+    isMilestone: false,
+    occurredAt: new Date().toISOString(),
+    syncedAt: null,
+  }) as HistoryEvent;
+
 let detach: () => void = () => {};
 
 beforeEach(() => {
@@ -101,23 +117,44 @@ describe("installEventBridge", () => {
 
   it("still counts distinct retro formats from the history log", () => {
     detach = installEventBridge();
-    const ev = (id: string, format: string) =>
-      ({
-        id,
-        clientEventId: id,
-        clientId: "c",
-        toolRunId: "r",
-        userId: null,
-        toolId: "retro",
-        action: "format_changed",
-        payload: { format },
-        isMilestone: false,
-        occurredAt: new Date().toISOString(),
-        syncedAt: null,
-      }) as HistoryEvent;
     useHistoryStore.setState({ events: [ev("a", "starfish"), ev("b", "4ls"), ev("c", "4ls")] });
     expect(useVDnaStore.getState().counters["retro-formats-used"]).toBe(2);
     expect(h.dispatch).toHaveBeenCalledWith({ name: "retro-format-used" });
+  });
+
+  // A tab that was asleep gets what the others saved one key at a time: the
+  // log arrives while this tab still holds its older profile.
+  it("doesn't save its older profile when another tab's log arrives before its profile", async () => {
+    const PROFILE = "agile-toolkit:vdna";
+    const LOG = "agile-toolkit:history";
+    const change = (key: string, state: object) => {
+      const now = JSON.parse(localStorage.getItem(key)!) as { state: object };
+      localStorage.setItem(key, JSON.stringify({ ...now, state: { ...now.state, ...state } }));
+    };
+    const arrives = (key: string) =>
+      window.dispatchEvent(new StorageEvent("storage", { key, storageArea: localStorage }));
+    await useVDnaStore.persist.rehydrate();
+    useVDnaStore.setState({ xp: 10 });
+    detach = installEventBridge();
+    h.dispatch.mockClear();
+
+    change(PROFILE, { xp: 500, counters: { "retro-formats-used": 1 } });
+    change(LOG, { events: [ev("a", "starfish")] });
+    const saved = localStorage.getItem(PROFILE);
+    arrives(LOG);
+    expect(useHistoryStore.getState().events).toHaveLength(1);
+    expect(localStorage.getItem(PROFILE)).toBe(saved);
+    expect(h.dispatch).not.toHaveBeenCalled();
+    arrives(PROFILE);
+    expect(useVDnaStore.getState()).toMatchObject({
+      xp: 500,
+      counters: { "retro-formats-used": 1 },
+    });
+
+    // The next format picked here counts on from there.
+    useHistoryStore.getState().addEvent(ev("b", "4ls"));
+    expect(useVDnaStore.getState().counters["retro-formats-used"]).toBe(2);
+    expect(useVDnaStore.getState().xp).toBe(500);
   });
 
   it("installs the outcome bridge and detaches it", () => {

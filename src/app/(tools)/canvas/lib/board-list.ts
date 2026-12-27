@@ -95,9 +95,7 @@ export function boardList(objects: readonly WhiteboardObject[]): ListGroup[] {
     const cx = o.x + o.w / 2;
     const cy = o.y + o.h / 2;
     for (const k of kanbans) {
-      if (k.type !== "kanban" || k.rotation || k.columns.length === 0 || !isPlainKanban(k)) {
-        continue;
-      }
+      if (k.type !== "kanban" || k.columns.length === 0 || !isPlainKanban(k)) continue;
       const inBox = cx >= k.x && cx <= k.x + k.w && cy >= k.y && cy <= k.y + k.h;
       if (!inBox && !(o.type === "card" && o.frameId === k.id)) continue;
       const own = o.type === "card" && o.status ? k.columns.indexOf(o.status) : -1;
@@ -136,7 +134,6 @@ export function boardList(objects: readonly WhiteboardObject[]): ListGroup[] {
       if (own) add({ key: `live:${k.id}`, name, place: null }, own);
       continue;
     }
-    if (k.rotation) continue;
     k.columns.forEach((_, col) => {
       const place: ListPlace = { kind: "column", id: k.id, col };
       add(
@@ -149,6 +146,24 @@ export function boardList(objects: readonly WhiteboardObject[]): ListGroup[] {
   const name = groups.length === 0 ? "On the board" : "Not in a frame";
   add({ key: OPEN_KEY, name, place: { kind: "open" } }, rest);
   return groups;
+}
+
+/**
+ * What each thing is in, by its id, as the list names it: its frame, or
+ * its kanban's column. A labelled line in a frame too, which the list has
+ * no row for. Nothing for what is out on the open board.
+ */
+export function placeNames(objects: readonly WhiteboardObject[]): Map<string, string> {
+  const out = new Map<string, string>();
+  const members = frameMembers(objects);
+  for (const f of objects) {
+    if (f.type !== "frame") continue;
+    for (const o of members.get(f.id) ?? []) out.set(o.id, f.label?.trim() || UNNAMED.frame);
+  }
+  for (const g of boardList(objects)) {
+    if (g.key !== OPEN_KEY) for (const o of g.rows) out.set(o.id, g.name);
+  }
+  return out;
 }
 
 /** The groups with only the rows `matches` takes; the empty ones left out. */

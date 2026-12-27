@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +27,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { daysLabel } from "@/lib/team-time/format";
 import { zoneLabel } from "@/lib/team-time/zones";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import type { Validation } from "@/lib/utils/form";
 import {
   NEVER_IN_LABEL,
@@ -333,6 +334,15 @@ export function UrgencyLadderForm({
   onApply,
   onCancel,
 }: TemplateFormProps<"urgency-ladder">) {
+  const levelsRef = useRef<HTMLOListElement>(null);
+  // The pressed button moved, went off or left with its level: focus the same
+  // one (0 up, 1 down, 2 remove) of the level at `at`, or one there still on.
+  const focusLevel = (at: number, button: 0 | 1 | 2) =>
+    focusSoon(() => {
+      const row = levelsRef.current?.children[at];
+      const buttons = Array.from(row?.querySelectorAll("button") ?? []);
+      return buttons[button]?.disabled ? buttons.find((b) => !b.disabled) : buttons[button];
+    });
   return (
     <TemplateFormShell
       id="urgency-ladder"
@@ -350,6 +360,7 @@ export function UrgencyLadderForm({
           const [l] = next.splice(i, 1);
           next.splice(i + by, 0, l);
           update({ levels: next });
+          focusLevel(i + by, by < 0 ? 0 : 1);
         };
         return (
           <>
@@ -362,7 +373,7 @@ export function UrgencyLadderForm({
                 {errors.levels}
               </p>
             )}
-            <ol className="space-y-3">
+            <ol ref={levelsRef} className="space-y-3">
               {draft.levels.map((l, i) => (
                 <li key={l.id} className="space-y-2 rounded-md border border-border p-3">
                   <div className="flex flex-wrap items-center gap-1">
@@ -385,7 +396,10 @@ export function UrgencyLadderForm({
                       label={`Remove level ${i + 1}`}
                       icon={<Trash2 className="h-4 w-4" />}
                       disabled={draft.levels.length <= M.levelsMin}
-                      onClick={() => update({ levels: draft.levels.filter((_, k) => k !== i) })}
+                      onClick={() => {
+                        update({ levels: draft.levels.filter((_, k) => k !== i) });
+                        focusLevel(Math.min(i, draft.levels.length - 2), 2);
+                      }}
                     />
                   </div>
                   <div
@@ -460,11 +474,11 @@ export function UrgencyLadderForm({
             <label className="flex items-start gap-2 text-sm text-text pointer-coarse:min-h-11">
               <input
                 type="checkbox"
-                className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
                 checked={draft.afterHours}
                 onChange={(e) => update({ afterHours: e.target.checked })}
               />
-              <span>
+              <span className="min-w-0">
                 Add: outside someone&apos;s working hours, only{" "}
                 {draft.levels[0]?.label.trim() || "the first level"} can&apos;t wait
               </span>
@@ -567,7 +581,7 @@ export function CoreHoursForm({
                   Use Team Time&apos;s shared hours
                 </Button>
                 {note && (
-                  <span role="status" className="text-xs text-sub">
+                  <span role="status" className="min-w-0 text-xs text-sub">
                     {note}
                   </span>
                 )}
@@ -664,7 +678,7 @@ export function CoreHoursForm({
                     className="space-y-1 rounded-md border border-border p-2"
                   >
                     <div className="flex items-center gap-2">
-                      <span className="flex-1 break-words text-sm font-medium text-text">
+                      <span className="min-w-0 flex-1 break-words text-sm font-medium text-text">
                         {a.site}
                       </span>
                       <IconButton

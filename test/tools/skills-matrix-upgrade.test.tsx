@@ -24,6 +24,7 @@ import {
   trainingReached,
   withoutColumn,
   restoreColumn,
+  withSkill,
   withoutSkill,
   restoreSkill,
 } from "@/lib/skills/coverage";
@@ -345,6 +346,48 @@ describe("cross-training suggestions", () => {
     expect(suggestCrossTraining(done, cols, skillCoverage(done, cols))).toHaveLength(1);
   });
 
+  it("doesn't count the pair of someone who left the team as learning the skill", () => {
+    const d = doc({
+      grid: { k8s: { member_ana: 1, member_bo: 4, member_chen: 1 } },
+      skills: [{ id: "k8s", name: "Kubernetes" }],
+      training: [
+        {
+          id: "t1",
+          skillId: "k8s",
+          learnerId: "member_ana",
+          mentorId: "member_bo",
+          toLevel: 2,
+          createdAt: "",
+        },
+      ],
+    });
+    expect(suggestCrossTraining(d, cols, skillCoverage(d, cols))).toEqual([]);
+    // Ana is removed on the Team page: her pair stays in the plan, and covers nothing.
+    const left = matrixColumns(
+      d,
+      ROSTER.filter((m) => m.id !== "member_ana")
+    );
+    expect(suggestCrossTraining(d, left, skillCoverage(d, left))).toEqual([
+      {
+        skillId: "k8s",
+        learnerId: "member_chen",
+        mentorId: "member_bo",
+        toLevel: 2,
+        from: 1,
+        reason: "spof",
+      },
+    ]);
+    // A pair still under an older member id of someone on the team counts as theirs.
+    const legacy = {
+      ...d,
+      members: [{ id: "old_chen", name: "Chen" }],
+      training: [{ ...d.training![0], learnerId: "old_chen" }],
+    };
+    const cols2 = matrixColumns(legacy, ROSTER);
+    expect(cols2.find((c) => c.id === "member_chen")?.legacyIds).toEqual(["old_chen"]);
+    expect(suggestCrossTraining(legacy, cols2, skillCoverage(legacy, cols2))).toEqual([]);
+  });
+
   it("says a pair has reached its level without ticking it", () => {
     const pair = {
       id: "t",
@@ -369,6 +412,25 @@ describe("removing with Undo, in the lib", () => {
     expect(out.doc.training).toEqual([]);
     expect(restoreSkill(out.doc, out.removed)).toEqual(d);
     expect(withoutSkill(d, "nope")).toBeNull();
+  });
+
+  it("keeps one skill when it was added again before the Undo, with its old ratings and pairs", () => {
+    const d = doc({
+      grid: { k8s: { member_ana: 3, member_bo: 1 } },
+      training: [{ id: "t", skillId: "k8s", learnerId: "member_bo", toLevel: 2, createdAt: "" }],
+    });
+    const out = withoutSkill(d, "k8s")!;
+    const again = withSkill(out.doc, { id: "new", name: "kubernetes" });
+    const back = restoreSkill(
+      { ...again, grid: { ...again.grid, new: { member_bo: 2 } } },
+      out.removed
+    );
+    expect(back.skills.filter((s) => s.name.toLowerCase() === "kubernetes")).toHaveLength(1);
+    // The rating given since then stays; the other comes back.
+    expect(back.grid.new).toEqual({ member_ana: 3, member_bo: 2 });
+    expect(back.training).toEqual([
+      { id: "t", skillId: "new", learnerId: "member_bo", toLevel: 2, createdAt: "" },
+    ]);
   });
 
   it("removes only a matrix-only person, their mentoring going to outside help", () => {
@@ -415,7 +477,7 @@ describe("the verdict", () => {
       grid: { k8s: { member_ana: 3, member_bo: 1, member_chen: 1 }, pay: { member_ana: 0 } },
     });
     expect(skillsVerdict(skillCoverage(d, cols), cols)).toBe(
-      "1 skill depends on one person (Kubernetes: Ana); 1 skill has nobody at Intermediate or above; 0 of 1 skill meet their target; 2 ratings still missing."
+      "1 skill depends on one person (Kubernetes: Ana); 1 skill has nobody at Intermediate or above; 0 of 1 skill meets its target; 2 ratings still missing."
     );
     const fine = doc({
       skills: [{ id: "k8s", name: "Kubernetes" }],
@@ -645,8 +707,8 @@ describe("the page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Go to the first unrated cell" }));
     const first = screen.getByRole("button", { name: "Payments · Ana: Not rated. Change rating" });
     expect(first).toHaveFocus();
-    // Scrolled clear of the sticky 13rem Skill column, in a grid scrolled right (T031 review).
-    expect(first).toHaveClass("scroll-ml-52");
+    // Scrolled clear of the sticky 16rem Skill column, in a grid scrolled right (T031 review).
+    expect(first).toHaveClass("scroll-ml-64");
     await pick("Payments", "Ana", "1 Beginner");
     fireEvent.click(screen.getByRole("button", { name: "Go to the first unrated cell" }));
     expect(
@@ -926,6 +988,40 @@ describe("the page", () => {
     expect(logs.map((l) => l.action)).toContain("skills_reset");
     undoLast();
     expect(stored()).toEqual(before);
+  });
+
+  it("keeps a skill added since when the reset is undone", async () => {
+    const before = doc({ grid: { k8s: { member_ana: 3 } } });
+    seed(before);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reset matrix" }));
+    act(() =>
+      ws().upsertSkillsMatrix({
+        ...stored()!,
+        skills: [{ id: "new", name: "Added since" }],
+        grid: { new: { member_ana: 1 } },
+      })
+    );
+    undoLast();
+    expect(stored()!.skills.map((s) => s.id)).toEqual([...before.skills.map((s) => s.id), "new"]);
+    expect(stored()!.grid).toEqual({ k8s: { member_ana: 3 }, new: { member_ana: 1 } });
+  });
+
+  it("holds a skill once when the team's skills were added again before the undo", async () => {
+    const before = doc({ grid: { k8s: { member_ana: 3 } } });
+    seed(before);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reset matrix" }));
+    const undoReset = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.click(screen.getByRole("button", { name: /^Add all \d+$/ }));
+    expect(stored()!.skills.map((s) => s.name)).toContain("Kubernetes");
+    act(() => undoReset.action.onClick());
+    const names = stored()!.skills.map((s) => s.name.toLowerCase());
+    expect(new Set(names).size).toBe(names.length);
+    for (const s of before.skills) expect(stored()!.skills).toContainEqual(s);
+    expect(stored()!.grid).toMatchObject(before.grid);
   });
 
   it("shows the example without touching the workspace, and clears it", async () => {

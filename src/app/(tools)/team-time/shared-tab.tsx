@@ -67,7 +67,8 @@ function Strip({
   const said = parts.length > 0 ? parts.map((x) => spanText(x.s, zone)).join(", ") : emptyText;
   return (
     <div className="grid grid-cols-[minmax(0,7rem)_1fr] items-center gap-2 sm:grid-cols-[minmax(0,10rem)_1fr]">
-      <span className="truncate text-xs text-text">{label}</span>
+      {/* Wraps: this is where a name says whose hours these are. */}
+      <span className="min-w-0 text-xs text-text [overflow-wrap:anywhere]">{label}</span>
       <div
         role="img"
         aria-label={`${label}: ${said}`}

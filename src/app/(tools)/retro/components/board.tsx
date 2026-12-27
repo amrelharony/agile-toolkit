@@ -2,7 +2,7 @@
 
 /**
  * The live retro board. Owns the per-action history logging + sonification,
- * the countdown timer interval, the sprint the board looks back on and the
+ * the countdown timer, the sprint the board looks back on and the
  * facts read for it, the common words across its cards, and the export
  * path. All mutations flow through the parent-supplied `onUpdate`
  * functional updater so the synced workspace doc stays the single source of
@@ -18,6 +18,8 @@
  * cards each voter ("Me" or a person) voted on, and "Take my vote back" on
  * such a card returns one vote to that voter. The saved board keeps counts
  * only, so after a reload the votes cast before it can't be taken back.
+ * Deleting a card gives everyone the votes on it back, as far as they are
+ * known (`votesFreedBy`).
  *
  * Visitor live room: with NEXT_PUBLIC_VISITOR_ROOMS=1, a visitor (never the
  * owner) can pick "Everyone on their own device" over "One screen" in the
@@ -59,6 +61,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { InkMoment } from "@/components/ink/ink-moment";
 import { Button } from "@/components/ui/button";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ExportButton } from "@/components/shared/export-button";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
@@ -66,16 +69,25 @@ import { ExampleNotice, hasExampleItems, isExampleId } from "@/components/tool-f
 import { generateRetroPrompts } from "@/lib/ai-prompts/retro";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { retroColumnFor } from "@/lib/handoffs/targets/retro-board";
+import { AMR_NEEDS_AN_OWNER } from "@/lib/mascot/pictures/needs-an-owner";
 import { retroVotes, type RetroVotes } from "@/lib/retro/board";
+import {
+  boardTimerLeft,
+  lacksTimerEnd,
+  withTimerRunning,
+  withTimerStopped,
+} from "@/lib/retro/board-timer";
 import { drawnCards, groupCardUnder, retroCardCounts, voteCount } from "@/lib/retro/cards";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { timesUp } from "@/lib/celebrate/chime";
+import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { type HistoryLogger } from "@/lib/history/use-history-logger";
 import { RETRO_ACTIONS } from "@/lib/history/event-actions";
 import { undoable } from "@/lib/utils/undoable";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import type { RetroBoard, RetroCard as StoredRetroCard } from "@/lib/stores/workspace-types";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { type BoardState, type RetroCard, PHASES, phaseDescription } from "../types";
@@ -94,6 +106,8 @@ import {
   voterKey,
   voterNames,
   votesCastBy,
+  votesFreedBy,
+  withVotesSpent,
   withoutCards,
   withoutVotesBy,
 } from "../helpers";
@@ -139,15 +153,18 @@ import {
 // Only an overall retro shows its teams panel, with its Ask Amr. Its room is
 // held while it loads (about the example's panel: 868 px on a phone, 589 px
 // wide), so the columns under it don't jump when it arrives.
-const OverallPanel = dynamic(() => import("./overall-panel").then((m) => m.OverallPanel), {
-  ssr: false,
-  loading: () => (
-    <div
-      className="min-h-[54rem] rounded-lg border border-border bg-card sm:min-h-[37rem]"
-      aria-hidden="true"
-    />
-  ),
-});
+const OverallPanel = dynamic(
+  part(() => import("./overall-panel").then((m) => m.OverallPanel)),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        className="min-h-[54rem] rounded-lg border border-border bg-card sm:min-h-[37rem]"
+        aria-hidden="true"
+      />
+    ),
+  }
+);
 
 /**
  * The teams panel: drawn with the columns, in one paint, when the Overall
@@ -164,18 +181,23 @@ function OverallPanelSlot(props: ComponentProps<typeof OverallPanel>) {
 // Only a Lean Coffee board runs it: it loads with that board, not the page,
 // and its Ask Amr brings the AI kit and the task's schemas along.
 const LeanCoffeeRunner = dynamic(
-  () => import("./lean-coffee-runner").then((m) => m.LeanCoffeeRunner),
+  part(() => import("./lean-coffee-runner").then((m) => m.LeanCoffeeRunner)),
   { ssr: false }
 );
 
 // Only an Emotional Seismograph board draws it, with its chart.
-const SeismographView = dynamic(() => import("./seismograph-view").then((m) => m.SeismographView), {
-  ssr: false,
-});
+const SeismographView = dynamic(
+  part(() => import("./seismograph-view").then((m) => m.SeismographView)),
+  {
+    ssr: false,
+  }
+);
 
 // Only a Celebration Grid board shows its learning zones.
 const CelebrationGridSummary = dynamic(
-  () => import("@/components/retro/celebration-grid-summary").then((m) => m.CelebrationGridSummary),
+  part(() =>
+    import("@/components/retro/celebration-grid-summary").then((m) => m.CelebrationGridSummary)
+  ),
   { ssr: false }
 );
 
@@ -224,12 +246,22 @@ function stepVoteRecord(
   return { ...record, [recordKey(voter)]: Object.fromEntries(entries) };
 }
 
+/** Time's up is news for this long after the timebox ended: past it, nobody is waiting for it. */
+const TIMES_UP_NEWS_MS = 60 * 60 * 1000;
+
 /** "Sat 4 Oct" for the retro that drops off Past retros. */
 function retroDay(iso: string | undefined): string {
   const d = iso ? new Date(iso) : null;
   return d && Number.isFinite(d.getTime())
     ? d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })
     : "undated";
+}
+
+/** Votes per person, added up: a cleared board's and the ones cast since. */
+function votesAdded(a: BoardState["votesBy"] = {}, b: BoardState["votesBy"] = {}) {
+  const out: Record<string, number> = { ...a };
+  for (const [who, n] of Object.entries(b)) out[who] = (out[who] ?? 0) + n;
+  return out;
 }
 
 export function Board({
@@ -356,6 +388,7 @@ export function Board({
   const hasVotes = state.cards.some((c) => voteCount(c.votes) > 0);
   // Votes each person has: the board's "Votes each", else 3.
   const budget = retroVotes(state);
+  const votesLeft = Math.max(0, budget - votesUsed);
   // Which cards each voter voted on this visit, so a vote can be taken back.
   const [voteRecord, setVoteRecord] = useState<VoteRecord>({});
   const myVotes = votesIn(voteRecord, activeVoter);
@@ -384,35 +417,60 @@ export function Board({
     [seismograph, sprint, moodEntries, moodPulses]
   );
 
-  // Timer tick — only depend on timerRunning, not timerSeconds, to avoid
-  // interval churn on every tick. Functional updater accesses latest state.
+  // The countdown reads the clock against the end time the board keeps
+  // (lib/retro/board-timer), so it is right after the page was closed, with
+  // its tab behind another, and in two tabs. Ticks only redraw it: the
+  // board is saved when the timer starts, stops or runs out.
+  const [now, setNow] = useState(() => Date.now());
+  const timerLeft = boardTimerLeft(state, now);
+  const timerEndsAt = state.timerRunning ? state.timerEndsAt : undefined;
+  useVisibilityTick(state.timerRunning, 1000, () => setNow(Date.now()));
+  // A tab in the background doesn't tick: wake up at the end itself.
   useEffect(() => {
-    if (!state.timerRunning) return;
-    const id = setInterval(() => {
-      onUpdate((prev) => ({
-        ...prev,
-        timerSeconds: Math.max(0, prev.timerSeconds - 1),
-        timerRunning: prev.timerSeconds <= 1 ? false : prev.timerRunning,
-      }));
-    }, 1000);
-    return () => clearInterval(id);
-  }, [state.timerRunning, onUpdate]);
+    setNow(Date.now());
+    if (timerEndsAt === undefined) return;
+    const id = setTimeout(() => setNow(Date.now()), Math.max(0, timerEndsAt - Date.now()) + 50);
+    return () => clearTimeout(id);
+  }, [timerEndsAt]);
+  // A board left running before end times were kept goes on from its count.
+  const noTimerEnd = lacksTimerEnd(state);
+  useEffect(() => {
+    if (!noTimerEnd) return;
+    onUpdate((prev) => (lacksTimerEnd(prev) ? withTimerRunning(prev, prev.timerSeconds) : prev));
+  }, [noTimerEnd, onUpdate]);
+  const ranOut = state.timerRunning && timerLeft === 0;
+  useEffect(() => {
+    if (!ranOut) return;
+    // Another tab may have started it again meanwhile.
+    onUpdate((prev) =>
+      prev.timerRunning && boardTimerLeft(prev) === 0 ? withTimerStopped(prev, 0) : prev
+    );
+  }, [ranOut, onUpdate]);
 
   // Say when the timebox runs out: the room is talking, not watching the
   // clock. The shared alarm rings (`timesUp`), and the overtime counts up
-  // from here until the timer is set or started again.
+  // from its end until the timer is set or started again. A board opened
+  // after its end says so without the alarm, and one that ended long ago
+  // just stands at zero.
+  const openedAt = useRef(now);
   const wasRunning = useRef(state.timerRunning);
+  const lastEndsAt = useRef<number | undefined>(undefined);
   const [overSince, setOverSince] = useState<number | null>(null);
   useEffect(() => {
     if (wasRunning.current && !state.timerRunning && state.timerSeconds === 0) {
-      announce("Time's up.", "assertive");
-      timesUp();
-      setOverSince(Date.now());
+      const at = Date.now();
+      const endedAt = Math.min(at, lastEndsAt.current ?? at);
+      if (at - endedAt < TIMES_UP_NEWS_MS) {
+        announce("Time's up.", "assertive");
+        if (endedAt >= openedAt.current) timesUp();
+        setOverSince(endedAt);
+      }
     } else if (state.timerRunning || state.timerSeconds > 0) {
       setOverSince(null);
     }
     wasRunning.current = state.timerRunning;
-  }, [state.timerRunning, state.timerSeconds, announce]);
+    if (state.timerRunning) lastEndsAt.current = state.timerEndsAt;
+  }, [state.timerRunning, state.timerSeconds, state.timerEndsAt, announce]);
 
   const handleAdvancePhase = useCallback(() => {
     // BUG-T7-retro-1: compute the transition BEFORE dispatch so we
@@ -663,6 +721,12 @@ export function Board({
       const snapshot = state.cards;
       const { removed } = removeCardWithGroup(snapshot, id);
       const cascadedCount = removed.size - 1;
+      // The votes on them are free to use again: with the cards gone there is
+      // no "Take my vote back" to press.
+      const freed = votesFreedBy(state, removed, (who, cardId) => {
+        const given = votesIn(voteRecord, who);
+        return owns(given, cardId) ? given[cardId] : 0;
+      });
       undoable({
         label: `Deleted “${shortText(card.text)}”`,
         description:
@@ -670,17 +734,20 @@ export function Board({
             ? `And ${cascadedCount} card${cascadedCount === 1 ? "" : "s"} grouped under it.`
             : undefined,
         apply: () => {
-          onUpdate((prev) => ({ ...prev, cards: removeCardWithGroup(prev.cards, id).cards }));
+          onUpdate((prev) => ({
+            ...withVotesSpent(prev, freed, -1),
+            cards: removeCardWithGroup(prev.cards, id).cards,
+          }));
           log(RETRO_ACTIONS.CARD_REMOVED, { cardId: id, cascadedCount });
         },
         revert: () =>
           onUpdate((prev) => ({
-            ...prev,
+            ...withVotesSpent(prev, freed, 1),
             cards: restoreRemovedCards(prev.cards, snapshot, removed),
           })),
       });
     },
-    [onUpdate, log, state.cards]
+    [onUpdate, log, state, voteRecord]
   );
 
   const handleGroup = useCallback(
@@ -928,7 +995,7 @@ export function Board({
   );
 
   // Exports read only the format, cards, sprint and facts, so the timer's
-  // per-second ticks don't rebuild them.
+  // per-second redraws don't rebuild them.
   const markdown = useMemo(
     () =>
       toMarkdown({ format: state.format, cards: state.cards, teams: state.teams }, new Date(), {
@@ -964,12 +1031,10 @@ export function Board({
   // Everyone's votes go too, "Me" and each person's.
   const clearBoard = useCallback(() => {
     onUpdate((prev) => ({
-      ...withoutVotesBy(prev),
+      ...withoutVotesBy(withTimerStopped(prev, 300)),
       cards: [],
       userVotes: 0,
       phase: "write",
-      timerRunning: false,
-      timerSeconds: 300,
     }));
   }, [onUpdate]);
 
@@ -1012,11 +1077,12 @@ export function Board({
           const restored: BoardState = {
             ...prev,
             cards: [...before.cards, ...prev.cards.filter((c) => !ids.has(c.id))],
-            userVotes: before.userVotes,
-            phase: before.phase,
+            // Votes given since the clear stay given, and so does a later phase.
+            userVotes: before.userVotes + prev.userVotes,
+            phase: prev.phase === "write" ? before.phase : prev.phase,
           };
           return before.votesBy || prev.votesBy
-            ? { ...restored, votesBy: { ...prev.votesBy, ...before.votesBy } }
+            ? { ...restored, votesBy: votesAdded(before.votesBy, prev.votesBy) }
             : restored;
         }),
     });
@@ -1043,6 +1109,8 @@ export function Board({
   const actionCount = drawn.filter((c) => c.isActionItem).length;
   const gridClass = columnGridClass(state.format.columns.length);
   const verdict = retroVerdict({ ...state, cards: drawn }, facts);
+  const unowned =
+    state.phase === "actions" && drawn.some((c) => c.isActionItem && !(c.assignee ?? "").trim());
 
   return (
     <ToolPageWrapper
@@ -1067,10 +1135,8 @@ export function Board({
                 {topLevelCards} card{topLevelCards !== 1 ? "s" : ""}
               </span>
               {state.phase === "vote" && (
-                <span className="text-accent font-semibold">
-                  {activeVoter
-                    ? `${Math.max(0, budget - votesUsed)} votes remaining for ${activeVoter}`
-                    : `${Math.max(0, budget - state.userVotes)} votes remaining`}
+                <span className="min-w-0 text-accent font-semibold">
+                  {`${votesLeft} ${votesLeft === 1 ? "vote" : "votes"} remaining${activeVoter ? ` for ${activeVoter}` : ""}`}
                 </span>
               )}
               {(state.phase === "write" || state.phase === "vote") && (
@@ -1097,31 +1163,21 @@ export function Board({
               onThumbsChange={setRoomThumbs}
             />
             <TimerWidget
-              seconds={state.timerSeconds}
+              seconds={timerLeft}
               running={state.timerRunning}
               overSince={overSince}
               onToggle={() => {
-                onUpdate((prev) => ({ ...prev, timerRunning: !prev.timerRunning }));
+                onUpdate((prev) =>
+                  prev.timerRunning
+                    ? withTimerStopped(prev)
+                    : withTimerRunning(prev, prev.timerSeconds)
+                );
                 announce(
-                  state.timerRunning
-                    ? "Timer paused."
-                    : `Timer started: ${formatTimer(state.timerSeconds)}.`
+                  state.timerRunning ? "Timer paused." : `Timer started: ${formatTimer(timerLeft)}.`
                 );
               }}
-              onReset={() =>
-                onUpdate((prev) => ({
-                  ...prev,
-                  timerSeconds: 300,
-                  timerRunning: false,
-                }))
-              }
-              onChange={(s) =>
-                onUpdate((prev) => ({
-                  ...prev,
-                  timerSeconds: s,
-                  timerRunning: false,
-                }))
-              }
+              onReset={() => onUpdate((prev) => withTimerStopped(prev, 300))}
+              onChange={(s) => onUpdate((prev) => withTimerStopped(prev, s))}
             />
           </div>
         </div>
@@ -1145,24 +1201,27 @@ export function Board({
         )}
 
         {/* ── Verdict and phase hint ───────────────────────── */}
-        <div className="space-y-1 px-1">
-          <p className="text-sm font-medium text-text">{verdict}</p>
-          <p className="text-xs text-sub">
-            {phaseDescription(state.phase, budget)}
-            {state.phase === "discuss" && (
-              <span className="ml-2 text-accent">
-                Cards sorted by votes — click a card to mark it as discussing.
-              </span>
-            )}
-            {state.phase === "write" && hasVotes && (
-              <span className="ml-2 text-accent">Votes cast so far are kept.</span>
-            )}
-            {roomHidden && (
-              <span className="ml-2 text-accent">
-                Everyone&apos;s cards stay hidden until you move to Vote, on this screen too.
-              </span>
-            )}
-          </p>
+        <div className="flex items-center gap-3 px-1">
+          {unowned && <AmrStill picture={AMR_NEEDS_AN_OWNER} size="sm" decorative />}
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="text-sm font-medium text-text">{verdict}</p>
+            <p className="text-xs text-sub">
+              {phaseDescription(state.phase, budget)}
+              {state.phase === "discuss" && (
+                <span className="ml-2 text-accent">
+                  Cards sorted by votes — click a card to mark it as discussing.
+                </span>
+              )}
+              {state.phase === "write" && hasVotes && (
+                <span className="ml-2 text-accent">Votes cast so far are kept.</span>
+              )}
+              {roomHidden && (
+                <span className="ml-2 text-accent">
+                  Everyone&apos;s cards stay hidden until you move to Vote, on this screen too.
+                </span>
+              )}
+            </p>
+          </div>
         </div>
 
         {/* ── The Surprise plan's opening or closing ──────── */}
@@ -1332,7 +1391,7 @@ export function Board({
           <Button onClick={requestClearBoard} variant="ghost" className="text-sub hover:text-sub">
             <Eraser className="w-4 h-4 mr-2" /> Clear Board
           </Button>
-          <span className="ml-auto text-xs text-sub">
+          <span className="ml-auto min-w-0 text-xs text-sub">
             {state.format.name}
             {/* Where it is saved is the header chip's to say: this browser for a
                 visitor, the owner's account for the owner. */}

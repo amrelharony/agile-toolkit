@@ -96,6 +96,18 @@ describe("printed VIP link", () => {
     expect(res.cookies.get("agile-toolkit:vip-hint")).toBeUndefined();
   });
 
+  // Behind nginx the request names the address the server listens on. Unless
+  // nginx rewrote it, the book's readers went to https://localhost:3000/vip.
+  it.each([
+    ["a valid key", KEY, "/vip"],
+    ["an unknown key", "not-the-key", "/vip?link=invalid"],
+  ])("%s stays on the site the reader opened, behind a proxy", async (_label, key, where) => {
+    const res = await unlock(new NextRequest(`https://localhost:3000/vip/${key}`), {
+      params: { key },
+    });
+    expect(res.headers.get("location")).toBe(where);
+  });
+
   it("marks secure cookies in production", async () => {
     vi.stubEnv("NODE_ENV", "production");
     const { res } = await open(KEY);

@@ -15,6 +15,7 @@ import { LayoutTemplate, FileInput, Sparkles } from "lucide-react";
 import { hydrateWorkspace, useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { generateCanvasPrompts } from "@/lib/ai-prompts/canvas";
@@ -22,8 +23,10 @@ import { boardInsights, boardInsightsCross } from "@/lib/analytics/board-insight
 import { clusterObjects } from "@/lib/whiteboard/cluster-bridge";
 import { resolveShareToken } from "@/lib/whiteboard/share-link";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { toast } from "@/lib/utils/toast";
 import { wbId } from "@/lib/whiteboard/clipboard";
+import { saysStory, storyStickyText } from "@/lib/whiteboard/cross-tool-import";
 import { emitSignal, subscribeSignals } from "@/lib/signals/signal-bus";
 import type { WhiteboardCard, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useCanvasStore } from "./use-canvas-store";
@@ -35,6 +38,7 @@ import { ViewMenu } from "./components/view-menu";
 import { HelpMenu, HelpSheets } from "./components/help-menu";
 import { AskAmr } from "./components/ask-amr";
 import { ZoomControls } from "./components/zoom-controls";
+import type { Rect } from "@/lib/geometry/bbox";
 import { orderedFrames } from "@/lib/whiteboard/frame-order";
 import { firstFrameToRead } from "./lib/frame-to-read";
 import { FramePager } from "./components/frame-pager";
@@ -53,6 +57,7 @@ import { SharedInSheet } from "./components/shared-in-sheet";
 import { BoardMenuSheet } from "./components/board-menu-sheet";
 import { BOARD_SIZE_CONTAINER, BoardBottomRow } from "./components/thumb-dock";
 import { BottomRowBar } from "./components/selection-action-bar";
+import { focusBoard } from "./components/delete-board-dialog";
 import { ZoomChip } from "./components/zoom-chip";
 import { useBoardBottomRow } from "./hooks/use-board-bottom-row";
 import { useBoardChromeStore } from "./hooks/use-board-chrome-store";
@@ -126,9 +131,18 @@ const EMPTY_CARD_ROOM =
 type CanvasMode = "editor" | "commenter" | "viewer";
 
 // Its sortable list comes with it, when it opens.
-const FramesPanel = dynamic(() => import("./components/frames-panel"), { ssr: false });
-const BoardListSheet = dynamic(() => import("./components/board-list-sheet"), { ssr: false });
-const VersionsSheet = dynamic(() => import("./components/versions-sheet"), { ssr: false });
+const FramesPanel = dynamic(
+  part(() => import("./components/frames-panel")),
+  { ssr: false }
+);
+const BoardListSheet = dynamic(
+  part(() => import("./components/board-list-sheet")),
+  { ssr: false }
+);
+const VersionsSheet = dynamic(
+  part(() => import("./components/versions-sheet")),
+  { ssr: false }
+);
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -364,6 +378,9 @@ export function CanvasClient() {
       });
       return;
     }
+    // There's a board now, so the latch has done its work: deleting that
+    // one, the last, makes a new one again.
+    lazyCreatedRef.current = false;
     if (!activeBoardId || !boards.some((b) => b.id === activeBoardId)) {
       setActiveBoard(boards[0].id);
     }
@@ -376,11 +393,11 @@ export function CanvasClient() {
     [boards, activeBoardId]
   );
 
-  // R10: drop the `o.type === "card"` filter — `importFromStories` in
-  // cross-tool-import.ts emits STICKIES (not cards) with
-  // `sourceRef.tool: "story"`. The previous filter missed sticky
-  // updates when a backlog story was renamed, so the canvas kept
-  // showing the stale title. Both types are now refreshed.
+  // R10: `importFromStories` in cross-tool-import.ts emits STICKIES (not
+  // cards) with `sourceRef.tool: "story"`. Both types are refreshed when a
+  // backlog story is renamed, so the canvas doesn't keep the stale title,
+  // but only while they still say what the story said: a note added to the
+  // sticky stays.
   // ─── Card ↔ Story bidirectional sync (Phase 26) ──────────────────────
   // When a Story changes in another tool (status / title / points),
   // sync the change down to any Card on the canvas whose sourceRef
@@ -391,31 +408,15 @@ export function CanvasClient() {
   useEffect(() => {
     if (!hydrated) return;
     const unsub = subscribeSignals(
-      // R10: extended kinds — risk.closed AND the four DACI/RAPID/
-      // weighted/cynefin/stacey/polarity flavours; previously, closing
-      // a risk or making a decision via any of those tools left the
-      // canvas card showing the old title/status indefinitely.
-      [
-        "story.statusChanged",
-        "risk.opened",
-        "risk.closed",
-        "okr.kr.updated",
-        "decision.recorded",
-        "decision.daciCreated",
-        "decision.rapidCreated",
-        "decision.weightedScored",
-        "decision.cynefinClassified",
-        "decision.staceyClassified",
-        "decision.polarityMapped",
-      ],
+      // Only the kinds that can say a title, points or a status changed. A
+      // risk or a decision signals its opening, closing or acceptance, never
+      // a new title, so there is nothing to refresh from those.
+      ["story.statusChanged", "okr.kr.updated"],
       (signal) => {
         try {
           // Each signal kind carries its id under a different field
-          // name (storyId, riskId, krId, decisionId — set by
-          // signal-bridge.ts when it diffs the workspace store).
-          // A single generic ?? chain silently dropped sync for every
-          // kind except stories, because the others don't pass
-          // `storyId` / `id` / `entityId`. Resolve per-kind below.
+          // name (storyId, krId — set by signal-bridge.ts when it
+          // diffs the workspace store). Resolve per-kind below.
           //
           // Runtime-validate the payload shape before reading it. A
           // hostile or buggy emitter could send wrong types; doing
@@ -429,13 +430,16 @@ export function CanvasClient() {
             typeof p[k] === "string" ? (p[k] as string) : undefined;
           const payload = {
             storyId: pickStr("storyId"),
-            riskId: pickStr("riskId"),
-            okrId: pickStr("okrId"),
             krId: pickStr("krId"),
-            decisionId: pickStr("decisionId"),
             entityId: pickStr("entityId"),
             id: pickStr("id"),
           };
+          // What the item said before this change. An object still saying it
+          // follows along; one that says anything else holds words someone
+          // wrote here, and those are never replaced.
+          const previousTitle = pickStr("previousTitle");
+          const previousPoints =
+            typeof p.previousPoints === "number" ? p.previousPoints : undefined;
           const state = useWorkspaceStore.getState();
           const now = new Date().toISOString();
           const updates: WhiteboardObject[] = [];
@@ -443,13 +447,10 @@ export function CanvasClient() {
           // Helper — filter cards whose sourceRef points at a given
           // entity. Inline to avoid closing over stale state.
           //
-          // R10: importFromStories/Risks/Okrs/Decisions all emit
-          // STICKIES with `sourceRef`, NOT cards. The previous
-          // `o.type === "card"` gate meant updates to imported
-          // stickies never propagated. We still narrow to `card`
-          // here because the card-specific spreads below assume
-          // card fields (title/points/status). For stickies we
-          // add a parallel updater.
+          // R10: importFromStories emits STICKIES with `sourceRef`, NOT
+          // cards. We narrow to `card` here because the card-specific
+          // spreads below assume card fields (title/points/status);
+          // stickies are refreshed beside them.
           //
           // A live board's cards (Sprint board, Story map) are skipped:
           // the live-board reconcile is their one writer, and it shows a
@@ -466,19 +467,17 @@ export function CanvasClient() {
               (o): o is WhiteboardCard =>
                 o.type === "card" && o.sourceRef?.entityId === entityId && !isLive(o)
             );
-          // R10: sticky updater — content lives in `content` on
-          // WhiteboardSticky. Syncs the displayed text only (stickies
-          // have no points/status fields).
-          const updateStickyContent = (entityId: string, newContent: string) => {
-            for (const s of state.whiteboardObjects ?? []) {
-              if (s.type !== "sticky" || s.sourceRef?.entityId !== entityId) continue;
-              updates.push({
-                ...s,
-                content: newContent,
-                version: s.version + 1,
-                updatedAt: now,
-              });
-            }
+          // Queue `patch` only when it changes something, so a signal that
+          // means nothing to a card costs it no version.
+          const refreshCard = (card: WhiteboardCard, patch: Partial<WhiteboardCard>) => {
+            const next = { ...card, ...patch };
+            if (
+              next.title === card.title &&
+              next.points === card.points &&
+              next.status === card.status
+            )
+              return;
+            updates.push({ ...next, version: card.version + 1, updatedAt: now });
           };
 
           if (signal.kind === "story.statusChanged") {
@@ -487,62 +486,34 @@ export function CanvasClient() {
             const story = state.stories.find((s) => s.id === id);
             if (!story) return;
             for (const card of cardsFor(id)) {
-              updates.push({
-                ...card,
-                title: story.title,
-                points: story.points,
+              refreshCard(card, {
+                title: card.title === previousTitle ? story.title : card.title,
+                points: card.points === previousPoints ? story.points : card.points,
                 status: story.status,
-                version: card.version + 1,
-                updatedAt: now,
               });
             }
             // R10: also refresh stickies (imported via importFromStories
-            // with tool="story"). Display the same title + optional pts.
-            const stickyText =
-              story.points != null ? `${story.title} · ${story.points}pt` : story.title;
-            updateStickyContent(id, stickyText);
-          } else if (signal.kind === "risk.opened" || signal.kind === "risk.closed") {
-            const id = payload.riskId ?? payload.entityId ?? payload.id;
-            if (!id) return;
-            const risk = state.risks.find((r) => r.id === id);
-            if (!risk) return;
-            for (const card of cardsFor(id)) {
-              updates.push({
-                ...card,
-                title: risk.title,
-                version: card.version + 1,
-                updatedAt: now,
-              });
+            // with tool="story"), which show the title and points and have
+            // no status of their own.
+            const was =
+              previousTitle !== undefined ? { title: previousTitle, points: previousPoints } : null;
+            const newText = storyStickyText(story);
+            if (was && storyStickyText(was) !== newText) {
+              for (const s of all) {
+                if (s.type !== "sticky" || s.sourceRef?.entityId !== id) continue;
+                if (!saysStory(s.content, was)) continue;
+                updates.push({ ...s, content: newText, version: s.version + 1, updatedAt: now });
+              }
             }
-            updateStickyContent(id, risk.title);
           } else if (signal.kind === "okr.kr.updated") {
-            // Cards link to KRs by KR id (not the parent OKR id),
-            // so match `krId` first, not `okrId`.
+            // Cards link to KRs by KR id (not the parent OKR id).
             const krId = payload.krId ?? payload.entityId ?? payload.id;
             if (!krId) return;
             const okr = state.okrs.find((o) => o.keyResults.some((k) => k.id === krId));
             const kr = okr?.keyResults.find((k) => k.id === krId);
             if (!kr) return;
             for (const card of cardsFor(krId)) {
-              updates.push({
-                ...card,
-                title: kr.title,
-                version: card.version + 1,
-                updatedAt: now,
-              });
-            }
-          } else if (signal.kind === "decision.recorded") {
-            const id = payload.decisionId ?? payload.entityId ?? payload.id;
-            if (!id) return;
-            const decision = state.decisions.find((d) => d.id === id);
-            if (!decision) return;
-            for (const card of cardsFor(id)) {
-              updates.push({
-                ...card,
-                title: decision.title,
-                version: card.version + 1,
-                updatedAt: now,
-              });
+              if (card.title === previousTitle) refreshCard(card, { title: kr.title });
             }
           }
           if (updates.length > 0) upsertWhiteboardObjects(updates);
@@ -696,6 +667,20 @@ export function CanvasClient() {
   const toolArmed = useCanvasStore((s) => s.tool !== "select" && s.tool !== "hand");
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
   const boardView = useBoardViewApi();
+  // What a template or an import added, into the board's safe rect
+  // (lib/board-safe-rect), at 100% at most: a small saved template isn't
+  // blown up past it. A phone opens a retro on its first column, large
+  // enough to write in, with the pager to the rest (FramePager).
+  const showAdded = (rect: Rect) => {
+    const all = useWorkspaceStore.getState().whiteboardObjects ?? [];
+    const first = compact
+      ? firstFrameToRead(orderedFrames(all.filter((o) => o.boardId === activeBoardId)), rect)
+      : null;
+    boardView?.fitRect(first ?? rect, first ? 0.05 : 0.1, 1);
+    // The empty board's Import or Templates button is gone with the first
+    // object, so the closing dialog has nothing to give focus back to.
+    focusSoon(() => (document.activeElement === document.body ? focusBoard() : null));
+  };
 
   // Selection setter pulled from canvas store so the find-bar can
   // select an object after panning to it.
@@ -901,24 +886,15 @@ export function CanvasClient() {
             <TemplateGallery
               boardId={activeBoardId}
               onClose={() => closePanel("templates")}
-              // Into the board's safe rect (lib/board-safe-rect), at 100% at
-              // most: a small saved template isn't blown up past it. A phone
-              // opens a retro on its first column, large enough to write
-              // in, with the pager to the rest (FramePager).
-              onApplied={(rect) => {
-                const all = useWorkspaceStore.getState().whiteboardObjects ?? [];
-                const first = compact
-                  ? firstFrameToRead(
-                      orderedFrames(all.filter((o) => o.boardId === activeBoardId)),
-                      rect
-                    )
-                  : null;
-                boardView?.fitRect(first ?? rect, first ? 0.05 : 0.1, 1);
-              }}
+              onApplied={showAdded}
             />
           )}
           {panels.import && activeBoardId && (
-            <ImportModal boardId={activeBoardId} onClose={() => closePanel("import")} />
+            <ImportModal
+              boardId={activeBoardId}
+              onClose={() => closePanel("import")}
+              onApplied={showAdded}
+            />
           )}
           {panels.share && activeBoardId && activeBoard && (
             <ShareModal

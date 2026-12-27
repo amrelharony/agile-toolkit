@@ -26,7 +26,7 @@ import {
   SKILLS_MATRIX_ID,
   matrixColumns,
   normalizeSkillsMatrix,
-  openTraining,
+  openTrainingFor,
   realRoster,
   skillCoverage,
 } from "@/lib/skills/coverage";
@@ -117,15 +117,15 @@ export function trainingPlannerSteps(s: TrainingPlannerStepsInput, today: string
 
   // 3. A skill nobody can do yet, and no plan for it.
   const doc = normalizeSkillsMatrix((s.matrices ?? []).find((d) => d?.id === SKILLS_MATRIX_ID));
-  const roster = realRoster(s.members);
+  const columns = matrixColumns(doc, realRoster(s.members));
   const paired = new Set(
-    openTraining(doc)
+    openTrainingFor(doc, columns)
       .filter((p) => !isExampleId(p.id))
       .map((p) => p.skillId)
   );
   const titles = plans.map((p) => nameKey(p.title));
   const planned = new Set(plans.flatMap((p) => (p.skillId ? [p.skillId] : [])));
-  const gap = skillCoverage(doc, matrixColumns(doc, roster)).find(
+  const gap = skillCoverage(doc, columns).find(
     (c) =>
       c.gap &&
       !isExampleId(c.skillId) &&

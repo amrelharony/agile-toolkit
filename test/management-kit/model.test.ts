@@ -14,11 +14,13 @@ import {
   addAreas,
   agreedCount,
   allAgreed,
+  areaEditOf,
   areaRuleDescription,
   areaRuleTitle,
   areaSendProblem,
   areaTextProblem,
   areasText,
+  boardDraftOf,
   dayLabel,
   fitsBoardRow,
   isCalendarDay,
@@ -120,6 +122,20 @@ describe("the board's form", () => {
     );
     expect(edited).toMatchObject({ title: "B", leader: "PO", team: "Squad", updatedAt: LATER });
     expect(edited.note).toBeUndefined();
+  });
+
+  it("saves only what the form changed since it opened, so another tab's save stays", () => {
+    const b = board([area("a1", "Tools")], { note: "Old" });
+    const opened = boardDraftOf(b);
+    const meanwhile = { ...b, leader: "Product Owner", note: "New" };
+    expect(
+      withBoardDetails(meanwhile, { ...opened, title: "Payments" }, LATER, opened)
+    ).toMatchObject({ title: "Payments", leader: "Product Owner", note: "New" });
+
+    const row = areaEditOf(b.areas[0]);
+    const agreed = withAreaEdit(b, "a1", { ...row, note: "Ask first" }, LATER);
+    const next = withAreaEdit(agreed, "a1", { ...row, text: "New tools" }, LATER, row);
+    expect(next.areas[0]).toMatchObject({ text: "New tools", note: "Ask first" });
   });
 
   it("makes ids the vote room and the CRUD can carry", () => {

@@ -11,9 +11,8 @@
  *   4. classify_and_persist roundtrips through the workspace store
  *   5. persist_to_prioritization bulk-writes N items with priority
  *      scores
- *   6. list_items' description: the first 1024 characters (all a
- *      visitor's chat keeps) define every budget bound and say when to
- *      advise moving Musts down
+ *   6. list_items' description: its first 1024 characters define every
+ *      budget bound and say when to advise moving Musts down
  *
  * The registry is a process-wide singleton; we import the side-effect
  * registration module once and don't unregister so the test mirrors
@@ -24,7 +23,6 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { PrioritizationItem } from "@/lib/stores/workspace-types";
-import { REQUEST_LIMITS } from "@/lib/visitor-ai/request";
 
 // Side-effect import — registers the actions on the singleton.
 import "@/lib/actions/tools/moscow";
@@ -207,13 +205,13 @@ describe("tool.moscow.list_items — framework filter + bucketing", () => {
   });
 });
 
-// R07: the visitor chat offers a page's read actions and keeps only the
-// first 1024 characters of each description. With the bound cut off, Amr
-// could advise moving Musts down while the page says to size the rest first.
+// R07: an AI client may keep only the start of a long description. With the
+// bound cut off, it could advise moving Musts down while the page says to size
+// the rest first.
 describe("tool.moscow.list_items — its description", () => {
-  it("says every bound and when to advise moving Musts down within what a visitor's chat keeps", () => {
+  it("says every bound and when to advise moving Musts down in its first 1024 characters", () => {
     const description = registry.get("tool.moscow.list_items")!.description;
-    const kept = description.slice(0, REQUEST_LIMITS.toolDescriptionChars);
+    const kept = description.slice(0, 1024);
     for (const words of [
       "unsorted, never Must",
       "Musts should take at most about 60%",

@@ -10,6 +10,7 @@
 
 import { nameKey } from "@/lib/team/names";
 import { pastedLines } from "@/lib/utils/paste-lines";
+import { latinCommas } from "@/lib/utils/typed-list";
 
 /** Most people one wheel, list or mix takes. */
 export const PEOPLE_MAX = 40;
@@ -62,7 +63,7 @@ export interface ParsedNames {
  */
 export function parseNames(text: string, cap: number = PEOPLE_MAX): ParsedNames {
   const raw = pastedLines(text, 1000).lines;
-  const parts = raw.length === 1 && raw[0].includes(",") ? raw[0].split(",") : raw;
+  const parts = raw.length === 1 ? latinCommas(raw[0]).split(",") : raw;
   const seen = new Set<string>();
   const names: string[] = [];
   let repeats = 0;

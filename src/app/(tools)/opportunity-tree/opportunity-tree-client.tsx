@@ -24,6 +24,7 @@ import type { HandoffLink } from "@/lib/handoffs/types";
 import { OPPORTUNITY_TREE_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HYPOTHESIS_TRACKER_ID, linkedTest } from "@/lib/hypotheses/model";
+import { AMR_WATERING } from "@/lib/mascot/pictures/watering";
 import {
   OPPORTUNITY_TREE_ID,
   experimentHypothesisSource,
@@ -43,6 +44,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
+import { editedOver } from "@/lib/utils/edited-over";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { buildExample } from "./example";
 import { applyNodeValues, type NodeValues } from "./form";
@@ -154,7 +156,8 @@ export function OpportunityTreeClient() {
   function save(node: TreeNode, values: NodeValues) {
     const next = applyNodeValues(node, values);
     if (JSON.stringify(next) === JSON.stringify(node)) return;
-    patch(node.id, (n) => applyNodeValues(n, values));
+    // Only what the form changed is written: a field changed since in another tab stays.
+    patch(node.id, (n) => editedOver(n, node, next));
     const fields = (["text", "description", "evidence"] as const).filter(
       (k) => next[k] !== node[k]
     );
@@ -382,7 +385,11 @@ export function OpportunityTreeClient() {
         {nodes.length === 0 ? (
           hydrated &&
           !addingOutcome && (
-            <EmptyState icon={Workflow} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_WATERING}
+              icon={Workflow}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No outcomes yet. Start with the outcome you want to move, then map the customer
               opportunities, solutions and experiments under it, or load an example. Quotes raised
               from User Interviews land here as opportunities.

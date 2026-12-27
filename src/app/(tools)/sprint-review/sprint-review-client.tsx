@@ -16,17 +16,23 @@ import {
   LoadExampleButton,
   isExampleId,
 } from "@/components/tool-frame/example-data";
+import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { generateSprintReviewPrompts } from "@/lib/ai-prompts/sprint-review";
 import { useHistoryStore } from "@/lib/history/history-store";
 import { selectEvents } from "@/lib/history/selectors";
+import { AMR_DEMO } from "@/lib/mascot/pictures/demo";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { SprintReview } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
+import { sameStored } from "@/lib/utils/put-back";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import {
+  blankReview,
   demoMinutes,
   resetSummary,
   reviewDocId,
@@ -34,8 +40,10 @@ import {
   startFromDraft,
   usableDraft,
   viewReview,
+  withOldDemo,
 } from "./doc";
 import { buildExample, type ReviewExample } from "./example";
+import { focusVerdict } from "./focus";
 import { toMarkdown } from "./markdown";
 import { backlogProgress, reviewNumbers } from "./numbers";
 import type { ReviewSource } from "./types";
@@ -108,18 +116,27 @@ export function SprintReviewClient() {
           example={example}
           tab={tab}
           onTabChange={setTab}
-          onExit={() => setExample(null)}
+          onExit={() => {
+            setExample(null);
+            focusAfterClearingExample();
+          }}
         />
       ) : (
         <LiveReview
           tab={tab}
           onTabChange={setTab}
-          onLoadExample={() => setExample(buildExample())}
+          onLoadExample={() => {
+            setExample(buildExample());
+            focusVerdict();
+          }}
         />
       )}
     </ToolPageWrapper>
   );
 }
+
+const reviewNow = (id: string) =>
+  (useWorkspaceStore.getState().sprintReviews ?? []).find((d) => d.id === id);
 
 /** The chosen sprint's review (or the draft), in the workspace. */
 function LiveReview({
@@ -162,8 +179,21 @@ function LiveReview({
         upsert(next);
         setInDraft(false);
       },
-      revert: () => (before ? upsert(before) : removeReview(next.id)),
+      revert: () => {
+        const now = reviewNow(next.id);
+        if (!now) return;
+        // What was added to the review since stays.
+        const back = putBackDoc(
+          now,
+          before ?? blankReview(target),
+          next,
+          keptNote(`${target.name}'s review`)
+        );
+        if (before || !sameStored(back, blankReview(target))) upsert(back);
+        else removeReview(next.id);
+      },
     });
+    focusVerdict();
   }
 
   // The row Reset removes, held by this render's pair of callbacks so the
@@ -185,7 +215,14 @@ function LiveReview({
         removeReview(id);
       }}
       onUndo={() => {
-        if (removed) upsert(removed);
+        if (!removed) return;
+        // Demo items or feedback added since the reset stay.
+        const now = reviewNow(removed.id);
+        if (!now) return upsert(removed);
+        const said = keptNote(sprint ? `${sprint.name}'s review` : "the draft review");
+        // A story added again since is the old item, as it was timed.
+        const { features } = withOldDemo(now.features, removed.features, source.stories);
+        upsert(putBackDoc({ ...now, features }, removed, blankReview(sprint), said));
       }}
     />
   );
@@ -207,8 +244,14 @@ function LiveReview({
           draft={draft}
           sprintHasContent={sprintHasContent}
           onSelect={chooseSprint}
-          onOpenDraft={() => setInDraft(true)}
-          onCloseDraft={() => setInDraft(false)}
+          onOpenDraft={() => {
+            setInDraft(true);
+            focusVerdict();
+          }}
+          onCloseDraft={() => {
+            setInDraft(false);
+            focusVerdict();
+          }}
           onStartFromDraft={startSprintFromDraft}
         />
       }
@@ -329,7 +372,13 @@ function ReviewScreen({
       {scope}
 
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="min-w-0 flex-1 basis-64 text-sm font-medium text-text">{verdict}</p>
+        <p
+          data-review-verdict
+          tabIndex={-1}
+          className="min-w-0 flex-1 basis-64 text-sm font-medium text-text focus:outline-none"
+        >
+          {verdict}
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           <AiPromptGenerator config={promptConfig} />
           <ExportButton
@@ -381,6 +430,7 @@ function ReviewScreen({
 
       {empty && onLoadExample && (
         <EmptyState
+          picture={AMR_DEMO}
           icon={Presentation}
           padding="md"
           action={<LoadExampleButton label="See an example review" onLoad={onLoadExample} />}
@@ -393,7 +443,9 @@ function ReviewScreen({
         </EmptyState>
       )}
 
-      {sprint && facts && <GoalCard sprint={sprint} facts={facts} example={example} />}
+      {sprint && facts && (
+        <GoalCard sprint={sprint} facts={facts} example={example} amr={!(empty && onLoadExample)} />
+      )}
 
       {!sprint && (
         <SectionCard

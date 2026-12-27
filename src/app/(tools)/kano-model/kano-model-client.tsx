@@ -42,8 +42,10 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ImportFromBacklog, useBacklogImport } from "@/components/prioritization/backlog-link";
 import {
+  ADD_TITLE,
   draftFrom,
   exportRows,
+  focusAfterRemove,
   useMethodActions,
   withClears,
   type MethodDraft,
@@ -72,6 +74,7 @@ import {
   kanoRows,
   shortName,
   toCsv,
+  type KanoGroupId,
 } from "./model";
 import { BetterWorsePlot, EvaluationTable, KanoRoundPreview } from "./results";
 import { FeatureRow } from "./rows";
@@ -92,13 +95,21 @@ export function KanoModelClient() {
   const announce = useAnnounce();
   const exportRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLLIElement>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  // The feature being edited, and its list as the editor opened: it stays there
+  // until that closes. An answer from another tab or a survey may put it in
+  // another list, which would draw the editor anew, without what was typed.
+  const [editing, setEditing] = useState<{ id: string; group?: KanoGroupId } | null>(null);
+  const editingId = editing?.id ?? null;
+  const openEditor = (id: string) => {
+    const at = ranked.find((r) => r.row.id === id);
+    setEditing({ id, group: at && featureView(at).group });
+  };
   const [addToEarlier, setAddToEarlier] = useState(false);
   // Save and Cancel unmount the editor: focus goes back to the row's Edit
   // button, in whichever list the feature lands.
   const { refFor, returnTo } = useReturnFocus();
   const closeEditor = (id: string) => {
-    setEditingId(null);
+    setEditing(null);
     returnTo(`edit:${id}`);
   };
 
@@ -110,7 +121,7 @@ export function KanoModelClient() {
     (picked) => formRef.current?.reset(newDraft(picked.name)),
     {
       onEdit: (row) => {
-        setEditingId(row.id);
+        openEditor(row.id);
         announce(`Editing “${shortName(row.title)}”: it's already on the Kano list.`);
       },
     }
@@ -172,19 +183,20 @@ export function KanoModelClient() {
     };
   };
 
-  const resetSnapshot = useRef<PrioritizationItem[]>([]);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: PrioritizationItem[] = [];
   const reset = () => {
     const mine = (useWorkspaceStore.getState().prioritizations ?? []).filter(
       (r) => r.framework === FRAMEWORK
     );
-    resetSnapshot.current = mine;
+    resetSnapshot = mine;
     for (const r of mine) removeOne(r.id);
-    setEditingId(null);
+    setEditing(null);
     log(KANO_ACTIONS.KANO_RESET, { features: mine.length });
   };
   const undoReset = () => {
     const have = new Set((useWorkspaceStore.getState().prioritizations ?? []).map((r) => r.id));
-    for (const r of resetSnapshot.current) if (!have.has(r.id)) upsert(r);
+    for (const r of resetSnapshot) if (!have.has(r.id)) upsert(r);
   };
 
   const workspace = useWorkspaceStore(
@@ -214,7 +226,11 @@ export function KanoModelClient() {
   );
 
   const rows = ranked.map((r) => r.row);
-  const groups = kanoGroups(ordered).filter((g) => g.features.length > 0);
+  const groups = kanoGroups(ordered, editing).filter((g) => g.features.length > 0);
+  // The features on screen with an Edit button, in order: delete hands focus to a neighbour.
+  const shownIds = groups
+    .flatMap((g) => g.features.map((f) => f.ranked.row.id))
+    .filter((id) => id !== editingId);
   const survey = kanoSurvey(all);
   const onlyExamples = rows.length > 0 && survey.sheet === null && hasExampleItems(rows);
 
@@ -241,6 +257,7 @@ export function KanoModelClient() {
                 {(props) => (
                   <Input
                     {...props}
+                    ref={refFor(ADD_TITLE)}
                     value={form.draft.title}
                     onChange={(e) => form.update({ title: e.target.value })}
                     placeholder={KANO_CONFIG.titlePlaceholder}
@@ -260,6 +277,7 @@ export function KanoModelClient() {
 
         {ranked.length === 0 ? (
           <EmptyState
+            picture={KANO_CONFIG.picture}
             icon={Heart}
             action={
               <LoadExampleButton
@@ -342,8 +360,11 @@ export function KanoModelClient() {
                         ) : (
                           <FeatureRow
                             feature={f}
-                            onEdit={() => setEditingId(f.ranked.row.id)}
-                            onRemove={() => actions.remove(f.ranked.row)}
+                            onEdit={() => openEditor(f.ranked.row.id)}
+                            onRemove={() => {
+                              returnTo(focusAfterRemove(shownIds, f.ranked.row.id));
+                              actions.remove(f.ranked.row);
+                            }}
                             editRef={refFor(`edit:${f.ranked.row.id}`)}
                           />
                         )}

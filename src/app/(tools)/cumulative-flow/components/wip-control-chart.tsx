@@ -12,15 +12,19 @@ import dynamic from "next/dynamic";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ChartFigure } from "@/components/shared/chart-card";
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation";
+import { part } from "@/components/shared/page-part";
 import type { WipLimits, WipSeriesPoint, WipSignal } from "../types";
 import { wipChartText } from "../chart-text";
 
 // Recharts loads with the chart, not the page. The fixed-height box below
 // reserves the chart's space while the chunk loads.
-const WipControlLineChart = dynamic(() => import("../charts").then((m) => m.WipControlLineChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const WipControlLineChart = dynamic(
+  part(() => import("../charts").then((m) => m.WipControlLineChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 export function WipControlChart({
   wipSeries,

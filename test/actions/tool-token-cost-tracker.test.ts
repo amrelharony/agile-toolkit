@@ -5,7 +5,9 @@
  *      mcpHandler + no confirm.
  *   2. list_state — totals + byFeature/byModel rollups sorted by cost.
  *   3. compute_monthly_projection — linear forecast + budget comparison.
- *   4. record_spend — appends with auto id + default date.
+ *   4. record_spend — appends with auto id + default date; takes only a real
+ *      YYYY-MM-DD day.
+ *   5. workspace.token_spend create/update — the same day rule.
  */
 
 import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
@@ -23,6 +25,7 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => ({
 }));
 
 import "@/lib/actions/tools/token-cost-tracker";
+import "@/lib/actions/workspace/index";
 
 function ctx() {
   return { userId: "u", source: "agent" as const, squadProfileIds: [] as string[] };

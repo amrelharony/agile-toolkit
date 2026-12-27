@@ -213,7 +213,7 @@ export function EntryCard({
         <EntryEditor
           entry={entry}
           today={today}
-          onSave={(values) => closeEditor(() => actions.onSave(entry, values))}
+          onSave={(opened, values) => closeEditor(() => actions.onSave(opened, values))}
           onCancel={() => closeEditor(actions.onCancelEdit)}
         />
       ) : (

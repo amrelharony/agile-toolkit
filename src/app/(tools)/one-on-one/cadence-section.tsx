@@ -69,7 +69,8 @@ function Timeline({ rows, today }: { rows: readonly ReportCadence[]; today: stri
           key={r.key}
           className="grid grid-cols-[minmax(0,6rem)_minmax(0,1fr)] items-center gap-2 text-xs"
         >
-          <span className="truncate text-text" title={r.name}>
+          {/* dir="auto": an Arabic name is cut at its end, not at its start. */}
+          <span dir="auto" className="truncate text-text" title={r.name}>
             {r.name}
           </span>
           <div className="relative h-4 rounded bg-surface-deep">

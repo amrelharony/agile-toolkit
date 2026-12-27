@@ -19,6 +19,7 @@ import {
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useToday } from "@/hooks/use-today";
 import { generateCardDecksPrompts } from "@/lib/ai-prompts/card-decks";
 import {
   BUILT_IN_DECKS,
@@ -35,10 +36,12 @@ import {
   findDeck,
   handOf,
   marksOf,
-  mergeCards,
   normalizeCardDecks,
   roundProgress,
   toggleMark,
+  withDealsBack,
+  withEditSaved,
+  withEditUndone,
   type CardDecksState,
   type CustomDeck,
   type DeckCard,
@@ -48,8 +51,8 @@ import { ensureCardDecksHydrated, updateCardDecks, useCardDecks } from "@/lib/ca
 import { cheer } from "@/lib/celebrate/cheer";
 import { CARD_DECKS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_CARD_FAN } from "@/lib/mascot/pictures/card-fan";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { MoodPick, ThemeDeck, type AcceptedCards } from "./components/ask-amr";
 import { DeckBrowser } from "./components/deck-browser";
@@ -92,7 +95,13 @@ const updateDeckCards = (deckId: string, fn: (list: readonly DeckCard[]) => Deck
     ),
   }));
 
+/** A deck's deals this round, as saved now. */
+const roundNow = (deckId: string): string[][] =>
+  normalizeCardDecks(useCardDecks.getState()).rounds[deckId] ?? [];
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+const NO_CARDS = "This deck has no cards yet. Add one in the card list below.";
 
 const DECK_CAP_NOTE = `You have ${CARD_DECK_LIMITS.decks} decks of your own, the most Card Decks keeps. Delete one first, or put the cards into one of your decks.`;
 
@@ -149,9 +158,10 @@ export function CardDecksClient() {
   // ── The team's mood (for "a card for the mood") ──────────
   const moodEntries = useWorkspaceStore((s) => s.moodEntries);
   const moodPulses = useWorkspaceStore((s) => s.moodPulses);
+  const today = useToday();
   const mood = useMemo(
-    () => teamMood(moodEntries, moodPulses, todayLocalISO()),
-    [moodEntries, moodPulses]
+    () => teamMood(moodEntries, moodPulses, today),
+    [moodEntries, moodPulses, today]
   );
 
   // ── The table ─────────────────────────────────────────────
@@ -177,9 +187,9 @@ export function CardDecksClient() {
     if (result.cards.length === 0) {
       const reason =
         deck.cards.length === 0
-          ? "This deck has no cards yet. Add one in the card list below."
+          ? NO_CARDS
           : progress.inPlay === 0
-            ? "Every card in this deck is used or hidden. Bring some back in the card list below."
+            ? `Every ${starredOnly ? "starred card" : "card"} in this deck is used or hidden. Bring some back in the card list below.`
             : "No cards left to deal this round. Shuffle to start again.";
       setStatus(reason);
       return { status: "empty", reason };
@@ -217,19 +227,39 @@ export function CardDecksClient() {
 
   const shuffleDeck = () => {
     const dealt = dealtIds(round).length;
+    const cards = starredOnly ? "starred card" : "card";
+    const ready = activeCards(deck, marks, starredOnly).length;
+    const which = ready === 1 ? `The ${cards}` : `All ${ready} ${cards}s`;
     if (dealt === 0) {
-      setStatus("The deck is shuffled: every card can be dealt.");
+      setStatus(
+        deck.cards.length === 0
+          ? NO_CARDS
+          : ready === 0
+            ? `The deck is shuffled, but every ${cards} is used or hidden.`
+            : `The deck is shuffled. ${which} can be dealt.`
+      );
       return;
     }
     const before = round.map((d) => [...d]);
+    const line =
+      ready === 0
+        ? `Shuffled, but every ${cards} is used or hidden.`
+        : `Shuffled. ${which} can be dealt again.`;
     undoable({
       label: `Shuffled ${deck.name}: ${plural(dealt, "card")} back in the deck`,
       apply: () => setRound(deck.id, []),
-      revert: () => setRound(deck.id, before),
+      // Cards dealt since the shuffle stay dealt, after the ones that come back.
+      revert: () => {
+        const now = roundNow(deck.id);
+        const since = new Set(dealtIds(now));
+        const back = before
+          .map((d) => d.filter((id) => !since.has(id)))
+          .filter((d) => d.length > 0);
+        setRound(deck.id, [...back, ...now].slice(-CARD_DECK_LIMITS.deals));
+        setStatus((s) => (s === line ? null : s));
+      },
     });
-    setStatus(
-      `Shuffled. All ${plural(activeCards(deck, marks).length, "card")} can be dealt again.`
-    );
+    setStatus(line);
     log(CARD_DECKS_ACTIONS.DECK_SHUFFLED, { deckId: deck.id, dealt });
   };
 
@@ -254,7 +284,10 @@ export function CardDecksClient() {
   };
 
   // ── The team's own decks ──────────────────────────────────
-  const [editing, setEditing] = useState<"new" | string | null>(null);
+  const [open, setOpen] = useState<"new" | CustomDeck | null>(null);
+  /** The form open: a new deck, a deck as it was when its form opened, or none. */
+  const editing =
+    open && open !== "new" && !state.decks.some((d) => d.id === open.id) ? null : open;
 
   const createDeck = (values: DeckValues) => {
     const at = new Date().toISOString();
@@ -266,38 +299,51 @@ export function CardDecksClient() {
       updatedAt: at,
     };
     updateCardDecks((s) => ({ decks: [...s.decks, made], deckId: made.id }));
-    setEditing(null);
+    setOpen(null);
     focusAfter("new-deck", "own-heading");
     setStatus(`Created ${made.name} with ${plural(made.cards.length, "card")}.`);
     log(CARD_DECKS_ACTIONS.DECK_SAVED, { deckId: made.id, cards: made.cards.length, how: "new" });
   };
 
-  const saveDeck = (id: string, values: DeckValues) => {
-    const old = state.decks.find((d) => d.id === id);
+  const saveDeck = (opened: CustomDeck, values: DeckValues) => {
+    const { id } = opened;
+    const old = normalizeCardDecks(useCardDecks.getState()).decks.find((d) => d.id === id);
     if (!old) return;
-    const cards = mergeCards(old.cards, values.cards, newCardId);
-    const kept = new Set(cards.map((c) => c.id));
-    const removed = old.cards.filter((c) => !kept.has(c.id)).length;
     const next: CustomDeck = {
-      ...old,
-      name: values.name,
-      cards,
+      ...withEditSaved(old, opened, values, newCardId),
       updatedAt: new Date().toISOString(),
     };
-    const put = (d: CustomDeck) => updateDecks((list) => list.map((x) => (x.id === id ? d : x)));
+    const kept = new Set(next.cards.map((c) => c.id));
+    const removed = old.cards.filter((c) => !kept.has(c.id)).length;
+    const put = () => updateDecks((list) => list.map((x) => (x.id === id ? next : x)));
     if (removed > 0) {
+      // The save drops the cards taken out from this round's deals; Undo
+      // deals them back, in one write with the cards (or they'd drop again).
+      const roundBefore = normalizeCardDecks(useCardDecks.getState()).rounds[id] ?? [];
       undoable({
         label: `Saved ${next.name}: ${plural(removed, "card")} taken out`,
-        apply: () => put(next),
-        revert: () => put(old),
+        apply: put,
+        revert: () =>
+          updateCardDecks((s) => {
+            const d = s.decks.find((x) => x.id === id);
+            if (!d) return {};
+            const back = { ...withEditUndone(d, old, next), updatedAt: new Date().toISOString() };
+            return {
+              decks: s.decks.map((x) => (x.id === id ? back : x)),
+              rounds: {
+                ...s.rounds,
+                [id]: withDealsBack(s.rounds[id] ?? [], roundBefore, d.cards),
+              },
+            };
+          }),
       });
     } else {
-      put(next);
+      put();
     }
-    setEditing(null);
+    setOpen(null);
     focusAfter(`edit:${id}`, "own-heading");
     setStatus(`Saved ${next.name}.`);
-    log(CARD_DECKS_ACTIONS.DECK_SAVED, { deckId: id, cards: cards.length, how: "edit" });
+    log(CARD_DECKS_ACTIONS.DECK_SAVED, { deckId: id, cards: next.cards.length, how: "edit" });
   };
 
   const removeDeck = (d: CustomDeck) => {
@@ -318,9 +364,13 @@ export function CardDecksClient() {
       "new-deck",
       "own-heading"
     );
+    let movedTo: string | null = null;
     undoable({
       label: `Deleted ${d.name}`,
-      apply: () => updateDecks((list) => list.filter((x) => x.id !== d.id)),
+      apply: () => {
+        updateDecks((list) => list.filter((x) => x.id !== d.id));
+        movedTo = normalizeCardDecks(useCardDecks.getState()).deckId;
+      },
       revert: () =>
         updateCardDecks((s) => {
           if (s.decks.some((x) => x.id === d.id)) return {};
@@ -329,11 +379,13 @@ export function CardDecksClient() {
           return {
             decks,
             ...(savedRound ? { rounds: { ...s.rounds, [d.id]: savedRound } } : {}),
-            ...(wasOnTable ? { deckId: d.id } : {}),
+            // Another deck picked since stays on the table.
+            ...(wasOnTable && normalizeCardDecks(s).deckId === movedTo ? { deckId: d.id } : {}),
           };
         }),
     });
-    setEditing(null);
+    // Another deck's form stays open, with what is typed in it.
+    if (editing !== "new" && editing?.id === d.id) setOpen(null);
     log(CARD_DECKS_ACTIONS.DECK_REMOVED, { deckId: d.id, cards: d.cards.length });
   };
 
@@ -348,12 +400,8 @@ export function CardDecksClient() {
     const deckId = ownDeck.id;
     const index = ownDeck.cards.findIndex((c) => c.id === card.id);
     if (index < 0) return;
-    // The save drops the card from this round's deals; Undo deals it back,
-    // when the round hasn't moved on since.
+    // The save drops the card from this round's deals; Undo deals it back.
     const roundBefore = normalizeCardDecks(useCardDecks.getState()).rounds[deckId] ?? [];
-    const roundWithout = JSON.stringify(
-      roundBefore.map((d) => d.filter((id) => id !== card.id)).filter((d) => d.length > 0)
-    );
     undoable({
       label: `Removed a card from ${ownDeck.name}`,
       apply: () => updateDeckCards(deckId, (list) => list.filter((c) => c.id !== card.id)),
@@ -363,15 +411,14 @@ export function CardDecksClient() {
           if (!d || d.cards.some((c) => c.id === card.id)) return {};
           const cards = [...d.cards];
           cards.splice(Math.min(index, cards.length), 0, card);
-          const now = s.rounds[deckId] ?? [];
-          const sameRound = JSON.stringify(now) === roundWithout;
           return {
             decks: s.decks.map((x) =>
               x.id === deckId ? { ...x, cards, updatedAt: new Date().toISOString() } : x
             ),
-            ...(sameRound && roundBefore.length > 0
-              ? { rounds: { ...s.rounds, [deckId]: roundBefore } }
-              : {}),
+            rounds: {
+              ...s.rounds,
+              [deckId]: withDealsBack(s.rounds[deckId] ?? [], roundBefore, d.cards),
+            },
           };
         }),
     });
@@ -491,13 +538,19 @@ export function CardDecksClient() {
       setStatus("That card can't be dealt any more. Ask again.");
       return;
     }
-    const before = round.map((d) => [...d]);
     const deckId = deck.id;
     undoable({
       kind: "success",
       label: "Dealt the card Amr picked",
       apply: () => setRound(deckId, result.round),
-      revert: () => setRound(deckId, before),
+      // Only that card goes back into the deck; a deal made since stays.
+      revert: () =>
+        setRound(
+          deckId,
+          roundNow(deckId)
+            .map((d) => d.filter((id) => id !== cardId))
+            .filter((d) => d.length > 0)
+        ),
     });
     setStatus(`Dealt the card for the mood from ${deck.name}.`);
     log(CARD_DECKS_ACTIONS.CARD_DEALT, { deckId, count: 1, forRoom: false, picked: true });
@@ -535,17 +588,15 @@ export function CardDecksClient() {
     return wrapper(<WorkspaceLoading>Loading your decks…</WorkspaceLoading>);
   }
 
-  const editingDeck =
-    editing && editing !== "new" ? state.decks.find((d) => d.id === editing) : undefined;
+  const editingDeck = editing && editing !== "new" ? editing : undefined;
 
-  const openForm = (which: "new" | string) => {
-    setEditing(which);
+  const openForm = (which: "new" | CustomDeck) => {
+    setOpen(which);
     focusAfter("deck-form");
   };
   const closeForm = () => {
-    const was = editing;
-    setEditing(null);
-    focusAfter(...(was && was !== "new" ? [`edit:${was}`] : []), "new-deck", "own-heading");
+    setOpen(null);
+    focusAfter(...(editingDeck ? [`edit:${editingDeck.id}`] : []), "new-deck", "own-heading");
   };
 
   return wrapper(
@@ -697,7 +748,7 @@ export function CardDecksClient() {
               key={editingDeck.id}
               deck={editingDeck}
               others={state.decks}
-              onSave={(values) => saveDeck(editingDeck.id, values)}
+              onSave={(values) => saveDeck(editingDeck, values)}
               onCancel={closeForm}
             />
           </div>
@@ -705,7 +756,11 @@ export function CardDecksClient() {
 
         {state.decks.length === 0 ? (
           editing === null && (
-            <EmptyState icon={WalletCards} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_CARD_FAN}
+              icon={WalletCards}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No decks of your own yet. Write one with New deck, ask Amr for one above, or load an
               example.
             </EmptyState>
@@ -746,7 +801,7 @@ export function CardDecksClient() {
                     type="button"
                     size="sm"
                     variant="ghost"
-                    onClick={() => openForm(d.id)}
+                    onClick={() => openForm(d)}
                     data-focus-key={`edit:${d.id}`}
                     className="gap-1.5"
                     aria-label={`Edit ${d.name}`}

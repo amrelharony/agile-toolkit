@@ -4,18 +4,15 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 /**
  * Focus in Amr's panel has one owner, use-panel-focus (design §1.3 item 10;
  * audit panel-focus-order, autofocus-raises-keyboard). A keyboard open waits
- * on the name plate, so focus never sits on <body> while a chunk loads, then
- * moves to the view's target (the composer, on a fine pointer); a pointer
- * open leaves focus where it is; a touch screen never gets a text field
- * focused for it. Closing brings focus back to the opener (or Amr's button),
+ * on the name plate, so focus never sits on <body> while the tool finder
+ * loads; a pointer open leaves focus where it is; a touch screen never gets a
+ * text field focused for it. Closing brings focus back to the opener (or Amr's button),
  * except after a link. While the panel is open, focus that falls from inside
  * it to the page goes to the plate, unless a click put it there.
  */
 
 const h = vi.hoisted(() => ({
   auth: null as { status: string; user: { id: string } | null } | null,
-  /** How long the owner's chat chunk takes to arrive after the panel opens. */
-  chunkDelay: 0,
 }));
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -23,64 +20,12 @@ vi.mock("@/lib/auth/auth-provider", () => ({
   useAuth: () => ({ user: h.auth?.user ?? null }),
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/retro" }));
-vi.mock("@/lib/agent/client", () => ({
-  abortInFlight: vi.fn(),
-  sendUserMessage: vi.fn(async () => {}),
-  generateTitle: vi.fn(async () => null),
-  retryLastTurn: vi.fn(async () => true),
-  goOn: vi.fn(async () => true),
-  canRetryLastTurn: vi.fn(() => false),
-}));
-vi.mock("@/lib/agent/persist", () => ({
-  listConversations: vi.fn(async () => ({ ok: true, data: [] })),
-  loadMessages: vi.fn(async () => ({ ok: true, data: [] })),
-  deleteConversation: vi.fn(async () => {}),
-  renameConversation: vi.fn(async () => {}),
-  createConversation: vi.fn(async () => null),
-  conversationTitle: (t: string) => t,
-  conversationToMarkdown: () => "",
-  titleSlug: () => "thread",
-}));
-vi.mock("@/lib/actions/register-all", () => ({}));
 vi.mock("@/components/agent/mascot/mascot-sprite", () => ({
   default: () => <div data-testid="mascot-sprite" />,
 }));
-vi.mock("@/components/agent/conversation-list", () => ({
-  ConversationList: () => <div data-testid="conversation-list" />,
-}));
-vi.mock("@/components/agent/mascot/rate-limit-bar", () => ({ RateLimitBar: () => null }));
-// The owner's chat is a chunk of its own: this one arrives `h.chunkDelay` ms
-// after the panel opens, as a slow network would bring it.
-vi.mock("@/components/agent/mascot/owner-agent-panel", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/components/agent/mascot/owner-agent-panel")>();
-  const { useEffect, useState } = await import("react");
-  type Props = Parameters<typeof actual.default>[0];
-  function SlowOwnerChunk(props: Props) {
-    const [ready, setReady] = useState(false);
-    useEffect(() => {
-      const id = setTimeout(() => setReady(true), h.chunkDelay);
-      return () => clearTimeout(id);
-    }, []);
-    return ready ? (
-      <actual.default {...props} />
-    ) : (
-      <div className="min-h-0 flex-1" aria-busy="true" />
-    );
-  }
-  return { ...actual, default: SlowOwnerChunk };
-});
 
-// Loaded here, so the chunk's own import never adds to the delay above.
-import "@/components/agent/mascot/owner-agent-panel";
 import { MascotAssistant } from "@/components/agent/mascot/mascot-assistant";
 import { VISITOR_BODY_LOADING } from "@/components/agent/mascot/lazy-visitor-body";
-import { VisitorPanel } from "@/components/agent/mascot/visitor-panel";
-import {
-  VISITOR_AI_CONSENT_KEY,
-  VISITOR_AI_CONSENT_VERSION,
-} from "@/components/agent/mascot/visitor-ai-consent";
-import { EXPANSION_TITLES } from "@/components/agent/mascot/engine/expansion-titles";
 import { useAgentStore } from "@/lib/agent/store";
 import { closeAmrSheet } from "@/lib/layout/amr-sheet";
 import { DockedTimer } from "@/components/timer/docked-timer";
@@ -108,7 +53,7 @@ function stubPointer(coarse: boolean) {
 
 const amr = () => screen.getByRole("button", { name: "Ask Amr" });
 const plate = () => screen.getByRole("heading", { name: "Amr" });
-const composer = () => screen.getByLabelText("Message");
+const search = () => screen.getByLabelText("What do you need to do?");
 
 /** Enter or Space on Amr (a click with detail 0), or a mouse or finger on him. */
 function pressAmr(via: "keyboard" | "pointer") {
@@ -146,33 +91,25 @@ function typesText(el: Element | null): boolean {
 const originalCloseSheet = useAgentStore.getState().closeSheet;
 
 beforeEach(() => {
-  // jsdom has no scrolling; the owner's chat scrolls its log.
-  if (typeof Element.prototype.scrollTo !== "function") {
-    Element.prototype.scrollTo = () => {};
-  }
   h.auth = VISITOR;
-  h.chunkDelay = 0;
   stubPointer(false);
-  useAgentStore.getState().reset();
   useAgentStore.getState().closeSheet();
-  window.localStorage.removeItem(VISITOR_AI_CONSENT_KEY);
 });
 
 afterEach(() => {
   cleanup();
   useAgentStore.setState({ closeSheet: originalCloseSheet });
-  useAgentStore.getState().reset();
   useAgentStore.getState().closeSheet();
-  window.localStorage.removeItem(VISITOR_AI_CONSENT_KEY);
   document.body.replaceChildren();
   vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
 });
 
 describe("a keyboard open", () => {
-  it("of the owner's chat waits on the plate, never on <body>, and lands in the composer when the chunk arrives 200 ms later", async () => {
-    h.auth = OWNER;
-    h.chunkDelay = 200;
+  it.each([
+    ["the owner", OWNER],
+    ["a visitor", VISITOR],
+  ])("puts %s on the name plate at once, and leaves them there", async (_who, auth) => {
+    h.auth = auth;
     render(<MascotAssistant />);
     const fell = vi.fn();
     const watch = (e: FocusEvent) => {
@@ -181,36 +118,20 @@ describe("a keyboard open", () => {
     document.addEventListener("focusout", watch);
     try {
       pressAmr("keyboard");
-      // At once, before any chunk: the plate, the dialog's title.
+      // At once, before the tool finder has loaded: the plate, the dialog's title.
       expect(plate()).toHaveFocus();
-      expect(document.activeElement).not.toBe(document.body);
-
-      // Halfway: the chat hasn't arrived, and focus still waits on the plate.
-      await act(() => sleep(100));
-      expect(screen.queryByLabelText("Message")).toBeNull();
+      expect(plate()).toHaveAttribute("tabindex", "-1");
+      await guideLoaded();
+      await act(() => sleep(20));
       expect(plate()).toHaveFocus();
-
-      const box = await screen.findByLabelText("Message", undefined, { timeout: 2000 });
-      await waitFor(() => expect(box).toHaveFocus());
-      // Focus moved from the plate to the composer and never fell to the page.
+      // It never fell to the page, nor sat on the dialog itself.
       expect(fell).not.toHaveBeenCalled();
-      const dialog = screen.getByRole("dialog", { name: "Amr" });
-      expect(dialog).not.toHaveFocus();
-      expect(screen.getByRole("log")).not.toHaveFocus();
+      expect(screen.getByRole("dialog", { name: "Amr" })).not.toHaveFocus();
+      // The search would raise a phone's keyboard: never on open.
+      expect(search()).not.toHaveFocus();
     } finally {
       document.removeEventListener("focusout", watch);
     }
-  });
-
-  it("of the tool finder focuses the name plate, and leaves it there", async () => {
-    render(<MascotAssistant />);
-    pressAmr("keyboard");
-    expect(plate()).toHaveFocus();
-    await guideLoaded();
-    expect(plate()).toHaveFocus();
-    expect(plate()).toHaveAttribute("tabindex", "-1");
-    // The search would raise a phone's keyboard: never on open.
-    expect(screen.getByLabelText("What do you need to do?")).not.toHaveFocus();
   });
 
   it("from Ctrl/Cmd+J focuses the plate too", async () => {
@@ -225,35 +146,23 @@ describe("a keyboard open", () => {
 
   it("on a touch screen goes to the plate, never into a text field", async () => {
     stubPointer(true);
-    h.auth = OWNER;
     render(<MascotAssistant />);
     pressAmr("keyboard");
-    const box = await screen.findByLabelText("Message");
+    await guideLoaded();
     await act(() => sleep(20));
-    expect(box).not.toHaveFocus();
+    expect(search()).not.toHaveFocus();
     expect(plate()).toHaveFocus();
   });
 });
 
 describe("a pointer open", () => {
-  it("of the owner's chat on a fine pointer focuses the composer", async () => {
-    h.auth = OWNER;
-    render(<MascotAssistant />);
-    amr().focus();
-    pressAmr("pointer");
-    const box = await screen.findByLabelText("Message");
-    await waitFor(() => expect(box).toHaveFocus());
-  });
-
   it("on a touch screen never puts focus in a text field", async () => {
     stubPointer(true);
-    h.auth = OWNER;
     render(<MascotAssistant />);
     amr().focus();
     pressAmr("pointer");
-    const box = await screen.findByLabelText("Message");
+    await guideLoaded();
     await act(() => sleep(20));
-    expect(box).not.toHaveFocus();
     expect(typesText(document.activeElement)).toBe(false);
     // Focus stays where the tap left it.
     expect(amr()).toHaveFocus();
@@ -269,9 +178,7 @@ describe("a pointer open", () => {
     expect(plate()).not.toHaveFocus();
   });
 
-  it("doesn't take focus back from a page field the visitor moved to while the chunk loaded", async () => {
-    h.auth = OWNER;
-    h.chunkDelay = 100;
+  it("doesn't take focus back from a page field the visitor moved to while it loaded", async () => {
     const field = document.createElement("input");
     field.setAttribute("aria-label", "Page field");
     document.body.appendChild(field);
@@ -279,9 +186,8 @@ describe("a pointer open", () => {
     amr().focus();
     pressAmr("pointer");
     field.focus();
-    const box = await screen.findByLabelText("Message", undefined, { timeout: 2000 });
+    await guideLoaded();
     await act(() => sleep(20));
-    expect(box).not.toHaveFocus();
     expect(field).toHaveFocus();
   });
 });
@@ -308,25 +214,12 @@ describe("the header's opener pressed while the panel is open", () => {
     expect(opener).toHaveFocus();
   });
 
-  it("with a key brings focus to the owner's composer", async () => {
-    h.auth = OWNER;
-    const opener = headerOpener();
-    render(<MascotAssistant />);
-    pressAmr("pointer");
-    await waitFor(() => expect(composer()).toHaveFocus());
-    opener.focus();
-
-    fireEvent.click(opener, { detail: 0 });
-    expect(composer()).toHaveFocus();
-  });
-
   it("with a key on a touch screen goes to the plate, never into a text field", async () => {
     stubPointer(true);
-    h.auth = OWNER;
     const opener = headerOpener();
     render(<MascotAssistant />);
     pressAmr("pointer");
-    await screen.findByLabelText("Message");
+    await guideLoaded();
     opener.focus();
 
     fireEvent.click(opener, { detail: 0 });
@@ -351,24 +244,10 @@ describe("the header's opener pressed while the panel is open", () => {
     render(<MascotAssistant />);
     pressAmr("pointer");
     await guideLoaded();
-    const search = screen.getByLabelText("What do you need to do?");
-    search.focus();
+    search().focus();
 
     act(() => useAgentStore.getState().openSheet({ via: "keyboard" }));
-    expect(search).toHaveFocus();
-  });
-});
-
-describe("the visitor's chat on a touch screen", () => {
-  it("opens without focusing its message box", async () => {
-    stubPointer(true);
-    window.localStorage.setItem(VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION);
-    render(<VisitorPanel />);
-    fireEvent.click(screen.getByRole("button", { name: "Chat with Amr" }));
-    const box = await screen.findByLabelText("Message");
-    await act(() => sleep(20));
-    expect(box).not.toHaveFocus();
-    expect(typesText(document.activeElement)).toBe(false);
+    expect(search()).toHaveFocus();
   });
 });
 
@@ -381,7 +260,7 @@ describe("closing", () => {
     await guideLoaded();
     expect(plate()).toHaveFocus();
 
-    fireEvent.click(screen.getByRole("button", { name: "Close assistant" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
     expect(screen.queryByRole("dialog", { name: "Amr" })).toBeNull();
     expect(opener).toHaveFocus();
   });
@@ -439,7 +318,7 @@ describe("closing", () => {
       expect(main).toHaveAttribute("inert");
       expect(document.documentElement).toHaveAttribute("data-amr-sheet");
 
-      fireEvent.click(screen.getByRole("button", { name: "Close assistant" }));
+      fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
       expect(opener).toHaveFocus();
       // Focus came back once, to a live page: inert was already gone.
       expect(inertWhenFocused).toEqual([false]);
@@ -487,7 +366,7 @@ describe("closing", () => {
       expect(main).toHaveAttribute("inert");
       expect(pill).toHaveAttribute("inert");
 
-      fireEvent.click(screen.getByRole("button", { name: "Close assistant" }));
+      fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
       expect(opener).toHaveFocus();
       // Focus came back once, to a live timer: its inert was already gone.
       expect(inertWhenFocused).toEqual([false]);
@@ -556,7 +435,7 @@ describe("closing", () => {
     await guideLoaded();
     expect(plate()).toHaveFocus();
 
-    fireEvent.click(screen.getByRole("button", { name: "Close assistant" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
     expect(amr()).toHaveFocus();
   });
 
@@ -568,7 +447,7 @@ describe("closing", () => {
     await guideLoaded();
     opener.remove();
 
-    fireEvent.click(screen.getByRole("button", { name: "Close assistant" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
     expect(amr()).toHaveFocus();
   });
 
@@ -584,7 +463,7 @@ describe("closing", () => {
     await guideLoaded();
     expect(plate()).toHaveFocus();
 
-    fireEvent.click(screen.getByRole("button", { name: "Close assistant" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
     expect(field).not.toHaveFocus();
     expect(amr()).toHaveFocus();
   });
@@ -609,7 +488,7 @@ describe("closing", () => {
     render(<MascotAssistant />);
     fireEvent.keyDown(opener, { key: "j", ctrlKey: true });
     await guideLoaded();
-    fireEvent.change(screen.getByLabelText("What do you need to do?"), {
+    fireEvent.change(search(), {
       target: { value: "retro" },
     });
     const link = within(screen.getByRole("list", { name: "Matching tools" })).getAllByRole(
@@ -637,7 +516,7 @@ describe("closing", () => {
     render(<MascotAssistant />);
     fireEvent.keyDown(document.body, { key: "j", ctrlKey: true });
     await guideLoaded();
-    fireEvent.change(screen.getByLabelText("What do you need to do?"), {
+    fireEvent.change(search(), {
       target: { value: "retro" },
     });
     const link = within(screen.getByRole("list", { name: "Matching tools" })).getAllByRole(
@@ -651,7 +530,7 @@ describe("closing", () => {
       // The Close button, then a tool link (closePanel("navigate"), with no
       // check of its own), then Escape, before the panel has gone from the page.
       act(() => {
-        screen.getByRole("button", { name: "Close assistant" }).click();
+        screen.getByRole("button", { name: "Close panel" }).click();
         link.click();
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       });
@@ -685,97 +564,43 @@ describe("the safety net", () => {
     render(<MascotAssistant />);
     pressAmr("pointer");
     await guideLoaded();
-    const search = screen.getByLabelText("What do you need to do?");
-    search.focus();
+    search().focus();
     // A press on the panel's plain text: the browser takes focus off the
     // field (jsdom doesn't, so the blur stands in for it).
     fireEvent.pointerDown(screen.getByRole("dialog", { name: "Amr" }));
     fireEvent.mouseDown(screen.getByRole("dialog", { name: "Amr" }));
-    search.blur();
+    search().blur();
     await act(() => sleep(20));
     expect(document.body).toHaveFocus();
     expect(plate()).not.toHaveFocus();
   });
 
-  it("forgets a click away once the visitor is back in the panel: the chat's composer takes focus", async () => {
-    vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
-    window.localStorage.setItem(VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION);
-    // Warm the visitor's lazy chat, so it draws in the same commit as the swap.
-    render(<VisitorPanel />);
-    fireEvent.click(screen.getByRole("button", { name: "Chat with Amr" }));
-    await screen.findByLabelText("Message");
-    cleanup();
-    useAgentStore.getState().reset();
-
+  it("forgets a click away once the visitor is back in the panel", async () => {
     render(<MascotAssistant />);
     pressAmr("pointer");
-    await guideLoaded();
+    const guide = await guideLoaded();
     // A click on the page's plain text, away from the panel.
     fireEvent.pointerDown(document.body);
     fireEvent.mouseDown(document.body);
-    // Then Tab back in and Enter on "Chat with Amr": the button goes, and its
-    // focus falls to <body> as the chat arrives.
-    const chat = screen.getByRole("button", { name: "Chat with Amr" });
-    chat.focus();
-    fireEvent.click(chat, { detail: 0 });
-    await act(() => sleep(20));
-    expect(composer()).toHaveFocus();
-    expect(plate()).not.toHaveFocus();
-  });
-});
-
-describe("History", () => {
-  it("keeps focus on its button on the way back to the chat", async () => {
-    h.auth = OWNER;
-    render(<MascotAssistant />);
-    pressAmr("pointer");
-    await waitFor(() => expect(composer()).toHaveFocus());
-
-    const history = await screen.findByRole("button", { name: "Conversation history" });
-    history.focus();
-    fireEvent.click(history);
-    await screen.findByTestId("conversation-list");
-    const back = screen.getByRole("button", { name: "Back to chat" });
-    // One button both ways: focus stays on it going in.
-    expect(back).toBe(history);
-    expect(back).toHaveFocus();
-
-    fireEvent.click(back);
-    await screen.findByLabelText("Message");
-    await act(() => sleep(20));
-    // The chat came back, and offered its composer: the button holds focus.
-    expect(screen.getByRole("button", { name: "Conversation history" })).toHaveFocus();
-    expect(composer()).not.toHaveFocus();
+    await act(() => sleep(0));
+    // Then Tab back in, to a control that goes as it is pressed.
+    const gone = document.createElement("button");
+    gone.textContent = "Gone soon";
+    guide.appendChild(gone);
+    gone.focus();
+    gone.remove();
+    expect(document.body).toHaveFocus();
+    await waitFor(() => expect(plate()).toHaveFocus());
   });
 });
 
 describe("Amr's scenes", () => {
   const scenes = () => screen.getByRole("button", { name: "Amr's scenes" });
 
-  it("offer the chat's composer again as the chat comes back, where focus is free", async () => {
-    h.auth = OWNER;
+  it("keep focus on their button when it brings the tool finder back", async () => {
     render(<MascotAssistant />);
     pressAmr("pointer");
-    await waitFor(() => expect(composer()).toHaveFocus());
-    act(() => useAgentStore.setState({ streaming: true }));
-
-    scenes().focus();
-    fireEvent.click(scenes());
-    await screen.findByTestId("mascot-scenes");
-    // Tapped mid-turn, a scene sends the panel back to the chat; its button
-    // goes with the tab, so focus is free and the composer takes it.
-    const scene = screen.getByRole("button", { name: `Play: ${EXPANSION_TITLES.x001}` });
-    scene.focus();
-    fireEvent.click(scene);
-    expect(screen.queryByTestId("mascot-scenes")).toBeNull();
-    await waitFor(() => expect(composer()).toHaveFocus());
-  });
-
-  it("keep focus on their button when it brings the chat back", async () => {
-    h.auth = OWNER;
-    render(<MascotAssistant />);
-    pressAmr("pointer");
-    await waitFor(() => expect(composer()).toHaveFocus());
+    await guideLoaded();
 
     scenes().focus();
     fireEvent.click(scenes());
@@ -783,8 +608,8 @@ describe("Amr's scenes", () => {
     fireEvent.click(scenes());
     expect(screen.queryByTestId("mascot-scenes")).toBeNull();
     await act(() => sleep(20));
-    // The chat offered its composer, but focus someone placed wins.
+    // The tool finder is back, and focus someone placed stays put.
+    expect(screen.getByTestId("mascot-visitor-guide")).toBeInTheDocument();
     expect(scenes()).toHaveFocus();
-    expect(composer()).not.toHaveFocus();
   });
 });

@@ -5,13 +5,17 @@ import { SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/compo
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { History, Sparkles, RotateCcw } from "lucide-react";
+import { History, RotateCcw } from "lucide-react";
+import { AmrStill } from "@/components/shared/amr-still";
 import { useHistory } from "@/lib/history/use-history";
 import { formatActionLabel } from "@/lib/history/event-actions";
+import { payloadText } from "@/lib/history/payload-text";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { useTimeTravel } from "@/lib/stores/use-time-travel";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { toast } from "@/lib/utils/toast";
 import { cn } from "@/lib/utils";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import type { HistoryEvent } from "@/lib/history/types";
 
 /**
@@ -37,15 +41,14 @@ function timeAgo(iso: string): string {
 }
 
 function dayKey(iso: string): string {
-  // `new Date(invalid).toISOString()` throws RangeError, which would
-  // crash the entire history drawer if a single stored event has a
-  // malformed `occurredAt` (corruption, manual storage edit, future
-  // schema migration that drops a field). Guard with isFinite first
-  // and bucket bad entries under "unknown" so they remain visible but
-  // grouped together.
+  // A single stored event can have a malformed `occurredAt` (corruption,
+  // manual storage edit, future schema migration that drops a field).
+  // Guard with isFinite first and bucket bad entries under "unknown" so
+  // they remain visible but grouped together. The day is the reader's own,
+  // as dayLabel names it: grouped by the UTC day, "Today" could show twice.
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return "unknown";
-  return d.toISOString().slice(0, 10);
+  return todayLocalISO(d);
 }
 
 function dayLabel(iso: string): string {
@@ -69,27 +72,9 @@ function dayLabel(iso: string): string {
   });
 }
 
-function summarisePayload(payload: Record<string, unknown> | unknown): string {
-  if (!payload || typeof payload !== "object") return "";
-  const entries = Object.entries(payload as Record<string, unknown>).slice(0, 2);
-  return entries
-    .map(([k, v]) => {
-      // `JSON.stringify(undefined)` returns `undefined`, not a string —
-      // reading `.length` off it throws TypeError DURING RENDER and takes
-      // out the whole drawer. Payloads legitimately carry `undefined`
-      // values (a blank optional field logs `{owner: undefined}`), so
-      // coerce whatever stringify hands back.
-      const str =
-        typeof v === "string"
-          ? v
-          : typeof v === "number" || typeof v === "boolean"
-            ? String(v)
-            : String(JSON.stringify(v) ?? v);
-      const trimmed = str.length > 30 ? `${str.slice(0, 30)}…` : str;
-      return `${k}: ${trimmed}`;
-    })
-    .join(" • ");
-}
+/** The two things of an event worth a line under its name. */
+const summaryOf = (event: HistoryEvent) =>
+  payloadText(event.payload, { fields: 2, letters: 30, between: " • " });
 
 interface Props {
   toolId: string;
@@ -185,7 +170,7 @@ export default function ToolHistoryDrawerContent({ toolId, onClose }: Props) {
       <ScrollArea className="flex-1">
         {events.length === 0 ? (
           <div className="p-8 text-center text-sub text-sm">
-            <Sparkles className="w-8 h-8 mx-auto mb-3 text-accent/40" aria-hidden="true" />
+            <AmrStill picture={AMR_NOTHING_YET} decorative className="mx-auto mb-3" />
             <p>Your actions will be tracked here.</p>
             {settled && !isOwner && (
               <p className="text-xs mt-1">History is saved in this browser only.</p>
@@ -234,10 +219,8 @@ export default function ToolHistoryDrawerContent({ toolId, onClose }: Props) {
                             {timeAgo(event.occurredAt)}
                           </span>
                         </div>
-                        {summarisePayload(event.payload) && (
-                          <div className="text-xs text-sub mt-0.5 truncate">
-                            {summarisePayload(event.payload)}
-                          </div>
+                        {summaryOf(event) && (
+                          <div className="text-xs text-sub mt-0.5 truncate">{summaryOf(event)}</div>
                         )}
                       </button>
                       {isSelected && (

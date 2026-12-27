@@ -28,11 +28,15 @@ import { sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { PREMORTEM_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_CRYSTAL_BALL } from "@/lib/mascot/pictures/crystal-ball";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { dockOwnedBy, useDockTimer } from "@/lib/timer/dock-timer";
+import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { PhaseStepper } from "./components/phase-stepper";
 import {
   ActPanel,
@@ -195,6 +199,9 @@ export function PremortemClient() {
           return { ...s, premortems };
         }),
     });
+    // Its Delete button went with it: on to the picker, which names the one now open.
+    if (state.premortems.length > 1) returnTo("picker");
+    else focusAfterClearingExample();
   };
 
   const setPhase = (phase: PremortemPhase) => {
@@ -234,21 +241,31 @@ export function PremortemClient() {
       .filter(({ p }) => isExampleId(p.id));
     const keptId = nanoid(10);
     const { keptId: kept } = withoutExample(state, keptId);
+    let own: Premortem | undefined;
     undoable({
       label: "Cleared the example",
       apply: () => {
-        update((s) => withoutExample(s, keptId).state);
+        update((s) => {
+          const next = withoutExample(s, keptId).state;
+          own = next.premortems.find((p) => p.id === kept);
+          return next;
+        });
         if (kept && selected && isExampleId(selected.id)) select(kept);
       },
       // Each back in its slot, with the user's own causes back inside it
       // (unless something already put it back).
       revert: () => {
         update((s) => {
+          const now = s.premortems.find((p) => p.id === kept);
           const premortems = s.premortems.filter((p) => p.id !== kept);
           for (const { p, index } of removed) {
-            if (!premortems.some((x) => x.id === p.id)) {
-              premortems.splice(Math.min(index, premortems.length), 0, p);
-            }
+            if (premortems.some((x) => x.id === p.id)) continue;
+            // What was written in the user's own part since stays in it.
+            const back =
+              now && own && own.createdAt === p.createdAt
+                ? { ...putBackDoc(now, { ...p, id: now.id }, own), id: p.id }
+                : p;
+            premortems.splice(Math.min(index, premortems.length), 0, back);
           }
           return { ...s, premortems };
         });
@@ -482,6 +499,7 @@ export function PremortemClient() {
 
       {none && (
         <EmptyState
+          picture={AMR_CRYSTAL_BALL}
           icon={ScrollText}
           className="mb-4"
           action={<LoadExampleButton onLoad={loadExample} />}
@@ -498,6 +516,7 @@ export function PremortemClient() {
               {(props) => (
                 <select
                   {...props}
+                  ref={refFor("picker")}
                   className={SELECT_CLASS}
                   value={selected.id}
                   onChange={(e) => {
@@ -642,6 +661,7 @@ export function PremortemClient() {
             </p>
             {selected.causes.length === 0 && selected.phase !== "write" ? (
               <EmptyState
+                picture={AMR_NOTHING_YET}
                 icon={ScrollText}
                 padding="md"
                 action={
@@ -673,7 +693,14 @@ export function PremortemClient() {
                   })
                 }
                 onClearVotes={() => changeSelected((p) => withVotes(p, new Map()))}
-                onRestoreVotes={() => changeSelected((p) => withVotes(p, votesBefore))}
+                // Votes given since the clear stay on their causes.
+                onRestoreVotes={() =>
+                  changeSelected((p) => {
+                    const votes = new Map(votesBefore);
+                    votesById(p).forEach((n, id) => votes.set(id, n));
+                    return withVotes(p, votes);
+                  })
+                }
               />
             )}
             <NextPhase phase={selected.phase} onNext={setPhase} />

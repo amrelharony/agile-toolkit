@@ -7,19 +7,18 @@
  */
 
 /**
- * The id of Amr's chat panel (the dialog), for the aria-controls of every
+ * The id of Amr's panel (the dialog), for the aria-controls of every
  * button that opens it: Amr's own button and the header's opener.
  */
 export const AMR_PANEL_ID = "amr-panel";
 
 /**
- * What Amr's panel is for, for anyone but the owner: it opens on the tool
- * finder (with the chat behind it where visitor AI is on). Both of its openers
+ * What Amr's panel is for: it opens on the tool finder. Both of its openers
  * say it, the header's "?" button in its name ("Ask Amr: find a tool or get
  * help") and Amr's own button, named "Ask Amr", in its description, so the two
  * read as one thing that does one job.
  */
-export const AMR_VISITOR_PURPOSE = "find a tool or get help";
+export const AMR_PURPOSE = "find a tool or get help";
 
 /**
  * A Ctrl/⌘ shortcut as a platform writes it, in the site header's style:

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import type { Sprint } from "@/lib/stores/workspace-types";
 import { SAY_DO_GRADE_LABEL, type SayDoGrade } from "@/lib/sprints/metrics";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
@@ -17,7 +18,7 @@ import { perDayText, shouldOfferClose, sprintDates, statusLabel, type VelocityRo
 const numberCls =
   "bg-surface-deep border-border text-text font-data focus:border-accent/50 focus:ring-accent/20";
 
-const POINTS_ERROR = "Enter 0 or more points.";
+export const POINTS_ERROR = "Enter 0 or more points.";
 
 /**
  * A points draft checked before it is saved: the number, null for a blank
@@ -55,13 +56,16 @@ function PointsCell({
   label: string;
 }) {
   const shown = value === null ? "" : String(value);
-  const [draft, setDraft] = useState(shown);
+  const [draft, setDraft] = useTypedDraft(shown);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setDraft(shown);
-    setError(null);
-  }, [shown]);
-  const commit = () => {
+  useEffect(() => setError(null), [shown]);
+  const commit = (input: HTMLInputElement) => {
+    // A number box gives text it can't read ("5-", "1e") as blank, which
+    // would clear the saved points without a word.
+    if (input.validity?.badInput) {
+      setError(POINTS_ERROR);
+      return;
+    }
     const check = validatePoints(draft, allowBlank);
     if (!check.ok) {
       setError(check.error);
@@ -85,7 +89,7 @@ function PointsCell({
             setDraft(e.target.value);
             if (error) setError(null);
           }}
-          onBlur={commit}
+          onBlur={(e) => commit(e.currentTarget)}
           onKeyDown={(e) => {
             if (e.key === "Enter") e.currentTarget.blur();
             if (e.key === "Escape") {
@@ -116,8 +120,7 @@ function TextCell({
   className?: string;
   "aria-label": string;
 }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [draft, setDraft] = useTypedDraft(value);
   const commit = () => {
     const text = draft.trim();
     if (required && !text) {
@@ -322,7 +325,9 @@ export function SprintRow({
         />
         {open && ended ? (
           <div className="flex flex-wrap items-center gap-x-2 text-xs text-sub">
-            <span>{row.name || "This sprint"} has ended. Close it?</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {row.name || "This sprint"} has ended. Close it?
+            </span>
             <Button
               type="button"
               size="sm"

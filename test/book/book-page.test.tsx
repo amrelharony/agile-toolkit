@@ -62,7 +62,7 @@ describe("/book", () => {
     );
   });
 
-  it("lists all 26 episodes with the page each starts on, and links to none", () => {
+  it("lists all 26 episodes with the page each starts on, and links to its preview", () => {
     render(<BookPage />);
     const contents = screen.getByRole("list");
     const items = within(contents).getAllByRole("listitem");
@@ -70,7 +70,12 @@ describe("/book", () => {
     BOOK_EPISODES.forEach((episode, i) => {
       expect(items[i].textContent).toBe(`${episode.ep}${episode.title}page ${episode.bookPage}`);
     });
-    expect(within(contents).queryAllByRole("link")).toEqual([]);
+    const links = within(contents).getAllByRole("link");
+    expect(links).toHaveLength(26);
+    links.forEach((link, i) => {
+      expect(link).toHaveAttribute("href", `/comics?ep=${i + 1}`);
+      expect(link).toHaveAttribute("id", `story-${i + 1}`);
+    });
   });
 
   it("sends readers on to the comics", () => {
@@ -81,7 +86,7 @@ describe("/book", () => {
     );
   });
 
-  it("keeps the exercise distinct from the volume and links to a blank decision log", () => {
+  it("keeps the exercise distinct from the volume and links to the standup exercise in the decision log", () => {
     render(<BookPage />);
     const section = within(screen.getByRole("region", { name: "Who Invited AI to the Standup?" }));
     expect(section.getByRole("link", { name: /15-minute team exercise/ })).toHaveAttribute(
@@ -90,7 +95,7 @@ describe("/book", () => {
     );
     expect(section.getByRole("link", { name: "Open the Decision Log" })).toHaveAttribute(
       "href",
-      "/decision-log"
+      "/decision-log?exercise=standup&from=volume"
     );
     const arabic = screen.getByRole("link", { name: /عمرو الحاروني/ });
     expect(arabic).toHaveAttribute("href", "https://amrelharony.com/ar");
@@ -98,11 +103,16 @@ describe("/book", () => {
     expect(arabic).toHaveAttribute("dir", "rtl");
   });
 
-  it("labels the Amazon listing as the Kindle edition", () => {
+  it("links each volume to its own Kindle listing", () => {
     render(<BookPage />);
     expect(screen.getByRole("link", { name: "View on Amazon · Kindle" })).toHaveAttribute(
       "href",
       "https://www.amazon.com/dp/B0HWR9FNDK"
+    );
+    const volumeTwo = within(screen.getByRole("region", { name: "Who Invited AI to the Standup?" }));
+    expect(volumeTwo.getByRole("link", { name: /Volume 2 on Amazon · Kindle/ })).toHaveAttribute(
+      "href",
+      "https://www.amazon.com/dp/B0HXZ32QM4"
     );
   });
 
@@ -148,9 +158,10 @@ describe("/book", () => {
     });
     expect(data.workExample.isbn).toBe("9789779590653");
     expect(data.isPartOf.hasPart[1]).toMatchObject({
-      "@id": "https://amrelharony.com/books#agile-volume-2",
+      "@id": "https://amrelharony.com/agile-at-work-vol-2",
       alternativeHeadline: "Who Invited AI to the Standup?",
       position: 2,
+      sameAs: "https://www.amazon.com/dp/B0HXZ32QM4",
     });
     expect(screen.getByRole("link", { name: /Explore Volume 2/ })).toHaveAttribute(
       "href",

@@ -14,6 +14,11 @@
  * "Clear data"). A store this page hasn't read yet is left alone: its own
  * first read gets the latest copy.
  *
+ * A tab whose own last save failed (storage full) keeps what it holds, as
+ * the workspace store does: that work is nowhere else, and the banner says it
+ * lasts until the page closes. It follows again once a save goes through. A
+ * removal is taken all the same: the browser's data was cleared.
+ *
  * What another tab saved is not an edit made here. While it is applied,
  * `applying` is true, and the store must neither write it back (a removed
  * key would come back) nor push it to the cloud (the tab that saved it
@@ -27,6 +32,8 @@
  * One listener per store, added when the store is created; none on the
  * server.
  */
+
+import { reportStorageWriteSuccess, unsavedStorageValues } from "./storage-health";
 
 /** The parts of a persisted store the follower uses. */
 export interface FollowedStore<S> {
@@ -47,8 +54,12 @@ export interface OtherTabsFollower {
    * reading the key again would lose it.
    */
   readonly inStep: boolean;
-  /** The store's storage calls this after each save it tries. */
-  wrote(value: string): void;
+  /**
+   * The store's storage calls this after each save it tries: the text it
+   * wrote, null when it removed the key, undefined when there was no text to
+   * write.
+   */
+  wrote(value: string | null | undefined): void;
   /** Start following the key. Once per store, right after it is created. */
   follow<S>(store: FollowedStore<S>): void;
   /**
@@ -97,7 +108,7 @@ export function otherTabsFollower(key: string): OtherTabsFollower {
     },
     wrote(value) {
       // Read back rather than trust the write: it may have thrown (quota).
-      inStep = savedValue(key) === value;
+      inStep = value !== undefined && savedValue(key) === value;
       known = inStep ? value : undefined;
     },
     follow(store) {
@@ -126,6 +137,8 @@ export function otherTabsFollower(key: string): OtherTabsFollower {
         if (!target.hydrated()) return;
         const saved = savedValue(key);
         if (saved === undefined) return;
+        if (saved === null) reportStorageWriteSuccess(key);
+        else if (unsavedStorageValues().has(key)) return;
         target.take(saved);
       });
     },

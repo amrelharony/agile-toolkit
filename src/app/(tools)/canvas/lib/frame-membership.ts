@@ -22,8 +22,9 @@ import { isLiveChild, isStoryMapBoard } from "./live-board-ids";
  *
  * An object's `frameId` records it. Only this client's own edits write it
  * (a make, a drop, a paste, a duplicate, a tidy, a chain), never to match
- * a peer's move, so two clients never trade writes over it; the export's
- * frame column and the random pick read it.
+ * a peer's move, so two clients never trade writes over it; the random
+ * pick reads it. What has to name the right frame (the list, the CSV's
+ * frame column) goes by where things are instead.
  */
 
 /** An object's centre (a line's too: its w and h can run backwards). */
@@ -62,7 +63,7 @@ export function frameAt(objects: readonly WhiteboardObject[], at: Vec2): Whitebo
   return top;
 }
 
-/** Whether a kanban holds `o`: by its centre in an unrotated one's box, or a card by frameId. */
+/** Whether a kanban holds `o`: by its centre in one's box, or a card by frameId. */
 function heldByKanban(
   o: WhiteboardObject,
   kanbans: readonly WhiteboardObject[],
@@ -73,8 +74,8 @@ function heldByKanban(
   return kanbans.some((k) => holds(k, c));
 }
 
-const unrotatedKanbans = (objects: readonly WhiteboardObject[]) =>
-  objects.filter((o) => o.type === "kanban" && !o.rotation);
+const kanbansOf = (objects: readonly WhiteboardObject[]) =>
+  objects.filter((o) => o.type === "kanban");
 
 /** The frame `o` is in, or null. */
 export function frameOf(
@@ -82,7 +83,7 @@ export function frameOf(
   objects: readonly WhiteboardObject[],
   byId: ReadonlyMap<string, WhiteboardObject> = byIdOf(objects)
 ): WhiteboardFrame | null {
-  if (!sitsInFrames(o, byId) || heldByKanban(o, unrotatedKanbans(objects), byId)) return null;
+  if (!sitsInFrames(o, byId) || heldByKanban(o, kanbansOf(objects), byId)) return null;
   return frameAt(objects, centreOf(o));
 }
 
@@ -94,7 +95,7 @@ export function frameMembers(
   const out = new Map<string, WhiteboardObject[]>();
   const frames = objects.filter(isHoldingFrame);
   if (frames.length === 0) return out;
-  const kanbans = unrotatedKanbans(objects);
+  const kanbans = kanbansOf(objects);
   for (const o of objects) {
     if (!sitsInFrames(o, byId) || heldByKanban(o, kanbans, byId)) continue;
     const c = centreOf(o);
@@ -149,7 +150,7 @@ export function withGroupMates(
  * each would move it, or lay it out, and the last to write would win.
  */
 export function heldApart(
-  frames: readonly WhiteboardObject[],
+  frames: readonly { id: string }[],
   held: ReadonlyMap<string, readonly WhiteboardObject[]>
 ): Map<string, readonly WhiteboardObject[]> {
   const owner = new Map<string, { id: string; n: number }>();
@@ -218,7 +219,7 @@ export function withFrameId<T extends WhiteboardObject>(
   objects: readonly WhiteboardObject[],
   byId: ReadonlyMap<string, WhiteboardObject> = byIdOf(objects)
 ): T {
-  if (!sitsInFrames(o, byId) || heldByKanban(o, unrotatedKanbans(objects), byId)) return o;
+  if (!sitsInFrames(o, byId) || heldByKanban(o, kanbansOf(objects), byId)) return o;
   const want = frameAt(objects, centreOf(o))?.id;
   if (o.frameId === want || (!o.frameId && !want)) return o;
   return { ...o, frameId: want };
@@ -527,7 +528,7 @@ export function dropTargets(
   if (ids.length === 0) return out;
   const byId = byIdOf(objects);
   if (ids.some((id) => byId.get(id)?.type === "frame")) return out;
-  const kanbans = unrotatedKanbans(objects);
+  const kanbans = kanbansOf(objects);
   for (const id of ids) {
     const o = byId.get(id);
     if (!o || !sitsInFrames(o, byId) || heldByKanban(o, kanbans, byId)) continue;

@@ -1036,7 +1036,8 @@ export function parseReviewCsv(
     }
     const cell = (f: SampleField) => {
       const k = index[f];
-      return k === undefined ? "" : (row.cells[k] ?? "").trim();
+      // The export's guard comes off: its "'- adds a cache" was typed "- adds a cache".
+      return k === undefined ? "" : unguardFormula((row.cells[k] ?? "").trim()).trim();
     };
     // Times are localised before they are checked, so the order is judged
     // on the values stored; one that can't be read stays as typed for its error.

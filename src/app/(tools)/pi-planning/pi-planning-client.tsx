@@ -17,10 +17,12 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
+import { AmrStill } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { KpiGrid } from "@/components/shared/kpi-grid";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
@@ -30,13 +32,15 @@ import {
   exampleId,
   hasExampleItems,
 } from "@/components/tool-frame/example-data";
+import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import { generatePiPlanningPrompts } from "@/lib/ai-prompts/pi-planning";
 import { plural } from "@/lib/charts/chart-text";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PI_PLANNING_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_BOARD } from "@/lib/mascot/pictures/board";
+import { AMR_OVER_CAPACITY } from "@/lib/mascot/pictures/over-capacity";
 import { CONFIDENCE_MAX, HISTORY_MAX } from "@/lib/pi-planning/model";
 import type { DependencyStatus } from "@/lib/stores/workspace-types";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { SelectField } from "../dependency-map/fields";
 import {
@@ -51,6 +55,7 @@ import {
   type ReleasedEdges,
 } from "../dependency-map/link";
 import { useReturnFocus } from "@/hooks/use-return-focus";
+import { useToday } from "@/hooks/use-today";
 import { TeamCard, type BoardActions, type Editing } from "./board";
 import {
   boardHeir,
@@ -62,7 +67,14 @@ import {
 } from "./dependency-link";
 import { EXAMPLE_MAP_PREFIX, buildExample, withoutExample } from "./example";
 import { TeamAddForm, type ItemValues, type ObjectiveValues, type TeamValues } from "./forms";
-import { dependencyViews, isLegacyDependency, overloads, teamLoad, waitsOnTeam } from "./load";
+import {
+  dependencyViews,
+  isLegacyDependency,
+  overloads,
+  teamLoad,
+  tidyPoints,
+  waitsOnTeam,
+} from "./load";
 import { LoadChart } from "./load-chart";
 import { toMarkdown } from "./markdown";
 import { ObjectivesPanel } from "./objectives";
@@ -82,24 +94,30 @@ import { piVerdict } from "./verdict";
  * The confidence vote loads only when the board has teams to vote, so the
  * vote kit doesn't come down with every visit to the board.
  */
-const ConfidenceVote = dynamic(() => import("./confidence-vote").then((m) => m.ConfidenceVote), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-sm text-sub">
-      Loading the confidence vote…
-    </p>
-  ),
-});
+const ConfidenceVote = dynamic(
+  part(() => import("./confidence-vote").then((m) => m.ConfidenceVote)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-sm text-sub">
+        Loading the confidence vote…
+      </p>
+    ),
+  }
+);
 
 /** The votes kept with no teams left on the board: loaded only when there are some. */
-const SavedVotes = dynamic(() => import("./saved-votes").then((m) => m.SavedVotes), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-sm text-sub">
-      Loading the saved votes…
-    </p>
-  ),
-});
+const SavedVotes = dynamic(
+  part(() => import("./saved-votes").then((m) => m.SavedVotes)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-sm text-sub">
+        Loading the saved votes…
+      </p>
+    ),
+  }
+);
 
 type Placed<T> = { item: T; index: number }[];
 
@@ -115,6 +133,12 @@ function putBack<T extends { id: string }>(list: readonly T[], placed: Placed<T>
     if (!ids.has(item.id)) next.splice(Math.min(index, next.length), 0, item);
   }
   return next;
+}
+
+/** The row after `id`, else the one before it: where focus goes when it is removed. */
+function neighbour<T extends { id: string }>(list: readonly T[], id: string): T | undefined {
+  const at = list.findIndex((x) => x.id === id);
+  return at < 0 ? undefined : (list[at + 1] ?? list[at - 1]);
 }
 
 /** `obj` with `key` set, or without it when the value is undefined. */
@@ -140,7 +164,7 @@ export function PiPlanningClient() {
   const stateRef = useRef(state);
   stateRef.current = state;
   const map = useDependencyMap();
-  const today = todayLocalISO();
+  const today = useToday();
   const { log } = useHistoryLogger("pi-planning");
   const exportRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<Editing>(null);
@@ -191,10 +215,22 @@ export function PiPlanningClient() {
 
   const saveTeam = (team: PiTeam, v: TeamValues) => {
     closeEditor();
-    // Its node on the map is renamed too, so its dependencies keep their team.
-    renameTeamOnMap(state.items, team.id, team.name, v.name);
+    // Its node on the map is renamed too, so its dependencies and those that
+    // wait on it keep their team; so is the name an item says it waits on.
+    const edges = renameTeamOnMap(state.items, team.name, v.name);
+    const old = team.name.trim().toLowerCase();
     update((s) => ({
       ...s,
+      items: s.items.map((i) => {
+        const edgeId = i.edgeId ? edges.get(i.edgeId) : undefined;
+        const waits = Boolean(old) && i.dependsOn?.trim().toLowerCase() === old;
+        if (!edgeId && !waits) return i;
+        return {
+          ...i,
+          ...(edgeId ? { edgeId } : {}),
+          ...(waits ? { dependsOn: v.name } : {}),
+        };
+      }),
       teams: s.teams.map((t) => {
         if (t.id !== team.id) return t;
         const next = withOptional({ ...t, name: v.name }, "velocity", v.velocity);
@@ -210,6 +246,10 @@ export function PiPlanningClient() {
    * stay.
    */
   const removeTeam = (team: PiTeam) => {
+    // Its card goes with its buttons: focus moves to the next team's, else the last one's.
+    const next = neighbour(state.teams, team.id);
+    if (next) returnTo(`team:${next.id}`);
+    else focusAfterClearingExample();
     const leaving = state.items.filter((i) => i.teamId === team.id);
     const own = leaving.flatMap((i) => ownEdge(i)?.id ?? []);
     const heir = boardHeir(state.items, new Set(leaving.map((i) => i.id)));
@@ -336,6 +376,7 @@ export function PiPlanningClient() {
   };
 
   const removeItem = (item: PiItem) => {
+    returnTo(`add:${item.teamId}:${item.iteration}`, { keepPlace: true });
     const own = ownEdge(item);
     const heir = boardHeir(state.items, new Set([item.id]));
     // A shared edge stays on the map with the item or entry that still shows it.
@@ -448,7 +489,12 @@ export function PiPlanningClient() {
         });
       },
       revert: () => {
-        update((s) => ({ ...s, iterations: previous, items: putBack(s.items, removed) }));
+        // Iterations added again since stay, as far as the items need them.
+        update((s) => ({
+          ...s,
+          iterations: s.iterations === next ? previous : Math.max(s.iterations, previous),
+          items: putBack(s.items, removed),
+        }));
         restoreReleased(released);
       },
     });
@@ -484,6 +530,11 @@ export function PiPlanningClient() {
   };
 
   const removeObjective = (o: PiObjective) => {
+    const next = neighbour(
+      objectives.filter((x) => x.teamId === o.teamId),
+      o.id
+    );
+    returnTo(next ? `objective:${next.id}` : "objective-add", { keepPlace: true });
     let removed: Placed<PiObjective> = [];
     undoable({
       label: `Deleted objective “${o.title}”`,
@@ -565,11 +616,11 @@ export function PiPlanningClient() {
 
   const over = overloads(state);
   const loads = state.teams.map((t) => teamLoad(state, t));
-  const planned = loads.reduce((a, l) => a + l.planned, 0);
+  const planned = tidyPoints(loads.reduce((a, l) => a + l.planned, 0));
   // Capacity only means something against the same teams' plans: with some
   // teams unset, say so (as the verdict does) instead of comparing totals.
   const withVelocity = loads.filter((l) => l.capacity !== null);
-  const capacity = withVelocity.reduce((a, l) => a + (l.capacity ?? 0), 0);
+  const capacity = tidyPoints(withVelocity.reduce((a, l) => a + (l.capacity ?? 0), 0));
   const noVelocity = loads.length - withVelocity.length;
   const deps = Array.from(views.values());
   const openDeps = deps.filter((d) => d.status !== "resolved");
@@ -590,8 +641,8 @@ export function PiPlanningClient() {
     () => ({
       toolName: "PI Planning Board",
       prompts: generatePiPlanningPrompts({
-        teams: state.teams.map((t) => ({ ...t, velocity: t.velocity ?? 0 })),
-        items: state.items.map((i) => ({ ...i, points: i.points ?? 0 })),
+        teams: state.teams,
+        items: state.items,
         iterations: state.iterations,
         overloads: over,
       }),
@@ -694,7 +745,11 @@ export function PiPlanningClient() {
 
         {state.teams.length === 0 ? (
           <>
-            <EmptyState icon={CalendarRange} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_BOARD}
+              icon={CalendarRange}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No teams on the board yet. Add the teams in the release train above, or load an
               example to see a planned PI.
             </EmptyState>
@@ -721,7 +776,12 @@ export function PiPlanningClient() {
           <>
             <SectionCard title="Board" icon={CalendarRange}>
               <div className="space-y-3">
-                <p className="text-sm font-medium text-text">{piVerdict(state, map, today)}</p>
+                <div className="flex items-center gap-3">
+                  {over.length > 0 && <AmrStill picture={AMR_OVER_CAPACITY} size="sm" decorative />}
+                  <p className="min-w-0 flex-1 text-sm font-medium text-text">
+                    {piVerdict(state, map, today)}
+                  </p>
+                </div>
                 <SelectField
                   label="Iterations in the PI"
                   className="max-w-48"
@@ -761,6 +821,7 @@ export function PiPlanningClient() {
                     team={team}
                     state={state}
                     views={views}
+                    today={today}
                     editing={editing}
                     setEditing={setEditing}
                     onClose={closeEditor}

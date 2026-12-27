@@ -47,6 +47,7 @@ import { changedRecently, finishedSprints, teamStability, type TeamStability } f
 import { weekOf } from "./throughput";
 import { dayNumber } from "./days";
 import type { FlowItem } from "./types";
+import { pText } from "@/lib/analytics/p-text";
 
 /** Which board the numbers come from. */
 export type FlowBoard = "sprint" | "flow";
@@ -451,14 +452,14 @@ export function failureTrend(periods: readonly MixPeriod[], board: FlowBoard): F
   const series = trendPeriods(periods).map((p) => p.failurePct as number);
   if (series.length < FLOW_TREND_MIN) return null;
   const t = mannKendall(series);
-  const p = t.pValue.toFixed(2);
+  const p = pText(t.pValue);
   const over = `${series.length} ${board === "sprint" ? "sprints" : "weeks"}`;
   const sentence =
     !t.significant || t.trend === "none"
-      ? `No clear trend in repeat work over the last ${over} (Mann-Kendall p = ${p}).`
+      ? `No clear trend in repeat work over the last ${over} (Mann-Kendall ${p}).`
       : t.trend === "up"
-        ? `Repeat work is rising over the last ${over} (Mann-Kendall p = ${p}).`
-        : `Repeat work is falling over the last ${over} (Mann-Kendall p = ${p}).`;
+        ? `Repeat work is rising over the last ${over} (Mann-Kendall ${p}).`
+        : `Repeat work is falling over the last ${over} (Mann-Kendall ${p}).`;
   return {
     n: series.length,
     trend: t.trend,

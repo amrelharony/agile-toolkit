@@ -473,7 +473,7 @@ export function dodVerdict(doc: DodCriteria, adherence: DodAdherence, where?: st
       ? adherence.done === 1
         ? `The done story${scope} meets the DoD`
         : `All ${adherence.done} done stories${scope} meet the DoD`
-      : `${adherence.meeting} of ${adherence.done} done ${adherence.done === 1 ? "story" : "stories"}${scope} meet the DoD${pct}`;
+      : `${adherence.meeting} of ${adherence.done} done ${adherence.done === 1 ? "story" : "stories"}${scope} ${adherence.done === 1 ? "meets" : "meet"} the DoD${pct}`;
   const first = adherence.missing[0];
   if (!first) return `${head}.`;
   const more = adherence.missing.length - 1;

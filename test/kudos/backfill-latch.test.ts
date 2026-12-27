@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vite
 import { runKudosBackfillIfNeeded, __resetKudosBackfill } from "@/lib/kudos/backfill";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Kudos } from "@/lib/stores/workspace-types";
+import { forgetLocalDataInMemory } from "@/lib/utils/clear-local-data";
 
 const LATCH_KEY = "agile-toolkit:kudos:backfilled";
 
@@ -66,6 +67,34 @@ describe("kudos/backfill — session latch", () => {
 
     await runKudosBackfillIfNeeded();
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips a card removed while the others were going out", async () => {
+    const cards = Array.from({ length: 6 }, (_, i) => freshKudos({ id: `kud_${i}` }));
+    useWorkspaceStore.setState({ kudos: cards });
+    // Four go out at once, newest first; the oldest is removed meanwhile.
+    fetchSpy.mockImplementation(async () => {
+      useWorkspaceStore.setState({ kudos: cards.slice(1) });
+      return { ok: true, status: 200 };
+    });
+    await runKudosBackfillIfNeeded();
+    const posted = fetchSpy.mock.calls.map(([, init]) => JSON.parse(init.body).id);
+    expect(posted).toEqual(["kud_5", "kud_4", "kud_3", "kud_2", "kud_1"]);
+  });
+
+  it("runs again after a backup is restored, which can hold a card removed since", async () => {
+    // Removing a kudos deletes its row, so the restored card has none until
+    // the page the restore reloads posts it.
+    const card = freshKudos({ id: "kud_back" });
+    fetchSpy.mockResolvedValue({ ok: true, status: 200 });
+    useWorkspaceStore.setState({ kudos: [freshKudos()] });
+    await runKudosBackfillIfNeeded();
+    fetchSpy.mockClear();
+
+    useWorkspaceStore.setState({ kudos: [card] });
+    forgetLocalDataInMemory("restored");
+    await runKudosBackfillIfNeeded();
+    expect(fetchSpy.mock.calls.map(([, init]) => JSON.parse(init.body).id)).toEqual(["kud_back"]);
   });
 
   it("latches when at least one post succeeds", async () => {

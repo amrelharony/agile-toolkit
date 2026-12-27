@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { otherTabsFollower } from "@/lib/stores/follow-other-tabs";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
 import type { HandoffLink } from "@/lib/stores/workspace-types";
 
@@ -72,6 +73,10 @@ export function normalizeSkeleton(raw: unknown): SkeletonData {
   };
 }
 
+// What another tab saves is taken here too, or this tab's next edit would put
+// its older copy back over it.
+const otherTabs = otherTabsFollower("agile-toolkit:walking-skeleton");
+
 /**
  * The walking skeleton's own persisted store (it stays tool-local: no other
  * tool or agent reads it). Same key and shape as before; `sentTo` is new
@@ -99,8 +104,10 @@ export const useWalkingSkeletonStore = create<SkeletonState>()(
     }),
     {
       name: "agile-toolkit:walking-skeleton",
-      storage: safeJSONStorage("walking-skeleton"),
+      storage: safeJSONStorage("walking-skeleton", otherTabs),
       merge: (persisted, current) => ({ ...current, ...normalizeSkeleton(persisted) }),
     }
   )
 );
+
+otherTabs.follow(useWalkingSkeletonStore);

@@ -33,6 +33,7 @@ vi.stubGlobal(
   }
 );
 
+import { shortName } from "@/app/(tools)/flaky-tests/charts";
 import { FlakyTestsClient } from "@/app/(tools)/flaky-tests/flaky-tests-client";
 
 const renderPage = () =>
@@ -78,5 +79,18 @@ describe("Flaky tests run counts", () => {
     const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
     runs.dispatchEvent(tab);
     expect(tab.defaultPrevented).toBe(false);
+  });
+});
+
+describe("a test's name on the worst-offender chart", () => {
+  it("gives a word too long for one line two, so the chart's edge doesn't cut its start", () => {
+    expect(shortName("LoginService.signsIn")).toBe("LoginService. signsIn");
+    expect(shortName("tests/checkout/vat.spec.ts")).toBe("tests/checkout/ vat.spe…");
+    expect(shortName("LoginService.signsTheUserInAfterAReset")).toBe("LoginService. signsTheU…");
+    expect(shortName("shouldSignTheUserInAfterAReset")).toBe("shouldSignTheUse…");
+    expect(shortName("Login shouldReturnTheUserName twice")).toBe("Login shouldReturnTheU…");
+    // Names with spaces wrap over two lines, 24 characters in all.
+    expect(shortName("Checkout › pays")).toBe("Checkout › pays");
+    expect(shortName("Checkout › pays with a saved card")).toBe("Checkout › pays with a …");
   });
 });

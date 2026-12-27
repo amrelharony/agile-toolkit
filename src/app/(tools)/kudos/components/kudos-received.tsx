@@ -8,7 +8,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
+import { AMR_BROKEN_LINK } from "@/lib/mascot/pictures/broken-link";
 import type { Kudos } from "@/lib/stores/workspace-types";
 import { isCardLinkHash, readCardLink } from "@/lib/kudos/card-link";
 import { replaceUrl } from "@/components/shared/on-search-params";
@@ -78,9 +80,11 @@ export function KudosReceived({ onSendYourOwn }: { onSendYourOwn: () => void }) 
           <KudosCard kudos={opened.kudos} excludeInteractive />
         </div>
       ) : (
-        <p role="alert" className="text-sm text-text">
-          {opened.message} Ask whoever sent it for the link again.
-        </p>
+        <AmrBeside picture={AMR_BROKEN_LINK}>
+          <p role="alert" className="text-sm text-text">
+            {opened.message} Ask whoever sent it for the link again.
+          </p>
+        </AmrBeside>
       )}
       <div>
         <Button type="button" onClick={sendYourOwn} className="gap-2">

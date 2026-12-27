@@ -21,6 +21,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ResetButton } from "@/components/shared/reset-button";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
@@ -37,8 +38,12 @@ import { generateWalkingSkeletonPrompts } from "@/lib/ai-prompts/walking-skeleto
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { WALKING_SKELETON_ACTIONS } from "@/lib/history/event-actions";
 import { plural } from "@/lib/charts/chart-text";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_SKELETON } from "@/lib/mascot/pictures/skeleton";
 import { cn } from "@/lib/utils";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import { useWalkingSkeletonStore, type SkeletonData, type SkeletonStep } from "./store";
 import {
   LAYERS,
@@ -102,7 +107,8 @@ export function WalkingSkeletonClient() {
   const addRef = useRef<HTMLDivElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   // What a reset cleared, for its Undo.
-  const cleared = useRef<SkeletonData | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let cleared: SkeletonData | null = null;
 
   const done = steps.filter((s) => s.done).length;
   const pct = steps.length === 0 ? 0 : Math.round((done / steps.length) * 100);
@@ -243,6 +249,7 @@ export function WalkingSkeletonClient() {
 
         {steps.length === 0 ? (
           <EmptyState
+            picture={AMR_SKELETON}
             icon={Boxes}
             action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
           >
@@ -270,16 +277,34 @@ export function WalkingSkeletonClient() {
                   confirmLabel="Clear skeleton"
                   doneLabel="Cleared the walking skeleton"
                   onReset={() => {
-                    cleared.current = { goal, steps };
+                    cleared = { goal, steps };
                     replace({ goal: "", steps: [] });
                     log(WALKING_SKELETON_ACTIONS.SKELETON_RESET, {});
                   }}
-                  onUndo={() => cleared.current && replace(cleared.current)}
+                  onUndo={() => {
+                    if (!cleared) return;
+                    const { goal, steps } = useWalkingSkeletonStore.getState();
+                    const empty: SkeletonData = { goal: "", steps: [] };
+                    // A step added since the clear stays.
+                    replace(
+                      putBackDoc<SkeletonData>(
+                        { goal, steps },
+                        cleared,
+                        empty,
+                        keptNote("the goal")
+                      )
+                    );
+                  }}
                 />
               </>
             }
           >
-            <p className="text-sm font-medium text-text">{skeletonVerdict(steps)}</p>
+            <div className="flex items-center gap-3">
+              {done === steps.length && coverage.missing.length === 0 && (
+                <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />
+              )}
+              <p className="min-w-0 text-sm font-medium text-text">{skeletonVerdict(steps)}</p>
+            </div>
             <div
               className="mt-3 h-2 w-full overflow-hidden rounded bg-surface-deep"
               aria-hidden="true"
@@ -398,7 +423,7 @@ function StepRow({
         ) : (
           <Circle className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
         )}
-        <span className={cn("text-sm", step.done ? "text-sub line-through" : "text-text")}>
+        <span className={cn("min-w-0 text-sm", step.done ? "text-sub line-through" : "text-text")}>
           <span className="sr-only">Done:</span> {name}
         </span>
       </button>

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -423,6 +423,25 @@ describe("Premortem: vote", () => {
     );
   });
 
+  // jsdom has no layout: this pins the classes; the widths are checked on phone
+  // emulation (360 px: the cause was one letter a line in Vote).
+  it.each(["vote", "act"] as const)(
+    "gives a cause nearly a phone's whole line in %s, so the rest wraps below it",
+    (phase) => {
+      seed(pm({ phase, causes: [cause("a", "Alpha", { votes: 1 })] }));
+      renderPremortem();
+      const row = screen.getByRole("button", { name: "Edit “Alpha”" }).parentElement!;
+      expect(row.parentElement).toHaveClass("flex", "flex-wrap");
+      expect(row).toHaveClass("flex-1", "basis-[calc(100%-3rem)]", "sm:basis-0");
+      fireEvent.click(screen.getByRole("button", { name: "Edit “Alpha”" }));
+      expect(screen.getByRole("group", { name: "Edit cause “Alpha”" })).toHaveClass(
+        "flex-1",
+        "basis-[calc(100%-3rem)]",
+        "sm:basis-0"
+      );
+    }
+  );
+
   it("marks the top 3 and names a tie at the cut-off", () => {
     seed(
       pm({
@@ -441,6 +460,71 @@ describe("Premortem: vote", () => {
     expect(
       screen.getByText(/^“Charlie” and “Delta” tie at the cut-off\. Add a vote/)
     ).toBeInTheDocument();
+  });
+
+  it("keeps the dots per person when the box holds text that isn't a number", () => {
+    seed(pm({ phase: "vote", dotsPerPerson: 3, causes: [cause("a", "Alpha")] }));
+    renderPremortem();
+    const dots = screen.getByLabelText("Dots per person");
+    // "5-": the browser gives "" and says it can't read the box.
+    Object.defineProperty(dots, "validity", { value: { badInput: true }, configurable: true });
+    fireEvent.change(dots, { target: { value: "" } });
+    fireEvent.blur(dots);
+    expect(screen.getByText("Use a whole number from 1 to 99.")).toBeInTheDocument();
+    expect(stored().premortems[0].dotsPerPerson).toBe(3);
+  });
+
+  it("never writes old dots per person back over the ones another tab set", () => {
+    const vote = (dotsPerPerson: number) =>
+      seed(pm({ phase: "vote", dotsPerPerson, causes: [cause("a", "Alpha")] }));
+    vote(3);
+    renderPremortem();
+    const dots = screen.getByLabelText("Dots per person");
+    vote(5);
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: KEY, newValue: localStorage.getItem(KEY) })
+      );
+    });
+    expect(dots).toHaveValue(5);
+    act(() => dots.focus());
+    act(() => dots.blur());
+    expect(stored().premortems[0].dotsPerPerson).toBe(5);
+  });
+
+  it("moves focus on when the control just pressed goes or is disabled", async () => {
+    const rated = { likelihood: 3, impact: 3 };
+    seed(
+      pm({
+        phase: "vote",
+        causes: [
+          cause("a", "Alpha", { votes: 1, ...rated }),
+          cause("b", "Bravo", { votes: 1, ...rated }),
+        ],
+      }),
+      pm({ id: "p2", title: "Second" })
+    );
+    renderPremortem();
+    fireEvent.click(screen.getByRole("button", { name: "Take a vote from “Alpha”" }));
+    expect(screen.getByRole("button", { name: "Add a vote to “Alpha”" })).toHaveFocus();
+
+    fireEvent.click(screen.getByRole("button", { name: "Step 4 of 4: Act" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send the top 2 to the Risk Register" }));
+    await waitFor(() =>
+      expect(screen.getByText("All of the top 2 are in the Risk Register.")).toHaveFocus()
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete “Bravo”" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Delete “Alpha”" })).toHaveFocus()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete “Alpha”" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Step 4 of 4: Act" })).toHaveFocus()
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete the premortem “Checkout launch”" }));
+    expect(screen.getByRole("combobox", { name: "Premortem" })).toHaveFocus();
   });
 
   it("clears every vote only after asking, and Undo puts them back", () => {
@@ -463,6 +547,26 @@ describe("Premortem: vote", () => {
     expect(toastSpy.mock.calls[0][0]).toBe("Cleared the votes");
     undoLast();
     expect(storedCauses()).toEqual(voted);
+  });
+
+  it("keeps the votes given since the clear when it is undone", () => {
+    seed(
+      pm({
+        phase: "vote",
+        causes: [cause("a", "Alpha", { votes: 3 }), cause("b", "Bravo", { votes: 2 })],
+      })
+    );
+    renderPremortem();
+    fireEvent.click(screen.getByRole("button", { name: "Clear votes" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear votes" })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add a vote to “Bravo”" }));
+    undoLast();
+    expect(storedCauses().map((c) => [c.text, c.votes])).toEqual([
+      ["Alpha", 3],
+      ["Bravo", 1],
+    ]);
   });
 
   it("takes dots per person as optional guidance, against the team's size", () => {

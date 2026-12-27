@@ -41,6 +41,10 @@ export function dayName(at: number, now: number): string {
   });
 }
 
+/** A version's day in a board's name: the date itself, as "Today" is wrong tomorrow. */
+const dateOf = (at: number) =>
+  new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
 /** Why a version was kept, as the list says it. */
 export function reasonLine(v: Pick<BoardVersion, "why" | "gone">): string {
   if (v.why === "opened") return "As you opened it";
@@ -243,7 +247,10 @@ export default function VersionsSheet({
               type="button"
               onClick={() => {
                 onClose();
-                openAsBoard(held, `${board?.name ?? "Board"}, ${when}`);
+                openAsBoard(
+                  held,
+                  `${board?.name ?? "Board"}, ${dateOf(picked.at)}, ${clock(picked.at)}`
+                );
               }}
               className="flex h-9 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-border px-3 text-sm text-text hover:bg-surface-deep pointer-coarse:h-11"
             >
@@ -257,9 +264,13 @@ export default function VersionsSheet({
       {picked ? (
         <div className="space-y-3 p-1">
           {held ? (
-            <TemplateThumbnail detailed objects={held} className="h-[min(48dvh,26rem)] w-full" />
+            <TemplateThumbnail
+              detailed
+              objects={held}
+              className="h-[min((100dvh-var(--shell-notice-h,0px))*0.48,26rem)] w-full"
+            />
           ) : (
-            <div className="flex h-[min(48dvh,26rem)] w-full items-center justify-center rounded-md border border-border text-sm text-sub">
+            <div className="flex h-[min((100dvh-var(--shell-notice-h,0px))*0.48,26rem)] w-full items-center justify-center rounded-md border border-border text-sm text-sub">
               {held === null ? "This version can't be opened any more." : "Opening…"}
             </div>
           )}

@@ -9,18 +9,11 @@
  * never tracked twice.
  */
 
-import { isExampleId } from "@/components/tool-frame/example-data";
-import type {
-  DependencyEdge,
-  HandoffLink,
-  HandoffRef,
-  Impediment,
-  SosEntry,
-} from "@/lib/stores/workspace-types";
+import type { HandoffLink, Impediment, SosEntry } from "@/lib/stores/workspace-types";
 import { edgeStatus } from "@/lib/dependencies/edges";
+import { entryRef, scopeOf } from "@/lib/dependencies/sos-entry";
 import {
   currentDependencyMap,
-  findLinkedEdge,
   linkDependency,
   patchEdge,
   releaseEdges,
@@ -29,48 +22,12 @@ import {
   type EdgeHeir,
   type MapGraph,
 } from "../dependency-map/link";
-import { meetingDay } from "./agenda";
-import { SOS_EXAMPLE_MAP_PREFIX } from "./example";
+
+// The agent actions find an entry's edge the same way.
+export { edgeForEntry, entryRef, scopeOf } from "@/lib/dependencies/sos-entry";
 
 const EMPTY: MapGraph = { nodes: [], edges: [] };
 const key = (s: string | undefined) => (s ?? "").trim().toLowerCase();
-
-export const entryRef = (e: Pick<SosEntry, "id">): HandoffRef => ({
-  tool: "scrum-of-scrums",
-  id: e.id,
-});
-
-/** Example entries see and draw only the example's own map nodes, never the user's. */
-export const scopeOf = (e: Pick<SosEntry, "id">): string | undefined =>
-  isExampleId(e.id) ? SOS_EXAMPLE_MAP_PREFIX : undefined;
-
-/** When the entry was raised: an edge resolved before then isn't what it waits on. */
-const raisedAt = (e: SosEntry): string | undefined => e.loggedAt || meetingDay(e) || undefined;
-
-/**
- * The edge a dependency entry shows: the one it drew, else one another tool
- * drew for the same wait (`findLinkedEdge`: unresolved, or resolved since
- * the entry was raised).
- *
- * An entry resolved in its own data stays resolved: no borrowed edge is
- * matched to it, so a later dependency between the same two teams can't
- * drag it back onto the agenda. `asOpen` asks which edge it would show once
- * reopened, so Reopen can reopen that one too.
- */
-export function edgeForEntry(
-  map: MapGraph,
-  entry: SosEntry,
-  { asOpen = false }: { asOpen?: boolean } = {}
-): DependencyEdge | undefined {
-  if (entry.kind !== "dependency") return undefined;
-  const borrow = asOpen || entry.status !== "resolved";
-  return findLinkedEdge(
-    map,
-    entryRef(entry),
-    borrow ? { from: entry.team, to: entry.blockedBy ?? "", since: raisedAt(entry) } : undefined,
-    scopeOf(entry)
-  );
-}
 
 /** Edges this entry drew itself (Delete takes them with it, Undo brings them back). */
 export function ownEdgeIds(map: MapGraph, entry: SosEntry): string[] {

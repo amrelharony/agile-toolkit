@@ -1,6 +1,6 @@
 # Amr, the interactive pet
 
-Amr stands in the corner of every page. The live sheet (`public/mascot/amr.*.webp`) is his boot frame and his identity reference. The interactive pet adds ten art sheets drawn from [the art brief](AMR-ART-BRIEF.md), cut into small packs that load only when he needs them. Fifty-four more, [the context sheets](AMR-CONTEXT-BRIEF.md) S11–S64, give him the weather where the visitor is, their time of day, Cairo's holidays, the seasons, the toolkit's own moments and play. Fifty [tool sheets](AMR-TOOLS-BRIEF.md), S65–S114, give 50 of the site's tools a sheet of their own: he greets you with the tool's props when you open it and acts out its key moments. Ten companion scenes (N01–N10) and 124 [expansion scenes](#expansion-scenes) (X001–X124) are short stories of eight beats or so, each played only on the real moment its rule names, or when the visitor asks for it.
+Amr stands in the corner of every page. The live sheet (`public/mascot/amr.*.webp`) is his boot frame and his identity reference. The interactive pet adds ten art sheets drawn from [the art brief](AMR-ART-BRIEF.md), cut into small packs that load only when he needs them. Fifty-four more, [the context sheets](AMR-CONTEXT-BRIEF.md) S11–S64, give him the weather where the visitor is, their time of day, Cairo's holidays, the seasons, the toolkit's own moments and play. Fifty [tool sheets](AMR-TOOLS-BRIEF.md), S65–S114, give 50 of the site's tools a sheet of their own: he greets you with the tool's props when you open it and acts out its key moments. Ten companion scenes (N01–N10) and 124 [expansion scenes](#expansion-scenes) (X001–X124) are short stories of eight beats or so, each played only on the real moment its rule names, or when the visitor asks for it. Twenty [reaction sheets](#reaction-sheets) (R01–R20) give his everyday reactions drawings of their own; each plays as its sheet comes back and is built.
 
 ## What's where
 
@@ -57,6 +57,15 @@ Amr stands in the corner of every page. The live sheet (`public/mascot/amr.*.web
 | `src/components/agent/mascot/engine/scene-thumbs.ts`, `public/mascot/amr-thumbs.*.webp` | One small picture of each story's held pose, 72 × 84, all in one atlas                          |
 | `src/components/agent/mascot/scenes-tab.tsx`                                            | The Scenes tab in his panel: every story he can act out, played when it's tapped                |
 | `src/lib/agent/mascot/event-scenes.ts`, `use-mute-scene.ts`                             | An expansion scene played on a real event (EVENT_SCENES): the guards, once a visit              |
+| `docs/mascot/reaction-sheets.json`, `AMR-REACTIONS-CHATGPT.md`                          | The reaction sheets R01–R20: each beat, and the ChatGPT brief written from it                   |
+| `docs/mascot/ux-sheets.json`, `AMR-UX-CHATGPT.md`                                       | The screen pictures U01–U13: what each shows, where it goes, and the brief                      |
+| `docs/mascot/reference/amr-{1-look,2-sheet,3-heads}.png`                                | That brief's reference images, drawn from the packs as they ship                                |
+| `scripts/build-mascot-reaction-brief.py`                                                | Writes the brief and its images, and the private zip to work from                               |
+| `scripts/build-mascot-reactions.py`                                                     | Takes returned reaction sheets in and builds their packs                                        |
+| `scripts/build-mascot-ux-brief.py`                                                      | Writes the screen pictures' brief and props image, and the private zip                          |
+| `scripts/build-mascot-ux.py`                                                            | Takes the returned screen pictures in: one small file and one module each                       |
+| `src/components/agent/mascot/engine/reaction-clips.ts`                                  | The drawn version of each reaction, held pose and idle quirk, beat by beat                      |
+| `src/lib/agent/mascot/drawn-moments.ts`                                                 | A goodbye when his panel is shut by hand: a moment only the new sheets can show                 |
 
 The source sheets (`S01-faces.png` … `S10-stroll.png`, about 19 MB, and `S11-sun.png` … `S64-lights.png`, about 100 MB) are not committed. Keep the zips they came in. Twelve of them (S01, S05, S12, S14, S23, S25, S30, S33, S36, S44, S47 and S55) are now the versions from [hair round 2](AMR-HAIR-ROUND-2.md), which replace the earlier ones. 52 more are the versions from [hair round 3](AMR-HAIR-ROUND-3.md) (`AMR_Hair_Round_3_{A..E}_Reviewed.zip`). S06, S41 and S62 keep their round-1 versions, and S01, S05, S23 and S25 their round-2 ones. The five sheets where a hat or an umbrella hides his hair (S16–S18, S45 and S50) no longer have source PNGs on hand: the zip of the context sheets is gone, so rebuilds keep their shipped packs (below).
 
@@ -152,7 +161,7 @@ What he marks, and when:
 
 Holidays follow amrelharony.com's engine, on Cairo's clock and the Umm al-Qura calendar, reusing the toolkit's own calendars, with the days that engine adds (Arafah, Ashura, Isra and Mi'raj, mid-Sha'ban, 26 July, 6 October, Nayrouz and the international days). Nayrouz falls on 12 September in the year before a Gregorian leap year, not in the leap year itself as amrelharony.com has it. During Ramadan his daytime food scenes stay away; iftar plays from 20 minutes before sunset where the visitor is (Cairo's when that isn't known), sweets after it, and the mesaharaty's drum before dawn.
 
-The weather comes from `/api/mascot/weather`. It reads the rough place Vercel attaches to every request, rounds it to a tenth of a degree (about 11 km), asks Open-Meteo, and answers with the weather alone, never the place. Nothing asks the visitor for their location, and nothing is stored beyond the tab (30 minutes in sessionStorage). In local dev there is no place, so it answers 204; off production, `?at=lat,lon` tries one out. The route is an exact-match bypass in the middleware.
+The weather comes from `/api/mascot/weather`. It reads the rough place some hosts attach to every request (Vercel did; a plain server doesn't, and then Amr has no weather), rounds it to a tenth of a degree (about 11 km), asks Open-Meteo, and answers with the weather alone, never the place. Nothing asks the visitor for their location, and nothing is stored beyond the tab (30 minutes in sessionStorage). While the tab is in view he asks again every 30 minutes, and a reading older than 90 minutes counts for nothing, so a tab left open overnight never plays yesterday's weather or sunset. In local dev there is no place, so it answers 204; off production, `?at=lat,lon` tries one out. The route is an exact-match bypass in the middleware.
 
 ## Tool sheets
 
@@ -189,13 +198,13 @@ Not matched, and no longer needed: since the refined release his skin in these s
 
 When each one plays, truthfully (`COMPANION_SCENES` in `scenes.ts`, the hooks in `lib/agent/mascot/companion.ts`):
 
-- **Your Decision** is held while a real two-choice card waits for the visitor: their Approve or Deny card, and the consent card before their first AI message. The offer plays once, then he waits, with no timer and no default; their answer gets the usual nod (a Deny too, now: it's a choice, not a failure).
+- **Your Decision** plays on nothing now. It was held while a two-choice card waited in his AI chat, which was removed (25 December 2026). Its rule stays for any real two-choice card to come: the offer plays once, then he waits, with no timer and no default.
 - **Quiet Companion** is held after the visitor turns him down to Quiet themselves, while it stays Quiet on that page; a tap ends it. Not on the setting stored at load.
 - **Comic to Action** plays when a story is read to its end for the first time, in place of the old jump, except a read that reaches the tenth story or a fourth week running, which plays X015 (One story at a time) instead.
 - **Deadline Rabbit Rush** plays at the stuck offer; "Need a hand?" now shows at once and the story beside it.
 - **Dinosaur Priorities**, **Octopus Overload**, **Ahwa Debrief** and **Sticky Escape** are occasional pastimes on the prioritisation, flow, retro and board pages (`PAGE_PASTIMES`); the Ahwa look keeps away for five minutes after anything goes wrong.
-- **AI Reviewer** and **Graceful Retry** only play when asked: `/play reviewer`, `/play retry` (or `/play` for the next one) in his chat. Nothing real exists to bind them to: no review service, no Try again.
-- **The Scenes tab** in his panel lists the nine stories `/play` takes (all but Your Decision) ahead of [the expansion scenes](#expansion-scenes), and a tap plays one.
+- **AI Reviewer** and **Graceful Retry** only play when asked, from the Scenes tab. Nothing real exists to bind them to: no review service, no Try again.
+- **The Scenes tab** in his panel lists nine of the stories (all but Your Decision) ahead of [the expansion scenes](#expansion-scenes), and a tap plays one.
 
 A held scene keeps its own clock, so a tap over it picks the wait up where it was instead of offering the options again. While one is held nothing unprompted (a pastime, a yawn) takes the moment over. A scene whose pack arrives late now plays from that moment to its end, and a pack that fails to load is asked for again after 30 s, three tries in all.
 
@@ -236,7 +245,72 @@ Where each one plays is in [expansion-triggers.md](expansion-triggers.md). A sce
 
 **The reader, the guides and the cast** play on real events too, each on its event's success branch only, once he's on screen and its pack ships (`playEventScene` in `lib/agent/mascot/event-scenes.ts`, the scenes named once in `EVENT_SCENES`). On the comics: a flashcard turned to its lesson (X004, the first time on a visit), a story's link shared or copied (X006, once a visit), each guestbook note the server takes in, at most three an hour (`x016.sent`, which stops before he presents the page, since the note waits for approval; the form opts out of the fist pump a submitted form gets, `data-mascot-outcome`), the first love given or Seen this at work answer on a story (`x017.card`, the card brought to the slot and never dropped in, ending on beat 5 since beat 6 is drawn wrong, once a visit between the two), and a read reaching a milestone itself, the tenth story or the first of a fourth week running (X015, in place of Comic to Action). Which Colleague's result plays X005 for each person, a Squad Session started X021. Dragged from the bottom right to the bottom left, the one move its sheet draws, he plays X108 once he has landed (any other drop just lands), and the visitor switching the sounds off plays X109 (`use-mute-scene.ts`; never the stored choice loading), each once a page. Nine cast encounters play in their tools' rows. Six sit beside the scene the action already plays, one picked at random: a DoD criterion added (X085), a flaky test fixed (X090), an async update posted (X094), a riskiest assumption's test created (`x095.setup`, which stops before the untested cart crosses), a debt item resolved (X099) and a retro action done (X100). Three are the only scene their action plays: a flaky test quarantined (X103), a measured result recorded (X097; a result cleared is logged apart, `result_cleared`, and plays nothing) and a closed sprint's leftovers sent back to the backlog (X104). X111 (its board reads as a flag) and X112 (no unsolicited lesson) stay bound to nothing.
 
-The visitor asks for one in **the Scenes tab** (`scenes-tab.tsx`), behind the clapperboard in his panel's header, for the owner and every visitor alike. It lists the companion stories, then the six families under their headings, each scene a button with its thumbnail from the atlas and its title, and a filter by title on top. Only scenes whose packs ship are listed. A tap plays the scene at once and closes the panel so he's in view: with reduced motion he shows its still, and Quiet silences his speech, not a scene asked for. `/play x001` (any case) in his chat plays the same scene by pack name, without closing the panel. Both go through `galleryScene` in `engine/scenes.ts`, which plays X112 as `x112.filter` (the filter moment, without its reset) and every other pack as itself. The tab is its own chunk, loaded with `next/dynamic` when it first opens, so its code, the titles and the atlas cost nothing until then. The chat or guide stays mounted under it, hidden, so a turn in flight goes on: a tap while one is running plays the scene and goes back to the chat instead of closing the panel (which would stop the turn), and the chat focuses its message box and scrolls to the latest message when it shows again (`ChatVisibleContext`). A confirmation card never waits under the tab: one that arrives sends the panel back to the chat, and the clapperboard is off until it's answered. When his figure can't load, the clapperboard isn't offered, since no one could act a scene out.
+The visitor asks for one in **the Scenes tab** (`scenes-tab.tsx`), behind the clapperboard in his panel's header, for the owner and every visitor alike. It lists the companion stories, then the six families under their headings, each scene a button with its thumbnail from the atlas and its title, and a filter by title on top. Only scenes whose packs ship are listed. A tap plays the scene at once and closes the panel so he's in view: with reduced motion he shows its still, and Quiet silences his speech, not a scene asked for. It goes through `galleryScene` in `engine/scenes.ts`, which plays X112 as `x112.filter` (the filter moment, without its reset) and every other pack as itself. The tab is its own chunk, loaded with `next/dynamic` when it first opens, so its code, the titles and the atlas cost nothing until then. The tool finder stays mounted under it, hidden, so what was typed there is still there after. When his figure can't load, the clapperboard isn't offered, since no one could act a scene out.
+
+## Reaction sheets
+
+Twenty sheets, R01–R20 (`reaction-sheets.json`), give his everyday reactions drawings of their own: 160 new sprites, eight beats to a sheet, acted out from wind-up to settle. Many of today's reactions hold one picture, or borrow another gesture's cells. They come in four batches of five, the most seen first:
+
+| Batch | Sheets  | What they are                                                                                    |
+| ----- | ------- | ------------------------------------------------------------------------------------------------ |
+| A     | R01–R05 | A nod and a kind no, the fist pump and thumbs-up, thinking it over, the wink, poked and startled |
+| B     | R06–R10 | Hello and welcome back, tapping his feet, lending an ear, head pats, watching and waiting        |
+| C     | R11–R15 | The cheer and applause, his dance, a setback and the relief, a shrug, happy, shy and peekaboo    |
+| D     | R16–R20 | The yawn and stretch, sitting and getting up, pointing, thank you, small gestures at work        |
+
+`AMR-REACTIONS-CHATGPT.md` is the whole brief in one file: what to attach and send, a kickoff message per batch, and every sheet's beats. It is generated, so change the spec, never the brief:
+
+```bash
+python -I scripts/build-mascot-reaction-brief.py
+python -I scripts/build-mascot-reaction-brief.py --check
+python -I scripts/build-mascot-reaction-brief.py --package <folder outside the repo> --stickers <the sticker folders>
+```
+
+The first also redraws the three reference images from the packs as they ship. `--package` writes the zip to work from. That zip has a fourth image, `his-face.png`, a numbered sheet of his own photo stickers, which the brief points to for each expression. The repo is public and those are photos of him, so the script refuses to write it inside the repo. **Keep it out of commits and pull requests.**
+
+The sheets can come back a few at a time, in any order. Put them in a folder and take them in:
+
+```bash
+python -I scripts/build-mascot-reactions.py <sheets folder> --record --preview <scratch folder>
+npx prettier --write docs/mascot/reaction-sheets.json
+python -I scripts/build-mascot-reactions.py --check
+```
+
+Each file needs its sheet's code in its name (`R07.png`). Two files with one code stop the run, so keep the draft you want, and images with no code are listed at the end. The builder refuses a painted checkerboard, a strong haze or wide shadow, an empty slot and a figure that runs over its slot's edge, and says which. It puts right a plain magenta ground, a faint even film, another 3:2 size and a row drawn too small or too large, and notes each. Poses fool the measure of his head by a few per cent, so look at every frame in the previews; where it is wrong, give the sheet a `head` in the spec, its real size in each row (1 leaves it as drawn), and where his height is wrong a `scale`, a number for each row. Nothing is sharpened.
+
+**What the first twenty sheets needed.** They came back on 24 December 2026, all 160 frames usable. He stood at the height the brief asks for, but with a head 4–29% bigger than the live one, which would have swelled every time a reaction started. So the builder brings a big head down about his chin, together with a hand raised beside it, eases back to no change over his shoulders, and enlarges the whole figure a little so he stands as tall as before. Most rows land within 8% of the live head, and the biggest five at 9–16%, as no head is shrunk by more than 18%. Thirty frames had his silver watch wrong, most with a black strap, a few with a white face, and R18 with both straps on one wrist: each has a `retouch` in the spec, an outline in slot pixels whose dark pixels are painted `silver` or, for the second strap, `skin`, or whose light ones are painted `dark`. They also came back a little redder and darker than he is on the site, about ΔE 5 on his skin, so each sheet's skin, shirt, trousers and shoes take one shift each to the live idle's, the way the early packs did. A redrawn sheet makes the builder ask for its `scale` and `retouch` to be checked again.
+
+**How they play.** `engine/reaction-clips.ts` holds a second version of each reaction, and `clips.ts` is untouched. The drawn one plays once every frame it names has shipped and its pack has loaded, so there is no switch to flip after a sheet is taken in. The version is picked when a reaction or a held pose starts and kept to its end. If only today's is loaded, today's plays at once and the drawn one is fetched for next time. On a 2g or 3g connection, or with data saving on, a drawn version is never downloaded when today's can play. With reduced motion today's still stays. If the drawn one's file can't be fetched, today's plays. Nine sheets are fetched ahead of need (`AHEAD`), R13 among them because he can't fetch it once he's offline, and R06 as well for someone back after days away, whom he greets only once. The other ten wait for their first moment.
+
+Nine reactions are new. Five replace a borrowed gesture and play that gesture, drawn if its sheet is in, until their own is (`STAND_INS`): going offline, coming back online, someone back after days away, a second thanks, and a rare unlock. One plays nothing until then (`lib/agent/mascot/drawn-moments.ts`): a goodbye when his panel is shut by hand, at most once a minute, which never queues up behind another reaction. The other three were for waiting on an answer in his AI chat, removed in December 2026: the gathered-fingertips "one moment", passing the time, and the idea landing. Nothing starts them now, though the idea landing still plays inside some scenes.
+
+His pen marks (`mascot-ink.tsx`) are placed by hand for each cell, so the drawn versions have their own, under the clip's name (`drawn:wink`). The idea landing has one too. The lid painted over today's wink isn't needed: the drawn wink closes his own eye.
+
+## Screen pictures
+
+Thirteen sheets, U01–U13 (`ux-sheets.json`), hold 104 single stills of Amr that stand beside a screen's message: an empty tool, a search with no match, a live room waiting for its host. They are not animations and no pack is built from them. Each slot says what the picture means, what to draw and which screens it is for (`where`). The sheets came back on 25 December 2026, and every slot is in use.
+
+A tool that none of the 104 covers takes a pose he already ships with: the spec's `frames` name the pack frame and its words.
+
+Each picture is a file of its own, `public/mascot/pics/<name>.<hash>.webp`, 288 px tall on one floor line, with a module beside the code, `src/lib/mascot/pictures/<name>.ts`, so a page loads only what it shows. `AmrStill` draws one, `EmptyState` takes one as `picture`, and `AmrBeside` puts one beside any other message. The rules for where he may stand are in `design-system/DNA-SPEC.md`, section 6.
+
+`build-mascot-ux.py` takes the sheets in. It moves his skin and clothes to the live Amr's colours, sheet by sheet, and paints the watch straps silver where the drawing left them black (`retouch`, an outline in slot pixels). His size in the slot stays as drawn. Every module, file and hash in the spec is checked by `--check` and by `test/design/amr-pictures.test.ts`.
+
+```bash
+python -I scripts/build-mascot-ux.py <folder with U01-U13> --record --preview <scratch folder>
+python -I scripts/build-mascot-ux.py --frames
+python -I scripts/build-mascot-ux.py --check
+```
+
+The brief they were drawn from, for a redraw or more slots:
+
+```bash
+python -I scripts/build-mascot-ux-brief.py
+python -I scripts/build-mascot-ux-brief.py --check
+python -I scripts/build-mascot-ux-brief.py --package <folder outside the repo> --faces <his-face.png>
+```
+
+The zip holds `his-face.png`, made from Amr's photos, so it stays out of the repo.
 
 ## How the frames line up
 
@@ -310,7 +384,7 @@ On a touch screen he had nothing to look at, since his eyes followed the cursor.
 
 `engine/interactions/intent.ts` reads three signs. The same dead spot tapped three times, or a form refusing its input twice: he looks concerned and offers a hand, once per page per visit. Steady scrolling: the visitor is reading, and he keeps to himself. Twenty-five minutes of work without a pause: he stretches, once an hour at most.
 
-Outside the chat he can say a short line in a bubble beside him (`mascot-bubble.tsx`; every line is in `src/lib/agent/mascot/lines.ts`). How much he says follows Settings › Notifications (`say.ts`):
+He can say a short line in a bubble beside him (`mascot-bubble.tsx`; every line is in `src/lib/agent/mascot/lines.ts`). How much he says follows Settings › Notifications (`say.ts`):
 
 | Level    | He says                                                     |
 | -------- | ----------------------------------------------------------- |
@@ -327,5 +401,5 @@ Tapping him in the middle of one of his own scenes carries on with another of it
 - The live sheet has no 2x twin, so on a sharp screen the idle and look poses are drawn enlarged while the packs have 2x cells. Its rows exist about four times larger in the pet pack (`decoded/*.png`), and a 2x sheet was tried from them. It isn't shipped: at that size the live art is a crisp inked cartoon with a dark outline, while the generated frames are a softer render with no outline and a rounder face, so a sharp idle made every clip look out of place. At today's size the two are close. Closing the gap for good is an art job (the 73 live cells redrawn in the packs' style, or the packs from the large reference), not a build step.
 - Generated heads go against the companion kit's pinned-head rule. The review page puts them beside the live idle for an identity check. If they drift, the strict-mode fallback in Appendix B of the brief still applies.
 - His hair comes from the live sprite: short, smooth and close-cropped. The first round of sheets copied the curly hair of `ref-2-detail.png`, which the brief had pointed to; [the hair edits](AMR-HAIR-EDITS.md) fix those sheets without redrawing anything else.
-- The bow was meant for hiding him, but Amr is never hidden, so he bows when he's thanked in the chat.
+- The bow was meant for hiding him, but Amr is never hidden, so he bowed when he was thanked in his chat. The chat was removed, so nothing makes him bow now.
 - Where the browser asks for permission (iOS, and current Chrome), phone motion waits for the visitor's yes: Amr offers once, in a bubble beside him, and the "Let Amr feel your phone" switch in his panel stays. Elsewhere it's on until it's switched off.

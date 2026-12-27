@@ -141,7 +141,7 @@ export function DeckBrowser({
           id="card-decks-browser"
           tabIndex={-1}
           data-focus-key="browser-heading"
-          className="rounded-sm font-display text-lg font-bold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="min-w-0 rounded-sm font-display text-lg font-bold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           Cards in {deck.name}
         </h2>

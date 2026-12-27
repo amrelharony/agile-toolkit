@@ -42,6 +42,9 @@ import {
   type NotesAudience,
 } from "@/lib/releases/notes";
 import { STORY_STATUS_LABEL } from "@/lib/roadmap/rollup";
+import { focusPastDisabled, focusSoon } from "@/lib/utils/focus-soon";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { useStoredBox } from "@/hooks/use-stored-box";
 import type { Release, Story } from "@/lib/stores/workspace-types";
 import { dayLabel, nameOf } from "./text";
 
@@ -101,7 +104,7 @@ export function ReleaseNotesPanel(props: ReleaseNotesPanelProps) {
           className="space-y-4 pt-2"
         >
           <LinkedStories {...props} />
-          <NotesEditor key={`${r.id}:${r.releaseNotes?.updatedAt ?? ""}`} {...props} />
+          <NotesEditor key={r.id} {...props} />
         </section>
       )}
     </div>
@@ -122,8 +125,14 @@ function LinkedStories({
   const shown = suggestions.slice(0, SUGGESTIONS_SHOWN);
   const linked = [...done, ...notDone];
   const name = nameOf(r);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Linking greys its button out and unlinking takes its row: on to the next
+  // story to add, else to the line that folds this away.
+  const nextStory = () =>
+    rootRef.current?.querySelector<HTMLElement>("input") ??
+    rootRef.current?.closest("section")?.parentElement?.querySelector("button");
   return (
-    <div className="space-y-2">
+    <div ref={rootRef} className="space-y-2">
       <p className="text-xs text-sub">
         The Definition of Done gate and DORA&apos;s lead time read the stories linked here.
       </p>
@@ -149,7 +158,8 @@ function LinkedStories({
                 label={`Unlink ${s.title || "the story"}`}
                 icon={<Unlink className="h-4 w-4" />}
                 className="shrink-0 text-sub hover:text-danger"
-                onClick={() => onUnlink(r, s)}
+                data-remove-row
+                onClick={(e) => removeFocusedRow(e.currentTarget, () => onUnlink(r, s), nextStory)}
               />
             </li>
           ))}
@@ -198,7 +208,9 @@ function LinkedStories({
             onClick={() => {
               const why = onLink(r, picked);
               setRefused(why);
-              if (!why) setPicked([]);
+              if (why) return;
+              setPicked([]);
+              focusSoon(nextStory);
             }}
           >
             <Link2 aria-hidden="true" />
@@ -226,9 +238,11 @@ function NotesEditor({
   onSave,
 }: ReleaseNotesPanelProps) {
   const saved = r.releaseNotes;
-  const [audience, setAudience] = useState<NotesAudience>(saved?.audience ?? "customers");
+  // They follow what is saved (an Undo, another tab) until something is
+  // typed: starting over then threw the typing away.
+  const [audience, setAudience] = useStoredBox<NotesAudience>(saved?.audience ?? "customers");
   const [includeNotes, setIncludeNotes] = useState(false);
-  const [text, setText] = useState(saved?.text ?? "");
+  const [text, setText] = useStoredBox(saved?.text ?? "");
   const [draft, setDraft] = useState<{ text: string; source: AiSource } | null>(null);
   // Why the last Save was refused, until the text changes.
   const [refused, setRefused] = useState<string | null>(null);
@@ -372,9 +386,16 @@ function NotesEditor({
           type="button"
           size="sm"
           disabled={over || !changed}
-          onClick={() =>
-            setRefused(onSave(r, text.trim() ? { audience, text: text.trim() } : null))
-          }
+          onClick={(e) => {
+            const notes = text.trim();
+            const why = onSave(r, notes ? { audience, text: notes } : null);
+            setRefused(why);
+            if (why) return;
+            setText(notes);
+            // Saved, the button greys out.
+            if (notes) focusPastDisabled(e.currentTarget);
+            else notesRef.current?.focus();
+          }}
         >
           {text.trim() || !saved ? "Save notes" : "Clear notes"}
         </Button>

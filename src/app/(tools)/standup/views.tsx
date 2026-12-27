@@ -15,12 +15,18 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useFlash } from "@/hooks/use-flash";
+import { useDayPick } from "@/hooks/use-today";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { part } from "@/components/shared/page-part";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
 import { standupDigest, type StandupPlaces } from "@/lib/standup/entries";
 import type { StandupEntry, StandupMode } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
+import { AMR_STANDUP } from "@/lib/mascot/pictures/standup";
 import type { SummarySource } from "./digest-summary";
 import {
   AGE_BOX,
@@ -44,9 +50,12 @@ import { ParticipationChart } from "./participation-chart";
 
 // The async digest's summary, with the AI kit, loads once today has updates
 // there: the live /standup page shares this view and never shows it.
-const DigestSummary = dynamic(() => import("./digest-summary").then((m) => m.DigestSummary), {
-  ssr: false,
-});
+const DigestSummary = dynamic(
+  part(() => import("./digest-summary").then((m) => m.DigestSummary)),
+  {
+    ssr: false,
+  }
+);
 
 function Stat({ value, label, tone }: { value: number | string; label: string; tone: string }) {
   return (
@@ -197,6 +206,7 @@ export function TodayView({
 
       {todays.length === 0 ? (
         <EmptyState
+          picture={AMR_STANDUP}
           icon={isAsync ? Mail : Mic}
           action={entries.length === 0 ? <LoadExampleButton onLoad={onLoadExample} /> : undefined}
         >
@@ -216,9 +226,9 @@ export function TodayView({
             {notYet.map((m) => (
               <li
                 key={m}
-                className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-sm text-sub"
+                className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-sm text-sub [overflow-wrap:anywhere]"
               >
-                <User className="h-3.5 w-3.5" aria-hidden="true" />
+                <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 {m}
               </li>
             ))}
@@ -259,9 +269,11 @@ export function HistoryView({
       if (!byKey.has(personKey(e.member))) byKey.set(personKey(e.member), e.member);
     return Array.from(byKey.values()).sort((a, b) => a.localeCompare(b));
   }, [entries]);
-  const [date, setDate] = useState(today);
-  const [person, setPerson] = useState("all");
+  const [date, setDate] = useDayPick(today);
+  const [picked, setPerson] = useState("all");
   const day = dates.includes(date) ? date : today;
+  // Someone whose last update was deleted drops out of the filter, as a day does.
+  const person = people.find((m) => personKey(m) === personKey(picked)) ?? "all";
   const shown = entries
     .filter(
       (e) => e.date === day && (person === "all" || personKey(e.member) === personKey(person))
@@ -272,7 +284,7 @@ export function HistoryView({
   const dayExportId = useId();
   const weekExportId = useId();
   const select =
-    "h-11 max-w-full rounded-md border border-border bg-surface-deep px-3 text-sm text-text focus:border-accent/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-fine:md:h-9";
+    "h-11 min-w-0 max-w-full rounded-md border border-border bg-surface-deep px-3 text-sm text-text focus:border-accent/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-fine:md:h-9";
 
   return (
     <div className="space-y-4">
@@ -328,10 +340,13 @@ export function HistoryView({
       {shown.length > 0 ? (
         <EntryGrid entries={shown} today={today} editingId={editingId} actions={actions} />
       ) : (
-        <p className="py-8 text-center text-sm text-sub">
-          No updates for {shortDay(day)}
-          {person !== "all" ? ` from ${person}` : ""}.
-        </p>
+        <div className="flex items-center justify-center gap-3 py-8">
+          <AmrStill picture={AMR_NO_MATCH_FILTER} size="sm" decorative />
+          <p className="min-w-0 text-sm text-sub">
+            No updates for {shortDay(day)}
+            {person !== "all" ? ` from ${person}` : ""}.
+          </p>
+        </div>
       )}
 
       <ParticipationChart entries={entries} today={today} teamSize={teamSize} />
@@ -381,10 +396,7 @@ export function BlockersView({
         </div>
         {open.length === 0 ? (
           <div className="rounded-lg border border-border bg-surface py-8 text-center text-sm text-sub">
-            <CheckCircle2
-              className="mx-auto mb-2 h-8 w-8 text-success opacity-60"
-              aria-hidden="true"
-            />
+            <AmrStill picture={AMR_CLEAR_ROAD} size="sm" decorative className="mx-auto mb-2" />
             No open blockers. All clear!
           </div>
         ) : (
@@ -396,7 +408,7 @@ export function BlockersView({
               >
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <User className="h-3.5 w-3.5 shrink-0 text-sub" aria-hidden="true" />
-                  <span className="text-sm font-medium text-text">{e.member}</span>
+                  <span className="min-w-0 text-sm font-medium text-text">{e.member}</span>
                   <span className="text-xs text-sub font-data">{shortDay(e.date)}</span>
                   <span className="ml-auto">
                     <BlockerAge entry={e} today={today} />
@@ -444,7 +456,7 @@ export function BlockersView({
                 key={e.id}
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border p-3"
               >
-                <span className="text-sm font-medium text-sub">{e.member}</span>
+                <span className="min-w-0 text-sm font-medium text-sub">{e.member}</span>
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-sm text-sub line-through">{e.blockers}</p>
                   <BlockerDri entry={e} />

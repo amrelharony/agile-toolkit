@@ -15,6 +15,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { Button } from "@/components/ui/button";
 import { QUIZ_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_LEADERBOARD } from "@/lib/mascot/pictures/leaderboard";
 import { dayText, percentText } from "@/lib/quiz-tool/format";
 import { QUIZ_RUN_MODE_LABEL, isExampleRun, runSourceId, weakTopics } from "@/lib/quiz-tool/runs";
 import { missedPrompts } from "@/lib/quiz-tool/team-runs";
@@ -102,7 +103,7 @@ export function ResultsTab({
         tabIndex={-1}
         className="min-w-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <EmptyState icon={BarChart3}>
+        <EmptyState picture={AMR_LEADERBOARD} icon={BarChart3}>
           No results yet. Practise, save a live quiz&apos;s results or play on one screen, and they
           land here.
         </EmptyState>
@@ -132,7 +133,7 @@ export function ResultsTab({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="gap-1.5"
+                  className="h-auto max-w-full gap-1.5 whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                   onClick={() => onPractise(t.practice, t.topic)}
                 >
                   <Target aria-hidden="true" />

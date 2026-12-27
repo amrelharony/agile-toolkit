@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { SectionCard } from "@/components/shared/section-card";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { nextSprintName } from "@/components/sprints/sprint-picker";
@@ -27,6 +28,7 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPRINT_METRICS_ACTIONS } from "@/lib/history/event-actions";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
+import { AMR_SPRINT_METRICS } from "@/lib/mascot/pictures/sprint-metrics";
 import { SAY_DO_GRADE_LABEL } from "@/lib/sprints/metrics";
 import { points, sprintDayLine, sprintNudges } from "@/lib/sprints/hub-view";
 import { sprintTrends, trendTests, type SprintTrendRow } from "@/lib/sprints/trends";
@@ -39,6 +41,7 @@ import { useSprintMigrationStatus } from "@/lib/sprints/migration-status";
 import { seriesFor, todayIso } from "@/lib/sprints/series";
 import { updateSprint } from "@/lib/sprints/store";
 import { usePersistedLocal } from "@/lib/utils/use-persisted";
+import { putBack } from "@/lib/utils/put-back";
 import { undoable } from "@/lib/utils/undoable";
 import { BoardLevelTools, SprintToolCards } from "./components/tool-cards";
 import { Nudges, type SprintNudge } from "./components/nudges";
@@ -64,9 +67,16 @@ import {
   windowSize,
   type TrendWindow,
 } from "./view";
+import { pText } from "@/lib/analytics/p-text";
 
-const SayDoChart = dynamic(() => import("./charts").then((m) => m.SayDoChart), { ssr: false });
-const ChurnChart = dynamic(() => import("./charts").then((m) => m.ChurnChart), { ssr: false });
+const SayDoChart = dynamic(
+  part(() => import("./charts").then((m) => m.SayDoChart)),
+  { ssr: false }
+);
+const ChurnChart = dynamic(
+  part(() => import("./charts").then((m) => m.ChurnChart)),
+  { ssr: false }
+);
 
 const TOOL_ID = "sprint-metrics";
 const NO_SERIES: SprintSeries[] = [];
@@ -80,6 +90,14 @@ const CHECKED_CAP = 200;
 
 const isOpen = (s: Sprint) => s.status === "planned" || s.status === "active";
 
+/**
+ * A name longer than its column breaks, so the table keeps its other columns
+ * in view. The cap is a width: free to break anywhere, the column shrank and
+ * split everyday words ("Personali-sation").
+ */
+const NAME_CLASS =
+  "inline-block max-w-full break-words font-medium text-text md:max-w-[8rem] lg:max-w-[16rem]";
+
 /** The trend table; in the example preview the names are plain text (its sprints aren't the team's). */
 const columnsFor = (preview: boolean): DataTableColumn<SprintTrendRow>[] => [
   {
@@ -88,12 +106,12 @@ const columnsFor = (preview: boolean): DataTableColumn<SprintTrendRow>[] => [
     primary: true,
     cell: (r) =>
       preview ? (
-        <span className="font-medium text-text">{r.sprint.name}</span>
+        <span className={NAME_CLASS}>{r.sprint.name}</span>
       ) : (
         <Link
           href={sprintHref("/sprint", r.sprint.id)}
           aria-label={`${r.sprint.name} (open in the cockpit)`}
-          className="font-medium text-text underline-offset-2 hover:text-accent hover:underline"
+          className={`${NAME_CLASS} underline-offset-2 hover:text-accent hover:underline`}
         >
           {r.sprint.name}
         </Link>
@@ -148,7 +166,7 @@ export function SprintMetricsClient() {
   const kanbanBoards = useWorkspaceStore((s) => s.kanbanBoards);
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [creating, setCreating] = useState(false);
   const [example, setExample] = useState<MetricsExample | null>(null);
   const [pointsFor, setPointsFor] = useState<string | null>(null);
@@ -235,7 +253,8 @@ export function SprintMetricsClient() {
   // Points for a finished sprint that has none, with Undo; it isn't a close.
   const pointsSprint = pointsFor ? sprints.find((s) => s.id === pointsFor) : undefined;
   const addPoints = (sprint: Sprint, done: number) => {
-    const before = useWorkspaceStore.getState().sprints.find((s) => s.id === sprint.id);
+    const stored = () => useWorkspaceStore.getState().sprints.find((s) => s.id === sprint.id);
+    const before = stored();
     if (!before) return;
     const label = `Added ${points(done)} to ${sprint.name}`;
     undoable({
@@ -243,7 +262,13 @@ export function SprintMetricsClient() {
       apply: () => {
         updateSprint(sprint.id, { pointsCompleted: done });
       },
-      revert: () => useWorkspaceStore.getState().upsertSprint(before),
+      revert: () => {
+        const now = stored();
+        if (!now) return;
+        useWorkspaceStore
+          .getState()
+          .upsertSprint(putBack(now, before, { ...before, pointsCompleted: done }));
+      },
     });
     announce(label);
   };
@@ -309,6 +334,7 @@ export function SprintMetricsClient() {
     return wrap(
       <div className="space-y-6">
         <EmptyState
+          picture={AMR_SPRINT_METRICS}
           icon={BarChart3}
           action={
             <div className="flex flex-wrap justify-center gap-2">
@@ -380,7 +406,7 @@ export function SprintMetricsClient() {
       {running && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-4 py-3 text-sm">
           <p className="min-w-0 flex-1 text-text">
-            <span className="font-medium">{running.name}</span>{" "}
+            <span className="min-w-0 font-medium">{running.name}</span>{" "}
             {running.status === "active" ? "is running" : "is planned"} ·{" "}
             {sprintDayLine(running, today)}. Its burndown, blockers and close live in the cockpit.
           </p>
@@ -405,6 +431,7 @@ export function SprintMetricsClient() {
           unit={["sprint with its points", "sprints with their points"]}
           action="Close"
           what="the trend"
+          amr
         />
       )}
 
@@ -413,7 +440,9 @@ export function SprintMetricsClient() {
       )}
 
       {charts && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        // grid-cols-1: a column may be narrower than an open table, which then
+        // scrolls in its own card instead of widening the page on a phone.
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <SectionCard title="Say/do by sprint" titleSize="base">
             <ChartFigure
               label="Say/do by sprint"
@@ -501,8 +530,8 @@ export function SprintMetricsClient() {
             <p className="text-sm text-text">
               Say/do:{" "}
               {tests.sayDo.significant
-                ? `trending ${tests.sayDo.trend} (Mann-Kendall, p = ${tests.sayDo.pValue.toFixed(2)}).`
-                : `no significant trend (Mann-Kendall, p = ${tests.sayDo.pValue.toFixed(2)}).`}
+                ? `trending ${tests.sayDo.trend} (Mann-Kendall, ${pText(tests.sayDo.pValue)}).`
+                : `no significant trend (Mann-Kendall, ${pText(tests.sayDo.pValue)}).`}
             </p>
           ) : (
             <NotEnoughData
@@ -517,8 +546,8 @@ export function SprintMetricsClient() {
             <p className="text-sm text-text">
               Scope churn:{" "}
               {tests.churn.significant
-                ? `trending ${tests.churn.trend} (Mann-Kendall, p = ${tests.churn.pValue.toFixed(2)}).`
-                : `no significant trend (Mann-Kendall, p = ${tests.churn.pValue.toFixed(2)}).`}
+                ? `trending ${tests.churn.trend} (Mann-Kendall, ${pText(tests.churn.pValue)}).`
+                : `no significant trend (Mann-Kendall, ${pText(tests.churn.pValue)}).`}
             </p>
           ) : (
             <NotEnoughData

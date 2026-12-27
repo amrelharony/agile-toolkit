@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -556,5 +556,51 @@ describe("review fixes", () => {
     undoLast();
     expect(ws().whiteboardObjects?.[0].sourceRef).toEqual({ tool: "cynefin", entityId: "c1" });
     expect(ws().whiteboardObjects?.[0].version).toBe(3);
+  });
+
+  it("Undo of a delete puts the item back in its place", () => {
+    seed([
+      item({ id: "a", title: "First" }),
+      item({ id: "b", title: "Second" }),
+      item({ id: "c", title: "Third" }),
+    ]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Delete First" }));
+    undoLast();
+    expect(items().map((x) => x.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("'Clear the answers' hands focus to the first question", () => {
+    renderPage();
+    answer(/known best practice/, "No");
+    fireEvent.click(screen.getByRole("button", { name: "Clear the answers" }));
+    expect(screen.queryByRole("button", { name: "Clear the answers" })).toBeNull();
+    const questions = screen.getByRole("group", { name: "Make sense of it" });
+    expect(within(questions).getAllByRole("radio")[0]).toHaveFocus();
+  });
+
+  it("Ctrl+Enter and Escape in the reason hand focus back to it; clicking away doesn't", async () => {
+    seed([item({ rationale: "Nobody knows" })]);
+    renderPage();
+    const edit = () => {
+      fireEvent.click(screen.getByRole("button", { name: /Edit$/ }));
+      return screen.getByRole("textbox", { name: /^Why New pricing page is Complex/ });
+    };
+    let box = edit();
+    fireEvent.change(box, { target: { value: "Customers surprise us" } });
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    expect(items()[0].rationale).toBe("Customers surprise us");
+    await waitFor(() => expect(screen.getByRole("button", { name: /Edit$/ })).toHaveFocus());
+
+    box = edit();
+    fireEvent.change(box, { target: { value: "Not this" } });
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(items()[0].rationale).toBe("Customers surprise us");
+    await waitFor(() => expect(screen.getByRole("button", { name: /Edit$/ })).toHaveFocus());
+
+    box = edit();
+    act(() => screen.getByLabelText(/^Problem/).focus());
+    await act(() => Promise.resolve());
+    expect(screen.getByLabelText(/^Problem/)).toHaveFocus();
   });
 });

@@ -33,9 +33,11 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Sparkles, ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { AmrStill } from "@/components/shared/amr-still";
 import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import type { Kudos } from "@/lib/stores/workspace-types";
+import { AMR_WELL_PLAYED } from "@/lib/mascot/pictures/well-played";
 import { isExampleId } from "@/lib/utils/example-id";
 import { KudosCard } from "./kudos-card";
 import { KudosThreadReply } from "./kudos-thread-reply";
@@ -74,7 +76,7 @@ interface FeedEntry {
   parent: Kudos;
   /** Other kudos folded into the same dedup cluster (most recent first). */
   clusterSiblings: Kudos[];
-  /** Replies (depth-1) under this parent, in send-time order. */
+  /** Replies (depth-1) to any card of the cluster, in send-time order. */
   replies: Kudos[];
 }
 
@@ -106,12 +108,13 @@ function buildFeed(kudos: Kudos[]): FeedEntry[] {
     }
   });
 
-  // Dedup-cluster fold. Group by llmDedupGroup; the most-recent row in
-  // the group is the visible parent, the rest become clusterSiblings.
-  // Rows WITHOUT a group stand alone (group key = row.id).
+  // Dedup-cluster fold. A repeat's llmDedupGroup is the id of the first card
+  // it repeats, which has no group itself, so a row without one is keyed by
+  // its own id. The most-recent row in the group is the visible parent, the
+  // rest become clusterSiblings.
   const byCluster = new Map<string, Kudos[]>();
   for (const t of tops) {
-    const key = t.llmDedupGroup ?? `__solo:${t.id}`;
+    const key = t.llmDedupGroup ?? t.id;
     const arr = byCluster.get(key) ?? [];
     arr.push(t);
     byCluster.set(key, arr);
@@ -122,15 +125,16 @@ function buildFeed(kudos: Kudos[]): FeedEntry[] {
   const seenKeys = new Set<string>();
   const entries: FeedEntry[] = [];
   for (const t of tops) {
-    const key = t.llmDedupGroup ?? `__solo:${t.id}`;
+    const key = t.llmDedupGroup ?? t.id;
     if (seenKeys.has(key)) continue;
     seenKeys.add(key);
     const cluster = byCluster.get(key) ?? [t];
     const sorted = cluster.slice().sort((a, b) => Date.parse(a.sentAt) - Date.parse(b.sentAt));
     const parent = sorted[sorted.length - 1];
     const siblings = sorted.slice(0, -1).reverse(); // newest-first under parent
-    const replies = (repliesByParent.get(parent.id) ?? [])
-      .slice()
+    // Every card's replies, so an answer to one now folded away still shows.
+    const replies = cluster
+      .flatMap((k) => repliesByParent.get(k.id) ?? [])
       .sort((a, b) => Date.parse(a.sentAt) - Date.parse(b.sentAt));
     entries.push({ parent, clusterSiblings: siblings, replies });
   }
@@ -172,7 +176,7 @@ export function KudosWall({
           aria-live="polite"
           className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border bg-surface/40 px-6 py-12 text-center"
         >
-          <Sparkles className="h-8 w-8 text-accent/40" aria-hidden="true" />
+          <AmrStill picture={AMR_WELL_PLAYED} decorative />
           <p className="text-sm text-text">No kudos yet</p>
           <p className="text-xs text-sub max-w-sm">
             Send the first one with the form on the left. Kudos appear here for everyone in the

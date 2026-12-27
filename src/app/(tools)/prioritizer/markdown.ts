@@ -9,7 +9,7 @@ import type { BacklogItem, PrioritizationItem } from "@/lib/stores/workspace-typ
 import { decidedOrder } from "@/lib/prioritization/rank";
 import { evaluateItem, method } from "@/lib/prioritization/methods";
 import { HUB_METHODS, countText, listText, methodPlaces, methodText } from "./method-text";
-import { consensusPlaces, consensusScore, placeText, rankOf } from "./order";
+import { consensusPlaces, consensusScore, orderPlaces, placeText, rankOf } from "./order";
 import type { OrderAnalysis } from "./verdict";
 
 /** A table cell: pipes escaped and line breaks flattened, so a name can't break the row. */
@@ -44,6 +44,7 @@ export function toMarkdown(input: {
 }): string {
   const { items, rows, analysis, verdict } = input;
   const ordered = decidedOrder(items);
+  const order = orderPlaces(items);
   const ranked = ordered.filter((i) => rankOf(i) !== undefined);
   const unranked = ordered.filter((i) => rankOf(i) === undefined);
   const nameOf = (id: string) => items.find((i) => i.id === id)?.name.trim() || "Untitled item";
@@ -56,7 +57,7 @@ export function toMarkdown(input: {
       ? "No order decided yet."
       : table(
           ["#", "Item", ...METHOD_HEADERS],
-          ranked.map((i) => [rankOf(i) as number, nameOf(i.id), ...scoresRow(i)])
+          ranked.map((i) => [order.get(i.id) as number, nameOf(i.id), ...scoresRow(i)])
         )
   );
 

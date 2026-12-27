@@ -1,8 +1,8 @@
 /**
  * The trend in one sentence, from the same summary as the charts: how often
- * the team met its commitment, what it carried over and how much its scope
- * changed mid-sprint. Null below MIN_SAMPLE.average finished sprints, where
- * the page says how many more to close instead.
+ * the team met its commitment or did more, what it carried over and how much
+ * its scope changed mid-sprint. Null below MIN_SAMPLE.average finished
+ * sprints, where the page says how many more to close instead.
  */
 
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";

@@ -14,6 +14,7 @@ import {
 } from "@/lib/retro/recurring-themes";
 import { customFormatFrom } from "@/lib/retro/custom-format";
 import { buildExample } from "@/app/(tools)/retro-actions/example";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 /**
  * Recurring themes across past retros (lib/retro/recurring-themes): words
@@ -58,6 +59,23 @@ describe("the shared words", () => {
     expect(groups).toEqual([
       { name: "staging", cardIds: ["1", "2", "3"], retros: ["r1", "r2", "r3"] },
     ]);
+  });
+
+  it("never come from a link or an email address", () => {
+    const groups = keywordRecurring([
+      { id: "1", retro: "r1", text: "Staging down https://ci.example.com/1" },
+      { id: "2", retro: "r2", text: "Staging slow, ask sam@example.com" },
+      { id: "3", retro: "r3", text: "Staging again www.example.com/3" },
+      { id: "4", retro: "r1", text: "https://git.example.com/4" },
+    ]);
+    expect(groups.map((g) => [g.name, g.cardIds])).toEqual([["staging", ["1", "2", "3"]]]);
+    expect(
+      keywordRecurring([
+        { id: "1", retro: "r1", text: "https://ci.example.com/1" },
+        { id: "2", retro: "r2", text: "https://git.example.com/2" },
+        { id: "3", retro: "r3", text: "sam@example.com" },
+      ])
+    ).toEqual([]);
   });
 
   it("put each card in one theme, the widest first", () => {
@@ -332,6 +350,16 @@ describe("what Amr reads, and his answer", () => {
     expect(input.retros.map((r) => r.n)).toEqual([1, 2, 3, 4]);
     expect(input.retros[0].date).toBe("2026-10-02");
   });
+
+  it.each([
+    ["Africa/Cairo", CAIRO_NEW_YEAR, "2027-01-01"],
+    ["America/New_York", NEW_YORK_EVENING, "2026-12-24"],
+  ])("dates a retro by the clock in %s", (zone, archivedAt, day) =>
+    inZone(zone, () => {
+      const board = { ...past("r1", "2026-12-01", [card("a", "staging down")]), archivedAt };
+      expect(themesInput([board]).input.retros).toEqual([{ n: 1, date: day }]);
+    })
+  );
 
   it("maps Amr's themes back, drops unknown ids, and keeps only three-retro themes", () => {
     const { boards } = buildExample(NOW);

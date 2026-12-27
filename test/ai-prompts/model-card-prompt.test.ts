@@ -68,26 +68,27 @@ describe("generateModelCardPrompts", () => {
 
   it("gives a whole id when another card's id ends the same way, as the page does", () => {
     // Ids an agent chose itself can share their last 8 characters. The
-    // sixth card is past the prompt's five, but the page shows the first
-    // one's whole id because of it, so the prompt must too.
+    // oldest of six cards is past the prompt's five, but the page shows the
+    // last one's whole id because of it, so the prompt must too.
     const named = (id: string, modelName: string): ModelCard => ({ ...card, id, modelName });
     const [p] = generateModelCardPrompts({
       items: [
-        named("gpt4-card-current", "GPT-4"),
+        named("llama-card-current", "Llama"),
         named("modelCard_Q7xK2mPz", "Cirrus"),
         named("modelCard_R8yL3nQa", "Nimbus"),
         named("modelCard_S9zM4oRb", "Stratus"),
         named("modelCard_T1aN5pSc", "Cumulus"),
-        named("llama-card-current", "Llama"),
+        named("gpt4-card-current", "GPT-4"),
       ],
     });
     expect(headings(p.prompt)).toEqual([
-      "### GPT-4 (ID gpt4-card-current)",
       "### Cirrus (ID Q7xK2mPz)",
       "### Nimbus (ID R8yL3nQa)",
       "### Stratus (ID S9zM4oRb)",
       "### Cumulus (ID T1aN5pSc)",
+      "### GPT-4 (ID gpt4-card-current)",
     ]);
+    expect(p.prompt).toContain("(Showing the latest 5 of 6 cards)");
   });
 
   it("offers nothing with no cards", () => {

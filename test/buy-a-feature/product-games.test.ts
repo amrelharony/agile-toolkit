@@ -60,6 +60,7 @@ import {
   TOOL_LIST_MAX,
   type ProductGame,
 } from "@/lib/stores/workspace-types";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 /**
  * The product games beside Buy-a-Feature (feature tree, design the box,
@@ -673,6 +674,18 @@ describe("a game as a whole", () => {
     for (const md of [t, b, f]) expect(md.endsWith(PRODUCT_GAMES_CREDIT)).toBe(true);
     expect(PRODUCT_GAMES_CREDIT).not.toMatch(/innovation game/i);
     expect(gameToMarkdown(tree())).toContain("Nothing in it yet.");
+  });
+
+  // As the games list dates it when two games share a name.
+  it("gives the days it was started and finished on the reader's clock", async () => {
+    const played = (at: string) =>
+      gameToMarkdown(tree({ status: "finished", createdAt: at, finishedAt: at }));
+    await inZone("Africa/Cairo", () => {
+      expect(played(CAIRO_NEW_YEAR)).toContain("Started 1 Jan 2027, finished 1 Jan 2027.");
+    });
+    await inZone("America/New_York", () => {
+      expect(played(NEW_YORK_EVENING)).toContain("Started 24 Dec 2026, finished 24 Dec 2026.");
+    });
   });
 
   it("names the games in our own words, never the marked ones", () => {

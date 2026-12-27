@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Timer } from "lucide-react";
 import { DockOvertime } from "@/components/timer/dock-overtime";
+import { DockPauseButton } from "@/components/timer/dock-pause-button";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
 import {
   formatClock,
@@ -27,12 +28,14 @@ export function useFlowClock(): { timer: DockedTimer | null; remaining: number }
 /**
  * The round's clock, large, while this page holds the dock: "Dot game
  * round 2 · 02:31", or "Time's up" with the overtime. The dock says
- * "time's up" and rings; this only shows it.
+ * "time's up" and rings; this only shows it, and runs on a clock the pill
+ * paused on another page.
  */
 export function FlowClock({ className }: { className?: string }) {
   const { timer, remaining } = useFlowClock();
   if (!timer) return null;
   const up = timer.endsAt === null && remaining === 0;
+  const paused = timer.endsAt === null && !up;
   return (
     <p className={className}>
       <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2 rounded-md border border-border bg-card px-3 py-2">
@@ -42,6 +45,8 @@ export function FlowClock({ className }: { className?: string }) {
           {up ? "Time's up" : formatClock(remaining)}
         </span>
         {up && <DockOvertime timer={timer} className="text-sm text-sub" />}
+        {paused && <span className="text-sm text-sub">Paused</span>}
+        {!up && <DockPauseButton timer={timer} />}
       </span>
     </p>
   );

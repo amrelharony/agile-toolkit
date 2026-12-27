@@ -1056,6 +1056,11 @@ describe("sprint board", () => {
     fireEvent.blur(input);
     expect(flowBoard()!.wipLimits.ready).toBe(4);
     expect(screen.queryByRole("spinbutton", { name: "WIP limit for Done" })).toBeNull();
+    // A limit is a whole number: 4.5 keeps the 4, and the field says so.
+    fireEvent.change(input, { target: { value: "4.5" } });
+    fireEvent.blur(input);
+    expect(flowBoard()!.wipLimits.ready).toBe(4);
+    expect(input).toHaveValue(4);
   });
 
   it("exports the board on screen as Markdown", () => {
@@ -1074,10 +1079,10 @@ describe("sprint board", () => {
     seed({ stories: [] });
     renderBoard();
     expect(screen.getByText(/No stories in Sprint 7 yet/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Plan stories into Sprint 7" })).toHaveAttribute(
-      "href",
-      "/sprint-planning?sprint=s7"
-    );
+    const plan = screen.getByRole("link", { name: "Plan stories into Sprint 7" });
+    expect(plan).toHaveAttribute("href", "/sprint-planning?sprint=s7");
+    // A long sprint name wraps: it made the page 507 px wide on a 360 px phone.
+    expect(plan).toHaveClass("max-w-full", "whitespace-normal");
   });
 
   it("shows a long To do against its limit without a nudge, and a move back says only the move", async () => {
@@ -1574,7 +1579,15 @@ describe("flow board markdown and example", () => {
       NOW
     );
     // Started 3 days ago, done yesterday: 3 days with both ends counted.
-    expect(md.split("\n")).toContain("- Wallet (cycle time 3.0 days)");
+    expect(md.split("\n")).toContain("- Wallet (cycle time 3 days)");
+    const sameDay = toMarkdown(
+      {
+        cards: [card("b", "Copy", { column: "done", startedAt: ago(1), completedAt: ago(1) })],
+        wipLimits: LIMITS,
+      },
+      NOW
+    );
+    expect(sameDay.split("\n")).toContain("- Copy (cycle time 1 day)");
   });
 
   it("the example shows assignees, a blocked card and an age in column", () => {

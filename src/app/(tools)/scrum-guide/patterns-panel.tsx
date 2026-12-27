@@ -25,6 +25,7 @@ import { Puzzle, Search } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
@@ -42,6 +43,9 @@ import { useToolAi } from "@/lib/ai/use-tool-ai";
 import { generateScrumGuidePrompts } from "@/lib/ai-prompts/scrum-guide";
 import { cheer } from "@/lib/celebrate/cheer";
 import { SCRUM_GUIDE_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
+import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
+import { AMR_PATTERNS } from "@/lib/mascot/pictures/patterns";
 import type { GuideSectionId } from "@/lib/scrum-guide/ids";
 import {
   PATTERN_TROUBLES,
@@ -85,6 +89,7 @@ import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { buildExample } from "./example";
 import { patternsToMarkdown } from "./markdown";
 import { PatternCard, patternCardId } from "./pattern-card";
@@ -466,13 +471,18 @@ export function PatternsPanel({
       return true;
     }
     if (!applyStatus(m.patternId, "trying", { quiet: true })) return false;
+    const put = currentMark(m.patternId);
     undoable({
       id: `scrum-pattern-tried-${m.patternId}`,
       kind: "success",
       label: markedLine(m.patternId, "trying"),
       // Already marked above, so a refusal could keep the suggestion.
       apply: () => {},
-      revert: () => restoreMark(m.patternId, saved),
+      // Its status or its look back changed since: that stays.
+      revert: () => {
+        if (!stillSaved(currentMark(m.patternId), put, patternName(m.patternId))) return;
+        restoreMark(m.patternId, saved);
+      },
     });
     return true;
   };
@@ -516,7 +526,7 @@ export function PatternsPanel({
             type="button"
             size="sm"
             variant="ghost"
-            className="h-auto min-w-0 whitespace-normal text-left text-accent underline underline-offset-2"
+            className="h-auto md-fine:h-auto min-w-0 whitespace-normal text-left text-accent underline underline-offset-2"
             onClick={() => showCard(id)}
             aria-label={`Show ${patternName(id)}`}
           >
@@ -534,6 +544,7 @@ export function PatternsPanel({
     <div className="min-w-0 space-y-6">
       {(log?.marks.length ?? 0) === 0 && (
         <EmptyState
+          picture={AMR_PATTERNS}
           icon={Puzzle}
           action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
         >
@@ -611,9 +622,17 @@ export function PatternsPanel({
         {(ai.available || ai.reason === "loading") && (
           <p className="text-xs text-sub">{PATTERN_MATCH_AI_SENDS}</p>
         )}
-        <p role="status" className={describeMessage ? "text-xs text-sub" : "sr-only"}>
-          {describeMessage}
-        </p>
+        <div className={describeMessage ? "flex items-center gap-3" : "contents"}>
+          {describeMessage === NO_PATTERN_MATCH && (
+            <AmrStill picture={AMR_NO_MATCH_SEARCH} size="xs" decorative />
+          )}
+          <p
+            role="status"
+            className={describeMessage ? "min-w-0 flex-1 text-xs text-sub" : "sr-only"}
+          >
+            {describeMessage}
+          </p>
+        </div>
         {found && found.items.length > 0 && (
           <AiSuggestions
             items={found.items}
@@ -701,7 +720,9 @@ export function PatternsPanel({
           </p>
         )}
         {shown.length === 0 ? (
-          <p className="text-sm text-sub">No pattern has that mark yet.</p>
+          <AmrBeside picture={AMR_NO_MATCH_FILTER}>
+            <p className="text-sm text-sub">No pattern has that mark yet.</p>
+          </AmrBeside>
         ) : (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2">
             {shown.map((card) => {

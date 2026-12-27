@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -24,11 +24,16 @@ import { usePersisted } from "@/lib/utils/use-persisted";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { TECH_RADAR_ACTIONS } from "@/lib/history/event-actions";
 import { generateTechRadarPrompts } from "@/lib/ai-prompts/tech-radar";
+import { AMR_TECH_RADAR } from "@/lib/mascot/pictures/tech-radar";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
+import { focusSoon } from "@/lib/utils/focus-soon";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { themed, tint } from "@/lib/utils/theme-color";
 import { toast } from "@/lib/utils/toast";
+import { removeWithUndo } from "@/lib/utils/undoable";
+import { DOT_RADIUS, RADAR_CENTER, RADAR_RADIUS, RADAR_SIZE, placeBlips } from "./place-blips";
 
 type Ring = "adopt" | "trial" | "assess" | "hold";
 type Quadrant = "languages_frameworks" | "tools" | "platforms" | "techniques";
@@ -79,7 +84,7 @@ const QUADRANT_INDEX: Record<Quadrant, number> = {
 type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
 // Sector index → the corner of the radar it is drawn in. Must follow the
-// angle maths in projectBlip / quadrantWedge (index 0 starts at -90°, top).
+// angle maths in placeBlips / quadrantWedge (index 0 starts at -90°, top).
 const SECTOR_CORNER: Corner[] = ["top-right", "bottom-right", "bottom-left", "top-left"];
 
 const CORNER_ARROW: Record<Corner, string> = {
@@ -102,50 +107,6 @@ const QUADRANT_LEGEND: { id: Quadrant; label: string; corner: Corner }[] = (
     corner,
   }))
 );
-
-const RADAR_SIZE = 300;
-const RADAR_CENTER = RADAR_SIZE / 2;
-const RADAR_RADIUS = RADAR_CENTER - 6;
-
-/**
- * Cheap djb2 string hash, returns a non-negative integer in [0, 2^31).
- */
-function djb2(s: string): number {
-  let h = 5381;
-  for (let i = 0; i < s.length; i++) {
-    h = ((h << 5) + h + s.charCodeAt(i)) | 0;
-  }
-  return Math.abs(h);
-}
-
-/**
- * Project a blip into x/y on the 300x300 radar.
- *
- * Uses two independent deterministic hashes of the blip id (one for the
- * angular fraction, one for the radial fraction) so dots within a sector
- * spread across both axes. The previous implementation derived both from
- * the same hash via a 7-bit shift, which left r1 and r2 strongly
- * correlated and caused dots to clump along a diagonal line per quadrant.
- */
-function projectBlip(blip: Blip): { x: number; y: number } {
-  const r1 = (djb2(blip.id) % 1000) / 1000; // angular fraction
-  const r2 = (djb2(blip.id + "_y") % 1000) / 1000; // radial fraction
-  // Each ring is 1/4 of the radius. inner padding so the dot doesn't sit
-  // exactly on the ring divider.
-  const ringIdx = RING_INDEX[blip.ring];
-  const ringInner = (ringIdx / 4) * RADAR_RADIUS + 8;
-  const ringOuter = ((ringIdx + 1) / 4) * RADAR_RADIUS - 8;
-  const radius = ringInner + (ringOuter - ringInner) * r2;
-  // Quadrant 0 = top-right (angle in (-90, 0)), going clockwise.
-  // Map index → starting angle (degrees), 90deg sector wide.
-  const sectorStart = -90 + QUADRANT_INDEX[blip.quadrant] * 90;
-  const angleDeg = sectorStart + 6 + r1 * (90 - 12); // 6deg padding each side
-  const angleRad = (angleDeg * Math.PI) / 180;
-  return {
-    x: RADAR_CENTER + Math.cos(angleRad) * radius,
-    y: RADAR_CENTER + Math.sin(angleRad) * radius,
-  };
-}
 
 function quadrantWedge(quadrantIdx: number, ringIdx: number): string {
   // SVG path for one wedge of one ring (an annular sector).
@@ -199,6 +160,8 @@ export function TechRadarClient() {
   const [ring, setRing] = useState<Ring>("assess");
   const [quadrant, setQuadrant] = useState<Quadrant>("tools");
   const [description, setDescription] = useState("");
+  const nameRef = useRef<HTMLInputElement>(null);
+  const ringPickers = useRef(new Map<string, HTMLButtonElement>());
 
   const addBlip = () => {
     if (!name.trim()) return;
@@ -232,6 +195,8 @@ export function TechRadarClient() {
     });
     setName("");
     setDescription("");
+    // The button is off until the next name is typed: go to the box for it.
+    focusSoon(() => nameRef.current);
   };
 
   const moveBlip = (id: string, nextRing: Ring) => {
@@ -253,6 +218,8 @@ export function TechRadarClient() {
       );
     });
     if (skip) return;
+    // Its row is drawn again under the other ring: focus follows it there.
+    focusSoon(() => ringPickers.current.get(id));
     log(TECH_RADAR_ACTIONS.BLIP_MOVED, {
       blipId: id,
       name: logPayload.name,
@@ -266,9 +233,14 @@ export function TechRadarClient() {
     // updater so a rapid move+remove sequence logs the actual
     // pre-removal values, not the closure's snapshot.
     let snapshot: Blip | undefined;
-    setBlips((s) => {
-      snapshot = s.find((b) => b.id === id);
-      return s.filter((b) => b.id !== id);
+    removeWithUndo<Blip>({
+      label: `Removed “${blips.find((b) => b.id === id)?.name ?? "the blip"}”`,
+      update: (fn) =>
+        setBlips((s) => {
+          snapshot ??= s.find((b) => b.id === id);
+          return fn(s);
+        }),
+      match: (b) => b.id === id,
     });
     log(TECH_RADAR_ACTIONS.BLIP_REMOVED, {
       blipId: id,
@@ -283,6 +255,15 @@ export function TechRadarClient() {
     for (const b of blips) map[b.ring].push(b);
     return map;
   }, [blips]);
+
+  /** Its ring's list went with a removed blip: the next blip in the rings below, else above, else the name box. */
+  const placeAfter = (id: string) => {
+    const listed = RINGS.flatMap((r) => blipsByRing[r.id]);
+    const at = listed.findIndex((b) => b.id === id);
+    const near = listed[at + 1] ?? listed[at - 1];
+    const row = near && ringPickers.current.get(near.id)?.closest("li");
+    return row?.querySelector<HTMLElement>("[data-remove-row]") ?? nameRef.current;
+  };
 
   const recentlyMoved = useMemo(
     // R5: also require `d >= 0` — a future `movedAt` (typo or imported
@@ -323,10 +304,16 @@ export function TechRadarClient() {
   // Pre-project all blips for the SVG. Each blip gets a number (its place in
   // the list, i.e. the order it was added) drawn on its dot and shown next to
   // its name in the ring lists, so the radar reads without hovering.
-  const projected = useMemo(
-    () => blips.map((b, i) => ({ blip: b, num: i + 1, ...projectBlip(b) })),
-    [blips]
-  );
+  const projected = useMemo(() => {
+    const places = placeBlips(
+      blips.map((b) => ({
+        id: b.id,
+        ring: RING_INDEX[b.ring],
+        sector: QUADRANT_INDEX[b.quadrant],
+      }))
+    );
+    return blips.map((b, i) => ({ blip: b, num: i + 1, ...places[i] }));
+  }, [blips]);
   const blipNumber = useMemo(() => new Map(blips.map((b, i) => [b.id, i + 1])), [blips]);
 
   return (
@@ -354,7 +341,7 @@ export function TechRadarClient() {
           icon={Activity}
           label="By ring"
           value={`${blipsByRing.adopt.length}/${blipsByRing.trial.length}/${blipsByRing.assess.length}/${blipsByRing.hold.length}`}
-          hint="adopt/trial/assess/hold"
+          hint="adopt / trial / assess / hold"
         />
         <StatCard
           variant="compact"
@@ -378,6 +365,7 @@ export function TechRadarClient() {
         <ReadyFieldset>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-2">
             <Input
+              ref={nameRef}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Name (e.g. Bun, RSC, Postgres)"
@@ -431,7 +419,7 @@ export function TechRadarClient() {
       </div>
 
       {blips.length === 0 ? (
-        <EmptyState icon={Compass}>
+        <EmptyState picture={AMR_TECH_RADAR} icon={Compass}>
           No blips yet. Add the first technology, language, or technique above.
         </EmptyState>
       ) : (
@@ -500,7 +488,7 @@ export function TechRadarClient() {
                       <circle
                         cx={x}
                         cy={y}
-                        r={7}
+                        r={DOT_RADIUS}
                         fill={themed(color)}
                         stroke="var(--bg)"
                         strokeWidth={1}
@@ -578,9 +566,9 @@ export function TechRadarClient() {
                 {blipsByRing[r.id].length === 0 ? (
                   <p className="text-xs text-sub">No blips in this ring.</p>
                 ) : (
-                  <div className="space-y-1.5">
+                  <ul className="space-y-1.5">
                     {blipsByRing[r.id].map((b) => (
-                      <div key={b.id} className="rounded-md border border-border bg-bg p-2 text-xs">
+                      <li key={b.id} className="rounded-md border border-border bg-bg p-2 text-xs">
                         <div className="flex items-start gap-2">
                           <span
                             className="shrink-0 min-w-[1.25rem] h-5 px-1 rounded-full text-xs font-bold font-data flex items-center justify-center text-bg"
@@ -603,7 +591,11 @@ export function TechRadarClient() {
                           <div className="flex items-center gap-1 shrink-0">
                             <Select value={b.ring} onValueChange={(v) => moveBlip(b.id, v as Ring)}>
                               <SelectTrigger
-                                className="h-9 sm:h-7 text-xs bg-surface border-border w-20"
+                                ref={(el) => {
+                                  if (el) ringPickers.current.set(b.id, el);
+                                  else ringPickers.current.delete(b.id);
+                                }}
+                                className="h-9 sm:h-7 text-xs bg-surface border-border w-24"
                                 aria-label={`Move ${b.name} to ring`}
                               >
                                 <SelectValue />
@@ -619,7 +611,14 @@ export function TechRadarClient() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              onClick={() => removeBlip(b.id)}
+                              data-remove-row
+                              onClick={(e) =>
+                                removeFocusedRow(
+                                  e.currentTarget,
+                                  () => removeBlip(b.id),
+                                  () => placeAfter(b.id)
+                                )
+                              }
                               className="p-0 text-sub hover:text-danger"
                               aria-label={`Remove ${b.name}`}
                             >
@@ -627,9 +626,9 @@ export function TechRadarClient() {
                             </Button>
                           </div>
                         </div>
-                      </div>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 )}
               </div>
             ))}

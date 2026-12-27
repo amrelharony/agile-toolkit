@@ -55,6 +55,7 @@ COMPANION_SPEC = ROOT / "docs" / "mascot" / "companion-scenes.json"
 EXPANSION_SPEC = ROOT / "docs" / "mascot" / "expansion-sheets.json"
 REFINED = ROOT / "docs" / "mascot" / "refined-original-release.json"
 CONTEXT_SPEC = ROOT / "docs" / "mascot" / "context-sheets.json"
+REACTION_SPEC = ROOT / "docs" / "mascot" / "reaction-sheets.json"
 CELL_W, CELL_H, PACK_H, HEADROOM = 192, 208, 224, 16
 FLOOR_ROW = 201 + HEADROOM  # the lowest row of his shoes in a 1x pack cell
 SKIN_MAX, SIZE_OFF = 3.0, 0.05
@@ -118,11 +119,14 @@ def clothes(cell: Image.Image) -> dict:
 
 
 def head_kinds() -> set[str]:
-    """Frames the builder lines up on the hair, not the feet."""
+    """Frames whose lowest point isn't held to the floor row."""
     spec = json.loads(CONTEXT_SPEC.read_text(encoding="utf-8"))
     out = set(OFF_FLOOR)
     for s in spec["sheets"]:
         out |= {slot["id"] for slot in s["slots"] if slot.get("kind") == "head"}
+    # A hop drawn off the floor, on the reaction sheets, is meant to be there.
+    for s in json.loads(REACTION_SPEC.read_text(encoding="utf-8"))["sheets"]:
+        out |= {slot["id"] for slot in s["slots"] if slot.get("place") == "sheet"}
     return out
 
 

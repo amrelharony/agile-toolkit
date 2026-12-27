@@ -141,7 +141,8 @@ const BufferParams = z
     sprintId: SprintIdParam,
     pct: z
       .number()
-      .gt(0)
+      // As the page's form: a share under 0.05 rounds to 0, which is no buffer.
+      .min(1)
       .max(BUFFER_PCT_MAX)
       .optional()
       .describe(`A share of the sprint's planned points, 1–${BUFFER_PCT_MAX}.`),

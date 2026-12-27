@@ -31,9 +31,10 @@ import {
 import { BarPopover, ChipButton, ToggleButton, useBarLayout } from "./primitives";
 import { rememberStylePick } from "../../hooks/use-style-patch";
 
-/** The colour every one of `stickies` has (lower case), or null when they differ. */
+/** The colour every one of `stickies` has (lower case), or null when they
+ * differ. One that came without a colour (the validator lets it by) has none. */
 function sharedColor(stickies: readonly WhiteboardSticky[]): string | null {
-  return sharedValue(stickies, (o) => o.color.toLowerCase());
+  return sharedValue(stickies, (o) => (o.color as string | undefined)?.toLowerCase() || undefined);
 }
 
 /** A dot's fill: the one colour, or a split of up to four for a mix. */
@@ -103,7 +104,13 @@ export function StickyColorSection({ sel, onPatch }: SectionProps) {
   };
   if (sheet) return <StickyColorSwatches stickies={stickies} onPick={pick} />;
   const name =
-    current === null ? "Mixed" : STICKY_COLORS.includes(current) ? colorName(current) : "Custom";
+    current === null
+      ? stickies.some((o) => o.color)
+        ? "Mixed"
+        : "None"
+      : STICKY_COLORS.includes(current)
+        ? colorName(current)
+        : "Custom";
   return (
     <BarPopover
       label="Sticky colour"
@@ -116,7 +123,7 @@ export function StickyColorSection({ sel, onPatch }: SectionProps) {
             aria-hidden="true"
             data-swatch-dot=""
             className="h-3.5 w-3.5 rounded-full border border-black/20"
-            style={{ background: dotBackground(stickies.map((o) => o.color)) }}
+            style={{ background: dotBackground(stickies.map((o) => o.color || "transparent")) }}
           />
         </ChipButton>
       }
@@ -131,9 +138,9 @@ function sharedInk(stickies: readonly WhiteboardSticky[]): string | null {
   return sharedValue(stickies, (o) => o.textColor?.toLowerCase() ?? "auto");
 }
 
-/** The inks that read on every one of `stickies` (lib/whiteboard/color-contrast). */
+/** The inks that read on each of `stickies` that has a colour (lib/whiteboard/color-contrast). */
 export function readableInks(stickies: readonly WhiteboardSticky[]): string[] {
-  const fills = stickies.map((o) => o.color);
+  const fills = stickies.map((o) => o.color).filter(Boolean);
   return STICKY_INKS.filter((ink) => readableOnAll(ink, fills));
 }
 

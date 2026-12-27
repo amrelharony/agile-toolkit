@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { PairGridPictureProvider, SavedRoundResults } from "@/components/collab/vote-room";
+import { listAnd } from "@/lib/charts/chart-text";
 import { FIBONACCI_VALUES } from "@/lib/prioritization/methods/fibonacci";
 import type { HandoffLink } from "@/lib/stores/workspace-types";
 import {
@@ -241,8 +242,8 @@ function ValueSave({
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-end gap-2">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={id} className="text-sm text-text">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <label htmlFor={id} className="text-sm text-text [overflow-wrap:anywhere]">
             Business value for “{name}”
           </label>
           <select
@@ -271,7 +272,7 @@ function ValueSave({
       </div>
       <p className="text-xs text-sub">
         {picks.length > 1
-          ? `Tied between ${picks.join(" and ")}: agree one before you save it.`
+          ? `Tied between ${listAnd(picks.map(String))}: agree one before you save it.`
           : picks.length === 1
             ? `Most picked: ${picks[0]}.`
             : "Nothing was picked."}

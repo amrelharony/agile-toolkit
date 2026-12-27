@@ -4,9 +4,12 @@ import { useEffect, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Button } from "@/components/ui/button";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
-import { Users, Plus, Copy, Check, Trash2, RefreshCw, Lock } from "lucide-react";
+import { AMR_NO_TEAM } from "@/lib/mascot/pictures/no-team";
+import { AMR_OWNER_ONLY } from "@/lib/mascot/pictures/owner-only";
+import { Plus, Copy, Check, Trash2, RefreshCw, Lock } from "lucide-react";
 
 interface SquadRow {
   id: string;
@@ -139,6 +142,7 @@ export function SquadsClient() {
   if (settled && !isOwner) {
     return (
       <EmptyState
+        picture={AMR_OWNER_ONLY}
         icon={Lock}
         action={
           <Button asChild variant="outline" size="sm">
@@ -201,7 +205,7 @@ export function SquadsClient() {
         <div className="text-sub text-sm">Loading squads…</div>
       ) : squads.length === 0 ? (
         <div className="border border-dashed border-border rounded-lg p-8 text-center">
-          <Users className="w-8 h-8 mx-auto mb-3 text-sub" aria-hidden="true" />
+          <AmrStill picture={AMR_NO_TEAM} decorative className="mx-auto mb-3" />
           <p className="text-sm text-sub">
             No squads yet. Create one above to start inviting guests.
           </p>

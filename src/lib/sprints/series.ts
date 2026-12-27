@@ -307,6 +307,44 @@ export function withoutDay(
   return { ...series, days: (series.days ?? NO_DAYS).filter((d) => d.day !== day), updatedAt: now };
 }
 
+/** `days` split at the sprint's first day: its own, and the readings from before it. */
+export function withSplitDays(series: SprintSeries, all: readonly SprintDay[]): SprintSeries {
+  const sorted = [...all].sort((a, b) => a.day - b.day);
+  const next: SprintSeries = { ...series, days: sorted.filter((d) => d.day >= 0) };
+  const earlier = sorted.filter((d) => d.day < 0);
+  if (earlier.length > 0) next.earlierDays = earlier;
+  else delete next.earlierDays;
+  return next;
+}
+
+/**
+ * The log after the sprint's first day moved: every reading stays on the date
+ * it was typed for, so its day number changes by as many days as the start
+ * did. One from before the new first day is set aside (`earlierDays`), not
+ * dropped, and comes back when the start moves back. The same series (by
+ * reference) when nothing moves: no readings, the same start, or placeholder
+ * dates on either side (`hasSyntheticDates`), whose log only ever had day
+ * numbers.
+ */
+export function withStartMoved(
+  series: SprintSeries,
+  from: Pick<Sprint, "startDate" | "endDate">,
+  to: Pick<Sprint, "startDate" | "endDate">,
+  now: string = new Date().toISOString()
+): SprintSeries {
+  if (hasSyntheticDates(from) || hasSyntheticDates(to)) return series;
+  const shift = dayForDate(to, from.startDate);
+  const all = [...(series.earlierDays ?? NO_DAYS), ...(series.days ?? NO_DAYS)];
+  if (!shift || all.length === 0) return series;
+  return {
+    ...withSplitDays(
+      series,
+      all.map((d) => ({ ...d, day: d.day + shift }))
+    ),
+    updatedAt: now,
+  };
+}
+
 /** Merge ratings in (a value of `undefined` removes that dimension). */
 export function withRatings(
   series: SprintSeries,
@@ -321,17 +359,66 @@ export function withRatings(
   return { ...series, ratings: next, updatedAt: now };
 }
 
-/** Total scope on `day`: that day's, else the latest earlier one, else the plan. */
+/**
+ * What a sprint with no commitment (planned at 0) starts with when no scope
+ * was typed either: its first reading of the points left, with what was done
+ * by then. 0 when nothing says. Read as a scope of 0, such a log said "0 of 0
+ * points done, behind by 30 points".
+ */
+function scopeFromFirstReading(series: SprintSeries | undefined): number {
+  const days = [...(series?.earlierDays ?? NO_DAYS), ...(series?.days ?? NO_DAYS)];
+  let first: SprintDay | undefined;
+  for (const d of days) {
+    if (d.remaining != null && (!first || d.day < first.day)) first = d;
+  }
+  if (!first) return 0;
+  let done: SprintDay | undefined;
+  for (const d of days) {
+    if (d.completed != null && d.day <= first.day && (!done || d.day > done.day)) done = d;
+  }
+  return Math.round(((first.remaining ?? 0) + (done?.completed ?? 0)) * 1000) / 1000;
+}
+
+/** The scope typed for `day`, else the latest earlier one, else null. */
+function typedScopeAt(series: SprintSeries | undefined, day: number): number | null {
+  let best: SprintDay | undefined;
+  for (const days of [series?.earlierDays, series?.days]) {
+    for (const d of days ?? NO_DAYS) {
+      if (d.day <= day && d.scope != null && (!best || d.day > best.day)) best = d;
+    }
+  }
+  return best?.scope ?? null;
+}
+
+/**
+ * Total scope on `day`: that day's, else the latest earlier one, else the
+ * plan (without one, what the log starts with). A scope recorded before a
+ * first day that moved later still counts (`earlierDays`): it is what the
+ * sprint now starts with, and without it the points done, worked out from
+ * the scope, would drop with the move. Before day 0 the first reading says
+ * nothing: a rise flagged on day 0 would count its points twice.
+ */
 export function scopeAt(
   sprint: Pick<Sprint, "pointsPlanned">,
   series: SprintSeries | undefined,
   day: number
 ): number {
-  let best: SprintDay | undefined;
-  for (const d of series?.days ?? NO_DAYS) {
-    if (d.day <= day && d.scope != null && (!best || d.day > best.day)) best = d;
-  }
-  return best?.scope ?? sprint.pointsPlanned;
+  const typed = typedScopeAt(series, day);
+  if (typed !== null || sprint.pointsPlanned || day < 0) return typed ?? sprint.pointsPlanned;
+  return scopeFromFirstReading(series);
+}
+
+/**
+ * The points left on a day 0 with no reading of its own: the scope typed for
+ * it, else the plan. Null when there is no plan and only a later day's
+ * reading says what the sprint holds, which tells nothing about day 0.
+ */
+export function plannedStart(
+  sprint: Pick<Sprint, "pointsPlanned">,
+  series: SprintSeries | undefined
+): number | null {
+  const start = typedScopeAt(series, 0) ?? sprint.pointsPlanned;
+  return start === 0 && scopeAt(sprint, series, 0) > 0 ? null : start;
 }
 
 /** Points left on `day`: as typed, else scope minus completed, else null. */

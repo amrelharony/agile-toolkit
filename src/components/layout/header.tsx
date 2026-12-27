@@ -21,7 +21,6 @@ import {
   Sun,
   Menu,
   Contrast,
-  MessageSquare,
   CloudOff,
   X,
   CircleHelp,
@@ -34,12 +33,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { SonificationToggle } from "@/components/shared/sonification-toggle";
 import { LlmStatusChip } from "@/components/ai/llm-status-chip";
 import { useAgentStore } from "@/lib/agent/store";
-import {
-  AMR_PANEL_ID,
-  AMR_VISITOR_PURPOSE,
-  platformShortcut,
-} from "@/components/agent/mascot/panel-ids";
+import { AMR_PANEL_ID, AMR_PURPOSE, platformShortcut } from "@/components/agent/mascot/panel-ids";
 import { closeAmrSheet } from "@/lib/layout/amr-sheet";
+import { ShellNotices } from "@/components/layout/shell-notices";
 import { XpBar } from "@/components/gamification/xp-bar";
 import { useNotificationPrefsStore } from "@/lib/stores/notification-prefs-store";
 import { useVDnaStore } from "@/lib/stores/vdna-store";
@@ -64,8 +60,8 @@ import { useKudosSettingsStore } from "@/lib/stores/kudos-settings-store";
 import { cn } from "@/lib/utils";
 import { setThemePreference, useAppliedTheme, type AppliedTheme } from "@/lib/theme/theme";
 
-/** A visitor's "?" button: the "Ask Amr" of Amr's own button, and what his panel is for. */
-const VISITOR_AMR_OPENER = `Ask Amr: ${AMR_VISITOR_PURPOSE}`;
+/** The "?" button: the "Ask Amr" of Amr's own button, and what his panel is for. */
+const AMR_OPENER = `Ask Amr: ${AMR_PURPOSE}`;
 
 /** What each theme is called, here and in Settings → Appearance. */
 const THEME_LABEL: Record<AppliedTheme, string> = {
@@ -137,12 +133,11 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
   const onVipTool = Boolean(pathTool && isVipOnly(pathTool));
   const tool = onVipTool ? undefined : pathTool;
   const pageTitle = pageTitleFor(pathname);
-  const openAgent = useAgentStore((s) => s.openSheet);
+  const openAmr = useAgentStore((s) => s.openSheet);
   // The opener says whether Amr's panel is open (it may be: Amr's own button
-  // and Ctrl/Cmd+J open it too), and which panel it opens.
-  const agentOpen = useAgentStore((s) => s.open);
-  // The agent and the Cairo weather are the owner's; visitors get the
-  // mascot's help panel behind the same button instead.
+  // and Ctrl/Cmd+J open it too).
+  const amrOpen = useAgentStore((s) => s.open);
+  // The Cairo weather is the owner's.
   const isOwner = useIsOwner();
   // Kudos settings → "Header beacon". The store defers its localStorage
   // read (skipHydration), so SSR and the first client render both see
@@ -164,7 +159,7 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
   }, []);
 
   // Ctrl until mounted, on the server too, so the first render matches it.
-  const agentKey = platformShortcut("J", mounted && isMac);
+  const amrKey = platformShortcut("J", mounted && isMac);
 
   const nextTheme = theme === "light" ? "dark" : theme === "dark" ? "hc" : "light";
   const cycleTheme = () => {
@@ -193,6 +188,7 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
       queued = true;
       raf = requestAnimationFrame(compute);
     };
+    compute(); // Restored scroll and hash links can arrive before hydration.
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       cancelAnimationFrame(raf);
@@ -208,6 +204,8 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
         // Mobile-first: tight 8 px gap on the smallest phones, growing as the
         // viewport widens.
         "flex items-center gap-1 xs:gap-2",
+        // The right cluster measures this bar to see which buttons fit.
+        "@container",
         // Side gutters scale 12 → 16 → 24 px to match the .container-tool
         // rhythm, and never drop below the notch or rounded corner's safe
         // area. A bare `pr-safe` beat `px-3` (0 on most phones), so the
@@ -224,7 +222,9 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
         "min-h-[var(--header-h)] pt-safe",
         "sticky top-0 z-header",
         "transition-all duration-default ease-spring",
-        scrolled ? "bg-card border-b border-border" : "bg-transparent border-b border-transparent"
+        // The author bar scrolls under here when a keyboard opens or focus
+        // moves. Keep both ends of the colour transition opaque.
+        scrolled ? "bg-card border-b border-border" : "bg-bg border-b border-transparent"
       )}
     >
       {/* Mobile hamburger — hidden on md+. Touch-target compliant (44×44).
@@ -363,9 +363,22 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
                      pushed help, theme, the account menu and Amr off it.
           - xl+:     the full XpBar (with the achievements count) and the
                      extras inline.
-          Hidden buttons remain reachable from the user menu. The XpBar
+          - very narrow bar (a phone zoomed in, or with its text enlarged,
+                     to 150% or more): Kudos goes first, then theme, then
+                     Amr's button. They can't shrink, so the cluster would
+                     spill leftwards over the menu and the search, and a tap
+                     on those would open Kudos and Amr. The widths are rems
+                     of the bar itself (a container query), so both zoom and
+                     larger text count.
+          - sm+ on a bar that short (a small phone on its side, larger
+                     text): the XpBar, up to 16rem at a high level, gives
+                     way to the level chip, then sound and AI go, then the
+                     chip and "More", for the same reason.
+          Hidden buttons remain reachable: from the user menu (theme under
+          Appearance), Kudos from the navigation, Amr from his own button on
+          the page. The XpBar
           was previously gated at `xs` (375px) but the ~110px pill plus
-          search + agent + theme + menu pushed the right edge off-screen
+          search + Amr + theme + menu pushed the right edge off-screen
           on iPhone-mini-class viewports; bumping to `sm` keeps it
           legible while keeping the trophy case reachable via user menu.
           `min-w-0` + `justify-end` (not shrink-0): should the bar still
@@ -380,21 +393,21 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
             drop its slot too, so the cluster keeps even spacing. */}
         {showXpBar && (
           <div className="hidden sm:flex items-center gap-0.5 sm:gap-1">
-            <div className="flex md:hidden xl:flex items-center">
+            <div className="flex md:hidden xl:flex items-center [@container_(max-width:41.6rem)]:hidden">
               <XpBar />
             </div>
-            <div className="hidden md:flex xl:hidden items-center">
+            <div className="hidden md:flex xl:hidden items-center [@container_(min-width:25.11rem)_and_(max-width:41.6rem)]:flex [@container_(max-width:25.1rem)]:hidden">
               <XpLevelChip />
             </div>
           </div>
         )}
-        <div className="hidden sm:flex md:hidden xl:flex items-center">
+        <div className="hidden sm:flex md:hidden xl:flex items-center [@container_(max-width:31.1rem)]:hidden">
           <SonificationToggle />
         </div>
         {/* BYOK LLM status chip — sits next to sonification on the same
             breakpoints. Hidden on phones to preserve the right-edge
             real estate; reachable via the UserMenu entry on mobile. */}
-        <div className="hidden sm:flex md:hidden xl:flex items-center">
+        <div className="hidden sm:flex md:hidden xl:flex items-center [@container_(max-width:31.1rem)]:hidden">
           <LlmStatusChip />
         </div>
         <HeaderMoreMenu isOwner={isOwner} />
@@ -406,36 +419,36 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
             owner switched "Header beacon" off in kudos settings, which
             until now was an inert toggle (the FlyingCard simply falls
             back to its other anchors when the beacon is hidden). */}
-        {beaconHeader && <KudosHeaderBeacon />}
-        {/* Agent chat button. Visible from xs+ — keyboard users can also
-            hit ⌘J / Ctrl J to toggle (matches ChatGPT / Claude.ai). It and
-            the theme button are 36×36 for a mouse, 44×44 on touch. */}
+        {beaconHeader && (
+          <div className="flex [@container_(max-width:16.5rem)]:hidden">
+            <KudosHeaderBeacon />
+          </div>
+        )}
+        {/* Amr's panel, the tool finder. Visible from xs+; keyboard users can
+            also hit ⌘J / Ctrl J to toggle. It and the theme button are 36×36
+            for a mouse, 44×44 on touch. */}
         <button
           // A key press clicks with detail 0, so the focus owner of the panel
           // can tell a keyboard open from a pointer one. It only opens: a key
           // press while the panel is open brings focus into it instead.
-          onClick={(e) => openAgent({ via: e.detail === 0 ? "keyboard" : "pointer" })}
+          onClick={(e) => openAmr({ via: e.detail === 0 ? "keyboard" : "pointer" })}
           data-no-sound="true"
-          className="pointer-coarse:min-h-11 pointer-coarse:min-w-11 w-9 h-9 rounded-lg flex items-center justify-center text-sub hover:text-accent hover:bg-accent/5 transition-all duration-fast"
-          // A visitor's opens the same panel as Amr's own "Ask Amr" button, so
-          // it says so, and what the panel is for (it opens on the tool finder).
-          aria-label={isOwner ? "Open agent chat" : VISITOR_AMR_OPENER}
-          aria-expanded={agentOpen}
+          className="[@container_(max-width:11rem)]:hidden pointer-coarse:min-h-11 pointer-coarse:min-w-11 w-9 h-9 rounded-lg flex items-center justify-center text-sub hover:text-accent hover:bg-accent/5 transition-all duration-fast"
+          // It opens the same panel as Amr's own "Ask Amr" button, so it says
+          // so, and what the panel is for (the tool finder).
+          aria-label={AMR_OPENER}
+          aria-expanded={amrOpen}
           // The panel is in the page only while it is open.
-          aria-controls={agentOpen ? AMR_PANEL_ID : undefined}
+          aria-controls={amrOpen ? AMR_PANEL_ID : undefined}
           // Spelled like the search keycap and Amr's panel: ⌘J on Apple, Ctrl J elsewhere.
-          title={isOwner ? `Open agent (${agentKey})` : `${VISITOR_AMR_OPENER} (${agentKey})`}
+          title={`${AMR_OPENER} (${amrKey})`}
         >
-          {isOwner ? (
-            <MessageSquare className="w-4 h-4" aria-hidden="true" />
-          ) : (
-            <CircleHelp className="w-4 h-4" aria-hidden="true" />
-          )}
+          <CircleHelp className="w-4 h-4" aria-hidden="true" />
         </button>
         <button
           onClick={cycleTheme}
           data-no-sound="true"
-          className="pointer-coarse:min-h-11 pointer-coarse:min-w-11 w-9 h-9 rounded-lg flex items-center justify-center text-sub hover:text-accent hover:bg-accent/5 transition-all duration-fast"
+          className="[@container_(max-width:13.75rem)]:hidden pointer-coarse:min-h-11 pointer-coarse:min-w-11 w-9 h-9 rounded-lg flex items-center justify-center text-sub hover:text-accent hover:bg-accent/5 transition-all duration-fast"
           // R9: WCAG 3.2.4 — tell the user what mode they'd switch TO.
           // The previous label only said the current mode, leaving SR
           // and cognitively-impaired users guessing what the click does.
@@ -460,7 +473,9 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
   return (
     <>
       {bar}
-      <SharedBrowserNotice />
+      <ShellNotices>
+        <SharedBrowserNotice />
+      </ShellNotices>
       <VisitorDataMergeDialog />
     </>
   );
@@ -565,6 +580,7 @@ function HeaderMoreMenu({ isOwner }: { isOwner: boolean }) {
           data-no-sound="true"
           className={cn(
             "hidden md:flex xl:hidden pointer-coarse:min-h-11 pointer-coarse:min-w-11 w-9 h-9 rounded-lg items-center justify-center",
+            "[@container_(max-width:18.5rem)]:hidden",
             "text-sub hover:text-accent hover:bg-accent/5 transition-all duration-fast"
           )}
           aria-label={label}
@@ -593,6 +609,7 @@ const NOTICE_DISMISSED_KEY = "agile-toolkit:signed-out-notice-dismissed";
  *    session lapsed): changes stay local until they sign back in;
  *  - the owner closed the "work created while signed out" dialog without
  *    answering: cloud sync stays paused until they do.
+ * `data-chrome`: it waits while presenting, off the shared screen.
  */
 function SharedBrowserNotice() {
   const { status, error } = useAuth();
@@ -627,7 +644,7 @@ function SharedBrowserNotice() {
 
   if (syncPending && !promptOpen) {
     return (
-      <div role="status" className={noticeClass}>
+      <div role="status" data-chrome="sync-notice" className={noticeClass}>
         <CloudOff className="w-3.5 h-3.5 shrink-0 text-accent" aria-hidden="true" />
         <span className="flex-1 min-w-0">
           Cloud sync is paused until you choose what to do with work created while signed out.
@@ -650,7 +667,7 @@ function SharedBrowserNotice() {
   if (!signedOut || !ownerSeen || dismissed) return null;
 
   return (
-    <div role="status" className={noticeClass}>
+    <div role="status" data-chrome="sync-notice" className={noticeClass}>
       <CloudOff className="w-3.5 h-3.5 shrink-0 text-accent" aria-hidden="true" />
       <span className="flex-1 min-w-0">Signed out — changes stay on this device.</span>
       <Link

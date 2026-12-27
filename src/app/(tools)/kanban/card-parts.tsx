@@ -93,13 +93,13 @@ export function PersonInPlace({
     return (
       <span
         className={cn(
-          "inline-flex min-w-0 items-center gap-1 text-xs",
+          "inline-flex min-w-0 max-w-full items-center gap-1 text-xs",
           name ? "text-text" : "text-sub"
         )}
       >
         <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span className="sr-only">{role}: </span>
-        <span className="truncate">{name || emptyText}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{name || emptyText}</span>
       </span>
     );
   }
@@ -114,12 +114,12 @@ export function PersonInPlace({
       title={`Change the ${role.toLowerCase()}`}
       aria-label={`${label}: ${name || emptyText.toLowerCase()}`}
       className={cn(
-        "min-touch-coarse inline-flex min-w-0 items-center gap-1 rounded-sm text-left text-xs transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+        "min-touch-coarse inline-flex min-w-0 max-w-full items-center gap-1 rounded-sm text-left text-xs transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
         name ? "text-text" : "text-sub"
       )}
     >
       <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span className="truncate">{name || emptyText}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{name || emptyText}</span>
     </button>
   );
 }

@@ -569,6 +569,170 @@ describe("deleting", () => {
   });
 });
 
+describe("a metric that goes while its form is open", () => {
+  const openForm = async () => {
+    seed([
+      metric({ role: "north-star" }),
+      metric({ id: "metric_b", name: "Repeat teams", role: "input" }),
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit “Weekly teams”" }));
+    expect(screen.getByRole("button", { name: "Save the metric" })).toBeInTheDocument();
+  };
+  const noForm = () => {
+    expect(screen.queryByRole("button", { name: "Save the metric" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add the metric" })).toBeNull();
+  };
+
+  it("closes the form with the delete, and Undo doesn't open it again", async () => {
+    await openForm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete “Weekly teams”" }));
+    noForm();
+    undoLast();
+    noForm();
+    expect(
+      metrics()
+        .map((m) => m.name)
+        .sort()
+    ).toEqual(["Repeat teams", "Weekly teams"]);
+  });
+
+  it("closes it when another tab or the assistant deletes the metric", async () => {
+    await openForm();
+    act(() => useWorkspaceStore.getState().removeProductMetric("metric_a"));
+    noForm();
+    // The last one gone: the empty page, not a page of empty views.
+    act(() => useWorkspaceStore.getState().removeProductMetric("metric_b"));
+    expect(screen.getByRole("button", { name: "Add the North Star" })).toBeInTheDocument();
+  });
+});
+
+describe("Undo with something done since", () => {
+  const readings = [
+    { id: "r1", date: "2026-10-01", value: 9 },
+    { id: "r2", date: "2026-10-08", value: 99 },
+  ];
+  /** An earlier toast's Undo, by the start of its label. */
+  const undoOf = (label: string) => {
+    const call = toastSpy.mock.calls.find(([text]) => String(text).startsWith(label));
+    const opts = call?.[1] as { action: { onClick: () => void } };
+    act(() => opts.action.onClick());
+  };
+  const values = (i = 0) => metrics()[i].readings.map((r) => [r.date, r.value]);
+  const patch = (over: Partial<ProductMetric>) =>
+    act(() =>
+      useWorkspaceStore.getState().upsertProductMetric({
+        ...metrics()[0],
+        ...over,
+        updatedAt: "2026-11-02T00:00:00.000Z",
+      })
+    );
+
+  it("brings a deleted reading back beside the one added since", async () => {
+    seed([metric({ role: "north-star", readings })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Reading for “Weekly teams”" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete the reading for 2026-10-08" }));
+    patch({
+      name: "Teams a week",
+      readings: [readings[0], { id: "r3", date: "2026-10-15", value: 14 }],
+    });
+    undoOf("Deleted the reading");
+    expect(values()).toEqual([
+      ["2026-10-01", 9],
+      ["2026-10-08", 99],
+      ["2026-10-15", 14],
+    ]);
+    expect(metrics()[0].name).toBe("Teams a week");
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("keeps the reading given that day since when a delete is undone, and says so", async () => {
+    seed([metric({ role: "north-star", readings })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Reading for “Weekly teams”" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete the reading for 2026-10-08" }));
+    patch({ readings: [readings[0], { id: "r9", date: "2026-10-08", value: 12 }] });
+    undoOf("Deleted the reading");
+    expect(values()).toEqual([
+      ["2026-10-01", 9],
+      ["2026-10-08", 12],
+    ]);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Weekly teams” since.", {
+      kind: "warning",
+    });
+  });
+
+  it("leaves the day's new reading in place of the deleted one", async () => {
+    seed([metric({ role: "north-star", readings })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Reading for “Weekly teams”" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete the reading for 2026-10-08" }));
+    patch({ readings: [readings[0], { id: "r3", date: "2026-10-08", value: 11 }] });
+    undoOf("Deleted the reading");
+    expect(values()).toEqual([
+      ["2026-10-01", 9],
+      ["2026-10-08", 11],
+    ]);
+  });
+
+  it("never leaves two North Stars", async () => {
+    seed([
+      metric({ role: "north-star" }),
+      metric({ id: "metric_b", name: "Repeat teams" }),
+      metric({ id: "metric_c", name: "Paying teams" }),
+    ]);
+    renderPage();
+    view("All metrics");
+    const star = async (name: string) =>
+      fireEvent.click(
+        await screen.findByRole("button", { name: `Set “${name}” as the North Star` })
+      );
+    await star("Repeat teams");
+    await star("Paying teams");
+    undoOf("“Repeat teams” is the North Star");
+    const stars = () =>
+      metrics()
+        .filter((m) => m.role === "north-star")
+        .map((m) => m.name);
+    expect(stars()).toEqual(["Paying teams"]);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toMatch(/^Not undone\./);
+    undoOf("“Paying teams” is the North Star");
+    expect(stars()).toEqual(["Repeat teams"]);
+  });
+
+  it("brings a deleted metric back without a place another one was given since", async () => {
+    const before = metric({ role: "north-star", aarrr: "activation" });
+    seed([before, metric({ id: "metric_b", name: "Repeat teams" })]);
+    renderPage();
+    view("All metrics");
+    const back = () => metrics().find((m) => m.id === "metric_a");
+    const remove = async () =>
+      fireEvent.click(await screen.findByRole("button", { name: "Delete “Weekly teams”" }));
+    // Nothing took its place: all of it comes back.
+    await remove();
+    undoLast();
+    expect(back()).toEqual(before);
+
+    await remove();
+    const undoDelete = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.click(screen.getByRole("button", { name: "Set “Repeat teams” as the North Star" }));
+    act(() => undoDelete.action.onClick());
+    expect(
+      metrics()
+        .filter((m) => m.role === "north-star")
+        .map((m) => m.name)
+    ).toEqual(["Repeat teams"]);
+    expect(back()).not.toHaveProperty("role");
+    expect(back()).toMatchObject({ aarrr: "activation", readings: before.readings });
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "“Weekly teams” is back, but not in its old place. “Repeat teams” is the North Star. There is one North Star."
+    );
+  });
+});
+
 describe("Ask Amr, without AI", () => {
   it("needs the product first, then suggests templates to add with Undo", async () => {
     seed([metric({ id: "metric_x", name: "Something" })]);
@@ -736,5 +900,149 @@ describe("the export", () => {
     // Progress says where it starts, as on the page (T143).
     expect(md).toContain("- Target: 80 teams · progress 42%, from 42 teams (the first reading)");
     expect(md).toContain("## All metrics");
+  });
+});
+
+describe("where the page goes, and what it keeps", () => {
+  const three = () => [
+    metric({ id: "metric_a", name: "Weekly teams" }),
+    metric({ id: "metric_b", name: "Retros a team" }),
+    metric({ id: "metric_c", name: "Lead time", kva: "time-to-market" }),
+  ];
+
+  it("writes only what the form changed when another tab saved meanwhile", async () => {
+    seed(three());
+    renderPage();
+    view("All metrics");
+    fireEvent.click(await screen.findByRole("button", { name: "Edit “Retros a team”" }));
+    act(() =>
+      useWorkspaceStore.getState().upsertProductMetric(
+        metric({
+          id: "metric_b",
+          name: "Retros a team",
+          unit: "retros",
+          readings: [{ id: "r1", date: "2026-10-01", value: 3 }],
+        })
+      )
+    );
+    type(/^Name/, "Retros each team holds");
+    fireEvent.click(screen.getByRole("button", { name: "Save the metric" }));
+    expect(metrics().find((m) => m.id === "metric_b")).toMatchObject({
+      name: "Retros each team holds",
+      unit: "retros",
+      readings: [{ id: "r1", value: 3 }],
+    });
+  });
+
+  it("keeps the HEART boxes another tab changed too", async () => {
+    const heart = { category: "happiness", feature: "Setup", goal: "Easy", signal: "Low" } as const;
+    seed([metric({ heart })]);
+    renderPage();
+    view("All metrics");
+    fireEvent.click(await screen.findByRole("button", { name: "Edit “Weekly teams”" }));
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertProductMetric(metric({ heart: { ...heart, goal: "Setup feels easy" } }))
+    );
+    type(/^Signal/, "They rate it high");
+    fireEvent.click(screen.getByRole("button", { name: "Save the metric" }));
+    expect(metrics()[0].heart).toEqual({
+      ...heart,
+      goal: "Setup feels easy",
+      signal: "They rate it high",
+    });
+  });
+
+  it("goes to the form or the readings it opens, and back to the button that opened them", async () => {
+    seed(three());
+    renderPage();
+    view("All metrics");
+    const press = (name: string) => {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+    };
+    await screen.findByRole("button", { name: "Edit “Retros a team”" });
+    press("Edit “Retros a team”");
+    await waitFor(() => expect(screen.getByLabelText(/^Name/)).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Edit “Retros a team”" })).toHaveFocus()
+    );
+    press("Reading for “Weekly teams”");
+    await waitFor(() => expect(screen.getByLabelText(/^Day/)).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Reading for “Weekly teams”" })).toHaveFocus()
+    );
+    // A linked one asks first, above the list too.
+    press("Delete “Lead time”");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Keep it" })).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Delete “Lead time”" })).toHaveFocus()
+    );
+  });
+
+  it("goes to the first reading of a metric just added", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Add the North Star" }));
+    type(/^Name/, "Teams with a weekly retro");
+    fireEvent.click(screen.getByRole("button", { name: "Add the metric" }));
+    await waitFor(() => expect(screen.getByLabelText(/^Day/)).toHaveFocus());
+  });
+
+  it("moves the new metric being written to the place another Add names, words kept", async () => {
+    seed(three());
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Add the North Star" }));
+    type(/^Name/, "Rate setup well");
+    expect(screen.getByLabelText("North Star")).toHaveValue("north-star");
+    view("HEART");
+    fireEvent.click(screen.getByRole("button", { name: "Add a HEART goal" }));
+    expect(screen.getByLabelText("HEART category")).toHaveValue("happiness");
+    expect(screen.getByLabelText("North Star")).toHaveValue("");
+    expect(screen.getByLabelText(/^Name/)).toHaveValue("Rate setup well");
+  });
+
+  it("goes to the period's form once the funnel is set up", async () => {
+    seed(three());
+    renderPage();
+    view("AARRR funnel");
+    fireEvent.click(await screen.findByRole("button", { name: "Set up the funnel" }));
+    await waitFor(() => expect(screen.getByLabelText(/^Day/)).toHaveFocus());
+  });
+
+  it("names no leakiest stage when nobody is lost", async () => {
+    const at = (stage: ProductMetric["aarrr"]) =>
+      metric({
+        id: `metric_${stage}`,
+        name: `People at ${stage}`,
+        aarrr: stage,
+        readings: [{ id: "r", date: "2026-10-01", value: 10 }],
+      });
+    seed([at("acquisition"), at("activation"), at("retention")]);
+    renderPage();
+    view("AARRR funnel");
+    const words = "No leak: Activation and Retention are at 100% of the stage before.";
+    expect(await screen.findByText(new RegExp(`Period of 2026-10-01\\. ${words}`))).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Test a fix" })).toBeNull();
+    expect(screen.getByTestId("export-markdown")).toHaveTextContent(words);
+  });
+
+  it("breaks a long link in a HEART table's cell rather than widen the page", async () => {
+    seed([
+      metric({
+        id: "metric_h",
+        heart: { category: "happiness", feature: "Setup", goal: "https://example.com/a-long-link" },
+      }),
+    ]);
+    renderPage();
+    view("HEART");
+    const table = await screen.findByRole("table");
+    expect(within(table).getByText("https://example.com/a-long-link").className).toContain(
+      "[overflow-wrap:anywhere]"
+    );
   });
 });

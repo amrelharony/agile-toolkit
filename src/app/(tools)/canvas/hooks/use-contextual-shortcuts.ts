@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, type RefObject } from "react";
-import { controlOwnsKey, isInsideScope } from "@/lib/whiteboard/keyboard";
+import { controlOwnsKey, isInsideScope, isShortcutKey } from "@/lib/whiteboard/keyboard";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { takesCrop } from "@/lib/whiteboard/image-crop";
 import { useCanvasStore } from "../use-canvas-store";
@@ -53,7 +53,7 @@ export function useFrameBookmarkShortcut(params: {
     if (readOnly) return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || !e.shiftKey) return;
-      if (e.key !== "B" && e.key !== "b") return;
+      if (!isShortcutKey(e, "b")) return;
       if (isFormTarget(e.target)) return;
       if (selection.length !== 1) return;
       if (bookmarkFrame(objectsById.get(selection[0]), boardId, toggleFrameBookmark, logActivity)) {
@@ -192,7 +192,7 @@ export function useCardDetailShortcut(params: {
   useEffect(() => {
     if (readOnly) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "e" && e.key !== "E") return;
+      if (!isShortcutKey(e, "e")) return;
       if (!(e.metaKey || e.ctrlKey)) return;
       if (e.shiftKey || e.altKey) return;
       if (isFormTarget(e.target)) return;

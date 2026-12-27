@@ -354,6 +354,20 @@ describe("a run's lines", () => {
     expect(stored("wsrun_ff")!.sections.push).toHaveLength(1);
   });
 
+  it("points a step at the force it weakens again when the force's delete is undone", async () => {
+    act(() => ws().upsertWorkshopRun(own(EX_FF, "wsrun_ff")));
+    const force = EX_FF.sections.hold.find((i) => i.id === "ex-ff-h1")!;
+    const step = () => stored("wsrun_ff")!.sections.do.find((i) => i.text === stepText)!;
+    const stepText = EX_FF.sections.do.find((i) => i.covers === "ex-ff-h1")!.text;
+    await mount();
+    const panel = await openRun("Move to trunk-based development");
+    fireEvent.click(within(panel).getByRole("button", { name: `Delete “${force.text}”` }));
+    const undo = [...toastSpy.mock.calls].reverse().find((c) => c[0] === `Deleted “${force.text}”`);
+    act(() => undo![1].action.onClick());
+    expect(stored("wsrun_ff")!.sections.hold.map((i) => i.id)).toContain("ex-ff-h1");
+    expect(step().covers).toBe("ex-ff-h1");
+  });
+
   it("marks lines: votes, a strength and a colour", async () => {
     act(() => {
       ws().upsertWorkshopRun(own(EX_LDJ, "wsrun_ldj", { status: "open" }));
@@ -460,6 +474,12 @@ describe("How-Now-Wow's batch sends", () => {
       { structureId: "ws-how-now-wow", section: "ideas", route: "hypothesis" },
     ]);
     expect(within(panel).getByRole("button", { name: "Test the Wow ideas (0)" })).toBeDisabled();
+    // The button is off now, so the keyboard's place is the batch still to send.
+    await waitFor(() =>
+      expect(
+        within(panel).getByRole("button", { name: /^Send the Now ideas to the backlog/ })
+      ).toHaveFocus()
+    );
     const undo = [...toastSpy.mock.calls]
       .reverse()
       .find((c) => c[0] === "Added the Wow ideas as hypotheses");
@@ -501,6 +521,12 @@ describe("How-Now-Wow's batch counts", () => {
     });
     expect(held).toBeDisabled();
     expect(held).toHaveAccessibleDescription("Fill in the [brackets] first.");
+    // No batch is left to send: on to the last idea's own menu.
+    await waitFor(() =>
+      expect(
+        within(panel).getByRole("button", { name: /^Send to… Tidy the settings page/ })
+      ).toHaveFocus()
+    );
     expect(within(panel).queryByText(/every one was sent already/)).toBeNull();
     expect(
       within(panel).getByRole("button", { name: "Test the Wow ideas (0)" })

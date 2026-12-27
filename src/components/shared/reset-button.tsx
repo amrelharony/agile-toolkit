@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { placeOnEmptiedPage } from "@/components/tool-frame/after-clear-example";
 import { undoable } from "@/lib/utils/undoable";
 
 export interface ResetButtonProps {
@@ -69,6 +70,11 @@ export function ResetButton({
         description={description}
         confirmLabel={confirmLabel}
         onConfirm={() => undoable({ label: doneLabel, apply: onReset, revert: onUndo })}
+        // With nothing left to reset, most pages disable this button or take it away.
+        fallbackFocus={() => {
+          const place = placeOnEmptiedPage();
+          return place ? [place] : [];
+        }}
       />
     </>
   );

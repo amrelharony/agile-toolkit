@@ -65,7 +65,8 @@ export function ResponseRow({
 }: {
   response: NpsResponse;
   today: string;
-  onEdit: (values: ResponseValues) => void;
+  /** `was` is the response as its form last read it: what the values are held against. */
+  onEdit: (was: NpsResponse, values: ResponseValues) => void;
   onDelete: () => void;
   /** Filter the page by a tag. */
   onTag: (tag: string) => void;
@@ -100,7 +101,7 @@ export function ResponseRow({
           autoFocus
           submitLabel="Save response"
           onSave={(values) => {
-            onEdit(values);
+            onEdit(r, values);
             close();
           }}
           onCancel={close}
@@ -152,7 +153,10 @@ export function ResponseRow({
                 className="min-touch-coarse rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 aria-label={`Show only responses tagged ${t}`}
               >
-                <Badge variant="outline" className="text-xs">
+                <Badge
+                  variant="outline"
+                  className="max-w-full text-left text-xs [overflow-wrap:anywhere]"
+                >
                   {t}
                 </Badge>
               </button>

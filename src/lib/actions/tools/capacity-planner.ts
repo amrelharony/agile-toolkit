@@ -39,12 +39,14 @@ import {
 } from "@/lib/stores/workspace-types";
 import { normalizeCadence, sprintLength } from "@/lib/sprints/cadence";
 import {
+  CAPACITY_PLAN_ID,
   capacityPlanIdFor,
   countedPlan,
   effectiveHours,
   findCapacityPlan,
   forecastContext,
   forecastHint,
+  fromGeneralPlan,
   planCapacity,
   pointsForecast,
 } from "@/lib/sprints/capacity";
@@ -63,49 +65,69 @@ const DEFAULT_CONFIG: Omit<CapacityConfig, "sprintDays"> = {
   pointsCommitted: "",
 };
 
+interface EditedPlan {
+  plan: CapacityPlan;
+  /** A sprint's first own plan, copied from the general one: the answer says so. */
+  startedFrom?: "general";
+}
+
 /**
- * A new, empty plan for `sprintId` (or the general plan), as long as the page
- * would start it: the sprint's working days by its dates, else the cadence's.
+ * A new plan for `sprintId` (or the general plan), as long as the page would
+ * start it: the sprint's working days by its dates, else the cadence's. A
+ * sprint's takes the people and settings of the general plan, which every
+ * tool counted for it until now: starting empty, adding one person left the
+ * sprint with only them. Empty when there is no general plan to copy.
  */
-function emptyPlan(
+function newPlan(
   sprintId: string | undefined,
   sprint: Sprint | null | undefined,
-  cadence: CeremonyCadenceDoc | null | undefined
-): CapacityPlan {
+  cadence: CeremonyCadenceDoc | null | undefined,
+  general: CapacityPlan | null | undefined
+): EditedPlan {
   const { workingDays } = sprintLength(sprint ?? undefined, normalizeCadence(cadence));
+  const copy = sprintId && general ? fromGeneralPlan(general) : null;
   return {
-    id: capacityPlanIdFor(sprintId),
-    members: [],
-    config: { sprintDays: workingDays, ...DEFAULT_CONFIG },
-    ...(sprintId ? { sprintId } : {}),
+    plan: {
+      id: capacityPlanIdFor(sprintId),
+      members: copy?.members ?? [],
+      config: { ...DEFAULT_CONFIG, ...copy?.config, sprintDays: workingDays },
+      ...(sprintId ? { sprintId } : {}),
+    },
+    ...(copy ? { startedFrom: "general" as const } : {}),
   };
 }
 
 const cadenceDoc = () => (ws().ceremonyCadences ?? []).find((d) => d.id === CEREMONY_CADENCE_ID);
 
 /** The plan to write to in the browser: the stored one, else a new one. */
-function planToEdit(sprintId?: string): CapacityPlan {
+function planToEdit(sprintId?: string): EditedPlan {
+  const plans = ws().capacityPlans ?? [];
   const id = capacityPlanIdFor(sprintId);
-  return (
-    (ws().capacityPlans ?? []).find((p) => p.id === id) ??
-    emptyPlan(
-      sprintId,
-      (ws().sprints ?? []).find((s) => s.id === sprintId),
-      cadenceDoc()
-    )
+  const stored = plans.find((p) => p.id === id);
+  if (stored) return { plan: stored };
+  return newPlan(
+    sprintId,
+    (ws().sprints ?? []).find((s) => s.id === sprintId),
+    cadenceDoc(),
+    plans.find((p) => p.id === CAPACITY_PLAN_ID)
   );
 }
 
-/** The same on the server, which reads the sprint and the cadence only for a new plan. */
-async function serverPlanToEdit(userId: string, sprintId?: string): Promise<CapacityPlan> {
+/** The same on the server, which reads the rest only for a new plan. */
+async function serverPlanToEdit(userId: string, sprintId?: string): Promise<EditedPlan> {
   const stored = await serverGetEntity<CapacityPlan>(userId, KIND_CP, capacityPlanIdFor(sprintId));
-  if (stored) return stored;
-  const [sprint, cadence] = await Promise.all([
+  if (stored) return { plan: stored };
+  const [sprint, cadence, general] = await Promise.all([
     sprintId ? serverGetEntity<Sprint>(userId, KIND_SPRINT, sprintId) : null,
     serverGetEntity<CeremonyCadenceDoc>(userId, KIND_CADENCE, CEREMONY_CADENCE_ID),
+    sprintId ? serverGetEntity<CapacityPlan>(userId, KIND_CP, CAPACITY_PLAN_ID) : null,
   ]);
-  return emptyPlan(sprintId, sprint, cadence);
+  return newPlan(sprintId, sprint, cadence, general);
 }
+
+/** What the descriptions say of a sprint's first own plan. */
+const FIRST_PLAN =
+  "A sprint without a plan of its own gets one, a copy of the general plan's people (with their availability and days off) and settings, else an empty one";
 
 const SprintIdParam = z
   .string()
@@ -245,7 +267,8 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Add a team member to a sprint's capacity plan, or to the general plan without sprintId (availability 0–100, defaults 100; daysOff defaults 0). Creates that plan if absent, as long as the sprint's working days by its dates (else the cadence's). Returns {added: true, id, planId}.",
+    "Add a team member to a sprint's capacity plan, or to the general plan without sprintId (availability 0–100, defaults 100; daysOff defaults 0). " +
+    `${FIRST_PLAN}, as long as the sprint's working days by its dates (else the cadence's). Returns {added: true, id, planId, startedFrom?: 'general' (the plan was just copied from the general one: say so)}.`,
   paramsSchema: z.object({
     name: z.string().min(1),
     role: z.string().optional(),
@@ -254,19 +277,19 @@ registry.register({
     sprintId: SprintIdParam,
   }),
   handler: async ({ sprintId, ...params }) => {
-    const plan = planToEdit(sprintId);
+    const { plan, startedFrom } = planToEdit(sprintId);
     const member = newMember(params);
     ws().upsertCapacityPlan({ ...plan, members: [...plan.members, member] });
-    return { added: true, id: member.id, planId: plan.id };
+    return { added: true, id: member.id, planId: plan.id, ...(startedFrom && { startedFrom }) };
   },
   mcpHandler: async ({ sprintId, ...params }, ctx) => {
-    const plan = await serverPlanToEdit(ctx.userId, sprintId);
+    const { plan, startedFrom } = await serverPlanToEdit(ctx.userId, sprintId);
     const member = newMember(params);
     await serverUpsertEntity<CapacityPlan>(ctx.userId, KIND_CP, {
       ...plan,
       members: [...plan.members, member],
     });
-    return { added: true, id: member.id, planId: plan.id };
+    return { added: true, id: member.id, planId: plan.id, ...(startedFrom && { startedFrom }) };
   },
 });
 
@@ -291,19 +314,20 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Patch a capacity plan's config: sprintDays, ceremonyOverhead (0–100%), focusFactor (0–1, applied to the hours left after the Scrum events), hoursPerDay, pointsCommitted. Only the provided fields change. Targets the sprint's plan with sprintId, else the general plan; creates it if absent, with sprintDays from the sprint's dates (else the cadence) unless you give it. Returns {updated: true, planId}.",
+    "Patch a capacity plan's config: sprintDays, ceremonyOverhead (0–100%), focusFactor (0–1, applied to the hours left after the Scrum events), hoursPerDay, pointsCommitted. Only the provided fields change. Targets the sprint's plan with sprintId, else the general plan. " +
+    `${FIRST_PLAN}, with sprintDays from the sprint's dates (else the cadence) unless you give it. Returns {updated: true, planId, startedFrom?: 'general' (the plan was just copied from the general one: say so)}.`,
   paramsSchema: ConfigPatch,
   handler: async ({ sprintId, ...patch }) => {
-    const plan = planToEdit(sprintId);
+    const { plan, startedFrom } = planToEdit(sprintId);
     ws().upsertCapacityPlan({ ...plan, config: { ...plan.config, ...patch } });
-    return { updated: true, planId: plan.id };
+    return { updated: true, planId: plan.id, ...(startedFrom && { startedFrom }) };
   },
   mcpHandler: async ({ sprintId, ...patch }, ctx) => {
-    const plan = await serverPlanToEdit(ctx.userId, sprintId);
+    const { plan, startedFrom } = await serverPlanToEdit(ctx.userId, sprintId);
     await serverUpsertEntity<CapacityPlan>(ctx.userId, KIND_CP, {
       ...plan,
       config: { ...plan.config, ...patch },
     });
-    return { updated: true, planId: plan.id };
+    return { updated: true, planId: plan.id, ...(startedFrom && { startedFrom }) };
   },
 });

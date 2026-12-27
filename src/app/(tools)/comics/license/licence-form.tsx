@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Field } from "@/components/ui/field";
@@ -13,6 +14,7 @@ import {
   type LicenceDraft,
   type LicenceField,
 } from "@/lib/comics/licence";
+import { AMR_NOTES_IN } from "@/lib/mascot/pictures/notes-in";
 
 const ENDPOINT = "/api/comics/licence";
 
@@ -158,9 +160,11 @@ export function LicenceForm() {
         </div>
 
         {status === "sent" ? (
-          <p role="status" className="text-sm font-medium text-text">
-            Thanks, your request is in. We&apos;ll reply to your work email.
-          </p>
+          <AmrBeside picture={AMR_NOTES_IN}>
+            <p role="status" className="text-sm font-medium text-text">
+              Thanks, your request is in. We&apos;ll reply to your work email.
+            </p>
+          </AmrBeside>
         ) : null}
         {FAILURE[status] ? (
           <p role="alert" className="text-sm text-danger">

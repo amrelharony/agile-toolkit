@@ -10,6 +10,7 @@ import Link from "@/components/motion/transition-link";
 import { Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import {
   HEART_CATEGORIES,
@@ -17,6 +18,7 @@ import {
   type ProductMetric,
 } from "@/lib/stores/workspace-types";
 import { formatMetric } from "@/lib/hypotheses/model";
+import { AMR_NORTH_STAR } from "@/lib/mascot/pictures/north-star";
 import { testFixHref } from "@/lib/product-metrics/next-steps";
 import {
   AARRR_LABEL,
@@ -34,6 +36,7 @@ import {
   metricChips,
   metricProgress,
   metricTrend,
+  noLeakText,
   pctText,
   pointsText,
   progressText,
@@ -90,7 +93,7 @@ export function ProgressLine({ metric }: { metric: ProductMetric }) {
           <span className="block h-full bg-accent" style={{ width: `${Math.round(p * 100)}%` }} />
         </span>
       )}
-      <span>
+      <span className="min-w-0">
         {p === null
           ? "Progress: not measured"
           : `${progressText(p)} of the way to the target${from ? `, ${from}` : ""}`}
@@ -119,14 +122,14 @@ export function MetricNumbers({
   return (
     <div className="min-w-0 space-y-1">
       <p className={cn("flex flex-wrap items-baseline gap-x-2", large ? "text-2xl" : "text-base")}>
-        <span className="font-data font-semibold text-text">{latestText(metric)}</span>
+        <span className="min-w-0 font-data font-semibold text-text">{latestText(metric)}</span>
         {latest && (
           <span className="text-xs text-sub">
             on {latest.date}
             {origin && `, ${origin}`}
           </span>
         )}
-        {change && <span className={cn("text-xs", changeClass(metric))}>{change}</span>}
+        {change && <span className={cn("min-w-0 text-xs", changeClass(metric))}>{change}</span>}
       </p>
       <p className="text-xs text-sub">
         Target {metric.target !== undefined ? formatMetric(metric.target, metric.unit) : "not set"}
@@ -235,13 +238,15 @@ export function NorthStarPanel({
         </section>
       ) : (
         <div className="rounded-lg border border-dashed border-border p-3 text-sm text-sub">
-          <p>No North Star yet: the one number that counts the value people get.</p>
-          {!readOnly && onNew && (
-            <Button type="button" size="sm" className="mt-2" onClick={() => onNew("north-star")}>
-              <Plus aria-hidden="true" />
-              Add the North Star
-            </Button>
-          )}
+          <AmrBeside picture={AMR_NORTH_STAR}>
+            <p>No North Star yet: the one number that counts the value people get.</p>
+            {!readOnly && onNew && (
+              <Button type="button" size="sm" className="mt-2" onClick={() => onNew("north-star")}>
+                <Plus aria-hidden="true" />
+                Add the North Star
+              </Button>
+            )}
+          </AmrBeside>
         </div>
       )}
       <section aria-label="Inputs" className="space-y-2">
@@ -292,6 +297,9 @@ export function NorthStarPanel({
 }
 
 /* ── HEART ──────────────────────────────────────────────────────────── */
+
+/** A long link breaks anywhere: its width would push the table past the page. */
+const WORDS_CELL = "py-2 pr-2 align-top [overflow-wrap:anywhere]";
 
 export function HeartPanel({
   features,
@@ -349,9 +357,9 @@ export function HeartPanel({
                     <th scope="row" className="py-2 pr-2 align-top font-medium text-text">
                       {HEART_LABEL[c]}
                     </th>
-                    <td className="break-words py-2 pr-2 align-top">{m?.heart?.goal ?? "—"}</td>
-                    <td className="break-words py-2 pr-2 align-top">{m?.heart?.signal ?? "—"}</td>
-                    <td className="break-words py-2 pr-2 align-top">{m?.name ?? "—"}</td>
+                    <td className={WORDS_CELL}>{m?.heart?.goal ?? "—"}</td>
+                    <td className={WORDS_CELL}>{m?.heart?.signal ?? "—"}</td>
+                    <td className={WORDS_CELL}>{m?.name ?? "—"}</td>
                     <td className="py-2 pr-2 align-top font-data">{m ? latestText(m) : "—"}</td>
                     <td className="py-2 align-top">
                       {m ? (
@@ -472,7 +480,7 @@ export function FunnelPanel({
             funnel.nested
               ? leak
                 ? `${AARRR_LABEL[leak.stage]} is the leakiest stage, at ${share}${otherText}.`
-                : "Add counts for Activation and Retention to find the leakiest stage."
+                : noLeakText(funnel)
               : "These counts don't nest: check the period's numbers."
           }`}
           table={table}

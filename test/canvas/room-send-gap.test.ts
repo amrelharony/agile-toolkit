@@ -21,6 +21,7 @@ vi.mock("@/lib/realtime/use-room", () => ({ useRoom: () => wire.room }));
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { createDiffer, type WhiteboardPatch } from "@/lib/whiteboard/diff-sync";
+import { onRemoteChange } from "@/lib/whiteboard/remote-changes";
 import { useCanvasRoom } from "@/lib/whiteboard/use-canvas-room";
 import { stickyFixture, votingFixture } from "./object-fixtures";
 import { FakeChannel, Peer, fakeRoom } from "./room-harness";
@@ -119,18 +120,42 @@ describe("Differ.settle", () => {
     if (!out.empty) expect(out.value.upserted).toEqual([merged]);
   });
 
-  it("a vote merged with nothing of mine waiting, or once revealed, is taken as sent", () => {
+  it("a vote merged with nothing of mine waiting is taken as sent", () => {
     const v1 = votingFixture({ id: "v", boardId: BOARD, version: 1 }) as WhiteboardObject;
     const quiet = createDiffer([v1]);
     const theirs = { ...v1, votes: { sam: "5" }, version: 2 } as WhiteboardObject;
-    quiet.settle([v1], [theirs], [theirs]);
+    expect(quiet.settle([v1], [theirs], [theirs])).toBe(false);
     expect(quiet.diff([theirs], "me").empty).toBe(true);
-    // My reveal still waiting, a teammate's later ballot: the frozen tally stays as it is.
-    const revealing = createDiffer([v1]);
+  });
+
+  it("my reveal kept over a teammate's later ballot goes, one version past it, waiting or sent", () => {
+    const v1 = votingFixture({ id: "v", boardId: BOARD, version: 1 }) as WhiteboardObject;
     const mine = { ...v1, votes: { me: "3" }, revealed: true, version: 2 } as WhiteboardObject;
-    const kept = { ...mine } as WhiteboardObject;
-    revealing.settle([mine], [kept], [kept]);
-    expect(revealing.diff([kept], "me").empty).toBe(true);
+    // Sam's v3 came in unrevealed: the merge kept my reveal, at v4 (mergeVoting).
+    const kept = { ...mine, version: 4 } as WhiteboardObject;
+    for (const sent of [v1, mine]) {
+      const differ = createDiffer([sent]);
+      expect(differ.settle([mine], [kept], [kept])).toBe(true);
+      const out = differ.diff([kept], "me");
+      expect(out.empty).toBe(false);
+      if (!out.empty) expect(out.value.upserted).toEqual([kept]);
+    }
+  });
+
+  it("a revealed vote merged with a teammate's revealed copy is taken as sent", () => {
+    const v1 = votingFixture({ id: "v", boardId: BOARD, version: 1 }) as WhiteboardObject;
+    const revealing = createDiffer([v1]);
+    // My reveal still waiting; Sam revealed too, later: the tallies join.
+    const mine = { ...v1, votes: { me: "3" }, revealed: true, version: 2 } as WhiteboardObject;
+    const joined = {
+      ...v1,
+      votes: { me: "3", sam: "5" },
+      revealed: true,
+      version: 3,
+      updatedBy: "sam",
+    } as WhiteboardObject;
+    expect(revealing.settle([mine], [joined], [joined])).toBe(false);
+    expect(revealing.diff([joined], "me").empty).toBe(true);
   });
 
   it("the teammate's copy wins over a change of mine still waiting: nothing to send", () => {
@@ -213,6 +238,95 @@ describe("the canvas room on a fake wire", () => {
     expect(find("v")).toMatchObject({ votes: { me: "3", sam: "5" } });
     await wait(channel, 150);
     expect(sam.find("v")).toMatchObject({ votes: { me: "3", sam: "5" } });
+  });
+
+  it("a Reveal made inside the gap reaches a teammate who voted twice meanwhile", async () => {
+    const start = [sticky("a"), votingFixture({ id: "v", boardId: BOARD, version: 1 })];
+    const { channel, sam } = mount(start as WhiteboardObject[]);
+    const heard: string[] = [];
+    const stop = onRemoteChange((c) => heard.push(...c.changes.map((x) => x.id)));
+    await wait(channel, 150);
+    edit("a", { x: 10 });
+    // Inside the gap: my Reveal (v2) waits.
+    edit("v", { revealed: true } as Partial<WhiteboardObject>);
+    // Sam votes twice (v2, v3) before it reaches him; both land here first.
+    sam.update("v", { votes: { sam: "5" } } as Partial<WhiteboardObject>);
+    sam.update("v", { votes: { sam: "8" } } as Partial<WhiteboardObject>);
+    channel.deliver();
+    await act(async () => {});
+    // My reveal stays, its tally frozen, one version past his.
+    expect(find("v")).toMatchObject({ revealed: true, votes: {}, version: 4 });
+    // His ballots changed nothing here: no teammate's change for my undo to keep.
+    expect(heard).toEqual([]);
+    stop();
+    // The gap ends: it goes, and Sam takes it over his own.
+    await wait(channel, 150);
+    expect(sam.find("v")).toMatchObject({ revealed: true, version: 4 });
+  });
+
+  it("a Reveal a teammate dropped, his vote being newer, goes again past it", async () => {
+    const start = [sticky("a"), votingFixture({ id: "v", boardId: BOARD, version: 1 })];
+    const { channel, sam } = mount(start as WhiteboardObject[]);
+    await wait(channel, 150);
+    // Sam votes twice (v2, v3); my Reveal (v2) goes at once, before they land.
+    sam.update("v", { votes: { sam: "5" } } as Partial<WhiteboardObject>);
+    sam.update("v", { votes: { sam: "8" } } as Partial<WhiteboardObject>);
+    edit("v", { revealed: true } as Partial<WhiteboardObject>);
+    expect(mine(channel)).toHaveLength(1);
+    channel.deliver();
+    await act(async () => {});
+    // He kept his copy, mine is older; here his merged into my reveal.
+    expect(sam.find("v")).toMatchObject({ revealed: false, version: 3 });
+    expect(find("v")).toMatchObject({ revealed: true, version: 4 });
+    // No change of mine waits to carry it, and no heartbeat comes: the room sends it.
+    await wait(channel, 150);
+    expect(mine(channel)).toHaveLength(2);
+    expect(sam.find("v")).toMatchObject({ revealed: true, version: 4 });
+  });
+
+  it("a Reveal goes again past a teammate's newer vote with his stamp on it, stamp and all", async () => {
+    const start = [sticky("a"), votingFixture({ id: "v", boardId: BOARD, version: 1 })];
+    const { channel, sam } = mount(start as WhiteboardObject[]);
+    const heard: string[] = [];
+    const stop = onRemoteChange((c) => heard.push(...c.changes.map((x) => x.id)));
+    await wait(channel, 150);
+    // Sam votes (v2) and stamps the vote (v3); my Reveal (v2) goes at once.
+    const stamps = { sam: { e: ["🎉"], at: 1 } };
+    sam.update("v", { votes: { sam: "5" } } as Partial<WhiteboardObject>);
+    sam.update("v", { stamps } as Partial<WhiteboardObject>);
+    edit("v", { revealed: true } as Partial<WhiteboardObject>);
+    channel.deliver();
+    await act(async () => {});
+    // His stamp is on it here, and my undo of the Reveal isn't held back for it.
+    expect(find("v")).toMatchObject({ revealed: true, votes: {}, stamps, version: 4 });
+    expect(heard).toEqual([]);
+    stop();
+    await wait(channel, 150);
+    expect(mine(channel)).toHaveLength(2);
+    expect(sam.find("v")).toMatchObject({ revealed: true, stamps, version: 4 });
+  });
+
+  it("a Reveal kept as my words on a note are too: both go, with no heartbeat", async () => {
+    const start = [
+      sticky("n", { text: "Old words" } as Partial<WhiteboardObject>),
+      votingFixture({ id: "v", boardId: BOARD, version: 1 }),
+    ];
+    const { channel, sam } = mount(start as WhiteboardObject[]);
+    await wait(channel, 150);
+    // Sam moves the note twice and votes twice while my words and my Reveal are on their way.
+    sam.update("n", { x: 10 });
+    sam.update("n", { x: 20 });
+    sam.update("v", { votes: { sam: "5" } } as Partial<WhiteboardObject>);
+    sam.update("v", { votes: { sam: "8" } } as Partial<WhiteboardObject>);
+    edit("n", { text: "New words" } as Partial<WhiteboardObject>);
+    edit("v", { revealed: true } as Partial<WhiteboardObject>);
+    await wait(channel, 150);
+    await wait(channel, 150);
+    for (const at of [find, (id: string) => sam.find(id)]) {
+      expect(at("n")).toMatchObject({ text: "New words", x: 20 });
+      expect(at("v")).toMatchObject({ revealed: true });
+    }
+    expect(sam.find("v")?.version).toBe(find("v")?.version);
   });
 
   it("a teammate's patch landing with nothing waiting here is never sent back", async () => {

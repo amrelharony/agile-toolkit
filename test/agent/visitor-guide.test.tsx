@@ -22,7 +22,6 @@ vi.mock("@/components/a11y/live-announcer", async (importOriginal) => {
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import {
   RESULTS_CAP,
-  RESULTS_CAP_WITH_AI,
   SEARCH_ANNOUNCE_MS,
   SHRUG_AFTER_MS,
   VisitorGuide,
@@ -75,43 +74,13 @@ describe("VisitorGuide", () => {
       expect(first).toHaveFocus();
     });
 
-    it("Enter with no match asks Amr when his AI is on, the same as the Ask button", () => {
-      const onAskAmr = vi.fn();
-      const onNavigate = vi.fn();
-      render(<VisitorGuide onAskAmr={onAskAmr} onNavigate={onNavigate} />);
-      search().focus();
-      type("zzqx");
-      expect(fireEvent.submit(screen.getByRole("search"))).toBe(false);
-      expect(onAskAmr).toHaveBeenCalledTimes(1);
-      expect(onAskAmr).toHaveBeenCalledWith("zzqx");
-      expect(onNavigate).not.toHaveBeenCalled();
-    });
-
-    it("Enter with no match goes back to the chat when the search still holds its question", () => {
-      const onAskAmr = vi.fn();
-      render(
-        <VisitorGuide onAskAmr={onAskAmr} resumeChat initialQuery="zzqx" resumeQuery="zzqx" />
-      );
-      expect(fireEvent.submit(screen.getByRole("search"))).toBe(false);
-      expect(onAskAmr).toHaveBeenCalledWith("");
-    });
-
-    it("Enter with no match and no AI keeps focus in the box to try again", () => {
+    it("Enter with no match keeps focus in the box to try again", () => {
       render(<VisitorGuide />);
       search().focus();
       type("zzqx");
       expect(fireEvent.submit(screen.getByRole("search"))).toBe(false);
       expect(search()).toHaveFocus();
       expect(search()).toHaveValue("zzqx");
-    });
-
-    it("Enter on an empty search asks nobody", () => {
-      const onAskAmr = vi.fn();
-      render(<VisitorGuide onAskAmr={onAskAmr} />);
-      search().focus();
-      expect(fireEvent.submit(screen.getByRole("search"))).toBe(false);
-      expect(onAskAmr).not.toHaveBeenCalled();
-      expect(search()).toHaveFocus();
     });
 
     it("Enter on an empty search does nothing", () => {
@@ -140,33 +109,27 @@ describe("VisitorGuide", () => {
       expect(matchCountNote(count, "effort")).toBe(`${count} tools match`);
     });
 
-    // "sprint" matches more tools than either cap.
+    // "sprint" matches more tools than the cap.
     it("says when the list was cut, instead of naming the cap as the count", () => {
       vi.useFakeTimers();
       expect(searchTools("sprint", 50).length).toBeGreaterThan(RESULTS_CAP);
-      const { unmount } = render(<VisitorGuide />);
+      render(<VisitorGuide />);
       type("sprint");
       act(() => vi.advanceTimersByTime(SEARCH_ANNOUNCE_MS));
       expect(within(results()).getAllByRole("link")).toHaveLength(RESULTS_CAP);
       expect(h.announce).toHaveBeenCalledWith(matchCountNote(RESULTS_CAP, "sprint", true));
-      unmount();
-
-      h.announce.mockClear();
-      render(<VisitorGuide onAskAmr={() => {}} />);
-      type("sprint");
-      act(() => vi.advanceTimersByTime(SEARCH_ANNOUNCE_MS));
-      expect(within(results()).getAllByRole("link")).toHaveLength(RESULTS_CAP_WITH_AI);
-      expect(h.announce).toHaveBeenCalledWith(matchCountNote(RESULTS_CAP_WITH_AI, "sprint", true));
     });
 
     it("reads an exact count when the matches fill the list but don't overflow it", () => {
       vi.useFakeTimers();
-      // "effort" matches exactly as many tools as the list holds with the AI on.
-      expect(searchTools("effort", 50)).toHaveLength(RESULTS_CAP_WITH_AI);
-      render(<VisitorGuide onAskAmr={() => {}} />);
-      type("effort");
+      // A search that matches exactly as many tools as the list holds.
+      const exact = "velocity";
+      expect(searchTools(exact, 50)).toHaveLength(RESULTS_CAP);
+      render(<VisitorGuide />);
+      type(exact);
       act(() => vi.advanceTimersByTime(SEARCH_ANNOUNCE_MS));
-      expect(h.announce).toHaveBeenCalledWith(`${RESULTS_CAP_WITH_AI} tools match`);
+      expect(within(results()).getAllByRole("link")).toHaveLength(RESULTS_CAP);
+      expect(h.announce).toHaveBeenCalledWith(`${RESULTS_CAP} tools match`);
     });
 
     it("reads out a search with no match, and shows it without a live region", () => {
@@ -195,7 +158,7 @@ describe("VisitorGuide", () => {
       h.realAnnouncer = true;
       render(
         <LiveAnnouncerProvider>
-          <VisitorGuide onAskAmr={() => {}} />
+          <VisitorGuide />
         </LiveAnnouncerProvider>
       );
       const guide = screen.getByTestId("mascot-visitor-guide");
@@ -243,47 +206,29 @@ describe("VisitorGuide", () => {
     });
   });
 
-  describe("initialQuery", () => {
-    it("starts with the search a visitor came back with, and does not read it out again", () => {
-      vi.useFakeTimers();
-      render(<VisitorGuide initialQuery="retrospective" />);
-      expect(search()).toHaveValue("retrospective");
-      expect(within(results()).getAllByRole("link")[0]).toHaveAttribute("href", "/retro");
-      act(() => vi.advanceTimersByTime(SEARCH_ANNOUNCE_MS * 2));
-      expect(h.announce).not.toHaveBeenCalled();
-      // Typing again is read out as usual.
-      type("retro");
-      act(() => vi.advanceTimersByTime(SEARCH_ANNOUNCE_MS));
-      expect(h.announce).toHaveBeenCalledTimes(1);
-    });
-
-    it("gets no shrug from Amr for a search it opened with, only for one the visitor types", () => {
+  describe("Amr's shrug", () => {
+    it("answers a search that finds nothing, once the visitor stops typing", () => {
       vi.useFakeTimers();
       useMascotStore.setState({ reactionQueue: [] });
-      render(<VisitorGuide initialQuery="zzqx" />);
-      act(() => vi.advanceTimersByTime(SHRUG_AFTER_MS * 2));
+      render(<VisitorGuide />);
+      type("zzq");
+      act(() => vi.advanceTimersByTime(SHRUG_AFTER_MS - 100));
+      type("zzqx");
+      act(() => vi.advanceTimersByTime(SHRUG_AFTER_MS - 1));
       expect(useMascotStore.getState().reactionQueue).not.toContain("shrug");
-
-      type("zzqxy");
-      act(() => vi.advanceTimersByTime(SHRUG_AFTER_MS));
+      act(() => vi.advanceTimersByTime(1));
       expect(useMascotStore.getState().reactionQueue.filter((r) => r === "shrug")).toHaveLength(1);
       useMascotStore.setState({ reactionQueue: [] });
     });
   });
 
   describe("results", () => {
-    // "sprint" matches more tools than either cap.
-    it("shows at most 6 results, or 5 with Amr's AI on", () => {
+    // "sprint" matches more tools than the cap.
+    it("shows at most 6 results", () => {
       expect(searchTools("sprint", 10).length).toBeGreaterThan(RESULTS_CAP);
-      const { unmount } = render(<VisitorGuide />);
+      render(<VisitorGuide />);
       type("sprint");
       expect(within(results()).getAllByRole("link")).toHaveLength(RESULTS_CAP);
-      unmount();
-
-      render(<VisitorGuide onAskAmr={() => {}} />);
-      type("sprint");
-      expect(within(results()).getAllByRole("link")).toHaveLength(RESULTS_CAP_WITH_AI);
-      expect(RESULTS_CAP_WITH_AI).toBe(5);
       expect(RESULTS_CAP).toBe(6);
     });
 
@@ -306,80 +251,9 @@ describe("VisitorGuide", () => {
     });
 
     it("keeps a typed search apart from the words around it", () => {
-      render(<VisitorGuide onAskAmr={() => {}} />);
+      render(<VisitorGuide />);
       type("زززز");
       expect(screen.getByText(/^No tools match/).querySelector("bdi")).toHaveTextContent("زززز");
-      expect(
-        screen.getByRole("button", { name: "Ask Amr about “زززز”" }).querySelector("bdi")
-      ).not.toBeNull();
-    });
-  });
-
-  describe("the Ask button (visitor AI on)", () => {
-    it("is one primary button: Chat with Amr, then Ask Amr about the search", () => {
-      const onAskAmr = vi.fn();
-      render(<VisitorGuide onAskAmr={onAskAmr} />);
-      const ask = screen.getByRole("button", { name: "Chat with Amr" });
-      expect(ask).toHaveAttribute("data-variant", "default");
-      // It wraps a long search inside itself and keeps 44 px on touch.
-      expect(ask).toHaveClass(
-        "h-auto",
-        "max-w-full",
-        "whitespace-normal",
-        "pointer-coarse:min-h-11"
-      );
-      fireEvent.click(ask);
-      expect(onAskAmr).toHaveBeenCalledWith("");
-
-      type("  retro  ");
-      expect(screen.getByRole("button", { name: "Ask Amr about “retro”" })).toBe(ask);
-      expect(screen.getAllByRole("button", { name: /Amr/ })).toHaveLength(1);
-      fireEvent.click(ask);
-      expect(onAskAmr).toHaveBeenLastCalledWith("retro");
-    });
-
-    it("reads Back to chat when a chat is under way", () => {
-      const onAskAmr = vi.fn();
-      render(<VisitorGuide onAskAmr={onAskAmr} resumeChat />);
-      fireEvent.click(screen.getByRole("button", { name: "Back to chat" }));
-      expect(onAskAmr).toHaveBeenCalledWith("");
-      expect(screen.queryByRole("button", { name: "Chat with Amr" })).toBeNull();
-      type("retro");
-      expect(screen.getByRole("button", { name: "Ask Amr about “retro”" })).toBeInTheDocument();
-    });
-
-    it("goes back to the chat while the search still holds the question it opened with", () => {
-      const onAskAmr = vi.fn();
-      render(
-        <VisitorGuide onAskAmr={onAskAmr} resumeChat initialQuery="retro" resumeQuery="retro" />
-      );
-      expect(search()).toHaveValue("retro");
-      expect(results()).toBeInTheDocument();
-      // That question was sent already: the button asks nothing again.
-      expect(screen.queryByRole("button", { name: "Ask Amr about “retro”" })).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Back to chat" }));
-      expect(onAskAmr).toHaveBeenLastCalledWith("");
-
-      // A new search is asked as usual.
-      type("retro board");
-      fireEvent.click(screen.getByRole("button", { name: "Ask Amr about “retro board”" }));
-      expect(onAskAmr).toHaveBeenLastCalledWith("retro board");
-      // The same question typed again goes back to the chat too.
-      type(" retro ");
-      expect(screen.getByRole("button", { name: "Back to chat" })).toBeInTheDocument();
-    });
-
-    it("asks a search it opened with when no chat is under way", () => {
-      const onAskAmr = vi.fn();
-      render(<VisitorGuide onAskAmr={onAskAmr} initialQuery="retro" resumeQuery="retro" />);
-      fireEvent.click(screen.getByRole("button", { name: "Ask Amr about “retro”" }));
-      expect(onAskAmr).toHaveBeenCalledWith("retro");
-    });
-
-    it("is not there with the AI off", () => {
-      render(<VisitorGuide />);
-      type("zzqx");
-      expect(screen.queryByRole("button", { name: /Amr/ })).toBeNull();
     });
   });
 
@@ -459,7 +333,7 @@ describe("VisitorGuide", () => {
 
     it("uses no uppercase lettering anywhere", async () => {
       h.pathname = "/wsjf";
-      const { container } = render(<VisitorGuide onAskAmr={() => {}} />);
+      const { container } = render(<VisitorGuide />);
       await within(container).findByText(/^How to run it/);
       expect(container.querySelectorAll('[class~="uppercase"]')).toHaveLength(0);
       expect(container.innerHTML).not.toMatch(/\buppercase\b/);

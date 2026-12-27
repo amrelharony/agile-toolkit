@@ -8,6 +8,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { ActionRow } from "@/components/shared/action-row";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
@@ -15,8 +16,12 @@ import { ResetButton } from "@/components/shared/reset-button";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { VoteRoundPanel } from "@/components/collab/vote-room";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { placeOnEmptiedPage } from "@/components/tool-frame/after-clear-example";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useDayPick } from "@/hooks/use-today";
+import { useClientToday } from "@/hooks/use-client-today";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { AllocationRound, PrioritizationItem, Workspace } from "@/lib/stores/workspace-types";
 import type { AllocationRoundResult } from "@/lib/realtime/vote-room/allocation";
@@ -26,6 +31,8 @@ import { HUNDRED_DOLLAR_ACTIONS } from "@/lib/history/event-actions";
 import { todayIso } from "@/lib/sprints/series";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { undoNote } from "@/lib/utils/undo-note";
 import {
   HUNDRED_FRAMEWORK,
   allocationOf,
@@ -42,8 +49,9 @@ import {
   withAllocation,
   withoutAllocation,
 } from "@/lib/hundred-dollar/allocation";
+import { AMR_OVER_CAPACITY } from "@/lib/mascot/pictures/over-capacity";
+import { AMR_PLAY_MONEY } from "@/lib/mascot/pictures/play-money";
 import { DayField } from "../health-check/day-field";
-import { useDayPick, useToday } from "../health-check/use-today";
 import { AddItemForm } from "./add-item-form";
 import { buildExample, type HundredDollarExample } from "./example";
 import { ItemRow } from "./item-row";
@@ -82,12 +90,14 @@ export function HundredDollarTestClient() {
   const { log } = useHistoryLogger("hundred-dollar-test");
   const announce = useAnnounce();
   const exportRef = useRef<HTMLDivElement>(null);
+  const askRef = useRef<HTMLDivElement>(null);
   // Why the last amount typed was changed, shown under that item.
   const [allocNote, setAllocNote] = useState<{ id: string; text: string } | null>(null);
   const [pickedRound, setPickedRound] = useState<string | null>(null);
-  // For Clear all amounts' Undo: the rows as they were.
-  const beforeReset = useRef<PrioritizationItem[]>([]);
-  const today = useToday();
+  // For Clear all amounts' Undo: the rows as they were. Not a ref: a clear made
+  // after this one would write over them.
+  let beforeReset: { row: PrioritizationItem; cleared: PrioritizationItem }[] = [];
+  const today = useClientToday();
   // The day a team round is saved under: today unless picked (paper splits collected earlier).
   const [roundDay, setRoundDay] = useDayPick(today);
 
@@ -138,14 +148,12 @@ export function HundredDollarTestClient() {
   const remove = (row: PrioritizationItem) => {
     if (preview) return;
     if (allocNote?.id === row.id) setAllocNote(null);
-    undoable({
-      label: `Deleted “${row.title}”`,
-      apply: () => {
-        ws().removePrioritization(row.id);
-        log(HUNDRED_DOLLAR_ACTIONS.ITEM_REMOVED, { id: row.id });
-      },
-      revert: () => ws().upsertPrioritization(row),
+    removeRowWithUndo({
+      name: row.title,
+      lists: ["prioritizations"],
+      remove: () => ws().removePrioritization(row.id),
     });
+    log(HUNDRED_DOLLAR_ACTIONS.ITEM_REMOVED, { id: row.id });
     announce(`Deleted ${row.title}`);
   };
 
@@ -292,11 +300,14 @@ export function HundredDollarTestClient() {
         {rows.length > 0 && split.given > 0 && !split.full && (
           <div
             role="status"
-            className="rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-xs text-warning"
+            className="flex items-center gap-3 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-xs text-warning"
           >
-            {split.remaining > 0
-              ? `Give out the remaining ${dollars(split.remaining)}: the $100 Test only works when the whole budget is split.`
-              : `The split is over budget by ${dollars(-split.remaining)}. Lower an item to bring it to $100.`}
+            {split.remaining < 0 && <AmrStill picture={AMR_OVER_CAPACITY} size="xs" decorative />}
+            <span className="min-w-0">
+              {split.remaining > 0
+                ? `Give out the remaining ${dollars(split.remaining)}: the $100 Test only works when the whole budget is split.`
+                : `The split is over budget by ${dollars(-split.remaining)}. Lower an item to bring it to $100.`}
+            </span>
           </div>
         )}
 
@@ -306,6 +317,7 @@ export function HundredDollarTestClient() {
 
         {rows.length === 0 ? (
           <EmptyState
+            picture={AMR_PLAY_MONEY}
             icon={Vote}
             action={<LoadExampleButton onLoad={() => setExample(buildExample())} />}
           >
@@ -325,19 +337,36 @@ export function HundredDollarTestClient() {
                 doneLabel="Cleared the agreed split"
                 disabled={preview || split.given === 0}
                 onReset={() => {
-                  const before = freshRows();
-                  beforeReset.current = before;
                   const now = new Date().toISOString();
-                  for (const row of before) {
-                    if (allocationOf(row) !== null) {
-                      ws().upsertPrioritization(withoutAllocation(row, now));
-                    }
+                  const before = freshRows();
+                  beforeReset = before
+                    .filter((row) => allocationOf(row) !== null)
+                    .map((row) => ({ row, cleared: withoutAllocation(row, now) }));
+                  for (const { cleared } of beforeReset) {
+                    ws().upsertPrioritization(cleared);
                   }
                   setAllocNote(null);
                   log(HUNDRED_DOLLAR_ACTIONS.TEST_RESET, { items: before.length });
                 }}
                 onUndo={() => {
-                  for (const row of beforeReset.current) ws().upsertPrioritization(row);
+                  // Only the amounts come back: a rename since stays, so does an
+                  // amount typed since, and an item deleted since stays deleted.
+                  const live = new Map(freshRows().map((r) => [r.id, r]));
+                  let kept = 0;
+                  for (const { row, cleared } of beforeReset) {
+                    const now = live.get(row.id);
+                    if (!now) continue;
+                    if (allocationOf(now) !== null) {
+                      if (allocationOf(now) !== allocationOf(row)) kept++;
+                      continue;
+                    }
+                    ws().upsertPrioritization(putBackDoc(now, row, cleared));
+                  }
+                  if (kept > 0) {
+                    undoNote(
+                      `Not undone for ${kept} ${kept === 1 ? "item" : "items"}: given an amount again since.`
+                    );
+                  }
                 }}
               />
             }
@@ -382,21 +411,23 @@ export function HundredDollarTestClient() {
               disabled={preview}
             />
           </ReadyFieldset>
-          <VoteRoundPanel
-            tool="hundred-dollar-test"
-            toolName="$100 Test"
-            sheet={sheet}
-            onSave={saveRound}
-            blockedReason={
-              preview
-                ? "Clear the example to run a round with your team."
-                : rows.length < 2
-                  ? "Add at least two items to split between first, then run a round."
-                  : null
-            }
-            // Split anonymously: every way to count it asks for paper, never hands.
-            paperOnly
-          />
+          <div ref={askRef}>
+            <VoteRoundPanel
+              tool="hundred-dollar-test"
+              toolName="$100 Test"
+              sheet={sheet}
+              onSave={saveRound}
+              blockedReason={
+                preview
+                  ? "Clear the example to run a round with your team."
+                  : rows.length < 2
+                    ? "Add at least two items to split between first, then run a round."
+                    : null
+              }
+              // Split anonymously: every way to count it asks for paper, never hands.
+              paperOnly
+            />
+          </div>
         </SectionCard>
 
         {round && (
@@ -411,7 +442,13 @@ export function HundredDollarTestClient() {
               {rounds.length === 1 && ` (${roundWhen(round)})`}
             </p>
             <TeamResults round={round} rows={rows} />
-            <RoundHistory rounds={rounds} readOnly={preview} onDelete={deleteRound} />
+            <RoundHistory
+              rounds={rounds}
+              readOnly={preview}
+              onDelete={deleteRound}
+              // The card goes with its last round: to the one just above it, not the page's top.
+              onEmpty={() => askRef.current?.querySelector("button") ?? placeOnEmptiedPage()}
+            />
           </SectionCard>
         )}
       </div>

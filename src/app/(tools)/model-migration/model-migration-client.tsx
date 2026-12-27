@@ -4,15 +4,19 @@ import { useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Repeat, Plus, Trash2, CheckCircle2, Circle } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { Workspace, ModelMigration, ModelMigrationStep } from "@/lib/stores/workspace-types";
+import type { Workspace, ModelMigration } from "@/lib/stores/workspace-types";
+import { MIGRATION_ID, defaultMigration } from "@/lib/model-migration/default-migration";
 import { generateModelMigrationPrompts } from "@/lib/ai-prompts/model-migration";
 import { loggedPair, loggedText, progressText } from "@/lib/model-migration/results";
 import { Field } from "@/components/ui/field";
@@ -92,8 +96,12 @@ function useMigration() {
         ...c,
         steps: c.steps.map((s) => (s.id === id ? { ...s, done: !s.done } : s)),
       })),
-    removeStep: (id: string) =>
-      mutate((c) => ({ ...c, steps: c.steps.filter((s) => s.id !== id) })),
+    removeStep: ({ id, text }: ModelMigration["steps"][number]) =>
+      removeWithUndo<ModelMigration["steps"][number]>({
+        label: `Deleted “${text.length > 40 ? `${cutText(text, 39)}…` : text}”`,
+        update: (fn) => mutate((c) => ({ ...c, steps: fn(c.steps) })),
+        match: (s) => s.id === id,
+      }),
   };
 }
 
@@ -118,6 +126,15 @@ export function ModelMigrationClient() {
   const { log } = useHistoryLogger("model-migration");
   const exportRef = useRef<HTMLDivElement>(null);
   const [newStep, setNewStep] = useState("");
+  const stepFormRef = useRef<HTMLDivElement>(null);
+  const needs = useRequiredBoxes(stepFormRef, { step: newStep }, { step: "Enter the step." });
+
+  function addNewStep() {
+    if (!needs.filled()) return;
+    addStepFn(newStep.trim());
+    log(MODEL_MIGRATION_ACTIONS.STEP_ADDED, { text: newStep.trim() });
+    setNewStep("");
+  }
 
   const done = steps.filter((s) => s.done).length;
   const pct = steps.length === 0 ? 0 : Math.round((done / steps.length) * 100);
@@ -168,7 +185,7 @@ export function ModelMigrationClient() {
   // says to export it when you're done), so the JSON is the whole migration:
   // both models, both deltas as typed and the steps in order. The CSV stays
   // the checklist and is labelled and named as one; the deltas stay out of it
-  // because the CSV formula guard would turn "-18" into "'-18".
+  // because the CSV formula guard would turn a typed "+2.1" into "'+2.1".
   const migrationJson: ModelMigration = {
     id: MIGRATION_ID,
     fromModel,
@@ -263,19 +280,28 @@ export function ModelMigrationClient() {
                     log(MODEL_MIGRATION_ACTIONS.STEP_TOGGLED, { id: s.id });
                   }}
                   aria-pressed={s.done}
-                  className="flex items-center gap-2 flex-1 text-left"
+                  className="flex min-w-0 items-center gap-2 flex-1 text-left [&>svg]:shrink-0"
                 >
                   {s.done ? (
                     <CheckCircle2 className="w-4 h-4 text-success" />
                   ) : (
                     <Circle className="w-4 h-4 text-sub" />
                   )}
-                  <span className={`text-sm ${s.done ? "text-sub line-through" : "text-text"}`}>
+                  <span
+                    className={`min-w-0 text-sm ${s.done ? "text-sub line-through" : "text-text"}`}
+                  >
                     {s.text}
                   </span>
                 </button>
                 <button
-                  onClick={() => removeStep(s.id)}
+                  data-remove-row
+                  onClick={(e) =>
+                    removeFocusedRow(
+                      e.currentTarget,
+                      () => removeStep(s),
+                      () => stepFormRef.current?.querySelector<HTMLElement>("input")
+                    )
+                  }
                   aria-label={`Remove step ${s.text}`}
                   className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
                 >
@@ -286,31 +312,27 @@ export function ModelMigrationClient() {
           </ul>
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
-            <div className="flex gap-2 mt-3">
-              <Input
-                placeholder="Add step…"
-                aria-label="New step"
-                value={newStep}
-                onChange={(e) => setNewStep(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && newStep.trim()) {
-                    addStepFn(newStep.trim());
-                    log(MODEL_MIGRATION_ACTIONS.STEP_ADDED, { text: newStep.trim() });
-                    setNewStep("");
-                  }
-                }}
-              />
-              <Button
-                onClick={() => {
-                  if (newStep.trim()) {
-                    addStepFn(newStep.trim());
-                    log(MODEL_MIGRATION_ACTIONS.STEP_ADDED, { text: newStep.trim() });
-                    setNewStep("");
-                  }
-                }}
-                aria-label="Add step"
-                className="gap-1"
+            <div ref={stepFormRef} className="flex items-start gap-2 mt-3">
+              <Field
+                label="New step"
+                hideLabel
+                error={needs.missing.step}
+                className="min-w-0 flex-1"
               >
+                {(field) => (
+                  <Input
+                    {...field}
+                    aria-required
+                    placeholder="Add step…"
+                    value={newStep}
+                    onChange={(e) => setNewStep(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") addNewStep();
+                    }}
+                  />
+                )}
+              </Field>
+              <Button onClick={addNewStep} aria-label="Add step" className="gap-1">
                 <Plus className="w-4 h-4" />
                 Add
               </Button>

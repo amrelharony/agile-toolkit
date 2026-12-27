@@ -26,9 +26,16 @@ import {
 } from "@/components/ui/select";
 import { Plus, Trash2, ShieldCheck, X, Link as LinkIcon, FileCheck } from "lucide-react";
 import { generateControlMapPrompts } from "@/lib/ai-prompts/control-map";
+import { evidenceLink } from "@/lib/control-map/evidence-link";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CONTROL_MAP_ACTIONS } from "@/lib/history/event-actions";
+import { putBackList } from "@/lib/utils/put-back-list";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { AMR_CONTROL_MAP } from "@/lib/mascot/pictures/control-map";
 import { toast } from "@/lib/utils/toast";
+import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
+import { focusAfterRemoval } from "../sprint-goal/focus";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -133,37 +140,35 @@ function useDraftField(
     if (draft !== lastRef.current) {
       lastRef.current = draft;
       commit(draft);
+    } else if (value !== draft) {
+      // Changed in another tab while this box had the focus, and not typed in.
+      lastRef.current = value;
+      setDraft(value);
     }
   };
   return { draft, setDraft, onBlur };
 }
 
-/**
- * Sanitize an evidence URL. If the user types something without a scheme,
- * default to https. Reject anything that isn't http/https (especially
- * `javascript:` / `data:` / `file:`) to prevent XSS via the rendered <a href>.
- * Returns the normalized URL string, or null if invalid.
- */
-function sanitizeEvidenceUrl(raw: string): string | null {
-  const value = raw.trim();
-  if (!value) return null;
-  // Add scheme if missing — also normalize scheme-relative "//host/...".
-  const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value)
-    ? value
-    : `https://${value.replace(/^\/\//, "")}`;
-  let parsed: URL;
-  try {
-    parsed = new URL(candidate);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-    return null;
-  }
-  return parsed.toString();
+/** A stored link, checked again (an agent can write the document whole): one that can't be opened is text. */
+function StoredLink({ url }: { url: string }) {
+  const href = evidenceLink(url);
+  if (!href) return <span className="text-sub truncate flex-1 min-w-0">{url}</span>;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-accent hover:underline truncate flex-1 min-w-0"
+    >
+      {url}
+    </a>
+  );
 }
 
 /* ── Per-control row ────────────────────────────────────────────────────── */
+
+/** Fields to write, or what to write given the control as it is by then. */
+type ControlPatch = Partial<Control> | ((c: Control) => Partial<Control>);
 
 function ControlRow({
   c,
@@ -173,7 +178,7 @@ function ControlRow({
   remove,
 }: {
   c: Control;
-  update: (id: string, patch: Partial<Control>) => void;
+  update: (id: string, patch: ControlPatch) => void;
   logUpdate: (id: string, fields: string[]) => void;
   logEvidence: (id: string, url: string) => void;
   remove: (id: string) => void;
@@ -199,23 +204,30 @@ function ControlRow({
     ownerRef
   );
   const [newLink, setNewLink] = useState("");
+  const newLinkRef = useRef<HTMLInputElement>(null);
 
   const addEvidence = () => {
-    const trimmed = newLink.trim();
-    if (!trimmed) return;
-    const safe = sanitizeEvidenceUrl(trimmed);
+    const safe = evidenceLink(newLink.trim());
     if (!safe) {
       toast.error("Evidence URL must be http(s) and well-formed");
       return;
     }
-    update(c.id, { evidenceLinks: [...c.evidenceLinks, safe] });
+    update(c.id, (now) => ({ evidenceLinks: [...now.evidenceLinks, safe] }));
     logEvidence(c.id, safe);
     setNewLink("");
   };
 
   const removeEvidence = (idx: number) => {
-    update(c.id, {
-      evidenceLinks: c.evidenceLinks.filter((_, i) => i !== idx),
+    const was = c.evidenceLinks;
+    const left = was.filter((_, i) => i !== idx);
+    undoable({
+      label: `Removed an evidence link from ${c.controlId}`,
+      apply: () => update(c.id, { evidenceLinks: left }),
+      // Back at its place; a link added since stays.
+      revert: () =>
+        update(c.id, (now) => ({
+          evidenceLinks: putBackList(now.evidenceLinks, was, left, (url) => url),
+        })),
     });
     logUpdate(c.id, ["evidenceLinks"]);
   };
@@ -229,8 +241,10 @@ function ControlRow({
           <Badge variant="outline" className="font-data text-xs">
             {FRAMEWORK_LABEL[c.framework]}
           </Badge>
-          <span className="font-data text-text text-sm">{c.controlId}</span>
-          <span className="text-text font-medium text-sm flex-1 min-w-0 truncate">{c.title}</span>
+          <span className="min-w-0 font-data text-text text-sm">{c.controlId}</span>
+          <span className="text-text font-medium text-sm flex-1 basis-40 min-w-0 [overflow-wrap:anywhere]">
+            {c.title}
+          </span>
           <Select
             value={c.status}
             onValueChange={(v) => {
@@ -255,6 +269,7 @@ function ControlRow({
           <Button
             variant="ghost"
             size="sm"
+            data-remove-control
             onClick={() => remove(c.id)}
             className="text-sub hover:text-danger"
             aria-label={`Remove ${c.controlId}`}
@@ -293,18 +308,18 @@ function ControlRow({
             <ul className="space-y-1">
               {c.evidenceLinks.map((url, i) => (
                 <li key={`${c.id}-evidence-${i}`} className="flex items-center gap-2 text-xs">
-                  <a
-                    href={url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-accent hover:underline truncate flex-1 min-w-0"
-                  >
-                    {url}
-                  </a>
+                  <StoredLink url={url} />
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => removeEvidence(i)}
+                    data-remove-row
+                    onClick={(e) =>
+                      removeFocusedRow(
+                        e.currentTarget,
+                        () => removeEvidence(i),
+                        () => newLinkRef.current
+                      )
+                    }
                     className="h-6 w-6 p-0 text-sub hover:text-danger"
                     aria-label="Remove evidence link"
                   >
@@ -314,8 +329,9 @@ function ControlRow({
               ))}
             </ul>
           )}
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex gap-1.5">
             <Input
+              ref={newLinkRef}
               value={newLink}
               onChange={(e) => setNewLink(e.target.value)}
               onKeyDown={(e) => {
@@ -325,14 +341,13 @@ function ControlRow({
                 }
               }}
               placeholder="https://wiki/runbook..."
-              className="bg-bg border-border text-xs h-8"
+              className="min-w-0 bg-bg border-border text-xs h-8"
               aria-label={`New evidence link for ${c.controlId}`}
             />
             <Button
               size="sm"
               onClick={addEvidence}
-              disabled={!newLink.trim()}
-              className="h-8 px-2 bg-accent text-bg hover:bg-accent/90 disabled:opacity-40"
+              className="h-8 shrink-0 px-2 bg-accent text-bg hover:bg-accent/90"
               aria-label={`Add evidence link to ${c.controlId}`}
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
@@ -359,8 +374,16 @@ export function ControlMapClient() {
   const [status, setStatus] = useState<Status>("not_started");
   const [description, setDescription] = useState("");
 
+  const formRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const needs = useRequiredBoxes(
+    formRef,
+    { controlId, title },
+    { controlId: "Enter the control ID.", title: "Enter a title." }
+  );
+
   const addControl = () => {
-    if (!controlId.trim() || !title.trim()) return;
+    if (!needs.filled()) return;
     const control: Control = {
       id: crypto.randomUUID(),
       controlId: controlId.trim(),
@@ -386,9 +409,11 @@ export function ControlMapClient() {
     setStatus("not_started");
   };
 
-  const update = (id: string, patch: Partial<Control>) => {
+  const update = (id: string, patch: ControlPatch) => {
     setState((s) => ({
-      controls: s.controls.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+      controls: s.controls.map((c) =>
+        c.id === id ? { ...c, ...(typeof patch === "function" ? patch(c) : patch) } : c
+      ),
     }));
   };
   const logUpdate = (id: string, fields: string[]) => {
@@ -399,7 +424,11 @@ export function ControlMapClient() {
   };
   const remove = (id: string) => {
     const c = state.controls.find((x) => x.id === id);
-    setState((s) => ({ controls: s.controls.filter((x) => x.id !== id) }));
+    removeWithUndo<Control>({
+      label: `Removed ${c?.controlId ?? "the control"}`,
+      update: (fn) => setState((s) => ({ controls: fn(s.controls) })),
+      match: (x) => x.id === id,
+    });
     log(CONTROL_MAP_ACTIONS.CONTROL_REMOVED, {
       controlDbId: id,
       controlId: c?.controlId,
@@ -408,6 +437,18 @@ export function ControlMapClient() {
   };
 
   /* ── Aggregations ───────────────────────────────────────────────────── */
+
+  // By framework, then by control ID as the standard numbers them: CC6.2
+  // before CC6.10. The list, the CSV and the prompts all read in this order.
+  const sorted = useMemo(
+    () =>
+      [...state.controls].sort(
+        (a, b) =>
+          a.framework.localeCompare(b.framework) ||
+          a.controlId.localeCompare(b.controlId, undefined, { numeric: true })
+      ),
+    [state.controls]
+  );
 
   const totalControls = state.controls.length;
 
@@ -476,7 +517,7 @@ export function ControlMapClient() {
       toolName: "Compliance Control Map",
       prompts: generateControlMapPrompts(
         {
-          controls: state.controls.map((c) => ({
+          controls: sorted.map((c) => ({
             controlId: c.controlId,
             framework: FRAMEWORK_LABEL[c.framework],
             title: c.title,
@@ -496,7 +537,7 @@ export function ControlMapClient() {
         workspace
       ),
     }),
-    [state.controls, totalControls, pctVerified, byFramework, workspace]
+    [sorted, totalControls, pctVerified, byFramework, workspace]
   );
 
   return (
@@ -521,7 +562,7 @@ export function ControlMapClient() {
               "Evidence URLs",
               "Description",
             ],
-            rows: state.controls.map((c) => [
+            rows: sorted.map((c) => [
               c.controlId,
               FRAMEWORK_LABEL[c.framework],
               c.title,
@@ -599,7 +640,7 @@ export function ControlMapClient() {
       <SectionCard title="New control" icon={ShieldCheck} className="mb-6 bg-surface border-border">
         {/* Disabled until hydration: text typed earlier would be lost. */}
         <ReadyFieldset>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div ref={formRef} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="space-y-1">
               <Label htmlFor="cm-control-id" className="text-xs text-sub">
                 Control ID
@@ -610,7 +651,14 @@ export function ControlMapClient() {
                 onChange={(e) => setControlId(e.target.value)}
                 placeholder="CC6.1, A.9.4.2..."
                 className="bg-bg border-border font-data"
+                aria-invalid={needs.missing.controlId ? true : undefined}
+                aria-describedby={needs.missing.controlId ? "cm-control-id-error" : undefined}
               />
+              {needs.missing.controlId && (
+                <p id="cm-control-id-error" role="alert" className="text-xs text-danger">
+                  {needs.missing.controlId}
+                </p>
+              )}
             </div>
             <div className="space-y-1">
               <Label htmlFor="cm-framework" className="text-xs text-sub">
@@ -639,7 +687,14 @@ export function ControlMapClient() {
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Logical access removal on termination"
                 className="bg-bg border-border"
+                aria-invalid={needs.missing.title ? true : undefined}
+                aria-describedby={needs.missing.title ? "cm-title-error" : undefined}
               />
+              {needs.missing.title && (
+                <p id="cm-title-error" role="alert" className="text-xs text-danger">
+                  {needs.missing.title}
+                </p>
+              )}
             </div>
             <div className="space-y-1">
               <Label htmlFor="cm-owner" className="text-xs text-sub">
@@ -684,11 +739,7 @@ export function ControlMapClient() {
               />
             </div>
             <div className="sm:col-span-2 lg:col-span-4 flex justify-end">
-              <Button
-                onClick={addControl}
-                disabled={!controlId.trim() || !title.trim()}
-                className="gap-2 bg-accent text-bg hover:bg-accent/90 disabled:opacity-40"
-              >
+              <Button onClick={addControl} className="gap-2 bg-accent text-bg hover:bg-accent/90">
                 <Plus className="w-4 h-4" />
                 Add control
               </Button>
@@ -697,28 +748,24 @@ export function ControlMapClient() {
         </ReadyFieldset>
       </SectionCard>
 
-      <div className="space-y-2">
-        {state.controls
-          .slice()
-          .sort((a, b) => {
-            // Group by framework, then by control ID for natural order.
-            if (a.framework !== b.framework) {
-              return a.framework.localeCompare(b.framework);
-            }
-            return a.controlId.localeCompare(b.controlId);
-          })
-          .map((c) => (
-            <ControlRow
-              key={c.id}
-              c={c}
-              update={update}
-              logUpdate={logUpdate}
-              logEvidence={logEvidence}
-              remove={remove}
-            />
-          ))}
+      <div ref={listRef} className="space-y-2">
+        {sorted.map((c, at) => (
+          <ControlRow
+            key={c.id}
+            c={c}
+            update={update}
+            logUpdate={logUpdate}
+            logEvidence={logEvidence}
+            remove={(id) => {
+              remove(id);
+              focusAfterRemoval(listRef, "[data-remove-control]", at, () =>
+                document.getElementById("cm-control-id")
+              );
+            }}
+          />
+        ))}
         {state.controls.length === 0 && (
-          <EmptyState icon={ShieldCheck}>
+          <EmptyState picture={AMR_CONTROL_MAP} icon={ShieldCheck}>
             No controls yet. Add a control above to begin mapping coverage.
           </EmptyState>
         )}

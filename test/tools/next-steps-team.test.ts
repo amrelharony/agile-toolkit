@@ -255,6 +255,17 @@ describe("health check", () => {
     );
   });
 
+  it("words a red KPI on the Team Dashboard as a sentence", () => {
+    const red = steps("health-dashboard", {
+      healthChecks: doc([
+        check("c1", "2026-10-23", {
+          scores: scores(Object.fromEntries(HEALTH_CHECK_DIMENSIONS.map((d) => [d, "red"]))),
+        }),
+      ]),
+    }).find((s) => s.id === "health-dashboard-red");
+    expect(red?.detail).toMatch(/^Team health is .*\.$/);
+  });
+
   it("reads saved checks only, never an example one", () => {
     expect(
       ids("health-check", {
@@ -898,6 +909,15 @@ describe("Definition of Done", () => {
     ]);
   });
 
+  it("says one done story misses the DoD", () => {
+    const [step] = steps("dod-builder", {
+      definitionsOfDone: [dod([true, true, false])],
+      sprints: [sprint()],
+      stories: [story("Pay by card", { status: "done", ...ticked("d1") })],
+    });
+    expect(step.label).toBe("Check the 1 done story that misses the DoD");
+  });
+
   it("asks for required criteria once stories are done, and is quiet before", () => {
     const done = [story("a", { status: "done" })];
     expect(
@@ -1089,6 +1109,15 @@ describe("skills matrix", () => {
     ).toEqual(["skills-pairing"]);
   });
 
+  it("asks again for a skill whose learner left the team, and has no 1:1 with them", () => {
+    const out = steps("skills-matrix", {
+      teamMembers: TEAM.filter((m) => m.id !== "m1"),
+      sprints: [],
+      skillsMatrices: [matrix({ training: [pair("p1", "k8s")] })],
+    });
+    expect(out.map((s) => s.label)).toEqual(["Plan pairing on Kubernetes into the next sprint"]);
+  });
+
   it("asks for the team first, and never pairs a team of one", () => {
     expect(
       ids("skills-matrix", {
@@ -1159,6 +1188,25 @@ describe("maturity", () => {
         retroBoards: [board("retro:current", [sent("technical-excellence:3", true)])],
       })
     ).toEqual(["maturity-weakest"]);
+  });
+
+  it("doesn't follow up a step whose action was finished where it was sent on to", () => {
+    const action = sent("technical-excellence:3", false);
+    const sentOn = {
+      ...action,
+      sentTo: [{ route: "impediment" as const, targetId: "i1", at: "" }],
+    };
+    const blocker = (resolvedAt?: string) =>
+      [{ id: "i1", title: "No test data", resolvedAt }] as unknown as Workspace["impediments"];
+    const out = (resolvedAt?: string) =>
+      ids("maturity", {
+        maturityAssessments: doc([entry()]),
+        retroBoards: [board("retro:current", [sentOn])],
+        impediments: blocker(resolvedAt),
+      });
+    expect(out()).toEqual(["maturity-follow-up", "maturity-weakest"]);
+    // Resolved: Retro Actions shows the action as done.
+    expect(out("2026-11-10T09:00:00.000Z")).toEqual(["maturity-weakest"]);
   });
 
   it("doesn't call a stronger dimension the weakest while a weaker one waits on a re-assessment", () => {

@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 
@@ -136,5 +136,57 @@ describe("Toaster buttons", () => {
       undo.click();
     });
     expect(revert).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Toaster focus", () => {
+  /** Two toasts up, focus on "Before"; then a press on the first one's Undo. */
+  async function pressUndo(byKeyboard: boolean) {
+    const matches = Element.prototype.matches;
+    vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, sel) {
+      return sel === ":focus-visible" ? byKeyboard : matches.call(this, sel);
+    });
+    render(
+      <>
+        <button type="button">Before</button>
+        <input aria-label="Owner" />
+        <Toaster />
+      </>
+    );
+    act(() => {
+      toast("Other", { id: "other" });
+      toast("Deleted", { id: "deleted", action: { label: "Undo", onClick: () => {} } });
+    });
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    act(() => {
+      screen.getByRole("button", { name: "Before" }).focus();
+      undo.focus();
+      undo.click();
+    });
+    await waitFor(() => expect(screen.queryByText("Deleted")).toBeNull());
+  }
+  const lastToastGoes = async () => {
+    act(() => {
+      toast.dismiss();
+    });
+    await waitFor(() => expect(screen.queryByText("Other")).toBeNull());
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("leaves the field being typed in alone when the last toast goes after a click on Undo", async () => {
+    await pressUndo(false);
+    const owner = screen.getByLabelText("Owner");
+    act(() => owner.focus());
+    await lastToastGoes();
+    expect(owner).toHaveFocus();
+  });
+
+  it("still gives the keyboard its place back", async () => {
+    await pressUndo(true);
+    await lastToastGoes();
+    expect(screen.getByRole("button", { name: "Before" })).toHaveFocus();
   });
 });

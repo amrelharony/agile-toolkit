@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { generateDevexPrompts } from "@/lib/ai-prompts/devex-survey";
 import { devexChangeText, readDevexSurvey } from "@/lib/devex/rounds";
 import type { DevexResponse } from "@/lib/stores/workspace-types";
 
@@ -66,5 +67,21 @@ describe("readDevexSurvey", () => {
     const r = readDevexSurvey(round("2026-09-01", [3]))!;
     expect(r.changes).toBeNull();
     expect(devexChangeText(r, "flowState")).toBe("First round");
+  });
+});
+
+describe("the DevEx prompts", () => {
+  it("counts one answer as one answer", () => {
+    const prompt = (n: number) => {
+      const responses = round(
+        "2026-09-01",
+        Array.from({ length: n }, () => 4)
+      );
+      const averages = { avgFlow: 4, avgFeedback: 3, avgCognitive: 3 };
+      const reading = readDevexSurvey(responses);
+      return generateDevexPrompts({ responses, ...averages, reading })[0].prompt;
+    };
+    expect(prompt(1)).toContain("Latest round (2026-09-01 to 2026-09-01, 1 answer):");
+    expect(prompt(2)).toContain("2 answers):");
   });
 });

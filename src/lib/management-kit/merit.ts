@@ -34,6 +34,7 @@ import { EMPTY_MERIT, type MeritState } from "./merit-state";
 import { VOTE_LIMITS } from "@/lib/realtime/vote-room/protocol";
 import { TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
+import { numberText } from "@/lib/utils/typed-number";
 
 /** A round's recipients: 2 to 20 (the allocation sheet's items). */
 export const MERIT_RECIPIENTS = {
@@ -233,9 +234,13 @@ export function meritTickLine(slips: number, ticked: number): string {
 /** A share as a whole percentage: "23%". */
 export const shareText = (share: number) => `${Math.round(share * 100)}%`;
 
-/** Why a pool can't be split, or null: a number up to 1,000,000,000 with at most 2 decimals. */
+/**
+ * Why a pool can't be split, or null: a number up to 1,000,000,000 with at
+ * most 2 decimals, its thousands or its decimals marked with a comma
+ * (lib/utils/typed-number).
+ */
 export function poolProblem(text: string): string | null {
-  const t = text.trim().replace(/,/g, "");
+  const t = numberText(text);
   if (!t) return null;
   if (!/^\d+(\.\d{1,2})?$/.test(t)) return "Enter a number, with at most 2 decimals.";
   if (Number(t) > MERIT_POOL_MAX) return "Enter at most 1,000,000,000.";
@@ -244,7 +249,7 @@ export function poolProblem(text: string): string | null {
 
 /** The pool in cents, or null for a blank or bad one. */
 export function poolCents(text: string): number | null {
-  const t = text.trim().replace(/,/g, "");
+  const t = numberText(text);
   if (!t || poolProblem(t)) return null;
   const [whole, frac = ""] = t.split(".");
   return Number(whole) * 100 + Number(frac.padEnd(2, "0"));

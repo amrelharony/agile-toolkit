@@ -10,19 +10,23 @@ import {
   useNextStepPreview,
   type NextStepPreviewProps,
 } from "@/components/tool-frame/next-step-preview";
+import { placeOnEmptiedPage } from "@/components/tool-frame/after-clear-example";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
 import { StatCard } from "@/components/shared/stat-card";
 import { KpiGrid } from "@/components/shared/kpi-grid";
+import { AmrStill } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { ADKAR_ACTIONS } from "@/lib/history/event-actions";
 import { generateAdkarPrompts } from "@/lib/ai-prompts/adkar";
@@ -41,6 +45,8 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { needMore } from "@/lib/analytics/min-sample";
 import type { ChoiceRoundResult } from "@/lib/realtime/vote-room/choice";
 import { todayIso } from "@/lib/sprints/series";
+import { editedOver } from "@/lib/utils/edited-over";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { jsonBytes } from "@/lib/utils/json-bytes";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import {
@@ -73,6 +79,7 @@ import {
   normalizeAdkarDoc,
   stageCounts,
   stepBack,
+  stuckInitiatives,
   unknownBarriers,
   withDetails,
   withGroupPatch,
@@ -81,6 +88,8 @@ import {
   withStartDate,
   type NewInitiative,
 } from "@/lib/adkar/model";
+import { AMR_ADKAR } from "@/lib/mascot/pictures/adkar";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
 import { buildExample, type AdkarExample } from "./example";
 import { InitiativeCard } from "./initiative-card";
 import { InitiativeForm } from "./initiative-form";
@@ -93,14 +102,17 @@ export const TOOL_ID = "adkar";
 
 // The live round's card (and the vote kit) load the first time someone
 // presses Ask the group.
-const CurveRound = dynamic(() => import("./components/curve-round").then((m) => m.CurveRound), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="rounded-lg border border-border bg-card p-4 text-sm text-sub">
-      Preparing the round…
-    </p>
-  ),
-});
+const CurveRound = dynamic(
+  part(() => import("./components/curve-round").then((m) => m.CurveRound)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="rounded-lg border border-border bg-card p-4 text-sm text-sub">
+        Preparing the round…
+      </p>
+    ),
+  }
+);
 
 /** While a round is live, every other Ask the group waits for it. */
 const LIVE_REASON = "End the live round to change this.";
@@ -136,7 +148,7 @@ const ENDED_CONFIRM: Record<RoomEnder, string> = {
 
 // Recharts loads with the chart, not the page.
 const AdkarStageFunnelChart = dynamic(
-  () => import("./charts").then((m) => m.AdkarStageFunnelChart),
+  part(() => import("./charts").then((m) => m.AdkarStageFunnelChart)),
   {
     ssr: false,
     loading: () => <ChartSketch />,
@@ -183,6 +195,23 @@ function undoMove(i: AdkarInitiative, entry: AdkarStageEntry, from: AdkarElement
   return { ...i, currentStage: from, stageHistory: i.stageHistory.slice(0, -1) };
 }
 
+/** An initiative's fields as its form saves them. */
+const detailsOf = (i: AdkarInitiative): NewInitiative => ({
+  name: i.name,
+  startDate: i.startDate,
+  ...(i.owner ? { owner: i.owner } : {}),
+  ...(i.description ? { description: i.description } : {}),
+});
+
+/** After a delete: on the delete button of the one after it, or before it, else on `add`. */
+function focusBesideDeleted(list: readonly { id: string }[], gone: { id: string }, add: string) {
+  const at = list.findIndex((x) => x.id === gone.id);
+  const beside = list[at + 1] ?? list[at - 1];
+  focusSoon(() =>
+    document.querySelector<HTMLElement>(beside ? `[data-adkar-delete="${beside.id}"]` : add)
+  );
+}
+
 export function AdkarClient() {
   // The tool holds its example; the next step says it reads your own data while it shows.
   const [preview, setPreview] = useState(false);
@@ -212,7 +241,7 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
   const moving = useLegacyAdkarMove(stored);
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<AdkarExample | null>(null);
   const preview = example !== null;
@@ -406,14 +435,14 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
 
   const edit = (i: AdkarInitiative, values: NewInitiative) => {
     change(i.id, (x) => {
+      // Only what the form changed. The form follows `i`, so `i` is what it is compared with.
+      const v = editedOver(detailsOf(x), detailsOf(i), values);
       const next = withDetails(x, {
-        name: values.name,
-        owner: values.owner ?? null,
-        description: values.description ?? null,
+        name: v.name,
+        owner: v.owner ?? null,
+        description: v.description ?? null,
       });
-      return values.startDate === x.startDate
-        ? next
-        : (withStartDate(next, values.startDate, today) ?? next);
+      return v.startDate === x.startDate ? next : (withStartDate(next, v.startDate, today) ?? next);
     });
     announce(`Saved ${values.name}`);
   };
@@ -451,6 +480,7 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
         update: (fn) => write((d) => ({ ...d, initiatives: fn(d.initiatives) })),
         match: (x) => x.id === i.id,
       });
+      focusBesideDeleted(initiatives, i, "[data-add-initiative]");
       record(ADKAR_ACTIONS.INITIATIVE_REMOVED, { initiativeId: i.id });
       announce(`Deleted ${i.name}`);
     });
@@ -496,6 +526,7 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
         update: (fn) => change(i.id, (x) => ({ ...x, groups: fn(x.groups ?? []) })),
         match: (y) => y.id === g.id,
       });
+      focusBesideDeleted(i.groups ?? [], g, `[data-add-group="${i.id}"]`);
       announce(`Deleted the group ${g.name}`);
     });
 
@@ -518,7 +549,16 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
         announce("Cleared every initiative");
       },
       revert: () => {
-        if (before) useWorkspaceStore.getState().upsertAdkarDoc(before);
+        if (!before) return;
+        // An initiative added since the clear stays, after the ones put back.
+        const back = new Set(before.initiatives.map((i) => i.id));
+        const now = (useWorkspaceStore.getState().adkarDocs ?? []).find(
+          (d) => d.id === ADKAR_DOC_ID
+        );
+        const since = (now?.initiatives ?? []).filter((i) => !back.has(i.id));
+        useWorkspaceStore
+          .getState()
+          .upsertAdkarDoc({ ...before, initiatives: [...before.initiatives, ...since] });
       },
     });
   };
@@ -696,12 +736,25 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
               description="Every initiative, its groups and its history go."
               confirmLabel="Clear initiatives"
               onConfirm={reset}
+              // Clear all is disabled once there is nothing to clear.
+              fallbackFocus={() => {
+                const place = placeOnEmptiedPage();
+                return place ? [place] : [];
+              }}
             />
           </>
         )}
       </ActionRow>
 
-      <p className="text-sm font-medium text-text">{verdict}</p>
+      <div className="flex items-center gap-3">
+        {scoredAny &&
+          held === 0 &&
+          unknown === 0 &&
+          stuckInitiatives(initiatives, today).length === 0 && (
+            <AmrStill picture={AMR_CLEAR_ROAD} size="sm" decorative />
+          )}
+        <p className="min-w-0 text-sm font-medium text-text">{verdict}</p>
+      </div>
 
       <KpiGrid cols={4} gap="lg">
         <StatCard
@@ -802,6 +855,7 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
           </p>
         ) : (
           <EmptyState
+            picture={AMR_ADKAR}
             icon={Sparkles}
             action={!preview ? <LoadExampleButton onLoad={loadExample} /> : undefined}
           >
@@ -856,6 +910,7 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
         }}
         title={ask.title}
         description={ask.description}
+        picture={roomEnded && !unsaved ? null : undefined}
         confirmLabel={ask.confirm}
         cancelLabel={ask.cancel}
         onConfirm={() => {

@@ -17,8 +17,22 @@ vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
-vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }));
+const out = vi.hoisted(() => ({
+  prompt: "",
+  csv: { headers: [] as string[], rows: [] as (string | number)[][] },
+}));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({
+  AiPromptGenerator: ({ config }: { config: { prompts: { prompt: string }[] } }) => {
+    out.prompt = config.prompts[0]?.prompt ?? "";
+    return null;
+  },
+}));
+vi.mock("@/components/shared/export-button", () => ({
+  ExportButton: ({ csvData }: { csvData: typeof out.csv }) => {
+    out.csv = csvData;
+    return null;
+  },
+}));
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: vi.fn() }),
 }));
@@ -53,9 +67,11 @@ const vuln = (id: string, patch: Partial<Vulnerability> = {}): Vulnerability => 
 const seed = (...vulns: Vulnerability[]) =>
   useWorkspaceStore.setState({ vulnBurndowns: [{ id: ID, vulns }] });
 const stored = () => useWorkspaceStore.getState().vulnBurndowns?.[0]?.vulns ?? [];
-const undo = () => {
-  const last = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
-  last.action.onClick();
+/** Press Undo on the toast that says `label`, or on the newest one. */
+const undo = (label?: string) => {
+  const calls = toastSpy.mock.calls;
+  const call = label ? calls.find((c) => c[0] === label) : calls.at(-1);
+  (call?.[1] as { action: { onClick: () => void } }).action.onClick();
 };
 
 beforeEach(() => {
@@ -315,5 +331,72 @@ describe("the agent agrees with the page", () => {
       });
     }
     expect(stored()).toEqual([]);
+  });
+});
+
+describe("a fix that came after its deadline", () => {
+  it("is still a missed deadline in the CSV and the prompt, and no longer overdue", () => {
+    seed(
+      vuln("late", { status: "resolved", openedAt: ago(45), resolvedAt: today }),
+      vuln("intime", { status: "resolved", openedAt: ago(45), resolvedAt: ago(20) }),
+      vuln("waiting", { openedAt: ago(45) }),
+      vuln("accepted", { status: "accepted", openedAt: ago(45) })
+    );
+    render(<VulnBurndownClient />);
+    const breached = out.csv.headers.indexOf("SLA Breached");
+    expect(Object.fromEntries(out.csv.rows.map((r) => [r[0], r[breached]]))).toEqual({
+      late: "YES",
+      intime: "no",
+      waiting: "YES",
+      accepted: "no",
+    });
+    const row = out.prompt.split("\n").find((l) => l.includes("| late |"));
+    expect(row).toMatch(/\| resolved \| 45 \| 30 \| YES \|/);
+    expect(screen.getByText("Overdue now").closest("div")!.parentElement).toHaveTextContent(
+      "Overdue now1"
+    );
+  });
+});
+
+describe("two tabs, and the focus", () => {
+  const save = (id: string, patch: Partial<Vulnerability>) =>
+    act(() => seed(...stored().map((v) => (v.id === id ? { ...v, ...patch } : v))));
+
+  it("an edit keeps what another tab changed while the form was open", () => {
+    seed(vuln("CVE-1", { owner: "Omar" }));
+    render(<VulnBurndownClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit CVE-1" }));
+    const form = within(screen.getByRole("form", { name: "Edit CVE-1" }));
+    fireEvent.change(form.getByLabelText("Owner"), { target: { value: "Sara" } });
+    save(stored()[0].id, { slaTargetDays: 99, owner: "Ben", exploited: true });
+    expect(form.getByLabelText("SLA target (days)")).toHaveValue("99");
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(stored()[0]).toMatchObject({ slaTargetDays: 99, owner: "Sara", exploited: true });
+  });
+
+  it("removing one hands the focus to the next, then to the add form", async () => {
+    seed(vuln("CVE-1"), vuln("CVE-2"));
+    render(<VulnBurndownClient />);
+    const press = (button: HTMLElement) => {
+      button.focus();
+      fireEvent.click(button);
+    };
+    press(screen.getAllByRole("button", { name: /^Remove CVE/ })[0]);
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Remove CVE/ })).toHaveFocus());
+    press(screen.getByRole("button", { name: /^Remove CVE/ }));
+    await waitFor(() => expect(screen.getByLabelText("CVE (optional)")).toHaveFocus());
+  });
+
+  it("the CSV gives no resolved day for one opened again", () => {
+    seed(
+      vuln("again", { status: "in_progress", resolvedAt: ago(3) }),
+      vuln("fixed", { status: "resolved", resolvedAt: ago(2) })
+    );
+    render(<VulnBurndownClient />);
+    const at = out.csv.headers.indexOf("Resolved");
+    expect(Object.fromEntries(out.csv.rows.map((r) => [r[0], r[at]]))).toEqual({
+      again: "",
+      fixed: ago(2),
+    });
   });
 });

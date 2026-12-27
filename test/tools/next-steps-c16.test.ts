@@ -113,6 +113,35 @@ describe("improve's next steps", () => {
         href: "/improve?item=improve_a",
       }),
     ]);
+    // Sent on from Retro Actions and finished there, as Retro Actions reads it.
+    const sentOn = (route: "impediment" | "kanban") => [
+      {
+        id: "retro:current",
+        cards: [{ id: "c1", isActionItem: true, sentTo: [{ route, targetId: "t1", at: "" }] }],
+      },
+    ];
+    const ws = { improvements: [a3], impediments: [], kanbanBoards: [] };
+    expect(
+      ids({
+        ...ws,
+        retroBoards: sentOn("impediment") as unknown as RetroBoard[],
+        impediments: [
+          { id: "t1", title: "No runner", resolvedAt: "2026-11-10T09:00:00.000Z" },
+        ] as unknown as Workspace["impediments"],
+      })
+    ).toEqual(["improve-check"]);
+    expect(
+      ids({
+        ...ws,
+        retroBoards: sentOn("kanban") as unknown as RetroBoard[],
+        kanbanBoards: [
+          {
+            id: "flow",
+            cards: [{ id: "t1", column: "done", completedAt: "2026-11-10T09:00:00.000Z" }],
+          },
+        ] as unknown as Workspace["kanbanBoards"],
+      })
+    ).toEqual(["improve-check"]);
     const measured = {
       ...a3,
       readings: [...a3.readings, { id: "r2", date: "2026-11-12", value: 3 }],

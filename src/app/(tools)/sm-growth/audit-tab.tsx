@@ -14,11 +14,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ClipboardCheck, ListChecks, Trash2 } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { getToolById } from "@/lib/constants/tools";
 import { SM_GROWTH_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import { guideHref, guideSection } from "@/lib/scrum-guide/ids";
 import {
   EXAMPLE_LINES_NOT_SENT,
@@ -85,6 +87,8 @@ export function AuditTab({
   const formHeadingRef = useRef<HTMLSpanElement>(null);
   const resultsRef = useRef<HTMLSpanElement>(null);
   const [formOpen, setFormOpen] = useState(false);
+  /** A save that was undone: its answers go back in the form when it opens again. */
+  const [undone, setUndone] = useState<SmAudit | null>(null);
   const shown =
     (shownId ? audits.find((a) => a.id === shownId) : undefined) ??
     audits[audits.length - 1] ??
@@ -137,9 +141,14 @@ export function AuditTab({
       label: "Saved the audit",
       id: SM_TOAST_IDS.auditSaved,
       apply: () => {},
-      revert: () => ws().removeSmAudit(audit.id),
+      revert: () => {
+        ws().removeSmAudit(audit.id);
+        setUndone(audit);
+        setFormOpen(true);
+      },
     });
     onShow(audit.id);
+    setUndone(null);
     setFormOpen(false);
     setFocusTo("results");
   };
@@ -209,6 +218,7 @@ export function AuditTab({
           size="sm"
           aria-expanded={false}
           onClick={() => {
+            setUndone(null);
             setFormOpen(true);
             setFocusTo("form");
           }}
@@ -226,12 +236,16 @@ export function AuditTab({
           contentClassName="space-y-4"
         >
           <AuditForm
+            // Undone while a blank form was open already: it starts over with the answers.
+            key={undone?.id ?? "new"}
             content={content}
             today={today}
+            start={undone}
             onSave={saved}
             onCancel={
               audits.length > 0
                 ? () => {
+                    setUndone(null);
                     setFormOpen(false);
                     setFocusTo("again");
                   }
@@ -317,7 +331,11 @@ function AuditResults({
       <section aria-label="Needs work" className="min-w-0 space-y-2">
         <h3 className="text-sm font-semibold text-text">Needs work</h3>
         {scored.open.length === 0 ? (
-          <p className="text-sm text-sub">Nothing was answered No or Partly.</p>
+          <div className="flex items-center gap-3">
+            {/* Lines still Not sure aren't done. */}
+            {scored.notSure === 0 && <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />}
+            <p className="min-w-0 text-sm text-sub">Nothing was answered No or Partly.</p>
+          </div>
         ) : (
           <ul className="min-w-0 space-y-3">
             {scored.open.map(({ item, line }, i) => (
@@ -419,16 +437,21 @@ function LineLinks({ item, section }: { item: SmAuditItem; section: string }) {
 function AuditForm({
   content,
   today,
+  start,
   onSave,
   onCancel,
 }: {
   content: SmAuditContent;
   today: string;
+  /** The audit whose answers and day the form opens with (null: a blank form). */
+  start: SmAudit | null;
   onSave: (audit: SmAudit) => void;
   onCancel?: () => void;
 }) {
-  const [answers, setAnswers] = useState<Record<string, SmAuditAnswer>>({});
-  const [day, setDay] = useState("");
+  const [answers, setAnswers] = useState<Record<string, SmAuditAnswer>>(() =>
+    Object.fromEntries((start?.lines ?? []).map((l) => [l.itemId, l.answer]))
+  );
+  const [day, setDay] = useState(start?.day ?? "");
   const [dayProblem, setDayProblem] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
@@ -481,7 +504,10 @@ function AuditForm({
           value={day || today}
           max={today}
           problem={(d) => pastDayProblem(d, today)}
-          onChange={setDay}
+          onChange={(d) => {
+            setDay(d);
+            setError(null);
+          }}
           onProblem={setDayProblem}
         />
       )}
@@ -509,7 +535,11 @@ function AuditForm({
                     label={item.text}
                     options={ANSWER_OPTIONS}
                     value={answers[item.id] ?? null}
-                    onValueChange={(v) => setAnswers((a) => ({ ...a, [item.id]: v }))}
+                    onValueChange={(v) => {
+                      setAnswers((a) => ({ ...a, [item.id]: v }));
+                      // Its count was of the last press: each line without an answer still says so.
+                      setError(null);
+                    }}
                     className="min-w-0"
                   />
                   {missing && <p className="text-xs text-danger">No answer yet.</p>}

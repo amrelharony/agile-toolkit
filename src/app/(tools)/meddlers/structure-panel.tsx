@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { MEDDLERS_ACTIONS } from "@/lib/history/event-actions";
 import {
   NAME_MAX,
@@ -51,9 +52,11 @@ import {
   type OrgTeamType,
   type TeamMember,
 } from "@/lib/stores/workspace-types";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { hashSeed } from "@/lib/utils/random";
 import { SELECT_CLASS } from "./fields";
 import { writeWithUndo, type GameHandle } from "./game-handle";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const short = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
@@ -79,7 +82,7 @@ export function StructurePanel({
   const { game, write, log } = handle;
   const [note, setNote] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const [name, setName] = useState(s.name);
+  const [name, setName] = useTypedDraft(s.name);
   const [newTeam, setNewTeam] = useState<{ name: string; type: OrgTeamType | "" }>({
     name: "",
     type: "",
@@ -152,12 +155,13 @@ export function StructurePanel({
     if (teams.length === 1 || unplaced.length === 1) {
       groups = [unplaced.map((p) => p.label)];
     } else {
-      const { mixGroups } = await import("@/lib/team-mixer/mix");
+      const mixer = await import("@/lib/team-mixer/mix").catch(cantLoad("what spreads people"));
+      if (!mixer) return;
       const people = unplaced.map((p) => {
         const role = roleOf(game, p, roster);
         return { name: p.label, ...(role ? { role } : {}) };
       });
-      const outcome = mixGroups({
+      const outcome = mixer.mixGroups({
         people,
         mode: "groups",
         split: { by: "count", n: Math.min(teams.length, unplaced.length) },
@@ -196,6 +200,10 @@ export function StructurePanel({
       },
     });
     report(w);
+    // The button goes with nobody left to place: on to the board, where they are now.
+    if (w.ok) {
+      focusSoon(() => panelRef.current?.querySelector<HTMLElement>("[data-board-focus]"));
+    }
   };
 
   const copy = () => {
@@ -252,7 +260,7 @@ export function StructurePanel({
       </div>
 
       <div className="space-y-2">
-        <h4 className="text-sm font-medium text-text">Teams</h4>
+        <h3 className="text-sm font-medium text-text">Teams</h3>
         {s.teams.length === 0 && (
           <p className="text-sm text-sub">No teams yet. Add the first below.</p>
         )}
@@ -260,7 +268,7 @@ export function StructurePanel({
           {s.teams.map((t, i) => (
             <li
               key={t.id}
-              className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
+              className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
             >
               <TeamName
                 label={`Team ${i + 1}'s name`}
@@ -320,7 +328,7 @@ export function StructurePanel({
         {s.teams.length < MEDDLERS_MAX.teams && (
           <div
             data-new-team=""
-            className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
+            className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
           >
             <Field label="New team">
               {(props) => (
@@ -425,7 +433,6 @@ export function StructurePanel({
       </div>
 
       <StructureNote
-        key={s.note ?? ""}
         note={s.note ?? ""}
         onCommit={(text) =>
           report(
@@ -471,7 +478,7 @@ function TeamName({
   /** Save the new name; false when it wasn't saved. */
   onCommit: (name: string) => boolean;
 }) {
-  const [value, setValue] = useState(name);
+  const [value, setValue] = useTypedDraft(name);
   const commit = () => {
     const n = oneLine(value);
     if (!n || n === name || !onCommit(n)) setValue(name);
@@ -499,7 +506,7 @@ function TeamName({
 
 /** The structure's note, saved when the field loses focus. */
 function StructureNote({ note, onCommit }: { note: string; onCommit: (text: string) => void }) {
-  const [value, setValue] = useState(note);
+  const [value, setValue] = useTypedDraft(note);
   return (
     <Field label="Note" hint="What this structure is for, or what worries you about it.">
       {(props) => (

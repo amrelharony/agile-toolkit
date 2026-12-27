@@ -18,13 +18,14 @@
  * must not hard-fail when its module is missing.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { motion } from "framer-motion";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { useSignal } from "@/lib/signals/signal-bus";
 import { cn } from "@/lib/utils";
+import type { RecipientOption } from "./kudos-form";
 
 interface Candidate {
   profileId: string;
@@ -41,29 +42,31 @@ async function loadFairnessCandidates(): Promise<Candidate[]> {
     const result = mod.getLastFairnessResult();
     const list = result?.underRecognised;
     if (!Array.isArray(list)) return [];
-    return list.slice(0, 5).map((u) => ({ profileId: u.profileId, reason: u.reason }));
+    return list.map((u) => ({ profileId: u.profileId, reason: u.reason }));
   } catch {
     return [];
   }
 }
 
-function scrollToForm() {
-  if (typeof document === "undefined") return;
-  const form = document.querySelector("form");
-  form?.scrollIntoView({ behavior: "smooth", block: "center" });
-  // Focus the first selectable input — the "To" recipient picker is
-  // ahead of the message textarea in markup order on every variant of
-  // the form, so it's a safe default. Wrapped in a microtask so the
-  // scroll has settled before focus moves the viewport again.
-  void Promise.resolve().then(() => {
-    const candidate = form?.querySelector<HTMLElement>(
-      'select, input:not([type="hidden"]), textarea, button'
-    );
-    candidate?.focus({ preventScroll: true });
-  });
+/** Bring the form's To box into view and start there. False on a page with no form (a viewer's). */
+function goToForm(): boolean {
+  const to = document.querySelector<HTMLElement>("[data-kudos-to] input, [data-kudos-to] select");
+  if (!to) return false;
+  to.scrollIntoView({ behavior: "smooth", block: "center" });
+  to.focus({ preventScroll: true });
+  return true;
 }
 
-export function KudosBeacon() {
+interface Props {
+  /** The people the form can send to. The fairness hints name them by squad
+   *  profile, so someone who isn't here any more is left out. The guests'
+   *  page has no hints and leaves this and `onSendTo` out. */
+  recipients?: readonly RecipientOption[];
+  /** Pick this person in the form. */
+  onSendTo?: (person: RecipientOption) => void;
+}
+
+export function KudosBeacon({ recipients, onSendTo }: Props) {
   const reducedMotion = usePrefersReducedMotion();
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
@@ -93,10 +96,25 @@ export function KudosBeacon() {
     };
   }, [open]);
 
-  const handleSendTo = () => {
+  const people = candidates
+    .flatMap((c) => {
+      const person = recipients?.find((r) => r.profileId === c.profileId);
+      return person ? [{ person, reason: c.reason }] : [];
+    })
+    .slice(0, 5);
+
+  // Closing gives the focus back to the beacon, unless it went to the form.
+  const wentToForm = useRef(false);
+  const handleSendTo = (person: RecipientOption) => {
+    wentToForm.current = true;
     setOpen(false);
     setIdleGlow(false);
-    scrollToForm();
+    onSendTo?.(person);
+  };
+  const handleOpenForm = () => {
+    setOpen(false);
+    setIdleGlow(false);
+    wentToForm.current = goToForm();
   };
 
   return (
@@ -153,14 +171,22 @@ export function KudosBeacon() {
             </span>
           </button>
         </PopoverTrigger>
-        <PopoverContent align="end" side="top" className="w-72 p-0">
+        <PopoverContent
+          align="end"
+          side="top"
+          className="w-72 p-0"
+          onCloseAutoFocus={(e) => {
+            if (wentToForm.current) e.preventDefault();
+            wentToForm.current = false;
+          }}
+        >
           <div className="px-3 py-2 border-b border-border">
             <span className="text-sm font-semibold text-text">
-              {candidates.length > 0 ? "Under-recognized teammates" : "Beacon"}
+              {people.length > 0 ? "Under-recognized teammates" : "Beacon"}
             </span>
           </div>
           <div className="px-3 py-3 space-y-2">
-            {candidates.length === 0 ? (
+            {people.length === 0 ? (
               <p className="text-xs text-sub">
                 {idleGlow
                   ? "Fairness signal detected — open the form and send some recognition."
@@ -168,15 +194,16 @@ export function KudosBeacon() {
               </p>
             ) : (
               <ul className="space-y-1.5">
-                {candidates.map((c) => (
-                  <li key={c.profileId} className="flex items-center justify-between gap-2 text-xs">
+                {people.map(({ person, reason }) => (
+                  <li key={person.id} className="flex items-center justify-between gap-2 text-xs">
                     <div className="min-w-0">
-                      <div className="text-text font-medium truncate">{c.profileId}</div>
-                      {c.reason && <div className="text-sub truncate">{c.reason}</div>}
+                      <div className="text-text font-medium truncate">{person.displayName}</div>
+                      {reason && <div className="text-sub truncate">{reason}</div>}
                     </div>
                     <button
                       type="button"
-                      onClick={handleSendTo}
+                      onClick={() => handleSendTo(person)}
+                      aria-label={`Send to ${person.displayName}`}
                       className="shrink-0 text-xs px-2 py-1 rounded border border-border hover:border-accent hover:text-accent transition"
                     >
                       Send
@@ -188,7 +215,7 @@ export function KudosBeacon() {
             <div className="pt-2">
               <button
                 type="button"
-                onClick={handleSendTo}
+                onClick={handleOpenForm}
                 className="w-full text-xs px-2 py-1.5 rounded bg-accent text-bg hover:bg-accent/90 transition font-medium"
               >
                 Open the form

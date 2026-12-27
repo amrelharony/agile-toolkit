@@ -408,6 +408,45 @@ describe("the status", () => {
     expect("reteaming" in back && back.reteaming.appliedAt).toBeUndefined();
   });
 
+  /** The change after each status in turn, saved and read between them. */
+  const through = (r: Reteaming, today: string, ...statuses: Reteaming["status"][]) =>
+    statuses.reduce((cur, status) => {
+      const out = withStatus(cur, status, today);
+      if ("problem" in out) throw new Error(out.problem);
+      return normalizeReteaming(JSON.parse(JSON.stringify(out.reteaming)))!;
+    }, r);
+
+  // Finding 208: the arrow keys pass Done on the way to Dropped.
+  it("keeps the plan when done is passed or picked by mistake", () => {
+    const planned = change({ date: "2027-03-01" });
+    expect(through(planned, TODAY, "done", "planned")).toEqual(planned);
+    expect(through(planned, TODAY, "done", "dropped", "planned")).toEqual(planned);
+    // An idea with no day has none again.
+    const idea = change({ status: "idea" });
+    expect(through(idea, TODAY, "planned", "done", "dropped", "idea")).toEqual(idea);
+    // Done on its day, the check-in is four weeks from there.
+    const back = through(planned, TODAY, "done", "planned");
+    expect(checkInDay(through(back, "2027-03-01", "done"))).toBe("2027-03-29");
+  });
+
+  it("leaves alone a check-in day that was set, and a day changed while it was done", () => {
+    const set = change({ date: "2027-03-01", checkInOn: "2027-04-12" });
+    expect(through(set, TODAY, "done", "planned")).toEqual(set);
+    const done = through(change({ date: "2027-03-01" }), TODAY, "done");
+    const edited = through({ ...done, date: "2026-11-28" }, TODAY, "planned");
+    expect(edited.date).toBe("2026-11-28");
+    expect(edited).not.toHaveProperty("dayMoved");
+    // A day given with the status wins over the plan.
+    const given = withStatus(done, "planned", TODAY, "2027-02-01");
+    expect("reteaming" in given && given.reteaming.date).toBe("2027-02-01");
+    // Done moved to another day takes its check-in along, and keeps the plan it had before.
+    const again = withStatus(done, "done", TODAY, "2026-11-30");
+    expect("reteaming" in again && again.reteaming.checkInOn).toBe("2026-12-28");
+    expect("reteaming" in again && through(again.reteaming, TODAY, "planned")).toEqual(
+      change({ date: "2027-03-01" })
+    );
+  });
+
   it("is due a check-in once done and its day has come", () => {
     const r = change({ status: "done", date: "2026-10-01" });
     expect(checkInDay(r)).toBe("2026-10-29");

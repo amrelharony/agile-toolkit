@@ -15,16 +15,19 @@ import {
 } from "@/components/prioritization/method-tool";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { generateWsjfPrompts } from "@/lib/ai-prompts/wsjf";
 import type { ChartText } from "@/lib/charts/chart-text";
 import { WSJF_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_BIG_AND_SMALL } from "@/lib/mascot/pictures/big-and-small";
 import { WSJF, type Values } from "@/lib/prioritization/methods";
 import { WSJF_KEYS, WSJF_LABEL, type WsjfKey } from "@/lib/prioritization/methods/wsjf";
 import type { RankedRow } from "@/lib/prioritization/rank";
 import { leadSentence, leaders, sameRank } from "@/lib/prioritization/ties";
+import { cutText } from "@/lib/utils/cut-text";
 import { ColumnScoring, type SaveCell } from "./column-mode";
 import { buildExample } from "./example";
 import { toMarkdown } from "./markdown";
@@ -33,10 +36,13 @@ import { WsjfInputs, WsjfRowValues } from "./wsjf-inputs";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
 // chart's fixed-height box while it does.
-const WsjfScoreChart = dynamic(() => import("./charts").then((m) => m.WsjfScoreChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const WsjfScoreChart = dynamic(
+  part(() => import("./charts").then((m) => m.WsjfScoreChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 /** The chart shows this many features, highest first. */
 const CHART_TOP = 10;
@@ -165,7 +171,7 @@ function WsjfColumnScoring({ rows }: { rows: readonly RankedRow[] }) {
                 size="sm"
                 // A part's full name (55 characters for RR/OE) is wider than a
                 // phone: the label wraps inside the button instead.
-                className="h-auto max-w-full whitespace-normal py-1.5 text-left md:h-auto"
+                className="h-auto md-fine:h-auto max-w-full whitespace-normal py-1.5 text-left"
                 onClick={() => open(k)}
               >
                 Score {WSJF_LABEL[k]} by column
@@ -228,7 +234,7 @@ function WsjfPanels({ rows }: { rows: readonly RankedRow[] }) {
             data={top.map((r) => {
               // Rank-prefixed, so two features with the same (or the same
               // truncated) title stay two bars.
-              const t = r.row.title.length > 16 ? `${r.row.title.slice(0, 16)}…` : r.row.title;
+              const t = r.row.title.length > 16 ? `${cutText(r.row.title, 16)}…` : r.row.title;
               return {
                 title: `#${r.rank} ${t}`,
                 score: Number((r.result.score as number).toFixed(2 + r.extraPlaces)),
@@ -238,9 +244,10 @@ function WsjfPanels({ rows }: { rows: readonly RankedRow[] }) {
         </ChartFigure>
       ) : (
         <NotEnoughData
+          amr
           have={scored.length}
           need={2}
-          unit={["scored feature", "scored features"]}
+          unit={["feature", "features"]}
           action="Score"
           what="them side by side"
         />
@@ -263,6 +270,7 @@ export const WSJF_TOOL: MethodToolConfig = {
   description:
     "Weighted Shortest Job First: (Business Value + Time Criticality + Risk Reduction/Opportunity Enablement) ÷ Job Size, each part sized against the others on 1, 2, 3, 5, 8, 13, 20.",
   icon: PiSquare,
+  picture: AMR_BIG_AND_SMALL,
   noun: { one: "feature", many: "features" },
   titleLabel: "Feature title",
   titlePlaceholder: "e.g. Single sign-on",

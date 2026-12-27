@@ -78,6 +78,8 @@ export function KanbanObject({
   const [part, setPart] = useState<"name" | number | null>(null);
   // One commit per edit: Enter's, not a blur's after it as well.
   const committedRef = useRef(false);
+  // The column's name as its editor opened.
+  const openedRef = useRef("");
   useEffect(() => {
     committedRef.current = false;
     if (!editing) {
@@ -87,7 +89,9 @@ export function KanbanObject({
     const { editPoint, setEditPoint, camera } = useCanvasStore.getState();
     if (editPoint && editPoint.id === o.id) {
       setEditPoint(null);
-      setPart(kanbanPartAt(o, editPoint, camera.zoom));
+      const opened = kanbanPartAt(o, editPoint, camera.zoom);
+      if (typeof opened === "number") openedRef.current = columnLabel(o, opened);
+      setPart(opened);
     } else {
       setPart("name");
     }
@@ -103,11 +107,12 @@ export function KanbanObject({
     onCommitEdit?.(o.id, text);
   };
   // A column's name is the kanban's, saved as one change; the edit then
-  // ends as any does (its name unchanged, so no second step).
+  // ends as any does (its name unchanged, so no second step). With nothing
+  // typed, the column keeps the name it has now: a teammate may have given it.
   const commitColumn = (i: number, text: string) => {
     if (committedRef.current) return;
     committedRef.current = true;
-    const patch = renameColumnPatch(o, i, text);
+    const patch = text === openedRef.current ? null : renameColumnPatch(o, i, text);
     if (patch) onMutate?.(o.id, patch as Partial<WhiteboardObject>);
     onCommitEdit?.(o.id, o.label ?? "");
   };
@@ -151,6 +156,9 @@ export function KanbanObject({
           background: "var(--wb-ground, #0b0f17)",
           padding: "1px 6px",
           borderRadius: 3,
+          display: "flex",
+          // A long name ends in "…" at the board's side, off its neighbours.
+          maxWidth: Math.max(60, o.w - 12),
           ...(editingName ? { minWidth: 140, minHeight: 20 } : null),
         }}
         onPointerDown={editingName ? stop : undefined}
@@ -167,7 +175,17 @@ export function KanbanObject({
             padding={2}
           />
         ) : (
-          <>▣ {o.label || <span style={{ opacity: 0.6 }}>Kanban</span>}</>
+          <>
+            <span style={{ flexShrink: 0, whiteSpace: "pre" }}>▣ </span>
+            <span
+              dir="auto"
+              className="truncate"
+              title={o.label || undefined}
+              style={o.label ? undefined : { opacity: 0.6 }}
+            >
+              {o.label || "Kanban"}
+            </span>
+          </>
         )}
       </div>
       {/* A finger's grip on the column headers, 44 px on screen: their

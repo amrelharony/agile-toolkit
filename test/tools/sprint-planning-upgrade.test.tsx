@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { CapacityPlan, Sprint, Story } from "@/lib/stores/workspace-types";
+import type {
+  CapacityPlan,
+  Sprint,
+  SprintInterruptBuffer,
+  Story,
+} from "@/lib/stores/workspace-types";
 import { resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { OLD_BACKLOG_DEFAULTS } from "@/lib/prioritization/defaults";
 
@@ -52,6 +57,8 @@ import {
   forecastText,
   targetError,
   leftoverGroups,
+  leftoverReason,
+  leftoverTitle,
   planFill,
   planWarnings,
   readCapacity,
@@ -194,16 +201,80 @@ describe("left over from a closed sprint", () => {
       { id: "act-1", title: "Active work", status: "todo", sprintId: "s3" },
     ];
     const groups = leftoverGroups([old, S1, S2, active], stories, "s2");
-    expect(groups.map((g) => [g.sprint.id, g.stories.map((s) => s.id), g.points])).toEqual([
+    expect(groups.map((g) => [g.sprint?.id, g.stories.map((s) => s.id), g.points])).toEqual([
       ["s1", ["left-1", "left-2"], 8],
       ["s0", ["old-1"], 2.5],
     ]);
-    expect(leftoverGroups([S1], stories, "s1")).toEqual([]);
-    expect(leftoverGroups([], stories)).toEqual([]);
+    expect(leftoverGroups([S1, S2], STORIES, "s1")).toEqual([]);
     expect(carryOverLabel(groups[0])).toBe("Carry over 2 stories (8 points)");
     expect(carryOverLabel({ stories: [STORIES[0]], points: 1 })).toBe(
       "Carry over 1 story (1 point)"
     );
+  });
+});
+
+describe("stories no sprint and no backlog holds", () => {
+  // What removing a sprint left behind before it sent its stories back.
+  const strays: Story[] = [
+    { id: "st-todo", title: "Checkout with Fawry", status: "todo", points: 5 },
+    {
+      id: "st-wip",
+      title: "Refund screen",
+      status: "in_progress",
+      points: 3,
+      startedAt: "2026-10-01T09:00:00.000Z",
+    },
+    // An agent's delete left the dead sprint's id on its stories.
+    { id: "st-dead", title: "Export invoice", status: "review", sprintId: "gone" },
+  ];
+
+  it("groups them last, and leaves out what a page already lists", () => {
+    const done: Story = { id: "st-done", title: "Shipped", status: "done", sprintId: "gone" };
+    const groups = leftoverGroups([S1, S2], [...STORIES, ...strays, done], "s2");
+    expect(groups.map((g) => [leftoverTitle(g), g.stories.map((s) => s.id), g.points])).toEqual([
+      ["Left over from Sprint 1", ["left-1", "left-2"], 8],
+      ["In no sprint", ["st-todo", "st-wip", "st-dead"], 8],
+    ]);
+  });
+
+  it("says why in the singular for a single story", () => {
+    const [group] = leftoverGroups([S1, S2], STORIES, "s2");
+    expect(leftoverReason(group)).toBe("Not done when Sprint 1 closed, so they are");
+    expect(leftoverReason({ ...group, stories: group.stories.slice(0, 1) })).toBe(
+      "Not done when Sprint 1 closed, so it is"
+    );
+    expect(leftoverReason({ stories: strays.slice(0, 1) })).toBe(
+      "Planned or started, but its sprint was removed or it never had one, so it is"
+    );
+  });
+
+  it("offers them on the page, to plan or to send back, with Undo", () => {
+    useWorkspaceStore.setState({ stories: [...STORIES, ...strays] });
+    renderPlanning();
+    const group = () => screen.queryByRole("region", { name: "In no sprint" });
+    expect(group()).toHaveTextContent("3 stories, 8 points");
+    expect(group()).toHaveTextContent("their sprint was removed or they never had one");
+    expect(screen.getByTestId("export-markdown").textContent).toContain("## In no sprint");
+
+    fireEvent.click(within(group()!).getByRole("button", { name: "Back to the backlog" }));
+    expect(group()).toBeNull();
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Moved 3 stories back to the backlog");
+    const backlog = within(screen.getByRole("list", { name: "Backlog" }));
+    for (const s of strays) expect(backlog.getByText(s.title)).toBeInTheDocument();
+    lastUndo()();
+    expect(strays.map((s) => story(s.id))).toEqual(strays);
+
+    // Planned in instead, work in progress keeps its start.
+    fireEvent.click(
+      within(group()!).getByRole("button", { name: "Carry over 3 stories (8 points)" })
+    );
+    expect(group()).toBeNull();
+    expect(story("st-wip")).toMatchObject({
+      sprintId: "s2",
+      status: "in_progress",
+      startedAt: "2026-10-01T09:00:00.000Z",
+    });
+    expect(story("st-dead")).toMatchObject({ sprintId: "s2", status: "review" });
   });
 });
 
@@ -439,6 +510,11 @@ describe("the add-story form", () => {
       errors: { points: expect.stringContaining("0 or more") },
     });
     expect(validateStory({ title: "x", points: "abc" })).toMatchObject({ ok: false });
+    // "5-" in the number box: it reads as blank, and isn't one.
+    expect(validateStory({ title: "x", points: "", pointsBad: true })).toMatchObject({
+      ok: false,
+      errors: { points: expect.stringContaining("0 or more") },
+    });
     const long = validateStory({ title: "y".repeat(500), points: "1e6" });
     expect(long).toMatchObject({ ok: true, values: { points: 1e6 } });
     expect(long.ok && long.values.title).toHaveLength(200);
@@ -562,6 +638,67 @@ describe("Sprint Planning page", () => {
     expect(screen.getByTestId("export-markdown").textContent).toContain(hint());
   });
 
+  it("refuses text a number box can't read, instead of taking it as blank", () => {
+    renderPlanning();
+    // As the browser reports "5-": blank, with badInput set.
+    const type = (field: HTMLElement, value: string, badInput = false) => {
+      Object.defineProperty(field, "validity", { configurable: true, value: { badInput } });
+      fireEvent.input(field, { target: { value } });
+    };
+    const unreadable = (field: HTMLElement) => {
+      type(field, "5");
+      type(field, "", true);
+    };
+    const sprint2 = () => state().sprints.find((s) => s.id === "s2");
+    const share = screen.getByLabelText("Buffer share (%)");
+    fireEvent.change(share, { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save the buffer" }));
+    unreadable(share);
+    fireEvent.click(screen.getByRole("button", { name: "Save the buffer" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a number.");
+    expect(sprint2()?.interruptBuffer).toEqual({ pct: 20 });
+
+    const count = state().stories.length;
+    fireEvent.change(screen.getByLabelText("New story"), { target: { value: "Pay by link" } });
+    const points = screen.getByRole("spinbutton", { name: "Points" });
+    unreadable(points);
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(state().stories).toHaveLength(count);
+    // The box cleared again is blank: a story not sized yet.
+    type(points, "");
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(state().stories).toHaveLength(count + 1);
+  });
+
+  it("keeps a buffer being typed when another tab saves one, the number with its unit", () => {
+    renderPlanning();
+    const buffer = () => state().sprints.find((s) => s.id === "s2")?.interruptBuffer;
+    const elsewhere = (interruptBuffer: SprintInterruptBuffer) =>
+      act(() =>
+        useWorkspaceStore.setState({
+          sprints: state().sprints.map((s) => (s.id === "s2" ? { ...s, interruptBuffer } : s)),
+        })
+      );
+    const mode = screen.getByLabelText("Keep for interrupts");
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Save the buffer" }));
+    // Untouched, it shows what the other tab saved, the unit with the number.
+    elsewhere({ points: 4 });
+    expect(mode).toHaveValue("points");
+    expect(screen.getByLabelText("Buffer points")).toHaveValue(4);
+    elsewhere({ pct: 20 });
+    fireEvent.change(screen.getByLabelText("Buffer share (%)"), { target: { value: "25.04" } });
+    elsewhere({ points: 6 });
+    expect(mode).toHaveValue("pct");
+    expect(screen.getByLabelText("Buffer share (%)")).toHaveValue(25.04);
+    save();
+    expect(buffer()).toEqual({ pct: 25 });
+    // Saved, it reads as it was kept, and follows again.
+    expect(screen.getByLabelText("Buffer share (%)")).toHaveValue(25);
+    elsewhere({ points: 6 });
+    save();
+    expect(buffer()).toEqual({ points: 6 });
+  });
+
   it("carries the left-over stories over with their status, and Undo sends them back", () => {
     renderPlanning();
     const left = screen.getByRole("region", { name: "Left over from Sprint 1" });
@@ -579,6 +716,59 @@ describe("Sprint Planning page", () => {
     lastUndo()();
     expect(story("left-1")).toMatchObject({ sprintId: "s1", status: "in_progress" });
     expect(story("left-2")).toMatchObject({ sprintId: "s1" });
+  });
+
+  it("undoes a carry-over and keeps what was changed on the stories since", () => {
+    renderPlanning();
+    const left = screen.getByRole("region", { name: "Left over from Sprint 1" });
+    fireEvent.click(within(left).getByRole("button", { name: "Carry over 2 stories (8 points)" }));
+    const undo = lastUndo();
+    act(() => {
+      state().upsertStory({ ...story("left-1")!, title: "Renamed since", points: 13 });
+      state().upsertStory({ ...story("left-2")!, status: "in_progress" });
+    });
+    undo();
+    // Back in its sprint, with the new title and points.
+    expect(story("left-1")).toMatchObject({
+      sprintId: "s1",
+      status: "in_progress",
+      title: "Renamed since",
+      points: 13,
+    });
+    // Started in the new sprint since: it stays there, and a message says so.
+    expect(story("left-2")).toMatchObject({ sprintId: "s2", status: "in_progress" });
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Not undone for 1 story: moved again since.");
+  });
+
+  it("doesn't call a story put back by hand moved again when the carry-over is undone", () => {
+    renderPlanning();
+    const before = ["left-1", "left-2"].map((id) => story(id)!);
+    const left = screen.getByRole("region", { name: "Left over from Sprint 1" });
+    fireEvent.click(within(left).getByRole("button", { name: "Carry over 2 stories (8 points)" }));
+    const undo = lastUndo();
+    act(() => state().upsertStory(before[1]));
+    undo();
+    for (const was of before) {
+      expect(story(was.id)).toMatchObject({ sprintId: was.sprintId, status: was.status });
+    }
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
+  });
+
+  it("leaves the stories in the new sprint when the one they came from was removed since", () => {
+    renderPlanning();
+    const left = screen.getByRole("region", { name: "Left over from Sprint 1" });
+    fireEvent.click(within(left).getByRole("button", { name: "Carry over 2 stories (8 points)" }));
+    const undo = lastUndo();
+    act(() => state().removeSprint("s1"));
+    undo();
+    // Back in a sprint that is gone, they would show in no sprint and no backlog.
+    expect(story("left-1")).toMatchObject({ sprintId: "s2", status: "in_progress" });
+    expect(story("left-2")).toMatchObject({ sprintId: "s2", status: "todo" });
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "Not undone for 2 stories: the sprint they were in was removed since."
+    );
   });
 
   it("sends left-over stories back to the backlog, stamped, with Undo", () => {
@@ -599,6 +789,31 @@ describe("Sprint Planning page", () => {
 
     lastUndo()();
     expect(story("left-1")).toEqual(STORIES[0]);
+  });
+
+  it("keeps a new title when a story sent back, or filled in, is put back on Undo", () => {
+    renderPlanning();
+    const retitle = (id: string) =>
+      act(() =>
+        useWorkspaceStore.getState().upsertStory({ ...story(id)!, title: `${id}, reworded` })
+      );
+    const left = screen.getByRole("region", { name: "Left over from Sprint 1" });
+    fireEvent.click(within(left).getByRole("button", { name: "Back to the backlog" }));
+    retitle("left-1");
+    lastUndo()();
+    expect(story("left-1")).toMatchObject({ sprintId: "s1", title: "left-1, reworded" });
+
+    fireEvent.click(screen.getByLabelText("Remove from sprint: Card nicknames"));
+    retitle("in-wip");
+    lastUndo()();
+    expect(story("in-wip")).toMatchObject({ sprintId: "s2", title: "in-wip, reworded" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Fill to capacity" }));
+    expect(story("b1")?.sprintId).toBe("s2");
+    retitle("b1");
+    lastUndo()();
+    expect(story("b1")?.sprintId).toBeUndefined();
+    expect(story("b1")?.title).toBe("b1, reworded");
   });
 
   it("ticks one left-over story into the sprint on its own", () => {
@@ -737,6 +952,20 @@ describe("Sprint Planning page", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     expect(story("b1")?.points).toBe(8);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows a 0 saved with Enter as no points, and never puts it over points set elsewhere", () => {
+    renderPlanning();
+    const input = screen.getByLabelText("Points for Remove a saved card");
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: "0" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(story("b1")?.points).toBe(0);
+    expect(input).toHaveValue(null);
+    act(() => state().upsertStory({ ...story("b1")!, points: 8 }));
+    expect(input).toHaveValue(8);
+    act(() => input.blur());
+    expect(story("b1")?.points).toBe(8);
   });
 
   it("doesn't count a blank row of an older general plan as a person", () => {
@@ -894,9 +1123,36 @@ describe("Sprint Planning page", () => {
     expect(within(rows[0]).getByText("Apple Pay")).toBeInTheDocument();
     expect(within(rows[0]).getByText("Rank 1")).toBeInTheDocument();
     expect(within(rows[1]).getByText("Remove a saved card")).toBeInTheDocument();
-    expect(within(rows[1]).getByText("Rank 3")).toBeInTheDocument();
+    // Second of the two, as the Prioritizer counts them: item 2 was deleted there.
+    expect(within(rows[1]).getByText("Rank 2")).toBeInTheDocument();
     // The stored stories keep the rank they were pulled in with.
     expect(story("b1")?.backlogRank).toBe(1);
+  });
+
+  it("shows no rank for a story whose item was deleted, and keeps its place in the list", () => {
+    // All three were pulled in at 1, 2, 3; then the second item was deleted.
+    const pulled = (rank: number, itemId: string) => ({
+      backlogRank: rank,
+      sourceRef: { tool: "prioritizer", id: itemId },
+    });
+    useWorkspaceStore.setState({
+      stories: STORIES.map((s) => ({
+        ...s,
+        ...(s.id === "b1" ? pulled(1, "i-remove") : {}),
+        ...(s.id === "b2" ? pulled(2, "i-gone") : {}),
+        ...(s.id === "b3" ? pulled(3, "i-fraud") : {}),
+      })),
+      backlogItems: [
+        { id: "i-remove", name: "Remove a saved card", rank: 1 },
+        { id: "i-fraud", name: "Fraud checks", rank: 3 },
+      ],
+    });
+    renderPlanning();
+    const rows = within(screen.getByRole("list", { name: "Backlog" })).getAllByRole("listitem");
+    const read = (row: HTMLElement) => row.textContent!.match(/Rank \d+/)?.[0];
+    expect(rows.map(read)).toEqual(["Rank 1", undefined, "Rank 2"]);
+    expect(within(rows[1]).getByText("Apple Pay")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Priority 8")).toBeInTheDocument();
   });
 
   it("says the imported stories follow the backlog's order, not WSJF alone", () => {

@@ -120,6 +120,41 @@ describe("a quarter's draft", () => {
     });
   });
 
+  it("reads a decimal comma as the point, never as a thousands mark", () => {
+    const v = validatePeriod(
+      draft({
+        period: q(1),
+        amounts: amounts({
+          prevention: "1250,75",
+          detection: "1.250,75",
+          internalFailure: "0,5",
+          externalFailure: "$1,250",
+        }),
+      }),
+      [],
+      undefined
+    );
+    expect(v.ok && v.values.costs).toEqual({
+      prevention: 1250.75,
+      detection: 1250.75,
+      internalFailure: 0.5,
+      externalFailure: 1250,
+    });
+    const hours = validatePeriod(
+      draft({
+        period: q(1),
+        hours: amounts({ prevention: "12,5" }),
+        byHours: { ...draft().byHours, prevention: true },
+      }),
+      [],
+      80
+    );
+    expect(hours.ok && hours.values).toMatchObject({
+      costs: { prevention: 1000 },
+      hours: { prevention: 12.5 },
+    });
+  });
+
   it("refuses a negative or non-number amount inline", () => {
     const v = validatePeriod(
       draft({ period: q(1), amounts: amounts({ detection: "-5", internalFailure: "lots" }) }),
@@ -316,6 +351,20 @@ describe("the page", () => {
     expect(out.periods[0].failureShare).toBe(0.3);
   });
 
+  it("saves an hourly rate typed with a decimal comma as typed, never 10 times too big", async () => {
+    renderPage();
+    const rate = screen.getByLabelText(/Blended hourly rate/);
+    fireEvent.change(rate, { target: { value: "12,5" } });
+    fireEvent.blur(rate);
+    await waitFor(() => expect(blob()?.hourlyRate).toBe(12.5));
+    expect(rate).toHaveValue("12.5");
+    // Two commas that fit neither use are refused, and the saved rate stays.
+    fireEvent.change(rate, { target: { value: "1,5,5" } });
+    fireEvent.blur(rate);
+    expect(await screen.findByText("Enter a rate of 0 or more.")).toBeInTheDocument();
+    expect(blob()?.hourlyRate).toBe(12.5);
+  });
+
   it("works a cost out from hours once the rate is set", async () => {
     renderPage();
     const rate = screen.getByLabelText(/Blended hourly rate/);
@@ -381,6 +430,54 @@ describe("the page", () => {
     await waitFor(() => expect(blob().periods).toHaveLength(1));
   });
 
+  it("says which quarter an Undo left alone, when it was logged again since", async () => {
+    seed({ periods: [period("a", q(1), { prevention: 1 }), period("b", q(2), { prevention: 2 })] });
+    renderPage();
+    const logAgain = () => {
+      const form = screen.getByRole("button", { name: "Save quarter" }).closest("form")!;
+      fireEvent.change(within(form).getByLabelText(/^Quarter/), { target: { value: q(1) } });
+      fireEvent.change(within(form).getByLabelText("Prevention"), { target: { value: "9" } });
+      fireEvent.click(within(form).getByRole("button", { name: "Save quarter" }));
+    };
+    const note = [`Not undone for ${q(1)}: logged again since.`, { kind: "warning" }];
+    fireEvent.click((await screen.findAllByRole("button", { name: `Delete ${q(1)}` }))[0]);
+    await waitFor(() => expect(blob().periods).toHaveLength(1));
+    logAgain();
+    await waitFor(() => expect(blob().periods).toHaveLength(2));
+    undoLast();
+    expect(toastSpy.mock.calls.at(-1)).toEqual(note);
+    expect(blob().periods).toHaveLength(2);
+
+    // Clear history puts the other quarter back, and says the same of this one.
+    toastSpy.mockReset();
+    fireEvent.click(screen.getByRole("button", { name: "Clear history" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear history" })
+    );
+    await waitFor(() => expect(blob().periods).toEqual([]));
+    logAgain();
+    await waitFor(() => expect(blob().periods).toHaveLength(1));
+    undoLast();
+    expect(toastSpy.mock.calls.at(-1)).toEqual(note);
+    await waitFor(() =>
+      expect(blob().periods.map((p: QualityCostPeriod) => p.costs.prevention)).toEqual([9, 2])
+    );
+  });
+
+  it("an Undo pressed with the example on screen checks the team's own quarters", async () => {
+    // The example has this quarter too, and it isn't the team's.
+    const last = buildExample().periods!.at(-1)!.period;
+    seed({ periods: [period("a", last, { prevention: 1 })] });
+    renderPage();
+    fireEvent.click((await screen.findAllByRole("button", { name: `Delete ${last}` }))[0]);
+    const deleted = toastSpy.mock.calls.at(-1);
+    fireEvent.click(await screen.findByRole("button", { name: /Load an example/ }));
+    await screen.findByText(/Example data\./);
+    act(() => deleted?.[1]?.action?.onClick());
+    await waitFor(() => expect(blob().periods).toHaveLength(1));
+    expect(toastSpy.mock.calls.map((c) => c[0]).join()).not.toMatch(/Not undone/);
+  });
+
   it("offers the old figures as a period, only once a quarter is picked", async () => {
     seed({
       preventionCost: 400,
@@ -415,6 +512,26 @@ describe("the page", () => {
     await waitFor(() => expect(blob()).not.toHaveProperty("preventionCost"));
     undoLast();
     await waitFor(() => expect(blob().preventionCost).toBe(400));
+  });
+
+  it("shows a share of 30.4% as 30%, with no warning in words or colour (165)", async () => {
+    // Red figures: a share or an amount (a required field's * is red too).
+    const red = () =>
+      Array.from(document.querySelectorAll(".text-danger")).filter((el) =>
+        /\d/.test(el.textContent ?? "")
+      );
+    seed({ periods: [period("a", q(1), { prevention: 695, internalFailure: 305 })] });
+    const { unmount } = renderPage();
+    expect((await screen.findAllByText("31%")).length).toBeGreaterThan(0);
+    expect(red().length).toBeGreaterThan(1);
+    unmount();
+    seed({ periods: [period("a", q(1), { prevention: 696, internalFailure: 304 })] });
+    renderPage();
+    expect(
+      await screen.findByText(`Failure costs were 30% of quality spend in ${q(1)}.`)
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("30%").length).toBeGreaterThan(0);
+    expect(red()).toEqual([]);
   });
 
   it("states the verdict the shared library words", async () => {

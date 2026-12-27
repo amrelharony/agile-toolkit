@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useId } from "react";
+import { useEffect, useState, useMemo, useId } from "react";
 import Link from "@/components/motion/transition-link";
 import {
   DragOverlay,
@@ -46,6 +46,7 @@ import { EditableName } from "@/components/shared/editable-name";
 import { useHistoryLogger, type HistoryLogger } from "@/lib/history/use-history-logger";
 import { STORY_MAPPER_ACTIONS } from "@/lib/history/event-actions";
 import { plural } from "@/lib/charts/chart-text";
+import { AMR_BOARD } from "@/lib/mascot/pictures/board";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -74,13 +75,23 @@ import {
   CalendarRange,
 } from "lucide-react";
 import { buildExampleSlices, buildExampleSteps } from "./example";
-import { toMarkdown, toShareState } from "./markdown";
+import { toMarkdown, toPlainText, toShareState } from "./markdown";
 import { CardEditor, sameCardValues, withCardValues, type CardValues } from "./card-editor";
 import { DEFAULT_CARD_COLOR, cardColor } from "./card-colors";
 import { InlineAdd } from "./inline-add";
 import {
+  placedCards,
+  removedBetween,
+  withRemovedBack,
+  withResetUndone,
+  type MapRows,
+  type PlacedCard,
+  type Removed,
+} from "./put-back";
+import {
   estimateKind,
   estimatePoints,
+  pointsShort,
   sliceCards,
   sliceSummary,
   sliceTotals,
@@ -527,10 +538,11 @@ function updateSentStory(cardId: string): boolean {
         ? useWorkspaceStore.getState().stories.find((st) => st.id === before.id)
         : undefined;
       if (cur) {
-        // Only what the update wrote goes back: a later edit to the rest stays.
+        // Only what the update wrote goes back: a later edit to the rest stays,
+        // and so does a later title or estimate.
         const restored: Story = { ...cur };
-        if (wrote.title) restored.title = before.title;
-        if (wrote.points) {
+        if (wrote.title && cur.title === story.title) restored.title = before.title;
+        if (wrote.points && cur.points === story.points) {
           if (before.points === undefined) delete restored.points;
           else restored.points = before.points;
         }
@@ -582,49 +594,20 @@ function shortName(name: string, max = 40): string {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
 
-function restoreCard(sliceId: string, stepId: string, card: StoryCard, index: number) {
-  const cur = currentStoryMap();
-  const present = cur.slices.some((sl) =>
-    Object.values(sl.cards).some((cards) => cards.some((c) => c.id === card.id))
-  );
-  // Its cell is gone if the slice or step was removed meanwhile.
-  const cellExists =
-    cur.slices.some((sl) => sl.id === sliceId) && cur.steps.some((st) => st.id === stepId);
-  if (present || !cellExists) return;
-  set({
-    slices: cur.slices.map((sl) => {
-      if (sl.id !== sliceId) return sl;
-      const cards = [...(sl.cards[stepId] ?? [])];
-      cards.splice(Math.min(index, cards.length), 0, card);
-      return { ...sl, cards: { ...sl.cards, [stepId]: cards } };
-    }),
-  });
-}
+/**
+ * Cards an Undo couldn't put back yet: their slice or step had been removed
+ * too. They go in as soon as that one's own Undo brings the cell back,
+ * whichever Undo is pressed first.
+ */
+let heldCards: PlacedCard[] = [];
 
-function restoreStep(step: Step, index: number, cardsBySlice: Record<string, StoryCard[]>) {
-  const cur = currentStoryMap();
-  if (cur.steps.some((st) => st.id === step.id)) return;
-  const steps = [...cur.steps];
-  steps.splice(Math.min(index, steps.length), 0, step);
-  set({
-    steps,
-    slices: cur.slices.map((sl) => ({
-      ...sl,
-      cards: { ...sl.cards, [step.id]: cardsBySlice[sl.id] ?? [] },
-    })),
+function putBack(removed: Removed) {
+  const { held, ...map } = withRemovedBack(currentStoryMap(), {
+    ...removed,
+    cards: [...(removed.cards ?? []), ...heldCards],
   });
-}
-
-function restoreSlice(slice: Slice, index: number) {
-  const cur = currentStoryMap();
-  if (cur.slices.some((sl) => sl.id === slice.id)) return;
-  // Re-key its cells to today's steps: steps added since get an empty cell,
-  // steps removed since don't come back as orphaned keys.
-  const cards: StepCards = {};
-  for (const st of cur.steps) cards[st.id] = slice.cards[st.id] ?? [];
-  const slices = [...cur.slices];
-  slices.splice(Math.min(index, slices.length), 0, { ...slice, cards });
-  set({ slices });
+  heldCards = held;
+  set(map);
 }
 
 /* -- Example map ----------------------------------------------------------- */
@@ -774,7 +757,8 @@ function CardMoveMenu({
           <ArrowRightLeft className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      {/* The step and slice names in it can be long: they wrap instead of being cut. */}
+      <DropdownMenuContent align="end" className="[overflow-wrap:anywhere]">
         <CardMoveMenuItems
           card={card}
           sliceId={sliceId}
@@ -903,7 +887,7 @@ function DraggableCard({
         removeCard(sliceId, stepId, card.id);
         log(STORY_MAPPER_ACTIONS.CARD_REMOVED, { cardId: card.id });
       },
-      revert: () => restoreCard(sliceId, stepId, card, index),
+      revert: () => putBack({ cards: [{ sliceId, stepId, card, index }] }),
     });
     focusSoon(() =>
       neighbour ? byData("card-edit", neighbour.id) : byData("inline-add", cellKey(sliceId, stepId))
@@ -969,6 +953,7 @@ function DraggableCard({
       <button
         type="button"
         ref={setActivatorNodeRef}
+        data-card-grip={card.id}
         {...attributes}
         {...listeners}
         className="min-touch-coarse absolute left-1 top-1/2 -translate-y-1/2 flex items-center justify-center text-sub hover:text-sub cursor-grab active:cursor-grabbing touch-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity"
@@ -980,14 +965,16 @@ function DraggableCard({
         />
       </button>
 
-      <div className="pl-5 pr-8 [@media(pointer:coarse)]:pl-7">
+      <div className="pl-5 pr-8 [@media(pointer:coarse)]:pl-7 [@media(pointer:coarse)]:pr-0">
         {/* Color dot + title */}
         <div className="flex items-start gap-1.5">
           <span
             className={cn("mt-1 flex-shrink-0 w-2 h-2 rounded-full", color.dot)}
             aria-hidden="true"
           />
-          <span className="font-medium text-text leading-snug line-clamp-2">{card.title}</span>
+          <span className="min-w-0 font-medium text-text leading-snug line-clamp-2">
+            {card.title}
+          </span>
         </div>
         {card.description && (
           <p className="mt-1 text-xs text-sub line-clamp-2 pl-3.5">{card.description}</p>
@@ -996,8 +983,11 @@ function DraggableCard({
         <SentDrift card={card} log={log} />
       </div>
 
-      {/* Action buttons (top-right) — always visible on coarse pointers. */}
-      <div className="absolute top-1 right-1 flex gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity">
+      {/* Action buttons: top-right on hover with a mouse. On touch they always
+          show, 44 px each, so they get a row of their own: over the card they
+          covered its title. The card's own colour behind them keeps a title
+          that runs that far from showing through. */}
+      <div className="absolute top-1 right-1 flex gap-0.5 rounded bg-inherit [@media(pointer:coarse)]:static [@media(pointer:coarse)]:justify-end opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity">
         <button
           type="button"
           data-card-edit={card.id}
@@ -1082,7 +1072,7 @@ function CardMeta({ card }: { card: StoryCard }) {
           }
         >
           <span className="sr-only">Estimate: </span>
-          {kind === "points" ? `${estimatePoints(card.estimate)} pts` : card.estimate}
+          {kind === "points" ? pointsShort(estimatePoints(card.estimate) as number) : card.estimate}
           {kind === "custom" && <span className="font-sans">custom</span>}
         </span>
       )}
@@ -1121,7 +1111,7 @@ function SentDrift({ card, log }: { card: StoryCard; log: LogFn }) {
       <p className="text-warning">Changed since sent</p>
       <p className="text-sub">
         Sent as “{shortName(was.title, 30)}”,{" "}
-        {was.points === undefined ? "no points" : `${was.points} pts`}.
+        {was.points === undefined ? "no points" : pointsShort(was.points)}.
       </p>
       <div className="mt-0.5 flex flex-wrap gap-x-1">
         <button
@@ -1158,7 +1148,7 @@ function StaticCard({ card }: { card: StoryCard }) {
           className={cn("mt-1 flex-shrink-0 w-2 h-2 rounded-full", color.dot)}
           aria-hidden="true"
         />
-        <span className="font-medium text-text leading-snug">{card.title}</span>
+        <span className="min-w-0 font-medium text-text leading-snug">{card.title}</span>
       </div>
     </div>
   );
@@ -1280,8 +1270,8 @@ export function StoryMapperClient() {
     const index = steps.findIndex((s) => s.id === id);
     const step = steps[index];
     if (!step) return;
-    const cardsBySlice = Object.fromEntries(slices.map((sl) => [sl.id, sl.cards[id] ?? []]));
-    const cardCount = Object.values(cardsBySlice).reduce((n, cards) => n + cards.length, 0);
+    const cards = slices.flatMap(placedCards).filter((c) => c.stepId === id);
+    const cardCount = cards.length;
     undoable({
       label:
         `Removed step “${shortName(step.name)}”` +
@@ -1290,7 +1280,7 @@ export function StoryMapperClient() {
         removeStepRaw(id);
         log(STORY_MAPPER_ACTIONS.STEP_REMOVED, { stepId: id, name: step.name });
       },
-      revert: () => restoreStep(step, index, cardsBySlice),
+      revert: () => putBack({ steps: [{ row: step, index }], cards }),
     });
     // Its Remove button goes with it: focus the next step's header (else the previous one's).
     const neighbour = steps[index + 1] ?? steps[index - 1];
@@ -1310,7 +1300,7 @@ export function StoryMapperClient() {
         removeSliceRaw(id);
         log(STORY_MAPPER_ACTIONS.SLICE_REMOVED, { sliceId: id, name: slice.name });
       },
-      revert: () => restoreSlice(slice, index),
+      revert: () => putBack({ slices: [{ row: slice, index }] }),
     });
     const neighbour = slices[index + 1] ?? slices[index - 1];
     if (neighbour) focusHeader("slice", neighbour.id);
@@ -1320,16 +1310,34 @@ export function StoryMapperClient() {
     log(STORY_MAPPER_ACTIONS.CARD_MOVED, {});
   };
   const reset = () => {
-    const prev = { steps, slices };
+    const before = currentStoryMap();
+    const heldBefore = heldCards;
+    let written: MapRows = before;
     undoable({
       label: "Reset the story map",
       apply: () => {
         resetRaw();
+        written = currentStoryMap();
+        heldCards = [];
         log(STORY_MAPPER_ACTIONS.STORY_MAP_RESET, {});
       },
-      revert: () => set(prev),
+      revert: () => {
+        const { held, ...map } = withResetUndone(currentStoryMap(), before, written, [
+          ...heldBefore,
+          ...heldCards,
+        ]);
+        heldCards = held;
+        set(map);
+      },
     });
   };
+  // An Undo toast closes with the page, so nothing can claim a held card after it.
+  useEffect(
+    () => () => {
+      heldCards = [];
+    },
+    []
+  );
 
   // Reset replaces the whole map, so it asks first, unless the map is still
   // the untouched example or empty, and there is nothing to lose.
@@ -1354,11 +1362,12 @@ export function StoryMapperClient() {
   );
   // Neither is logged: the example isn't the user's own work.
   const clearExample = () => {
-    const prev = { steps, slices };
+    const before = currentStoryMap();
+    const after = withoutExample(before);
     undoable({
       label: "Cleared the example",
-      apply: () => set(withoutExample(currentStoryMap())),
-      revert: () => set(prev),
+      apply: () => set(after),
+      revert: () => putBack(removedBetween(before, after)),
     });
   };
 
@@ -1456,6 +1465,13 @@ export function StoryMapperClient() {
     }
 
     moveCard(from.sliceId, from.stepId, to.sliceId, to.stepId, from.cardId, toIndex);
+    // A card dropped in another cell is mounted anew there, without the focus its
+    // grip had. Not after a mouse or a finger: focus would keep the card's icons
+    // up, over its title.
+    const moved = from.sliceId !== to.sliceId || from.stepId !== to.stepId;
+    if (moved && event.activatorEvent instanceof KeyboardEvent) {
+      focusSoon(() => byData("card-grip", from.cardId));
+    }
   };
 
   /* -- Export data ---- */
@@ -1507,24 +1523,7 @@ export function StoryMapperClient() {
     [steps, slices, workspace]
   );
 
-  const clipboardText = useMemo(() => {
-    const lines: string[] = ["User Story Map", ""];
-    const stepNames = steps.map((s) => s.name).join(" | ");
-    lines.push(`Journey: ${stepNames}`);
-    lines.push("=".repeat(60));
-    for (const sl of slices) {
-      lines.push(`\n[${sl.name}]`);
-      for (const st of steps) {
-        const cards = sl.cards[st.id] ?? [];
-        if (cards.length === 0) continue;
-        lines.push(`  ${st.name}:`);
-        for (const c of cards) {
-          lines.push(`    - ${c.title}${c.description ? ` (${c.description})` : ""}`);
-        }
-      }
-    }
-    return lines.join("\n");
-  }, [steps, slices]);
+  const clipboardText = useMemo(() => toPlainText({ steps, slices }), [steps, slices]);
 
   /* -- Board geometry ---- */
   // Step columns share ~960 px, 160 to 260 px each. The slice column sticks
@@ -1583,6 +1582,7 @@ export function StoryMapperClient() {
 
           {storyCount === 0 ? (
             <EmptyState
+              picture={AMR_BOARD}
               icon={MapIcon}
               padding="md"
               action={<LoadExampleButton onLoad={loadExampleMap} />}
@@ -1665,22 +1665,23 @@ export function StoryMapperClient() {
                     )}
                   >
                     <div className="flex h-full flex-col gap-1.5 rounded-lg border border-border bg-surface-deep px-2 py-1.5">
-                      <div className="flex items-start gap-1">
-                        <div className="flex-1 min-w-0">
-                          <Badge variant="outline" className="mb-1 text-xs border-border text-sub">
-                            Slice {sliceIdx + 1}
-                          </Badge>
-                          <EditableName
-                            value={slice.name}
-                            onChange={(name) => renameSlice(slice.id, name)}
-                            className="block text-sm font-medium text-text"
-                          />
-                        </div>
+                      {/* The delete button sits beside the badge, so the name has the
+                          column's whole width: beside it, "Foundation" broke in two on
+                          a phone. */}
+                      <div className="relative">
+                        <Badge variant="outline" className="mb-1 text-xs border-border text-sub">
+                          Slice {sliceIdx + 1}
+                        </Badge>
+                        <EditableName
+                          value={slice.name}
+                          onChange={(name) => renameSlice(slice.id, name)}
+                          className="block w-full whitespace-normal text-sm font-medium text-text [overflow-wrap:anywhere]"
+                        />
                         {slices.length > 1 && (
                           <button
                             type="button"
                             onClick={() => removeSlice(slice.id)}
-                            className="btn-danger-ghost min-touch-coarse flex-shrink-0 mt-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 p-0.5 rounded inline-flex items-center justify-center"
+                            className="btn-danger-ghost min-touch-coarse absolute right-0 top-0.5 [@media(pointer:coarse)]:-top-2.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 p-0.5 rounded inline-flex items-center justify-center"
                             title="Remove slice"
                             aria-label={`Remove slice ${slice.name}`}
                           >
@@ -1785,7 +1786,7 @@ function SliceFooter({ slice, steps, log }: { slice: Slice; steps: Step[]; log: 
           }}
           // Wraps in the 140 px slice column at 375 px rather than running
           // past its border (the base Button is nowrap).
-          className="h-auto w-full justify-start gap-1 whitespace-normal px-1.5 py-1 text-left text-xs text-sub hover:bg-accent/10 hover:text-accent md:h-auto"
+          className="h-auto md-fine:h-auto w-full justify-start gap-1 whitespace-normal px-1.5 py-1 text-left text-xs text-sub hover:bg-accent/10 hover:text-accent"
         >
           <Send className="h-3.5 w-3.5" aria-hidden="true" />
           <span>

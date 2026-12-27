@@ -59,13 +59,19 @@ export function StartReteaming({
   onStart: (values: StartValues) => void;
   onCancel?: () => void;
 }) {
+  const [typed, setTyped] = useState("");
+  // A team typed but not added yet starts with the rest.
+  const withTyped = (d: StartDraft): StartDraft => {
+    const name = oneLine(typed);
+    const has = !name || d.teams.some((t) => teamKey(t) === teamKey(name));
+    return has ? d : { ...d, teams: [...d.teams, name] };
+  };
   const form = useItemForm<StartDraft, StartValues, StartField>({
     initial: () => ({ ...EMPTY_START, ...initial }),
-    validate: validateStart,
+    validate: (d) => validateStart(withTyped(d)),
     onSave: onStart,
   });
   const { draft, update, errors } = form;
-  const [typed, setTyped] = useState("");
   const picked = new Set(draft.teams.map(teamKey));
   const offered = Array.from(
     new Map([...draft.teams, ...knownTeams].map((t) => [teamKey(t), t])).values()

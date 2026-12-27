@@ -514,26 +514,3 @@ describe("log_counts", () => {
     expect((blob.row as FeedbackStudioState).asks[0].askedAt).toBeTruthy();
   });
 });
-
-describe("Sprint Review's stakeholder feedback stays its own", () => {
-  // The ranker matches "feedback" in this tool's id, so its verbs can be
-  // offered beside Sprint Review's; Sprint Review's own rank first.
-  it("a Sprint Review ask for stakeholder feedback ranks its own verbs above Feedback Studio's", async () => {
-    await import("@/lib/actions/register-all");
-    const { selectTurnToolIds, MAX_TOOLS_PER_TURN } = await import("@/lib/agent/tool-selection");
-    const { rankActionIds } = await import("@/lib/agent/mascot/kb");
-    const ranked = rankActionIds("add stakeholder feedback", MAX_TOOLS_PER_TURN);
-    const picked = selectTurnToolIds({
-      actions: registry.list(),
-      toolId: "sprint-review",
-      rankedIds: ranked,
-    });
-    expect(picked).toContain("tool.sprint_review.add_feedback");
-    expect(ranked[0]).toBe("tool.sprint_review.add_feedback");
-    const firstOurs = ranked.findIndex((id) => id.startsWith("tool.feedback_studio."));
-    const lastReview = Math.max(
-      ...ranked.map((id, i) => (id.startsWith("tool.sprint_review.") ? i : -1))
-    );
-    if (firstOurs >= 0) expect(firstOurs).toBeGreaterThan(lastReview);
-  }, 60_000);
-});

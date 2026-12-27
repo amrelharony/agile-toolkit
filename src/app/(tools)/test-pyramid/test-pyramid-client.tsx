@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
@@ -24,11 +25,13 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useToday } from "@/hooks/use-today";
 import { generateTestPyramidPrompts } from "@/lib/ai-prompts/test-pyramid";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { TEST_PYRAMID_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_TEST_PYRAMID } from "@/lib/mascot/pictures/test-pyramid";
 import {
   PYRAMID_SHAPE_LABEL,
   PYRAMID_SNAPSHOT_MAX,
@@ -56,7 +59,7 @@ import type {
   TestPyramidSnapshot,
   TestPyramidWeighting,
 } from "@/lib/stores/workspace-types";
-import { todayLocalISO } from "@/lib/utils/formatters";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { buildExample } from "./example";
 import {
@@ -78,12 +81,16 @@ import {
   shareText,
   signed,
 } from "./view";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the chart, not the page; the fixed-height box
 // reserves the space while it does.
-const ShapeOverTimeChart = dynamic(() => import("./charts").then((m) => m.ShapeOverTimeChart), {
-  ssr: false,
-});
+const ShapeOverTimeChart = dynamic(
+  part(() => import("./charts").then((m) => m.ShapeOverTimeChart)),
+  {
+    ssr: false,
+  }
+);
 
 /** Snapshots before the shape-over-time chart is drawn: one is a dot. */
 const CHART_MIN_SNAPSHOTS = 2;
@@ -160,7 +167,7 @@ const WEIGHTING_LABEL: Record<TestPyramidWeighting, string> = {
 
 export function TestPyramidClient() {
   const [stored, writeStored] = useTestPyramid();
-  const today = todayLocalISO();
+  const today = useToday();
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<TestPyramid | null>(null);
   const preview = example !== null;
@@ -306,7 +313,10 @@ export function TestPyramidClient() {
         log(TEST_PYRAMID_ACTIONS.PYRAMID_RESET, { snapshots: (before.snapshots ?? []).length });
       },
       // A pyramid counted again since is kept: Undo never overwrites it.
-      revert: () => write((d) => d ?? before),
+      revert: () => {
+        if (storedDoc()) return undoNote("Not undone: the tests were counted again since.");
+        write(() => before);
+      },
     });
     // The Clear button goes with the shape card: start again from the counts.
     focusSoon(() => firstFieldOf(countsRef.current));
@@ -358,7 +368,8 @@ export function TestPyramidClient() {
       key: "note",
       header: "Note",
       hiddenBelow: "lg",
-      cell: (s) => <span className="text-sub">{s.note ?? ""}</span>,
+      // A link in a note wraps: on one line it pushed Delete off the table.
+      cell: (s) => <span className="text-sub [overflow-wrap:anywhere]">{s.note ?? ""}</span>,
     },
     {
       key: "actions",
@@ -416,6 +427,7 @@ export function TestPyramidClient() {
 
         {firstRun || !doc ? (
           <EmptyState
+            picture={AMR_TEST_PYRAMID}
             icon={Triangle}
             action={<LoadExampleButton onLoad={() => setExample(buildExample(today))} />}
           >
@@ -507,7 +519,7 @@ export function TestPyramidClient() {
                   const time = doc.runtime?.[l];
                   return (
                     <li key={l} className="flex items-center gap-3">
-                      <span className="w-20 shrink-0 text-xs uppercase tracking-wider text-sub sm:w-24">
+                      <span className="w-24 shrink-0 text-xs uppercase tracking-wider text-sub">
                         {TEST_LAYER_LABEL[l]}
                       </span>
                       <span className="relative h-8 min-w-0 flex-1 overflow-hidden rounded bg-surface">
@@ -530,7 +542,7 @@ export function TestPyramidClient() {
               </ol>
 
               <div className="space-y-1.5">
-                <span className="text-sm text-text" aria-hidden="true">
+                <span className="block text-sm text-text" aria-hidden="true">
                   Weigh the layers by
                 </span>
                 <ToggleGroup
@@ -685,6 +697,7 @@ export function TestPyramidClient() {
                 </ChartFigure>
               ) : (
                 <NotEnoughData
+                  amr
                   have={points.length}
                   need={CHART_MIN_SNAPSHOTS}
                   unit={["snapshot", "snapshots"]}
@@ -701,7 +714,7 @@ export function TestPyramidClient() {
                   {unitTrend.trend === "none" || !unitTrend.significant
                     ? "no clear trend"
                     : `trending ${unitTrend.trend}`}{" "}
-                  (p = {unitTrend.pValue.toFixed(3)}).
+                  ({pText(unitTrend.pValue, 3)}).
                 </p>
               ) : (
                 <NotEnoughData

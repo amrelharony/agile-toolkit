@@ -50,6 +50,17 @@ export function dayLabel(value: string | undefined | null, withYear = false): st
   });
 }
 
+/**
+ * `dayLabel`, with the year when it isn't `today`'s: "Due 30 Nov" for a day
+ * years ahead (or "Raised 3 Dec" for one years back) reads as this year's.
+ */
+export function dayNear(value: string | undefined | null, today: string): string {
+  return dayLabel(value, dayOf(value)?.slice(0, 4) !== today.slice(0, 4));
+}
+
+/** "1 impediment", "3 impediments". */
+export const impedimentsText = (n: number) => `${n} ${n === 1 ? "impediment" : "impediments"}`;
+
 /** Its title, or a stand-in for a row an agent wrote without one. */
 export const titleOf = (i: Pick<Impediment, "title">) =>
   (typeof i.title === "string" && i.title.trim()) || "Untitled impediment";

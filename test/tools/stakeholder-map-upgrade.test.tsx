@@ -426,6 +426,33 @@ describe("Stakeholder page", () => {
     expect(stored()[0].nextTouchAt).toBe(day(4));
   });
 
+  // A keyboard types a year as 0002, 0020, 0202, 2026: the field emptied itself at the first one.
+  it("keeps a date while its year is typed, and saves it once it is whole", () => {
+    seed([stakeholder("kim", { name: "Kim" })]);
+    renderPage();
+    for (const [label, key, typed] of [
+      ["Next touch with Kim", "nextTouchAt", day(30)],
+      ["Last contact with Kim", "lastContactAt", day(-30)],
+    ] as const) {
+      const field = screen.getByLabelText(label);
+      for (const year of ["0002", "0020", "0202"]) {
+        const half = `${year}${typed.slice(4)}`;
+        fireEvent.change(field, { target: { value: half } });
+        expect(field).toHaveValue(half);
+        expect(stored()[0]).not.toHaveProperty(key);
+      }
+      fireEvent.change(field, { target: { value: typed } });
+      expect(stored()[0]).toHaveProperty(key, typed);
+    }
+    // Left half typed, it goes back to the saved day.
+    const next = screen.getByLabelText("Next touch with Kim");
+    for (const half of ["0002-01-05", "1202-01-05"]) {
+      fireEvent.change(next, { target: { value: half } });
+      fireEvent.blur(next);
+      expect(next).toHaveValue(day(30));
+    }
+  });
+
   it("hands the AI prompt every stakeholder, so its counts are the cards'", async () => {
     seed([
       stakeholder("a", {
@@ -593,6 +620,19 @@ describe("Stakeholder page", () => {
     expect(stored()).toEqual([]);
     undoLast();
     expect(stored().map((s) => s.id)).toEqual(["a", "b"]);
+  });
+
+  it("keeps someone added since when Clear all is undone", async () => {
+    seed([stakeholder("a", { name: "Ana" })]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove all" }));
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.change(screen.getByLabelText(/^Stakeholder name/), { target: { value: "Omar" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add stakeholder" }));
+    expect(stored().map((s) => s.name)).toEqual(["Omar"]);
+    act(() => opts.action.onClick());
+    expect(stored().map((s) => s.name)).toEqual(["Ana", "Omar"]);
   });
 
   it("shows an example in memory only, and exports it", () => {

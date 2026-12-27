@@ -295,8 +295,7 @@ describe("hand-off and backlog link fields survive agent updates", () => {
 describe("a hand-off link's sent and seen notes", () => {
   // Only story-map cards' backlog links carry them (story-mapper/backlog.ts).
   // Listed on every link field, they grew some 30 workspace.*.create schemas,
-  // which a visitor's browser sends whole, past the visitor route's body cap
-  // (test/api/agent-visitor-route.test.ts). An update's patch is a plain
+  // which an AI client reads whole and up front. An update's patch is a plain
   // record, so only create lists them.
   it("are listed on story-map cards' links and nowhere else", () => {
     const noted = registry

@@ -4,7 +4,12 @@ import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { HiringPlan, SkillsMatrix, TeamMember } from "@/lib/stores/workspace-types";
+import type {
+  HiringPlan,
+  HiringStage,
+  SkillsMatrix,
+  TeamMember,
+} from "@/lib/stores/workspace-types";
 import { HIRING_KIT_ACTIONS } from "@/lib/history/event-actions";
 import { exampleId } from "@/lib/utils/example-id";
 import { HIRING_LOCKED_TEXT } from "@/lib/hiring/lock";
@@ -273,6 +278,23 @@ describe("competencies", () => {
     );
     expect(logged(HIRING_KIT_ACTIONS.PLAN_UPDATED)).toEqual([]);
     expect(await announced()).toBe("");
+  });
+
+  it("puts focus in a new competency's or stage's form, and back after Cancel", async () => {
+    useWorkspaceStore.setState({ hiringPlans: [plan()] });
+    await renderPage();
+    const button = (name: string) => screen.getByRole("button", { name });
+    fireEvent.click(button("Add a competency"));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: /^Competency/ })).toHaveFocus());
+    fireEvent.click(button("Cancel"));
+    await waitFor(() => expect(button("Add a competency")).toHaveFocus());
+    fireEvent.click(button("Add a stage"));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: /^Stage/ })).toHaveFocus());
+    fireEvent.click(button("Cancel"));
+    await waitFor(() => expect(button("Add a stage")).toHaveFocus());
+    fireEvent.click(button("Write a question"));
+    fireEvent.click(button("Cancel"));
+    expect(button("Write a question")).toHaveFocus();
   });
 
   it("adds a competency, refuses a name taken, and removes one with its questions, with Undo", async () => {
@@ -623,6 +645,26 @@ describe("checking the questions", () => {
     expect(storedPlan().questions[0].text).toBe("Do you like ordering a backlog for a busy team?");
   });
 
+  it("Undo of a rewrite puts back the words only: a look-for written since stays", async () => {
+    vi.spyOn(hiringLite.hiringReviewQuestionsTask, "fallback").mockReturnValue({
+      reviews: [{ id: "q1", issues: ["closed"], rewrite: "Tell me how you order a backlog." }],
+    });
+    const before = plan().questions[0];
+    useWorkspaceStore.setState({ hiringPlans: [plan()] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Check the questions" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Use: / }));
+    const p = storedPlan();
+    act(() =>
+      useWorkspaceStore.getState().upsertHiringPlan({
+        ...p,
+        questions: p.questions.map((q) => ({ ...q, lookFor: ["Names the trade-off"] })),
+      })
+    );
+    undoLast();
+    expect(storedPlan().questions[0]).toEqual({ ...before, lookFor: ["Names the trade-off"] });
+  });
+
   it("keeps each question's issues when the suggested rewrites are dismissed", async () => {
     vi.spyOn(hiringLite.hiringReviewQuestionsTask, "fallback").mockReturnValue({
       reviews: [
@@ -849,6 +891,110 @@ describe("the plan", () => {
     expect(await announced()).toBe("");
   });
 
+  it("saves over another tab's change only what an edit form changed", async () => {
+    const stage: HiringStage = {
+      id: "s1",
+      name: "Panel",
+      minutes: 60,
+      interviewers: ["Sam"],
+      questionIds: ["q1"],
+    };
+    useWorkspaceStore.setState({ hiringPlans: [plan({ stages: [stage] })] });
+    await renderPage();
+    const change = (label: RegExp, value: string) =>
+      fireEvent.change(screen.getByRole("textbox", { name: label }), { target: { value } });
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const elsewhere = (fn: (p: HiringPlan) => HiringPlan) =>
+      act(() => useWorkspaceStore.setState({ hiringPlans: [fn(storedPlan())] }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit role and summary" }));
+    elsewhere((p) => ({ ...p, summary: "A team of six" }));
+    change(/^Role/, "Lead Product Owner");
+    save();
+    expect(storedPlan()).toMatchObject({ role: "Lead Product Owner", summary: "A team of six" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Working with stakeholders" }));
+    elsewhere((p) => ({
+      ...p,
+      competencies: p.competencies.map((c) => (c.id === "c2" ? { ...c, why: "Sales waits." } : c)),
+    }));
+    change(/^Competency/, "Working with sales");
+    save();
+    expect(storedPlan().competencies[1]).toMatchObject({
+      name: "Working with sales",
+      why: "Sales waits.",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit question 1" }));
+    elsewhere((p) => ({
+      ...p,
+      questions: p.questions.map((q) => ({ ...q, followUps: ["What happened next?"] })),
+    }));
+    change(/^Question/, "Tell me about a backlog you put in order.");
+    save();
+    expect(storedPlan().questions[0]).toMatchObject({
+      text: "Tell me about a backlog you put in order.",
+      followUps: ["What happened next?"],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Panel" }));
+    elsewhere((p) => ({ ...p, stages: [{ ...stage, minutes: 45, interviewers: ["Sam", "Ana"] }] }));
+    change(/^Stage/, "Final panel");
+    save();
+    expect(storedPlan().stages[0]).toEqual({
+      ...stage,
+      name: "Final panel",
+      minutes: 45,
+      interviewers: ["Sam", "Ana"],
+    });
+  });
+
+  it.each([
+    ["Edit role and summary", "textbox", /^Summary/, "A team of six", ""],
+    ["Edit Working with stakeholders", "textbox", /^Why it matters/, "Sales", ""],
+    ["Edit question 1", "textbox", /^Follow-ups/, "What happened next?", ""],
+    ["Edit Panel", "spinbutton", /^Minutes/, "25", "60"],
+  ])(
+    "saves a field set back to what it was before another tab changed it: %s",
+    async (open, role, label, now, old) => {
+      const stage: HiringStage = {
+        id: "s1",
+        name: "Panel",
+        minutes: 60,
+        interviewers: ["Sam"],
+        questionIds: ["q1"],
+      };
+      const before = plan({ stages: [stage] });
+      const after: HiringPlan = {
+        ...before,
+        summary: "A team of six",
+        competencies: before.competencies.map((c) => (c.id === "c2" ? { ...c, why: "Sales" } : c)),
+        questions: before.questions.map((q) => ({ ...q, followUps: ["What happened next?"] })),
+        stages: [{ ...stage, minutes: 25 }],
+      };
+      const put = (p: HiringPlan) => act(() => useWorkspaceStore.setState({ hiringPlans: [p] }));
+      const box = () => screen.getByRole<HTMLInputElement>(role, { name: label });
+      const edit = () => fireEvent.click(screen.getByRole("button", { name: open }));
+      const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      put(before);
+      await renderPage();
+      edit();
+      put(after);
+      expect(box().value).toBe(now);
+      fireEvent.change(box(), { target: { value: old } });
+      save();
+      edit();
+      expect(box().value).toBe(old);
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      // Saved with nothing typed, the other tab's change stays.
+      put(before);
+      edit();
+      put(after);
+      save();
+      expect(storedPlan()).toEqual({ ...after, updatedAt: storedPlan().updatedAt });
+    }
+  );
+
   it("removes the plan with Undo", async () => {
     useWorkspaceStore.setState({ hiringPlans: [plan()] });
     await renderPage();
@@ -918,11 +1064,24 @@ describe("practice", () => {
     fireEvent.click(screen.getByRole("button", { name: "Time your answer: 2 minutes" }));
     expect(useDockTimer.getState().timer).toMatchObject({ href: "/hiring-kit", totalSeconds: 120 });
     expect(screen.getByRole("timer")).toBeInTheDocument();
+    // The chips went: focus is on the clock's own buttons.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Pause" })).toHaveFocus());
+    // Paused from the pill on another page: this one says so and runs it on.
+    act(() => useDockTimer.getState().pause());
+    expect(screen.getByText("Paused")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    expect(useDockTimer.getState().timer?.endsAt).not.toBeNull();
+    expect(screen.queryByText("Paused")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show what a strong answer covers" }));
     const covers = screen.getByRole("group", { name: "What a strong answer covers" });
     const ticks = within(covers).getAllByRole("checkbox");
+    await waitFor(() => expect(ticks[0]).toHaveFocus());
     fireEvent.click(ticks[0]);
     expect(ticks[0]).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Stop the timer" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Time your answer: 2 minutes" })).toHaveFocus()
+    );
     expect(JSON.stringify(stored())).toBe(before);
     expect(logs).toEqual([]);
   });

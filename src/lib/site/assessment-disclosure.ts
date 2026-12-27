@@ -61,6 +61,6 @@ export const TEAM_ASSESSMENT_STAKEHOLDER_NOTE =
 
 /** On Levels of conflict, which you answer alone. */
 export const CONFLICT_CHECK_NOTE =
-  "This check is for you alone. It never opens a live room, nothing in it can be sent to another tool, and it never shows while you present. If you ask Amr about your checks, he sees only each one's date and level. Describe the situation, not the people, and leave names out.";
+  "This check is for you alone. It never opens a live room, nothing in it can be sent to another tool, and it never shows while you present. An AI agent you connect sees only each one's date and level. Describe the situation, not the people, and leave names out.";
 
 // Chains append their own constants below this line.

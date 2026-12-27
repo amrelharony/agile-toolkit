@@ -311,6 +311,50 @@ describe("tool.improve.add_obstacle", () => {
 });
 
 describe("tool.improve on the MCP path", () => {
+  it("reads a step done when its retro action was finished as an impediment, as in the tab", async () => {
+    const boards = [
+      {
+        id: "retro:current",
+        cards: [
+          {
+            id: "c1",
+            isActionItem: true,
+            sentTo: [{ route: "impediment", targetId: "i1", at: "" }],
+          },
+        ],
+      },
+    ] as unknown as RetroBoard[];
+    const item = improvement({
+      id: "improve_sent",
+      steps: [
+        {
+          id: "s1",
+          text: "Automate checks",
+          status: "planned",
+          sentTo: [{ route: "retro-action", targetId: "c1", at: "2026-11-01T09:00:00.000Z" }],
+        },
+      ],
+    });
+    const impediments = [{ id: "i1", title: "No runner", resolvedAt: "2026-11-10T09:00:00.000Z" }];
+    const rows: Record<string, unknown[]> = {
+      [IMPROVEMENT_KIND]: [item],
+      "workspace:retroBoard": boards,
+      "workspace:impediment": impediments,
+    };
+    vi.mocked(serverStore.serverListEntities).mockImplementation(
+      async (_u, kind) => (rows[kind] ?? []) as never
+    );
+    useWorkspaceStore.setState({
+      improvements: [item],
+      retroBoards: boards,
+      impediments: impediments as never,
+    });
+    type Out = { items: { steps: { done: number } }[] };
+    expect((await runMcp<Out>("tool.improve.list_state")).items[0].steps.done).toBe(1);
+    expect((await run<Out>("tool.improve.list_state")).items[0].steps.done).toBe(1);
+    useWorkspaceStore.setState({ impediments: [] });
+  });
+
   it("reads the user's rows with their boards and stories, and writes back", async () => {
     const row = kata();
     vi.mocked(serverStore.serverListEntities).mockImplementation(

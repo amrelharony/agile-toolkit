@@ -114,6 +114,18 @@ describe("typing after placing with a mouse", () => {
     expect(state()).toMatchObject({ tool: "sticky", editingObjectId: null });
   });
 
+  it("gives them back once Enter has edited it: the next letter types over nothing", () => {
+    place("rect");
+    fireEvent.keyDown(board(), { key: "Enter" });
+    const words = screen.getByRole("textbox", { name: "Shape text" });
+    fireEvent.change(words, { target: { value: "Review" } });
+    fireEvent.keyDown(words, { key: "Escape" });
+    act(() => board().focus());
+    fireEvent.keyDown(board(), { key: "o" });
+    expect(state()).toMatchObject({ tool: "ellipse", editingObjectId: null });
+    expect(objects()[0]).toMatchObject({ content: "Review" });
+  });
+
   it("selects a timer, a Kanban, a table and a vote as they're placed", () => {
     for (const tool of ["timer", "kanban", "table", "voting"] as const) {
       act(() => useWorkspaceStore.setState({ whiteboardObjects: [] }));
@@ -125,7 +137,9 @@ describe("typing after placing with a mouse", () => {
   it("counts characters, dead keys and AltGr as typing; not Space or a chord", () => {
     const key = (k: string, init: KeyboardEventInit = {}) =>
       isTypingKey(new KeyboardEvent("keydown", { key: k, ...init }));
-    for (const k of ["a", "ش", "é", "7", "?", "Dead", "Process"]) expect(key(k), k).toBe(true);
+    for (const k of ["a", "ش", "لا", "é", "7", "?", "Dead", "Process"]) {
+      expect(key(k), k).toBe(true);
+    }
     expect(key("@", { ctrlKey: true, altKey: true, modifierAltGraph: true })).toBe(true);
     for (const k of [" ", "Enter", "Delete", "ArrowUp", "Escape", "Shift"]) {
       expect(key(k), k).toBe(false);
@@ -142,9 +156,12 @@ describe("a new comment", () => {
     place("comment");
     await waitFor(() => expect(field()).toHaveFocus());
     fireEvent.change(field(), { target: { value: "Why this?" } });
-    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    const send = screen.getByRole("button", { name: "Comment" });
+    send.focus();
+    fireEvent.click(send);
     expect(threads()[0].comments.map((c) => c.text)).toEqual(["Why this?"]);
-    expect(screen.getByRole("textbox", { name: "Reply" })).toBeInTheDocument();
+    // The button is off now: focus goes on in the field, not to the page.
+    expect(screen.getByRole("textbox", { name: "Reply" })).toHaveFocus();
     act(() => useBoardChromeStore.getState().openCommentThread(null));
     expect(threads()).toHaveLength(1);
   });

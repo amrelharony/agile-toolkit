@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { useDraftDay } from "@/hooks/use-today";
 import type { Impediment } from "@/lib/stores/workspace-types";
 import {
   daysOverdue,
@@ -42,7 +43,7 @@ import {
   type ImpedimentField,
   type ImpedimentValues,
 } from "../form";
-import { categoryLabel, dayLabel, titleOf } from "../helpers";
+import { categoryLabel, dayNear, titleOf } from "../helpers";
 import { AgeBadge, DueBadge, SeverityBadge, StatusBadge } from "./badges";
 import { ImpedimentFields } from "./impediment-fields";
 
@@ -171,12 +172,12 @@ export function ImpedimentCard({
 
       <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-sub">
         <Meta term="Raised">
-          {dayLabel(i.raisedAt)}
+          {dayNear(i.raisedAt, today)}
           {i.raisedBy && ` by ${i.raisedBy}`}
         </Meta>
         <Meta term="Owner">{i.owner || "Nobody yet"}</Meta>
-        {i.escalatedAt && <Meta term="Escalated">{dayLabel(i.escalatedAt)}</Meta>}
-        {i.resolvedAt && <Meta term="Resolved">{dayLabel(i.resolvedAt)}</Meta>}
+        {i.escalatedAt && <Meta term="Escalated">{dayNear(i.escalatedAt, today)}</Meta>}
+        {i.resolvedAt && <Meta term="Resolved">{dayNear(i.resolvedAt, today)}</Meta>}
       </dl>
 
       {mode === "resolve" ? (
@@ -235,9 +236,9 @@ export function ImpedimentCard({
 
 function Meta({ term, children }: { term: string; children: ReactNode }) {
   return (
-    <div className="flex gap-1">
+    <div className="flex min-w-0 gap-1">
       <dt>{term}:</dt>
-      <dd className="text-text">{children}</dd>
+      <dd className="min-w-0 text-text">{children}</dd>
     </div>
   );
 }
@@ -306,6 +307,7 @@ function ResolveForm({
     resetOnSave: false,
   });
   const { draft, update, errors, formRef } = form;
+  useDraftDay(form, "resolvedAt", today);
   useEffect(() => {
     formRef.current?.querySelector<HTMLElement>("input")?.focus();
   }, [formRef]);
@@ -348,8 +350,8 @@ function ImpedimentEditor({
   onCancel: () => void;
 }) {
   const resolved = isResolved(impediment);
-  // What the editor opened with: fields still holding it aren't judged again.
-  const [stored] = useState(() => draftFrom(impediment));
+  // As it is stored: fields still holding it aren't judged again.
+  const stored = draftFrom(impediment);
   const form = useItemForm<ImpedimentDraft, ImpedimentValues, ImpedimentField>({
     initial: stored,
     validate: (d) => validateImpediment(d, today, { resolved, stored }),

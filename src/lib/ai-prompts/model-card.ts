@@ -1,5 +1,11 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
+import {
+  buildPreamble,
+  latestNote,
+  newestFirst,
+  sanitizePromptCell,
+  wrapUserContent,
+} from "./prompt-utils";
 import type { ModelCard, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 import { modelCardShortIds } from "../model-cards/short-ids";
@@ -18,9 +24,11 @@ export function generateModelCardPrompts(
   // two cards under one name are a model's revisions, and the review has to
   // say which one it means.
   const ids = modelCardShortIds(data.items);
+  // The latest five, in the order the page lists them.
+  const recent = new Set(newestFirst(data.items, (c) => c.updatedAt).slice(0, 5));
+  const latest = data.items.filter((c) => recent.has(c));
   const body = wrapUserContent(
-    data.items
-      .slice(0, 5)
+    latest
       .map(
         (c) =>
           `### ${sanitizePromptCell(c.modelName, 80)} ` +
@@ -43,7 +51,7 @@ export function generateModelCardPrompts(
           "Model Card Builder",
           "It documents each model's intended use, training data, evaluation, limitations, and license."
         ) +
-        `## Cards\n\n${body}\n` +
+        `## Cards\n\n${body}\n${latestNote(latest.length, data.items.length, "cards")}` +
         context +
         `\n## Questions\n\n` +
         `Name each card by its model and ID.\n\n` +

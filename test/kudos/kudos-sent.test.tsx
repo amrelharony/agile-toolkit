@@ -35,6 +35,7 @@ vi.mock("@/lib/kudos/llm/sentiment", () => ({
 import { KudosSent } from "@/app/(tools)/kudos/components/kudos-sent";
 import { KudosForm } from "@/app/(tools)/kudos/components/kudos-form";
 import { SHARE_IMAGE_OPTIONS } from "@/lib/kudos/card-image";
+import { AMR_SEND_IT_YOURSELF } from "@/lib/mascot/pictures/send-it-yourself";
 
 const EP7: Kudos = {
   id: "kud_7",
@@ -128,21 +129,23 @@ describe("KudosSent", () => {
   });
 });
 
-describe("ink moment", () => {
-  // A heart drawn once by the heading of the sent panel, never while the
+describe("Amr beside a kudos that is ready", () => {
+  // He holds the paper plane beside the panel's heading, never while the
   // kudos is still being written, and never on the card the image is made of.
-  const heart = (c: ParentNode) => c.querySelector('[data-ink="heart"]');
+  const amr = (c: ParentNode) => c.querySelectorAll('img[src^="/mascot/pics/"]');
 
-  it("draws a heart by the heading, outside the card the image is made from", () => {
+  it("stands by the heading, outside the card the image is made from", () => {
     const { container } = render(<KudosSent kudos={EP7} kept onDone={() => {}} />);
-    const mark = heart(container)!;
-    expect(mark).not.toBeNull();
-    expect(mark).toHaveAttribute("aria-hidden", "true");
-    expect(mark.parentElement).toContainElement(screen.getByRole("heading", { name: /sara/i }));
-    expect(container.querySelector("[data-kudos-id]")!.contains(mark)).toBe(false);
+    expect(amr(container)).toHaveLength(1);
+    const picture = amr(container)[0];
+    expect(picture).toHaveAttribute("src", AMR_SEND_IT_YOURSELF.src);
+    expect(picture).toHaveAttribute("alt", "");
+    expect(picture.parentElement).toContainElement(screen.getByRole("heading", { name: /sara/i }));
+    expect(container.querySelector("[data-kudos-id]")!.contains(picture)).toBe(false);
+    expect(container.querySelector("[data-ink]")).toBeNull();
   });
 
-  it("draws no heart while writing, and one once it's sent", async () => {
+  it("isn't there while writing, and comes once the kudos is ready", async () => {
     const { container } = render(
       <KudosForm
         defaultFromName="Ada"
@@ -152,12 +155,12 @@ describe("ink moment", () => {
         onDownload={() => {}}
       />
     );
-    expect(heart(container)).toBeNull();
+    expect(amr(container)).toHaveLength(0);
     fireEvent.change(screen.getByLabelText("To"), { target: { value: "team:1" } });
     fireEvent.change(screen.getByLabelText("Thank you for"), { target: { value: "Thanks!" } });
     await waitFor(() => expect(screen.getByRole("button", { name: /send kudos/i })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: /send kudos/i }));
     await screen.findByRole("heading", { name: /your kudos for sam is ready/i });
-    expect(heart(container)).not.toBeNull();
+    expect(amr(container)).toHaveLength(1);
   });
 });

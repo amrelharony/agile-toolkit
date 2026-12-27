@@ -442,4 +442,21 @@ describe("renameLinkedRows and removeBacklogItemWithUndo", () => {
     expect(storedItem("b1")).toEqual(item);
     expect(storedRow("a")?.backlogItemId).toBe("b1");
   });
+
+  it("puts a deleted item back in its place, beside what changed since", () => {
+    useWorkspaceStore.setState({
+      backlogItems: [backlogItem("b1"), backlogItem("b2"), backlogItem("b3")],
+      prioritizations: [],
+    });
+    removeBacklogItemWithUndo("b2");
+    state().upsertBacklogItem(backlogItem("b3", { name: "Renamed" }));
+    state().upsertBacklogItem(backlogItem("b4"));
+    undo.last!.revert();
+    expect((state().backlogItems ?? []).map((i) => i.name)).toEqual([
+      "Item b1",
+      "Item b2",
+      "Renamed",
+      "Item b4",
+    ]);
+  });
 });

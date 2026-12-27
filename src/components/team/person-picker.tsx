@@ -81,7 +81,7 @@ function RosterNote({
   if (!typed || findRosterMember(roster, typed)) return null;
   return (
     <p className="flex flex-wrap items-center gap-x-2 text-xs text-sub">
-      <span>“{typed}” isn’t on the team.</span>
+      <span className="min-w-0">“{typed}” isn’t on the team.</span>
       {offerAdd && (
         <button
           type="button"
@@ -231,7 +231,7 @@ export function PeoplePicker({
           {values.map((name) => (
             <li
               key={nameKey(name)}
-              className="inline-flex items-center gap-1 rounded-full border border-border bg-card py-0.5 pl-2.5 pr-0.5 text-xs text-text"
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-card py-0.5 pl-2.5 pr-0.5 text-xs text-text [overflow-wrap:anywhere]"
             >
               {name}
               <IconButton

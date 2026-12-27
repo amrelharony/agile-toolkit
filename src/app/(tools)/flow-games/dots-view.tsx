@@ -119,12 +119,14 @@ function NextRound({
   const nextRule: DotRule = last
     ? DOT_RULES[(DOT_RULES.indexOf(last) + 1) % DOT_RULES.length]
     : "push";
-  const [holder, setHolder] = useState<string | null>(null);
+  /** Why the clock didn't start. */
+  const [notStarted, setNotStarted] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const form = useItemForm<DotRoundDraft, DotRoundValues, DotField>({
     initial: () => emptyDotDraft(nextRule),
     validate: validateDotRound,
     resetOnSave: false,
+    follow: false,
     onSave: (values) => {
       const why = actions.record(values);
       setProblem(why);
@@ -141,13 +143,15 @@ function NextRound({
     },
   });
   const d = form.draft;
-  const minutes = Number(d.minutes);
   const start = () => {
-    const claim = actions.startRound(
-      n,
-      Number.isInteger(minutes) && minutes >= 1 && minutes <= 10 ? minutes : 3
-    );
-    setHolder(claim.ok ? null : holderLine(claim.holder));
+    const checked = validateDotRound(d);
+    const badMinutes = checked.ok ? undefined : checked.errors.minutes;
+    if (badMinutes) {
+      setNotStarted(badMinutes);
+      return;
+    }
+    const claim = actions.startRound(n, Number(d.minutes));
+    setNotStarted(claim.ok ? null : holderLine(claim.holder));
   };
   const num = (
     key: "batch" | "wip" | "minutes" | "done" | "inProgress" | "rejected",
@@ -162,7 +166,10 @@ function NextRound({
           inputMode="numeric"
           min={0}
           value={d[key]}
-          onChange={(e) => form.update({ [key]: e.target.value } as Partial<DotRoundDraft>)}
+          onChange={(e) => {
+            form.update({ [key]: e.target.value } as Partial<DotRoundDraft>);
+            if (key === "minutes") setNotStarted(null);
+          }}
         />
       )}
     </Field>
@@ -197,9 +204,9 @@ function NextRound({
             </Button>
             <FlowClock />
           </div>
-          {holder && (
+          {notStarted && (
             <p role="status" className="text-sm text-warning">
-              {holder}
+              {notStarted}
             </p>
           )}
           <p className="text-sm text-sub">When time is up, count the notes:</p>

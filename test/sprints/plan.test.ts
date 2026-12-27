@@ -67,6 +67,11 @@ describe("points", () => {
     expect(totalStoryPoints([story("a", 5), story("b", 2.5), story("c")])).toBe(7.5);
   });
 
+  it("leaves a story of a sprint out of the backlog, even while its status says backlog", () => {
+    const inSprint: Story = { ...story("refunds", 3), priorityScore: 99, sprintId: "s11" };
+    expect(backlogByPriority([inSprint, ...BACKLOG]).map((s) => s.id)).not.toContain("refunds");
+  });
+
   it("orders the backlog by score with unscored stories last", () => {
     expect(backlogByPriority(BACKLOG).map((s) => s.id)).toEqual([
       "unsized",

@@ -107,3 +107,36 @@ describe("Sprint Goal deletes", () => {
     expect(goal().keyResults).toEqual(["Activation 60%", "Time to value under 3 min", "NPS 40"]);
   });
 });
+
+describe("Sprint Goal boxes while another tab writes", () => {
+  const write = (over: Partial<ReturnType<typeof goal>>) =>
+    act(() => useWorkspaceStore.setState({ sprintGoals: [{ ...goal(), ...over }] }));
+
+  it("keeps a goal being typed, with its count, and saves it when left", () => {
+    renderGoal();
+    openStep("Sprint Goal");
+    const box = screen.getByLabelText("Sprint goal");
+    act(() => box.focus());
+    fireEvent.change(box, { target: { value: "Typed here" } });
+    write({ goal: "Written elsewhere, and longer" });
+    expect(box).toHaveValue("Typed here");
+    expect(screen.getByText(/^10\/\d+$/)).toBeInTheDocument();
+    act(() => box.blur());
+    expect(goal().goal).toBe("Typed here");
+    write({ goal: "Written elsewhere" });
+    expect(box).toHaveValue("Written elsewhere");
+    expect(screen.getByText(/^17\/\d+$/)).toBeInTheDocument();
+  });
+
+  it("never saves a note being typed over the next one when another tab deletes a note", () => {
+    renderGoal();
+    openStep("Key Results");
+    const second = screen.getByLabelText("Key-result note 2");
+    act(() => second.focus());
+    fireEvent.change(second, { target: { value: "Time to value under 2 min" } });
+    write({ keyResults: ["Time to value under 3 min", "NPS 40"] });
+    expect(screen.getByLabelText("Key-result note 2")).toHaveValue("NPS 40");
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    expect(goal().keyResults).toEqual(["Time to value under 3 min", "NPS 40"]);
+  });
+});

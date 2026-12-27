@@ -10,13 +10,14 @@ import { useMemo } from "react";
 import dynamic from "next/dynamic";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ChartFigure } from "@/components/shared/chart-card";
+import { part } from "@/components/shared/page-part";
 import type { FlowDay, FlowStage } from "@/lib/flow";
 import { flowChartText } from "../chart-text";
 
 // Recharts loads with the chart, not the page. The placeholder keeps the
 // chart's 400px height while the chunk loads.
 const CumulativeFlowAreaChart = dynamic(
-  () => import("../charts").then((m) => m.CumulativeFlowAreaChart),
+  part(() => import("../charts").then((m) => m.CumulativeFlowAreaChart)),
   {
     ssr: false,
     loading: () => <ChartSketch className="h-[400px]" />,

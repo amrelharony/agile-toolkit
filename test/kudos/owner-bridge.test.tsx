@@ -25,13 +25,17 @@ vi.mock("@/lib/kudos/backfill", () => ({
 }));
 
 import { KudosOwnerBridge } from "@/lib/kudos/owner-bridge";
+import { syncEngine } from "@/lib/sync/engine";
 
-/** The backfill is kicked off in a microtask after the effect. */
+/** The backfill is kicked off once the sync engine has read the account's copy. */
+let ready: Promise<void>;
 const flushMicrotasks = () => new Promise<void>((r) => setTimeout(r, 0));
 
 describe("KudosOwnerBridge", () => {
   beforeEach(() => {
     h.gate = false;
+    ready = Promise.resolve();
+    vi.spyOn(syncEngine, "whenReady").mockImplementation(() => ready);
     h.install.mockClear();
     h.uninstall.mockClear();
     h.backfill.mockClear();
@@ -60,6 +64,33 @@ describe("KudosOwnerBridge", () => {
     rerender(<KudosOwnerBridge />);
     await flushMicrotasks();
     expect(h.install).toHaveBeenCalledTimes(1);
+    expect(h.backfill).toHaveBeenCalledTimes(1);
+  });
+
+  it("backfills only from a copy that has caught up with the account", async () => {
+    // A kudos removed on another device is still in this browser's copy until
+    // the first pull: posting it would put it back in Recent kudos.
+    let arrived = () => {};
+    ready = new Promise<void>((resolve) => (arrived = resolve));
+    h.gate = true;
+    const { rerender } = render(<KudosOwnerBridge />);
+    await flushMicrotasks();
+    expect(h.install).toHaveBeenCalledTimes(1);
+    expect(h.backfill).not.toHaveBeenCalled();
+    arrived();
+    await flushMicrotasks();
+    expect(h.backfill).toHaveBeenCalledTimes(1);
+
+    // Signed out before it had: nothing is posted.
+    h.gate = false;
+    rerender(<KudosOwnerBridge />);
+    ready = new Promise<void>((resolve) => (arrived = resolve));
+    h.gate = true;
+    rerender(<KudosOwnerBridge />);
+    h.gate = false;
+    rerender(<KudosOwnerBridge />);
+    arrived();
+    await flushMicrotasks();
     expect(h.backfill).toHaveBeenCalledTimes(1);
   });
 

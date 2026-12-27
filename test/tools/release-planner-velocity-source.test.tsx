@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -185,6 +185,23 @@ describe("velocity source rules", () => {
     expect(startOf("", [ACTIVE], { today: "2026-12-23" })).toEqual({
       date: "2026-12-23",
       from: "today",
+    });
+  });
+
+  it("never starts in the past: an active sprint nobody closed gives way to today (147)", () => {
+    // Ended yesterday: the day after it is today, and still said so.
+    expect(effectiveStartDate("", ACTIVE, "2026-10-26")).toEqual({
+      date: "2026-10-26",
+      from: "sprint",
+    });
+    expect(effectiveStartDate("", ACTIVE, "2026-10-27")).toEqual({
+      date: "2026-10-27",
+      from: "today",
+    });
+    // A date somebody typed is theirs, past or not.
+    expect(effectiveStartDate("2026-10-01", ACTIVE, "2026-12-24")).toEqual({
+      date: "2026-10-01",
+      from: "user",
     });
   });
 });

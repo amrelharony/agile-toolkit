@@ -23,6 +23,7 @@ import { AssessmentRunPanel } from "@/components/assessments/run-panel";
 import { RoundCompare } from "@/components/assessments/round-compare";
 import type { SummaryAdded } from "@/components/assessments/summary-panel";
 import { EmptyState } from "@/components/shared/empty-state";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ import { scoreRound } from "@/lib/assessments/score";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
 import { getToolById } from "@/lib/constants/tools";
 import { SM_GROWTH_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_SURVEY } from "@/lib/mascot/pictures/survey";
 import {
   GROWTH_PLAN_FULL,
   SM_GROWTH_TOOL,
@@ -65,7 +67,9 @@ import { SM_TOAST_IDS, fits, patchRound, storedRound, ws } from "./writes";
 
 /** The summary panel (and the AI kit with it) loads when a check first shows one. */
 const AssessmentSummaryPanel = dynamic(
-  () => import("@/components/assessments/summary-panel").then((m) => m.AssessmentSummaryPanel),
+  part(() =>
+    import("@/components/assessments/summary-panel").then((m) => m.AssessmentSummaryPanel)
+  ),
   { loading: () => <p className="text-sm text-sub">Loading the summary…</p> }
 );
 
@@ -324,7 +328,11 @@ export function CheckTab({
     <div className="min-w-0 space-y-6">
       {checks.length === 0 && (
         <div ref={emptyRef} tabIndex={-1} className="outline-none">
-          <EmptyState icon={ScanHeart} action={<LoadExampleButton onLoad={onLoadExample} />}>
+          <EmptyState
+            picture={AMR_SURVEY}
+            icon={ScanHeart}
+            action={<LoadExampleButton onLoad={onLoadExample} />}
+          >
             {NO_CHECK_YET}
           </EmptyState>
         </div>

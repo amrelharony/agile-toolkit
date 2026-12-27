@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { useLlmStore } from "@/lib/stores/llm-store";
 import { useLlmUiStore } from "@/lib/stores/llm-ui-store";
 import {
@@ -75,10 +76,13 @@ export function LlmSettingsDialog() {
 
   // Drive the visible tab from the active provider when the dialog opens,
   // falling back to anthropic. Local state so flipping tabs doesn't write
-  // anything to the store until the user saves.
+  // anything to the store until the user saves. Only when it opens: another
+  // browser tab may change the active provider while a key is typed here.
   const [tab, setTab] = useState<ProviderId>(activeProvider ?? "anthropic");
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (settingsOpen) setTab(activeProvider ?? "anthropic");
+    if (settingsOpen && !wasOpen.current) setTab(activeProvider ?? "anthropic");
+    wasOpen.current = settingsOpen;
   }, [settingsOpen, activeProvider]);
 
   return (
@@ -276,11 +280,7 @@ function MaxTokensField({
   value: number;
   onCommit: (n: number) => void;
 }) {
-  const [draft, setDraft] = useState<string>(String(value));
-  // Re-sync if parent value changes (reset, external update).
-  useEffect(() => {
-    setDraft(String(value));
-  }, [value]);
+  const [draft, setDraft] = useTypedDraft(String(value));
   const commit = () => {
     const n = Number(draft);
     // An emptied field reads as 0; keep the limit there was.
@@ -343,13 +343,19 @@ function ProviderPanel({
   // below runs after our own Save / Clear too, and must not wipe the status
   // line that confirms it.
   const wroteSig = useRef<string | null>(null);
+  /** The stored key and model the fields were last filled with. */
+  const filled = useRef({ apiKey, model });
 
   // Re-sync local state when the user flips to this tab and there's a
-  // different stored value (e.g., after saving on another tab).
+  // different stored value (e.g., after saving on another tab). A key half
+  // typed here stays when another browser tab saves or clears this one.
   useEffect(() => {
     const ownWrite = wroteSig.current !== null && wroteSig.current === storedSig(existing);
     wroteSig.current = null;
     const stored = existing?.model ?? DEFAULT_MODEL_BY_PROVIDER[providerId];
+    const typed = apiKey !== filled.current.apiKey || model !== filled.current.model;
+    filled.current = { apiKey: existing?.apiKey ?? "", model: stored };
+    if (typed && !ownWrite) return;
     setApiKey(existing?.apiKey ?? "");
     setModel(stored);
     setCustomMode(!!existing?.model && !isExistingModelInList(existing.model));

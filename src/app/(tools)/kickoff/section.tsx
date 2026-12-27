@@ -52,6 +52,7 @@ import {
   type KickoffItem,
 } from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
+import { latinCommas } from "@/lib/utils/typed-list";
 import type { KickoffHandle } from "./kickoff-handle";
 import { KICKOFF_SEND_ROUTES, KickoffSendMenu } from "./send-menu";
 
@@ -72,7 +73,7 @@ const BAD: readonly ScaleStep[] = [
 
 /** A typed line for the team's people: "Ana, Product Owner" is Ana and her role. */
 export function personFromText(text: string): KickoffItem {
-  const at = text.indexOf(",");
+  const at = latinCommas(text).indexOf(",");
   const name = oneLine(at >= 0 ? text.slice(0, at) : text);
   const role = at >= 0 ? oneLine(text.slice(at + 1)) : "";
   return {
@@ -92,7 +93,7 @@ function Ratings({
 }) {
   const words = shortText(item.text, 60);
   return (
-    <div className="grid gap-2 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <ScalePicker
         label="How likely"
         groupLabel={`How likely is “${words}”?`}

@@ -2,7 +2,7 @@
  * tool.oncall_roster.* coverage (singleton doc, S8).
  *
  *   1. registration — list_state read; shift/page/expected write + hardening.
- *   2. add_shift — valid add; endDate<startDate → {added:false}.
+ *   2. add_shift — valid add; endDate<startDate → {added:false} with its reason.
  *   3. log_page — by shiftId at a time the shift is on call (severity tally);
  *      unknown shift → {logged:false}.
  *   4. remove_shift — cascades pages tied to the shift.
@@ -65,8 +65,8 @@ describe("tool.oncall_roster — shifts, pages, cascade", () => {
       person: "Grace",
       startDate: "2026-05-10",
       endDate: "2026-05-01",
-    })) as { added: boolean };
-    expect(bad.added).toBe(false);
+    })) as { added: boolean; reason?: string };
+    expect(bad).toEqual({ added: false, reason: "end_before_start" });
 
     let r = await list();
     expect(r.exists).toBe(true);

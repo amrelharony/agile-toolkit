@@ -23,6 +23,9 @@
  * - An exact copy of a stored response (survey, day, score, respondent and
  *   verbatim) is skipped and listed, so importing a file twice adds
  *   nothing; two stored copies skip two rows, not every copy in the file.
+ * - The apostrophe our own CSV export puts before "- slow" or "+20 100" (its
+ *   guard against formulas) comes off, so an exported file reads back as it
+ *   was saved.
  * - At most IMPORT_CAP rows are read per import.
  *
  * Pure; the page's import panel renders what it returns.
@@ -231,6 +234,7 @@ export function previewImport(
     const i = cols[col];
     return i === undefined ? "" : (cells[i] ?? "").trim();
   };
+  const textAt = (cells: string[], col: ImportColumn) => unguardFormula(at(cells, col)).trim();
   for (const { line, cells } of read) {
     const skip = (reason: string) => skipped.push({ line, reason });
     // First: in a row wider than its header every cell after the stray
@@ -270,19 +274,19 @@ export function previewImport(
       );
       continue;
     }
-    const rawTags = at(cells, "tags");
+    const rawTags = textAt(cells, "tags");
     const tagIssue = tagsProblem(rawTags);
     if (tagIssue) {
       skip(tagIssue);
       continue;
     }
     // The form's limits, so an imported row can be edited and saved as it is.
-    const respondent = at(cells, "respondent");
+    const respondent = textAt(cells, "respondent");
     if (respondent.length > RESPONDENT_MAX) {
       skip(`the respondent is longer than ${RESPONDENT_MAX} characters`);
       continue;
     }
-    const verbatim = at(cells, "verbatim");
+    const verbatim = textAt(cells, "verbatim");
     if (verbatim.length > VERBATIM_MAX) {
       skip(`the verbatim is longer than ${VERBATIM_MAX} characters`);
       continue;
@@ -296,10 +300,17 @@ export function previewImport(
       ...(verbatim ? { verbatim } : {}),
       ...(tags.length > 0 ? { tags } : {}),
     };
-    const key = responseKey(response);
-    const copies = stored.get(key) ?? 0;
-    if (copies > 0) {
-      stored.set(key, copies - 1);
+    // The cells as written count as a copy too: a comment can be stored with
+    // an apostrophe of its own ("'- slow").
+    const key = [respondent, at(cells, "respondent")]
+      .flatMap((r) =>
+        [verbatim, at(cells, "verbatim")].map((v) =>
+          responseKey({ ...response, respondent: r, verbatim: v })
+        )
+      )
+      .find((k) => (stored.get(k) ?? 0) > 0);
+    if (key !== undefined) {
+      stored.set(key, (stored.get(key) ?? 0) - 1);
       duplicates.push({ line, response });
     } else ready.push({ line, response });
   }

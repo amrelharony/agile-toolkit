@@ -264,6 +264,8 @@ export function PersonaForm({
               key={list}
               list={list}
               items={draft[list]}
+              text={draft.typed[list]}
+              onText={(text) => update({ typed: { ...draft.typed, [list]: text } })}
               error={errors[list]}
               onAdd={(point) => onAddPoint(list, point)}
               onRemove={(i) => onRemovePoint(list, i)}
@@ -346,6 +348,7 @@ export function PersonaForm({
                 }
                 label="Ask Amr to draft from these interviews"
                 fallbackLabel="Draft from the interviews without AI"
+                className="max-w-full whitespace-normal"
                 disabledReason={
                   picked.length === 0
                     ? "Tick the interviews to draft from first."

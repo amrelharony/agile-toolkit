@@ -21,7 +21,6 @@ import { getHandoffRoute } from "@/lib/handoffs/registry";
 import { lastDaysWindow, notThanked, sprintWindow, RECENT_DAYS } from "@/lib/kudos/recognition";
 import { screenShownPayload } from "@/lib/kudos/screen";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
-import { todayIso } from "@/lib/sprints/series";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
@@ -35,6 +34,8 @@ import { useHistoryStore } from "@/lib/history/history-store";
 import { KUDOS_ACTIONS } from "@/lib/history/event-actions";
 import { emit } from "@/lib/sonification/emit";
 import { OnSearchParams } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
+import { useToday } from "@/hooks/use-today";
 import { parseEp } from "@/lib/comics/entry";
 import { cardImage, cardImageName, downloadBlob } from "@/lib/kudos/card-image";
 import { episodeCard } from "@/lib/kudos/print-cards";
@@ -50,6 +51,7 @@ import {
 } from "@/lib/kudos/llm";
 import { dispatch as dispatchGamification } from "@/lib/gamification/engine";
 import { recordOutcome } from "@/lib/gamification/ledger";
+import { AMR_WELL_PLAYED } from "@/lib/mascot/pictures/well-played";
 import { useKudosSettingsStore } from "@/lib/stores/kudos-settings-store";
 import type { Kudos, Workspace } from "@/lib/stores/workspace-types";
 import { KudosForm, type RecipientOption } from "./components/kudos-form";
@@ -67,9 +69,12 @@ import { NotThankedSection, type WindowMode } from "./not-thanked-section";
 
 // The owner's screen (its picker and the wall view) loads on the first
 // click of Show on a screen: visitors never download it.
-const KudosScreen = dynamic(() => import("./components/kudos-screen").then((m) => m.KudosScreen), {
-  ssr: false,
-});
+const KudosScreen = dynamic(
+  part(() => import("./components/kudos-screen").then((m) => m.KudosScreen)),
+  {
+    ssr: false,
+  }
+);
 
 /**
  * Owner-side Kudos client.
@@ -246,11 +251,6 @@ export function KudosClient() {
     ]
   );
 
-  const promptConfig = useMemo(
-    () => ({ toolName: "Kudos", prompts: generateKudosPrompts(workspace) }),
-    [workspace]
-  );
-
   // ── Phase 3: LLM intelligence wiring ─────────────────────────────────
   //
   // Owner-only. Guests never run any of this — they don't have the
@@ -395,6 +395,14 @@ export function KudosClient() {
     return null;
   }, [fairness, recipients]);
 
+  // The prompts name the people the check found, as the beacon's list does.
+  const promptConfig = useMemo(() => {
+    const names = (fairness?.underRecognised ?? []).flatMap(
+      (u) => recipients.find((r) => r.profileId === u.profileId)?.displayName ?? []
+    );
+    return { toolName: "Kudos", prompts: generateKudosPrompts(workspace, names) };
+  }, [workspace, fairness, recipients]);
+
   // Map the fairness target to its score so we can stamp
   // `fairnessScoreAtSend` when the sender picks an under-recognized
   // recipient (a click on the hint button, or a manual pick of the
@@ -418,23 +426,19 @@ export function KudosClient() {
   const [forcedRecipient, setForcedRecipient] = useState<{ id: string; token: number } | null>(
     null
   );
-  const handleFairnessPick = useCallback(() => {
-    if (!fairnessHintTarget) return;
-    setForcedRecipient((prev) => ({
-      id: fairnessHintTarget.opt.id,
-      token: (prev?.token ?? 0) + 1,
-    }));
+  const handleFairnessPick = useCallback((opt: RecipientOption) => {
+    setForcedRecipient((prev) => ({ id: opt.id, token: (prev?.token ?? 0) + 1 }));
     dispatchGamification({
       name: "tool:kudos:llm-suggested-pick",
-      meta: { suggested: true, profileId: fairnessHintTarget.suggestion.profileId },
+      meta: { suggested: true, profileId: opt.profileId },
     });
-  }, [fairnessHintTarget]);
+  }, []);
 
   // Slot rendered above the compose form. Owner-only.
   const fairnessHintSlot = fairnessHintTarget ? (
-    <div className="flex items-start gap-3 rounded-lg border border-accent/40 bg-accent/5 px-4 py-3">
+    <div className="flex flex-wrap items-start gap-3 rounded-lg border border-accent/40 bg-accent/5 px-4 py-3">
       <Sparkles className="h-4 w-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
-      <div className="flex-1 min-w-0">
+      <div className="min-w-0 flex-1 basis-36">
         <p className="text-sm text-text">
           <span className="font-semibold">{fairnessHintTarget.opt.displayName}</span>{" "}
           <span className="text-sub">
@@ -446,8 +450,8 @@ export function KudosClient() {
       <Button
         type="button"
         size="sm"
-        onClick={handleFairnessPick}
-        className="bg-accent text-bg hover:bg-accent/80 font-semibold"
+        onClick={() => handleFairnessPick(fairnessHintTarget.opt)}
+        className="ml-auto h-auto max-w-full whitespace-normal bg-accent py-1.5 text-left font-semibold text-bg [overflow-wrap:anywhere] hover:bg-accent/80 md-fine:h-auto"
       >
         Send to {fairnessHintTarget.opt.displayName.split(/\s+/)[0]}
       </Button>
@@ -486,10 +490,11 @@ export function KudosClient() {
     const stamped: Kudos = { ...kudos };
     if (sentiment) stamped.sentiment = sentiment;
     if (dup?.isDup && dup.dupId) {
-      // Reuse the existing dupId as the group key so the wall stacks
-      // this card with the prior near-duplicate. A future row that the
-      // model maps to the SAME prior joins the same group.
-      stamped.llmDedupGroup = dup.dupId;
+      // The first card's id is the group key, so the wall stacks this card
+      // with it. A match that is a repeat itself hands on its own group:
+      // its id would start a second stack.
+      const matched = recentForPair.find((k) => k.id === dup.dupId);
+      stamped.llmDedupGroup = matched?.llmDedupGroup ?? dup.dupId;
     }
     // Stamp fairness score at send time if the recipient was flagged.
     // Frozen on send so the audit log captures the signal that prompted
@@ -586,7 +591,7 @@ export function KudosClient() {
   // the sprint when one has dates, else the last 30 days, until a choice.
   // Names only, for the owner: nothing here counts or ranks kudos.
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const {
     sprints: sprintsNewest,
     selected: selectedSprint,
@@ -848,7 +853,11 @@ export function KudosClient() {
         <div className="flex min-w-0 flex-col gap-2">
           <h2 className="text-sm font-semibold text-text">Recent kudos</h2>
           {room.kudos.length === 0 ? (
-            <EmptyState icon={Sparkles} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_WELL_PLAYED}
+              icon={Sparkles}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No kudos yet. Send the first one with the form;{" "}
               {isOwner
                 ? "it appears here for everyone in the session."
@@ -909,7 +918,7 @@ export function KudosClient() {
       {/* Ambient beacon — the settings dialog's "Ambient beacon" switch
           is the only thing that hides it; before this it rendered
           unconditionally and the toggle did nothing. */}
-      {beaconAmbient && <KudosBeacon />}
+      {beaconAmbient && <KudosBeacon recipients={recipients} onSendTo={handleFairnessPick} />}
     </ToolPageWrapper>
   );
 }

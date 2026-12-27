@@ -88,7 +88,7 @@ function PairQuestion({
     <div className="flex min-w-0 flex-col gap-1.5" data-scale-invalid={error ? "true" : undefined}>
       <div className="flex min-h-6 items-center justify-between gap-2">
         {/* The radio group carries `name`; this is the visible label. */}
-        <span className="text-sm text-text" aria-hidden="true">
+        <span className="min-w-0 text-sm text-text" aria-hidden="true">
           {label}
         </span>
         {onClear && value !== null && (
@@ -96,7 +96,7 @@ function PairQuestion({
             type="button"
             onClick={onClear}
             aria-label={`Clear ${name}`}
-            className="min-touch-coarse rounded text-xs text-sub underline-offset-2 hover:text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="min-touch-coarse shrink-0 rounded text-xs text-sub underline-offset-2 hover:text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             Clear
           </button>

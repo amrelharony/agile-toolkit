@@ -36,12 +36,15 @@ import { PayloadTooLargeError, readBoundedText } from "@/lib/mcp/read-bounded";
  *   5. The owner's limiter, check_tool_ai_rate_limit (migration 0040): 300 a
  *      day, 1,500 a week, 5,000 a month, recorded with the real model. Over a
  *      limit is 429 rate_limited; no answer from it (missing, an error, a
- *      timeout) is 503 meter_unavailable. It fails closed, unlike the chat's.
+ *      timeout) is 503 meter_unavailable. It fails closed.
  *   6. runAiTask (lib/ai/run-task.server.ts): 200 `{ ok, data, source,
  *      reason? }`, or 504 timeout / 503 upstream_busy / 502 upstream_error.
  *
  * The special task "prompt.run" (lib/ai/prompt-run.ts) is the AI Prompts
  * drawer's Run with AI: its answer streams back as plain-text SSE events.
+ *
+ * GET, for the owner too, says which backend the server has, never its key: the
+ * header's AI chip shows it (lib/agent/use-agent-backend.ts).
  *
  * Runs on Node with maxDuration 300 s; the run's own deadline is 240 s
  * (TOOL_AI_DEADLINE_MS), past which the repair call is skipped and the
@@ -81,6 +84,20 @@ function limits(m: OwnerMeterResult) {
     monthly: m.monthly,
     monthly_max: m.monthlyMax,
   };
+}
+
+export async function GET() {
+  try {
+    await requireAuthorizedUser();
+  } catch (resp) {
+    if (resp instanceof Response) return resp;
+    throw resp;
+  }
+  const b = resolveOwnerBackend();
+  return Response.json(
+    { mode: b ? "server" : "client", model: b?.model ?? null, provider: b?.provider ?? null },
+    { headers: NO_STORE }
+  );
 }
 
 export async function POST(req: NextRequest) {

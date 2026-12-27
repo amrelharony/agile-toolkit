@@ -18,6 +18,7 @@ import {
   quarterIndex,
 } from "@/lib/roadmap/quarters";
 import type { FormErrors, Validation } from "@/lib/utils/form";
+import { numberText } from "@/lib/utils/typed-number";
 import {
   DORA_DESCRIPTION_MAX,
   numberErrors,
@@ -183,7 +184,7 @@ export function storedFields(s: DoraSample): Partial<DoraDraft> {
 
 const typed = (raw: string): number | undefined => {
   const t = raw.trim().replace(/%$/, "").trim();
-  return t === "" ? undefined : Number(t);
+  return t === "" ? undefined : Number(numberText(t));
 };
 
 const NUMBER_FIELDS = [

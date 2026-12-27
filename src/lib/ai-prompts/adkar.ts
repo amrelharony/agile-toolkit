@@ -126,6 +126,7 @@ export function generateAdkarPrompts(
         (i.description ?? "—").slice(0, 60),
       ])
   );
+  const initiativeNote = latestNote(15, data.initiatives.length, "initiatives");
 
   const lenses = lensLines(data.initiatives);
   const groups = groupSection(data.initiatives);

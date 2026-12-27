@@ -818,6 +818,23 @@ describe("the trade-off sliders", () => {
     ]);
   });
 
+  it("keeps the focus among the trade-offs as they come and go, and sets no order for none", async () => {
+    seed(deck());
+    renderPage();
+    const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    press("This order is right");
+    press("Remove Scope");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove Date" })).toHaveFocus());
+    press("Remove Date");
+    press("Remove Cost");
+    await waitFor(() => expect(screen.getByLabelText("Add a trade-off")).toHaveFocus());
+    expect(screen.queryByText("The order is set.")).toBeNull();
+    press("Add “Team stays the same”");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Add “Easy to use”" })).toHaveFocus()
+    );
+  });
+
   it("says why the order can't be sent with fewer than two trade-offs", () => {
     seed({ ...deck(), sliders: [{ id: "a", label: "Scope", position: 1 }] });
     renderPage();
@@ -873,6 +890,17 @@ describe("problem framing", () => {
     expect(screen.getByText("This is the statement now.")).toBeInTheDocument();
     undo("Wrote the problem statement");
     expect(byId("k1").sections.statement).toEqual([]);
+  });
+
+  it("moves the focus to what each button did once it has gone or greyed out", async () => {
+    seed(framing());
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Use it" }));
+    await waitFor(() => expect(screen.getByText("This is the statement now.")).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Add starter questions" }));
+    await waitFor(() =>
+      expect(screen.getByText("No new How might we… questions from these answers.")).toHaveFocus()
+    );
   });
 
   it("adds starter questions, with Undo", () => {
@@ -978,6 +1006,17 @@ describe("agreeing", () => {
     expect(byId("k1").agreedAt).toBeUndefined();
   });
 
+  it("moves the focus to the button that takes the pressed one's place", async () => {
+    seed(kickoff({ id: "k1", format: "alignment-map" }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Agree it" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Back to draft" })).toHaveFocus()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Back to draft" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Agree it" })).toHaveFocus());
+  });
+
   it("says when an agreed kickoff changed since", () => {
     seed(
       kickoff({
@@ -997,6 +1036,25 @@ describe("agreeing", () => {
 });
 
 describe("the page around it", () => {
+  it("drops the ask for a name once one is typed, the saved one too", () => {
+    seed(kickoff({ id: "k1", format: "alignment-map" }));
+    renderPage();
+    const name = screen.getByLabelText("Name");
+    commit(name, "");
+    expect(screen.getByText("A kickoff needs a name.")).toBeInTheDocument();
+    commit(name, "Payments liftoff");
+    expect(screen.queryByText("A kickoff needs a name.")).toBeNull();
+    expect(byId("k1").title).toBe("Payments liftoff");
+  });
+
+  it("goes back to New kickoff when starting one is cancelled", async () => {
+    seed(kickoff({ id: "k1", format: "alignment-map" }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "New kickoff" }));
+    fireEvent.click(within(startForm()).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "New kickoff" })).toHaveFocus());
+  });
+
   it("opens the kickoff ?kickoff= names, and drops the parameter", async () => {
     seed(
       kickoff({

@@ -165,6 +165,13 @@ describe("setting up a practice", () => {
     expect(screen.getByText(COACHING_SUPPORT_LINE)).toBeInTheDocument();
   });
 
+  it("goes back to New practice on Cancel", async () => {
+    await renderPractise();
+    await pressWhenShown("New practice");
+    press("Cancel");
+    await waitFor(() => expect(screen.getByRole("button", { name: "New practice" })).toHaveFocus());
+  });
+
   it("checks the setup, fills it from a scene and saves the plan", async () => {
     useWorkspaceStore.setState({ practicePlans: [] });
     await renderPractise();

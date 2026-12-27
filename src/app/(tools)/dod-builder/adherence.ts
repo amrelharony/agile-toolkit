@@ -10,6 +10,7 @@ import { mannKendall, type MannKendallResult } from "@/lib/analytics/trend-test"
 import { enoughData } from "@/lib/analytics/min-sample";
 import { NO_VALUE, fmt, plural, type ChartText } from "@/lib/charts/chart-text";
 import type { SprintAdherenceRow } from "@/lib/dod/model";
+import { pText } from "@/lib/analytics/p-text";
 
 /** Sprints with done stories before the chart shows: one sprint has no direction. */
 export const CHART_MIN_SPRINTS = 2;
@@ -34,6 +35,19 @@ export function adherencePoints(rows: readonly SprintAdherenceRow[]): AdherenceP
         : [{ sprintId: r.sprintId, name: r.name, pct: r.pct, meeting: r.meeting, done: r.done }]
     )
     .slice(-SERIES_CAP);
+}
+
+/**
+ * A sprint's name on the charts' axis, at most 12 characters: a long one would
+ * leave the axis room for one name, or none (the table has it whole). The
+ * number at its end stays, or "Checkout team sprint 11" and "… 12" read the same.
+ */
+export function axisSprint(name: string): string {
+  if (name.length <= 12) return name;
+  const number = /\s(\S*[\d٠-٩]\S*)$/.exec(name)?.[1];
+  return number && number.length <= 7
+    ? `${name.slice(0, 10 - number.length).trimEnd()}… ${number}`
+    : `${name.slice(0, 11)}…`;
 }
 
 /**
@@ -94,7 +108,7 @@ export function controlSentence(
   return `Adherence averages ${fmt(control.centerLinePct, 0)}% across ${plural(points.length, "sprint")}; ${
     out.length === 0
       ? "every sprint is inside the control limits."
-      : `${out.map((p) => p.name).join(", ")} ${out.length === 1 ? "is" : "are"} outside them.`
+      : `${out.map((p) => p.name).join(", ")} ${out.length === 1 ? "is" : "are"} outside the control limits.`
   }`;
 }
 
@@ -106,10 +120,7 @@ export function adherenceTrend(points: readonly AdherencePoint[]): MannKendallRe
 
 export function trendSentence(trend: MannKendallResult): string {
   if (!trend.significant) return "No significant trend in adherence across the sprints.";
-  return `Adherence is trending ${trend.trend === "up" ? "up" : "down"} (Mann-Kendall p = ${fmt(
-    trend.pValue,
-    3
-  )}).`;
+  return `Adherence is trending ${trend.trend === "up" ? "up" : "down"} (Mann-Kendall ${pText(trend.pValue, 3)}).`;
 }
 
 /** A table cell for a percentage that may be missing. */

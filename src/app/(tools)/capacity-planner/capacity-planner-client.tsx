@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type ElementType } from "react";
+import { useEffect, useMemo, useRef, useState, type ElementType } from "react";
 import Link from "@/components/motion/transition-link";
 import {
   ArrowRight,
@@ -42,6 +42,8 @@ import {
   hasExampleItems,
   isExampleId,
 } from "@/components/tool-frame/example-data";
+import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { generateCapacityPrompts } from "@/lib/ai-prompts/capacity-planner";
 import { bayesianForecastConfidence } from "@/lib/analytics/forecasting-bayesian";
 import { changeText, lastChange } from "@/lib/analytics/changepoint";
@@ -49,6 +51,8 @@ import { plural } from "@/lib/charts/chart-text";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { CAPACITY_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_CALENDAR } from "@/lib/mascot/pictures/calendar";
+import { AMR_NO_TEAM } from "@/lib/mascot/pictures/no-team";
 import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -89,16 +93,19 @@ import { MemberAddForm, MemberRow } from "./member-row";
 import {
   MAX_SPRINT_DAYS,
   capacityVerdict,
+  configPutBack,
   emptyPlan,
   fmt,
   forecastSentence,
   hoursBreakdown,
   interruptionLabel,
   isUntouchedConfig,
+  membersPutBack,
   lastPlanFor,
   planAsIs,
   planFromSource,
   sprintLengthText,
+  validateCommitment,
 } from "./model";
 import { NumberField } from "./number-field";
 import { revertRosterSync, syncFromRoster, type RosterSyncResult } from "./roster-sync";
@@ -129,6 +136,11 @@ function withUpdates(member: CapacityMember, updates: Partial<CapacityMember>): 
     if (value === undefined) delete (next as Record<string, unknown>)[key];
   }
   return next;
+}
+
+/** Focus what `get` returns once React has re-rendered: the control pressed goes with what it changed. */
+function focusSoon(get: () => HTMLElement | null | undefined): void {
+  setTimeout(() => get()?.focus(), 0);
 }
 
 /** A name short enough for a one-line toast. */
@@ -209,6 +221,9 @@ function CapacityPlanner({ onPreviewChange }: NextStepPreviewProps) {
   const plans = useWorkspaceStore((s) => s.capacityPlans) ?? NO_PLANS;
   const [creating, setCreating] = useState(false);
   const [showGeneral, setShowGeneral] = useState(false);
+  const topRow = useRef<HTMLDivElement>(null);
+  const focusPicker = () =>
+    focusSoon(() => topRow.current?.querySelector<HTMLElement>('[role="combobox"]'));
 
   // The sprint whose plan is on screen; none for the general plan.
   const sprint = showGeneral ? undefined : selected;
@@ -239,17 +254,20 @@ function CapacityPlanner({ onPreviewChange }: NextStepPreviewProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-        <SprintPicker
-          sprints={[...sprints]}
-          selectedId={selected?.id}
-          onSelect={(id) => {
-            setShowGeneral(false);
-            select(id);
-          }}
-          label="Plan for"
-          allowCreate={false}
-        />
+      <div ref={topRow} className="flex flex-wrap items-end gap-x-3 gap-y-2">
+        {/* With no sprints it is an empty box that pushes New sprint in from the edge. */}
+        {sprints.length > 0 && (
+          <SprintPicker
+            sprints={[...sprints]}
+            selectedId={selected?.id}
+            onSelect={(id) => {
+              setShowGeneral(false);
+              select(id);
+            }}
+            label="Plan for"
+            allowCreate={false}
+          />
+        )}
         {selected && (
           <Button
             type="button"
@@ -281,7 +299,11 @@ function CapacityPlanner({ onPreviewChange }: NextStepPreviewProps) {
           plans={plans}
           length={length}
           general={general}
-          onOpenGeneral={() => setShowGeneral(true)}
+          onOpenGeneral={() => {
+            setShowGeneral(true);
+            focusPicker();
+          }}
+          onStarted={focusPicker}
         />
       ) : (
         <PlanEditor
@@ -321,6 +343,7 @@ function StartPlan({
   length,
   general,
   onOpenGeneral,
+  onStarted,
 }: {
   sprint: Sprint;
   sprints: Sprint[];
@@ -328,6 +351,8 @@ function StartPlan({
   length: SprintLength;
   general: CapacityPlan | undefined;
   onOpenGeneral: () => void;
+  /** The plan takes this prompt's place, buttons and all. */
+  onStarted: () => void;
 }) {
   const { log } = useHistoryLogger(TOOL_ID);
   const source = useMemo(() => lastPlanFor(plans, sprints, sprint), [plans, sprints, sprint]);
@@ -352,10 +377,12 @@ function StartPlan({
       },
       revert: () => useWorkspaceStore.getState().removeCapacityPlan(plan.id),
     });
+    onStarted();
   };
 
   return (
     <EmptyState
+      picture={AMR_CALENDAR}
       icon={CalendarPlus}
       action={
         <div className="flex flex-wrap justify-center gap-2">
@@ -392,12 +419,13 @@ function StartPlan({
           </Button>
           {!source && (
             <LoadExampleButton
-              onLoad={() =>
+              onLoad={() => {
                 savePlan({
                   ...emptyPlan(sprint.id, length.workingDays),
                   members: buildExampleMembers(),
-                })
-              }
+                });
+                onStarted();
+              }}
             />
           )}
         </div>
@@ -456,11 +484,12 @@ function SummaryCard({
   return (
     <Card className="border-border bg-surface">
       <CardContent className="p-4 sm:p-5">
-        <div className="mb-3 flex items-center gap-2 sm:gap-3">
+        {/* min-w-min: where a word is wider than the space beside the icon (present mode), the label goes under it whole. */}
+        <div className="mb-3 flex flex-wrap items-center gap-2 sm:gap-3">
           <div className="shrink-0 rounded-lg bg-accent/10 p-2">
             <Icon className="h-5 w-5 text-accent" aria-hidden="true" />
           </div>
-          <span className="min-w-0 break-words text-sm text-sub">{label}</span>
+          <span className="min-w-min flex-1 text-sm text-sub">{label}</span>
         </div>
         <div className="flex flex-wrap items-baseline gap-x-1.5">
           <span className="font-data text-2xl font-bold text-text sm:text-3xl">{value}</span>
@@ -494,7 +523,8 @@ function PlanEditor({
   const { log } = useHistoryLogger(TOOL_ID);
   const roster = useTeamRoster();
   const exportRef = useRef<HTMLDivElement>(null);
-  const resetSnapshot = useRef<CapacityPlan | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: CapacityPlan | null = null;
   // Rows that were blank when the plan opened: an older plan's starter row,
   // which "No team yet" and the example replace. A row emptied while editing
   // isn't one, so the prompt never appears above a row being typed in and
@@ -550,6 +580,12 @@ function PlanEditor({
       },
       revert: () => restoreMember(member, index),
     });
+    focusSoon(() => {
+      const rows = exportRef.current?.querySelectorAll<HTMLElement>("[data-remove-member]");
+      return rows?.length
+        ? rows[Math.min(index, rows.length - 1)]
+        : exportRef.current?.querySelector<HTMLElement>("form input");
+    });
   };
 
   const updateMember = (id: string, updates: Partial<CapacityMember>) => {
@@ -594,8 +630,13 @@ function PlanEditor({
         remove
           ? useWorkspaceStore.getState().removeCapacityPlan(prev.id)
           : write((p) => ({ ...p, members: p.members.filter((m) => !isExampleId(m.id)) })),
-      revert: () => savePlan(prev),
+      revert: () =>
+        write((p) => ({
+          ...p,
+          members: membersPutBack(p.members, prev.members, (m) => isExampleId(m.id)),
+        })),
     });
+    focusAfterClearingExample();
   };
 
   // "Sync from team": a row for everyone on the Team page that has none yet,
@@ -758,18 +799,28 @@ function PlanEditor({
             doneLabel="Reset the capacity plan"
             onReset={() => {
               holdOrder();
-              resetSnapshot.current = current();
+              resetSnapshot = current();
               savePlan(emptyPlan(sprint?.id, length.workingDays));
               log(CAPACITY_ACTIONS.CAPACITY_RESET, sprint ? { sprintId: sprint.id } : {});
             }}
             onUndo={() => {
-              if (resetSnapshot.current) savePlan(resetSnapshot.current);
+              const prev = resetSnapshot;
+              if (!prev) return;
+              write((p) => ({
+                ...prev,
+                members: membersPutBack(p.members, prev.members),
+                config: configPutBack(p.config, prev.config, length.workingDays),
+              }));
             }}
           />
         </div>
 
         {!hasMembers && (
-          <EmptyState padding="md" action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            picture={AMR_NO_TEAM}
+            padding="md"
+            action={<LoadExampleButton onLoad={loadExample} />}
+          >
             No team yet. Add each member&apos;s availability and days off to see the sprint&apos;s
             real capacity.
           </EmptyState>
@@ -898,7 +949,7 @@ function PlanEditor({
           />
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <HoursBreakdownCard breakdown={breakdown} config={config} />
           <ForecastCard
             plan={counted}
@@ -1028,7 +1079,7 @@ function SprintLengthHint({
 }) {
   return (
     <span className="flex flex-col items-start gap-1">
-      <span>{sprintLengthText(length, sprintName)}</span>
+      <span className="max-w-full">{sprintLengthText(length, sprintName)}</span>
       {current !== length.workingDays && (
         <button
           type="button"
@@ -1157,10 +1208,10 @@ function ForecastCard({
       )}
       <Link
         href={sprintHref("/sprint-planning", sprint?.id)}
-        className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline pointer-coarse:min-h-11"
+        className="mt-3 inline-flex max-w-full items-center gap-1 text-sm font-medium text-accent [overflow-wrap:anywhere] hover:underline pointer-coarse:min-h-11"
       >
         {sprint ? `Plan ${sprint.name} in Sprint Planning` : "Open Sprint Planning"}
-        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       </Link>
       <AdvancedAnalysis summary="Velocity checks" className="mt-4">
         {confidence ? (
@@ -1187,6 +1238,7 @@ function ForecastCard({
             unit={["finished sprint", "finished sprints"]}
             action="Finish"
             what="how steady the forecast is"
+            amr
           />
         )}
         {enoughData(history.length, "changePoint") ? (
@@ -1252,7 +1304,11 @@ function SprintCommitment({ sprint, points }: { sprint: Sprint; points: number |
   );
 }
 
-/** The general plan's commitment, typed, with the predicted default as a ghost value. */
+/**
+ * The general plan's commitment, typed, with the predicted default as a ghost
+ * value. Saved on blur or Enter, once it is a number: saved on every key, a
+ * typed "1e" cleared it.
+ */
 function PointsCommitted({
   value,
   label,
@@ -1263,6 +1319,14 @@ function PointsCommitted({
   onChange: (value: string) => void;
 }) {
   const predicted = usePredictedDefault<number>(TOOL_ID, "pointsCommitted", 0);
+  const [draft, setDraft] = useTypedDraft(value);
+  const [error, setError] = useState<string>();
+  useEffect(() => setError(undefined), [value]);
+  const commit = (input: HTMLInputElement) => {
+    const checked = validateCommitment(input.value, value, input.validity?.badInput === true);
+    setError(checked.ok ? undefined : checked.error);
+    if (checked.ok && checked.value !== value) onChange(checked.value);
+  };
   return (
     <div className="mt-5 max-w-sm space-y-1.5">
       <Label
@@ -1274,24 +1338,39 @@ function PointsCommitted({
       </Label>
       <SmartInput<number>
         predicted={predicted}
-        onAccept={(v) => onChange(String(v))}
-        render={({ ghost, chip, accept }) => (
+        onAccept={(v) => {
+          setDraft(String(v));
+          setError(undefined);
+          onChange(String(v));
+        }}
+        render={({ ghost, chip, onTab }) => (
           <div>
             <Input
               id="capacity-points-committed"
               type="number"
+              inputMode="decimal"
               min={0}
-              value={value}
+              value={draft}
               placeholder={ghost ?? "e.g. 30"}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "capacity-points-committed-error" : undefined}
               onKeyDown={(e) => {
-                if (e.key === "Tab" && value === "") {
-                  e.preventDefault();
-                  accept();
-                }
+                onTab(e);
+                if (e.key === "Enter") commit(e.currentTarget);
               }}
-              onChange={(e) => onChange(e.target.value)}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={(e) => commit(e.currentTarget)}
               className="font-data"
             />
+            {error && (
+              <p
+                id="capacity-points-committed-error"
+                role="alert"
+                className="mt-1 text-xs text-danger"
+              >
+                {error}
+              </p>
+            )}
             {chip}
           </div>
         )}

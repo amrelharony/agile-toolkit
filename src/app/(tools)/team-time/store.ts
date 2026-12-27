@@ -58,6 +58,12 @@ export type TeamTimeCollection = keyof TeamTimeRows;
 /** Where the page writes: the workspace, or the example in its memory. */
 export interface TeamTimeWriter {
   put<C extends TeamTimeCollection>(collection: C, row: TeamTimeRows[C]): void;
+  /** Change a row as it is stored now (an Undo runs long after its render); nothing once it's gone. */
+  patch<C extends TeamTimeCollection>(
+    collection: C,
+    id: string,
+    fn: (row: TeamTimeRows[C]) => TeamTimeRows[C]
+  ): void;
   remove(collection: TeamTimeCollection, id: string): void;
 }
 
@@ -68,6 +74,15 @@ export const workspaceWriter: TeamTimeWriter = {
     if (collection === "people") ws().upsertTeamTimePerson(row as TeamTimePerson);
     else if (collection === "polls") ws().upsertTeamTimePoll(row as TeamTimePoll);
     else ws().upsertTeamTimeRotation(row as TeamTimeRotation);
+  },
+  patch: (collection, id, fn) => {
+    const rows = {
+      people: ws().teamTimePeople,
+      polls: ws().teamTimePolls,
+      rotations: ws().teamTimeRotations,
+    }[collection] as TeamTimeRows[typeof collection][] | undefined;
+    const row = (rows ?? []).find((x) => x.id === id);
+    if (row) workspaceWriter.put(collection, fn(row));
   },
   remove: (collection, id) => {
     if (collection === "people") ws().removeTeamTimePerson(id);
@@ -88,6 +103,13 @@ export function exampleWriter(
         const next = at < 0 ? [...list, row] : list.map((x, i) => (i === at ? row : x));
         return { ...ex, [collection]: next };
       }),
+    patch: (collection, id, fn) =>
+      update((ex) => ({
+        ...ex,
+        [collection]: (ex[collection] as TeamTimeRows[typeof collection][]).map((x) =>
+          x.id === id ? fn(x) : x
+        ),
+      })),
     remove: (collection, id) =>
       update((ex) => ({
         ...ex,

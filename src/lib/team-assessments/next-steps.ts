@@ -13,18 +13,18 @@
  * a coach's own conflict views never count (no step names a conflict),
  * and a check's name comes from the catalog's meta, so this
  * module loads no instrument. A send counts only while its target is
- * still there: a retro topic or action while its card is on a retro board,
- * an impediment while it exists, so one deleted there can be raised again.
- * A retro action is done when its card is, or when what it was sent on to
- * finished (`isActionDone` with `targetDoneIn`), or when a copy of it
- * carried onto a later retro is, down the chain. Pure: no store, no React,
+ * still there: a retro topic or action while its card, or a copy of it
+ * carried onto a later retro, is on a retro board, an impediment while it
+ * exists, so one deleted there can be raised again. A retro action is done
+ * when its card or a copy is, or when what that was sent on to finished
+ * (`sentActionState` with `targetDoneIn`). Pure: no store, no React,
  * no "use client" module (lib/tools/next-steps.ts calls it through a lazy
  * rule).
  */
 
 import { instrumentMeta } from "@/lib/assessments/catalog";
-import { isActionDone, targetDoneIn } from "@/lib/retro/actions";
-import type { HandoffLink, RetroCard, Workspace } from "@/lib/stores/workspace-types";
+import { sentActionState, targetDoneIn } from "@/lib/retro/actions";
+import type { HandoffLink, Workspace } from "@/lib/stores/workspace-types";
 import type { NextStep } from "@/lib/tools/next-steps";
 import { isExampleId } from "@/lib/utils/example-id";
 import { ZOMBIE_CHECK } from "./checks";
@@ -110,19 +110,6 @@ export function teamAssessmentSteps(s: TeamAssessmentStepsInput, today: string):
     kanbanBoards: s.kanbanBoards,
     stories: s.stories,
   });
-  // An action carried onto a later retro lives on as its copy: it's done
-  // when any card down the carry chain is (as Retro Actions reads it).
-  const copies = new Map<string, RetroCard[]>();
-  for (const c of Array.from(targets.cards.values())) {
-    const from = (c as { carriedFrom?: unknown }).carriedFrom;
-    if (typeof from === "string") copies.set(from, [...(copies.get(from) ?? []), c as RetroCard]);
-  }
-  const doneDownChain = (card: RetroCard, seen: Set<string>): boolean => {
-    if (isActionDone(card, done)) return true;
-    if (seen.has(card.id)) return false;
-    seen.add(card.id);
-    return (copies.get(card.id) ?? []).some((c) => doneDownChain(c, seen));
-  };
   let actions = 0;
   let impediments = 0;
   for (const r of rounds) {
@@ -132,8 +119,8 @@ export function teamAssessmentSteps(s: TeamAssessmentStepsInput, today: string):
       for (const l of f.sentTo ?? []) {
         if (!linkIsLive(l, targets)) continue;
         if (l.route === "retro-action") {
-          const card = targets.cards.get(l.targetId) as RetroCard | undefined;
-          if (card && !doneDownChain(card, new Set())) action = true;
+          // Down its copies on later retros too, as Retro Actions reads it.
+          if (sentActionState(s.boards, l.targetId, done) === "live") action = true;
         } else if (l.route === "impediment" && !done(l)) {
           impediment = true;
         }

@@ -10,6 +10,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
 import { EmptyState } from "@/components/shared/empty-state";
+import { part } from "@/components/shared/page-part";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
@@ -32,6 +33,7 @@ import { cycleWindow } from "@/lib/flow/cycle";
 import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
 import { usePersistedLocal } from "@/lib/utils/use-persisted";
 import { describedBoard } from "@/lib/kanban/workflow-view";
+import { AMR_NO_SPRINT } from "@/lib/mascot/pictures/no-sprint";
 import {
   BOARD_PARAM,
   BOARD_VIEW_KEY,
@@ -62,7 +64,7 @@ import { useWorkflow } from "./workflow/use-workflow";
 
 // The Definition of Workflow, STATIK and versions load with their card, not the board.
 const WorkflowSection = dynamic(
-  () => import("./workflow/workflow-section").then((m) => m.WorkflowSection),
+  part(() => import("./workflow/workflow-section").then((m) => m.WorkflowSection)),
   {
     ssr: false,
     loading: () => (
@@ -295,6 +297,7 @@ export function KanbanClient() {
   } else if (!selected) {
     body = (
       <EmptyState
+        picture={AMR_NO_SPRINT}
         icon={CalendarRange}
         action={
           <div className="flex flex-wrap justify-center gap-2">

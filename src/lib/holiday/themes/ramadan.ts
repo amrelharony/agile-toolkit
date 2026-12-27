@@ -27,7 +27,7 @@ function ramadanLanternAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): 
 
   // Pendulum swing — uses the top anchor as pivot.
   if (chain) {
-    ctx.gsap.set(chain, { transformOrigin: "120px 8px" });
+    ctx.gsap.set(chain, { svgOrigin: "120 8" });
     ctx.gsap.fromTo(
       chain,
       { rotation: -3.5 },
@@ -44,7 +44,7 @@ function ramadanLanternAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): 
   if (flame) {
     ctx.gsap.fromTo(
       flame,
-      { opacity: 0.65, scale: 0.92, transformOrigin: "120px 130px" },
+      { opacity: 0.65, scale: 0.92, svgOrigin: "120 130" },
       { opacity: 1, scale: 1.12, duration: 1.4, repeat: -1, yoyo: true, ease: "sine.inOut" }
     );
   }
@@ -52,7 +52,7 @@ function ramadanLanternAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): 
   if (glow) {
     ctx.gsap.fromTo(
       glow,
-      { opacity: 0.45, scale: 0.92, transformOrigin: "120px 130px" },
+      { opacity: 0.45, scale: 0.92, svgOrigin: "120 130" },
       { opacity: 0.85, scale: 1.08, duration: 2.4, repeat: -1, yoyo: true, ease: "sine.inOut" }
     );
   }

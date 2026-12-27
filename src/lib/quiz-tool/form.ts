@@ -21,6 +21,7 @@ import {
 } from "@/lib/quiz/bank";
 import { QUIZ_CAPS, QUIZ_ITEM_KINDS, type QuizItemKind } from "@/lib/quiz/limits";
 import type { Validation } from "@/lib/utils/form";
+import { latinCommas } from "@/lib/utils/typed-list";
 
 /** How each kind of question reads on the page (never its raw key). */
 export const QUIZ_KIND_LABEL: Readonly<Record<QuizItemKind, string>> = {
@@ -121,7 +122,7 @@ export function draftOf(q: QuizItem): QuestionDraft {
 export function tagsFrom(text: string): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
-  for (const raw of text.split(",")) {
+  for (const raw of latinCommas(text).split(",")) {
     const tag = raw.replace(/\s+/g, " ").trim();
     const key = lineKey(tag);
     if (!key || seen.has(key)) continue;

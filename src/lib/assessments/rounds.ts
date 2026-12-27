@@ -94,16 +94,21 @@ export function roundDateProblem(day: string | null | undefined, today: string):
   return null;
 }
 
-/** The name a round gets when none is typed: "Round 3", counting the tool's rounds of that check. */
+/**
+ * The name a round gets when none is typed: "Round 3", counting the tool's
+ * rounds of that check, and never one a round has after another was deleted.
+ */
 export function defaultRoundName(
   rounds: readonly unknown[] | null | undefined,
   toolId: AssessmentToolId,
   instrumentId: string
 ): string {
-  const n = (Array.isArray(rounds) ? rounds : []).filter(
-    (r) => isRecord(r) && r.toolId === toolId && r.instrumentId === instrumentId
-  ).length;
-  return `Round ${n + 1}`;
+  const names = (Array.isArray(rounds) ? rounds : [])
+    .filter((r) => isRecord(r) && r.toolId === toolId && r.instrumentId === instrumentId)
+    .map((r: Record<string, unknown>) => r.name);
+  let n = names.length + 1;
+  while (names.includes(`Round ${n}`)) n += 1;
+  return `Round ${n}`;
 }
 
 function readLinks(v: unknown): HandoffLink[] | undefined {

@@ -37,6 +37,7 @@ import { QV_OWN_PICTURE_PHONE } from "@/lib/site/workshop-disclosure";
 import { PairGridBackdrop, backdropDescription } from "./pair-grid-board";
 import { usePairGridOnHost, usePairGridPicture } from "./pair-grid-picture";
 import { pairCellFill, type PairResultsProps } from "./pair-results";
+import { ResultsIntro } from "./results-intro";
 
 export type PairGridResultsProps = PairResultsProps;
 
@@ -52,6 +53,7 @@ export function PairGridResults({
   minN,
   ballots,
   focusHeading = false,
+  amr = false,
 }: PairGridResultsProps) {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -73,7 +75,7 @@ export function PairGridResults({
 
   return (
     <section aria-labelledby={headingId} className="space-y-4">
-      <div className="space-y-1">
+      <ResultsIntro amr={amr} withheld={rows.every((x) => !x.r.joint)}>
         <h2
           ref={headingRef}
           id={headingId}
@@ -97,7 +99,7 @@ export function PairGridResults({
             </p>
           )
         )}
-      </div>
+      </ResultsIntro>
 
       {kind === "grid" && <Plane sheet={sheet} revealed={rows.map((x) => x.r)} />}
 

@@ -92,6 +92,7 @@ import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
 import { todayIso } from "@/lib/sprints/series";
 import { isExampleId } from "@/lib/utils/example-id";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
+import { CAIRO_NEW_YEAR, inZone } from "../utils/in-zone";
 
 // Send to…'s items load the first time a menu shows them: load them once, so
 // every menu in these tests opens with its items.
@@ -584,6 +585,11 @@ describe("an A3", () => {
     commit(screen.getAllByLabelText("Number")[1], "lots");
     expect(screen.getByRole("alert")).toHaveTextContent("Give a number, such as 6 or 1.5.");
     expect(byId("improve_a3")!.target.value).toBeUndefined();
+    // A comma marks thousands or decimals, as the number says.
+    commit(screen.getAllByLabelText("Number")[1], "1,200");
+    expect(byId("improve_a3")!.target.value).toBe(1200);
+    commit(screen.getAllByLabelText("Number")[1], "2,5");
+    expect(byId("improve_a3")!.target.value).toBe(2.5);
   });
 
   it("adds, edits and deletes a countermeasure with Undo, and focus moves on", () => {
@@ -698,6 +704,37 @@ describe("an A3", () => {
     ).toBeInTheDocument();
   });
 
+  it("reads a countermeasure done once the impediment its action went on to is resolved", () => {
+    useWorkspaceStore.setState({
+      improvements: [
+        a3({
+          steps: [
+            step("s1", {
+              text: "Automate checks",
+              sentTo: [{ route: "retro-action", targetId: "card_1", at: T0 }],
+            }),
+          ],
+        }),
+      ],
+      retroBoards: [
+        {
+          id: RETRO_BOARD_ID,
+          cards: [
+            {
+              id: "card_1",
+              isActionItem: true,
+              sentTo: [{ route: "impediment", targetId: "imp_1", at: T0 }],
+            },
+          ],
+        },
+      ] as unknown as RetroBoard[],
+      impediments: [{ id: "imp_1", title: "No runner", resolvedAt: T0 }] as never,
+    });
+    renderPage();
+    expect(screen.getByText("Done in Retro Actions")).toBeInTheDocument();
+    useWorkspaceStore.setState({ impediments: [] });
+  });
+
   it("links an analysis, uses its root cause with Undo, and offers Unlink once it is deleted", () => {
     useWorkspaceStore.setState({
       improvements: [a3()],
@@ -731,6 +768,34 @@ describe("an A3", () => {
     expect(screen.getByText("The linked analysis was deleted.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Unlink" }));
     expect(byId("improve_a3")!.rootCauseId).toBeUndefined();
+  });
+
+  it("keeps words written over the root cause since, on Undo", () => {
+    useWorkspaceStore.setState({
+      improvements: [a3({ rootCauseId: "rca_1" })],
+      rootCauseAnalyses: [analysis({ id: "rca_1", title: "Slow", rootCause: "A manual pass" })],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Use this" }));
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertImprovement({ ...byId("improve_a3")!, analysis: "A manual pass, every Friday" })
+    );
+    act(() => lastUndo().revert());
+    expect(byId("improve_a3")!.analysis).toBe("A manual pass, every Friday");
+    expect(toastSpy).toHaveBeenLastCalledWith("Not undone: why it happens changed again since.", {
+      kind: "warning",
+    });
+    // Emptied by hand: nothing left to undo, nothing to say.
+    toastSpy.mockClear();
+    act(() =>
+      useWorkspaceStore.getState().upsertImprovement({ ...byId("improve_a3")!, analysis: "" })
+    );
+    act(() => lastUndo().revert());
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
   });
 
   it("opens a Root Cause analysis of it, linked in the same write, and one Undo clears both", () => {
@@ -1162,6 +1227,45 @@ describe("a Kata", () => {
     expect(byId("improve_k")!.obstacles.map((o) => o.status)).toEqual(["working", "open"]);
   });
 
+  it("stays in the talk on a half-typed day, instead of dropping the target's day", () => {
+    useWorkspaceStore.setState({ improvements: [kata()] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Coach me" }));
+    const next = () => fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    next();
+    next();
+    fireEvent.click(screen.getByRole("radio", { name: "Change it" }));
+    const day = screen.getByLabelText("Target day");
+    Object.defineProperty(day, "validity", { value: { badInput: true }, configurable: true });
+    fireEvent.change(day, { target: { value: "" } });
+    next();
+    expect(screen.getByRole("alert")).toHaveTextContent("Finish the date, or clear it.");
+    expect(day).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Save and stop" }));
+    expect(byId("improve_k")!.target.date).toBe("2099-12-04");
+  });
+
+  it("plans an experiment against the obstacle being worked on, also one picked since", () => {
+    useWorkspaceStore.setState({
+      improvements: [kata({ steps: [], obstacles: [{ id: "o1", text: "Slow", status: "open" }] })],
+    });
+    renderPage();
+    const worksOn = screen.getByLabelText("Works on");
+    expect(worksOn).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: /^Work on this/ }));
+    expect(worksOn).toHaveValue("o1");
+    const add = (text: string) => {
+      fireEvent.change(screen.getByLabelText(/^What you'll try/), { target: { value: text } });
+      fireEvent.click(screen.getByRole("button", { name: "Add experiment" }));
+    };
+    add("Pair on reviews");
+    expect(byId("improve_k")!.steps[0].obstacleId).toBe("o1");
+    // "No obstacle" picked by hand stays so.
+    fireEvent.change(screen.getAllByLabelText("Works on").at(-1)!, { target: { value: "" } });
+    add("Try without one");
+    expect(byId("improve_k")!.steps[1].obstacleId).toBeUndefined();
+  });
+
   it("saves nothing when the talk is left midway, and what was answered with Save and stop", () => {
     useWorkspaceStore.setState({ improvements: [kata()] });
     renderPage();
@@ -1219,9 +1323,74 @@ describe("a Kata", () => {
     });
     expect(cheers).toEqual([["improve", "milestone"]]);
     expect(screen.getByText(/reached \d{4}-\d{2}-\d{2}/)).toBeInTheDocument();
+    // The button turned off with the target reached: focus goes on to the next one.
+    expect(screen.getByLabelText("The next target, a few weeks away")).toHaveFocus();
     lastUndo().revert();
     expect(byId("improve_k")!.target).toEqual(kata().target);
     expect(byId("improve_k")!.pastTargets).toBeUndefined();
+  });
+
+  it("leaves the next target alone when Reached it is undone after it was set", () => {
+    useWorkspaceStore.setState({ improvements: [kata()] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reached it" }));
+    const item = byId("improve_k")!;
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertImprovement({ ...item, target: { ...item.target!, text: "Within an hour" } })
+    );
+    act(() => lastUndo().revert());
+    expect(byId("improve_k")!.target?.text).toBe("Within an hour");
+    expect(byId("improve_k")!.pastTargets).toHaveLength(1);
+  });
+
+  it("takes the reached target off the past ones on Undo, also when where we are was edited since", () => {
+    useWorkspaceStore.setState({ improvements: [kata()] });
+    renderPage();
+    const target = byId("improve_k")!.target;
+    fireEvent.click(screen.getByRole("button", { name: "Reached it" }));
+    const item = byId("improve_k")!;
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertImprovement({ ...item, current: { ...item.current, text: "Half of them" } })
+    );
+    act(() => lastUndo().revert());
+    expect(byId("improve_k")!.target).toEqual(target);
+    expect(byId("improve_k")!.current.text).toBe("Half of them");
+    expect(byId("improve_k")!.pastTargets).toBeUndefined();
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Where we are” since.", {
+      kind: "warning",
+    });
+  });
+
+  it("takes the reached target off the past ones on Undo, also when an older one was deleted since", () => {
+    const older = { text: "Two of ten", reachedAt: "2026-09-01T09:00:00.000Z" };
+    useWorkspaceStore.setState({ improvements: [{ ...kata(), pastTargets: [older] }] });
+    renderPage();
+    const before = byId("improve_k")!;
+    fireEvent.click(screen.getByRole("button", { name: "Reached it" }));
+    const undoReached = lastUndo().revert;
+    expect(byId("improve_k")!.pastTargets).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Delete the past target 1" }));
+    const undoDelete = lastUndo().revert;
+    act(() => undoReached());
+    expect(byId("improve_k")!.target).toEqual(before.target);
+    expect(byId("improve_k")!.pastTargets).toBeUndefined();
+    act(() => undoDelete());
+    expect(byId("improve_k")!.pastTargets).toEqual([older]);
+  });
+
+  // Where we are is dated by the reader's day, so the day it was reached is too.
+  it("dates a target reached after midnight by the reader's own day", async () => {
+    await inZone("Africa/Cairo", () => {
+      const item = kata({ pastTargets: [{ text: "Release weekly", reachedAt: CAIRO_NEW_YEAR }] });
+      useWorkspaceStore.setState({ improvements: [item] });
+      renderPage();
+      expect(screen.getByText("reached 2027-01-01")).toBeInTheDocument();
+      expect(improveToMarkdown([item])).toContain("- Release weekly (reached 2027-01-01)");
+    });
   });
 });
 
@@ -1349,9 +1518,15 @@ describe("delete, export and the forms' checks", () => {
     expect(md).toContain("> One line.");
     expect(md).toContain("## Releases wait six days after merge");
     expect(md).toContain("A3 · Open");
-    expect(md).toContain("| What | Owner | Due | Status |");
+    expect(md).toContain("| What | How we'll know | Owner | Due | Status |");
     expect(md).toContain("Improvement Kata · Open");
-    expect(md).toContain("| Try | Expect | Happened | Learned | Status |");
+    expect(md).toContain("| Try | Works on | Expect | Happened | Learned | Status |");
+    expect(improveToMarkdown([a3({ steps: [step("s1", { expect: "No rollback" })] })])).toContain(
+      "| Step s1 | No rollback |"
+    );
+    expect(improveToMarkdown([kata()])).toContain(
+      "| Review slot after standup | Only one reviewer | Wait drops |"
+    );
     expect(md).toContain("- ~~Nobody sees a new review request until the afternoon~~ (cleared)");
     const piped = improveToMarkdown([a3({ steps: [step("s1", { text: "A | B" })] })]);
     expect(piped).toContain("| A \\| B |");
@@ -1386,7 +1561,7 @@ describe("delete, export and the forms' checks", () => {
       ] as unknown as RetroBoard[],
     });
     renderPage();
-    expect(exported.markdown).toContain("| Automate checks | — | — | Done in Retro Actions |");
+    expect(exported.markdown).toContain("| Automate checks | — | — | — | Done in Retro Actions |");
   });
 
   it("checks each form's draft before saving", () => {

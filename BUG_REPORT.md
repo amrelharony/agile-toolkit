@@ -253,4 +253,3 @@ function bodies or literal-defaulted); `risk-register`'s preserved `resolvedAt`
   hidden tab.
 - **`maturity-client.tsx`** derives and writes the workspace `maturityLevel` scalar on
   mount, overwriting a value set independently via the agent action.
-- **`kudos-wall.tsx`** drops replies attached to a non-newest dedup-cluster member.

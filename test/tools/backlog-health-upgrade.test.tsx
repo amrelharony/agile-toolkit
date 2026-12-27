@@ -294,7 +294,7 @@ describe("fixing a story", () => {
     );
     expect(screen.queryByText("No story is flagged.")).toBeNull();
     // Changing the filter lets it go.
-    fireEvent.click(screen.getByRole("button", { name: "All 1 stories" }));
+    fireEvent.click(screen.getByRole("button", { name: "All stories" }));
     fireEvent.click(screen.getByRole("button", { name: "Only flagged stories" }));
     expect(row("st1")).toBeNull();
     expect(screen.getByText("No story is flagged.")).toBeInTheDocument();
@@ -310,6 +310,18 @@ describe("fixing a story", () => {
     expect(find("st1")?.points).toBe(3);
     expect(within(row("st1")).getByText("No flags.")).toBeInTheDocument();
     expect(screen.getByLabelText("Points for Pay with a saved card")).toHaveFocus();
+  });
+
+  it("shows the points as they were saved, to one decimal, while Enter keeps the cursor there", async () => {
+    seed([story({ points: undefined })]);
+    renderPage();
+    const input = await screen.findByLabelText("Points for Pay with a saved card");
+    input.focus();
+    fireEvent.change(input, { target: { value: "2.54" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(find("st1")?.points).toBe(2.5);
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue(2.5);
   });
 
   it("keeps a story listed when its free-text criteria are saved", async () => {

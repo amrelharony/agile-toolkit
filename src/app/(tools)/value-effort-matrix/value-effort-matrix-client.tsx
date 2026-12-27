@@ -46,8 +46,10 @@ import { Input } from "@/components/ui/input";
 import { ImportFromBacklog, useBacklogImport } from "@/components/prioritization/backlog-link";
 import { MethodInputs } from "@/components/prioritization/method-inputs";
 import {
+  ADD_TITLE,
   draftFrom,
   exportRows,
+  focusAfterRemove,
   useLegacyChoice,
   useMethodActions,
   useMethodRows,
@@ -267,12 +269,13 @@ export function ValueEffortMatrixClient() {
     }
   };
 
-  const resetSnapshot = useRef<PrioritizationItem[]>([]);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: PrioritizationItem[] = [];
   const reset = () => {
     const mine = (useWorkspaceStore.getState().prioritizations ?? []).filter(
       (r) => r.framework === FRAMEWORK
     );
-    resetSnapshot.current = mine;
+    resetSnapshot = mine;
     for (const r of mine) removeOne(r.id);
     setEditingId(null);
     setSelectedId(null);
@@ -280,7 +283,7 @@ export function ValueEffortMatrixClient() {
   };
   const undoReset = () => {
     const have = new Set((useWorkspaceStore.getState().prioritizations ?? []).map((r) => r.id));
-    for (const r of resetSnapshot.current) if (!have.has(r.id)) upsert(r);
+    for (const r of resetSnapshot) if (!have.has(r.id)) upsert(r);
   };
 
   const workspace = useWorkspaceStore(
@@ -312,6 +315,10 @@ export function ValueEffortMatrixClient() {
   const rows = ranked.map((r) => r.row);
   const verdict = veVerdict(ranked);
   const groups = veGroups(ordered);
+  // The rows on screen with an Edit button, in order: delete hands focus to a neighbour.
+  const shownIds = groups
+    .flatMap((g) => g.rows.map((r) => r.row.id))
+    .filter((id) => id !== editingId);
 
   return (
     <ToolPageWrapper
@@ -336,6 +343,7 @@ export function ValueEffortMatrixClient() {
                 {(props) => (
                   <Input
                     {...props}
+                    ref={refFor(ADD_TITLE)}
                     value={form.draft.title}
                     onChange={(e) => form.update({ title: e.target.value })}
                     placeholder={VE_CONFIG.titlePlaceholder}
@@ -360,6 +368,7 @@ export function ValueEffortMatrixClient() {
 
         {ranked.length === 0 ? (
           <EmptyState
+            picture={VE_CONFIG.picture}
             icon={Grid3X3}
             action={
               <LoadExampleButton
@@ -447,7 +456,10 @@ export function ValueEffortMatrixClient() {
                                 ranked={r}
                                 selected={selectedId === r.row.id}
                                 onEdit={() => setEditingId(r.row.id)}
-                                onRemove={() => actions.remove(r.row)}
+                                onRemove={() => {
+                                  returnTo(focusAfterRemove(shownIds, r.row.id));
+                                  actions.remove(r.row);
+                                }}
                                 onUseRow={(values) => legacy.takeRow(r, values)}
                                 onKeepItem={() => legacy.keepItem(r)}
                                 editRef={refFor(`edit:${r.row.id}`)}

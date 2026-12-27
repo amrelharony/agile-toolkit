@@ -84,6 +84,24 @@ describe("notes-to-actions.extract", () => {
     expect(parseAnswer("Nothing to follow up.", task.output).ok).toBe(false);
   });
 
+  it("keeps an item whose owner or due date the model wrote as null, blank or in words", () => {
+    const parsed = parseAnswer(
+      JSON.stringify({
+        items: [
+          { kind: "decision", text: "Ship weekly", owner: null, due: null, quote: "ship weekly" },
+          { kind: "bug", text: "No test data", owner: "", due: "", quote: "no test data" },
+          { kind: "action", text: "Book the room", due: "Friday", quote: "book the room" },
+        ],
+      }),
+      task.output
+    );
+    expect(parsed.ok && parsed.data.items.map((i) => [i.text, i.due])).toEqual([
+      ["Ship weekly", undefined],
+      ["No test data", undefined],
+      ["Book the room", undefined],
+    ]);
+  });
+
   it("and the page's grounding drops what the notes don't say", () => {
     const notes = task.sample.notes;
     const kept = groundedItems(

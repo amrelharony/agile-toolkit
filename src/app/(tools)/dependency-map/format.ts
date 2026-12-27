@@ -28,6 +28,11 @@ export function dayLabel(iso: string | undefined, withYear = false): string {
   });
 }
 
+/** `dayLabel`, with the year when it isn't `today`'s: "due 2 Nov" years away read as this year's. */
+export function dayNear(iso: string | undefined, today: string): string {
+  return dayLabel(iso, iso?.slice(0, 4) !== today.slice(0, 4));
+}
+
 /** YYYY-MM-DD for a local date, `days` from `from`. */
 export function dayFrom(from: Date, days: number): string {
   const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + days);

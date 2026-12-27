@@ -50,16 +50,19 @@ const PANE_DOT: Record<ValueEffortQuadrant, string> = {
 };
 const UNPLACED_DOT = "bg-card border-2 border-sub";
 
-/** Panes, top row high impact: Quick Wins (low effort), Big Bets (high effort). */
+/**
+ * Panes, top row high impact: Quick Wins (low effort), Big Bets (high effort).
+ * Room for a corner dot on a phone too, but for Time Wasters: two lines there.
+ */
 const PANES: readonly [DragMatrixPane, DragMatrixPane, DragMatrixPane, DragMatrixPane] = [
-  { id: "quick_wins", label: VE_LABEL.quick_wins, className: "bg-success/5 text-success" },
+  { id: "quick_wins", label: VE_LABEL.quick_wins, className: "bg-success/5 pl-7 text-success" },
   {
     id: "big_bets",
     label: VE_LABEL.big_bets,
-    className: "bg-accent/10 text-accent",
+    className: "bg-accent/10 pr-7 text-accent",
     align: "right",
   },
-  { id: "fill_ins", label: VE_LABEL.fill_ins, className: "bg-bg text-sub" },
+  { id: "fill_ins", label: VE_LABEL.fill_ins, className: "bg-bg pl-7 text-sub" },
   {
     id: "time_wasters",
     label: VE_LABEL.time_wasters,

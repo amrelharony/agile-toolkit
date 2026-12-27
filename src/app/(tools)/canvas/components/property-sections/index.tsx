@@ -42,6 +42,7 @@
 import { Fragment, type ReactNode } from "react";
 import { Lock, LockOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { shortcutLabel } from "@/lib/whiteboard/keyboard";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { CanvasObjectActions } from "../../hooks/use-canvas-shortcuts";
 import {
@@ -660,7 +661,7 @@ function LockNotice({
               if (!button.isConnected && lost) board?.focus({ preventScroll: true });
             }, 0);
           }}
-          title="Unlock (Cmd+L)"
+          title={`Unlock (${shortcutLabel("Mod+l")})`}
           className={cn(
             controlBox(layout),
             "flex shrink-0 items-center justify-center gap-1 rounded text-accent transition-colors hover:bg-accent/10"

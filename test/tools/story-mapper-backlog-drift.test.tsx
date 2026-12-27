@@ -130,6 +130,16 @@ describe("Story Mapper: a sent card changed since", () => {
     expect(screen.getAllByText("Changed since sent")).toHaveLength(1);
   });
 
+  it("keeps points given to the story since when the update is undone", () => {
+    sendReleaseA();
+    editCard("A1 Pay", { title: "A1 Pay revised", points: "13" });
+    fireEvent.click(screen.getByRole("button", { name: "Update story: A1 Pay revised" }));
+    const [, opts] = lastToast();
+    act(() => useWorkspaceStore.getState().upsertStory({ ...storyFor("a1")!, points: 3 }));
+    act(() => opts.action.onClick());
+    expect(storyFor("a1")).toMatchObject({ title: "A1 Pay", points: 3 });
+  });
+
   it("keeps the points of a story already in progress, and says so", () => {
     sendReleaseA();
     const sent = storyFor("a1")!;

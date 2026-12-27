@@ -16,6 +16,9 @@ import {
 import { runChartData, runTakeaway } from "@/lib/flow-games/model";
 import { FLOW_GAMES_LIMITS, type BallLive, type RunOf } from "@/lib/flow-games/state";
 import { currentStep, nextStep, startSteps, type StepRun } from "@/lib/timer/step-timer";
+import { cn } from "@/lib/utils";
+import { focusSoon } from "@/lib/utils/focus-soon";
+import { unreadableInputs } from "@/lib/utils/form";
 import { FlowClock } from "./flow-clock";
 import { RunChartView } from "./run-chart";
 import { FLOW_GAMES_HREF, holderLine, type DockClaim } from "./timer";
@@ -48,8 +51,6 @@ interface Live {
   n: number;
   steps: StepRun;
   estimate: string;
-  actual: number;
-  dropped: number;
   change: string;
 }
 
@@ -66,8 +67,6 @@ function resumed(run: RunOf<"ball-point">, readOnly: boolean): Live | null {
     n: mark.n,
     steps: { ...steps, index: Math.min(mark.step, steps.steps.length - 1) },
     estimate: round?.estimate === undefined ? "" : String(round.estimate),
-    actual: round?.actual ?? 0,
-    dropped: round?.dropped ?? 0,
     change: round?.change ?? "",
   };
 }
@@ -96,7 +95,12 @@ export function BallView({
   const [holder, setHolder] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const startRef = useRef<HTMLButtonElement>(null);
+  const estimateRef = useRef<HTMLInputElement>(null);
   const nextN = rounds.length + 1;
+  // The counts as saved, so a second tab on this round counts on from them.
+  const counted = rounds.find((r) => r.n === live?.n);
+  const passed = counted?.actual ?? 0;
+  const dropped = counted?.dropped ?? 0;
   const full = rounds.length >= FLOW_GAMES_LIMITS.ballRounds;
 
   const start = () => {
@@ -115,15 +119,14 @@ export function BallView({
     setHolder(null);
     setProblem(null);
     actions.started(nextN);
-    setLive({ n: nextN, steps, estimate: "", actual: 0, dropped: 0, change: "" });
+    setLive({ n: nextN, steps, estimate: "", change: "" });
+    focusSoon(() => estimateRef.current);
   };
 
-  /** A Play count changed: shown and saved at once, so leaving the page never loses it. */
-  const count = (patch: Partial<Pick<Live, "actual" | "dropped">>) => {
+  /** A Play count changed: saved at once, so leaving the page never loses it. */
+  const count = (patch: { actual?: number; dropped?: number }) => {
     if (!live) return;
-    const moved = { ...live, ...patch };
-    setLive(moved);
-    setProblem(actions.record(live.n, { actual: moved.actual, dropped: moved.dropped }, false));
+    setProblem(actions.record(live.n, { actual: passed, dropped, ...patch }, false));
   };
 
   /** Save this step's numbers, then move the dock on (or end the round after Improve). */
@@ -134,13 +137,16 @@ export function BallView({
     if (step === "plan") {
       const e = live.estimate.trim();
       const n = Number(e);
-      if (e !== "" && (!Number.isInteger(n) || n < 0 || n > FLOW_GAMES_LIMITS.count)) {
+      // Half a number ("1e") reads as blank: never taken for no estimate.
+      const unread = unreadableInputs(estimateRef.current?.parentElement).length > 0;
+      if (unread || (e !== "" && (!Number.isInteger(n) || n < 0 || n > FLOW_GAMES_LIMITS.count))) {
         setProblem(`The estimate is a whole number from 0 to ${FLOW_GAMES_LIMITS.count}.`);
+        estimateRef.current?.focus();
         return;
       }
       values = e === "" ? {} : { estimate: n };
     } else if (step === "play") {
-      values = { actual: live.actual, dropped: live.dropped };
+      values = { actual: passed, dropped };
     } else if (step === "improve") {
       const change = live.change.replace(/\s+/g, " ").trim();
       values = change ? { change } : {};
@@ -157,7 +163,10 @@ export function BallView({
       setProblem(actions.mark(null));
       actions.stopClock();
       setLive(null);
-      requestAnimationFrame(() => startRef.current?.focus());
+      // The last round has no Start after it: the game's heading.
+      focusSoon(
+        () => startRef.current ?? document.querySelector<HTMLElement>("[data-run-heading]")
+      );
       return;
     }
     const claim = actions.claimStep(moved);
@@ -213,6 +222,7 @@ export function BallView({
                   {(props) => (
                     <Input
                       {...props}
+                      ref={estimateRef}
                       type="number"
                       inputMode="numeric"
                       min={0}
@@ -230,25 +240,29 @@ export function BallView({
                     <Button
                       type="button"
                       className="min-h-16 min-w-40 text-lg"
-                      aria-label={`+1 ball (${live.actual} passed)`}
+                      aria-label={`+1 ball (${passed} passed)`}
                       onClick={() =>
-                        count({ actual: Math.min(FLOW_GAMES_LIMITS.count, live.actual + 1) })
+                        count({ actual: Math.min(FLOW_GAMES_LIMITS.count, passed + 1) })
                       }
                     >
                       <Plus aria-hidden="true" />
                       +1 ball
                     </Button>
                     <p className="font-data text-3xl text-text">
-                      {live.actual} <span className="text-base text-sub">passed</span>
+                      {passed} <span className="text-base text-sub">passed</span>
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
                       variant="outline"
-                      aria-label={`Take one off (${live.actual} passed)`}
-                      disabled={live.actual === 0}
-                      onClick={() => count({ actual: Math.max(0, live.actual - 1) })}
+                      aria-label={`Take one off (${passed} passed)`}
+                      // Greyed at 0 but still focusable, so the press that got there keeps its place.
+                      aria-disabled={passed === 0 || undefined}
+                      className={cn(passed === 0 && "opacity-50")}
+                      onClick={() => {
+                        if (passed > 0) count({ actual: passed - 1 });
+                      }}
                     >
                       <Minus aria-hidden="true" />
                       Take one off
@@ -256,15 +270,15 @@ export function BallView({
                     <Button
                       type="button"
                       variant="outline"
-                      aria-label={`Dropped (${live.dropped} so far)`}
+                      aria-label={`Dropped (${dropped} so far)`}
                       onClick={() =>
-                        count({ dropped: Math.min(FLOW_GAMES_LIMITS.count, live.dropped + 1) })
+                        count({ dropped: Math.min(FLOW_GAMES_LIMITS.count, dropped + 1) })
                       }
                     >
                       <Plus aria-hidden="true" />
                       Dropped
                     </Button>
-                    <span className="text-sm text-sub">{live.dropped} dropped</span>
+                    <span className="text-sm text-sub">{dropped} dropped</span>
                   </div>
                 </div>
               )}
@@ -346,7 +360,10 @@ export function BallView({
                       </tr>
                       {r.change && (
                         <tr className="md:hidden">
-                          <td colSpan={5} className="break-words px-2 pb-2 text-xs text-sub">
+                          <td
+                            colSpan={5}
+                            className="px-2 pb-2 text-xs text-sub [overflow-wrap:anywhere]"
+                          >
                             Round note: <span className="text-text">{r.change}</span>
                           </td>
                         </tr>

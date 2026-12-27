@@ -242,6 +242,26 @@ export function runView(
   };
 }
 
+/**
+ * How long until the segment, or the current speaker's share when that is
+ * sooner, runs out, in ms; null while nothing is running towards an end.
+ */
+export function msToNextEnd(
+  run: Run | null,
+  agenda: Agenda,
+  order: readonly Participant[],
+  now: number
+): number | null {
+  if (!run || run.finished || run.since === null) return null;
+  const { segment, speakers } = runView(run, agenda, order, now);
+  const { startMs, turnStartMs } = current(run);
+  const at = activeMs(run, now);
+  const ends = [startMs + (segment?.seconds ?? 0) * 1000];
+  if (speakers?.current) ends.push(turnStartMs + speakers.current.shareSeconds * 1000);
+  const ahead = ends.filter((end) => end > at);
+  return ahead.length > 0 ? Math.min(...ahead) - at : null;
+}
+
 /* -------------------------------------------------------------------------- */
 /*  The end summary                                                            */
 /* -------------------------------------------------------------------------- */

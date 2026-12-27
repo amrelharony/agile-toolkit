@@ -9,7 +9,7 @@
  */
 
 import Link from "@/components/motion/transition-link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowRight, Check, Map as MapIcon, Scale, Split } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -37,12 +37,15 @@ import {
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { TEAM_TOPOLOGY_MAX, type TeamMember } from "@/lib/stores/workspace-types";
 import { nanoid } from "nanoid";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import type { GameHandle } from "./game-handle";
 
 const ws = () => useWorkspaceStore.getState();
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** A line focus lands on, ringed for the keyboard only. */
+const SAID = "rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const score = (n: number | null | undefined) => (n === null || n === undefined ? "–" : String(n));
 
 export function GameOutcome({
@@ -66,6 +69,12 @@ export function GameOutcome({
       ? game.reteamingId
       : null;
 
+  // Choosing, planning and putting on the map each take their own button away:
+  // focus goes to what says it's done.
+  const boxRef = useRef<HTMLDivElement>(null);
+  const focusIn = (selector: string) =>
+    focusSoon(() => boxRef.current?.querySelector<HTMLElement>(selector));
+
   const choose = (structureId: string) => {
     const w = write((g) => withChosen(g, structureId));
     if (!w.ok) {
@@ -76,6 +85,7 @@ export function GameOutcome({
     const s = structureOf(w.game, structureId);
     log(MEDDLERS_ACTIONS.STRUCTURE_CHOSEN, { teams: s?.teams.length ?? 0 });
     if (!example) cheer(MEDDLERS_TOOL, "agreed");
+    focusIn("[data-chosen]");
   };
 
   /* ── Plan the move ─────────────────────────────────────────────── */
@@ -108,6 +118,7 @@ export function GameOutcome({
     ws().upsertReteaming(made.reteaming);
     setNote(null);
     const moves = made.reteaming.people.filter((p) => (p.from ?? "") !== (p.to ?? "")).length;
+    focusIn("[data-plan-link]");
     log(MEDDLERS_ACTIONS.PLAN_CREATED, { moves });
     undoable({
       label: "Planned the move in Reteaming",
@@ -172,6 +183,7 @@ export function GameOutcome({
     }
     for (const t of added) ws().upsertOrgTeam(t);
     setNote(null);
+    focusIn("[data-map-why]");
     log(MEDDLERS_ACTIONS.MAP_CREATED, { teams: added.length });
     undoable({
       label: `Put ${plural(added.length, "team")} on the team map`,
@@ -193,7 +205,7 @@ export function GameOutcome({
 
   if (game.structures.length === 0) return null;
   return (
-    <div className="space-y-4">
+    <div ref={boxRef} className="space-y-4">
       <SectionCard title="Compare" icon={Scale}>
         <div className="space-y-3">
           {game.challenges.length === 0 && (
@@ -252,7 +264,11 @@ export function GameOutcome({
                     </ul>
                   )}
                   {isChosen ? (
-                    <p className="flex items-center gap-1 text-sm text-accent">
+                    <p
+                      data-chosen=""
+                      tabIndex={-1}
+                      className={cn("flex items-center gap-1 text-sm text-accent", SAID)}
+                    >
                       <Check className="h-4 w-4" aria-hidden="true" />
                       Chosen
                     </p>
@@ -287,6 +303,7 @@ export function GameOutcome({
                 <p className="text-sm">
                   <Link
                     href={`/reteaming?reteaming=${encodeURIComponent(plan)}`}
+                    data-plan-link=""
                     className="inline-flex min-h-11 items-center gap-1 text-accent underline-offset-2 hover:underline pointer-fine:min-h-0"
                   >
                     <Split className="h-4 w-4" aria-hidden="true" />
@@ -337,7 +354,12 @@ export function GameOutcome({
                 <MapIcon className="h-4 w-4" aria-hidden="true" />
                 Put on the team map
               </Button>
-              <p id={`${game.id}-map-why`} className="text-xs text-sub">
+              <p
+                id={`${game.id}-map-why`}
+                data-map-why=""
+                tabIndex={-1}
+                className={cn("text-xs text-sub", SAID)}
+              >
                 {mapReason ??
                   `Adds ${plural(mapTeams.length, "team")} to Team Types, with their types and the people added by name.`}
               </p>

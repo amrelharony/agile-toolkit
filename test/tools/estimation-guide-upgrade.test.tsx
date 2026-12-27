@@ -242,6 +242,16 @@ describe("resetting one scale", () => {
     expect(back.examples["Linear:2"]).toBe("Typed after");
     expect(back.referenceStoryIds).toEqual({ "Fibonacci:5": ["s5"], "Linear:5": ["l5"] });
   });
+
+  it("Undo keeps a card written on since the reset", () => {
+    const before = edited();
+    const reset = withScaleReset(before, FIB);
+    const since = { ...reset, examples: { ...reset.examples, "Fibonacci:3": "Typed after" } };
+    const back = restoreScale(since, before, FIB);
+    expect(back.examples["Fibonacci:3"]).toBe("Typed after");
+    expect(back.descriptions["Fibonacci:8"]).toBe("Our 8");
+    expect(back.referenceStoryIds["Fibonacci:5"]).toEqual(["s5"]);
+  });
 });
 
 // ─── Example (logic) ─────────────────────────────────────────────────────
@@ -386,6 +396,32 @@ describe("the Estimation Guide page", () => {
     expect(label).toBe("Reset the Fibonacci scale");
     act(() => opts.action.onClick());
     expect(guide().examples["Fibonacci:8"]).toBe("Our 8");
+  });
+
+  it("says so when a card the reset cleared was written on before its Undo", async () => {
+    useEstimationGuideStore.setState({
+      examples: { "Fibonacci:5": "Our 5", "Fibonacci:8": "Our 8" },
+    });
+    render(<EstimationGuideClient />);
+    await waitFor(() => expect(exampleBoxes()[4]).toHaveValue("Our 8"));
+    fireEvent.click(screen.getByRole("button", { name: "Reset this scale" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Reset scale" })
+    );
+    const [, opts] = toastSpy.mock.calls.at(-1)!;
+    act(() =>
+      useEstimationGuideStore.setState((s) => ({
+        examples: { ...s.examples, "Fibonacci:8": "Written since" },
+      }))
+    );
+    act(() => opts.action.onClick());
+    expect(guide().examples).toMatchObject({
+      "Fibonacci:5": "Our 5",
+      "Fibonacci:8": "Written since",
+    });
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the guide since.", {
+      kind: "warning",
+    });
   });
 
   it("suggests done stories to pin, and unpins with Undo", async () => {

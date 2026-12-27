@@ -22,6 +22,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PeoplePicker } from "@/components/team/person-picker";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { POKER_ASYNC_MAX, type PokerAsyncRound } from "@/lib/stores/workspace-types";
@@ -29,7 +30,6 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PLANNING_POKER_ACTIONS } from "@/lib/history/event-actions";
 import { POKER_LOG_ID } from "@/lib/handoffs/targets/poker-queue";
 import { pendingQueueItems, takeQueuedStoriesById } from "@/lib/handoffs/poker-writeback";
-import { todayIso } from "@/lib/sprints/series";
 import {
   DUE_MAX_DAYS,
   encodePack,
@@ -43,6 +43,8 @@ import {
   typedLine,
   type AsyncRoundInput,
 } from "@/lib/estimation/async-pack";
+import { AMR_CARD_FAN } from "@/lib/mascot/pictures/card-fan";
+import { latinCommas } from "@/lib/utils/typed-list";
 import { SCALE_LABELS, type ScaleType } from "../types";
 import { useCardReferences } from "../use-card-references";
 import { AsyncRoundCard, type AsyncLiveStart } from "./async-round-card";
@@ -138,7 +140,7 @@ export function AsyncRoundsPanel({
         </p>
       ) : rounds.length === 0 ? (
         !creating && (
-          <EmptyState>
+          <EmptyState picture={AMR_CARD_FAN}>
             No rounds yet. Start one when the team can&apos;t meet, or for stories they can size on
             their own time.
           </EmptyState>
@@ -173,7 +175,7 @@ function NewRoundForm({
   onCreated: (round: PokerAsyncRound) => void;
   onCancel: () => void;
 }) {
-  const today = todayIso();
+  const today = useToday();
   const offeredIds = useMemo(() => offered.map((q) => q.id), [offered]);
   const [draftScale, setDraftScale] = useState<ScaleType>(INITIAL_ASYNC_ROUND.scaleType);
   const [draftDeck, setDraftDeck] = useState<string[]>([]);
@@ -232,7 +234,13 @@ function NewRoundForm({
     const scale = patch.scaleType ?? draft.scaleType;
     const custom = patch.customInput ?? draft.customInput;
     setDraftScale(scale);
-    setDraftDeck(scale === "custom" ? custom.split(",").map((c) => c.trim()) : []);
+    setDraftDeck(
+      scale === "custom"
+        ? latinCommas(custom)
+            .split(",")
+            .map((c) => c.trim())
+        : []
+    );
   };
   const toggleQueued = (id: string, on: boolean) =>
     update({

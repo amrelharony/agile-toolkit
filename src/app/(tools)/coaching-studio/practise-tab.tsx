@@ -33,11 +33,13 @@ import { blankPlan, type PracticeValues } from "@/lib/coaching/practice";
 import { readPracticePlans } from "@/lib/coaching/rows";
 import { PRACTICE_STANCE_INFO, sceneName } from "@/lib/coaching/scenes";
 import { COACHING_STUDIO_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_TWO_CUPS } from "@/lib/mascot/pictures/two-cups";
 import { COACHING_SUPPORT_LINE } from "@/lib/site/coaching-disclosure";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { PracticePlan } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import type { CoachingLog, RecordHandle } from "./coaching-handle";
 import { PracticeSetup } from "./practice-setup";
@@ -73,6 +75,7 @@ export function PractiseTab({ openId, onOpened, log }: PractiseTabProps) {
   const [creating, setCreating] = useState(false);
   const heading = useRef<HTMLSpanElement>(null);
   const newRef = useRef<HTMLDivElement>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
   const focus = useRef<"plan" | "new" | null>(null);
 
   useEffect(() => {
@@ -153,7 +156,14 @@ export function PractiseTab({ openId, onOpened, log }: PractiseTabProps) {
       <div ref={newRef} className="space-y-4">
         <PracticeSetup
           onSave={save}
-          onCancel={plans.length > 0 ? () => setCreating(false) : undefined}
+          onCancel={
+            plans.length > 0
+              ? () => {
+                  setCreating(false);
+                  focusSoon(() => newButton.current);
+                }
+              : undefined
+          }
         />
         <div className="space-y-1 border-t border-border pt-3 text-xs text-sub">
           <p>Practise everyday work conversations here.</p>
@@ -166,7 +176,7 @@ export function PractiseTab({ openId, onOpened, log }: PractiseTabProps) {
   if (plans.length === 0) {
     return (
       <div className="space-y-4">
-        <EmptyState icon={Drama}>
+        <EmptyState picture={AMR_TWO_CUPS} icon={Drama}>
           No practice yet. Practise a hard conversation here before you have it: set one up below.
         </EmptyState>
         {setupCard}
@@ -213,6 +223,7 @@ export function PractiseTab({ openId, onOpened, log }: PractiseTabProps) {
         </ul>
         {!creating && (
           <Button
+            ref={newButton}
             type="button"
             variant="outline"
             size="sm"

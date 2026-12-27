@@ -668,6 +668,26 @@ describe("the meeting cost ticker", () => {
     lastToast().undo();
     expect(useCostTicker.getState().clock).not.toBeNull();
   });
+
+  it("keeps a clock started again since when the cost reset is undone", () => {
+    renderPage();
+    type(field(/^People/), "4");
+    type(field(/^Rough hourly rate/), "30");
+    type(screen.getByRole("textbox", { name: /^Currency/ }), "credits");
+    click("Start the ticker");
+    tick(600);
+    click("Reset");
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Reset ticker" })
+    );
+    const { undo } = lastToast();
+    tick(2);
+    click("Start the ticker");
+    const started = useCostTicker.getState().clock;
+    undo();
+    expect(useCostTicker.getState().clock).toEqual(started);
+    expect(lastToast().label).toBe("Not undone: the clock has been started again since.");
+  });
 });
 
 /* -------------------------------------------------------------------------- */

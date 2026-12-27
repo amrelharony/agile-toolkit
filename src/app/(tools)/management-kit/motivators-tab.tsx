@@ -22,8 +22,8 @@
  *     change round adds to it).
  *
  * A sort with a name says what matters to that person: it's synced to the
- * owner's account like every row, has no CRUD, and Amr sees only how many
- * sorts there are and, from 3, the team's average order. A teammate is
+ * owner's account like every row, has no CRUD, and a connected AI agent sees
+ * only how many sorts there are and, from 3, the team's average order. A teammate is
  * linked only when they aren't an example. History holds kinds and counts,
  * never a name or an order. Example rows are never logged.
  */
@@ -63,6 +63,7 @@ import {
   splitSorts,
   teamOrder,
 } from "@/lib/management-kit/sorts";
+import { AMR_ROLE_CARDS } from "@/lib/mascot/pictures/role-cards";
 import { PERSON_SORT_NOTE } from "@/lib/site/management-kit-disclosure";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -73,6 +74,7 @@ import {
   type MotivatorSort,
 } from "@/lib/stores/workspace-types";
 import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
+import { editedOver } from "@/lib/utils/edited-over";
 import { isExampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
@@ -148,6 +150,12 @@ export function MotivatorsTab({
   const { personal, team } = useMemo(() => splitSorts(sorts), [sorts]);
   const names = useMemo(() => uniqueNames([...personal, ...team], sortName), [personal, team]);
   const [draft, setDraft] = useState<Draft>(blankDraft);
+  /** The sort as it was when it opened here: a save writes only what was changed since. */
+  const base = useRef<Draft>(blankDraft());
+  const show = (d: Draft) => {
+    base.current = d;
+    setDraft(d);
+  };
   const [status, setStatus] = useState<string | null>(null);
   const tabRef = useRef<HTMLDivElement>(null);
   const opened = draft.id ? sorts.find((s) => s.id === draft.id) : undefined;
@@ -183,7 +191,10 @@ export function MotivatorsTab({
     if (!open) return;
     const s = readMotivatorSorts(ws().motivatorSorts).find((x) => x.id === open.id);
     if (!s) return;
-    if (s.kind === "personal") setDraft(draftOf(s));
+    if (s.kind === "personal") {
+      base.current = draftOf(s);
+      setDraft(base.current);
+    }
     setTimeout(() => {
       const el = tabRef.current?.querySelector<HTMLElement>(`[data-sort="${s.id}"]`);
       el?.scrollIntoView?.({ block: "nearest" });
@@ -207,14 +218,15 @@ export function MotivatorsTab({
 
   const save = () => {
     if (readOnly) return;
-    const member = findRosterMember(roster, draft.person);
-    const teamMemberId = member && !isExampleId(member.id) ? member.id : undefined;
     const existing = draft.id
       ? readMotivatorSorts(ws().motivatorSorts).find((s) => s.id === draft.id)
       : undefined;
+    const now = existing ? editedOver(draftOf(existing), base.current, draft) : draft;
+    const member = findRosterMember(roster, now.person);
+    const teamMemberId = member && !isExampleId(member.id) ? member.id : undefined;
     const id = existing?.id ?? newMotivatorSortId();
     const row = personalMotivatorSort(
-      { ...draft, teamMemberId },
+      { ...now, teamMemberId },
       id,
       nowIso(),
       todayLocalISO(),
@@ -226,12 +238,13 @@ export function MotivatorsTab({
       kind: "personal",
       moves: movesCount(row.moves),
     });
-    setDraft((d) => ({ ...d, id }));
+    base.current = draftOf(row);
+    setDraft({ ...now, id });
     setStatus(existing ? "Saved the changes." : "Saved the sort.");
   };
 
   const newSort = () => {
-    setDraft(blankDraft());
+    show(blankDraft());
     setStatus(null);
     focusLater("[data-motivator-change] input");
   };
@@ -273,6 +286,7 @@ export function MotivatorsTab({
       >
         {personal.length === 0 && team.length === 0 && (
           <EmptyState
+            picture={AMR_ROLE_CARDS}
             icon={Users}
             padding="md"
             action={
@@ -417,7 +431,7 @@ export function MotivatorsTab({
                   data-sort-open={s.id}
                   aria-label={`Open: ${names.get(s.id)}`}
                   onClick={() => {
-                    setDraft(draftOf(s));
+                    show(draftOf(s));
                     setStatus(null);
                     focusLater("[data-motivator-change] input");
                   }}
@@ -511,11 +525,11 @@ function TeamView({
         </p>
       )}
       <ol className="space-y-0.5 text-sm text-text">
-        {teamOrder(sort).map((x, i) => {
+        {teamOrder(sort).map((x) => {
           const c = sort.changeCounts?.[x.id];
           return (
             <li key={x.id} className="break-words">
-              {i + 1}. {motivatorDef(x.id).title}
+              {x.place}. {motivatorDef(x.id).title}
               {x.averagePlace !== null && (
                 <span className="text-sub"> · average place {x.averagePlace}</span>
               )}

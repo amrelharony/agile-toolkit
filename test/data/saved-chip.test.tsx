@@ -85,12 +85,21 @@ describe("SavedChip: when the last backup was", () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it("uses the visible label unless the compact layout can hide it", () => {
+    const { rerender } = render(<SavedChip />);
+    expect(screen.getByRole("button")).not.toHaveAttribute("aria-label");
+    rerender(<SavedChip plain />);
+    expect(screen.getByRole("button")).toHaveAccessibleName(
+      "Saved in this browser. No backup yet. Back up or restore your data"
+    );
+  });
+
   it("says there is no backup yet", () => {
     render(<SavedChip />);
     expect(backupLine()).toHaveTextContent("No backup yet");
     expect(
       screen.getByRole("button", {
-        name: "Saved in this browser. No backup yet. Back up or restore your data",
+        name: "Saved in this browser No backup yet Back up or restore your data",
       })
     ).toBeInTheDocument();
   });
@@ -100,7 +109,7 @@ describe("SavedChip: when the last backup was", () => {
     render(<SavedChip />);
     expect(
       screen.getByRole("button", {
-        name: "Saved in this browser. Last backup: 3 days ago. Back up or restore your data",
+        name: "Saved in this browser Last backup: 3 days ago Back up or restore your data",
       })
     ).toBeInTheDocument();
     expect(backupLine()).toHaveTextContent("3 days ago");
@@ -109,11 +118,11 @@ describe("SavedChip: when the last backup was", () => {
   it("writes the long form for wide screens and a short one that fits a phone", () => {
     localStorage.setItem(LAST_BACKUP_KEY, "2026-11-09T15:00:00");
     render(<SavedChip />);
-    const [wide, narrow] = Array.from(backupLine().querySelectorAll("span"));
-    expect(wide).toHaveTextContent("Last backup:");
+    const [wide, prefix] = Array.from(backupLine().querySelectorAll("span"));
+    expect(wide).toHaveTextContent("Last");
     expect(wide).toHaveClass("max-lg:hidden");
-    expect(narrow).toHaveTextContent("Backup:");
-    expect(narrow).toHaveClass("lg:hidden");
+    expect(prefix).toHaveTextContent("backup:");
+    expect(prefix).toHaveClass("max-lg:capitalize");
     expect(backupLine()).toHaveTextContent(/yesterday$/);
   });
 
@@ -131,7 +140,7 @@ describe("SavedChip: when the last backup was", () => {
     render(<SavedChip />);
     expect(
       screen.getByRole("button", {
-        name: "Not saving. Last backup: 20 days ago. Back up or restore your data",
+        name: "Not saving Last backup: 20 days ago Back up or restore your data",
       })
     ).toBeInTheDocument();
   });
@@ -147,7 +156,7 @@ describe("SavedChip: when the last backup was", () => {
     // Before anything can be read it reserves the widest label and age.
     expect(placeholder.querySelector("[data-saved-chip-backup]")).toHaveTextContent("000 days ago");
     const reserved = holders(placeholder);
-    expect(reserved).toEqual(["Saved in this browser", "Last backup: Backup: 000 days ago"]);
+    expect(reserved).toEqual(["Saved in this browser", "Last backup: 000 days ago"]);
 
     owner.settled = true;
     rerender(<SavedChip />);
@@ -194,7 +203,7 @@ describe("SavedChip with the browser's text at 200%", () => {
     );
     expect(copies.map((el) => el.textContent)).toEqual([
       "Saved in this browser",
-      "Last backup: Backup: 000 days ago",
+      "Last backup: 000 days ago",
     ]);
     for (const copy of copies) expect(copy).toHaveClass("h-0", "overflow-hidden");
   });

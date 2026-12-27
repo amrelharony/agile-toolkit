@@ -141,7 +141,9 @@ export function StatCard({
               <Icon className="w-5 h-5" style={{ color: accent }} />
             </div>
           )}
-          <span className="text-xs sm:text-sm text-sub truncate">{label}</span>
+          <span className="min-w-0 line-clamp-2 break-words text-xs sm:text-sm text-sub">
+            {label}
+          </span>
         </div>
         <div className="flex items-baseline gap-1.5 flex-wrap">
           <span
@@ -149,7 +151,7 @@ export function StatCard({
               // Fluid value: 1.5 rem (24 px) on phones → 1.875 rem (30 px)
               // on desktop. Replaces the static text-2xl→text-3xl jump so
               // tiles breathe consistently across viewports.
-              "font-data font-bold text-text text-[clamp(1.5rem,4vw,1.875rem)] leading-tight break-words",
+              "min-w-0 font-data font-bold text-text text-[clamp(1.5rem,4vw,1.875rem)] leading-tight break-words",
               valueToneClass,
               valueClassName
             )}
