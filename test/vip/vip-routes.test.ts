@@ -96,8 +96,8 @@ describe("printed VIP link", () => {
     expect(res.cookies.get("agile-toolkit:vip-hint")).toBeUndefined();
   });
 
-  // Behind nginx the request names the address the server listens on. The book's
-  // readers were sent to https://localhost:3000/vip, on their own phones.
+  // Behind nginx the request names the address the server listens on. Unless
+  // nginx rewrote it, the book's readers went to https://localhost:3000/vip.
   it.each([
     ["a valid key", KEY, "/vip"],
     ["an unknown key", "not-the-key", "/vip?link=invalid"],

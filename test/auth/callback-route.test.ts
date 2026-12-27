@@ -211,8 +211,8 @@ describe("after a successful exchange", () => {
 });
 
 // Behind nginx, `next start` gives request.url the address it listens on. The
-// redirects were built on that, so the owner's sign-in ended on
-// https://localhost:3000, which is nowhere on their own phone.
+// redirects were built on that, so unless nginx rewrote them the owner's
+// sign-in ended on https://localhost:3000, which is nowhere on a phone.
 describe("behind a reverse proxy", () => {
   const behind = (query: string) => callback(query, {}, "https://localhost:3000");
 

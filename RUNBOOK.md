@@ -172,11 +172,18 @@ If any of those steps fails, check:
 
 ## On your own server
 
-Since late December 2026 the site runs on Amr's VPS, behind nginx. `npm ci`,
-`npm run build`, then `npm start` (Node 20 or 22) serve it on a local port, with
-the variables of `.env.example` in place **before the build**: every
-`NEXT_PUBLIC_` one is written into the code then, so changing it later needs a
-new build. A merge to `master` puts nothing live by itself.
+Since late December 2026 the site runs on Amr's VPS, behind nginx. The server
+builds and publishes every push to `master` by itself, in about 14 minutes:
+
+- It does not look at GitHub's checks. Merge only when they are green.
+- It keeps the version before as the way back. Merge the next change only once
+  the last one is live, or that way back is used up.
+- `https://agile.amrelharony.com/api/health` names the commit that is live.
+
+By hand, `npm ci`, `npm run build`, then `npm start` (Node 20 or 22) serve the
+site on a local port, with the variables of `.env.example` in place **before the
+build**: every `NEXT_PUBLIC_` one is written into the code then, so changing it
+later needs a new build.
 
 What nginx has to pass on, and why:
 
@@ -187,13 +194,14 @@ proxy_set_header X-Forwarded-For   $remote_addr;  # overwritten: a visitor can s
 proxy_set_header X-Forwarded-Proto $scheme;
 ```
 
+The site's own redirects name a path, so they need no `proxy_redirect` line.
+
 Without `X-Real-IP`, every visitor shares one limit, or picks their own by
 sending the header. If the site sits behind another proxy (Cloudflare, say),
 `$remote_addr` is that proxy's address until nginx's `real_ip` module is set up.
 
-After a release, `https://agile.amrelharony.com/api/health` names the commit the
-running build was made from. A build from a copy without its `.git` can be told
-it: `BUILD_COMMIT=<sha> npm run build`.
+`/api/health` reads the commit from the build. A build from a copy without its
+`.git` can be told it: `BUILD_COMMIT=<sha> npm run build`.
 
 Amr's weather needs the visitor's rough place, which Vercel worked out from the
 address and a plain server doesn't. Without it `/api/mascot/weather` answers 204

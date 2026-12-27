@@ -133,10 +133,10 @@ npx supabase db push
 ## Deployment
 
 Since late December 2026 the site runs on Amr's own server (a VPS, behind
-nginx), not on Vercel. **A merge to `master` puts nothing live by itself**: a
-release is a step of its own on that server, and is live only once the change
-shows on https://agile.amrelharony.com. `/api/health` names the commit the
-running build was made from. What the server has to pass on to the app is in
+nginx), not on Vercel. **A merge to `master` is the release**: the server builds
+and publishes every push by itself, in about 14 minutes, and does not look at
+GitHub's checks. So merge only when they are green, and one change at a time.
+It is live once `/api/health` names its commit. The details are in
 [RUNBOOK.md, "On your own server"](RUNBOOK.md#on-your-own-server).
 
 The rest of this section is how it was deployed on Vercel, kept as history. The
