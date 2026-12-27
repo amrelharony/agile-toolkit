@@ -6,8 +6,8 @@
  * Wherever the site already tells people something at the moment it matters
  * (lib/site/disclosures.ts), a row quotes those words, not a copy. Numbers
  * come from where they are set: the room limits, the weather cache, the cookie
- * lifetime, vercel.json and lighthouserc.json. A row for a feature this build
- * has switched off is left out, so the page never describes what isn't there.
+ * lifetime and lighthouserc.json. A row for a feature this build has switched
+ * off is left out, so the page never describes what isn't there.
  *
  * Read on the server (the page is static). Flags are read on every call, not
  * cached, so tests can stub them. test/site/privacy-facts.test.ts checks each
@@ -15,7 +15,6 @@
  */
 
 import lighthouse from "../../../lighthouserc.json";
-import vercel from "../../../vercel.json";
 import { WEATHER_TTL_S } from "@/lib/agent/mascot/context/weather-server";
 import { getToolById } from "@/lib/constants/tools";
 import type { GuestbookField } from "@/lib/comics/guestbook";
@@ -197,7 +196,7 @@ export function privacyRows(): PrivacyRow[] {
       when: "When Amr appears on a page, then every half hour while it is open",
       leaves: [
         {
-          text: "A request with nothing in it. Amr, the character in the corner, asks this site what the weather is like where you are. The site takes the rough place Vercel works out from your IP address, rounds it to about 11 km, and asks Open-Meteo for the weather there.",
+          text: "A request with nothing in it. Amr, the character in the corner, asks this site what the weather is like where you are. If the server knows the rough place your IP address belongs to, the site rounds it to about 11 km and asks Open-Meteo for the weather there. If not, nothing more is sent.",
         },
       ],
       kept: [
@@ -339,37 +338,16 @@ export function privacyRows(): PrivacyRow[] {
 export const RETENTION_LINE =
   "Licence requests and guestbook notes are kept until someone asks for them to be removed, because nothing deletes them automatically today.";
 
-/** Where Vercel's regions are: only the codes this site has used. */
-const VERCEL_REGION_PLACES: Record<string, string> = {
-  fra1: "Frankfurt, Germany",
-};
-
 export interface Processor {
   name: string;
   does: string;
 }
 
-/** The functions region set in vercel.json, with its place when we know it. */
-export function hostingRegion(): { code: string; place: string | null } {
-  const code = vercel.regions[0];
-  return { code, place: VERCEL_REGION_PLACES[code] ?? null };
-}
-
 /**
- * The server code vercel.json's region doesn't cover: the middleware, and
- * every route that exports `runtime = "edge"`. Vercel runs these on its edge
- * network, near whoever makes the request. test/site/privacy-facts.test.ts
- * lists the edge routes, so a new one fails it until it is named here.
- */
-const EDGE_CODE = "The middleware that checks each request and the tools' share images";
-
-/**
- * Who processes what, and where. The Supabase project's region is not in this
- * repository, so the page doesn't state one.
+ * Who processes what, and where. Neither the server's place nor the Supabase
+ * project's region is in this repository, so the page states neither.
  */
 export function processors(): Processor[] {
-  const { code, place } = hostingRegion();
-  const where = place ? `${place} (Vercel region ${code})` : `Vercel region ${code}`;
   const aiCounts = visitorAiEnabled() ? ", the daily counts of Amr's AI uses" : "";
   // Without live rooms, only the owner's devices and invited squad guests use realtime.
   const realtime = visitorRoomsEnabled()
@@ -377,8 +355,8 @@ export function processors(): Processor[] {
     : "the realtime channels the owner's devices and invited squad guests sync over";
   return [
     {
-      name: "Vercel",
-      does: `Hosts the site and runs its server code. Its serverless functions run in ${where}. ${EDGE_CODE} run on Vercel's edge network, close to wherever the request comes from. Like any host, it receives your IP address with each request.`,
+      name: "Amr's own server",
+      does: "Hosts the site and runs all of its server code. It is a virtual server Amr rents and looks after. Like any web server, it receives your IP address with each request, and it may write that request in its access log.",
     },
     {
       name: "Supabase",

@@ -270,7 +270,7 @@ describe("who runs the site, and how to get in touch", () => {
       expect(screen.getByText(processor.name, { selector: "dt" })).toBeInTheDocument();
       expect(container.textContent).toContain(processor.does);
     }
-    expect(container.textContent).toContain("Frankfurt, Germany (Vercel region fra1)");
+    expect(container.textContent).not.toMatch(/vercel/i);
     expect(container.textContent).toContain(otherProcessors());
   });
 });
