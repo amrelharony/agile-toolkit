@@ -55,6 +55,7 @@ import {
   normalizeKickoff,
   readKickoffs,
 } from "@/lib/kickoff/model";
+import { AMR_READY_TO_GO } from "@/lib/mascot/pictures/ready-to-go";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Kickoff } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -322,6 +323,7 @@ export function KickoffClient() {
           {kickoffs.length === 0 ? (
             <>
               <EmptyState
+                picture={AMR_READY_TO_GO}
                 icon={PlaneTakeoff}
                 action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
               >

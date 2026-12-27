@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { sourceLabel } from "@/lib/handoffs/registry";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { BUG_PRIORITIES, BUG_SEVERITIES, type BugReport } from "@/lib/stores/workspace-types";
 import {
   FIX_BY_DAYS,
@@ -179,7 +181,11 @@ export function AllBugs({
         rows={rows}
         rowKey={(b) => b.id}
         onRowClick={(b) => onOpen(b.id)}
-        emptyState="No bugs match these filters."
+        emptyState={
+          <AmrBeside picture={AMR_NO_MATCH_FILTER} className="mx-auto w-fit">
+            No bugs match these filters.
+          </AmrBeside>
+        }
       />
       <p className="text-xs text-sub">
         Fix-by targets count from the day a bug is logged: critical {FIX_BY_DAYS.critical} days,

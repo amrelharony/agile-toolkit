@@ -12,11 +12,13 @@
  */
 
 import { useId, useMemo } from "react";
-import { Check, CheckCircle2, History } from "lucide-react";
+import { Check, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { isExampleId } from "@/components/tool-frame/example-data";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
+import { AMR_CHECK_LAST_TIME } from "@/lib/mascot/pictures/check-last-time";
 import { isActionDone } from "@/lib/retro/actions";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroCard as StoredRetroCard } from "@/lib/stores/workspace-types";
@@ -87,19 +89,20 @@ export function LastRetroActions({
       aria-labelledby={headingId}
       className="rounded-lg border border-border bg-card p-3 space-y-2"
     >
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <History className="h-4 w-4 text-accent" aria-hidden="true" />
-        <h2 id={headingId} className="text-sm font-semibold text-text">
-          Actions from the last retro
-        </h2>
-        <span className="min-w-0 text-xs text-sub">
-          {previous.format?.name}
-          {day ? ` · ${day}` : ""}
-        </span>
-      </div>
-      <p className="text-xs text-sub">
-        Check how each one went. Carry over the ones that are still open.
-      </p>
+      <AmrBeside picture={AMR_CHECK_LAST_TIME}>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <h2 id={headingId} className="text-sm font-semibold text-text">
+            Actions from the last retro
+          </h2>
+          <span className="min-w-0 text-xs text-sub">
+            {previous.format?.name}
+            {day ? ` · ${day}` : ""}
+          </span>
+        </div>
+        <p className="mt-1 text-xs text-sub">
+          Check how each one went. Carry over the ones that are still open.
+        </p>
+      </AmrBeside>
       <ul className="space-y-1.5">
         {actions.map((action) => {
           const done = isActionDone(action, targetDone);

@@ -19,6 +19,7 @@ import {
 import { CEREMONY_TIMER_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
+import { AMR_HOURGLASS } from "@/lib/mascot/pictures/hourglass";
 import { useToolSonification } from "@/lib/sonification/use-sonification";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -849,6 +850,7 @@ export function CeremonyTimerClient() {
             </>
           ) : (
             <EmptyState
+              picture={AMR_HOURGLASS}
               icon={Timer}
               action={untouched ? <LoadExampleButton onLoad={loadExample} /> : undefined}
             >

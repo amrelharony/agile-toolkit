@@ -179,7 +179,7 @@ afterEach(() => {
 });
 
 /** Any image but Amr beside an empty state's balloon. */
-const comicArt = () => document.querySelector('img:not([alt="Amr, waiting"])');
+const comicArt = () => document.querySelector('img:not([src^="/mascot/"])');
 
 /**
  * The browser's idle callback, held until `run()`; and every IntersectionObserver

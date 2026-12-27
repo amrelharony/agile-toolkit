@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { nanoid } from "nanoid";
 import { Eye, EyeOff, Lightbulb, Send } from "lucide-react";
 import type { SaveQuizResult } from "@/components/collab/quiz-room";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
@@ -47,6 +48,7 @@ import {
 } from "@/lib/icebreaker/games-store";
 import { cluesLink } from "@/lib/icebreaker/play-pack";
 import type { EscapeRun } from "@/lib/icebreaker/session";
+import { AMR_WELL_PLAYED } from "@/lib/mascot/pictures/well-played";
 import type { PracticeState } from "@/lib/quiz/practice";
 import { useDockTimer } from "@/lib/timer/dock-timer";
 import { undoable } from "@/lib/utils/undoable";
@@ -486,20 +488,24 @@ function EscapeSummary({ run, takeFocus = true }: { run: EscapeRun; takeFocus?: 
   const locks = ESCAPE_LOCK_IDS.length;
   return (
     <section aria-labelledby="ib-escape-done" className="space-y-3">
-      <h4
-        id="ib-escape-done"
-        ref={headingRef}
-        tabIndex={-1}
-        className="font-display text-xl font-bold text-text focus-visible:outline-none"
-      >
-        {opened === locks ? "The release is out" : "Time to talk it over"}
-      </h4>
-      <p className="text-sm text-text">
-        Opened {opened} of {locks} locks in {clockText(seconds)}
-        {hints > 0
-          ? `, with ${plural(hints, "hint")}: ${clockText(seconds + hints * ESCAPE_HINT_SECONDS)} with hints.`
-          : "."}
-      </p>
+      <AmrBeside picture={AMR_WELL_PLAYED}>
+        <div className="space-y-3">
+          <h4
+            id="ib-escape-done"
+            ref={headingRef}
+            tabIndex={-1}
+            className="font-display text-xl font-bold text-text focus-visible:outline-none"
+          >
+            {opened === locks ? "The release is out" : "Time to talk it over"}
+          </h4>
+          <p className="text-sm text-text">
+            Opened {opened} of {locks} locks in {clockText(seconds)}
+            {hints > 0
+              ? `, with ${plural(hints, "hint")}: ${clockText(seconds + hints * ESCAPE_HINT_SECONDS)} with hints.`
+              : "."}
+          </p>
+        </div>
+      </AmrBeside>
       {!run.resultId && <p className="text-sm text-sub">{ESCAPE_NOT_SAVED}</p>}
       <div className="space-y-1">
         <p className="text-sm font-semibold text-text">Talk it over</p>

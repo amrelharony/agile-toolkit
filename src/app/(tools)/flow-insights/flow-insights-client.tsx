@@ -54,6 +54,7 @@ import {
 } from "@/lib/flow/work-types";
 import { FLOW_INSIGHTS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_NEED_MORE } from "@/lib/mascot/pictures/need-more";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   KANBAN_BOARD_ID,
@@ -396,6 +397,7 @@ function FlowInsightsBody({ onPreviewChange }: NextStepPreviewProps = {}) {
   if (!example && !anyFinished(live, false)) {
     return (
       <EmptyState
+        picture={AMR_NEED_MORE}
         icon={ChartColumnStacked}
         action={<LoadExampleButton onLoad={() => setExample(buildExample(today))} />}
       >

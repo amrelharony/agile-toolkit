@@ -46,6 +46,7 @@ import { EditableName } from "@/components/shared/editable-name";
 import { useHistoryLogger, type HistoryLogger } from "@/lib/history/use-history-logger";
 import { STORY_MAPPER_ACTIONS } from "@/lib/history/event-actions";
 import { plural } from "@/lib/charts/chart-text";
+import { AMR_BOARD } from "@/lib/mascot/pictures/board";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -1587,6 +1588,7 @@ export function StoryMapperClient() {
 
           {storyCount === 0 ? (
             <EmptyState
+              picture={AMR_BOARD}
               icon={MapIcon}
               padding="md"
               action={<LoadExampleButton onLoad={loadExampleMap} />}

@@ -15,6 +15,7 @@ import { MIXER_LIMITS, nameKey } from "@/lib/team-mixer/model";
 import { parseNames } from "@/lib/team-mixer/ops";
 import type { MixerPersonRow } from "@/lib/team-mixer/state";
 import { findRosterMember } from "@/lib/team/names";
+import { AMR_TEAM_MIXER } from "@/lib/mascot/pictures/team-mixer";
 
 export interface PeopleCardProps {
   people: readonly MixerPersonRow[];
@@ -96,6 +97,7 @@ export function PeopleCard({
       <div ref={contentRef} className="space-y-4">
         {people.length === 0 && (
           <EmptyState
+            picture={AMR_TEAM_MIXER}
             icon={Users}
             padding="md"
             action={<LoadExampleButton onLoad={onLoadExample} />}

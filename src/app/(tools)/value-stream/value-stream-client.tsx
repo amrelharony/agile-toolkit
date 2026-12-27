@@ -38,6 +38,8 @@ import { fmt } from "@/lib/charts/chart-text";
 import { ragTone } from "@/lib/utils/rag-tone";
 import { undoable, removeWithUndo } from "@/lib/utils/undoable";
 import type { HandoffLink } from "@/lib/handoffs/types";
+import { AMR_CONVEYOR } from "@/lib/mascot/pictures/conveyor";
+import { AMR_NEXT_STEP } from "@/lib/mascot/pictures/next-step";
 import {
   STATE_LABEL,
   VALUE_STREAM_STATES,
@@ -383,7 +385,11 @@ export function ValueStreamClient() {
       )}
 
       {empty ? (
-        <EmptyState icon={Waves} action={<LoadExampleButton onLoad={loadExample} />}>
+        <EmptyState
+          picture={AMR_CONVEYOR}
+          icon={Waves}
+          action={<LoadExampleButton onLoad={loadExample} />}
+        >
           No stages yet. Add the first stage work goes through below, then the next, in order.
         </EmptyState>
       ) : (
@@ -460,6 +466,7 @@ export function ValueStreamClient() {
 
       {!empty && shown.length === 0 && view === "future" && (
         <EmptyState
+          picture={AMR_NEXT_STEP}
           icon={GitCompareArrows}
           padding="md"
           className="mt-4"

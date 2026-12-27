@@ -16,6 +16,9 @@ import {
   type Marks,
   type RoundProgress,
 } from "@/lib/card-decks/model";
+import { AMR_CARD_FAN } from "@/lib/mascot/pictures/card-fan";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
+import { AMR_ROUND_AGAIN } from "@/lib/mascot/pictures/round-again";
 import { cn } from "@/lib/utils";
 import { useFocusAfter } from "../use-focus-after";
 
@@ -242,17 +245,18 @@ export function DeckTable({
           ))}
         </ul>
       ) : progress.total === 0 ? (
-        <EmptyState icon={WalletCards}>
+        <EmptyState picture={AMR_NOTHING_YET} icon={WalletCards}>
           This deck has no cards yet. Add one in the card list below.
         </EmptyState>
       ) : inPlay === 0 ? (
-        <EmptyState icon={WalletCards}>
+        <EmptyState picture={AMR_ROUND_AGAIN} icon={WalletCards}>
           {starredOnly
             ? "Every starred card in this deck is used or hidden. Bring some back in the card list below, or deal from every card."
             : "Every card in this deck is used or hidden. Bring some back in the card list below."}
         </EmptyState>
       ) : done ? (
         <EmptyState
+          picture={AMR_ROUND_AGAIN}
           icon={Shuffle}
           action={
             <Button
@@ -272,7 +276,7 @@ export function DeckTable({
           Every card has been dealt this round. Shuffle to start again.
         </EmptyState>
       ) : (
-        <EmptyState icon={WalletCards}>
+        <EmptyState picture={AMR_CARD_FAN} icon={WalletCards}>
           {`Nothing dealt yet. Deal a card from ${deck.name}, or deal a hand for small groups.`}
         </EmptyState>
       )}

@@ -13,6 +13,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { CalloutAlert } from "@/components/shared/callout-alert";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionCard } from "@/components/shared/section-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
@@ -38,6 +39,9 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MOOD_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_LOW_MOOD } from "@/lib/mascot/pictures/low-mood";
+import { AMR_MOOD_CARDS } from "@/lib/mascot/pictures/mood-cards";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { addToRoster, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
@@ -443,22 +447,24 @@ export function MoodTrackerClient() {
       </KpiGrid>
 
       {streak && streakItem && (
-        <CalloutAlert tone="warning" className="mb-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              <strong>Low mood for {streak.days} check-in days in a row.</strong> The team averaged{" "}
-              {fmt(streak.average)} out of 5, {streakSpan(streak)}.
-            </span>
-            <SendToMenu
-              routes={["retro-topic"]}
-              item={streakItem}
-              sentTo={preview ? undefined : streakLinks(settings, streak)}
-              getLinks={() => streakLinks(settingsDoc(), streak)}
-              disabled={preview}
-              onLinksChange={(update) => writeSettings((d) => withStreakLinks(d, streak, update))}
-              itemLabels={{ "retro-topic": "Retro topic (no names)" }}
-            />
-          </div>
+        <CalloutAlert tone="warning" icon={null} className="mb-4">
+          <AmrBeside picture={AMR_LOW_MOOD}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong>Low mood for {streak.days} check-in days in a row.</strong> The team
+                averaged {fmt(streak.average)} out of 5, {streakSpan(streak)}.
+              </span>
+              <SendToMenu
+                routes={["retro-topic"]}
+                item={streakItem}
+                sentTo={preview ? undefined : streakLinks(settings, streak)}
+                getLinks={() => streakLinks(settingsDoc(), streak)}
+                disabled={preview}
+                onLinksChange={(update) => writeSettings((d) => withStreakLinks(d, streak, update))}
+                itemLabels={{ "retro-topic": "Retro topic (no names)" }}
+              />
+            </div>
+          </AmrBeside>
         </CalloutAlert>
       )}
 
@@ -558,6 +564,7 @@ export function MoodTrackerClient() {
 
         {!hasAny ? (
           <EmptyState
+            picture={AMR_MOOD_CARDS}
             icon={Smile}
             action={
               <LoadExampleButton onLoad={() => setExample(buildExample())} className="mt-4" />
@@ -577,10 +584,16 @@ export function MoodTrackerClient() {
                 <DailyMoodChart data={series} />
               </ChartFigure>
             ) : (
-              <p className="text-sm text-sub">No check-ins in the last {MOOD_WINDOW_DAYS} days.</p>
+              <AmrBeside picture={AMR_NOTHING_YET}>
+                <p className="text-sm text-sub">
+                  No check-ins in the last {MOOD_WINDOW_DAYS} days.
+                </p>
+              </AmrBeside>
             )}
             {summary.average === null && summary.checkIns > 0 && (
               <NotEnoughData
+                // Amr already stands above when the last days have no check-ins.
+                amr={series.length > 0}
                 className="mt-3"
                 have={summary.checkIns}
                 need="average"

@@ -9,6 +9,7 @@ import { useRef, useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { AiSuggestions } from "@/components/ai";
 import { doneLine, type AiSuggestionsProps } from "@/components/ai/ai-suggestions";
+import { AMR_YOU_DECIDE } from "@/lib/mascot/pictures/you-decide";
 
 afterEach(() => cleanup());
 
@@ -20,21 +21,26 @@ describe("AiSuggestions", () => {
     const { container } = render(
       <AiSuggestions items={[evil]} onAccept={() => {}} onDismiss={() => {}} source="ai" />
     );
-    expect(container.querySelector("img")).toBeNull();
+    // The only picture is the card's own Amr, never one from the answer.
+    const pictures = [...container.querySelectorAll("img")].map((i) => i.getAttribute("src"));
+    expect(pictures).toEqual([AMR_YOU_DECIDE.src]);
     expect(container.querySelector("a")).toBeNull();
     expect(container.querySelector("strong")).toBeNull();
     expect(screen.getByText(evil)).toBeInTheDocument();
   });
 
   it("says where the items came from", () => {
-    const { rerender } = render(
+    const { container, rerender } = render(
       <AiSuggestions items={ITEMS} onAccept={() => {}} onDismiss={() => {}} source="ai" />
     );
     expect(screen.getByText("Suggested by Amr's AI. Check before you add.")).toBeInTheDocument();
+    expect(container.querySelector("img")).toHaveAttribute("alt", "");
     rerender(
       <AiSuggestions items={ITEMS} onAccept={() => {}} onDismiss={() => {}} source="fallback" />
     );
     expect(screen.getByText("Suggested without AI. Check before you add.")).toBeInTheDocument();
+    // His robot helper had no part in these.
+    expect(container.querySelector("img")).toBeNull();
   });
 
   it("adds one item, which then leaves the list", () => {

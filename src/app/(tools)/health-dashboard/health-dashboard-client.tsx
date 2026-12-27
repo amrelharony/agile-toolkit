@@ -18,6 +18,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { ActionRow } from "@/components/shared/action-row";
 import { SectionCard } from "@/components/shared/section-card";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
@@ -43,6 +44,8 @@ import {
 } from "@/lib/health-dashboard/settings";
 import { dashboardKpis, overallHealth, type HealthKpi } from "@/lib/health-dashboard/kpis";
 import { healthVerdict } from "@/lib/health-dashboard/verdict";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
+import { AMR_TEAM_DASHBOARD } from "@/lib/mascot/pictures/team-dashboard";
 import { useToday } from "../health-check/use-today";
 import { FullInsightsPanel } from "./components/full-insights-panel";
 import { KpiCard } from "./components/kpi-card";
@@ -160,6 +163,8 @@ export function HealthDashboardClient() {
   );
   const overall = overallHealth(kpis);
   const verdict = healthVerdict(kpis);
+  const lights = kpis.flatMap((k) => k.status ?? []);
+  const onTrack = lights.length > 0 && lights.every((s) => s === "green");
   const markdown = toMarkdown({ kpis, overall, verdict, settings, today });
   const anyData = kpis.some((k) => k.hasData);
 
@@ -269,6 +274,7 @@ export function HealthDashboardClient() {
 
       {!anyData && !preview ? (
         <EmptyState
+          picture={AMR_TEAM_DASHBOARD}
           icon={LayoutDashboard}
           action={<LoadExampleButton onLoad={() => setExample(buildExample())} />}
         >
@@ -289,9 +295,12 @@ export function HealthDashboardClient() {
       ) : (
         <>
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-            <p className="min-w-0 flex-1 text-sm font-medium text-text" aria-live="polite">
-              {verdict}
-            </p>
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              {onTrack && <AmrStill picture={AMR_CLEAR_ROAD} size="sm" decorative />}
+              <p className="min-w-0 flex-1 text-sm font-medium text-text" aria-live="polite">
+                {verdict}
+              </p>
+            </div>
             <ActionRow>
               <AiPromptGenerator config={promptConfig} />
               <ExportButton filename="team-health" markdown={markdown} clipboardText={markdown} />

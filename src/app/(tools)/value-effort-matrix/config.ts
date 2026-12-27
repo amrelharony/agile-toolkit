@@ -1,6 +1,7 @@
 import { Grid3X3 } from "lucide-react";
 import type { MethodToolConfig } from "@/components/prioritization/method-tool";
 import { VALUE_EFFORT_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_VALUE_BOARD } from "@/lib/mascot/pictures/value-board";
 import { buildExample } from "./example";
 
 /**
@@ -15,6 +16,7 @@ export const VE_CONFIG: MethodToolConfig = {
   description:
     "Place items by value (the backlog's Fibonacci value, 8 or more is high) and effort (1–10, 6 or more is high) into Quick Wins, Big Bets, Fill-Ins and Time Wasters.",
   icon: Grid3X3,
+  picture: AMR_VALUE_BOARD,
   noun: { one: "item", many: "items" },
   titleLabel: "Item title",
   titlePlaceholder: "e.g. Saved filters on the board",

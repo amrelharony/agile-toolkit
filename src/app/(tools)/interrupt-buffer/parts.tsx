@@ -9,12 +9,14 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, Save } from "lucide-react";
 import { AiButton } from "@/components/ai";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { INTERRUPT_KINDS, TOOL_TEXT_MAX, type Sprint } from "@/lib/stores/workspace-types";
 import { interruptClassifyTask } from "@/lib/ai/tasks/interrupt-buffer.lite";
+import { AMR_OVER_CAPACITY } from "@/lib/mascot/pictures/over-capacity";
 import {
   BUFFER_FORM_TEXT,
   BUFFER_PCT_MAX,
@@ -360,10 +362,12 @@ export function EmergencyPanel({
       </h3>
       {!run ? (
         <>
-          <p className="text-sm text-text">
-            Unplanned work now eats into the sprint goal. Take the steps below in order, with the
-            Product Owner.
-          </p>
+          <AmrBeside picture={AMR_OVER_CAPACITY}>
+            <p className="text-sm text-text">
+              Unplanned work now eats into the sprint goal. Take the steps below in order, with the
+              Product Owner.
+            </p>
+          </AmrBeside>
           <Button
             type="button"
             size="sm"

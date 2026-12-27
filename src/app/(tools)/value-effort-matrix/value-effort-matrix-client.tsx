@@ -361,6 +361,7 @@ export function ValueEffortMatrixClient() {
 
         {ranked.length === 0 ? (
           <EmptyState
+            picture={VE_CONFIG.picture}
             icon={Grid3X3}
             action={
               <LoadExampleButton

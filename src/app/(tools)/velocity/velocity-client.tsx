@@ -32,6 +32,7 @@ import { enoughData, MIN_SAMPLE, needMore } from "@/lib/analytics/min-sample";
 import { stdDev } from "@/lib/analytics/anomaly";
 import { nextValue } from "@/lib/analytics/next-value";
 import { mannKendall } from "@/lib/analytics/trend-test";
+import { AMR_VELOCITY } from "@/lib/mascot/pictures/velocity";
 import { DEFAULT_VELOCITY_WINDOW, fitLine } from "@/lib/sprints/metrics";
 import { fmt, points } from "@/lib/sprints/hub-view";
 import { useSprintMigrationStatus } from "@/lib/sprints/migration-status";
@@ -461,6 +462,7 @@ export function VelocityClient() {
   if (rows.length === 0) {
     return wrap(
       <EmptyState
+        picture={AMR_VELOCITY}
         icon={Activity}
         action={
           <div className="flex flex-wrap justify-center gap-2">
@@ -641,6 +643,7 @@ export function VelocityClient() {
           unit={["finished sprint", "finished sprints"]}
           action="Close"
           what="a trend line"
+          amr
         />
       )}
 

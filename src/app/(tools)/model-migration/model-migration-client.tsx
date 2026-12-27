@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Repeat, Plus, Trash2, CheckCircle2, Circle } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
@@ -19,6 +20,7 @@ import { MIGRATION_ID, defaultMigration } from "@/lib/model-migration/default-mi
 import { generateModelMigrationPrompts } from "@/lib/ai-prompts/model-migration";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MODEL_MIGRATION_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 
 // Synced workspace singleton (was isolated localStorage), so MCP migration
 // writes round-trip into the UI. The returned setters mirror the old store API.
@@ -190,8 +192,13 @@ export function ModelMigrationClient() {
           <div className="mt-3 w-full bg-surface-deep h-2 rounded overflow-hidden">
             <div className="h-2 bg-success" style={{ width: `${pct}%` }} />
           </div>
-          <div className="mt-2 text-xs text-sub">
-            {done}/{steps.length} steps complete ({pct}%)
+          <div className="mt-2 flex items-center gap-3 text-xs text-sub">
+            {done > 0 && done === steps.length && (
+              <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />
+            )}
+            <span>
+              {done}/{steps.length} steps complete ({pct}%)
+            </span>
           </div>
         </SectionCard>
 

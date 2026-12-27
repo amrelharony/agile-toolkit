@@ -1,6 +1,7 @@
 import { Square } from "lucide-react";
 import type { MethodToolConfig } from "@/components/prioritization/method-tool";
 import { EISENHOWER_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_FOUR_SQUARES } from "@/lib/mascot/pictures/four-squares";
 import { buildExample } from "./example";
 import { EisenhowerInputs } from "./inputs";
 
@@ -17,6 +18,7 @@ export const EIS_CONFIG: MethodToolConfig = {
   description:
     "Answer two questions per task (is it urgent, is it important) and add a due date if it has one: the matrix sorts it into Do, Schedule, Delegate or Delete.",
   icon: Square,
+  picture: AMR_FOUR_SQUARES,
   noun: { one: "task", many: "tasks" },
   titleLabel: "Task",
   titlePlaceholder: "e.g. Send the board pack to finance",

@@ -20,7 +20,9 @@
 import { useEffect, useId, useRef, type RefObject } from "react";
 import { Eye, RotateCcw, Square } from "lucide-react";
 import { ChoiceAnswerForm } from "@/components/collab/vote-room/choice-answer-form";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
+import { AMR_PASS_IT_ON } from "@/lib/mascot/pictures/pass-it-on";
 import type { ChoiceDraft } from "@/lib/realtime/vote-room/choice";
 import type { VoteSubmitResult } from "@/lib/realtime/vote-room/use-vote-room";
 import { KNOW_JOHARI_PASS_NOTE } from "@/lib/site/know-disclosure";
@@ -125,9 +127,11 @@ export function JohariPass({
           String(KNOW_JOHARI_MIN)
         )}
       </p>
-      <p ref={statusRef} tabIndex={-1} className="text-sm font-medium text-text outline-none">
-        {passStatus(people)}
-      </p>
+      <AmrBeside picture={AMR_PASS_IT_ON}>
+        <p ref={statusRef} tabIndex={-1} className="text-sm font-medium text-text outline-none">
+          {passStatus(people)}
+        </p>
+      </AmrBeside>
       {!full && (
         <div className="min-w-0 space-y-2 rounded-lg border border-border bg-surface p-3">
           <h4 className="break-words text-sm font-semibold text-text">Words that fit {name}</h4>

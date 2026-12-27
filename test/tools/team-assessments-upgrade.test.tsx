@@ -1305,6 +1305,7 @@ describe("Team Assessments: Levels of conflict, just you (P3.1b)", () => {
     act(() => usePresentation.setState({ presenting: true }));
     expect(screen.queryByTestId("conflict-view")).toBeNull();
     expect(screen.getByText(HIDDEN_WHILE_PRESENTING)).toBeInTheDocument();
+    expect(document.querySelector('img[src*="kept-private"]')).toHaveAttribute("alt", "");
   });
 
   it("hides the conflict form while presenting", async () => {

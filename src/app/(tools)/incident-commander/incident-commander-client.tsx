@@ -52,6 +52,7 @@ import {
   statusPatch,
   weeklyStarts,
 } from "@/lib/incidents/recovery";
+import { AMR_NO_INCIDENT } from "@/lib/mascot/pictures/no-incident";
 import type { Incident, IncidentStatus, Severity, TimelineEntry } from "./types";
 import {
   SEVERITY_BADGE_CLASS,
@@ -607,7 +608,7 @@ export function IncidentCommanderClient() {
       </div>
 
       {active.length === 0 ? (
-        <EmptyState icon={CheckCircle2} className="mb-6">
+        <EmptyState picture={AMR_NO_INCIDENT} icon={CheckCircle2} className="mb-6">
           No active incidents. When a new one is declared it will appear here with timeline log and
           comms templates.
         </EmptyState>

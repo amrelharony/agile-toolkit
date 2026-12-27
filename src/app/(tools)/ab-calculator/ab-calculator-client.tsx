@@ -40,6 +40,7 @@ import {
 import { HYPOTHESIS_TRACKER_ID } from "@/lib/hypotheses/model";
 import { AB_CALCULATOR_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_HYPOTHESIS } from "@/lib/mascot/pictures/hypothesis";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   AbDecision,
@@ -579,7 +580,11 @@ export function AbCalculatorClient() {
 
           <SectionCard title={`Saved tests (${tests.length})`} icon={ListChecks}>
             {tests.length === 0 ? (
-              <EmptyState icon={FlaskConical} action={<LoadExampleButton onLoad={loadExample} />}>
+              <EmptyState
+                picture={AMR_HYPOTHESIS}
+                icon={FlaskConical}
+                action={<LoadExampleButton onLoad={loadExample} />}
+              >
                 No saved tests yet. Plan one above and save it to keep its counts and decision, or
                 load an example to see a finished test read.
               </EmptyState>

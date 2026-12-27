@@ -10,6 +10,8 @@
  */
 
 import { Trophy } from "lucide-react";
+import { AmrBeside } from "@/components/shared/amr-still";
+import { AMR_LEADERBOARD } from "@/lib/mascot/pictures/leaderboard";
 import { cn } from "@/lib/utils";
 import type { QuizBoardRow } from "@/lib/realtime/quiz-room/protocol";
 
@@ -29,6 +31,8 @@ export interface QuizBoardProps {
   size?: "md" | "lg";
   /** Show what the last question gave each player ("+850"). Default true. */
   showGain?: boolean;
+  /** Amr with a podium in place of the trophy: a player's own screen. */
+  amr?: boolean;
   className?: string;
 }
 
@@ -45,23 +49,27 @@ export function QuizBoard({
   headingLevel = 2,
   size = "md",
   showGain = true,
+  amr = false,
   className,
 }: QuizBoardProps) {
   const Heading = headingLevel === 3 ? "h3" : "h2";
   // By place, not by row: nobody level with someone on the board is left off it.
   const shown = rows.filter((r, i) => i === 0 || r.rank <= top);
   const lg = size === "lg";
+  const heading = (
+    <Heading
+      className={cn(
+        "flex items-center gap-1.5 font-semibold text-text",
+        lg ? "text-2xl" : "text-base"
+      )}
+    >
+      {!amr && <Trophy className={lg ? "h-6 w-6" : "h-4 w-4"} aria-hidden="true" />}
+      {title}
+    </Heading>
+  );
   return (
     <section className={cn("min-w-0 space-y-2", className)}>
-      <Heading
-        className={cn(
-          "flex items-center gap-1.5 font-semibold text-text",
-          lg ? "text-2xl" : "text-base"
-        )}
-      >
-        <Trophy className={lg ? "h-6 w-6" : "h-4 w-4"} aria-hidden="true" />
-        {title}
-      </Heading>
+      {amr ? <AmrBeside picture={AMR_LEADERBOARD}>{heading}</AmrBeside> : heading}
       {shown.length === 0 ? (
         <p className={cn("text-sub", lg ? "text-lg" : "text-sm")}>
           Nobody has answered yet, so there&apos;s no one on the board.

@@ -10,6 +10,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
@@ -51,6 +52,8 @@ import {
 } from "@/lib/releases/notes";
 import { EPIC_ROADMAP_ID } from "@/lib/roadmap/epic-source";
 import type { AiSource } from "@/lib/ai/task-types";
+import { AMR_DORA } from "@/lib/mascot/pictures/dora";
+import { AMR_READY_TO_GO } from "@/lib/mascot/pictures/ready-to-go";
 import { releaseStats, shipEvents } from "@/lib/releases/model";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -249,6 +252,9 @@ export function ReleaseReadinessClient() {
     labelOf,
     next: next ? verdicts.get(next.id) : undefined,
   });
+  // The verdict leads with the next release until enough have shipped: is it ready?
+  const nextGates = quotable ? [] : (rows.find((x) => x.release.id === next?.id)?.results ?? []);
+  const nextReady = nextGates.length > 0 && nextGates.every((g) => g.passed);
   const gates = storedGates(doc);
   const markdown = toMarkdown({
     today,
@@ -652,7 +658,12 @@ export function ReleaseReadinessClient() {
           />
         </KpiGrid>
 
-        {doc.releases.length > 0 && <p className="text-sm font-medium text-text">{verdict}</p>}
+        {doc.releases.length > 0 && (
+          <div className="flex items-center gap-3">
+            {nextReady && <AmrStill picture={AMR_READY_TO_GO} size="sm" decorative />}
+            <p className="min-w-0 flex-1 text-sm font-medium text-text">{verdict}</p>
+          </div>
+        )}
 
         <SectionCard title="Add a release" icon={Plus} titleSize="lg">
           <div ref={addRef}>
@@ -675,6 +686,7 @@ export function ReleaseReadinessClient() {
 
         {doc.releases.length === 0 ? (
           <EmptyState
+            picture={AMR_DORA}
             icon={Rocket}
             action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
           >

@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { errorMessage, portalApi, type GuestbookNoteRow } from "./portal-api";
 
 function when(iso: string): string {
@@ -100,7 +102,11 @@ export function GuestbookView({
   const shown = notes.filter((n) => n.approved_at);
   return (
     <div className="space-y-4">
-      {waiting.length === 0 ? <p className="text-sm text-sub">No notes waiting.</p> : null}
+      {waiting.length === 0 ? (
+        <AmrBeside picture={AMR_NOTHING_YET}>
+          <p className="text-sm text-sub">No notes waiting.</p>
+        </AmrBeside>
+      ) : null}
       {waiting.map((note) => (
         <NoteCard key={note.id} note={note} onChanged={onChanged} />
       ))}

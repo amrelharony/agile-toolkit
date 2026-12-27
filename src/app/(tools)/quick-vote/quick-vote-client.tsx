@@ -20,6 +20,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { QUICK_VOTE_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
 import { generateQuickVotePrompts } from "@/lib/ai-prompts/quick-vote";
+import { AMR_QUICK_VOTE } from "@/lib/mascot/pictures/quick-vote";
 import { putBack } from "@/lib/utils/put-back";
 import { keptNote } from "@/lib/utils/undo-note";
 import { stillSaved } from "@/lib/utils/still-saved";
@@ -708,6 +709,7 @@ export function QuickVoteClient() {
             <SectionCard title="Results" icon={BarChart3}>
               {results.length === 0 ? (
                 <EmptyState
+                  picture={AMR_QUICK_VOTE}
                   icon={BarChart3}
                   action={<LoadExampleButton onLoad={() => setExample(buildExample())} />}
                 >

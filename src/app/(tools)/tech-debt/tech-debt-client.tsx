@@ -8,6 +8,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
@@ -31,6 +32,8 @@ import { sendHandoff } from "@/lib/handoffs/send";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { TECH_DEBT_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_BROOM } from "@/lib/mascot/pictures/broom";
 import { selectCadenceDoc, useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Story, TechDebtItem } from "@/lib/stores/workspace-types";
@@ -460,6 +463,7 @@ export function TechDebtClient() {
           {records.length === 0 ? (
             !formOpen && (
               <EmptyState
+                picture={AMR_BROOM}
                 icon={Wrench}
                 action={
                   <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -473,7 +477,10 @@ export function TechDebtClient() {
             )
           ) : (
             <>
-              <p className="text-sm font-medium text-text">{verdict}</p>
+              <div className="flex items-center gap-3">
+                {summary.open === 0 && <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />}
+                <p className="min-w-0 text-sm font-medium text-text">{verdict}</p>
+              </div>
 
               <KpiGrid cols={[2, 3, 3, 5]} marginBottom="none">
                 <StatCard

@@ -21,6 +21,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { generateSprintReviewPrompts } from "@/lib/ai-prompts/sprint-review";
 import { useHistoryStore } from "@/lib/history/history-store";
 import { selectEvents } from "@/lib/history/selectors";
+import { AMR_DEMO } from "@/lib/mascot/pictures/demo";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { SprintReview } from "@/lib/stores/workspace-types";
@@ -399,6 +400,7 @@ function ReviewScreen({
 
       {empty && onLoadExample && (
         <EmptyState
+          picture={AMR_DEMO}
           icon={Presentation}
           padding="md"
           action={<LoadExampleButton label="See an example review" onLoad={onLoadExample} />}
@@ -411,7 +413,9 @@ function ReviewScreen({
         </EmptyState>
       )}
 
-      {sprint && facts && <GoalCard sprint={sprint} facts={facts} example={example} />}
+      {sprint && facts && (
+        <GoalCard sprint={sprint} facts={facts} example={example} amr={!(empty && onLoadExample)} />
+      )}
 
       {!sprint && (
         <SectionCard

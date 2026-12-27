@@ -81,6 +81,7 @@ import {
   withSprint,
   withSprintName,
 } from "@/lib/health-check/score";
+import { AMR_TRAFFIC_LIGHT } from "@/lib/mascot/pictures/traffic-light";
 import { healthTrendRows, healthTrendText } from "./chart-text";
 import { DayField } from "./day-field";
 import { DimensionForm, type NewDimension } from "./dimension-form";
@@ -726,6 +727,7 @@ export function HealthCheckClient() {
                 unit={["saved check", "saved checks"]}
                 action="Save"
                 what="health over time"
+                amr
               />
             )}
           </SectionCard>
@@ -801,6 +803,7 @@ export function HealthCheckClient() {
           </SectionCard>
         ) : (
           <EmptyState
+            picture={AMR_TRAFFIC_LIGHT}
             icon={HeartPulse}
             action={
               isBlank ? (

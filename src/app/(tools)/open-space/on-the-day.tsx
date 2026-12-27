@@ -12,8 +12,10 @@
 import type { ReactNode } from "react";
 import Link from "@/components/motion/transition-link";
 import { Clock, Lightbulb } from "lucide-react";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { useClientToday } from "@/hooks/use-client-today";
+import { AMR_THAT_IS_A_WRAP } from "@/lib/mascot/pictures/that-is-a-wrap";
 import {
   OPEN_SPACE_CREDIT,
   OPEN_SPACE_PRINCIPLES,
@@ -85,7 +87,11 @@ export function OnTheDay({ event }: { event: OpenSpaceEvent }) {
       </p>
     );
   } else if (!now && !next) {
-    body = <p className="text-sm text-sub">The last slot is over for today.</p>;
+    body = (
+      <AmrBeside picture={AMR_THAT_IS_A_WRAP}>
+        <p className="text-sm text-sub">The last slot is over for today.</p>
+      </AmrBeside>
+    );
   } else {
     body = (
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2">

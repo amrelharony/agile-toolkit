@@ -16,6 +16,7 @@ import {
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ActionRow } from "@/components/shared/action-row";
 import { DataTable } from "@/components/shared/data-table";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -38,6 +39,8 @@ import type {
 import { findRosterMember } from "@/lib/team/names";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { plural } from "@/lib/charts/chart-text";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
+import { AMR_ROLE_CARDS } from "@/lib/mascot/pictures/role-cards";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import { undoNote } from "@/lib/utils/undo-note";
@@ -460,6 +463,7 @@ export function RACIClient() {
 
       {empty && !preview && (
         <EmptyState
+          picture={AMR_ROLE_CARDS}
           icon={Grid3X3}
           action={
             <div className="flex flex-wrap justify-center gap-2">
@@ -521,10 +525,15 @@ export function RACIClient() {
               }
             >
               {issues.length + warnings.length === 0 ? (
-                <p className="text-sm text-success">
-                  Every assigned activity has one Accountable and someone Responsible, and no one
-                  carries too much.
-                </p>
+                <div className="flex items-center gap-3">
+                  {unassigned.length === 0 && (
+                    <AmrStill picture={AMR_CLEAR_ROAD} size="sm" decorative />
+                  )}
+                  <p className="min-w-0 text-sm text-success">
+                    Every assigned activity has one Accountable and someone Responsible, and no one
+                    carries too much.
+                  </p>
+                </div>
               ) : (
                 <ul className="space-y-1.5 text-sm" aria-label="Checks">
                   {issues.map((i) => (

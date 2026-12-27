@@ -9,6 +9,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
@@ -37,6 +38,9 @@ import {
 } from "@/lib/flags/model";
 import { FEATURE_FLAG_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_FEATURE_FLAGS } from "@/lib/mascot/pictures/feature-flags";
+import { AMR_NEEDS_AN_OWNER } from "@/lib/mascot/pictures/needs-an-owner";
 import { RELEASE_DOC_ID } from "@/lib/releases/gates";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { FeatureFlag, HandoffLink } from "@/lib/stores/workspace-types";
@@ -393,6 +397,7 @@ export function FeatureFlagTrackerClient() {
         {flags.length === 0 ? (
           !legacyPending && (
             <EmptyState
+              picture={AMR_FEATURE_FLAGS}
               icon={ToggleLeft}
               action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
             >
@@ -435,15 +440,22 @@ export function FeatureFlagTrackerClient() {
               />
             </KpiGrid>
 
-            <div className="space-y-1">
-              <p className="text-sm font-medium text-text">{verdict}</p>
-              {summary.noOwner > 0 && (
-                <p className="text-xs text-sub">
-                  {summary.noOwner === 1
-                    ? "1 flag not retired has no owner. Somebody has to remove it: pick one with Edit."
-                    : `${summary.noOwner} flags not retired have no owner. Somebody has to remove them: pick an owner with Edit.`}
-                </p>
+            <div className="flex items-center gap-3">
+              {summary.noOwner > 0 ? (
+                <AmrStill picture={AMR_NEEDS_AN_OWNER} size="sm" decorative />
+              ) : (
+                summary.live === 0 && <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />
               )}
+              <div className="min-w-0 space-y-1">
+                <p className="text-sm font-medium text-text">{verdict}</p>
+                {summary.noOwner > 0 && (
+                  <p className="text-xs text-sub">
+                    {summary.noOwner === 1
+                      ? "1 flag not retired has no owner. Somebody has to remove it: pick one with Edit."
+                      : `${summary.noOwner} flags not retired have no owner. Somebody has to remove them: pick an owner with Edit.`}
+                  </p>
+                )}
+              </div>
             </div>
 
             <section aria-label="Flags" className="space-y-2">

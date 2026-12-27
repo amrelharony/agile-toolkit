@@ -28,6 +28,8 @@ import { sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { PREMORTEM_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_CRYSTAL_BALL } from "@/lib/mascot/pictures/crystal-ball";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
@@ -493,6 +495,7 @@ export function PremortemClient() {
 
       {none && (
         <EmptyState
+          picture={AMR_CRYSTAL_BALL}
           icon={ScrollText}
           className="mb-4"
           action={<LoadExampleButton onLoad={loadExample} />}
@@ -653,6 +656,7 @@ export function PremortemClient() {
             </p>
             {selected.causes.length === 0 && selected.phase !== "write" ? (
               <EmptyState
+                picture={AMR_NOTHING_YET}
                 icon={ScrollText}
                 padding="md"
                 action={

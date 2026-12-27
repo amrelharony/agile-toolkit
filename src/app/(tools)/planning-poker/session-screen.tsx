@@ -31,6 +31,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { SectionCard } from "@/components/shared/section-card";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { IconButton } from "@/components/ui/icon-button";
@@ -56,6 +57,9 @@ import {
   type Consensus,
   type ConsensusLevel,
 } from "@/lib/estimation/consensus";
+import { AMR_CARD_FAN } from "@/lib/mascot/pictures/card-fan";
+import { AMR_FAR_APART } from "@/lib/mascot/pictures/far-apart";
+import { AMR_WAITING_FOR_HOST } from "@/lib/mascot/pictures/waiting-for-host";
 import { AcceptEstimate } from "./accept-estimate";
 import { AddStoryForm } from "./add-story-form";
 import { CardReferencePanel } from "./card-reference";
@@ -860,7 +864,12 @@ export function SessionScreen({
               </CardContent>
             </Card>
           ) : (
-            <EmptyState icon={ListPlus} padding="md" className="border-border">
+            <EmptyState
+              picture={isHost ? AMR_CARD_FAN : AMR_WAITING_FOR_HOST}
+              icon={ListPlus}
+              padding="md"
+              className="border-border"
+            >
               {isHost
                 ? "Add a story to begin estimating: type it in the queue, or paste a list."
                 : "Waiting for the host to add a story."}
@@ -941,12 +950,16 @@ export function SessionScreen({
                           tone ? CONSENSUS_TONES[tone].box : "border-border bg-surface-deep"
                         }`}
                       >
-                        <span
-                          aria-hidden="true"
-                          className={`mt-1.5 h-3 w-3 rounded-full shrink-0 ${
-                            tone ? CONSENSUS_TONES[tone].dot : "bg-sub"
-                          }`}
-                        />
+                        {tone === "spread" ? (
+                          <AmrStill picture={AMR_FAR_APART} size="sm" decorative />
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className={`mt-1.5 h-3 w-3 rounded-full shrink-0 ${
+                              tone ? CONSENSUS_TONES[tone].dot : "bg-sub"
+                            }`}
+                          />
+                        )}
                         <div className="flex min-w-0 flex-col gap-0.5">
                           {consensusTag && (
                             <span

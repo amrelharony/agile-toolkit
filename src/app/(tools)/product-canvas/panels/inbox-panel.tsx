@@ -16,8 +16,11 @@
 import Link from "@/components/motion/transition-link";
 import { Merge, Vote } from "lucide-react";
 import { undoNote } from "@/lib/utils/undo-note";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
+import { AMR_STICKY_NOTE } from "@/lib/mascot/pictures/sticky-note";
 import { IDEA_STATUS_LABEL, possibleDuplicates } from "@/lib/product-canvas/fields";
 import {
   INBOX_FILTERS,
@@ -147,11 +150,13 @@ export function InboxPanel({
       </div>
 
       {shown.length === 0 ? (
-        <p className="text-sm text-sub">
-          {counts.all === 0
-            ? "No ideas yet. Log the first one above."
-            : `No ${INBOX_FILTER_LABEL[filter].toLowerCase()} ideas.`}
-        </p>
+        <AmrBeside picture={counts.all === 0 ? AMR_STICKY_NOTE : AMR_NO_MATCH_FILTER}>
+          <p className="text-sm text-sub">
+            {counts.all === 0
+              ? "No ideas yet. Log the first one above."
+              : `No ${INBOX_FILTER_LABEL[filter].toLowerCase()} ideas.`}
+          </p>
+        </AmrBeside>
       ) : (
         <ul aria-label="Ideas" className="space-y-1.5">
           {shown.map((c) => {

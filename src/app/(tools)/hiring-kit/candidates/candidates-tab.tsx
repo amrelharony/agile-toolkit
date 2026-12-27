@@ -3,6 +3,7 @@
 import { forwardRef, useRef, useState } from "react";
 import { LockOpen, UserPlus } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -25,6 +26,7 @@ import {
 import { putBackCandidates, takeCandidates, writeCandidates } from "@/lib/hiring/candidates/store";
 import { isLocked, unlockedPlan } from "@/lib/hiring/lock";
 import { HIRING_KIT_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { HIRING_CANDIDATES_NOTICE } from "@/lib/site/hiring-disclosure";
 import type { HiringPlan } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -209,7 +211,9 @@ export function CandidatesTab({
                 </p>
               )}
               {mine.length === 0 ? (
-                <p className="text-sm text-sub">No candidate for this role yet.</p>
+                <AmrBeside picture={AMR_NOTHING_YET}>
+                  <p className="text-sm text-sub">No candidate for this role yet.</p>
+                </AmrBeside>
               ) : (
                 <ul className="space-y-2" aria-label={`Candidates for ${plan.role}`}>
                   {mine.map((c) => (

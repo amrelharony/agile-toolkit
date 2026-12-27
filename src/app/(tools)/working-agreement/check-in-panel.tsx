@@ -299,6 +299,7 @@ export function CheckInHistory({
         </ChartFigure>
       ) : (
         <NotEnoughData
+          amr
           have={points.length}
           need={TREND_MIN_ROUNDS}
           unit={["check-in", "check-ins"]}

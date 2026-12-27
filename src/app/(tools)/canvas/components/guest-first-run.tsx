@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Eye, Hourglass, Loader2 } from "lucide-react";
+import { Eye, Loader2 } from "lucide-react";
+import { AmrStill } from "@/components/shared/amr-still";
+import { AMR_WAITING_FOR_HOST } from "@/lib/mascot/pictures/waiting-for-host";
 import { CANVAS_BOARD_ATTR, claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { BOARD_Z } from "../lib/layers";
 import { BOARD_PANEL_ATTR } from "../hooks/use-tab-navigation";
@@ -36,7 +38,6 @@ export function GuestSyncState({ synced }: { synced: boolean }) {
     return () => clearTimeout(timer);
   }, [synced]);
   if (synced) return null;
-  const Icon = waiting ? Hourglass : Loader2;
   return (
     <div
       role="status"
@@ -45,11 +46,14 @@ export function GuestSyncState({ synced }: { synced: boolean }) {
       data-canvas-export-ignore="true"
       className={`pointer-events-none absolute inset-0 flex items-center justify-center p-4 ${BOARD_Z.syncState}`}
     >
-      <div className="flex items-center gap-2 rounded-full border border-border bg-card/95 px-4 py-2 text-sm text-sub shadow-lg backdrop-blur-sm">
-        <Icon
-          className={`h-4 w-4 shrink-0 ${waiting ? "" : "motion-safe:animate-spin"}`}
-          aria-hidden="true"
-        />
+      <div
+        className={`flex items-center gap-2 border border-border bg-card/95 px-4 py-2 text-sm text-sub shadow-lg backdrop-blur-sm ${waiting ? "rounded-2xl" : "rounded-full"}`}
+      >
+        {waiting ? (
+          <AmrStill picture={AMR_WAITING_FOR_HOST} size="sm" decorative />
+        ) : (
+          <Loader2 className="h-4 w-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+        )}
         {waiting ? "Waiting for the host…" : "Syncing board…"}
       </div>
     </div>

@@ -94,6 +94,9 @@ vi.mock("framer-motion", async () => {
 
 import JoinRoomPage, { metadata } from "@/app/join/[tool]/[code]/page";
 import { JoinRoom } from "@/app/join/[tool]/[code]/join-room";
+import { AMR_BROKEN_LINK } from "@/lib/mascot/pictures/broken-link";
+import { AMR_LEFT_ROOM } from "@/lib/mascot/pictures/left-room";
+import { AMR_WELCOME_IN } from "@/lib/mascot/pictures/welcome-in";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const CODE = "ABCDEFGHJKMN";
@@ -312,15 +315,16 @@ describe("joining with the flag on", () => {
 });
 
 /**
- * /join is bare: no app shell and no Amr, so its ink carries the page (DNA-SPEC
- * §9). The art is decorative and stays out of the accessibility tree.
+ * /join is bare: no app shell and no moving Amr, so a still picture of him
+ * says what the page is about. It stays out of the accessibility tree.
  */
-describe("ink on the join page", () => {
-  const inkIn = (root: ParentNode, name: string) => {
-    const svg = root.querySelector(`svg[data-ink="${name}"]`);
-    expect(svg, name).not.toBeNull();
-    expect(svg!.getAttribute("aria-hidden")).toBe("true");
-    return svg!;
+describe("the picture on the join page", () => {
+  /** The one picture in `root`, silent for a screen reader. */
+  const amrIn = (root: ParentNode) => {
+    const pictures = root.querySelectorAll('img[src^="/mascot/pics/"]');
+    expect(pictures).toHaveLength(1);
+    expect(pictures[0].getAttribute("alt")).toBe("");
+    return pictures[0];
   };
 
   it("scribbles while the room loads", () => {
@@ -331,19 +335,27 @@ describe("ink on the join page", () => {
     expect(html).toContain('aria-hidden="true"');
   });
 
-  it("draws a door over the heading outside the room", () => {
+  it("waves someone in over the heading outside the room", () => {
     renderPage("planning-poker", CODE);
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
     const heading = screen.getByRole("heading", { name: "You haven't joined the room" });
-    const door = inkIn(heading.closest("section")!, "door");
-    expect(door.nextElementSibling).toBe(heading);
+    const amr = amrIn(heading.closest("section")!);
+    expect(amr).toHaveAttribute("src", AMR_WELCOME_IN.src);
+    expect(amr.nextElementSibling).toBe(heading);
   });
 
-  it("draws a broken link when the link itself is incomplete", async () => {
+  it("waves goodbye once someone left", async () => {
+    renderPage("planning-poker", CODE);
+    consent("Pat");
+    fireEvent.click(await screen.findByRole("button", { name: "Leave" }, LAZY));
+    const heading = screen.getByRole("heading", { name: "You left the room" });
+    expect(amrIn(heading.closest("section")!)).toHaveAttribute("src", AMR_LEFT_ROOM.src);
+  });
+
+  it("holds half a ticket when the link itself is incomplete", async () => {
     window.history.replaceState(null, "", window.location.pathname);
     renderPage("health-check", CODE);
     const heading = await screen.findByRole("heading", { name: "This link is incomplete" });
-    inkIn(heading.closest("section")!, "broken-link");
-    expect(heading.closest("section")!.querySelector('svg[data-ink="door"]')).toBeNull();
+    expect(amrIn(heading.closest("section")!)).toHaveAttribute("src", AMR_BROKEN_LINK.src);
   });
 });

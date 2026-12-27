@@ -37,9 +37,11 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { Check, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { VisitorRoomChip } from "@/components/collab/visitor-room-chip";
 import { TypedCodeHint } from "@/components/collab/typed-code-hint";
+import { RoomClosedWords, type RoomClosedCopy } from "@/components/collab/room-closed-panel";
 import { RoomReactions } from "@/components/collab/room-reactions";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { useRoomExtras } from "@/lib/realtime/use-room-extras";
@@ -49,6 +51,10 @@ import {
   visitorRoomsEnabled,
   type VisitorIdentity,
 } from "@/lib/realtime/visitor-rooms";
+import { AMR_HIDDEN_UNTIL_REVEAL } from "@/lib/mascot/pictures/hidden-until-reveal";
+import { AMR_LEFT_ROOM } from "@/lib/mascot/pictures/left-room";
+import { AMR_THAT_IS_A_WRAP } from "@/lib/mascot/pictures/that-is-a-wrap";
+import { AMR_WRONG_FIT } from "@/lib/mascot/pictures/wrong-fit";
 import { exportToMarkdown } from "@/lib/utils/export";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { toast } from "@/lib/utils/toast";
@@ -140,12 +146,13 @@ function closedCopy(
   status: RetroRoomStatus,
   reason: EndReason | null,
   wasHost: boolean
-): { title: string; body: string } {
+): RoomClosedCopy {
   switch (status) {
     case "expired":
       return {
         title: "The room has closed",
         body: "Live rooms close after 3 hours. Save a copy if you want to keep the board.",
+        picture: AMR_LEFT_ROOM,
       };
     case "kicked":
       return {
@@ -170,11 +177,13 @@ function closedCopy(
               ? "The room ended after 30 minutes without activity"
               : "You ended the room",
           body: "The board isn't stored anywhere. Save a copy if you want to keep it.",
+          picture: reason === "idle" ? AMR_LEFT_ROOM : AMR_THAT_IS_A_WRAP,
         };
       }
       return {
         title: "The host ended the room",
         body: "The board below is the last version you saw. Save a copy if you want to keep it.",
+        picture: AMR_THAT_IS_A_WRAP,
       };
   }
 }
@@ -390,6 +399,15 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
   const phaseInfo = PHASES.find((p) => p.key === phase);
   const phaseIndex = PHASES.findIndex((p) => p.key === phase);
   const cardsHiddenNow = room.hiddenCounts !== null;
+  const phaseLine = phaseInfo && (
+    <p className="text-xs text-sub px-1">
+      {phaseDescription(phaseInfo.key, room.votesPerPerson)}
+      {cardsHiddenNow &&
+        (hosting
+          ? ". Everyone's cards stay hidden until you move to Vote, on this screen too."
+          : ". Everyone's cards stay hidden until the host moves to Vote. You see only yours.")}
+    </p>
+  );
   const columnLabel = (key: string) =>
     board?.format.columns.find((c) => c.key === key)?.label ?? key;
 
@@ -426,6 +444,7 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
         <ClosedPanel
           title={copy.title}
           body={copy.body}
+          picture={copy.picture}
           onLeave={onLeave}
           onSave={canSave ? saveCopy : undefined}
           onDownload={canSave ? downloadMarkdown : undefined}
@@ -441,7 +460,12 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
               : "Connecting to the room…"}
           </p>
           {!room.otherVersion && (
-            <TypedCodeHint code={code} toolName="Retro" afterMs={TYPED_CODE_HINT_MS} />
+            <TypedCodeHint
+              code={code}
+              toolName="Retro"
+              afterMs={TYPED_CODE_HINT_MS}
+              picture={AMR_WRONG_FIT}
+            />
           )}
           <Button type="button" variant="outline" onClick={handleLeave}>
             Leave
@@ -494,14 +518,13 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
             ) : null}
           </div>
 
-          {phaseInfo && (
-            <p className="text-xs text-sub px-1">
-              {phaseDescription(phaseInfo.key, room.votesPerPerson)}
-              {cardsHiddenNow &&
-                (hosting
-                  ? ". Everyone's cards stay hidden until you move to Vote, on this screen too."
-                  : ". Everyone's cards stay hidden until the host moves to Vote. You see only yours.")}
-            </p>
+          {/* Small, so the columns stay where they are when the cards show. */}
+          {cardsHiddenNow && active ? (
+            <AmrBeside picture={AMR_HIDDEN_UNTIL_REVEAL} size="xs">
+              {phaseLine}
+            </AmrBeside>
+          ) : (
+            phaseLine
           )}
 
           {active && room.cardsLost && board.phase === "write" && (
@@ -676,14 +699,13 @@ function DownloadButton({ onDownload }: { onDownload?: () => void }) {
 function ClosedPanel({
   title,
   body,
+  picture,
   onLeave,
   onSave,
   onDownload,
   saved = false,
   headingLevel = 2,
-}: {
-  title: string;
-  body: string;
+}: RoomClosedCopy & {
   onLeave: () => void;
   /** Into Past retros, through the snapshot importer. */
   onSave?: () => void;
@@ -703,14 +725,16 @@ function ClosedPanel({
   }, [title, announce]);
   return (
     <section className="space-y-3 rounded-lg border border-border bg-card p-4">
-      <Heading
-        ref={headingRef}
-        tabIndex={-1}
-        className="text-base font-semibold text-text outline-none"
-      >
-        {title}
-      </Heading>
-      <p className="text-sm text-sub">{body}</p>
+      <RoomClosedWords picture={picture}>
+        <Heading
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-base font-semibold text-text outline-none"
+        >
+          {title}
+        </Heading>
+        <p className="text-sm text-sub">{body}</p>
+      </RoomClosedWords>
       <div className="flex flex-wrap gap-2">
         {onSave && (
           <Button type="button" variant="toolkit" onClick={onSave} disabled={saved}>

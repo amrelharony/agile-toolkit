@@ -8,6 +8,7 @@ import { Activity, Clock, Columns3, Plus, Trash2, Zap } from "lucide-react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { StatCard } from "@/components/shared/stat-card";
 import { KpiGrid } from "@/components/shared/kpi-grid";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { SectionCard } from "@/components/shared/section-card";
 import { SmartInput } from "@/components/shared/smart-input";
@@ -65,6 +66,8 @@ import { cn } from "@/lib/utils";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { KANBAN_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_BOARD } from "@/lib/mascot/pictures/board";
+import { AMR_WIP_OVER } from "@/lib/mascot/pictures/wip-over";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
 import { PASTE_LINE_CAP, leftOutMessage, splitPastedLines } from "@/lib/utils/paste-lines";
@@ -536,9 +539,11 @@ export function FlowBoard({
       {chartPoints >= 2 && <FlowAdvanced series={statWeeks} weekly={statCounts} />}
 
       {violations.length > 0 && (
-        <CalloutAlert tone="danger" className="mb-4">
-          <strong>WIP limit violated:</strong>{" "}
-          {violations.map((v) => `${v.label} (${v.count}/${v.limit})`).join(", ")}
+        <CalloutAlert tone="danger" icon={null} className="mb-4">
+          <AmrBeside picture={AMR_WIP_OVER}>
+            <strong>WIP limit violated:</strong>{" "}
+            {violations.map((v) => `${v.label} (${v.count}/${v.limit})`).join(", ")}
+          </AmrBeside>
         </CalloutAlert>
       )}
 
@@ -587,6 +592,7 @@ export function FlowBoard({
 
       {state.cards.length === 0 && (
         <EmptyState
+          picture={AMR_BOARD}
           icon={Columns3}
           padding="md"
           className="mb-4"

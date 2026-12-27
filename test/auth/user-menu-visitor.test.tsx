@@ -40,6 +40,7 @@ import { OWNER_SEEN_KEY } from "@/lib/auth/use-is-owner";
 import { OWNER_UNVERIFIED } from "@/lib/auth/owner-check";
 import { syncEngine } from "@/lib/sync/engine";
 import { useOwnerSyncGateStore } from "@/lib/sync/owner-sync-gate";
+import { AMR_OFFLINE } from "@/lib/mascot/pictures/offline";
 
 /** Radix opens the menu on keyboard activation of the trigger. */
 function openMenu(name: string | RegExp) {
@@ -309,6 +310,37 @@ describe("SignOutDialog", () => {
       await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
       expect(order).toEqual(["signed out"]);
     });
+  });
+
+  it("shows the pulled plug with no connection, from a picture loaded while there was one", () => {
+    vi.useFakeTimers();
+    const preload = vi.spyOn(HTMLImageElement.prototype, "src", "set");
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    h.auth = { status: "authenticated", user: owner, profile: null };
+    try {
+      const online = render(<UserMenu />);
+      vi.advanceTimersByTime(5000);
+      expect(preload.mock.calls).toEqual([[AMR_OFFLINE.src]]);
+      online.unmount();
+
+      // Nothing can be fetched by now, so nothing is asked for.
+      onLine.mockReturnValue(false);
+      const offline = render(<UserMenu />);
+      vi.advanceTimersByTime(5000);
+      expect(preload).toHaveBeenCalledTimes(1);
+      offline.unmount();
+
+      openSignOut();
+      const warning = screen.getByText(/^You're offline/);
+      expect(warning).toHaveAttribute("role", "status");
+      const amr = warning.parentElement!.querySelector("img");
+      expect(amr).toHaveAttribute("src", AMR_OFFLINE.src);
+      expect(amr).toHaveAttribute("alt", "");
+    } finally {
+      preload.mockRestore();
+      onLine.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it("warns that sync is paused while a merge-or-discard answer is outstanding", () => {

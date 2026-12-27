@@ -8,6 +8,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
@@ -33,6 +34,9 @@ import { sendHandoff } from "@/lib/handoffs/send";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { RISK_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
+import { AMR_RISK_SIGN } from "@/lib/mascot/pictures/risk-sign";
+import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
 import type { RiskRegisterConflict } from "@/lib/risks/legacy-register";
 import {
   RISK_STATUS_LABEL,
@@ -454,6 +458,7 @@ export function RiskRegisterClient() {
           {records.length === 0 ? (
             !formOpen && (
               <EmptyState
+                picture={AMR_RISK_SIGN}
                 icon={ShieldAlert}
                 action={
                   <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -468,7 +473,17 @@ export function RiskRegisterClient() {
             )
           ) : (
             <>
-              <p className="text-sm font-medium text-text">{verdict}</p>
+              <div className="flex items-center gap-3">
+                {/* The example's own notice, just above, already has him. */}
+                {!hasExampleItems(records) && (summary.overdue > 0 || active === 0) && (
+                  <AmrStill
+                    picture={active === 0 ? AMR_CLEAR_ROAD : AMR_WAITING_TOO_LONG}
+                    size="sm"
+                    decorative
+                  />
+                )}
+                <p className="min-w-0 text-sm font-medium text-text">{verdict}</p>
+              </div>
 
               <KpiGrid cols={[2, 3, 3]} marginBottom="none">
                 <StatCard
@@ -579,6 +594,7 @@ export function RiskRegisterClient() {
                 ) : (
                   <>
                     <NotEnoughData
+                      amr
                       have={weeks.length}
                       need={CHART_MIN_WEEKS}
                       unit={["week", "weeks"]}

@@ -16,6 +16,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
+import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -47,6 +48,10 @@ import {
   isOverdue,
   withEdgeStatus,
 } from "@/lib/dependencies/edges";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
+import { AMR_TEAM_TYPES } from "@/lib/mascot/pictures/team-types";
+import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
 import { savedDay } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
@@ -439,13 +444,24 @@ export function DependencyMapClient() {
         )}
 
         {map.nodes.length === 0 ? (
-          <EmptyState icon={Network} action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            picture={AMR_TEAM_TYPES}
+            icon={Network}
+            action={<LoadExampleButton onLoad={loadExample} />}
+          >
             Nothing on the map yet. Add the teams, services or deliverables below, then draw who
             waits on whom, or load an example to see a release mapped.
           </EmptyState>
         ) : (
           <SectionCard title="Map" icon={Network}>
-            <p className="mb-3 text-sm font-medium text-text">{dependencyVerdict(map, today)}</p>
+            <div className="mb-3 flex items-center gap-3">
+              {overdue.length > 0 && (
+                <AmrStill picture={AMR_WAITING_TOO_LONG} size="sm" decorative />
+              )}
+              <p className="min-w-0 text-sm font-medium text-text">
+                {dependencyVerdict(map, today)}
+              </p>
+            </div>
             <DependencyGraph nodes={map.nodes} edges={edges} today={today} critical={onPath} />
           </SectionCard>
         )}
@@ -462,7 +478,9 @@ export function DependencyMapClient() {
           </CalloutAlert>
         )}
 
-        {cycles.length === 0 && edges.length > 0 && <CriticalPathCard path={path} label={label} />}
+        {cycles.length === 0 && edges.length > 0 && (
+          <CriticalPathCard path={path} label={label} late={overdue.length > 0} />
+        )}
 
         <SectionCard title={`Nodes (${map.nodes.length})`} icon={Network}>
           <div className="space-y-4">
@@ -528,19 +546,21 @@ export function DependencyMapClient() {
                   )}
                 </div>
                 {shown.length === 0 ? (
-                  <p className="text-sm text-sub">
-                    No dependencies match these filters.{" "}
-                    <button
-                      type="button"
-                      className="text-accent underline-offset-2 hover:underline"
-                      onClick={() => {
-                        setStatusFilter("all");
-                        setOverdueOnly(false);
-                      }}
-                    >
-                      Show all
-                    </button>
-                  </p>
+                  <AmrBeside picture={AMR_NO_MATCH_FILTER}>
+                    <p className="text-sm text-sub">
+                      No dependencies match these filters.{" "}
+                      <button
+                        type="button"
+                        className="text-accent underline-offset-2 hover:underline"
+                        onClick={() => {
+                          setStatusFilter("all");
+                          setOverdueOnly(false);
+                        }}
+                      >
+                        Show all
+                      </button>
+                    </p>
+                  </AmrBeside>
                 ) : (
                   <ul className="divide-y divide-border" aria-label="Dependencies">
                     {shown.map((e) => (
@@ -746,11 +766,25 @@ function EdgeRow({
 }
 
 /** The longest chain still blocking, in delivery order, with each link's due date. */
-function CriticalPathCard({ path, label }: { path: CriticalPath; label: (id: string) => string }) {
+function CriticalPathCard({
+  path,
+  label,
+  late,
+}: {
+  path: CriticalPath;
+  label: (id: string) => string;
+  /** Something is overdue: the map's own line has the picture then. */
+  late: boolean;
+}) {
   if (path.steps.length === 0) {
     return (
       <SectionCard title="Critical path" icon={Route}>
-        <p className="text-sm text-sub">Nothing is blocking: no open blocks or needs links.</p>
+        <div className="flex items-center gap-3">
+          {!late && <AmrStill picture={AMR_CLEAR_ROAD} size="sm" decorative />}
+          <p className="min-w-0 text-sm text-sub">
+            Nothing is blocking: no open blocks or needs links.
+          </p>
+        </div>
       </SectionCard>
     );
   }

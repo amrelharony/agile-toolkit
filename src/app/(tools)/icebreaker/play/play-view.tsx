@@ -29,6 +29,7 @@ import {
 } from "@/lib/icebreaker/bingo";
 import { cluesByLock, dealClues, escapeChain } from "@/lib/icebreaker/escape-clues";
 import { cardHash, readPlayHash, type BingoPlay, type CluesPlay } from "@/lib/icebreaker/play-pack";
+import { AMR_BROKEN_LINK } from "@/lib/mascot/pictures/broken-link";
 import { ICEBREAKER_BINGO_NOTICE, ICEBREAKER_CLUES_NOTICE } from "@/lib/site/icebreaker-disclosure";
 import { cn } from "@/lib/utils";
 
@@ -78,7 +79,7 @@ export function PlayView() {
       ) : read?.kind === "clues" ? (
         <ClueCardView key={`${read.play.chain}:${read.play.players}`} play={read.play} />
       ) : (
-        <EmptyState>
+        <EmptyState picture={AMR_BROKEN_LINK}>
           <p className="text-sm text-text">This link doesn&apos;t hold a complete card.</p>
           <p className="mt-1 text-sm text-sub">
             Ask the facilitator to send it again, and open the whole link.

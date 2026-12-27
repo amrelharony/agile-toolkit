@@ -56,6 +56,7 @@ import {
   type StepDone,
   type VerdictContext,
 } from "@/lib/improve/model";
+import { AMR_IMPROVE } from "@/lib/mascot/pictures/improve";
 import {
   countermeasureSource,
   liveOnBoards,
@@ -422,6 +423,7 @@ export function ImproveClient() {
           {items.length === 0 ? (
             <>
               <EmptyState
+                picture={AMR_IMPROVE}
                 icon={Footprints}
                 action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
               >

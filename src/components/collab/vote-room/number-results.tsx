@@ -16,6 +16,7 @@ import {
   type NumberSheet,
   type RevealedNumber,
 } from "@/lib/realtime/vote-room/number";
+import { ResultsIntro } from "./results-intro";
 
 export interface NumberResultsProps {
   sheet: NumberSheet;
@@ -23,6 +24,8 @@ export interface NumberResultsProps {
   minN: number;
   /** Move focus to the "Results" heading on mount: Reveal just replaced the control that had it. */
   focusHeading?: boolean;
+  /** Amr beside the heading: a round just revealed. */
+  amr?: boolean;
 }
 
 /** "Median 40%. Middle half 30% to 55%." (the spread part only when it shows) */
@@ -33,7 +36,13 @@ export function numberSummary(sheet: NumberSheet, r: RevealedNumber): string {
   return `${median} Middle half ${amount(r.spread.q1)} to ${amount(r.spread.q3)}; lowest ${amount(r.spread.min)}, highest ${amount(r.spread.max)}.`;
 }
 
-export function NumberResults({ sheet, revealed, minN, focusHeading = false }: NumberResultsProps) {
+export function NumberResults({
+  sheet,
+  revealed,
+  minN,
+  focusHeading = false,
+  amr = false,
+}: NumberResultsProps) {
   const headingId = useId();
   const chartId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -55,7 +64,7 @@ export function NumberResults({ sheet, revealed, minN, focusHeading = false }: N
 
   return (
     <section aria-labelledby={headingId} className="space-y-3">
-      <div className="space-y-1">
+      <ResultsIntro amr={amr}>
         <h2
           ref={headingRef}
           id={headingId}
@@ -68,7 +77,7 @@ export function NumberResults({ sheet, revealed, minN, focusHeading = false }: N
           {revealed.count} {revealed.count === 1 ? "person" : "people"} answered, from{" "}
           {amount(sheet.min)} to {amount(sheet.max)}.
         </p>
-      </div>
+      </ResultsIntro>
       <div className="space-y-3 rounded-lg border border-border bg-card p-3">
         <h3 id={chartId} className="text-sm font-medium text-text">
           {sheet.title}

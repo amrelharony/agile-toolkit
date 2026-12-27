@@ -208,6 +208,11 @@ html.hc[data-theme="hc"] [data-amr-network] {
   border-color: var(--rule);
   padding-top: 3rem;
 }
+/* One Amr to a page where it can be helped: in the example bar and the next
+   step he steps aside for a picture that says what the page itself is about. */
+.toolkit-shell:has([data-amr-picture="message"]) [data-amr-picture="aside"] {
+  display: none;
+}
 /* Give touch readers the same large targets on the book and gallery. */
 .toolkit-shell :is(button, a).active-press.rounded-md {
   border-radius: 9px;
@@ -238,10 +243,12 @@ html.hc[data-theme="hc"] [data-amr-network] {
 }
 @media (max-width: 640px) {
   /* Amr's button occupies a bottom corner on phones. Retire the static
-     duplicate here and keep the primary action on the opposite side. */
-  .toolkit-shell .toolkit-empty > span:first-child,
-  .toolkit-shell .toolkit-empty > .balloon::before,
-  .toolkit-shell .toolkit-empty > .balloon::after {
+     duplicate here (him waiting, saying nothing the button doesn't) and keep
+     the primary action on the opposite side. A picture that shows what the
+     message is about stays, balloon tail and all. */
+  .toolkit-shell .toolkit-empty > span:first-child:not([data-picture]),
+  .toolkit-shell .toolkit-empty > span:first-child:not([data-picture]) ~ .balloon::before,
+  .toolkit-shell .toolkit-empty > span:first-child:not([data-picture]) ~ .balloon::after {
     display: none;
   }
   .toolkit-shell .toolkit-empty > .balloon {
@@ -249,6 +256,9 @@ html.hc[data-theme="hc"] [data-amr-network] {
     border-color: var(--rule);
     border-radius: 14px;
     padding: 1rem;
+  }
+  .toolkit-shell .toolkit-empty > .balloon::before {
+    border-right-color: var(--rule);
   }
   .toolkit-shell .toolkit-empty > .balloon > svg {
     margin-inline: 0;

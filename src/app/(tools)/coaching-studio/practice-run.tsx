@@ -25,6 +25,7 @@ import { Lightbulb, RotateCcw } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AiButton } from "@/components/ai/ai-button";
 import { AiSuggestions } from "@/components/ai/ai-suggestions";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -63,6 +64,7 @@ import {
   type PracticeTalk,
 } from "@/lib/coaching/talk-store";
 import { COACHING_STUDIO_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_WELL_PLAYED } from "@/lib/mascot/pictures/well-played";
 import { PRACTICE_AI_LINE, PRACTICE_AI_PAUSED_LINE } from "@/lib/site/coaching-disclosure";
 import type { PracticePlan, TakeawayKind } from "@/lib/stores/workspace-types";
 import { useTeamRoster } from "@/lib/team/use-team-roster";
@@ -327,15 +329,20 @@ export function PracticeRun({
             />
           )}
           {run?.ended && !atCap && (
-            <p role="status" className="text-sm text-text">
-              The talk reached a clear next step or a stop. Ask for a debrief, or practise again.
-            </p>
+            <AmrBeside picture={AMR_WELL_PLAYED}>
+              <p role="status" className="text-sm text-text">
+                The talk reached a clear next step or a stop. Ask for a debrief, or practise again.
+              </p>
+            </AmrBeside>
           )}
 
           {atCap ? (
-            <p role="status" className="text-sm text-text">
-              That&apos;s 12 lines, the most in one practice. Ask for a debrief, or practise again.
-            </p>
+            <AmrBeside picture={AMR_WELL_PLAYED}>
+              <p role="status" className="text-sm text-text">
+                That&apos;s 12 lines, the most in one practice. Ask for a debrief, or practise
+                again.
+              </p>
+            </AmrBeside>
           ) : (
             <div className="space-y-2">
               <label htmlFor={lineId} className="text-sm font-medium text-text">

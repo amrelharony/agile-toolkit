@@ -70,6 +70,7 @@ import {
 } from "@/lib/know-each-other/model";
 import { KNOW_SETTINGS_INITIAL, normalizeKnowSettings } from "@/lib/know-each-other/state";
 import { hydrateKnowSettings, useKnowSettings } from "@/lib/know-each-other/store";
+import { AMR_KNOW_EACH_OTHER } from "@/lib/mascot/pictures/know-each-other";
 import {
   KNOW_EXPORT_NOTE,
   KNOW_KEPT_TEXT_OWNER,
@@ -560,6 +561,7 @@ export function KnowEachOtherClient() {
 
           {profiles.length === 0 && (
             <EmptyState
+              picture={AMR_KNOW_EACH_OTHER}
               icon={UsersRound}
               action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
             >

@@ -32,6 +32,7 @@ import { cycleWindow } from "@/lib/flow/cycle";
 import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
 import { usePersistedLocal } from "@/lib/utils/use-persisted";
 import { describedBoard } from "@/lib/kanban/workflow-view";
+import { AMR_NO_SPRINT } from "@/lib/mascot/pictures/no-sprint";
 import {
   BOARD_PARAM,
   BOARD_VIEW_KEY,
@@ -294,6 +295,7 @@ export function KanbanClient() {
   } else if (!selected) {
     body = (
       <EmptyState
+        picture={AMR_NO_SPRINT}
         icon={CalendarRange}
         action={
           <div className="flex flex-wrap justify-center gap-2">

@@ -3,6 +3,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { X, Sparkles, Search } from "lucide-react";
+import { AmrBeside } from "@/components/shared/amr-still";
+import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject, WhiteboardSavedTemplate } from "@/lib/stores/workspace-types";
 import {
@@ -329,6 +332,7 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
   // The live boards are planning boards, listed above the templates.
   const showLive = filter === "all" || filter === "planning";
   const liveMatches = showLive ? matchingLiveBoards(search).length : 0;
+  const noneSaved = filter === "custom" && counts.get("custom") === 0 && !search.trim();
 
   const apply = (entry: GalleryEntry) => {
     const ws = useWorkspaceStore.getState();
@@ -486,11 +490,16 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
 
       {/* Only when the live boards above don't match either. */}
       {sections.length === 0 && liveMatches === 0 && (
-        <p className="text-xs text-sub italic py-4 text-center">
-          {filter === "custom" && counts.get("custom") === 0 && !search.trim()
-            ? "No saved templates yet. Save a board as one from Share, Save as template."
-            : "No templates match your search."}
-        </p>
+        <AmrBeside
+          picture={noneSaved ? AMR_NOTHING_YET : AMR_NO_MATCH_SEARCH}
+          className="mx-auto w-fit py-4"
+        >
+          <p className="text-xs text-sub italic">
+            {noneSaved
+              ? "No saved templates yet. Save a board as one from Share, Save as template."
+              : "No templates match your search."}
+          </p>
+        </AmrBeside>
       )}
       {sections.map((section) => {
         const headingId = `${cardId}-${section.id}`;

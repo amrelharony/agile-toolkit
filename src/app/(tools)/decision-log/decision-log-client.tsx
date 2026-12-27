@@ -5,6 +5,7 @@ import { FileText, Plus, Timer } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
@@ -46,6 +47,8 @@ import {
 import { DECISION_STATUS_LABEL, TEMPLATES } from "@/lib/decisions/templates";
 import type { DecisionLogConflict } from "@/lib/decisions/legacy-log";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_GAVEL } from "@/lib/mascot/pictures/gavel";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Decision, DecisionStatus, DecisionTemplate } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -384,6 +387,7 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
           {records.length === 0 ? (
             !formOpen && (
               <EmptyState
+                picture={AMR_GAVEL}
                 icon={FileText}
                 action={
                   <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -435,9 +439,11 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
 
               <ResortChip isStale={isStale} onResort={resort} what="Numbers" />
               {ordered.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-border bg-card px-4 py-8 text-center text-sm text-sub">
-                  No {filter === "all" ? "" : `${TEMPLATES[filter].label} `}records yet.
-                </p>
+                <div className="rounded-lg border border-dashed border-border bg-card px-4 py-6 text-sm text-sub">
+                  <AmrBeside picture={AMR_NO_MATCH_FILTER} className="mx-auto w-fit">
+                    <p>No {filter === "all" ? "" : `${TEMPLATES[filter].label} `}records yet.</p>
+                  </AmrBeside>
+                </div>
               ) : (
                 <ul className="space-y-2" aria-label="Decision records">
                   {ordered.map((d) => (

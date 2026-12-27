@@ -57,6 +57,7 @@ import {
   retroFormats,
   type RetroFormat,
 } from "@/lib/constants/retro-formats";
+import { AMR_STICKY_NOTE } from "@/lib/mascot/pictures/sticky-note";
 import {
   SAVED_CUSTOM_MAX,
   customFormatFrom,
@@ -334,7 +335,11 @@ export function FormatSelector({
     >
       <div className="space-y-6">
         {firstRun && onLoadExample && (
-          <EmptyState icon={MessagesSquare} action={<LoadExampleButton onLoad={onLoadExample} />}>
+          <EmptyState
+            picture={AMR_STICKY_NOTE}
+            icon={MessagesSquare}
+            action={<LoadExampleButton onLoad={onLoadExample} />}
+          >
             No retro yet. Pick a format below to start the board, or load an example to see a
             finished one.
           </EmptyState>

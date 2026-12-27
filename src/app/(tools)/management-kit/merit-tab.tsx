@@ -55,6 +55,7 @@ import {
   type MeritRound,
 } from "@/lib/management-kit/merit";
 import { EMPTY_MERIT, type MeritState } from "@/lib/management-kit/merit-state";
+import { AMR_STAR } from "@/lib/mascot/pictures/star";
 import { allocationAmount } from "@/lib/realtime/vote-room/allocation";
 import { MERIT_POOL_NOTE, meritTotalsLine } from "@/lib/site/management-kit-disclosure";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -200,6 +201,7 @@ function SetUp({
     <div data-merit-setup className="min-w-0 space-y-4">
       {state.recipients.length === 0 && form.draft.recipients.length === 0 && (
         <EmptyState
+          picture={AMR_STAR}
           icon={Award}
           padding="md"
           action={

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Eyebrow } from "@/components/ui/eyebrow";
@@ -16,6 +17,7 @@ import { BOOK, BOOK_PATH, KINDLE_ISBN, KINDLE_URL, bookJsonLd } from "@/lib/book
 import { BOOK_EPISODES } from "@/lib/comics/book-episodes";
 import { COMICS_ROUTE } from "@/lib/comics/entry";
 import { SITE_URL, jsonLdScript } from "@/lib/comics/rights";
+import { AMR_BOOK_KEY } from "@/lib/mascot/pictures/book-key";
 import {
   AGILE_SERIES_URL,
   AGILE_VOLUME_TWO_URL,
@@ -103,9 +105,12 @@ export default function BookPage() {
                 {paragraph}
               </p>
             ))}
-            <p className="text-sm text-sub">
-              Have the print edition? Scan the QR code inside it to open the tools for its readers.
-            </p>
+            <AmrBeside picture={AMR_BOOK_KEY}>
+              <p className="text-sm text-sub">
+                Have the print edition? Scan the QR code inside it to open the tools for its
+                readers.
+              </p>
+            </AmrBeside>
             <p className="text-sm text-sub">
               Print ISBN {BOOK.isbn} · Kindle ISBN {KINDLE_ISBN}
             </p>

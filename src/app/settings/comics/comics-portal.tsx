@@ -14,6 +14,7 @@ import {
   type DraftKey,
 } from "@/lib/comics/draft-store";
 import { toOwnerSummary, type OwnerStory, type OwnerStorySummary } from "@/lib/comics/story-input";
+import { AMR_OWNER_ONLY } from "@/lib/mascot/pictures/owner-only";
 import { EntriesView } from "./entries-view";
 import { InsightsView } from "./insights-view";
 import { ExtrasEditor } from "./extras-editor";
@@ -32,6 +33,7 @@ export function OwnerOnlyNotice({ href = PORTAL_SIGN_IN_HREF }: { href?: string 
   return (
     <div className="max-w-3xl">
       <EmptyState
+        picture={AMR_OWNER_ONLY}
         icon={Lock}
         action={
           <Button asChild variant="outline" size="sm">

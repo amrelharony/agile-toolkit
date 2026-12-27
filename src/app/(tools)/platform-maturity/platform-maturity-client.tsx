@@ -10,6 +10,7 @@ import { undoable } from "@/lib/utils/undoable";
 import { ActionRow } from "@/components/shared/action-row";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
+import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { Button } from "@/components/ui/button";
 import { BlurInput } from "@/components/shared/blur-fields";
@@ -19,6 +20,8 @@ import { Layers, ChevronRight, Save, RotateCcw } from "lucide-react";
 import { generatePlatformMaturityPrompts } from "@/lib/ai-prompts/platform-maturity";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PLATFORM_MATURITY_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_BURNUP } from "@/lib/mascot/pictures/burnup";
+import { AMR_SURVEY } from "@/lib/mascot/pictures/survey";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
@@ -374,17 +377,22 @@ export function PlatformMaturityClient() {
         </Button>
       </ActionRow>
 
-      <CalloutAlert tone="info" className="mb-4">
-        {avg === null ? (
-          <>No dimension assessed yet. Pick a level for each one below.</>
-        ) : (
-          <>
-            Average maturity: <span className="font-data text-text">{avg.toFixed(2)}</span> / 5
-            across {assessedCount} of {DIMENSIONS.length} dimensions assessed
-            {assessedCount < DIMENSIONS.length ? " (provisional until all are scored)" : ""}.
-          </>
-        )}{" "}
-        Click <strong>Save snapshot</strong> to log this assessment to history.
+      <CalloutAlert tone="info" icon={avg === null ? null : undefined} className="mb-4">
+        <div className="flex items-center gap-3">
+          {avg === null && <AmrStill picture={AMR_SURVEY} size="sm" decorative />}
+          <div className="min-w-0">
+            {avg === null ? (
+              <>No dimension assessed yet. Pick a level for each one below.</>
+            ) : (
+              <>
+                Average maturity: <span className="font-data text-text">{avg.toFixed(2)}</span> / 5
+                across {assessedCount} of {DIMENSIONS.length} dimensions assessed
+                {assessedCount < DIMENSIONS.length ? " (provisional until all are scored)" : ""}.
+              </>
+            )}{" "}
+            Click <strong>Save snapshot</strong> to log this assessment to history.
+          </div>
+        </div>
       </CalloutAlert>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
@@ -447,10 +455,12 @@ export function PlatformMaturityClient() {
         )}
         {roadmap.length === 0 ? (
           assessedCount === DIMENSIONS.length ? (
-            <p className="text-sm text-sub">
-              All 8 dimensions are at level 3 or above — nice work. Raise the bar by lifting any
-              dimension towards level 4 or 5.
-            </p>
+            <AmrBeside picture={AMR_BURNUP}>
+              <p className="text-sm text-sub">
+                All 8 dimensions are at level 3 or above — nice work. Raise the bar by lifting any
+                dimension towards level 4 or 5.
+              </p>
+            </AmrBeside>
           ) : assessedCount > 0 ? (
             <p className="text-sm text-sub">No assessed dimension is below level 3.</p>
           ) : null

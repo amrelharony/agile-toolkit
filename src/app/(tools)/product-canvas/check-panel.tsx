@@ -10,6 +10,7 @@
 import { useRef, useState } from "react";
 import { ListChecks } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import type { AiSource } from "@/lib/ai/task-types";
 import {
@@ -19,6 +20,7 @@ import {
   type CanvasGapsOutput,
 } from "@/lib/ai/tasks/product-canvas.lite";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
 import { QUESTIONS_SECTION, sectionDef } from "@/lib/product-canvas/formats";
 import {
   canvasGaps,
@@ -88,9 +90,11 @@ export function CheckPanel({ handle, context }: { handle: CanvasHandle; context:
   return (
     <SectionCard title="Check" icon={ListChecks} contentClassName="space-y-3">
       {gaps.length === 0 ? (
-        <p role="status" className="text-sm text-sub">
-          Nothing missing by the page’s checks. Ask Amr for a second look.
-        </p>
+        <AmrBeside picture={AMR_CLEAR_ROAD}>
+          <p role="status" className="text-sm text-sub">
+            Nothing missing by the page’s checks. Ask Amr for a second look.
+          </p>
+        </AmrBeside>
       ) : (
         <ul
           aria-label="What the canvas still lacks"

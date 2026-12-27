@@ -56,6 +56,7 @@ import { formatMetric } from "@/lib/hypotheses/model";
 import { generateProductMetricsPrompts } from "@/lib/ai-prompts/product-metrics";
 import { metricTemplates } from "@/lib/product-metrics/templates";
 import { SOURCE_INFO } from "@/lib/ebm/source-info";
+import { AMR_NORTH_STAR } from "@/lib/mascot/pictures/north-star";
 import {
   AARRR_LABEL,
   EMPTY_METRIC_DRAFT,
@@ -564,6 +565,7 @@ export function ProductMetricsClient() {
 
       {pageRows.length === 0 && !form ? (
         <EmptyState
+          picture={AMR_NORTH_STAR}
           icon={Gauge}
           action={
             <div className="flex flex-wrap justify-center gap-2">

@@ -1,10 +1,13 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { POSES, SHEET } from "@/components/agent/mascot/engine/sprite-poses";
 import { MASCOT_SPRITE_URL } from "@/components/agent/mascot/mascot-asset";
+import { AMR_NO_SPRINT } from "@/lib/mascot/pictures/no-sprint";
+import { AMR_PICTURE_H } from "@/lib/mascot/pictures/picture";
 
 describe("EmptyState", () => {
   it("puts the call site's own words in a balloon, announced as status", () => {
@@ -14,9 +17,28 @@ describe("EmptyState", () => {
     expect(status.closest(".balloon")).not.toBeNull();
   });
 
-  it("shows Amr as a named, lazy, still crop of the existing sheet", () => {
+  it("shows the picture its call site names, lazy, with its own words for a screen reader", () => {
+    render(<EmptyState picture={AMR_NO_SPRINT}>No sprints yet.</EmptyState>);
+    const amr = screen.getByRole<HTMLImageElement>("img", { name: AMR_NO_SPRINT.alt });
+    expect(amr.getAttribute("src")).toBe(AMR_NO_SPRINT.src);
+    expect(amr).toHaveAttribute("loading", "lazy");
+    // Its own size in the HTML, so the balloon doesn't move when it arrives.
+    expect(amr).toHaveAttribute("width", String(AMR_NO_SPRINT.w));
+    expect(amr).toHaveAttribute("height", String(AMR_PICTURE_H));
+    // Phones keep a picture and leave out the plain waiting figure (editorial.css).
+    expect(amr.closest("[data-picture]")).not.toBeNull();
+  });
+
+  it("waits instead when the picture can't load", () => {
+    render(<EmptyState picture={AMR_NO_SPRINT}>No sprints yet.</EmptyState>);
+    fireEvent.error(screen.getByRole("img", { name: AMR_NO_SPRINT.alt }));
+    expect(screen.getByRole("img", { name: "Amr, waiting" })).toBeInTheDocument();
+  });
+
+  it("without one, shows Amr waiting: a named, lazy, still crop of the existing sheet", () => {
     render(<EmptyState>Nothing here.</EmptyState>);
     const amr = screen.getByRole<HTMLImageElement>("img", { name: "Amr, waiting" });
+    expect(amr.closest("[data-picture]")).toBeNull();
     expect(amr.getAttribute("src")).toBe(MASCOT_SPRITE_URL);
     expect(amr).toHaveAttribute("loading", "lazy");
     const cellH = parseFloat(amr.style.height) / SHEET.rows;
@@ -40,5 +62,25 @@ describe("EmptyState", () => {
       "utf8"
     );
     expect(source).not.toMatch(/^\s*["']use client["']/m);
+  });
+});
+
+describe("AmrBeside", () => {
+  it("leaves the words to the message: he is decorative beside it", () => {
+    const { container } = render(
+      <AmrBeside picture={AMR_NO_SPRINT}>
+        <p role="status">Nothing matches these filters.</p>
+      </AmrBeside>
+    );
+    expect(container.querySelector("img")).toHaveAttribute("alt", "");
+    expect(screen.getByRole("status").textContent).toBe("Nothing matches these filters.");
+  });
+
+  it("steps aside for a visitor who asked to save data", () => {
+    vi.stubGlobal("navigator", { ...navigator, connection: { saveData: true } });
+    const { container } = render(<AmrBeside picture={AMR_NO_SPRINT}>Words</AmrBeside>);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container).toHaveTextContent("Words");
+    vi.unstubAllGlobals();
   });
 });

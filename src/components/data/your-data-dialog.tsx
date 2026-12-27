@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
-import { Check, Download, HardDrive, ShieldCheck, Upload } from "lucide-react";
+import { Check, Download, HardDrive, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { RestoreInventory } from "@/components/data/restore-inventory";
 import {
@@ -29,6 +30,9 @@ import { announceRestored } from "@/lib/data/backup-meta";
 import { downloadBackup, downloadedText } from "@/lib/data/download-backup";
 import { useLastBackupAt } from "@/lib/data/use-last-backup";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
+import { AMR_BACKUP } from "@/lib/mascot/pictures/backup";
+import { AMR_KEEP_SAFE } from "@/lib/mascot/pictures/keep-safe";
+import { AMR_WRONG_FIT } from "@/lib/mascot/pictures/wrong-fit";
 import { syncEngine } from "@/lib/sync/engine";
 import { useVisitorDataPending } from "@/lib/sync/owner-sync-gate";
 import {
@@ -235,6 +239,9 @@ export function YourDataDialog({
   const downloaded = isFlashing();
   const [pending, setPending] = useState<PendingRestore | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The error is about the picked file itself: it isn't a backup this can read.
+  const [fileRefused, setFileRefused] = useState(false);
+  const wrongFile = error !== null && fileRefused;
   // Once a restore reached the account and this page's sync is held until
   // the reload, every message here says so (withHeldNote).
   const showError = (message: string) => setError(withHeldNote(message));
@@ -283,6 +290,7 @@ export function YourDataDialog({
   const pickFile = async (file: File) => {
     setError(null);
     const result = parseBackup(await file.text());
+    setFileRefused(!result.ok);
     if (!result.ok) {
       showError(result.error);
       return;
@@ -457,30 +465,36 @@ export function YourDataDialog({
               </p>
             )}
             {message && (
-              <p className="text-sm text-danger" role="alert">
-                {message}
-              </p>
+              <div className="flex items-center gap-3">
+                {wrongFile && <AmrStill picture={AMR_WRONG_FIT} size="sm" decorative />}
+                <p className="min-w-0 flex-1 text-sm text-danger" role="alert">
+                  {message}
+                </p>
+              </div>
             )}
           </section>
 
           <section className="space-y-2">
             <h3 className="text-sm font-semibold text-text">Keep it on this device</h3>
-            {info.persisted ? (
-              <p className="flex items-center gap-2 text-sm text-success">
-                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                This browser won&apos;t clear your toolkit data to free up space.
-              </p>
-            ) : (
-              <>
-                <p className="text-sm text-sub">
+            <div className="flex items-center gap-3">
+              {/* One of him at a time: a refused file just above matters more. */}
+              {!wrongFile && <AmrStill picture={AMR_KEEP_SAFE} size="sm" decorative />}
+              {info.persisted ? (
+                <p className="min-w-0 flex-1 text-sm text-success">
+                  This browser won&apos;t clear your toolkit data to free up space.
+                </p>
+              ) : (
+                <p className="min-w-0 flex-1 text-sm text-sub">
                   Browsers can delete site data when space runs low, and Safari after 7 days without
                   a visit. Ask this browser to keep it.
                 </p>
-                <Button type="button" variant="outline" className="gap-2" onClick={keepData}>
-                  <HardDrive aria-hidden="true" />
-                  Keep data on this device
-                </Button>
-              </>
+              )}
+            </div>
+            {!info.persisted && (
+              <Button type="button" variant="outline" className="gap-2" onClick={keepData}>
+                <HardDrive aria-hidden="true" />
+                Keep data on this device
+              </Button>
             )}
           </section>
 
@@ -508,6 +522,7 @@ export function YourDataDialog({
             : undefined
         }
         confirmLabel="Restore backup"
+        picture={AMR_BACKUP}
         onConfirm={restore}
       >
         {pending && (

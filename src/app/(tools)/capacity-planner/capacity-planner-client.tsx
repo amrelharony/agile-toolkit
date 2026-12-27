@@ -48,6 +48,8 @@ import { hasRecentChangepoint } from "@/lib/analytics/changepoint";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { CAPACITY_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_CALENDAR } from "@/lib/mascot/pictures/calendar";
+import { AMR_NO_TEAM } from "@/lib/mascot/pictures/no-team";
 import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -353,6 +355,7 @@ function StartPlan({
 
   return (
     <EmptyState
+      picture={AMR_CALENDAR}
       icon={CalendarPlus}
       action={
         <div className="flex flex-wrap justify-center gap-2">
@@ -777,7 +780,11 @@ function PlanEditor({
         </div>
 
         {!hasMembers && (
-          <EmptyState padding="md" action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            picture={AMR_NO_TEAM}
+            padding="md"
+            action={<LoadExampleButton onLoad={loadExample} />}
+          >
             No team yet. Add each member&apos;s availability and days off to see the sprint&apos;s
             real capacity.
           </EmptyState>
@@ -1182,6 +1189,7 @@ function ForecastCard({
             unit={["finished sprint", "finished sprints"]}
             action="Finish"
             what="how steady the forecast is"
+            amr
           />
         )}
         {enoughData(history.length, "changePoint") ? (

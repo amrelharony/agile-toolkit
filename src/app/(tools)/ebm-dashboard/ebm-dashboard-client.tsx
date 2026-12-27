@@ -102,6 +102,7 @@ import {
 } from "@/lib/ebm/model";
 import { SOURCE_INFO, readSource, type SourceReading } from "@/lib/ebm/sources";
 import { ideaNamed } from "@/lib/ebm/ideas";
+import { AMR_NORTH_STAR } from "@/lib/mascot/pictures/north-star";
 import { MetricForm } from "@/app/(tools)/product-metrics/metric-form";
 import { ReadingPanel } from "@/app/(tools)/product-metrics/reading-panel";
 import { AreaPanel } from "./area-panel";
@@ -578,7 +579,11 @@ export function EbmDashboardClient() {
       )}
 
       {!anything && (
-        <EmptyState icon={Radar} action={<LoadExampleButton onLoad={loadExample} />}>
+        <EmptyState
+          picture={AMR_NORTH_STAR}
+          icon={Radar}
+          action={<LoadExampleButton onLoad={loadExample} />}
+        >
           <p className="text-sm">
             No evidence yet. Write the strategic goal, then add a measure or two in each key value
             area below, or look at an example first.

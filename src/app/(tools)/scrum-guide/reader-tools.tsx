@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
 import { GUIDE_TOP_SECTIONS, guideSection } from "@/lib/scrum-guide/ids";
 import {
   GUIDE_QUERY_MAX,
@@ -14,6 +15,7 @@ import {
   type GuideSearchSection,
 } from "@/lib/scrum-guide/search";
 import { readReadingPlace, setShowNotes, useGuideReading } from "./reading-store";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 
 /** The switch's label. */
@@ -113,9 +115,12 @@ export function ReaderTools({ readerRef }: { readerRef: RefObject<HTMLElement | 
       </form>
 
       {/* Always there, so a new answer is announced once. */}
-      <p role="status" className={results ? "text-xs text-sub" : "sr-only"}>
-        {results ? matchCountText(results.matches.length, results.total, results.query) : ""}
-      </p>
+      <div className={results ? "flex items-center gap-3" : "contents"}>
+        {results?.total === 0 && <AmrStill picture={AMR_NO_MATCH_SEARCH} size="sm" decorative />}
+        <p role="status" className={results ? "min-w-0 flex-1 text-xs text-sub" : "sr-only"}>
+          {results ? matchCountText(results.matches.length, results.total, results.query) : ""}
+        </p>
+      </div>
       {results && results.matches.length > 0 && (
         <ul aria-label="Parts that match" className="min-w-0 space-y-2">
           {results.matches.map((m) => (

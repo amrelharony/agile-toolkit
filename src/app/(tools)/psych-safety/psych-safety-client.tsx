@@ -11,6 +11,7 @@ import { ActionRow } from "@/components/shared/action-row";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { CalloutAlert } from "@/components/shared/callout-alert";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartFigure } from "@/components/shared/chart-card";
@@ -32,6 +33,8 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { todayIso } from "@/lib/sprints/series";
 import { fmt } from "@/lib/charts/chart-text";
+import { AMR_KEPT_PRIVATE } from "@/lib/mascot/pictures/kept-private";
+import { AMR_SHIELD } from "@/lib/mascot/pictures/shield";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
@@ -429,6 +432,7 @@ export function PsychSafetyClient() {
 
         {rounds.length === 0 ? (
           <EmptyState
+            picture={AMR_SHIELD}
             icon={Heart}
             action={
               <LoadExampleButton onLoad={() => setExample(buildExample())} className="mt-4" />
@@ -507,6 +511,7 @@ export function PsychSafetyClient() {
 
               {!result ? (
                 <NotEnoughData
+                  amr
                   have={shown?.responses ?? 0}
                   need={PSYCH_SAFETY_MIN_RESPONSES}
                   unit={["response", "responses"]}
@@ -561,11 +566,13 @@ export function PsychSafetyClient() {
                       <PsychSafetyRadar cur={result.perQuestion} prev={beforeResult?.perQuestion} />
                     </ChartFigure>
                   ) : (
-                    <p className="text-sm text-sub">
-                      {result.withheld.map(questionLabel).join(", ")} had fewer than{" "}
-                      {PSYCH_SAFETY_MIN_RESPONSES} answers, so{" "}
-                      {result.withheld.length === 1 ? "it is" : "they are"} withheld.
-                    </p>
+                    <AmrBeside picture={AMR_KEPT_PRIVATE}>
+                      <p className="text-sm text-sub">
+                        {result.withheld.map(questionLabel).join(", ")} had fewer than{" "}
+                        {PSYCH_SAFETY_MIN_RESPONSES} answers, so{" "}
+                        {result.withheld.length === 1 ? "it is" : "they are"} withheld.
+                      </p>
+                    </AmrBeside>
                   )}
                   <ul className="space-y-2" aria-label="Score per statement">
                     {result.perQuestion.map((q) => (

@@ -13,6 +13,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Lightbulb, ListTodo, Plus, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import type { AssessmentInstrument } from "@/lib/assessments/types";
 import { cheer } from "@/lib/celebrate/cheer";
 import { getToolById } from "@/lib/constants/tools";
 import { SM_GROWTH_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_WATERING } from "@/lib/mascot/pictures/watering";
 import {
   GROWTH_PLAN_FULL,
   SM_EVIDENCE_MAX,
@@ -263,10 +265,12 @@ export function PlanTab({
       )}
 
       {steps.length === 0 && (
-        <p className="text-sm text-sub">
-          No steps yet. Use Add step below, pick one from Show the ideas, or Keep a focus line from
-          your check&apos;s summary.
-        </p>
+        <AmrBeside picture={AMR_WATERING}>
+          <p className="text-sm text-sub">
+            No steps yet. Use Add step below, pick one from Show the ideas, or Keep a focus line
+            from your check&apos;s summary.
+          </p>
+        </AmrBeside>
       )}
 
       {GROUPS.map((status) => {

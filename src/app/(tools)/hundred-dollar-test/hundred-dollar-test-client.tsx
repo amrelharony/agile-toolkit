@@ -8,6 +8,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { ActionRow } from "@/components/shared/action-row";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
@@ -46,6 +47,8 @@ import {
   withAllocation,
   withoutAllocation,
 } from "@/lib/hundred-dollar/allocation";
+import { AMR_OVER_CAPACITY } from "@/lib/mascot/pictures/over-capacity";
+import { AMR_PLAY_MONEY } from "@/lib/mascot/pictures/play-money";
 import { DayField } from "../health-check/day-field";
 import { AddItemForm } from "./add-item-form";
 import { buildExample, type HundredDollarExample } from "./example";
@@ -296,11 +299,14 @@ export function HundredDollarTestClient() {
         {rows.length > 0 && split.given > 0 && !split.full && (
           <div
             role="status"
-            className="rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-xs text-warning"
+            className="flex items-center gap-3 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-xs text-warning"
           >
-            {split.remaining > 0
-              ? `Give out the remaining ${dollars(split.remaining)}: the $100 Test only works when the whole budget is split.`
-              : `The split is over budget by ${dollars(-split.remaining)}. Lower an item to bring it to $100.`}
+            {split.remaining < 0 && <AmrStill picture={AMR_OVER_CAPACITY} size="xs" decorative />}
+            <span className="min-w-0">
+              {split.remaining > 0
+                ? `Give out the remaining ${dollars(split.remaining)}: the $100 Test only works when the whole budget is split.`
+                : `The split is over budget by ${dollars(-split.remaining)}. Lower an item to bring it to $100.`}
+            </span>
           </div>
         )}
 
@@ -310,6 +316,7 @@ export function HundredDollarTestClient() {
 
         {rows.length === 0 ? (
           <EmptyState
+            picture={AMR_PLAY_MONEY}
             icon={Vote}
             action={<LoadExampleButton onLoad={() => setExample(buildExample())} />}
           >

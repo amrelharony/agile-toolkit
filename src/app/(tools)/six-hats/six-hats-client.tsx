@@ -32,6 +32,7 @@ import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SIX_HATS_ACTIONS } from "@/lib/history/event-actions";
 import { plural } from "@/lib/charts/chart-text";
+import { AMR_HATS } from "@/lib/mascot/pictures/hats";
 import { claimDock, useDockTimer, type DockedTimer } from "@/lib/timer/dock-timer";
 import { formatDate } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
@@ -646,6 +647,7 @@ export function SixHatsClient() {
 
         {firstRun && earlier.length === 0 && (
           <EmptyState
+            picture={AMR_HATS}
             icon={Brain}
             action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
           >

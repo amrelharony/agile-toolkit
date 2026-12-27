@@ -11,6 +11,7 @@ import { ActionRow } from "@/components/shared/action-row";
 import { StatCard } from "@/components/shared/stat-card";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { CalloutAlert } from "@/components/shared/callout-alert";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartFigure } from "@/components/shared/chart-card";
@@ -27,6 +28,8 @@ import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { ONBOARDING_TRACKER_ACTIONS } from "@/lib/history/event-actions";
 import { generateOnboardingTrackerPrompts } from "@/lib/ai-prompts/onboarding-tracker";
+import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
+import { AMR_WELCOME_IN } from "@/lib/mascot/pictures/welcome-in";
 import { addToRoster, findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -389,22 +392,32 @@ export function OnboardingTrackerClient() {
       {onboardees.length > 0 && <p className="mb-4 text-sm font-medium text-text">{verdict}</p>}
 
       {(stats.overdue > 0 || stats.atRisk > 0) && (
-        <CalloutAlert tone={stats.overdue > 0 ? "danger" : "warning"} className="mb-4">
-          {stats.overdue > 0 && (
-            <>
-              <strong>{stats.overdue}</strong>{" "}
-              {plural(stats.overdue, "milestone is", "milestones are")} overdue: past the target day
-              without completion.{" "}
-            </>
-          )}
-          {stats.atRisk > 0 && (
-            <>
-              <strong>{stats.atRisk}</strong>{" "}
-              {plural(stats.atRisk, "milestone is", "milestones are")} at risk: more than half the
-              target time has passed without completion.{" "}
-            </>
-          )}
-          Consider a check-in.
+        <CalloutAlert
+          tone={stats.overdue > 0 ? "danger" : "warning"}
+          // Overdue: Amr stands where the warning sign was.
+          icon={stats.overdue > 0 ? null : undefined}
+          className="mb-4"
+        >
+          <div className="flex items-center gap-3">
+            {stats.overdue > 0 && <AmrStill picture={AMR_WAITING_TOO_LONG} size="sm" decorative />}
+            <div className="min-w-0">
+              {stats.overdue > 0 && (
+                <>
+                  <strong>{stats.overdue}</strong>{" "}
+                  {plural(stats.overdue, "milestone is", "milestones are")} overdue: past the target
+                  day without completion.{" "}
+                </>
+              )}
+              {stats.atRisk > 0 && (
+                <>
+                  <strong>{stats.atRisk}</strong>{" "}
+                  {plural(stats.atRisk, "milestone is", "milestones are")} at risk: more than half
+                  the target time has passed without completion.{" "}
+                </>
+              )}
+              Consider a check-in.
+            </div>
+          </div>
         </CalloutAlert>
       )}
 
@@ -421,7 +434,11 @@ export function OnboardingTrackerClient() {
       </SectionCard>
 
       {onboardees.length === 0 ? (
-        <EmptyState icon={UserPlus} action={<LoadExampleButton onLoad={loadExample} />}>
+        <EmptyState
+          picture={AMR_WELCOME_IN}
+          icon={UserPlus}
+          action={<LoadExampleButton onLoad={loadExample} />}
+        >
           No onboardees yet. Add your first new joiner above to start tracking their ramp.
         </EmptyState>
       ) : (
@@ -461,6 +478,8 @@ export function OnboardingTrackerClient() {
             </ChartFigure>
           ) : (
             <NotEnoughData
+              // One of him on the page: the overdue notice above has him first.
+              amr={stats.overdue === 0}
               have={mostReached}
               need="average"
               unit={["new joiner", "new joiners"]}

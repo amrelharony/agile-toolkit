@@ -2,7 +2,10 @@
 
 import { useId } from "react";
 import dynamic from "next/dynamic";
-import { AlertTriangle, CheckCircle2, Eye } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
+import { AmrStill } from "@/components/shared/amr-still";
+import { AMR_GOAL_AT_RISK } from "@/lib/mascot/pictures/goal-at-risk";
+import { AMR_GOAL_WATCH } from "@/lib/mascot/pictures/goal-watch";
 import { RISK_LEVEL_LABEL, type SprintRisk } from "@/lib/sprints/risk";
 import type { Sprint } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
@@ -56,7 +59,6 @@ export function CockpitRisk({
     );
   }
   const atRisk = risk.level === "at_risk";
-  const Icon = atRisk ? AlertTriangle : Eye;
   return (
     <section
       aria-labelledby={headingId}
@@ -66,12 +68,13 @@ export function CockpitRisk({
         atRisk ? "border-destructive/40 bg-destructive/5" : "border-warning/40 bg-warning/5"
       )}
     >
-      <div className="flex items-start gap-2">
-        <Icon
-          className={cn("mt-0.5 h-4 w-4 shrink-0", atRisk ? "text-destructive" : "text-warning")}
-          aria-hidden="true"
+      <div className="flex items-center gap-3">
+        <AmrStill
+          picture={atRisk ? AMR_GOAL_AT_RISK : AMR_GOAL_WATCH}
+          size={compact ? "xs" : "sm"}
+          decorative
         />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h2 id={headingId} className="text-sm font-semibold text-text">
             Goal check: {RISK_LEVEL_LABEL[risk.level].toLowerCase()}
           </h2>

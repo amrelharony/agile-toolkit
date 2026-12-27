@@ -74,6 +74,7 @@ import {
   type BugRoute,
   type BugValues,
 } from "@/lib/bug-triage/model";
+import { AMR_BUG_TRIAGE } from "@/lib/mascot/pictures/bug-triage";
 import { AllBugs } from "./all-bugs";
 import { BugDetail, EXAMPLE_NOT_SENT, NO_SPRINT, SendButtons, type BugActions } from "./bug-detail";
 import { BugGrid, type GridCell } from "./bug-grid";
@@ -472,7 +473,11 @@ export function BugTriageClient() {
           )}
 
           {bugs.length === 0 ? (
-            <EmptyState icon={BugPlay} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_BUG_TRIAGE}
+              icon={BugPlay}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No bugs yet. Log one above in a line: it waits here to be triaged, then goes to the
               sprint, the backlog or gets closed.
             </EmptyState>

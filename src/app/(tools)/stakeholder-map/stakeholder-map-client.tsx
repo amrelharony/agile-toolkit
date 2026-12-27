@@ -8,6 +8,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
 import { StatCard } from "@/components/shared/stat-card";
 import { KpiGrid } from "@/components/shared/kpi-grid";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionCard } from "@/components/shared/section-card";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
@@ -24,6 +25,8 @@ import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { STAKEHOLDER_MAP_ACTIONS } from "@/lib/history/event-actions";
 import { generateStakeholderMapPrompts } from "@/lib/ai-prompts/stakeholder-map";
+import { AMR_STAKEHOLDERS } from "@/lib/mascot/pictures/stakeholders";
+import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
@@ -370,12 +373,19 @@ export function StakeholderMapClient() {
       </SectionCard>
 
       {stakeholders.length === 0 ? (
-        <EmptyState icon={PieChart} action={<LoadExampleButton onLoad={loadExample} />}>
+        <EmptyState
+          picture={AMR_STAKEHOLDERS}
+          icon={PieChart}
+          action={<LoadExampleButton onLoad={loadExample} />}
+        >
           No stakeholders mapped yet. Add your first one above to see the matrix fill in.
         </EmptyState>
       ) : (
         <>
-          <p className="mb-4 text-sm font-medium text-text">{verdict}</p>
+          <div className="mb-4 flex items-center gap-3">
+            {overdueTouches > 0 && <AmrStill picture={AMR_WAITING_TOO_LONG} size="sm" decorative />}
+            <p className="min-w-0 text-sm font-medium text-text">{verdict}</p>
+          </div>
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-4 mb-6">
             <Card className="bg-surface border-border">
               <CardContent className="p-4">

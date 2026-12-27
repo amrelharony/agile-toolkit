@@ -30,6 +30,7 @@ import { enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { TEST_PYRAMID_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_TEST_PYRAMID } from "@/lib/mascot/pictures/test-pyramid";
 import {
   PYRAMID_SHAPE_LABEL,
   PYRAMID_SNAPSHOT_MAX,
@@ -416,6 +417,7 @@ export function TestPyramidClient() {
 
         {firstRun || !doc ? (
           <EmptyState
+            picture={AMR_TEST_PYRAMID}
             icon={Triangle}
             action={<LoadExampleButton onLoad={() => setExample(buildExample(today))} />}
           >
@@ -685,6 +687,7 @@ export function TestPyramidClient() {
                 </ChartFigure>
               ) : (
                 <NotEnoughData
+                  amr
                   have={points.length}
                   need={CHART_MIN_SNAPSHOTS}
                   unit={["snapshot", "snapshots"]}

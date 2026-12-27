@@ -3,11 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { TOUCH_LINK } from "@/components/ui/touch-target";
 import { cn } from "@/lib/utils";
 import { getAuthBrowserClient } from "@/lib/auth/supabase-browser";
 import { isOwnerOnlyPage } from "@/lib/auth/owner-routes";
+import { AMR_WELCOME_IN } from "@/lib/mascot/pictures/welcome-in";
 import { ArrowLeft, LogIn, Users } from "lucide-react";
 
 // eslint-disable-next-line no-control-regex
@@ -76,9 +78,11 @@ export function SignInCard() {
 
   return (
     <div className="max-w-sm w-full space-y-4 text-center">
-      <p className="text-sub text-sm">
-        Owner sign in. Visitors don&apos;t need an account — every tool works in your browser.
-      </p>
+      <AmrBeside picture={AMR_WELCOME_IN} size="md">
+        <p className="text-sub text-sm">
+          Owner sign in. Visitors don&apos;t need an account — every tool works in your browser.
+        </p>
+      </AmrBeside>
 
       <Button
         onClick={() => void handleSignIn()}

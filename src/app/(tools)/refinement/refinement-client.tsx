@@ -14,6 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
@@ -92,6 +93,8 @@ import { useEstimationGuideStore } from "@/app/(tools)/estimation-guide/store";
 import { useCardReferences } from "@/app/(tools)/planning-poker/use-card-references";
 import { GUIDE_SCALE, cardsOf } from "@/lib/estimation/decks";
 import { numericCards } from "@/lib/estimation/three-point";
+import { AMR_READY_TO_GO } from "@/lib/mascot/pictures/ready-to-go";
+import { AMR_STORY_CHECK } from "@/lib/mascot/pictures/story-check";
 import { UNSIZED_BATCH_MIN, unsizedBacklog } from "@/lib/relative-sizing/unsized";
 
 /*
@@ -859,7 +862,11 @@ export function RefinementClient() {
           <div className="min-w-0 space-y-6">
             {session.total === 0 ? (
               hydrated ? (
-                <EmptyState icon={ListChecks} action={<LoadExampleButton onLoad={loadExample} />}>
+                <EmptyState
+                  picture={AMR_STORY_CHECK}
+                  icon={ListChecks}
+                  action={<LoadExampleButton onLoad={loadExample} />}
+                >
                   The session lists the backlog stories that aren&rsquo;t ready. Add stories in
                   Sprint Planning or send them to the backlog from another tool, or load an example
                   to see one.
@@ -961,9 +968,12 @@ export function RefinementClient() {
                     }
                   />
                 ) : (
-                  <p className="text-sm text-sub">
-                    Every backlog story is ready. Re-check one below, or plan the sprint with them.
-                  </p>
+                  <AmrBeside picture={AMR_READY_TO_GO}>
+                    <p className="text-sm text-sub">
+                      Every backlog story is ready. Re-check one below, or plan the sprint with
+                      them.
+                    </p>
+                  </AmrBeside>
                 )}
 
                 {walk.length > 0 && (

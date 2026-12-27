@@ -385,6 +385,7 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
             unit={["week of throughput", "weeks of throughput"]}
             action={typed ? "Type" : "Finish work over"}
             what="an item forecast"
+            amr
           />
         ) : (
           <p className="text-sm font-medium text-text" data-testid="items-verdict">

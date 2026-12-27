@@ -7,6 +7,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ResetButton } from "@/components/shared/reset-button";
@@ -34,6 +35,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { scales, type EstimationScale } from "@/lib/constants/scales";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_NO_ESTIMATES } from "@/lib/mascot/pictures/no-estimates";
 import { toast } from "@/lib/utils/toast";
 import { useFlash } from "@/hooks/use-flash";
 import { undoable } from "@/lib/utils/undoable";
@@ -595,10 +598,17 @@ export function EstimationGuideClient() {
 
       {exampleShown && <ExampleNotice onClear={clearExample} />}
 
-      <p className="mb-4 text-sm font-medium text-text">{guideVerdict(coverage)}</p>
+      <div className="mb-4 flex items-center gap-3">
+        {/* The example's own notice above has the picture already. */}
+        {!exampleShown && coverage.values > 0 && coverage.calibrated === coverage.values && (
+          <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />
+        )}
+        <p className="min-w-0 text-sm font-medium text-text">{guideVerdict(coverage)}</p>
+      </div>
 
       {coverage.calibrated === 0 && (
         <EmptyState
+          picture={AMR_NO_ESTIMATES}
           icon={BookOpen}
           padding="md"
           className="mb-4"

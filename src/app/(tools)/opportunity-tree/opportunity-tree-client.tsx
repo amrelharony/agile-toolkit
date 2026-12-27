@@ -24,6 +24,7 @@ import type { HandoffLink } from "@/lib/handoffs/types";
 import { OPPORTUNITY_TREE_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HYPOTHESIS_TRACKER_ID, linkedTest } from "@/lib/hypotheses/model";
+import { AMR_WATERING } from "@/lib/mascot/pictures/watering";
 import {
   OPPORTUNITY_TREE_ID,
   experimentHypothesisSource,
@@ -382,7 +383,11 @@ export function OpportunityTreeClient() {
         {nodes.length === 0 ? (
           hydrated &&
           !addingOutcome && (
-            <EmptyState icon={Workflow} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_WATERING}
+              icon={Workflow}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No outcomes yet. Start with the outcome you want to move, then map the customer
               opportunities, solutions and experiments under it, or load an example. Quotes raised
               from User Interviews land here as opportunities.

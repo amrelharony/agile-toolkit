@@ -3,7 +3,9 @@
 import { useMemo, useRef, useState } from "react";
 import { VoteRoundPanel, type EndLiveRoomRef } from "@/components/collab/vote-room";
 import type { SaveVoteRound } from "@/components/collab/vote-room/save-round";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { CONSENSUS_LABELS } from "@/lib/estimation/consensus";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import type { VoteCrypto } from "@/lib/realtime/vote-room/crypto";
 import {
@@ -69,7 +71,9 @@ export function LiveRound({
       Every story is placed. A live round asks about the ones not placed or still to talk about.
     </p>
   );
-  if (candidates.length === 0 && !hosting) return allPlaced;
+  // Over an open room the line is an aside, and the room has its own pictures.
+  if (candidates.length === 0 && !hosting)
+    return <AmrBeside picture={AMR_ALL_DONE}>{allPlaced}</AmrBeside>;
 
   return (
     <div className="space-y-3">

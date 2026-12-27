@@ -34,6 +34,9 @@ vi.mock("@/lib/data/backup-meta", async (importOriginal) => ({
 import { YourDataDialog } from "@/components/data/your-data-dialog";
 import { syncEngine } from "@/lib/sync/engine";
 import { useOwnerSyncGateStore } from "@/lib/sync/owner-sync-gate";
+import { AMR_BACKUP } from "@/lib/mascot/pictures/backup";
+import { AMR_KEEP_SAFE } from "@/lib/mascot/pictures/keep-safe";
+import { AMR_WRONG_FIT } from "@/lib/mascot/pictures/wrong-fit";
 import {
   PAGE_SYNC_HELD,
   RESTORE_ALREADY_IN_ACCOUNT,
@@ -180,6 +183,24 @@ describe("YourDataDialog: restoring a backup", () => {
   });
 
   const storedTeam = () => JSON.parse(localStorage.getItem(WS) ?? "null")?.state?.teamName;
+
+  it("shows Amr once: keeping it safe, then with what doesn't fit while a file is refused", async () => {
+    h.auth = { status: "anonymous", user: null };
+    openAndChoose("not a backup");
+    const dialog = screen.getByRole("dialog", { name: "Your data" });
+    const shown = () => Array.from(dialog.querySelectorAll("img"), (i) => i.getAttribute("src"));
+    expect(shown()).toEqual([AMR_KEEP_SAFE.src]);
+    await screen.findByRole("alert");
+    expect(shown()).toEqual([AMR_WRONG_FIT.src]);
+
+    // A good file: the refusal goes, and the question shows him with a second copy.
+    fireEvent.change(document.getElementById("restore-backup-file")!, {
+      target: { files: [new File([BACKUP], "backup.json", { type: "application/json" })] },
+    });
+    const question = await screen.findByRole("dialog", { name: "Replace this browser's data?" });
+    expect(question.querySelector("img")).toHaveAttribute("src", AMR_BACKUP.src);
+    expect(shown()).toEqual([AMR_KEEP_SAFE.src]);
+  });
 
   it("tells the owner the account is replaced too, workspace deletions and all", async () => {
     h.auth = OWNER;
