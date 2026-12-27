@@ -289,7 +289,7 @@ export function ProductMetricsClient() {
   };
 
   /** New rows (suggestions, the funnel set-up), one Undo for all; rows that break a rule are left out. */
-  const createRows = (rows: ProductMetric[], label: string): number => {
+  const createRows = (rows: ProductMetric[], label: (added: ProductMetric[]) => string): number => {
     let all: readonly ProductMetric[] = current();
     const ok: ProductMetric[] = [];
     for (const r of rows) {
@@ -299,7 +299,7 @@ export function ProductMetricsClient() {
     }
     if (ok.length === 0) return 0;
     undoable({
-      label,
+      label: label(ok),
       apply: () => put(ok),
       revert: () => ok.forEach((r) => store().removeProductMetric(r.id)),
     });
@@ -503,9 +503,14 @@ export function ProductMetricsClient() {
     });
     const n = createRows(
       rows,
-      `Set up ${rows.length} funnel ${rows.length === 1 ? "stage" : "stages"}`
+      (added) => `Set up ${added.length} funnel ${added.length === 1 ? "stage" : "stages"}`
     );
     done(n > 0 ? `Added ${n} stage ${n === 1 ? "metric" : "metrics"}. Add a period's counts.` : "");
+    // The metric limit left no room for the last stages, or for any.
+    const missing = rows.slice(n).map((r) => AARRR_LABEL[r.aarrr as AarrrStage]);
+    if (missing.length > 0) {
+      setProblem(`Not set up: ${missing.join(", ")}. ${writeProblem(rows.slice(n)) ?? ""}`.trim());
+    }
     // The button goes with the last stage missing.
     if (n > 0) focusSoon(() => periodRef.current?.querySelector("input"));
   };
@@ -790,7 +795,8 @@ export function ProductMetricsClient() {
               onAdd={(rows) =>
                 createRows(
                   rows,
-                  `Added ${rows.length === 1 ? `“${rows[0].name}”` : `${rows.length} metrics`}`
+                  (added) =>
+                    `Added ${added.length === 1 ? `“${added[0].name}”` : `${added.length} metrics`}`
                 )
               }
             />

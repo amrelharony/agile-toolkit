@@ -873,7 +873,7 @@ describe("more of the contract", () => {
     expect(metrics()).toEqual([]);
   });
 
-  it("keeps the 60-metric cap when every suggestion is added at once", async () => {
+  it("keeps the 60-metric cap when every suggestion is added at once, and says so", async () => {
     useWorkspaceStore.setState({
       productMetrics: Array.from({ length: 58 }, (_, i) =>
         metric({ id: `metric_${i}`, name: `Metric ${i}` })
@@ -886,6 +886,9 @@ describe("more of the contract", () => {
     fireEvent.click(within(list).getByRole("button", { name: /^Add all/ }));
     expect(metrics()).toHaveLength(60);
     expect(metrics().filter((m) => m.kva === "unrealized-value")).toHaveLength(2);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "There are already 60 metrics, the most the tool keeps. Remove one first."
+    );
   });
 });
 

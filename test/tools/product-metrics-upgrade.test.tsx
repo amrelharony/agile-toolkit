@@ -513,6 +513,34 @@ describe("the funnel", () => {
     expect(metrics().every((m) => m.readings.length === 0)).toBe(true);
   });
 
+  it("says why when the 60-metric limit leaves no room for the funnel, or for all of it", async () => {
+    const many = (n: number) =>
+      Array.from({ length: n }, (_, i) => metric({ id: `metric_${i}`, name: `Metric ${i}` }));
+    seed(many(60));
+    renderPage();
+    view("AARRR funnel");
+    fireEvent.click(await screen.findByRole("button", { name: "Set up the funnel" }));
+    expect(metrics()).toHaveLength(60);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Not set up: Acquisition, Activation, Retention, Referral, Revenue. There are already 60 metrics, the most the tool keeps. Remove one first."
+    );
+    expect(toastSpy).not.toHaveBeenCalled();
+    act(() => useWorkspaceStore.setState({ productMetrics: many(58) }));
+    fireEvent.click(screen.getByRole("button", { name: "Set up the funnel" }));
+    expect(metrics()).toHaveLength(60);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Set up 2 funnel stages");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Not set up: Retention, Referral, Revenue. There are already 60 metrics, the most the tool keeps. Remove one first."
+    );
+    // With room again, the rest goes in and the line goes.
+    act(() =>
+      useWorkspaceStore.setState({ productMetrics: metrics().filter((m) => Boolean(m.aarrr)) })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Set up the funnel" }));
+    expect(metrics()).toHaveLength(5);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("keeps the counts of a period too old to save in their boxes", async () => {
     const full = Array.from({ length: 52 }, (_, i) => ({
       id: `r${i}`,
@@ -833,6 +861,21 @@ describe("Ask Amr, without AI", () => {
     expect(
       screen.getByText(/People who got real value this week \(already set\)/)
     ).toBeInTheDocument();
+  });
+
+  it("says there is no room, not that it is set, when the list is full", async () => {
+    seed(Array.from({ length: 60 }, (_, i) => metric({ id: `metric_${i}`, name: `Metric ${i}` })));
+    renderPage();
+    await screen.findByLabelText("What does your product do?");
+    type("What does your product do?", "A retro tool");
+    fireEvent.click(screen.getByRole("button", { name: "Suggest metrics" }));
+    expect(
+      await screen.findByText(
+        "There are already 60 metrics, the most the tool keeps. Remove one first. Not offered:"
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText(/People who got real value this week \(no room\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/already set/)).toBeNull();
   });
 });
 

@@ -276,12 +276,20 @@ export function EbmDashboardClient() {
     // Each row is checked beside the ones before it, so "Add all" keeps the 60-metric cap.
     let all: readonly ProductMetric[] = currentMetrics();
     const rows: ProductMetric[] = [];
+    let why = "";
     for (const r of candidates) {
-      if (writeProblem(r, all) !== null) continue;
+      const refused = writeProblem(r, all);
+      if (refused !== null) {
+        why ||= refused;
+        continue;
+      }
       rows.push(r);
       all = [...all, r];
     }
-    if (rows.length === 0) return 0;
+    if (rows.length === 0) {
+      setProblem(why);
+      return 0;
+    }
     undoable({
       label: rows.length === 1 ? `Added “${rows[0].name}”` : `Added ${rows.length} measures`,
       apply: () => putMetrics(rows),
@@ -297,6 +305,7 @@ export function EbmDashboardClient() {
     done(
       `Added ${rows.length} ${rows.length === 1 ? "measure" : "measures"} to ${AREA_LABEL[area]}.`
     );
+    setProblem(why);
     return rows.length;
   };
 
