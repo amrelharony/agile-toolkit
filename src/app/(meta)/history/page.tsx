@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { Search, Download, Sparkles, Calendar } from "lucide-react";
 import { InkArt } from "@/components/ink/ink-art";
 import { AmrStill } from "@/components/shared/amr-still";
+import { EventDetails } from "@/components/history/event-details";
 import { useHistory } from "@/lib/history/use-history";
 import { useHistoryStore } from "@/lib/history/history-store";
 import { useAuth } from "@/lib/auth/auth-provider";
@@ -377,7 +378,7 @@ function EventRow({ event, toolName, expanded, onToggle }: EventRowProps) {
   const payloadId = `history-payload-${event.clientEventId}`;
   return (
     // The payload sits beside the toggle, not inside it: inside the button
-    // the whole JSON dump became part of the button's accessible name.
+    // all of it became part of the button's accessible name.
     <li className={cn(expanded && "bg-accent/5")}>
       <button
         type="button"
@@ -423,9 +424,7 @@ function EventRow({ event, toolName, expanded, onToggle }: EventRowProps) {
       </button>
       {expanded && (
         <div id={payloadId} className="px-4 pb-3">
-          <pre className="mt-2 text-xs bg-surface-deep border border-border rounded p-2 overflow-x-auto font-mono leading-tight whitespace-pre-wrap break-all">
-            {JSON.stringify(event.payload, null, 2)}
-          </pre>
+          <EventDetails payload={event.payload} className="mt-2 bg-surface-deep" />
         </div>
       )}
     </li>

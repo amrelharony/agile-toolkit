@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { History, RotateCcw } from "lucide-react";
 import { AmrStill } from "@/components/shared/amr-still";
+import { EventDetails } from "@/components/history/event-details";
 import { useHistory } from "@/lib/history/use-history";
 import { formatActionLabel } from "@/lib/history/event-actions";
 import { payloadText } from "@/lib/history/payload-text";
@@ -74,7 +75,7 @@ function dayLabel(iso: string): string {
 
 /** The two things of an event worth a line under its name. */
 const summaryOf = (event: HistoryEvent) =>
-  payloadText(event.payload, { fields: 2, letters: 30, between: " • " });
+  payloadText(event.payload, { fields: 2, letters: 30, between: " • ", onPage: true });
 
 interface Props {
   toolId: string;
@@ -225,9 +226,7 @@ export default function ToolHistoryDrawerContent({ toolId, onClose }: Props) {
                       </button>
                       {isSelected && (
                         <div id={detailsId} className="mt-2 space-y-2 px-4 pb-2.5">
-                          <pre className="text-xs bg-[var(--card)] border border-border rounded p-2 overflow-x-auto font-mono leading-tight">
-                            {JSON.stringify(event.payload, null, 2)}
-                          </pre>
+                          <EventDetails payload={event.payload} />
                           {timeTravel.available && (
                             <Button
                               variant="outline"
