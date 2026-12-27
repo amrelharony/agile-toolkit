@@ -164,10 +164,15 @@ function TopicRow({
   const planned = example ? [] : plansFromTopic(plans, topic.id);
   /** Why the last change to this topic wasn't saved (gone, or too big to save). */
   const [problem, setProblem] = useState<string | null>(null);
+  // Typed votes that come down to the ones it has save nothing: a new round shows those again.
+  const [votesRound, setVotesRound] = useState(0);
 
   const setVotes = (votes: number) => {
     const n = clampVotes(votes);
-    if (n === topic.votes) return;
+    if (n === topic.votes) {
+      setVotesRound((r) => r + 1);
+      return;
+    }
     const w = write((cur, now) => withTopicPatch(cur, topic.id, (t) => ({ ...t, votes: n }), now));
     setProblem(w.ok ? null : w.message);
     if (!w.ok) return;
@@ -223,6 +228,7 @@ function TopicRow({
             className={STEP_OFF}
           />
           <BlurInput
+            key={votesRound}
             aria-label={`Votes for ${words}`}
             type="number"
             inputMode="numeric"

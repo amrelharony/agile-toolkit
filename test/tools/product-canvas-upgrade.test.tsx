@@ -1075,6 +1075,16 @@ describe("the page", () => {
     expect(logs).toEqual([]);
   });
 
+  it("shows the name it keeps after a blank one, and says why", async () => {
+    seed(canvas({ id: "pcanvas_a", format: "pr-faq", title: "First" }));
+    renderPage();
+    commit(screen.getByLabelText("Canvas name"), "   ");
+    expect(screen.getByLabelText("Canvas name")).toHaveValue("First");
+    await waitFor(() =>
+      expect(screen.getByText("The canvas needs a name, so its old one stays.")).toBeInTheDocument()
+    );
+  });
+
   it("puts the Open questions after what the format works out, and the credit last", () => {
     const md = canvasToMarkdown(
       readCanvas(

@@ -457,6 +457,25 @@ describe("topics", () => {
     expect(box).toHaveValue(12);
   });
 
+  it("shows the votes it keeps when what is typed comes down to the same number", () => {
+    seed([community({ topics: [topic("t1", { title: "Contract tests", votes: 2 })] })]);
+    renderPage();
+    tab("Topics");
+    const votes = (text: string) => {
+      const box = screen.getByRole("spinbutton", { name: "Votes for Contract tests" });
+      fireEvent.change(box, { target: { value: text } });
+      fireEvent.blur(box);
+      return screen.getByRole("spinbutton", { name: "Votes for Contract tests" });
+    };
+    // Rounded to the 2 it has, then past the most and the fewest it can have.
+    expect(votes("2.4")).toHaveValue(2);
+    expect(votes("999")).toHaveValue(999);
+    expect(votes("1500")).toHaveValue(999);
+    expect(votes("0")).toHaveValue(0);
+    expect(votes("-3")).toHaveValue(0);
+    expect(byId("cop_1").topics![0].votes).toBe(0);
+  });
+
   it("keeps every vote on the topic under the pointer", () => {
     seed([
       community({

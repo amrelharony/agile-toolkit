@@ -10,9 +10,10 @@
  * the canvas that needs it (next/dynamic), not with the page.
  */
 
-import { forwardRef, type ReactNode } from "react";
+import { forwardRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { Trash2 } from "lucide-react";
+import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ProductGoalLine } from "@/components/product-goal/product-goal-line";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { SectionCard } from "@/components/shared/section-card";
@@ -156,6 +157,9 @@ export const CanvasView = forwardRef<HTMLSpanElement, CanvasViewProps>(function 
   headingRef
 ) {
   const { canvas, write, log } = handle;
+  const announce = useAnnounce();
+  // A name left blank isn't saved: a new round puts the saved one back.
+  const [titleRound, setTitleRound] = useState(0);
   const format = formatOf(canvas);
   const example = isExampleId(canvas.id);
   const earlier = !example && canvas.productGoalId && canvas.productGoalId !== goal?.id;
@@ -235,12 +239,18 @@ export const CanvasView = forwardRef<HTMLSpanElement, CanvasViewProps>(function 
               {canvas.format === "idea" ? "The idea" : "Canvas name"}
             </label>
             <BlurInput
+              key={titleRound}
               id={`pc-title-${canvas.id}`}
               value={canvas.title}
               maxLength={TITLE_MAX}
               className="font-semibold"
               onCommit={(text) => {
-                if (!text.trim() || text.trim() === canvas.title) return;
+                if (!text.trim()) {
+                  setTitleRound((r) => r + 1);
+                  announce("The canvas needs a name, so its old one stays.");
+                  return;
+                }
+                if (text.trim() === canvas.title) return;
                 const w = write((c, now) => withTitle(c, text, now));
                 if (w.ok)
                   log(PRODUCT_CANVAS_ACTIONS.CANVAS_UPDATED, {
