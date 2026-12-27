@@ -1,10 +1,11 @@
 /**
  * Server side of /api/mascot/weather: where the request comes from, roughly,
  * and the weather there from Open-Meteo (free, no key; the toolkit's Cairo
- * widget already uses it). The place comes from the geolocation headers Vercel
- * adds to every request, rounded to a tenth of a degree (about 11 km) before it
- * leaves the server, so a whole area shares one cached answer. It isn't logged,
- * stored or sent back.
+ * widget already uses it). The place comes from the geolocation headers the
+ * live server's nginx adds to every request (as Vercel did, under the same
+ * names), rounded to a tenth of a degree (about 11 km) before it leaves the
+ * server, so a whole area shares one cached answer. It isn't logged, stored or
+ * sent back.
  */
 
 import type { WeatherNow } from "./weather";
