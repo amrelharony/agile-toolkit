@@ -20,9 +20,19 @@
  * can't tell a deletion from an item the other side added.
  */
 
-import { hasId, isPlainObject } from "./unsynced-blobs";
+import { isPlainObject, rowId } from "./unsynced-blobs";
 
-type Row = Record<string, unknown> & { id: string | number };
+type Row = Record<string, unknown>;
+type RowId = string | number;
+
+const idOf = (row: Row) => rowId(row) as RowId;
+
+/**
+ * Fields of a tool that hold one choice made of parts, or a list by place: a
+ * camera's x with the other device's zoom is a view nobody had, so both sides'
+ * changes are not mixed in them (mergeWhole).
+ */
+const AS_ONE = new Set(["away", "band", "cafe", "camera", "draft", "hosts", "plan", "progress"]);
 
 const own = (o: Record<string, unknown>, k: string) =>
   Object.prototype.hasOwnProperty.call(o, k) && o[k] !== undefined;
@@ -43,7 +53,7 @@ const single = (keys: unknown[]) => new Set(keys).size === keys.length;
 
 /** Items with an id each. Two under one id can't be told apart: not such a list. */
 const isRows = (v: unknown): v is Row[] =>
-  Array.isArray(v) && v.every(hasId) && single(v.map((row: Row) => row.id));
+  Array.isArray(v) && v.every((row) => rowId(row) !== undefined) && single(v.map(idOf));
 
 const isNames = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((x) => typeof x === "string") && single(v);
@@ -96,18 +106,23 @@ function weave<T, K>(
 const goneOrKept = <T>(b: T | undefined, kept: T): T | undefined =>
   b !== undefined && sameJson(b, kept) ? undefined : kept;
 
+/** Whether a row with this id is anywhere inside `value`. */
+function holds(value: unknown, id: RowId): boolean {
+  if (Array.isArray(value)) return value.some((v) => holds(v, id));
+  if (!isPlainObject(value)) return false;
+  return rowId(value) === id || Object.values(value).some((v) => holds(v, id));
+}
+
 function mergeRows(base: unknown, local: readonly Row[], remote: readonly Row[]): Row[] {
-  return weave<Row, string | number>(
-    isRows(base) ? base : [],
-    local,
-    remote,
-    (row) => row.id,
-    (b, l, r) => {
-      if (l === undefined) return r && goneOrKept(b, r);
-      if (r === undefined) return goneOrKept(b, l);
-      return mergeItem(b, l, r) as Row;
-    }
-  );
+  // Gone from a list, and in another row of it now: moved (a cause grouped
+  // under another), so a change on the other side doesn't bring it back here.
+  const keep = (b: Row | undefined, kept: Row, other: readonly Row[]) =>
+    b && holds(other, idOf(kept)) ? undefined : goneOrKept(b, kept);
+  return weave<Row, RowId>(isRows(base) ? base : [], local, remote, idOf, (b, l, r) => {
+    if (l === undefined) return r && keep(b, r, local);
+    if (r === undefined) return keep(b, l, remote);
+    return mergeItem(b, l, r);
+  });
 }
 
 function mergeNames(base: unknown, local: readonly string[], remote: readonly string[]): string[] {
@@ -130,32 +145,65 @@ const rowLists = (l: unknown, r: unknown): [Row[], Row[]] | null => {
   return isRows(left) && isRows(right) && left.length + right.length > 0 ? [left, right] : null;
 };
 
+/** When a row says it was last changed (ms); NaN when it doesn't. */
+function changedAt(row: Record<string, unknown>): number {
+  const at = row.updatedAt;
+  return typeof at === "number" ? at : typeof at === "string" ? Date.parse(at) : Number.NaN;
+}
+
 /**
  * One item changed on both sides. Its own fields go together, a status with
- * its date, so they come from one side: this device's, if it changed any.
+ * its date, so they come from one side: the one that changed any, and if both
+ * did the one the item itself says is later, else the first.
  */
 function mergeItem(
   b: Record<string, unknown> | undefined,
   l: Record<string, unknown>,
   r: Record<string, unknown>
 ): Record<string, unknown> {
-  if (b === undefined || sameJson(l, r) || sameJson(b, r)) return l;
-  if (sameJson(b, l)) return r;
+  if (sameJson(l, r) || (b && sameJson(b, r))) return l;
+  if (b && sameJson(b, l)) return r;
   const keys = Array.from(new Set([...Object.keys(l), ...Object.keys(r)])).filter(
     (k) => !unsafe(k)
   );
   const lists = new Map<string, Row[]>();
   for (const k of keys) {
     const pair = rowLists(l[k], r[k]);
-    if (pair) lists.set(k, mergeRows(b[k], pair[0], pair[1]));
+    if (pair) lists.set(k, mergeRows(b?.[k], pair[0], pair[1]));
   }
   const fieldsOf = (o: Record<string, unknown>) =>
     Object.fromEntries(Object.entries(o).filter(([k]) => !lists.has(k)));
-  const mine = fieldsOf(l);
-  const out: Record<string, unknown> = { ...(sameJson(fieldsOf(b), mine) ? fieldsOf(r) : mine) };
+  // The time a row was changed also moves with the lists inside it: no field of its own.
+  const same = (o: Record<string, unknown>) =>
+    b !== undefined && sameJson({ ...fieldsOf(b), updatedAt: 0 }, { ...fieldsOf(o), updatedAt: 0 });
+  const later = changedAt(r) > changedAt(l);
+  const out: Record<string, unknown> = {
+    ...fieldsOf(same(l) || (later && !same(r)) ? r : l),
+    ...(later ? { updatedAt: r.updatedAt } : own(l, "updatedAt") && { updatedAt: l.updatedAt }),
+  };
   lists.forEach((rows, k) => {
     out[k] = rows;
   });
+  return out;
+}
+
+/**
+ * A field of AS_ONE changed on both sides: the first's. Only its lists of
+ * names are put together, when all else in it is the same (who is away on one
+ * day).
+ */
+function mergeWhole(b: unknown, l: unknown, r: unknown): unknown {
+  if (sameJson(b, l)) return r;
+  if (sameJson(b, r) || !isPlainObject(l) || !isPlainObject(r)) return l;
+  const keys = Array.from(new Set([...Object.keys(l), ...Object.keys(r)]));
+  const out: Record<string, unknown> = {};
+  for (const k of keys) {
+    const [left, right] = [l[k], r[k]];
+    if (isNames(left) && isNames(right)) {
+      out[k] = mergeNames(isPlainObject(b) ? b[k] : undefined, left, right);
+    } else if (sameJson(left, right)) out[k] = left;
+    else return l;
+  }
   return out;
 }
 
@@ -172,8 +220,13 @@ function merge(base: unknown, local: unknown, remote: unknown, depth: number): u
     if (unsafe(k)) continue;
     const b = from && own(from, k) ? from[k] : undefined;
     let v: unknown;
-    if (own(local, k) && own(remote, k)) v = merge(b, local[k], remote[k], depth + 1);
-    else v = goneOrKept(b, own(local, k) ? local[k] : remote[k]);
+    if (own(local, k) && own(remote, k)) {
+      const rows = isRows(local[k]) && isRows(remote[k]);
+      v =
+        AS_ONE.has(k) && !rows
+          ? mergeWhole(b, local[k], remote[k])
+          : merge(b, local[k], remote[k], depth + 1);
+    } else v = goneOrKept(b, own(local, k) ? local[k] : remote[k]);
     if (v !== undefined) out[k] = v;
   }
   return out;

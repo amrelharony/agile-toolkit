@@ -19,6 +19,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import type { Dispatch, SetStateAction } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stateWrites } from "./state-writes";
 
 const KEY = "agile-toolkit:two-tab-tool";
 
@@ -51,15 +52,14 @@ function fakeSupabase() {
           return query;
         },
         maybeSingle: async () => ({ data: cloud.rows.get(key) ?? null, error: null }),
-        upsert: (row: Row) => {
-          const saved = { ...row, updated_at: stamp() };
-          cloud.rows.set(row.store_key, saved);
-          return {
-            select: () => ({
-              single: async () => ({ data: { updated_at: saved.updated_at }, error: null }),
-            }),
-          };
-        },
+        ...stateWrites({
+          read: (storeKey) => cloud.rows.get(storeKey),
+          save: (row) => {
+            const updated_at = stamp();
+            cloud.rows.set(row.store_key, { ...(row as unknown as Row), updated_at });
+            return updated_at;
+          },
+        }),
       };
       return query;
     },

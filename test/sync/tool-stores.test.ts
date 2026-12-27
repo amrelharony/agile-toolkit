@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SERVER_WRITABLE_BLOB_KEYS } from "@/lib/actions/server-store";
 import { MIXER_INITIAL, type MixerState } from "@/lib/team-mixer/state";
+import { stateWrites } from "./state-writes";
 
 const KEYS = [
   "audience-wall",
@@ -40,7 +41,7 @@ type Row = { payload: unknown; updated_at: string; client_id: string };
 
 /** `user_state` in memory. `pullsWait` holds every read until it resolves. */
 function fakeCloud(rows: Map<string, Row>, pullsWait: Promise<void> = Promise.resolve()) {
-  const upserts: string[] = [];
+  const pushes: string[] = [];
   const client = {
     from: () => {
       const filters: Record<string, string> = {};
@@ -54,14 +55,15 @@ function fakeCloud(rows: Map<string, Row>, pullsWait: Promise<void> = Promise.re
           await pullsWait;
           return { data: rows.get(filters.store_key) ?? null, error: null };
         },
-        upsert: (row: { store_key: string; payload: unknown; client_id: string }) => {
-          const updated_at = new Date(Date.UTC(2026, 11, 16, 12, 0, upserts.length)).toISOString();
-          upserts.push(row.store_key);
-          rows.set(row.store_key, { payload: row.payload, updated_at, client_id: row.client_id });
-          return {
-            select: () => ({ single: async () => ({ data: { updated_at }, error: null }) }),
-          };
-        },
+        ...stateWrites({
+          read: (key) => rows.get(key),
+          save: ({ store_key, payload, client_id }) => {
+            const updated_at = new Date(Date.UTC(2026, 11, 16, 12, 0, pushes.length)).toISOString();
+            pushes.push(store_key);
+            rows.set(store_key, { payload, updated_at, client_id });
+            return updated_at;
+          },
+        }),
       };
       return query;
     },
@@ -72,7 +74,7 @@ function fakeCloud(rows: Map<string, Row>, pullsWait: Promise<void> = Promise.re
       return ch;
     },
   } as unknown as SupabaseClient;
-  return { client, upserts };
+  return { client, pushes };
 }
 
 let stop: (() => void) | null = null;
@@ -137,7 +139,7 @@ describe("the tool stores that sync without their tools open", () => {
     await syncEngine.firstPullsDone();
     await syncEngine.flushAllNow();
 
-    expect(cloud.upserts).toEqual([MIXER]);
+    expect(cloud.pushes).toEqual([MIXER]);
     expect(rows.get(MIXER)?.payload).toEqual(offline);
     expect(localStorage.getItem(UNSYNCED_LIST)).toBeNull();
   });
@@ -151,7 +153,7 @@ describe("the tool stores that sync without their tools open", () => {
     await loadToolStores();
     await syncEngine.firstPullsDone();
     await syncEngine.flushAllNow();
-    expect(cloud.upserts).toEqual([]);
+    expect(cloud.pushes).toEqual([]);
   });
 });
 

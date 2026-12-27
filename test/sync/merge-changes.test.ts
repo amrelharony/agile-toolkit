@@ -142,3 +142,96 @@ it("compares by content, whatever order the server keeps the keys in", () => {
   expect(sameJson({ a: 1 }, { a: 1, b: null })).toBe(false);
   expect(sameJson([1, 2], [2, 1])).toBe(false);
 });
+
+describe("what a tool really holds", () => {
+  it("keeps the live round each device saved: rounds go by roundId", () => {
+    const round = (roundId: string) => ({ roundId, ballots: 4 });
+    const base = { rounds: [round("r0")] };
+    const merged = mergeChanges(
+      base,
+      { rounds: [round("r0"), round("phone")] },
+      { rounds: [round("r0"), round("pc")] }
+    ) as typeof base;
+    expect(merged.rounds.map((r) => r.roundId).sort()).toEqual(["pc", "phone", "r0"]);
+  });
+
+  it.each([
+    ["camera", { x: 0, y: 0, zoom: 1 }, { x: 300, y: 0, zoom: 1 }, { x: 0, y: -900, zoom: 2 }],
+    ["band", { low: 80, high: 100 }, { low: 90, high: 100 }, { low: 80, high: 85 }],
+    ["plan", { opening: "o1", closing: "c1" }, { opening: "o1", closing: "c2" }, { opening: "o3" }],
+    ["hosts", ["Ali", "Mona"], ["Omar", "Mona"], ["Ali", "Zed"]],
+  ])("never makes up a %s from half of each device's", (field, base, phone, pc) => {
+    expect(mergeChanges({ [field]: base }, { [field]: phone }, { [field]: pc })).toEqual({
+      [field]: phone,
+    });
+    expect(mergeChanges({ [field]: base }, { [field]: base }, { [field]: pc })).toEqual({
+      [field]: pc,
+    });
+  });
+
+  it("puts together who is away on one day, and what is added to one agenda", () => {
+    const away = (day: string, ...keys: string[]) => ({ away: { day, keys } });
+    const [mon, tue] = ["2026-12-28", "2026-12-29"];
+    expect(
+      mergeChanges(away(mon, "ann"), away(mon, "ann", "bob"), away(mon, "ann", "cat"))
+    ).toEqual(away(mon, "ann", "cat", "bob"));
+    expect(mergeChanges(away(mon, "ann"), away(tue, "bob"), away(mon, "ann", "cat"))).toEqual(
+      away(tue, "bob")
+    );
+    const agenda = (goal: string, ...segments: string[]) => ({
+      agenda: { goal, segments: segments.map((s) => item(s)) },
+    });
+    expect(mergeChanges(agenda("", "s1"), agenda("Plan", "s1"), agenda("", "s1", "s2"))).toEqual(
+      agenda("Plan", "s1", "s2")
+    );
+  });
+
+  it("keeps what each side put in an item that is new on both", () => {
+    const deck = (...cards: string[]) => [
+      { id: "deck", title: "d", cards: cards.map((c) => item(c)) },
+    ];
+    expect(mergeChanges([], deck("a", "phone"), deck("a", "pc"))).toEqual(deck("a", "pc", "phone"));
+  });
+
+  it("still puts maps together by their keys", () => {
+    const merged = mergeChanges(
+      { checks: { a: "yes" } },
+      { checks: { a: "yes", b: "no" } },
+      { checks: { a: "no", c: "yes" } }
+    );
+    expect(merged).toEqual({ checks: { a: "no", b: "no", c: "yes" } });
+  });
+
+  it("doesn't list a card twice when one device grouped it and the other changed it", () => {
+    const cause = (id: string, more: object = {}) => ({ id, text: id, ...more });
+    const base = { premortems: [{ id: "p", causes: [cause("a"), cause("b", { votes: 3 })] }] };
+    const grouped = { premortems: [{ id: "p", causes: [cause("a", { merged: [cause("b")] })] }] };
+    const voted = { premortems: [{ id: "p", causes: [cause("a"), cause("b", { votes: 4 })] }] };
+    for (const merged of [
+      mergeChanges(base, grouped, voted),
+      mergeChanges(base, voted, grouped),
+    ] as (typeof base)[]) {
+      expect(ids(merged.premortems[0].causes)).toEqual(["a"]);
+    }
+  });
+
+  it("takes the later edit of an item that says when it was changed", () => {
+    const at = (title: string, hour: number, more: object = {}) => ({
+      id: "a",
+      title,
+      updatedAt: `2026-12-27T${hour}:00:00.000Z`,
+      ...more,
+    });
+    const base = [at("a", 10)];
+    expect(mergeChanges(base, [at("noon", 12)], [at("eleven", 11)])).toEqual([at("noon", 12)]);
+    expect(mergeChanges(base, [at("eleven", 11)], [at("noon", 12)])).toEqual([at("noon", 12)]);
+    // A line added inside it later is no later title.
+    expect(
+      mergeChanges(
+        [at("a", 10, { lines: [item("l1")] })],
+        [at("a", 13, { lines: [item("l1"), item("l2")] })],
+        [at("eleven", 11, { lines: [item("l1")] })]
+      )
+    ).toEqual([at("eleven", 13, { lines: [item("l1"), item("l2")] })]);
+  });
+});

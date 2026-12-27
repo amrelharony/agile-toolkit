@@ -201,19 +201,25 @@ export function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-export function hasId(v: unknown): v is { id: string | number } {
-  return isPlainObject(v) && (typeof v.id === "string" || typeof v.id === "number");
+/** What a row goes by: its `id`, or the `roundId` of a saved live round. */
+export function rowId(v: unknown): string | number | undefined {
+  if (!isPlainObject(v)) return undefined;
+  const id = v.id ?? v.roundId;
+  return typeof id === "string" || typeof id === "number" ? id : undefined;
 }
+
+/** Rows with an id each. */
+const isKeyed = (list: unknown[]) => list.every((v) => rowId(v) !== undefined);
 
 function isPrimitive(v: unknown): v is string | number | boolean {
   return typeof v === "string" || typeof v === "number" || typeof v === "boolean";
 }
 
 function mergeArrays(local: unknown[], remote: unknown[]): unknown[] {
-  if (local.every(hasId) && remote.every(hasId)) {
+  if (isKeyed(local) && isKeyed(remote)) {
     // Local wins per id; cloud-only rows are kept.
-    const ids = new Set(local.map((e) => (e as { id: string | number }).id));
-    return [...local, ...remote.filter((e) => !ids.has((e as { id: string | number }).id))];
+    const ids = new Set(local.map(rowId));
+    return [...local, ...remote.filter((e) => !ids.has(rowId(e)))];
   }
   if (local.every(isPrimitive) && remote.every(isPrimitive)) {
     const seen = new Set<unknown>(local);

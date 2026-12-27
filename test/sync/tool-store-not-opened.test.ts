@@ -26,6 +26,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MIXER_INITIAL, type MixerState } from "@/lib/team-mixer/state";
+import { stateWrites } from "./state-writes";
 
 const KEY = "agile-toolkit:team-mixer";
 const RESTORED_LIST = "agile-toolkit:sync:restored-blobs";
@@ -34,7 +35,7 @@ const UNSYNCED_LIST = "agile-toolkit:sync:unsynced-blobs";
 type Row = { payload: unknown; updated_at: string; client_id: string };
 
 function fakeCloud(rows: Map<string, Row>) {
-  const upserts: Array<{ store_key: string; payload: unknown }> = [];
+  const pushes: Array<{ store_key: string; payload: unknown }> = [];
   let clock = 0;
   const client = {
     from: () => {
@@ -46,15 +47,16 @@ function fakeCloud(rows: Map<string, Row>) {
           return query;
         },
         maybeSingle: async () => ({ data: rows.get(filters.store_key) ?? null, error: null }),
-        upsert: (row: { store_key: string; payload: unknown; client_id: string }) => {
-          clock += 1;
-          const updated_at = new Date(Date.UTC(2026, 11, 16, 12) + clock * 1000).toISOString();
-          upserts.push({ store_key: row.store_key, payload: row.payload });
-          rows.set(row.store_key, { payload: row.payload, updated_at, client_id: row.client_id });
-          return {
-            select: () => ({ single: async () => ({ data: { updated_at }, error: null }) }),
-          };
-        },
+        ...stateWrites({
+          read: (key) => rows.get(key),
+          save: ({ store_key, payload, client_id }) => {
+            clock += 1;
+            const updated_at = new Date(Date.UTC(2026, 11, 16, 12) + clock * 1000).toISOString();
+            pushes.push({ store_key, payload });
+            rows.set(store_key, { payload, updated_at, client_id });
+            return updated_at;
+          },
+        }),
       };
       return query;
     },
@@ -65,7 +67,7 @@ function fakeCloud(rows: Map<string, Row>) {
       return ch;
     },
   } as unknown as SupabaseClient;
-  return { client, upserts };
+  return { client, pushes };
 }
 
 const saved = (state: MixerState) => JSON.stringify({ state, version: 0 });
@@ -157,7 +159,7 @@ describe("a tool store syncing before its tool opens", () => {
     const { syncEngine, mixer, cloud } = await pageWithToolNotOpened(rows);
 
     await syncEngine.flushAllNow();
-    expect(cloud.upserts).toEqual([{ store_key: KEY, payload: restored }]);
+    expect(cloud.pushes).toEqual([{ store_key: KEY, payload: restored }]);
     expect(localStorage.getItem(RESTORED_LIST)).toBeNull();
     expect(stored()).toEqual(restored);
 
@@ -167,7 +169,7 @@ describe("a tool store syncing before its tool opens", () => {
     expect(mixer.readMixer().title).toBe("Restored mix");
     await settle();
     await syncEngine.flushAllNow();
-    expect(cloud.upserts).toHaveLength(1);
+    expect(cloud.pushes).toHaveLength(1);
     expect(rows.get(KEY)?.payload).toEqual(restored);
   });
 
@@ -188,7 +190,7 @@ describe("a tool store syncing before its tool opens", () => {
 
     await syncEngine.flushAllNow();
     const merged = { ...MIXER_INITIAL, title: "Offline title", hosts: ["Ana", "Bo"] };
-    expect(cloud.upserts).toEqual([{ store_key: KEY, payload: merged }]);
+    expect(cloud.pushes).toEqual([{ store_key: KEY, payload: merged }]);
     // The saved copy holds the merge, not the starting state's.
     expect(stored()).toEqual(merged);
 
@@ -197,7 +199,7 @@ describe("a tool store syncing before its tool opens", () => {
     expect(mixer.readMixer().hosts).toEqual(["Ana", "Bo"]);
     await settle();
     await syncEngine.flushAllNow();
-    expect(cloud.upserts).toHaveLength(1);
+    expect(cloud.pushes).toHaveLength(1);
   });
 
   it("still takes the account's row into a store that hasn't read its copy (control)", async () => {
@@ -215,7 +217,7 @@ describe("a tool store syncing before its tool opens", () => {
     const { syncEngine, mixer, cloud } = await pageWithToolNotOpened(rows);
 
     await syncEngine.flushAllNow();
-    expect(cloud.upserts).toEqual([]);
+    expect(cloud.pushes).toEqual([]);
     await mixer.loadMixer();
     expect(mixer.readMixer().title).toBe("Newer in the account");
   });
@@ -231,7 +233,7 @@ describe("a tool store syncing before its tool opens", () => {
     expect(stored()?.hosts).toEqual(["Ana"]);
 
     await syncEngine.flushAllNow();
-    expect(cloud.upserts).toEqual([{ store_key: KEY, payload: merged }]);
+    expect(cloud.pushes).toEqual([{ store_key: KEY, payload: merged }]);
     // The other device's host is still in the account.
     expect(rows.get(KEY)?.payload).toEqual(merged);
   });
@@ -242,7 +244,7 @@ describe("a tool store syncing before its tool opens", () => {
     const { syncEngine, cloud } = await pageWithToolOpened(rows);
 
     await syncEngine.flushAllNow();
-    expect(cloud.upserts).toEqual([{ store_key: KEY, payload: merged }]);
+    expect(cloud.pushes).toEqual([{ store_key: KEY, payload: merged }]);
   });
 
   it("CONTROL: sends what another tab saved over the merge since, which the tool reads when it opens", async () => {
@@ -255,7 +257,7 @@ describe("a tool store syncing before its tool opens", () => {
     localStorage.setItem(KEY, saved(theirs));
 
     await syncEngine.flushAllNow();
-    expect(cloud.upserts).toEqual([{ store_key: KEY, payload: theirs }]);
+    expect(cloud.pushes).toEqual([{ store_key: KEY, payload: theirs }]);
     await mixer.loadMixer();
     expect(mixer.readMixer().hosts).toEqual(["Ana", "Bo", "Cy"]);
   });

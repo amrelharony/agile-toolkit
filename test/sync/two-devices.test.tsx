@@ -13,6 +13,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { stateWrites } from "./state-writes";
 
 type Item = { id: string; title: string };
 type Row = { payload: { items: Item[]; unit: string }; updated_at: string; client_id: string };
@@ -31,6 +32,10 @@ const account = {
   sent: 0,
   /** Set: the next read's answer waits for it. */
   hold: null as Promise<void> | null,
+  /** Set: what the phone sends is on its way until it resolves. */
+  way: undefined as Promise<void> | undefined,
+  /** Set: it is there, and the answer is on its way. */
+  back: undefined as Promise<void> | undefined,
   /** Its clock, ahead of the phone's by this much (ms): rises with every write. */
   ahead: 0,
   stamp: () => new Date(Date.now() + ++account.ahead).toISOString(),
@@ -43,13 +48,23 @@ const offline = { data: null, error: { message: "Failed to fetch" } };
 function client(closed: () => boolean): SupabaseClient {
   const never = () => new Promise<never>(() => {});
   const from = () => {
-    let sending: Row | null = null;
     const q: Record<string, unknown> = {};
     for (const step of ["select", "eq", "is", "in", "gt", "order", "limit"]) q[step] = () => q;
-    q.upsert = (row: Row) => {
-      sending = row;
-      return q;
-    };
+    Object.assign(
+      q,
+      stateWrites({
+        read: () => account.row,
+        refuse: () => (account.online ? null : { message: "Failed to fetch" }),
+        save: ({ payload, client_id }) => {
+          const updated_at = account.stamp();
+          account.row = { payload: clone(payload) as Row["payload"], client_id, updated_at };
+          account.sent += 1;
+          return updated_at;
+        },
+        arrives: () => (closed() ? never() : account.way),
+        answers: () => account.back,
+      })
+    );
     q.maybeSingle = async () => {
       if (closed()) return never();
       account.reads += 1;
@@ -59,15 +74,6 @@ function client(closed: () => boolean): SupabaseClient {
       account.hold = null;
       await hold;
       return answer;
-    };
-    q.single = async () => {
-      if (closed()) return never();
-      if (!account.online) return offline;
-      const updated_at = account.stamp();
-      const { payload, client_id } = sending!;
-      account.row = { payload: clone(payload), client_id, updated_at };
-      account.sent += 1;
-      return { data: { updated_at }, error: null };
     };
     q.then = (resolve: (v: unknown) => unknown) => resolve({ data: [], error: null });
     return q;
@@ -135,7 +141,16 @@ const tick = () => new Promise<void>((r) => setTimeout(r, 10));
 
 beforeEach(() => {
   localStorage.clear();
-  Object.assign(account, { row: null, online: true, reads: 0, sent: 0, hold: null, ahead: 0 });
+  Object.assign(account, {
+    row: null,
+    online: true,
+    reads: 0,
+    sent: 0,
+    hold: null,
+    way: undefined,
+    back: undefined,
+    ahead: 0,
+  });
   channelRow = null;
   vi.spyOn(console, "warn").mockImplementation(() => {});
   pcSaves([item("a"), item("b"), item("c")]);
@@ -244,6 +259,212 @@ describe("an edit made before the page knows the account's row", () => {
     expect(inAccount().sort()).toEqual(["a, PC", "c", "pc", "phone"]);
     expect(phone.items().sort()).toEqual(["a, PC", "c", "pc", "phone"]);
   });
+});
+
+describe("the PC saves and this page hasn't heard of it", () => {
+  const saved = [item("a", "a, PC"), item("b"), item("c"), item("pc")];
+  const both = ["a, PC", "b", "c", "pc", "phone"];
+
+  it("puts both together when nothing told the page", async () => {
+    const phone = await openPage();
+    await phone.signIn();
+    pcSaves(saved);
+    phone.edit((items) => [...items, item("phone")]);
+    await phone.send();
+    expect(inAccount().sort()).toEqual(both);
+    expect(phone.items().sort()).toEqual(both);
+  });
+
+  it("does so while the pull of a waking page is still on its way", async () => {
+    const phone = await openPage();
+    await phone.signIn();
+    pcSaves(saved);
+    let answer!: () => void;
+    account.hold = new Promise((r) => (answer = r));
+    window.dispatchEvent(new Event("focus"));
+    await tick();
+    phone.edit((items) => [...items, item("phone")]);
+    await phone.send();
+    answer();
+    await tick();
+    await phone.send();
+    expect(inAccount().sort()).toEqual(both);
+  });
+
+  it("does so when the waking page's pull had failed", async () => {
+    const phone = await openPage();
+    await phone.signIn();
+    account.online = false;
+    pcSaves(saved);
+    window.dispatchEvent(new Event("focus"));
+    await tick();
+    account.online = true;
+    phone.edit((items) => [...items, item("phone")]);
+    await phone.send();
+    expect(inAccount().sort()).toEqual(both);
+  });
+
+  it.each([
+    ["gets there first", true],
+    ["comes after", false],
+  ])("does so when the PC's row %s while ours is on its way", async (_, first) => {
+    const phone = await openPage();
+    await phone.signIn();
+    let go!: () => void;
+    const way = new Promise<void>((r) => (go = r));
+    if (first) account.way = way;
+    else account.back = way;
+    phone.edit((items) => [...items, item("phone")]);
+    const sent = phone.send();
+    await tick();
+    account.way = account.back = undefined;
+    // After ours, the PC has seen the phone's item.
+    pcSaves(first ? saved : [...saved, item("phone")], "days", true);
+    go();
+    await sent;
+    await tick();
+    expect(inAccount().sort()).toEqual(both);
+    expect(phone.items().sort()).toEqual(both);
+  });
+
+  it("makes the row again when it was deleted meanwhile", async () => {
+    const phone = await openPage();
+    await phone.signIn();
+    account.row = null;
+    phone.edit((items) => [...items, item("phone")]);
+    await phone.send();
+    expect(inAccount()).toEqual(["a", "b", "c", "phone"]);
+  });
+});
+
+it("keeps the phone's edit over an older one when the page closed out of reach", async () => {
+  const first = await openPage();
+  await first.signIn();
+  account.online = false;
+  pcSaves([item("a"), item("b"), item("c", "c, PC, earlier")]);
+  const now = Date.now();
+  vi.spyOn(Date, "now").mockImplementation(() => now + 2 * 60 * 60_000);
+  first.edit((items) => items.map((i) => (i.id === "c" ? item("c", "c, phone, later") : i)));
+  await first.send();
+  first.close();
+  const phone = await openPage();
+  await phone.signIn();
+  await phone.send();
+  expect(inAccount()).toEqual(["a", "b", "c, phone, later"]);
+});
+
+describe("Clear data in another tab", () => {
+  const clear = () => {
+    localStorage.clear();
+    window.dispatchEvent(new StorageEvent("storage", { key: null, storageArea: localStorage }));
+  };
+
+  it("never empties the account, also while the page reads it before sending", async () => {
+    const phone = await changedOutOfReach();
+    account.online = true;
+    let answer!: () => void;
+    account.hold = new Promise((r) => (answer = r));
+    const sent = phone.send();
+    await tick();
+    clear();
+    expect(phone.items()).toEqual([]);
+    answer();
+    await sent;
+    expect(inAccount()).toEqual(["a", "b", "c"]);
+  });
+
+  it("leaves no word of the edits it cleared", async () => {
+    const phone = await changedOutOfReach();
+    localStorage.clear();
+    phone.close();
+    expect(Object.keys(localStorage).filter((k) => k.includes("unsent"))).toEqual([]);
+  });
+});
+
+/** What the browser does after a save: the other tab reads it. */
+const told = () =>
+  window.dispatchEvent(
+    new StorageEvent("storage", {
+      key: KEY,
+      newValue: localStorage.getItem(KEY),
+      storageArea: localStorage,
+    })
+  );
+
+it("keeps the edit another tab is still sending when a tool opens beside it", async () => {
+  const one = await openPage();
+  await one.signIn();
+  let go!: () => void;
+  account.way = new Promise((r) => (go = r));
+  one.edit((items) => [...items, item("one")]);
+  const slow = one.send();
+  await tick();
+  account.way = undefined;
+  const two = await openPage();
+  expect(two.items()).toEqual(["a", "b", "c", "one"]);
+  await two.signIn();
+  two.edit((items) => [...items, item("two")]);
+  told();
+  await two.send();
+  told();
+  go();
+  await slow;
+  await one.send();
+  await tick();
+  expect(inAccount()).toEqual(["a", "b", "c", "one", "two"]);
+});
+
+it("doesn't undo what another tab sent with an answer read before it", async () => {
+  const one = await openPage();
+  await one.signIn();
+  const two = await openPage();
+  await two.signIn();
+  account.online = false;
+  one.edit((items) => items.map((i) => (i.id === "a" ? item("a", "a, renamed") : i)));
+  told();
+  two.edit((items) => [...items, item("new")]);
+  told();
+  await one.send();
+  await two.send();
+  account.online = true;
+  // Both read the account; the second tab's answer is slow.
+  let answer!: () => void;
+  account.hold = new Promise((r) => (answer = r));
+  const slow = two.send();
+  await tick();
+  await one.send();
+  told();
+  channelRow?.({ ...clone(account.row!), store_key: KEY });
+  answer();
+  await slow;
+  told();
+  one.edit((items) => [...items, item("later")]);
+  told();
+  await one.send();
+  await two.send();
+  await tick();
+  const all = ["a, renamed", "b", "c", "new", "later"];
+  expect([one.items(), two.items(), inAccount()]).toEqual([all, all, all]);
+});
+
+it("knows its own first row when an answer from before it comes in", async () => {
+  account.row = null;
+  const phone = await openPage();
+  await phone.signIn();
+  let answer!: () => void;
+  account.hold = new Promise((r) => (answer = r));
+  window.dispatchEvent(new Event("focus"));
+  await tick();
+  phone.edit(() => [item("x"), item("y")]);
+  await phone.send();
+  answer();
+  await tick();
+  // The PC deletes y and renames x; this page didn't hear.
+  account.ahead += 60_000;
+  pcSaves([item("x", "x, PC")], "points");
+  phone.edit((items) => [...items, item("z")]);
+  await phone.send();
+  expect(inAccount().sort()).toEqual(["x, PC", "z"]);
 });
 
 it("takes in the PC's change that comes in the second an edit waits", async () => {
