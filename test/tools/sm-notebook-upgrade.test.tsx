@@ -619,6 +619,28 @@ describe("the page", () => {
     expect(one("a")).toBeUndefined();
   });
 
+  it("keeps the deleted note's own day past midnight, when a new note's moves on", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 4, 23, 50) });
+    try {
+      seed([note("a", "2026-11-04", { title: "Quiet standup" })]);
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Edit note: Quiet standup" }));
+      type(
+        "Note",
+        "Rewritten at length.",
+        within(screen.getByRole("group", { name: "Edit note: Quiet standup" }))
+      );
+      act(() => ws().removeNotebookEntry("a"));
+      vi.setSystemTime(new Date(2026, 10, 5, 0, 10));
+      act(() => void window.dispatchEvent(new Event("focus")));
+      expect(newNote().getByLabelText(/^Day/)).toHaveValue("2026-11-05");
+      const lost = screen.getByRole("region", { name: /note you were editing was deleted/ });
+      expect(within(lost).getByLabelText(/^Day/)).toHaveValue("2026-11-04");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("gives the words back to the note when its delete is undone in the other tab", () => {
     seed([THREE[0]]);
     renderPage();

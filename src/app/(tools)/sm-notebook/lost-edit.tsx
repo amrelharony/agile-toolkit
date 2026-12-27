@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * What was typed over a note that was deleted meanwhile in another tab or on
- * another device: its form, to save as a new note or to let go. Should the
- * note come back (Undo there), its card takes the words again.
+ * What was typed over a note that was deleted meanwhile, in another tab, on
+ * another device or by an assistant: its form, to save as a new note or to let
+ * go. Should the note come back (Undo there), its card takes the words again.
  */
 
 import { useEffect, useId, useRef, useState } from "react";
@@ -54,8 +54,7 @@ export function LostEdit({
           The note you were editing was deleted
         </h2>
         <p className="text-xs text-sub">
-          It went in another tab or on another device. What you typed is still here: save it as a
-          new note, or cancel to let it go.
+          What you typed is still here: save it as a new note, or cancel to let it go.
         </p>
       </div>
       <NoteForm
