@@ -95,6 +95,28 @@ describe("predictability (synced sprints)", () => {
   });
 });
 
+describe("predictability from one sprint", () => {
+  it("speaks of it as one, on the card as in the export", () => {
+    const r = kpi("predictability", {
+      sprints: [
+        sprint({
+          id: "1",
+          status: "completed",
+          endDate: "2026-01-14",
+          pointsPlanned: 10,
+          pointsCompleted: 10,
+        }),
+      ],
+      today: TODAY,
+    });
+    // It said "From the latest 1 pointed sprint" and "(latest 1 sprint)".
+    expect(r.basis).toBe(
+      "From the latest pointed sprint: the share that delivered 90–110% of what they committed."
+    );
+    expect(r.detail).toBe("Velocity 10 points (latest sprint); mean say/do 100%.");
+  });
+});
+
 describe("team health (synced healthChecks singleton)", () => {
   it("is empty when there is no health check", () => {
     expect(kpi("team-health", { healthChecks: [], today: TODAY }).value).toBeNull();

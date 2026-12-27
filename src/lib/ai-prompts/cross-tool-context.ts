@@ -8,6 +8,7 @@ import {
 } from "../stores/workspace-store";
 import { runAntiPatternRules, sortBySeverity } from "../analytics/anti-patterns";
 import { mean } from "../analytics/anomaly";
+import { lastOf } from "../charts/chart-text";
 import { sanitizePromptCell } from "./prompt-utils";
 import { isExampleId } from "../utils/example-id";
 
@@ -30,7 +31,7 @@ export function buildWorkspaceContext(w: Workspace | undefined | null): string {
     .filter((v) => Number.isFinite(v) && v >= 0);
   if (validVelocities.length > 0) {
     const avgVelocity = Math.round(mean(validVelocities));
-    parts.push(`Avg velocity: ${avgVelocity} pts (last ${validVelocities.length} sprints)`);
+    parts.push(`Avg velocity: ${avgVelocity} pts (${lastOf(validVelocities.length, "sprint")})`);
   }
 
   const active = selectActiveSprint(w);
