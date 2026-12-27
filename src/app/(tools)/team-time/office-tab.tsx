@@ -32,7 +32,7 @@ export function OfficeTab({ ctx }: { ctx: TeamTimeCtx }) {
             <p className="text-sm text-text">
               {g.anchorDays.length > 0
                 ? `Anchor day: ${g.anchorDays.map((d) => WEEKDAY_LABEL[d]).join(" or ")}, when ${g.inOn[g.anchorDays[0]].length} of ${g.people.length} are in.`
-                : "Nobody is in on a set day yet."}
+                : "No shared office day yet: no two people are in on the same day."}
             </p>
             <ul
               className="grid grid-cols-2 gap-1 sm:grid-cols-4"
