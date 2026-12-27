@@ -58,6 +58,38 @@ describe("payloadText", () => {
     expect(payloadRows(undefined)).toEqual([]);
   });
 
+  it("says a field's own name in words, and how many for a list of ids", () => {
+    // As logged by the Post-mortem, Root Cause, Sprint Review and the Dependency Map.
+    const rows = (payload: unknown) => payloadRows(payload);
+    expect(rows({ fields: ["contributingFactors", "decidedAt", "nice_to_have"] })).toEqual([
+      ["Fields", "contributing factors, decided at, nice to have"],
+    ]);
+    expect(rows({ field: "postMortemId" })).toEqual([["Field", "post mortem"]]);
+    expect(rows({ fromStories: ["story_V1StGXR8", "story_a8Kd02Lq"] })).toEqual([
+      ["From stories", "2"],
+    ]);
+    // Six letters of an id tell nothing by themselves: the arrow's record does.
+    expect(rows({ edgeId: "e1", from: "V1StGX", to: "kdLqwe", kind: "blocks" })).toEqual([
+      ["Kind", "blocks"],
+    ]);
+    expect(rows({ statusChange: { from: "in_progress", to: "done" } })).toEqual([
+      ["Status change, from", "in progress"],
+      ["Status change, to", "done"],
+    ]);
+    expect(rows({ text: "Late", carriedFrom: "V1StGXR8_Z5jdHi6B-myT" })).toEqual([
+      ["Text", "Late"],
+    ]);
+  });
+
+  it("gives a saved time as the reader's own, and what someone wrote as it is", () => {
+    const at = new Date(2026, 11, 27, 9, 5).toISOString();
+    expect(payloadRows({ usedAt: at, suite: "checkout_flow", owner: "mona_hassan" })).toEqual([
+      ["Used at", "2026-12-27 09:05"],
+      ["Suite", "checkout_flow"],
+      ["Owner", "mona_hassan"],
+    ]);
+  });
+
   it("has nothing to say about no payload", () => {
     expect(line(undefined)).toBe("");
     expect(line("text")).toBe("");
