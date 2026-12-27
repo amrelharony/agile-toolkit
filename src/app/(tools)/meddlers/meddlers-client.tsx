@@ -93,6 +93,8 @@ const GAME_INDEPENDENT =
   "This game is independent and not endorsed by Management 3.0. Its cards and words are our own.";
 /** Said when the challenge a round asked about went while it ran. */
 const CHALLENGE_GONE = "That challenge was removed, so the result wasn't saved.";
+/** Its words are locked here while the round is on, but not in another tab. */
+const CHALLENGE_REWORDED = "That challenge was changed in another tab, so the result wasn't saved.";
 
 /** The rating panel, and the vote kit with it, load on "Rate on phones". */
 const RateLive = dynamic(
@@ -223,6 +225,8 @@ export function MeddlersClient() {
   // Pin what shows: with nothing picked the newest game shows, and it stays
   // shown whatever another tab or Amr changes.
   if (hydrated && selected && selected.id !== selectedId) setSelectedId(selected.id);
+  // The form goes with its game: an Undo that brings the game back doesn't open it again.
+  if (editingId !== null && editingId !== selected?.id) setEditingId(null);
   const example = hasExampleItems(games);
   /** Whether showing `id` would take the live room's game away. */
   const leaves = useCallback(
@@ -409,7 +413,8 @@ export function MeddlersClient() {
       (c) => c.id === challengeId && (!snap || cardKey(c.text) === cardKey(snap.challengeText))
     );
     if (!game || !challenge) {
-      setRateNote(CHALLENGE_GONE);
+      const reworded = game?.challenges.some((c) => c.id === challengeId);
+      setRateNote(reworded ? CHALLENGE_REWORDED : CHALLENGE_GONE);
       return false;
     }
     const asked = snap?.structureIds ?? result.questions.map((q) => q.id);

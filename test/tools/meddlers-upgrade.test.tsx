@@ -656,6 +656,17 @@ describe("editing after it is added", () => {
     expect(byId().title).toBe("Next year's teams");
   });
 
+  it("closes the details form with its game, also when the delete is undone", () => {
+    seed(game(), game({ id: "meddlers_2", title: "Other game" }));
+    renderPage();
+    fireEvent.click(button("Edit details"));
+    fireEvent.click(button("Delete game"));
+    undo(/^Deleted/);
+    expect(screen.getByRole("heading", { name: "Next year's teams" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save details" })).toBeNull();
+    expect(button("Edit details")).toBeInTheDocument();
+  });
+
   it("rewords a typed challenge in place, keeping its ratings; a deck card has no Edit", async () => {
     seed(
       game({
@@ -845,6 +856,23 @@ describe("rating on phones", () => {
     expect(out).toBe(false);
     expect(
       screen.getByText("That challenge was removed, so the result wasn't saved.")
+    ).toBeInTheDocument();
+    expect(byId().ratings).toEqual([]);
+  });
+
+  it("says the round's challenge was changed when another tab reworded it meanwhile", async () => {
+    seed(game());
+    renderPage();
+    await openRoom();
+    const [first, ...rest] = game().challenges;
+    act(() => seed(game({ challenges: [{ ...first, text: "Two key people leave." }, ...rest] })));
+    let out: unknown;
+    act(() => {
+      out = room.props!.onSave(result("challenge-1", { "structure-1": [0, 0, 3, 0, 0] }));
+    });
+    expect(out).toBe(false);
+    expect(
+      screen.getByText("That challenge was changed in another tab, so the result wasn't saved.")
     ).toBeInTheDocument();
     expect(byId().ratings).toEqual([]);
   });
