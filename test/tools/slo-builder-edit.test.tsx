@@ -152,6 +152,34 @@ describe("SLO builder: editing an SLO", () => {
     });
   });
 
+  // An Arabic keypad has ٫ for its point and no other, so 99.5 couldn't be typed on it at all.
+  it("reads a number typed on an Arabic or a European keypad, in every box of the page", () => {
+    render(<SloBuilderClient />);
+    const form = edit("checkout");
+    type(form, /^Target/, "٩٩٫٥");
+    type(form, /^Window/, "١٥");
+    expect(form.getByText("Budget: 108.0 min over 15 days")).toBeVisible();
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(doc().slos[0]).toMatchObject({ target: 0.995, windowDays: 15 });
+
+    const box = (label: string, value: string) => {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      fireEvent.blur(screen.getByLabelText(label));
+    };
+    box("Name", "api");
+    box("SLI description", "2xx");
+    box("Target (%)", "99,5");
+    box("Window (days)", "٣٠");
+    fireEvent.click(screen.getByRole("button", { name: "Add SLO" }));
+    expect(doc().slos[2]).toMatchObject({ name: "api", target: 0.995, windowDays: 30 });
+
+    box("Error minutes", "٤٫٥");
+    box("Share failing (%)", "٢٠");
+    expect(screen.getByText("Counts as 0.9 min of the budget.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Log burn" }));
+    expect(doc().burns[1]).toMatchObject({ sloId: "a", errorMinutes: 0.9 });
+  });
+
   it("opens on the name, and hands the focus back to the pencil", async () => {
     render(<SloBuilderClient />);
     const form = edit("search");

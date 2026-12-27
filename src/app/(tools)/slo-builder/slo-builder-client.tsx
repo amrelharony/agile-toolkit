@@ -51,6 +51,7 @@ import { focusSoon } from "@/lib/utils/focus-soon";
 import { hasErrors, type FormErrors as FieldErrors } from "@/lib/utils/form";
 import { sameStored } from "@/lib/utils/put-back";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { numberText } from "@/lib/utils/typed-number";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { focusAfterRemoval } from "../sprint-goal/focus";
 import { budgetChartText } from "./chart-text";
@@ -118,13 +119,16 @@ const sloDraftFrom = (slo: SloDefinition): SloDraft => ({
   description: slo.description ?? "",
 });
 
+/** A box's number: "٩٩٫٥" and "99,5" too, as an Arabic or a European keypad has no other point. */
+const typedNumber = (text: string): number => Number(numberText(text));
+
 /** What a draft without errors is saved as. */
 type SloSettings = Omit<SloDefinition, "id">;
 const sloSettings = (d: SloDraft): SloSettings => ({
   name: d.name.trim(),
   sliDescription: d.sliDescription.trim(),
-  target: Math.min(1, Math.max(0, Number(d.targetPct) / 100)),
-  windowDays: Math.floor(Number(d.windowDays)),
+  target: Math.min(1, Math.max(0, typedNumber(d.targetPct) / 100)),
+  windowDays: Math.floor(typedNumber(d.windowDays)),
   description: d.description.trim() || undefined,
 });
 
@@ -172,7 +176,7 @@ function sloDraftErrors(d: SloDraft): string[] {
 
 /** The draft's target as a percentage from 0 to 100, or null while it isn't one. */
 function draftTargetPct(d: SloDraft): number | null {
-  const target = Number(d.targetPct);
+  const target = typedNumber(d.targetPct);
   return d.targetPct.trim() && Number.isFinite(target) && target >= 0 && target <= 100
     ? target
     : null;
@@ -180,7 +184,7 @@ function draftTargetPct(d: SloDraft): number | null {
 
 /** The draft's window in days (1 to WINDOW_DAYS_MAX), or null while it isn't one. */
 function draftWindowDays(d: SloDraft): number | null {
-  const windowDays = Number(d.windowDays);
+  const windowDays = typedNumber(d.windowDays);
   return d.windowDays.trim() && windowDays >= 1 && windowDays <= WINDOW_DAYS_MAX
     ? windowDays
     : null;
@@ -197,11 +201,11 @@ function burnDraftErrors(d: BurnDraft, today: string): string[] {
   if (!d.date) errors.push("Pick a date.");
   else if (d.date > today) errors.push("That day hasn't happened yet.");
   else if (d.date < "2000") errors.push("Check the year.");
-  const minutes = Number(d.errorMinutes);
+  const minutes = typedNumber(d.errorMinutes);
   if (!d.errorMinutes.trim() || !Number.isFinite(minutes) || minutes < 0) {
     errors.push("Error minutes must be a number of 0 or more, e.g. 4.5.");
   }
-  const share = Number(d.sharePct);
+  const share = typedNumber(d.sharePct);
   if (!d.sharePct.trim() || !Number.isFinite(share) || share <= 0 || share > 100) {
     errors.push("Share failing must be a percentage above 0, up to 100.");
   }
@@ -214,7 +218,7 @@ function burnDraftErrors(d: BurnDraft, today: string): string[] {
  * what users lost.
  */
 const draftBurnMinutes = (d: BurnDraft) =>
-  Math.round(Number(d.errorMinutes) * Number(d.sharePct) * 10) / 1000;
+  Math.round(typedNumber(d.errorMinutes) * typedNumber(d.sharePct) * 10) / 1000;
 
 /**
  * The usual starting pair, offered as a preset that sets both fields, so
@@ -692,7 +696,8 @@ export function SloBuilderClient() {
                 placeholder="100"
               />
               <p className="text-xs text-sub" aria-live="polite">
-                {burnDraftErrors(burnDraft, today).length === 0 && Number(burnDraft.sharePct) < 100
+                {burnDraftErrors(burnDraft, today).length === 0 &&
+                typedNumber(burnDraft.sharePct) < 100
                   ? `Counts as ${minutesText(draftBurnMinutes(burnDraft))} of the budget.`
                   : "100% is a full outage. If only some requests failed, enter that share."}
               </p>
