@@ -13,6 +13,7 @@
  * Pure data, with type-only imports, like clips.ts.
  */
 
+import { VISITOR_MOTION } from "../visitor-data";
 import type { SpritePose } from "./sprite-poses";
 import { clip, s, times, type Clip, type FrameRef, type Step } from "./clips";
 import { EXPANSION_SHEETS, type ExpansionFamily } from "./expansion-table";
@@ -1461,6 +1462,10 @@ const LIST: Array<[string, Clip]> = [
 ];
 
 /** Every scene, by name (`sun`, `rain.under`, `poker.reveal`, …). */
+for (const { id, ms, still } of VISITOR_MOTION) {
+  const steps = ms.map((duration, i) => f(id + "." + (i + 1), duration));
+  LIST.push(scene(id, "idle", steps, { still: steps[still].f }));
+}
 export const SCENES: Readonly<Record<string, Clip>> = Object.fromEntries(LIST);
 
 export type SceneName = string;

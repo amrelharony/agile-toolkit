@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { VISITOR_PACKS, VISITOR_MOTION } from "@/components/agent/mascot/visitor-data";
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -106,6 +107,7 @@ describe("Amr's lazy packs", () => {
   it("stays small: the ten core packs together weigh about what the live sheet does", () => {
     const core = packs.filter(
       ([id]) =>
+        !(id in VISITOR_PACKS) &&
         !CONTEXT_PACKS.has(id) &&
         !COMPANION_PACKS.has(id) &&
         !EXPANSION_PACKS.has(id) &&
@@ -147,6 +149,19 @@ describe("Amr's lazy packs", () => {
       if (!REACTION_PACKS.has(id)) continue;
       expect(p.bytes, id).toBeLessThan(100 * 1024);
       expect(p.frames, id).toBe(8);
+    }
+  });
+
+  it("ships the visitor clips as eight timed cells with a reduced-motion still", () => {
+    expect(VISITOR_MOTION).toHaveLength(Object.keys(VISITOR_PACKS).length);
+    for (const { id, ms, still } of VISITOR_MOTION) {
+      expect(PACKS[id].frames).toBe(8);
+      expect(PACKS[id].bytes).toBeLessThan(100 * 1024);
+      expect(SCENES[id].steps.map((s) => s.ms)).toEqual(ms);
+      expect(SCENES[id].still).toBe(id + "." + (still + 1));
+      SCENES[id].steps.forEach((s, i) =>
+        expect(FRAMES[s.f as keyof typeof FRAMES]).toEqual([id, i])
+      );
     }
   });
 

@@ -59,6 +59,7 @@ import { createAttention, scrollLook } from "./engine/attention";
 import { createGestureTracker } from "./engine/interactions/gestures";
 import { restingFrame } from "./engine/interactions/sensors";
 import { MOOD_DRONE, MOOD_SPEED, moodFor, type MoodName } from "./engine/mood";
+import { mountVisitorMotion, visitorArt } from "./engine/visitor-motion";
 import { createPackLoader, wantsSharp } from "./engine/packs";
 import { createProceduralAnim, springAdvance, type Spring } from "./engine/procedural-anim";
 import { createReactionFx, type ActiveMicro, type MicroName } from "./engine/reactions";
@@ -418,7 +419,10 @@ export default function MascotSprite({
     };
     /** Fetch the drawn reactions of a moment that's coming, where that costs nobody anything. */
     const loadAhead = (moment: AheadMoment) => {
-      if (!reducedMotion && !frugalConnection()) loader.ensure(ahead(moment));
+      if (reducedMotion || frugalConnection()) return;
+      loader.ensure(ahead(moment));
+      if (moment === "hello") loader.ensure(["v001"]);
+      if (moment === "near") loader.ensure(["v006"]);
     };
     const heldClip = (h: PoseHold): Clip | undefined => {
       const held = heldVersions.get(h);
@@ -502,11 +506,23 @@ export default function MascotSprite({
       }, ms);
     };
 
+    const unmountVisitorMotion = mountVisitorMotion((id, hook) => {
+      if (reducedMotion || frugalConnection()) return false;
+      // A gesture has a native answer. Never interrupt it with a late download.
+      // Tool and comic scenes use the existing queue, including its late-start timer.
+      if (hook.startsWith("act:") && !loader.isReady(id)) {
+        loader.ensure([id]);
+        return false;
+      }
+      return !loader.hasFailed(id);
+    });
+
     const startReaction = (r: MascotReaction) => {
       reaction = r;
       reactionClipShown = false;
       reactionWaited = false;
-      act = choose((input) => actVersion(r, input));
+      const artReaction = visitorArt(r);
+      act = choose((input) => actVersion(artReaction, input));
       if (r === "land" && !reducedMotion) procedural.triggerSquashStretch("land");
       playMascotSound(standIn(r) ?? r); // reaction sound (no-op if not in the palette / muted)
       armReaction(reactionSeconds(r, speed, act) * 1000);
@@ -883,6 +899,7 @@ export default function MascotSprite({
         delete rig.dataset.amrWeather;
         rig.height = 416;
       }
+      unmountVisitorMotion();
       loader.dispose();
       movedX = 0;
       place();

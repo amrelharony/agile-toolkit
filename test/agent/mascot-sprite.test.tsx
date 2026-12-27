@@ -719,8 +719,31 @@ describe("<MascotSprite /> with the packs", () => {
     const before = images.length;
     act(() => useMascotStore.getState().queueReaction("highFive"));
     expect(shotOf(container)).toMatch(/^waving/);
-    expect(images.length).toBe(before + 1);
-    expect(images.at(-1)!.src).toMatch(/amr-social\./);
+    expect(images.slice(before).map((image) => image.src)).toEqual([
+      expect.stringMatching(/amr-v004\./),
+      expect.stringMatching(/amr-social\./),
+    ]);
+  });
+
+  it("finishes a poke before using the new artwork and keeps both in rotation", () => {
+    const { container, images } = mountLoaded();
+    const poke = () => act(() => useMascotStore.getState().playNow("poke"));
+    poke();
+    expect(shotOf(container)).toBe("clip:poke");
+    const pack = images.find((image) => /amr-v010\./.test(image.src))!;
+    act(() => pack.onload?.());
+    expect(shotOf(container)).toBe("clip:poke");
+    act(() => vi.advanceTimersByTime(1200));
+    expect(shotOf(container)).toMatch(/^idle/);
+    poke();
+    expect(shotOf(container)).toBe("clip:scene:v010");
+    expect(clipLayer(container).style.backgroundImage).toMatch(/amr-v010\./);
+    expect(useMascotStore.getState().acting).toBe("poke");
+    act(() => vi.advanceTimersByTime(reactionSeconds("scene:v010") * 1000 + 1));
+    expect(shotOf(container)).toMatch(/^idle/);
+    poke();
+    expect(shotOf(container)).toBe("clip:poke");
+    expect(images.filter((image) => image.src === pack.src)).toHaveLength(1);
   });
 
   it("dangles while carried", () => {
