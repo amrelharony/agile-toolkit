@@ -74,7 +74,7 @@ import {
 import { usePrioritizerStore } from "@/app/(tools)/prioritizer/use-prioritizer-store";
 import { scorePatch, validateNewItem, validateScores } from "@/app/(tools)/prioritizer/hub-form";
 import { matrixPoints, matrixText, valueAt } from "@/app/(tools)/prioritizer/matrix";
-import { methodText } from "@/app/(tools)/prioritizer/method-text";
+import { itemName as shownName, methodText } from "@/app/(tools)/prioritizer/method-text";
 import { evaluateItemIn, evaluateRow } from "@/lib/prioritization/methods";
 import {
   bordaConsensus,

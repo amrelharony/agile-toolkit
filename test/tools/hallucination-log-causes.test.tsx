@@ -106,6 +106,21 @@ describe("Hallucination Log: the cause chart is about open incidents (AI-17)", (
     expect(screen.queryByText("Open by root cause")).toBeNull();
   });
 
+  it("says the severity chart in words too, the worst first", () => {
+    show([...incidents("prompt", 2), ...incidents("rag-miss", 1, true)]);
+    const chart = screen.getByRole("figure", { name: "Open by severity" });
+    expect(chart).toHaveAccessibleDescription(/^Open: \w+ 2\.$/);
+    fireEvent.click(within(chart).getByRole("button", { name: /table/i }));
+    const rows = within(chart).getAllByRole("row");
+    expect(rows.map((r) => r.children[0].textContent)).toEqual([
+      "Severity",
+      "critical",
+      "high",
+      "medium",
+      "low",
+    ]);
+  });
+
   it("shows no chart for an empty log", () => {
     show([]);
     expect(screen.queryByRole("figure")).toBeNull();

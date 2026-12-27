@@ -435,7 +435,7 @@ describe("the release form", () => {
   });
 
   it("asks to check a year nobody plans for, which a date box takes", () => {
-    expect(validateRelease({ name: "v3", plannedDate: "0202-12-01", description: "" })).toEqual({
+    expect(validateRelease({ ...EMPTY_RELEASE, name: "v3", plannedDate: "0202-12-01" })).toEqual({
       ok: false,
       errors: { plannedDate: "Check the year." },
     });

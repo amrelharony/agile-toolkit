@@ -188,20 +188,17 @@ describe("velocity source rules", () => {
     });
   });
 
-  it("never starts in the past: an active sprint nobody closed gives way to today (147)", () => {
-    // Ended yesterday: the day after it is today, and still said so.
-    expect(effectiveStartDate("", ACTIVE, "2026-10-26")).toEqual({
-      date: "2026-10-26",
-      from: "sprint",
-    });
-    expect(effectiveStartDate("", ACTIVE, "2026-10-27")).toEqual({
-      date: "2026-10-27",
-      from: "today",
-    });
-    // A date somebody typed is theirs, past or not.
-    expect(effectiveStartDate("2026-10-01", ACTIVE, "2026-12-24")).toEqual({
-      date: "2026-10-01",
-      from: "user",
+  it("never starts in the past: an active sprint nobody closed gives way to the next (147)", () => {
+    for (const today of ["2026-10-26", "2026-10-27", "2026-12-24"]) {
+      const start = startOf("", [ACTIVE], { today });
+      expect(start.date >= today).toBe(true);
+      expect(start).not.toHaveProperty("after");
+    }
+    // Ended yesterday: the day after it is today.
+    expect(startOf("", [ACTIVE], { today: "2026-10-26" })).toMatchObject({ date: "2026-10-26" });
+    // A typed date that has gone by is named, and not planned from.
+    expect(startOf("2026-10-01", [ACTIVE], { today: "2026-12-24" })).toMatchObject({
+      expired: "2026-10-01",
     });
   });
 });

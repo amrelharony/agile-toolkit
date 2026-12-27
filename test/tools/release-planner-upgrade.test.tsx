@@ -1459,15 +1459,16 @@ describe("the running sprint and the backlog", () => {
     expect(sprintEndingBefore(running, "2026-10-26", "2026-10-26")).toBeUndefined();
   });
 
-  it("plans from today, with its open work, when the running sprint was never closed (147)", () => {
+  it("plans from the next sprint, with its open work, when the running one was never closed (147)", () => {
     on(31);
     useWorkspaceStore.setState({
       sprints: [...[1, 2, 3, 4].map((n) => sprint(n, 10)), running],
       stories: [story("b1", 5), story("r1", 3, { sprintId: "s9", status: "in_progress" })],
     });
     renderPlanner();
-    expect(screen.getByLabelText("Start")).toHaveValue("2026-10-31");
-    expect(screen.getByText("Today.")).toBeInTheDocument();
+    // Today is a Saturday, six days after its end: the team starts on Mondays.
+    expect(screen.getByLabelText("Start")).toHaveValue("2026-11-02");
+    expect(screen.getByText("When the next sprint would start.")).toBeInTheDocument();
     // What is open in it is still left to do.
     expect(screen.getByText(/in 2 open stories\.$/).textContent).toBe(
       "8 points in 2 open stories."
@@ -1476,7 +1477,7 @@ describe("the running sprint and the backlog", () => {
     expect(
       screen.getByText("Includes 1 open story in running or planned sprints.")
     ).toBeInTheDocument();
-    expect(verdict()).toMatch(/^Plan for Nov 14, 2026 \(1 sprint\).*finishing all 8 points\.$/);
+    expect(verdict()).toMatch(/^Plan for Nov 13, 2026 \(1 sprint\).*finishing all 8 points\.$/);
   });
 
   it("counts the running sprint's stories only when the forecast starts during it", () => {

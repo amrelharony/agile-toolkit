@@ -593,7 +593,7 @@ describe("after review", () => {
     (_what, change, list, close) => {
       const a = as("a", "Teams pay", { riskLevel: 5, evidenceLevel: 1 });
       const b = as("b", "Admins want SSO", { riskLevel: 4, evidenceLevel: 2 });
-      const ranked = () => within(section("Ranked assumptions, test the first one first"));
+      const ranked = () => within(section("Ranked assumptions, the ones to test first at the top"));
       seed([a, b]);
       renderPage();
       fireEvent.click(screen.getByRole("button", { name: "Edit Teams pay" }));

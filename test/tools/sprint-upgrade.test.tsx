@@ -1387,7 +1387,7 @@ describe("closeSprint", () => {
   });
 
   it("undoes a close and keeps what was changed since on the stories and the sprints", () => {
-    const newSprint = newSprintAfter(S2, [S1, S2], 10);
+    const newSprint = newSprintAfter(S2, [S1, S2]);
     const done = closeSprint("s2", 13, plan("next", { newSprint }))!;
     const next = done.created!.id;
     state().upsertStory({ ...story("c")!, title: "Renamed since", points: 21 });
