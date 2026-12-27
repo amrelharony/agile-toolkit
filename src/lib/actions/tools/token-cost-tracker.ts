@@ -36,6 +36,7 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import type { TokenSpend } from "@/lib/stores/workspace-types";
+import { isIsoDate, isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
 import { isCostUnknown } from "@/lib/token-cost/spend";
 import {
   fewDaysWithSpend,
@@ -110,13 +111,15 @@ function summarize(items: TokenSpend[]) {
   };
 }
 
+/** The server's day: an MCP agent has no locale, so listing and logging both use it. */
+const todayUTC = () => new Date().toISOString().slice(0, 10);
+
 /**
  * The state for an agent: all time, and the last 30 days with the page's own
  * projection. The monthly budget isn't here: it lives in the page's settings
  * in the browser, not in the workspace.
  */
-function spendState(items: TokenSpend[]) {
-  const today = todayLocalISO();
+function spendState(items: TokenSpend[], today: string) {
   const { daysCounted, projectedUsd } = projectSpend(items, today);
   const recent = recentDailySpend(items, today);
   return {
@@ -142,10 +145,10 @@ registry.register({
   description:
     "Summarise token spend over all time and for the last 30 days, as a monthly budget covers. Returns {totalEntries, totalCostUsd, unknownCostEntries, totalInputTokens, totalOutputTokens, byFeature: {name, costUsd, inputTokens, outputTokens, entries, unknownCostEntries}[], byModel: same[], last30Days: {from, to, daysCounted, fewDaysWithSpend, projectedNext30DaysUsd, last7DaysPerDayUsd, and those days' totals}}. projectedNext30DaysUsd averages only the last daysCounted days, from the day the present use began. fewDaysWithSpend: 1 or 2 when a new log's cost is mostly from that many days, else null; that can be a bill, so give the projection and those days' totalCostUsd, and call the budget exceeded only if that total is. byFeature/byModel are sorted by cost. unknownCostEntries counts runs whose cost isn't known; costUsd leaves them out: say how many, never call them free. last7DaysPerDayUsd is null when a week makes no daily rate. The budget is only on the page: ask for it, then compare projectedNext30DaysUsd.",
   paramsSchema: z.object({}),
-  handler: async () => spendState(ws().tokenSpend ?? []),
+  handler: async () => spendState(ws().tokenSpend ?? [], todayLocalISO()),
   mcpHandler: async (_params, ctx) => {
     const items = await serverListEntities<TokenSpend>(ctx.userId, KIND_TOKEN_SPEND);
-    return spendState(items);
+    return spendState(items, todayUTC());
   },
 });
 
@@ -219,14 +222,14 @@ registry.register({
       inputTokens: params.inputTokens,
       outputTokens: params.outputTokens,
       costUsd: params.costUsd,
-      date: params.date ?? todayLocalISO(),
+      date: params.date ?? today,
     };
     ws().upsertTokenSpend(entry);
     return { added: true, id: entry.id };
   },
   mcpHandler: async (params, ctx) => {
-    // The server's (UTC) day: an MCP agent has no locale. Its own may be a day on.
-    const today = new Date().toISOString().slice(0, 10);
+    // The agent's own day may be one on from the server's.
+    const today = todayUTC();
     const latest = isoFromDayNumber((isoDayNumber(today) as number) + 1);
     if (params.date && params.date > latest) return FUTURE;
     const entry: TokenSpend = {
@@ -236,7 +239,7 @@ registry.register({
       inputTokens: params.inputTokens,
       outputTokens: params.outputTokens,
       costUsd: params.costUsd,
-      date: params.date ?? todayLocalISO(),
+      date: params.date ?? today,
     };
     await serverUpsertEntity<TokenSpend>(ctx.userId, KIND_TOKEN_SPEND, entry);
     return { added: true, id: entry.id };

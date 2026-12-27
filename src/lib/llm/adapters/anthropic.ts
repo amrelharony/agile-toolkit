@@ -11,6 +11,7 @@
  * Streaming is SSE with these event kinds we care about:
  *   - `content_block_delta`  →  { delta: { type: "text_delta", text: "..." } }
  *   - `message_delta`        →  { delta: { stop_reason }, usage: { output_tokens } }
+ *   - `error`                →  { error: { type, message } }, also part way through an answer
  *   - `message_stop`         →  end-of-stream sentinel
  */
 
@@ -24,7 +25,6 @@ import {
   LlmModelError,
   LlmRateLimitError,
   LlmNetworkError,
-  LlmStopReason,
   ProviderConfig,
 } from "../types";
 import { MODELS_BY_PROVIDER, DEFAULT_MODEL_BY_PROVIDER, outputLimitFor } from "../pricing";
@@ -148,9 +148,12 @@ export const anthropicAdapter: LlmAdapter = {
 
     let inputTokens = -1;
     let outputTokens = -1;
-    // Until a reason comes, the stream may have closed half way.
-    let ending: AnswerEnding | undefined = "stopped";
+    let ending: AnswerEnding | undefined;
     let model: string | undefined;
+    let answered = false;
+    let ended = false;
+    // Thrown after the pump: a throw from its callback would leak the reader.
+    let busy: LlmRateLimitError | null = null;
 
     await pumpSseStream(response, params.signal, (ev) => {
       let payload: unknown;
@@ -176,21 +179,17 @@ export const anthropicAdapter: LlmAdapter = {
         model = message?.model;
         if (message?.usage?.input_tokens != null) inputTokens = message.usage.input_tokens;
       } else if (type === "message_delta") {
-        const delta = obj.delta as { stop_reason?: string | null } | undefined;
-        if (delta?.stop_reason) ending = ENDINGS[delta.stop_reason];
+        const reason = (obj.delta as { stop_reason?: string | null } | undefined)?.stop_reason;
+        if (reason) {
+          ended = true;
+          ending = ENDINGS[reason];
+        }
         const usage = obj.usage as { output_tokens?: number } | undefined;
         if (usage?.output_tokens != null) outputTokens = usage.output_tokens;
-        const reason = (obj.delta as { stop_reason?: string } | undefined)?.stop_reason;
-        if (reason) ended = true;
-        if (reason === "max_tokens" || reason === "model_context_window_exceeded") {
-          stopped = "limit";
-        } else if (reason === "refusal") {
-          stopped = "declined";
-        }
       } else if (type === "message_stop") {
         ended = true;
       } else if (type === "error") {
-        stopped = "interrupted";
+        ending = "stopped";
         const error = obj.error as { type?: string; message?: string } | undefined;
         // As for the 529 above: worth another try, as long as no text would be lost.
         if (!answered && /^(overloaded|rate_limit)_error$/.test(error?.type ?? "")) {
@@ -200,7 +199,7 @@ export const anthropicAdapter: LlmAdapter = {
     });
     if (busy) throw busy;
     // The stream closed without a word on why: it broke off.
-    if (!ended) stopped ??= "interrupted";
+    if (!ended) ending ??= "stopped";
 
     return { inputTokens, outputTokens, ending, model };
   },

@@ -1,9 +1,16 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable, newestRows, sanitizePromptCell } from "./prompt-utils";
+import {
+  buildPreamble,
+  formatTable,
+  latestNote,
+  newestFirst,
+  sanitizePromptCell,
+} from "./prompt-utils";
 import { buildAiRecordsContext } from "./ai-records-context";
 import type { Hallucination, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 import { causeCounts, causesText } from "../hallucinations/causes";
+import { savedDay } from "@/lib/utils/formatters";
 
 interface Data {
   items: Hallucination[];
@@ -27,9 +34,9 @@ export function generateHallucinationLogPrompts(
   // get the cell-level guardrail (backticks → apostrophes, delimiter
   // literals stripped, newlines collapsed). Truncation is preserved at
   // 60 chars so a single noisy log line doesn't dominate.
-  const recent = newestRows(data.items, 30, (x) => x.loggedAt);
-  const rows = recent.rows.map((x) => [
-    x.loggedAt.slice(0, 10),
+  const recent = newestFirst(data.items, (x) => x.loggedAt).slice(0, 30);
+  const rows = recent.map((x) => [
+    savedDay(x.loggedAt),
     x.severity,
     x.rootCause ?? "—",
     x.feature ?? "—",
@@ -37,7 +44,8 @@ export function generateHallucinationLogPrompts(
     x.resolvedAt ? "resolved" : "open",
   ]);
   const table =
-    recent.note + formatTable(["Date", "Sev", "Cause", "Feature", "Input", "Status"], rows);
+    formatTable(["Date", "Sev", "Cause", "Feature", "Input", "Status"], rows) +
+    latestNote(recent.length, data.items.length, "incidents");
 
   return [
     {

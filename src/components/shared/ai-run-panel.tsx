@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Play, Square, Copy, Check, RotateCcw, AlertCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { MAX_OUTPUT_TOKENS, useLlmStore } from "@/lib/stores/llm-store";
+import { useLlmStore } from "@/lib/stores/llm-store";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { getAdapter, PROVIDER_META } from "@/lib/llm/registry";
 import {
@@ -93,11 +93,12 @@ interface AiRunPanelProps {
    */
   onStart?: () => void;
   /**
-   * Fires once when a run completes successfully (NOT on abort, NOT on
-   * error). Receives the full streamed text plus the provider's exact
-   * usage payload, and a note when the answer isn't whole. Used by tools
-   * that want to auto-fill a downstream form field — e.g.
-   * hallucination-log's "Actual response" textarea.
+   * Fires once when a run ends by itself (NOT on abort, NOT on error, NOT when
+   * the connection drops). Receives the full streamed text plus the provider's
+   * exact usage payload, and a `note` when the answer isn't whole. An empty
+   * answer comes too, as "" with a note: for a tool that grades answers, a
+   * refusal is one. Used by tools that want to auto-fill a downstream form
+   * field — e.g. hallucination-log's "Actual response" textarea.
    *
    * The callback should be wrapped in `useCallback` by the parent if
    * its identity matters; we deliberately do NOT add it to the `run`
@@ -240,14 +241,14 @@ export default function AiRunPanel({
         }
         throw new Error(toolAiErrorText(code));
       }
-      let ending: string | null = null;
+      let broken = false;
       let ended = false;
       await pumpSseStream(res, controller.signal, ({ data }) => {
         if (data === "[DONE]") ended = true;
         const event = parsePromptRunEvent(data);
         if (!event) return;
         if ("error" in event) {
-          ending = event.error;
+          broken = true;
           return;
         }
         if (firstChunkAt === null) {
@@ -258,10 +259,12 @@ export default function AiRunPanel({
         setText((prev) => prev + event.text);
       });
       setTotalMs(Math.round(performance.now() - startedAt));
-      if (ending && !accumulated) throw new Error(toolAiErrorText("upstream_error"));
-      const ended: AnswerEnding = ending ? "stopped" : "finished";
-      const note = endingNote(ended, {
-        hasText: accumulated.trim().length > 0,
+      // The route's last word is always [DONE]: without it, the stream broke off.
+      const ending: AnswerEnding = broken || !ended ? "stopped" : "finished";
+      const hasText = accumulated.trim() !== "";
+      if (ending === "stopped" && !hasText) throw new Error(toolAiErrorText("upstream_error"));
+      const note = endingNote(ending, {
+        hasText,
         provider: "Amr's AI",
         // The gateway sets its own limit, and never says it was that.
         limit: maxOutputTokens,
@@ -273,7 +276,7 @@ export default function AiRunPanel({
           text: accumulated,
           usage: { inputTokens: -1, outputTokens: -1 },
           prompt,
-          ...(note ? { ending: ended, note: note.fact } : {}),
+          ...(note ? { ending, note: note.fact } : {}),
         });
       } catch {
         /* swallow — the run itself succeeded */
@@ -282,8 +285,7 @@ export default function AiRunPanel({
       if ((isLlmError(err) && err.code === "abort") || controller.signal.aborted) {
         // Stopped by the owner, or replaced by a fresh run.
       } else if (accumulated.trim() !== "") {
-        // The connection dropped part way: what came stays on screen, as cut.
-        setCutNotice(STOPPED_EARLY);
+        setEndNote(DROPPED);
       } else {
         const message = describeError(err);
         setError(message);
@@ -431,8 +433,7 @@ export default function AiRunPanel({
       // Auto-log spend into token-cost-tracker. Every finished BYOK run of
       // this panel produces a TokenSpend row, so the cost dashboard reflects
       // real usage without the user having to log anything manually. The
-      // calls that don't come through here leave none: the checks in
-      // lib/kudos/llm, and the assistant's chat on the owner's own GLM key.
+      // checks in lib/kudos/llm don't come through here and leave none.
       //
       // Done OUTSIDE the React render loop via `getState().upsertTokenSpend`
       // so we don't subscribe AiRunPanel to the workspace store (which
@@ -464,8 +465,6 @@ export default function AiRunPanel({
       } catch {
         /* spend recording is best-effort */
       }
-      // After the spend row: an answer that never came was still paid for.
-      if (!answered) throw new Error(noAnswerText(stopped, maxOutputTokens));
     } catch (err) {
       // AbortError is expected when the user hits Stop — don't surface it
       // as a red error toast. Also check the signal directly: an aborted
@@ -475,8 +474,7 @@ export default function AiRunPanel({
       if ((isLlmError(err) && err.code === "abort") || controller.signal.aborted) {
         // already torn down via the abort signal
       } else if (accumulated.trim() !== "") {
-        // The connection dropped part way: what came stays on screen, as cut.
-        setCutNotice(STOPPED_EARLY);
+        setEndNote(DROPPED);
       } else {
         const code = isLlmError(err) ? err.code : null;
         const message =
@@ -713,37 +711,8 @@ export default function AiRunPanel({
   );
 }
 
-const STOPPED_EARLY = "The answer stopped early. Run it again for the rest.";
-
-/** How to get past the output limit; nothing once it is as high as it goes. */
-const raiseLimit = (limit: number) =>
-  limit < MAX_OUTPUT_TOKENS ? " Raise Max output tokens per call in AI settings." : "";
-
-/** What to say under an answer that isn't whole. */
-function cutAnswerText(stopped: LlmStopReason, limit: number): string {
-  switch (stopped) {
-    case "limit":
-      return `The answer was cut off at the limit of ${limit.toLocaleString()} tokens.${raiseLimit(limit)}`;
-    case "declined":
-      return "The provider's content filter stopped this answer before its end.";
-    case "interrupted":
-      return STOPPED_EARLY;
-  }
-}
-
-/** What to say when a run ended without a word of an answer. */
-function noAnswerText(stopped: LlmStopReason | undefined, limit: number): string {
-  switch (stopped) {
-    case "limit":
-      return `The model used its whole limit of ${limit.toLocaleString()} tokens before it answered.${raiseLimit(limit)}`;
-    case "declined":
-      return "The provider declined to answer this prompt.";
-    case "interrupted":
-      return "The provider broke off before it answered. Run it again.";
-    default:
-      return "The AI sent back an empty answer. Run it again.";
-  }
-}
+/** For an answer that a dropped connection broke off: what came stays on screen. */
+const DROPPED = endingNote("stopped", { hasText: true, provider: "", limit: 0, userLimit: 0 });
 
 function describeError(err: unknown): string {
   if (isLlmError(err)) {

@@ -15,6 +15,10 @@ import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useClientToday } from "@/hooks/use-client-today";
+import { useDayPick, useToday } from "@/hooks/use-today";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TokenSpend, Workspace } from "@/lib/stores/workspace-types";
 import { generateTokenCostPrompts } from "@/lib/ai-prompts/token-cost-tracker";
@@ -32,9 +36,7 @@ import {
 } from "@/lib/token-cost/window";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { TOKEN_COST_ACTIONS } from "@/lib/history/event-actions";
-import { isoDayNumber } from "@/lib/sprints/calendar";
 import { focusInView, unreadableInputs } from "@/lib/utils/form";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -47,6 +49,7 @@ import { pricesCheckedText } from "@/lib/llm/price-note";
 import { PriceNote } from "@/components/ai/price-note";
 import { PROVIDER_IDS, PROVIDER_META, rowFor } from "@/lib/llm/registry";
 import { answeredInstead, retiredModel } from "@/lib/llm/retired-models";
+import { AMR_OVER_CAPACITY } from "@/lib/mascot/pictures/over-capacity";
 import { UnknownCostNote } from "./unknown-cost-note";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
@@ -142,7 +145,7 @@ function noPriceText(model: string, on: string): string {
     : `“${model.trim()}” isn't in the price table, so the cost can't be worked out. Type the Cost in USD.`;
 }
 
-/** The spend log table shows this many of the most recent entries. */
+/** Entries in the spend log table before "Show all". */
 const SPEND_LOG_ROWS = 50;
 
 /** For the table: a cost that isn't known shows as the "—" of a missing one, never as $0. */
@@ -259,12 +262,13 @@ export function TokenCostTrackerClient() {
     // BUG-T9-token-cost-tracker-1: if the user left `costUsd` blank but
     // typed token counts AND a known model, derive cost from the price
     // table instead of forcing them to type it. Keeps the user-typed
-    // override when present (CSV-imported rows, custom-model pricing).
-    if (!Number.isFinite(c) || c <= 0) {
+    // override when present (CSV-imported rows, custom-model pricing),
+    // and a typed 0 is one: a free tier or credits.
+    if (!Number.isFinite(c)) {
       const tokensOk = Number.isFinite(it) && it >= 0 && Number.isFinite(ot) && ot >= 0;
       const fromTable = tableCost(model, tokensOk ? it : 0, tokensOk ? ot : 0, date);
       if (fromTable !== null && tokensOk) c = fromTable;
-      else if (!Number.isFinite(c)) {
+      else {
         return {
           error:
             fromTable !== null
@@ -344,7 +348,7 @@ export function TokenCostTrackerClient() {
   // over all time, a feature that was switched off long ago can lead the list
   // while the one that breaks the budget sits below it.
   const [featureSpan, setFeatureSpan] = useState<"window" | "all">("window");
-  const windowRows = useMemo(() => rowsInWindow(list, WINDOW_DAYS), [list]);
+  const windowRows = useMemo(() => rowsInWindow(list, WINDOW_DAYS, today), [list, today]);
   const hasOlder = list.length > windowRows.length;
   const allTime = hasOlder && featureSpan === "all";
   const featureRows = allTime ? list : windowRows;
@@ -372,39 +376,26 @@ export function TokenCostTrackerClient() {
   // Guard against NaN in totals: a corrupted persisted entry with non-finite
   // costUsd would otherwise poison every downstream KPI and the budget badge.
   const totalSpend = list.reduce((s, x) => s + (Number.isFinite(x.costUsd) ? x.costUsd : 0), 0);
-  const last30Spend = useMemo(() => {
-    // R5: previously mixed UTC date strings with local-time entries from
-    // the user input. Use local-day strings consistently so an entry
-    // logged at 11pm local on day-of-cutoff isn't silently filtered out.
-    // BUG-RD3-token-cost-tracker-2: cutoff was `today - 30 days`, which
-    // makes the inclusive `>= cutoff && <= today` filter cover 31 days,
-    // not 30 — the headline "Last 30d" KPI was 1/31 too low. Use 29 so
-    // the inclusive window is exactly 30 calendar days.
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - 29);
-    const cutoff = todayLocalISO(cutoffDate);
-    // Bound the window on BOTH sides — without an upper bound, future-dated
-    // entries (typos like 2099-01-01, or imports from a wrong-locale ISO
-    // export) would inflate the "last 30 days" projection used by the budget
-    // alert. The CSV import path doesn't validate dates, so this is reachable.
-    return list
-      .filter((x) => x.date >= cutoff && x.date <= today)
-      .reduce((s, x) => s + (Number.isFinite(x.costUsd) ? x.costUsd : 0), 0);
-  }, [list]);
   // The average day times 30, so five days at $50 are $1,500 a month and not
   // $250. The agent and the AI prompt take it from the same function. The KPI
   // says how many days it rests on (audit E07 / T090: one day of spend times 30
-  // looked like a month's evidence).
-  const projection = useMemo(() => projectSpend(list), [list]);
-  const { projectedUsd: projected, daysCounted } = projection;
+  // looked like a month's evidence). "Last 30d" is those 30 days, today
+  // included and nothing after it, so both are about the same rows.
+  const projection = useMemo(() => projectSpend(list, today), [list, today]);
+  const { spentUsd: last30Spend, projectedUsd: projected, daysCounted } = projection;
   const overBudget = isOverBudget(projected, cfg.monthlyBudgetUsd);
   // One or two days of spend can be a bill: times 30 that isn't an overrun yet.
-  const fewDays = useMemo(() => fewDaysWithSpend(list), [list]);
+  const fewDays = useMemo(() => fewDaysWithSpend(list, today), [list, today]);
   const danger =
-    overBudget && (fewDays === null || isOverBudget(projection.spentUsd, cfg.monthlyBudgetUsd));
+    overBudget && (fewDays === null || isOverBudget(last30Spend, cfg.monthlyBudgetUsd));
   // The projection averages 30 days, so it trails behind a jump. What last
   // week cost is stated beside it as a fact, not as a second forecast.
-  const recentPerDay = useMemo(() => recentDailySpend(list), [list]);
+  const recentPerDay = useMemo(() => recentDailySpend(list, today), [list, today]);
+  // The chart's budget line. Far above the spend it would press every day flat
+  // against the axis, so the page says it in words instead.
+  const dailyBudget = cfg.monthlyBudgetUsd / 30;
+  const topDay = dailyData.reduce((top, d) => Math.max(top, d.cost), 0);
+  const budgetOnChart = dailyBudget <= topDay * 4;
 
   const workspace = useWorkspaceStore(
     useShallow(
@@ -434,10 +425,11 @@ export function TokenCostTrackerClient() {
           workspace
         ),
         list,
-        cfg.monthlyBudgetUsd
+        cfg.monthlyBudgetUsd,
+        today
       ),
     }),
-    [list, cfg.monthlyBudgetUsd, workspace]
+    [list, cfg.monthlyBudgetUsd, workspace, today]
   );
 
   const csvData = {
@@ -466,28 +458,36 @@ export function TokenCostTrackerClient() {
         {/* Every amount on the page goes through formatSignedCostUsd:
             sub-cent spend keeps its digits (audit E07 / T090), and a
             negative row (a refund or credit) keeps its sign. */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <KPI label="Total spend" value={formatSignedCostUsd(totalSpend)} />
-          <KPI label="Last 30d" value={formatSignedCostUsd(last30Spend)} />
-          <KPI
-            label="Projected next 30d"
-            value={formatSignedCostUsd(projected)}
-            note={
-              projected !== 0
-                ? `based on ${daysCounted} ${daysCounted === 1 ? "day" : "days"}`
-                : undefined
-            }
-            tone={danger ? "danger" : "default"}
-          />
-          <KPI label="Monthly budget" value={formatSignedCostUsd(cfg.monthlyBudgetUsd)} tone="ok" />
+        <div className="@container">
+          <div className="grid grid-cols-2 @xl:grid-cols-4 gap-3">
+            <KPI label="Total spend" value={formatSignedCostUsd(totalSpend)} />
+            <KPI label="Last 30d" value={formatSignedCostUsd(last30Spend)} />
+            <KPI
+              label="Projected next 30d"
+              value={formatSignedCostUsd(projected)}
+              note={
+                projected !== 0
+                  ? `based on ${daysCounted} ${daysCounted === 1 ? "day" : "days"}`
+                  : undefined
+              }
+              tone={danger ? "danger" : "default"}
+            />
+            <KPI
+              label="Monthly budget"
+              value={formatSignedCostUsd(cfg.monthlyBudgetUsd)}
+              tone="ok"
+            />
+          </div>
         </div>
 
         {danger && (
-          <div className="rounded border border-danger/30 bg-danger/5 p-3 text-sm text-danger flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            {fewDays === null
-              ? `Projected spend ${formatSignedCostUsd(projected)} exceeds monthly budget ${formatSignedCostUsd(cfg.monthlyBudgetUsd)}.`
-              : earlyPaceText(projection, fewDays, cfg.monthlyBudgetUsd)}
+          <div className="rounded border border-danger/30 bg-danger/5 p-3 text-sm text-danger flex items-center gap-3">
+            <AmrStill picture={AMR_OVER_CAPACITY} size="sm" decorative />
+            <span className="min-w-0">
+              {fewDays === null
+                ? `Projected spend ${formatSignedCostUsd(projected)} exceeds monthly budget ${formatSignedCostUsd(cfg.monthlyBudgetUsd)}.`
+                : earlyPaceText(projection, fewDays, cfg.monthlyBudgetUsd)}
+            </span>
           </div>
         )}
         {overBudget && !danger && fewDays !== null && (
@@ -706,20 +706,24 @@ export function TokenCostTrackerClient() {
                 <tbody>
                   {[...list]
                     .sort((a, b) => b.date.localeCompare(a.date))
-                    .slice(0, SPEND_LOG_ROWS)
+                    .slice(0, allEntries ? undefined : SPEND_LOG_ROWS)
                     .map(asShown)
                     .map((x) => (
                       <tr key={x.id} className="border-t border-border">
                         <td className="p-2 font-mono text-xs">{x.date}</td>
-                        <td className="p-2">{x.feature}</td>
+                        <td className="p-2">
+                          <span className="block max-w-56 break-words">{x.feature}</span>
+                        </td>
                         <td className="p-2 text-sub">
-                          {x.model}
-                          {x.requestedModel && (
-                            <span className="block text-xs">asked for {x.requestedModel}</span>
-                          )}
-                          {!Number.isFinite(x.costUsd) && (
-                            <span className="block text-xs">cost unknown</span>
-                          )}
+                          <div className="max-w-56 break-words">
+                            {x.model}
+                            {x.requestedModel && (
+                              <span className="block text-xs">asked for {x.requestedModel}</span>
+                            )}
+                            {!Number.isFinite(x.costUsd) && (
+                              <span className="block text-xs">cost unknown</span>
+                            )}
+                          </div>
                         </td>
                         {/* R11-fix: NaN-guard. The add() path validates
                           inputs, but a persisted entry from an older

@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/select";
 import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import type { Hallucination, HallucinationRerun, Workspace } from "@/lib/stores/workspace-types";
 import { generateHallucinationLogPrompts } from "@/lib/ai-prompts/hallucination-log";
 import { causeCounts, causesText } from "@/lib/hallucinations/causes";
@@ -142,7 +143,8 @@ export function HallucinationLogClient() {
     const asked = result.prompt.trim();
     if (asked === input.trim() && !actual.trim()) {
       setActual(text);
-      toast.success("Auto-filled Actual response");
+      if (result.note) toast.warning("Auto-filled Actual response. The answer was cut short.");
+      else toast.success("Auto-filled Actual response");
       return;
     }
     setRerun({
@@ -179,7 +181,7 @@ export function HallucinationLogClient() {
   );
 
   function add() {
-    if (!input.trim() || !actual.trim()) return;
+    if (!needs.filled()) return;
     const item: Hallucination = {
       id: crypto.randomUUID(),
       feature: feature.trim().slice(0, 200) || undefined,
@@ -477,8 +479,18 @@ export function HallucinationLogClient() {
               hideLabel
               error={needs.missing.actual}
               className="mt-2"
-              rows={2}
-            />
+            >
+              {(field) => (
+                <Textarea
+                  {...field}
+                  aria-required
+                  placeholder="Actual response (the bad output)"
+                  value={actual}
+                  onChange={(e) => setActual(e.target.value)}
+                  rows={2}
+                />
+              )}
+            </Field>
             {shownRerun && (
               <RerunAnswer
                 rerun={shownRerun}

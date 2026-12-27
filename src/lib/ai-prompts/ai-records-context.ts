@@ -2,6 +2,7 @@ import type { Workspace } from "../stores/workspace-types";
 import { runSizes } from "../evals/runs";
 import { attackState, countAttacks } from "../red-team/findings";
 import { newestFirst, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
+import { savedDay } from "@/lib/utils/formatters";
 
 /** The most rows of one kind the AI records block names; the rest are counted. */
 const MAX_RECORDS = 10;
@@ -29,7 +30,7 @@ function severities(rows: readonly { severity: string }[]): string {
  */
 export function buildAiRecordsContext(w: Workspace | undefined | null): string {
   if (!w) return "";
-  const day = (iso: string) => sanitizePromptCell(iso.slice(0, 10), 10);
+  const day = (iso: string) => sanitizePromptCell(savedDay(iso), 10);
   const more = (n: number) => (n > MAX_RECORDS ? [`  - and ${n - MAX_RECORDS} more`] : []);
   const lines: string[] = [];
 

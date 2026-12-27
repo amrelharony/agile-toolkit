@@ -1,5 +1,11 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, newestRows, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
+import {
+  buildPreamble,
+  latestNote,
+  newestFirst,
+  sanitizePromptCell,
+  wrapUserContent,
+} from "./prompt-utils";
 import type { RlhfPair, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 
@@ -13,17 +19,15 @@ export function generateRlhfPrompts(
   const winB = data.items.filter((x) => x.winner === "B").length;
   // Reasons are typed by human reviewers — sanitize each before
   // joining, then wrap each block in `<user_content>` delimiters.
-  const reasons = (winner: "A" | "B") => {
-    const recent = newestRows(
+  const reasonsFor = (winner: "A" | "B") => {
+    const given = newestFirst(
       data.items.filter((x) => x.winner === winner && x.reason),
-      5,
       (x) => x.loggedAt
     );
-    const lines = recent.rows.map((x) => `- ${sanitizePromptCell(x.reason!, 300)}`);
-    return recent.note + wrapUserContent(lines.join("\n") || "_none_");
+    const latest = given.slice(0, 5);
+    const lines = latest.map((x) => `- ${sanitizePromptCell(x.reason!, 300)}`).join("\n");
+    return wrapUserContent(lines || "_none_") + latestNote(latest.length, given.length, "reasons");
   };
-  const reasonsA = reasons("A");
-  const reasonsB = reasons("B");
   return [
     {
       id: "rlhf-pattern",
@@ -35,7 +39,7 @@ export function generateRlhfPrompts(
           "It collects pairwise preference data for model fine-tuning."
         ) +
         `## Wins: A=${winA} · B=${winB} · Ties=${data.items.length - winA - winB}\n\n` +
-        `## Reasons A wins\n${reasonsA}\n\n## Reasons B wins\n${reasonsB}\n` +
+        `## Reasons A wins\n${reasonsFor("A")}\n\n## Reasons B wins\n${reasonsFor("B")}\n` +
         context +
         `\n## Questions\n\n` +
         `1. What attribute(s) consistently determine the winner?\n` +

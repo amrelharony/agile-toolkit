@@ -9,6 +9,7 @@ import {
   MIN_OUTPUT_TOKENS,
   OLD_DEFAULT_OUTPUT_TOKENS,
 } from "@/lib/llm/limits";
+import { otherTabsFollower } from "./follow-other-tabs";
 
 /**
  * BYOK LLM key storage.
@@ -63,9 +64,6 @@ interface LlmActions {
    *  is preserved. */
   clearAll: () => void;
 }
-
-/** The highest the output limit goes. */
-export const MAX_OUTPUT_TOKENS = 8192;
 
 const initial: LlmState = {
   storageMode: "session",
@@ -330,6 +328,7 @@ export const useLlmStore = create<LlmState & LlmActions>()(
 
       setMaxOutputTokens: (n) => {
         if (!Number.isFinite(n)) return;
+        catchUp();
         set({
           maxOutputTokens: Math.max(MIN_OUTPUT_TOKENS, Math.min(MAX_OUTPUT_TOKENS, Math.floor(n))),
           ownLimit: true,

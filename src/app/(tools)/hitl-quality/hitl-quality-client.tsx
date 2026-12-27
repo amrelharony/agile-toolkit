@@ -273,18 +273,18 @@ export function HitlQualityClient() {
                 : `${validList.length} / ${list.length}`
             }
           />
-          <KPI label="Mean rating" value={validList.length === 0 ? "—" : meanRating.toFixed(2)} />
+          <KPI label="Mean rating" value={meanRating === null ? NO_VALUE : meanRating.toFixed(2)} />
           {/* The share of reviews where the reviewer agreed with the model's
               output, not agreement between reviewers. No colour: it mixes
               every feature, so it can hide one that fails (see below), and
               it is over all time while the list below starts at 90 days. */}
           <KPI
             label="Reviewer–model agreement"
-            value={agreementAnswered.length === 0 ? "—" : `${agreementRate}%`}
+            value={agreementRate === null ? NO_VALUE : `${agreementRate}%`}
             detail={
-              agreementAnswered.length === 0
+              agreementRate === null
                 ? undefined
-                : `All time, every feature: ${agreedCount} of ${agreementAnswered.length} reviews`
+                : `All time, every feature: ${agreedCount} of ${plural(agreementAnswered.length, "review")}`
             }
           />
         </div>

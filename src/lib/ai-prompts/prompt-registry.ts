@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable, newestRows } from "./prompt-utils";
+import { buildPreamble, formatTable } from "./prompt-utils";
 import { buildAiRecordsContext } from "./ai-records-context";
 import type { PromptVersion, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
@@ -10,11 +10,27 @@ export function generatePromptRegistryPrompts(
 ): PromptDefinition[] {
   if (data.items.length === 0) return [];
   const context = workspace ? buildWorkspaceContext(workspace) : "";
-  // A version has no date of its own (publishedAt is only on published ones),
-  // so the newest are the ones added last.
-  const recent = newestRows(data.items, 20, () => undefined);
-  const rows = recent.rows.map((p) => [p.name, p.version, p.status, p.changeNote ?? "—"]);
-  const table = recent.note + formatTable(["Name", "Version", "Status", "Change note"], rows);
+  // A version has no created date, and the store adds to the end: the last
+  // ones added are the latest. The ones in production always come first, as
+  // the questions are about them.
+  const lastAdded = [...data.items].reverse();
+  const shown = [
+    ...lastAdded.filter((p) => p.status === "production"),
+    ...lastAdded.filter((p) => p.status !== "production"),
+  ].slice(0, 20);
+  const rows = shown.map((p) => [
+    p.name,
+    p.version,
+    p.status,
+    Number.isFinite(p.evalScore) ? `${(p.evalScore! * 100).toFixed(0)}%` : "not recorded",
+    p.changeNote ?? "—",
+  ]);
+  const note =
+    data.items.length > shown.length
+      ? `\n(Showing ${shown.length} of ${data.items.length} versions: the ones in production, then the last added)\n`
+      : "";
+  const table =
+    formatTable(["Name", "Version", "Status", "Eval score", "Change note"], rows) + note;
 
   return [
     {

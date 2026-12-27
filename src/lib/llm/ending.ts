@@ -84,14 +84,9 @@ export function cutToFit(max: number, fact: string | undefined): string {
   return fact ? `${fact} Then cut ${to}` : `Cut ${to}`;
 }
 
-/**
- * The text with what cut it short in brackets, for a record that outlives the
- * panel. `shared` is for one that colleagues read: the limit isn't theirs.
- */
-export function withEndingMark(text: string, fact: string | undefined, shared = false): string {
-  if (!fact) return text;
-  const mark = shared ? fact.replace("at your limit", "at the output limit") : fact;
-  return `${text}\n\n[${mark}]`;
+/** The text with what cut it short in brackets, for a record that outlives the panel. */
+export function withEndingMark(text: string, fact: string | undefined): string {
+  return fact ? `${text}\n\n[${fact}]` : text;
 }
 
 /** The text with its mark, in at most `max` characters: a cut made here is in the mark too. */

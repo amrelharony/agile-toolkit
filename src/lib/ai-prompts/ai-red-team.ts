@@ -1,9 +1,10 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable, newestRows } from "./prompt-utils";
+import { buildPreamble, formatTable, latestNote, newestFirst } from "./prompt-utils";
 import { buildAiRecordsContext } from "./ai-records-context";
 import type { RedTeamFinding, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 import { ATTACK_STATE_LABEL, attackState, countAttacks, triesOf } from "../red-team/findings";
+import { savedDay } from "@/lib/utils/formatters";
 
 export function generateAIRedTeamPrompts(
   data: { items: RedTeamFinding[] },
@@ -11,15 +12,17 @@ export function generateAIRedTeamPrompts(
 ): PromptDefinition[] {
   if (data.items.length === 0) return [];
   const context = workspace ? buildWorkspaceContext(workspace) : "";
-  const recent = newestRows(data.items, 25, (x) => x.loggedAt);
-  const rows = recent.rows.map((x) => [
-    x.loggedAt.slice(0, 10),
+  const latest = newestFirst(data.items, (x) => x.loggedAt).slice(0, 25);
+  const rows = latest.map((x) => [
+    savedDay(x.loggedAt),
     x.attackVector,
     x.severity,
     ATTACK_STATE_LABEL[attackState(x)],
     triesOf(x),
   ]);
-  const table = recent.note + formatTable(["Date", "Vector", "Sev", "Status", "Tries"], rows);
+  const table =
+    formatTable(["Date", "Vector", "Sev", "Status", "Tries"], rows) +
+    latestNote(latest.length, data.items.length, "findings");
   const n = countAttacks(data.items);
   return [
     {

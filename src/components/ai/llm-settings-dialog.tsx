@@ -41,7 +41,12 @@ import {
   PRICE_LISTS,
   PROVIDER_META,
 } from "@/lib/llm/pricing";
-import { MAX_OUTPUT_TOKENS, MIN_OUTPUT_TOKENS } from "@/lib/llm/limits";
+import {
+  DEFAULT_OUTPUT_TOKENS,
+  MAX_OUTPUT_TOKENS,
+  MIN_OUTPUT_TOKENS,
+  OLD_DEFAULT_OUTPUT_TOKENS,
+} from "@/lib/llm/limits";
 import { longDate, modelRefusedText, modelStatus } from "@/lib/llm/model-status";
 import { getAdapter, PROVIDER_IDS } from "@/lib/llm/registry";
 import type { ModelInfo, ProviderId } from "@/lib/llm/types";
@@ -241,7 +246,8 @@ function limitNews(change: () => void): string {
   const limit = () => useLlmStore.getState().maxOutputTokens;
   const before = limit();
   change();
-  if (limit() === before) return "";
+  // Any other difference is a limit typed in another tab, which the store took over.
+  if (before !== OLD_DEFAULT_OUTPUT_TOKENS || limit() !== DEFAULT_OUTPUT_TOKENS) return "";
   const [from, to] = [before, limit()].map((n) => n.toLocaleString("en-US"));
   return ` The output limit went from ${from} tokens, the old default, to ${to}.`;
 }
@@ -283,8 +289,9 @@ function MaxTokensField({
   const [draft, setDraft] = useTypedDraft(String(value));
   const commit = () => {
     const n = Number(draft);
-    // An emptied field reads as 0; keep the limit there was.
-    if (!draft.trim() || !Number.isFinite(n)) {
+    // An emptied box (also what a number input gives for letters) reads as 0,
+    // which the clamp below would save as the lowest limit.
+    if (draft.trim() === "" || !Number.isFinite(n)) {
       setDraft(String(value));
       return;
     }

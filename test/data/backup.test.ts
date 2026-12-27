@@ -17,10 +17,7 @@ import {
   WORK_AT_BACKUP_KEY,
   readLastBackupAt,
 } from "@/lib/data/backup-meta";
-import {
-  VISITOR_AI_CONSENT_KEY,
-  VISITOR_AI_CONSENT_VERSION,
-} from "@/components/agent/mascot/visitor-ai-consent";
+import { VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION } from "@/lib/visitor-ai/consent";
 import { loadMemory, MEMORY_KEY } from "@/lib/agent/mascot/memory";
 import { __resetMindForTests, feel, getMind } from "@/lib/agent/mascot/mind";
 import { MOTION_ASKED_KEY } from "@/lib/agent/mascot/store";

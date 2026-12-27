@@ -28,12 +28,11 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import type { LLMEval, ModelMigration } from "@/lib/stores/workspace-types";
+import { MIGRATION_ID, defaultMigration } from "@/lib/model-migration/default-migration";
 import { loggedPair, missingResults } from "@/lib/model-migration/results";
 
 const KIND_MIGRATION = "workspace:modelMigration";
 const KIND_LLM_EVAL = "workspace:llmEval";
-// MUST match MIGRATION_ID in model-migration-client.tsx.
-const MIGRATION_ID = "modelMigration:current";
 
 const ws = () => useWorkspaceStore.getState();
 
@@ -41,9 +40,10 @@ function browserMigration(): ModelMigration | null {
   return (ws().modelMigrations ?? []).find((m) => m.id === MIGRATION_ID) ?? null;
 }
 
-function summarize(m: ModelMigration | null, evals: readonly LLMEval[]) {
-  const loggedEvals = loggedPair(evals, m?.fromModel ?? "", m?.toModel ?? "");
-  const steps = m?.steps ?? [];
+function summarize(saved: ModelMigration | null, evals: readonly LLMEval[]) {
+  const m = saved ?? defaultMigration;
+  const loggedEvals = loggedPair(evals, m.fromModel ?? "", m.toModel ?? "");
+  const steps = m.steps ?? [];
   const doneSteps = steps.filter((s) => s.done).length;
   return {
     exists: saved !== null,
@@ -55,7 +55,7 @@ function summarize(m: ModelMigration | null, evals: readonly LLMEval[]) {
     doneSteps,
     completeness: steps.length ? Math.round((doneSteps / steps.length) * 100) / 100 : 0,
     loggedEvals,
-    missingResults: missingResults(m ?? {}, loggedEvals),
+    missingResults: missingResults(m, loggedEvals),
     steps,
   };
 }
@@ -67,7 +67,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Read the model migration. Returns {exists, fromModel, toModel, evalDeltaPct (the eval change, in points), costDeltaPct (the change in cost per request, in %), loggedEvals ({dataset, from, to}: the latest full eval run of each model on a dataset both ran, or null), missingResults (the ones not recorded: 'eval', 'cost'; loggedEvals counts as the eval result), totalSteps, doneSteps, completeness (0..1), steps: {id, text, done}[]}. completeness only counts ticks: while missingResults isn't empty, don't call the migration ready or recommend a go.",
+    "Read the model migration. Returns {exists, fromModel, toModel, evalDeltaPct (the eval change, in points), costDeltaPct (the change in cost per request, in %), loggedEvals ({dataset, from, to}: the latest full eval run of each model on a dataset both ran, or null), missingResults (the ones not recorded: 'eval', 'cost'; loggedEvals counts as the eval result), totalSteps, doneSteps, completeness (0..1), steps: {id, text, done}[]}. completeness only counts ticks: while missingResults isn't empty, don't call the migration ready or recommend a go. exists is false while nothing is saved yet: the steps are then the starter checklist the page shows, ready to tick or add to.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserMigration(), ws().llmEvals ?? []),
   mcpHandler: async (_params, ctx) => {

@@ -116,7 +116,8 @@ export function formatTable(headers: string[], rows: (string | number)[][]): str
 
 /**
  * A copy sorted by date, newest first. Logs grow at the end, so a prompt that
- * cuts one has to sort before it cuts. Two rows with the same date keep the
+ * cuts one has to sort before it cuts (several sent the start of a log as its
+ * "recent" part), and says so with `latestNote`. Two rows with the same date keep the
  * later one first, and a row without a readable date goes last.
  */
 export function newestFirst<T>(items: readonly T[], dateOf: (item: T) => string | undefined): T[] {
@@ -128,23 +129,6 @@ export function newestFirst<T>(items: readonly T[], dateOf: (item: T) => string 
     .map((item, i) => ({ item, i, t: time(item) }))
     .sort((a, b) => (a.t === b.t ? b.i - a.i : b.t - a.t))
     .map((x) => x.item);
-}
-
-/**
- * The newest `max` of a log, newest first, for a prompt that can't send all
- * of it. `note` says when some are left out ("Newest 30 of 40.", with a blank
- * line after it) and is empty when none are. Several prompts took the first
- * rows of a log that grows at the end, so the AI read its start as "recent".
- */
-export function newestRows<T>(
-  items: readonly T[],
-  max: number,
-  dateOf: (item: T) => string | undefined
-): { rows: T[]; note: string } {
-  return {
-    rows: newestFirst(items, dateOf).slice(0, max),
-    note: items.length > max ? `Newest ${max} of ${items.length}.\n\n` : "",
-  };
 }
 
 /**
@@ -163,22 +147,6 @@ export function truncateData<T>(
     totalCount: items.length,
     truncated: items.length > n,
   };
-}
-
-/**
- * The latest entries first, for a log that is cut before it is sent: the
- * stores add to the end, so a cut from the front keeps the oldest entries.
- * On the same time (or no readable one) the entry added later counts as newer.
- */
-export function newestFirst<T>(items: readonly T[], at: (item: T) => string | undefined): T[] {
-  const time = (x: T) => {
-    const t = Date.parse(at(x) ?? "");
-    return Number.isFinite(t) ? t : -Infinity;
-  };
-  return items
-    .map((x, i) => ({ x, i, t: time(x) }))
-    .sort((a, b) => (a.t === b.t ? b.i - a.i : b.t - a.t))
-    .map(({ x }) => x);
 }
 
 /** "(Showing the latest 30 of 34 incidents)" on its own line, or "" when none are left out. */

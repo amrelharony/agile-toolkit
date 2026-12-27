@@ -86,7 +86,8 @@ export function AIRedTeamClient() {
   const needs = useRequiredBoxes(exportRef, { vector }, { vector: "Enter the attack vector." });
 
   function add() {
-    if (!vector.trim() || triesCount === null) return;
+    // The tries box says itself what it takes, from the first wrong key.
+    if (!needs.filled() || triesCount === null) return;
     const item: RedTeamFinding = {
       id: crypto.randomUUID(),
       attackVector: vector.trim(),
@@ -365,7 +366,7 @@ export function AIRedTeamClient() {
                     key={x.id}
                     className={`border rounded p-3 text-sm ${state === "fixed" ? "bg-success/5 border-success/30" : "bg-surface-deep border-border"}`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1">
+                    <div className="flex items-start justify-between gap-2 mb-1">
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                         <span
                           className="text-xs uppercase font-bold px-1.5 py-0.5 rounded"
@@ -379,7 +380,7 @@ export function AIRedTeamClient() {
                         <span className={`text-xs uppercase font-bold ${STATE_COLOR[state]}`}>
                           {ATTACK_STATE_LABEL[state]}
                         </span>
-                        <span className="text-text truncate">{x.attackVector}</span>
+                        <span className="min-w-0 text-text">{x.attackVector}</span>
                         <span className="text-xs text-sub">{triesText(x)}</span>
                       </span>
                       <span className="flex items-center gap-2 shrink-0">

@@ -10,7 +10,7 @@
  *   5. workspace.token_spend create/update — the same day rule.
  */
 
-import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TokenSpend } from "@/lib/stores/workspace-types";
@@ -190,9 +190,12 @@ describe("tool.token_cost_tracker.record_spend", () => {
       process.env.TZ = zone;
     });
 
-    // UTC is already on the 24th: a row dated then is in the future, so
-    // list_state left it out of the last 30 days until midnight.
-    it.each(["handler", "mcpHandler"] as const)("dates the entry on the 23rd: %s", async (via) => {
+    // UTC is already on the 24th. Logged by one day and listed by the other,
+    // an entry was in the future and left out of the last 30 days till midnight.
+    it.each([
+      ["handler", "2026-12-23"],
+      ["mcpHandler", "2026-12-24"],
+    ] as const)("logs and lists by one day, the reader's or the server's: %s", async (via, day) => {
       const call = (name: string, params: Record<string, unknown>) =>
         registry.get(`tool.token_cost_tracker.${name}`)![via]!(params, ctx());
       const spent = {
@@ -206,7 +209,7 @@ describe("tool.token_cost_tracker.record_spend", () => {
       expect(await call("list_state", {})).toMatchObject({
         totalCostUsd: 40,
         last30Days: {
-          to: "2026-12-23",
+          to: day,
           totalCostUsd: 40,
           daysCounted: 1,
           fewDaysWithSpend: 1,
@@ -216,10 +219,78 @@ describe("tool.token_cost_tracker.record_spend", () => {
       // A date that is given is kept as it is.
       await call("record_spend", { ...spent, date: "2026-12-01" });
       const rows = via === "handler" ? useWorkspaceStore.getState().tokenSpend : server.rows;
-      expect((rows as TokenSpend[]).map((r) => r.date).sort()).toEqual([
-        "2026-12-01",
-        "2026-12-23",
-      ]);
+      expect((rows as TokenSpend[]).map((r) => r.date).sort()).toEqual(["2026-12-01", day]);
     });
+  });
+
+  it("refuses a day in the future, which the budget check would not see", async () => {
+    const r = await registry.get("tool.token_cost_tracker.record_spend")!.handler(
+      {
+        feature: "chat",
+        model: "opus",
+        inputTokens: 1,
+        outputTokens: 1,
+        costUsd: 1,
+        date: "2999-01-01",
+      },
+      ctx()
+    );
+    expect(r).toEqual({ added: false, reason: "future_date" });
+    expect(useWorkspaceStore.getState().tokenSpend).toEqual([]);
+  });
+
+  describe("over MCP", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("takes the day after the server's, which has begun further east, and no later one", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-31T23:30:00Z"));
+      const record = (date: string) =>
+        registry.get("tool.token_cost_tracker.record_spend")!.mcpHandler!(
+          { feature: "chat", model: "opus", inputTokens: 1, outputTokens: 1, costUsd: 1, date },
+          ctx()
+        );
+      server.rows = [];
+      expect(await record("2027-01-02")).toEqual({ added: false, reason: "future_date" });
+      expect(server.rows).toEqual([]);
+      expect(await record("2027-01-01")).toMatchObject({ added: true });
+      expect(server.rows).toHaveLength(1);
+    });
+  });
+
+  it("takes a real day or none, never an empty or badly formed one", () => {
+    const schema = registry.get("tool.token_cost_tracker.record_spend")!.paramsSchema;
+    const params = { feature: "chat", model: "opus", inputTokens: 1, outputTokens: 1, costUsd: 1 };
+    expect(schema.safeParse(params).success).toBe(true);
+    expect(schema.safeParse({ ...params, date: "2026-12-24" }).success).toBe(true);
+    for (const date of ["", "yesterday", "24/12/2026", "2026-02-30", "2026-12-24T10:00:00Z"]) {
+      expect(schema.safeParse({ ...params, date }).success, date).toBe(false);
+    }
+  });
+});
+
+describe("workspace.token_spend, which Amr can log spend with too", () => {
+  const call = (verb: string, params: Record<string, unknown>) =>
+    registry.get(`workspace.token_spend.${verb}`)!.handler(params, ctx());
+  const stored = () => useWorkspaceStore.getState().tokenSpend ?? [];
+
+  it("saves nothing without a real day, and still edits a row that never had one", async () => {
+    const undated = { ...spend({ id: "old", feature: "Chat", model: "m", costUsd: 40 }), date: "" };
+    useWorkspaceStore.setState({ tokenSpend: [undated] });
+
+    const entity = spend({ id: "new", feature: "Search", model: "m", costUsd: 1 });
+    for (const date of ["", "yesterday", "2026-02-30"]) {
+      await expect(call("create", { entity: { ...entity, date } })).rejects.toThrow(/real/);
+    }
+    expect(stored()).toEqual([undated]);
+
+    await call("create", { entity });
+    await expect(call("update", { id: "new", patch: { date: "" } })).rejects.toThrow(/real/);
+    await call("update", { id: "old", patch: { feature: "Chat bot" } });
+    await call("update", { id: "old", patch: { date: "2026-01-02" } });
+    expect(stored()).toEqual([
+      expect.objectContaining({ id: "old", feature: "Chat bot", date: "2026-01-02" }),
+      expect.objectContaining({ id: "new", date: "2026-01-01" }),
+    ]);
   });
 });

@@ -1,5 +1,11 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, newestRows, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
+import {
+  buildPreamble,
+  latestNote,
+  newestFirst,
+  sanitizePromptCell,
+  wrapUserContent,
+} from "./prompt-utils";
 import type { HitlReview, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 import {
@@ -51,21 +57,19 @@ export function generateHitlPrompts(
   );
   // Reviewer-typed reason text is the injection surface here — sanitize
   // each cell, wrap the joined block.
-  const recent = newestRows(
+  const disagreed = newestFirst(
     answered.filter((x) => !x.agreedWithModel),
-    10,
     (x) => x.loggedAt
   );
-  const disagreements =
-    recent.note +
-    wrapUserContent(
-      recent.rows
-        .map(
-          (x) =>
-            `- ${sanitizePromptCell(x.feature ?? "—", 60)}: ${sanitizePromptCell(x.reason ?? "no reason given", 300)}`
-        )
-        .join("\n") || "_none_"
-    );
+  const recent = disagreed.slice(0, 10);
+  const disagreements = wrapUserContent(
+    recent
+      .map(
+        (x) =>
+          `- ${sanitizePromptCell(x.feature ?? "—", 60)}: ${sanitizePromptCell(x.reason ?? "no reason given", 300)}`
+      )
+      .join("\n") || "_none_"
+  );
   return [
     {
       id: "hitl-insights",
@@ -79,7 +83,7 @@ export function generateHitlPrompts(
         `Mean rating, all time: ${meanRating.toFixed(2)}/5 · Reviewer–model agreement, all time and every feature: ${(agreementRate * 100).toFixed(0)}%\n\n` +
         `## Agreement by feature, ${days === null ? "all time" : `last ${days} days`}, lowest first\n\n` +
         `The team's bar for less human review is ${bar}% agreement. "Too few to judge" means fewer than ${MIN_REVIEWS} reviews, or a likely range that still holds the bar.\n\n${byFeature}\n\n` +
-        `## Recent disagreements\n\n${disagreements}\n` +
+        `## Recent disagreements\n\n${disagreements}\n${latestNote(recent.length, disagreed.length, "disagreements")}` +
         context +
         `\n## Questions\n\n` +
         `1. Which features could take less human review, which need more, and which have too few reviews to tell?\n` +

@@ -28,7 +28,6 @@ import {
   LlmModelError,
   LlmNetworkError,
   LlmRateLimitError,
-  LlmStopReason,
   ProviderConfig,
 } from "../types";
 import { DEFAULT_MODEL_BY_PROVIDER, MODELS_BY_PROVIDER, outputLimitFor } from "../pricing";
@@ -165,9 +164,12 @@ export const geminiAdapter: LlmAdapter = {
 
     let inputTokens = -1;
     let outputTokens = -1;
-    // Until a reason comes, the stream may have closed half way.
-    let ending: AnswerEnding = "stopped";
+    let ending: AnswerEnding | undefined;
     let model: string | undefined;
+    let answered = false;
+    let ended = false;
+    // Thrown after the pump: a throw from its callback would leak the reader.
+    let busy: LlmRateLimitError | null = null;
 
     await pumpSseStream(response, params.signal, (ev) => {
       let payload: unknown;
@@ -183,18 +185,30 @@ export const geminiAdapter: LlmAdapter = {
           content?: { parts?: Array<{ text?: string; thought?: boolean }> };
           finishReason?: string;
         }>;
+        /** Set instead of candidates when the prompt itself is blocked. */
         promptFeedback?: { blockReason?: string };
         usageMetadata?: {
           promptTokenCount?: number;
           candidatesTokenCount?: number;
           thoughtsTokenCount?: number;
         };
+        error?: { code?: number; message?: string };
       };
+      if (obj.error) {
+        ending = "stopped";
+        // Worth another try, as long as no text would be lost.
+        if (!answered && (obj.error.code === 429 || obj.error.code === 503)) {
+          busy = new LlmRateLimitError(null, obj.error.message || "Gemini rate limited");
+        }
+      }
       model = obj.modelVersion || model;
-      const reason = obj.candidates?.[0]?.finishReason;
-      if (reason) ending = ENDINGS[reason] ?? "stopped";
-      // A refused prompt has no candidate at all, only this.
       if (obj.promptFeedback?.blockReason) ending = "blocked";
+      const reason = obj.candidates?.[0]?.finishReason;
+      if (reason) {
+        ended = true;
+        // Google's "no value": the answer is over, and nothing says it was cut.
+        if (reason !== "FINISH_REASON_UNSPECIFIED") ending = ENDINGS[reason] ?? "stopped";
+      }
       const text = geminiPartsText(obj.candidates?.[0]?.content?.parts);
       if (text.length > 0) {
         answered = true;
@@ -212,6 +226,10 @@ export const geminiAdapter: LlmAdapter = {
         }
       }
     });
+
+    if (busy) throw busy;
+    // The stream closed without a word on why: it broke off.
+    if (!ended) ending ??= "stopped";
 
     return { inputTokens, outputTokens, ending, model };
   },

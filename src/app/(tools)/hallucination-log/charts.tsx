@@ -38,17 +38,25 @@ export function SeverityCountsChart({
 
 /**
  * Open incidents by cause, with the closed ones as a second, lighter bar.
- * ChartFigure hides the plot behind its summary and table, so the SVG mustn't
- * be a tab stop.
+ * Across, so every cause is named on a phone: along the bottom,
+ * "context-window" pushed others off. ChartFigure hides the plot behind its
+ * summary and table, so the SVG mustn't be a tab stop.
  */
 export function CauseCountsChart({ data }: { data: CauseCount[] }) {
   const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data} accessibilityLayer={false}>
+      <BarChart data={data} layout="vertical" accessibilityLayer={false}>
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
-        <XAxis dataKey="cause" stroke={chartTheme.axisColor} fontSize={11} />
-        <YAxis stroke={chartTheme.axisColor} fontSize={11} allowDecimals={false} />
+        <XAxis type="number" allowDecimals={false} stroke={chartTheme.axisColor} fontSize={11} />
+        <YAxis
+          type="category"
+          dataKey="cause"
+          width={100}
+          interval={0}
+          stroke={chartTheme.axisColor}
+          fontSize={11}
+        />
         <Tooltip contentStyle={chartTheme.tooltipStyle} />
         <Legend wrapperStyle={chartTheme.legendStyle} />
         <Bar {...chartMotion} dataKey="open" fill={chartTheme.colors.purple} />

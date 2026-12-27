@@ -26,25 +26,31 @@ const FORMULA_PREFIX = /^(?:\s*[=+\-@]|[\t\r\n])/;
 /** Text that is a minus sign and a number, with nothing a formula could hide in: "-20", "-0.5", "-12%". */
 const NEGATIVE_NUMBER = /^-(?:\d+(?:\.\d+)?|\.\d+)%?$/;
 /**
- * What `csvCell` writes for a cell it guards. Text that already looks like
+ * What `guardFormula` writes for text it guards. Text that already looks like
  * that (`'+' button is too small`) gets one apostrophe more, so the reader of
  * its file can always take one off and never takes one that a person typed.
  */
 const GUARDED = /^'+(?:\s*[=+\-@]|[\t\r\n])/;
 
 /**
- * One cell as CSV text. A cell a spreadsheet would run as a formula gets an
- * apostrophe in front, so it stays text: without it a story title like
- * `=cmd|'/C calc'!A0` runs when the file opens. A number is a number,
- * though: `-8` leaves as `-8`, or a column of negatives can't be summed.
- * null and undefined leave empty, not as the words.
+ * Text as a CSV export writes it: what a spreadsheet would run as a formula
+ * gets an apostrophe in front, so it stays text. Without it a story title
+ * like `=cmd|'/C calc'!A0` runs when the file opens. Once per cell: a second
+ * call guards the apostrophe of the first.
+ */
+export function guardFormula(text: string): string {
+  const guard = !NEGATIVE_NUMBER.test(text) && (FORMULA_PREFIX.test(text) || GUARDED.test(text));
+  return guard ? `'${text}` : text;
+}
+
+/**
+ * One cell as CSV text: guarded, and in quotes when it needs them. A number
+ * is a number, though: `-8` leaves as `-8`, or a column of negatives can't be
+ * summed. null and undefined leave empty, not as the words.
  */
 export function csvCell(cell: unknown): string {
   if (cell === null || cell === undefined) return "";
-  const text = String(cell);
-  const number = typeof cell === "number" ? Number.isFinite(cell) : NEGATIVE_NUMBER.test(text);
-  const guard = !number && (FORMULA_PREFIX.test(text) || GUARDED.test(text));
-  const safe = guard ? `'${text}` : text;
+  const safe = Number.isFinite(cell) ? String(cell) : guardFormula(String(cell));
   return /[,"\n\r\t]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 

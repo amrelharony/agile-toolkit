@@ -37,6 +37,8 @@ import { themed, tint } from "@/lib/utils/theme-color";
 import { cutToFit } from "@/lib/llm/ending";
 import { offeredModels } from "@/lib/llm/registry";
 import { cutText } from "@/lib/utils/cut-text";
+import { savedDay } from "@/lib/utils/formatters";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 
 // Lazy-load — adapter chunks stay async for users who only log
 // pairs they generated elsewhere.

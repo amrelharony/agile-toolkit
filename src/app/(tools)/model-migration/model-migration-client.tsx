@@ -18,49 +18,18 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace, ModelMigration } from "@/lib/stores/workspace-types";
 import { MIGRATION_ID, defaultMigration } from "@/lib/model-migration/default-migration";
 import { generateModelMigrationPrompts } from "@/lib/ai-prompts/model-migration";
-import { loggedPair, loggedText, progressText } from "@/lib/model-migration/results";
-import { Field } from "@/components/ui/field";
+import {
+  loggedPair,
+  loggedText,
+  missingResults,
+  progressText,
+} from "@/lib/model-migration/results";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MODEL_MIGRATION_ACTIONS } from "@/lib/history/event-actions";
-
-const MIGRATION_ID = "modelMigration:current"; // MUST match MIGRATION_ID in model-migration.ts.
-
-// The starter list of a new migration; a saved one keeps its own steps. The
-// prompt is adapted before the last round of tests, so what users get in the
-// canary is the pair that was tested. The canary ends when enough answers
-// have been judged, not at a share or a number of days: 1% for a week is 70
-// requests at 1,000 a day, which can't show a 3-point drop.
-const DEFAULT_STEPS = [
-  "Run the eval suite on the current model, as the baseline",
-  "Run the eval suite on the new model with today's prompt",
-  "Adapt the prompt to the new model",
-  "Run the eval suite again on the new model with the final prompt",
-  "Compare cost per request, with the final prompt",
-  "Compare latency p50/p95, with the final prompt",
-  "Compare answers to golden inputs side by side, with the final prompt",
-  "Canary: a small share of traffic, until enough answers are judged on both models in the same days. Little traffic? Replay saved requests through both models instead",
-  "Roll to 100% with a feature-flag fallback",
-  "Deprecate the old model in the registry",
-];
-
-// Deterministic IDs for the default step list so SSR and the first client
-// render don't produce different UUIDs (a hydration mismatch). User-added
-// steps still get a fresh `crypto.randomUUID()`.
-function defaultSteps(): ModelMigrationStep[] {
-  return DEFAULT_STEPS.map((t, i) => ({ id: `default-step-${i}`, text: t, done: false }));
-}
-
-// Stable module-level default so the UI shows the starter checklist before
-// anything is persisted, and the reference stays constant across renders (no
-// re-render loop in the prompt useMemo).
-const defaultMigration: ModelMigration = {
-  id: MIGRATION_ID,
-  fromModel: "",
-  toModel: "",
-  evalDeltaPct: "",
-  costDeltaPct: "",
-  steps: defaultSteps(),
-};
+import { cutText } from "@/lib/utils/cut-text";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { removeWithUndo } from "@/lib/utils/undoable";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 
 // Synced workspace singleton (was isolated localStorage), so MCP migration
 // writes round-trip into the UI. The returned setters mirror the old store API.
@@ -247,8 +216,16 @@ export function ModelMigrationClient() {
           <div className="mt-3 w-full bg-surface-deep h-2 rounded overflow-hidden">
             <div className="h-2 bg-success" style={{ width: `${pct}%` }} />
           </div>
-          <div className="mt-2 text-xs text-sub">
-            {progressText(done, steps.length, { evalDeltaPct, costDeltaPct }, logged)}
+          <div className="mt-2 flex items-center gap-3 text-xs text-sub">
+            {/* Not beside "No results recorded": ticks alone aren't done. */}
+            {done > 0 &&
+              done === steps.length &&
+              missingResults({ evalDeltaPct, costDeltaPct }, logged).length === 0 && (
+                <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />
+              )}
+            <span className="min-w-0">
+              {progressText(done, steps.length, { evalDeltaPct, costDeltaPct }, logged)}
+            </span>
           </div>
         </SectionCard>
 

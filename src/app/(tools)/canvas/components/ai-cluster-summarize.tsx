@@ -5,7 +5,6 @@ import dynamic from "next/dynamic";
 import { part } from "@/components/shared/page-part";
 import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { withEndingMark } from "@/lib/llm/ending";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { cutText } from "@/lib/utils/cut-text";
 import { summarizeClusterPrompt } from "@/lib/whiteboard/ai-actions";
@@ -96,9 +95,11 @@ export function AiClusterSummarize({
           runTrigger={runTrigger}
           compact
           onResult={({ text, note }) => {
+            // Half a summary would sit on the board as if it were whole. It
+            // stays in the panel, which says why it stopped.
+            if (note) return;
             const cleaned = cleanSummary(text);
-            // Everyone on the board reads the sticky, only this person the panel.
-            if (cleaned) onApplySummary(cluster, withEndingMark(cleaned, note, true));
+            if (cleaned) onApplySummary(cluster, cleaned);
           }}
         />
       )}

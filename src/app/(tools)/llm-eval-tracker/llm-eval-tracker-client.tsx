@@ -33,6 +33,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { LLM_EVAL_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import type { AiRunResult } from "@/components/shared/ai-run-panel";
 import { toast } from "@/lib/utils/toast";
 import { savedDay } from "@/lib/utils/formatters";
@@ -139,7 +140,7 @@ export function LLMEvalTrackerClient() {
     if (!openRun || !liveRun) return;
     const grades = liveRun.grades.slice(0, -1);
     if (grades.length === 0) {
-      remove(openRun.id);
+      remove(openRun);
       closeLiveRun();
       return;
     }
@@ -560,7 +561,7 @@ export function LLMEvalTrackerClient() {
                   <Plus className="w-4 h-4" />
                   Log score for {liveAnswer?.model ?? llm.providerName ?? "active provider"}
                 </Button>
-                <span className="text-xs text-sub">
+                <span className="min-w-0 text-xs text-sub">
                   Model: <span className="font-mono">{liveModel ?? "—"}</span>
                   {liveAnswer?.requestedModel && `, asked for ${liveAnswer.requestedModel}`}
                 </span>
@@ -698,20 +699,30 @@ export function LLMEvalTrackerClient() {
                     )
                     .map((e) => (
                       <tr key={e.id} className="border-t border-border">
-                        <td className="p-2 font-mono text-xs">{e.recordedAt.slice(0, 10)}</td>
+                        <td className="p-2 font-mono text-xs">{savedDay(e.recordedAt)}</td>
                         <td className="p-2">
-                          {e.model}
-                          {(e.requestedModel || e.modelVersion) && (
-                            <span className="block text-xs text-sub">
-                              {e.requestedModel ? `asked for ${e.requestedModel}` : e.modelVersion}
-                            </span>
-                          )}
+                          <div className="max-w-56 break-words">
+                            {e.model}
+                            {(e.requestedModel || e.modelVersion) && (
+                              <span className="block text-xs text-sub">
+                                {e.requestedModel
+                                  ? `asked for ${e.requestedModel}`
+                                  : e.modelVersion}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="p-2 text-sub">
-                          {e.dataset}
-                          {e.notes && <span className="block text-xs">{e.notes}</span>}
+                          <div className="max-w-56 break-words">
+                            {e.dataset}
+                            {e.notes && <span className="block text-xs">{e.notes}</span>}
+                          </div>
                         </td>
-                        <td className="p-2 font-mono text-xs">{e.promptVersion ?? "—"}</td>
+                        <td className="p-2 font-mono text-xs">
+                          <span className="block max-w-56 break-words">
+                            {e.promptVersion ?? "—"}
+                          </span>
+                        </td>
                         <td className="p-2 text-right font-mono">{(e.score * 100).toFixed(1)}%</td>
                         <td className="p-2 text-right font-mono">{e.cases ?? "—"}</td>
                         <td className="whitespace-nowrap p-2 text-right font-mono">

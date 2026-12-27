@@ -11,6 +11,7 @@ import {
 import { compareEntries, comparisonText, evalEntries } from "../evals/compare";
 import { buildWorkspaceContext } from "./cross-tool-context";
 import { comparableRuns, leftOutText } from "../evals/runs";
+import { savedDay } from "@/lib/utils/formatters";
 
 interface Data {
   evals: LLMEval[];
@@ -42,7 +43,7 @@ export function generateLLMEvalPrompts(
     { header: "Note", of: (e: LLMEval) => e.notes },
   ].filter(({ of }) => recent.some(of));
   const recentRows = recent.map((e) => [
-    e.recordedAt.slice(0, 10),
+    savedDay(e.recordedAt),
     e.model,
     e.dataset,
     e.promptVersion ?? "—",
