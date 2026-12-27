@@ -33,7 +33,9 @@ import type {
   PostMortemAction,
   PostMortemTimelineEntry,
 } from "@/lib/stores/workspace-types";
+import { latestCheckInDay } from "@/lib/okrs/progress";
 import { publishGaps } from "@/lib/post-mortem/readiness";
+import { isIsoDate } from "@/lib/sprints/calendar";
 import { todayLocalISO } from "@/lib/utils/formatters";
 
 const KIND_PM = "workspace:postMortem";
@@ -111,9 +113,20 @@ registry.register({
 
 const addParams = z.object({
   title: z.string().min(1).max(240),
-  incidentDate: z.string().max(40).optional(),
+  incidentDate: z
+    .string()
+    .max(40)
+    .refine((d) => !d || isIsoDate(d), "Use a real date as YYYY-MM-DD.")
+    .optional()
+    .describe("YYYY-MM-DD; defaults to today, never in the future."),
   description: z.string().max(4000).optional(),
 });
+
+const FUTURE = { added: false, reason: "future_date" } as const;
+
+/** An incident has happened: the page refuses a day still to come too. */
+const isFuture = (day: string | undefined, today: string, onServer: boolean) =>
+  (day ?? "").slice(0, 10) > latestCheckInDay(today, onServer);
 
 // ──────── tool.post_mortem.add_postmortem ────────
 registry.register({
@@ -123,15 +136,17 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Create a post-mortem (status 'draft', stamps createdAt). incidentDate defaults to today (YYYY-MM-DD). Returns {added: true, id}.",
+    "Create a post-mortem (status 'draft', stamps createdAt). incidentDate defaults to today (YYYY-MM-DD), never in the future. Returns {added: true, id} or {added: false, reason: 'future_date'}.",
   paramsSchema: addParams,
   handler: async (params) => {
+    if (isFuture(params.incidentDate, todayLocalISO(), false)) return FUTURE;
     const base = browserDoc() ?? emptyDoc();
     const pm = newPostMortem(params, todayLocalISO());
     ws().upsertPostMortemLog({ ...base, id: PM_ID, postmortems: [pm, ...base.postmortems] });
     return { added: true, id: pm.id };
   },
   mcpHandler: async (params, ctx) => {
+    if (isFuture(params.incidentDate, todayUTC(), true)) return FUTURE;
     const base = (await serverGetEntity<PostMortemLog>(ctx.userId, KIND_PM, PM_ID)) ?? emptyDoc();
     const pm = newPostMortem(params, todayUTC());
     await serverUpsertEntity<PostMortemLog>(ctx.userId, KIND_PM, {

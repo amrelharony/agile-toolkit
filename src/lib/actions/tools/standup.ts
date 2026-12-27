@@ -43,6 +43,7 @@ import {
   postedEntry,
   standupMode,
 } from "@/lib/standup/entries";
+import { latestCheckInDay } from "@/lib/okrs/progress";
 import { todayLocalISO } from "@/lib/utils/formatters";
 
 const KIND_STANDUP = "workspace:standupEntry";
@@ -172,12 +173,15 @@ const PostParams = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional()
-    .describe("YYYY-MM-DD. Default today; over MCP the server's (UTC) day."),
+    .describe("YYYY-MM-DD, never in the future. Default today; over MCP the server's (UTC) day."),
   yesterday: z.string().max(4000),
   today: z.string().trim().min(1).max(4000),
   blockers: z.string().max(4000).optional(),
   description: z.string().max(4000).optional(),
 });
+
+/** A day still to come: the page refuses it, and its entry read as posted once the day came. */
+const FUTURE = { posted: false, reason: "future_date" } as const;
 
 // ──────── tool.standup.post ────────
 registry.register({
@@ -187,11 +191,12 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Post one member's live standup entry for a day (default today; over MCP the server's (UTC) day): yesterday, today (required), optional blockers and notes. One entry per person per day, either mode: posting again replaces that day's entry under its id, keeping its blocker's resolution and hand-offs while the blocker text is unchanged. Returns {posted: true, id, replaced}.",
+    "Post one member's live standup entry for a day (default today, never in the future; over MCP the server's (UTC) day): yesterday, today (required), optional blockers and notes. One entry per person per day, either mode: posting again replaces that day's entry under its id, keeping its blocker's resolution and hand-offs while the blocker text is unchanged. Returns {posted: true, id, replaced} or {posted: false, reason: 'future_date'}.",
   paramsSchema: PostParams,
   handler: async (params) => {
     const s = ws();
     const date = params.date ?? todayLocalISO();
+    if (date > latestCheckInDay(todayLocalISO(), false)) return FUTURE;
     const existing = entryFor(
       allStandupEntries(s.standupEntries, s.asyncUpdates),
       params.member,
@@ -209,6 +214,7 @@ registry.register({
   },
   mcpHandler: async (params, ctx) => {
     const date = params.date ?? todayUTC();
+    if (date > latestCheckInDay(todayUTC(), true)) return FUTURE;
     const [entries, updates] = await Promise.all([
       serverListEntities<StandupEntry>(ctx.userId, KIND_STANDUP),
       serverListEntities<AsyncUpdate>(ctx.userId, KIND_ASYNC),

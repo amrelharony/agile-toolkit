@@ -59,6 +59,15 @@ describe("tool.post_mortem — registration", () => {
 describe("tool.post_mortem — lifecycle", () => {
   beforeEach(() => useWorkspaceStore.setState({ postMortemLogs: [] }));
 
+  it("takes only a real day for the incident, or none for today", () => {
+    const fits = (incidentDate?: string) =>
+      registry
+        .get("tool.post_mortem.add_postmortem")!
+        .paramsSchema.safeParse({ title: "Cache stampede", incidentDate }).success;
+    expect([fits("2026-05-20"), fits(undefined), fits("")]).toEqual([true, true, true]);
+    expect([fits("2026-02-30"), fits("last Tuesday")]).toEqual([false, false]);
+  });
+
   it("adds, tallies factors/actions/timeline, flips action status, publishes", async () => {
     const a = (await call("add_postmortem", {
       title: "Cache stampede",
