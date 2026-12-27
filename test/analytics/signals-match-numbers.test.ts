@@ -53,11 +53,11 @@ describe("velocity trending down", () => {
   });
 
   it("is said of a real fall, over the sprints it names", () => {
-    const signal = detectVelocityDecline(done(20, 48, 50, 45, 41, 38, 33));
+    const signal = detectVelocityDecline(done(48, 50, 45, 41, 38, 33));
     expect(signal?.description).toBe(
-      "Velocity has fallen across the last 6 sprints (48 → 50 → 45 → 41 → 38 → 33)."
+      "Velocity has fallen steadily over the last 6 sprints (48 → 50 → 45 → 41 → 38 → 33)."
     );
-    expect(signal?.evidence.at(-1)).toBe("Sprint 7: 33 pts");
+    expect(signal?.evidence.at(-1)).toBe("Sprint 6: 33 pts");
   });
 });
 
@@ -70,11 +70,12 @@ describe("commitment erosion", () => {
     expect(signal([40, 40], [39, 40], [38, 40])).toBeNull();
   });
 
-  it("is said when the last three all fall short, or slide well below it", () => {
-    expect(signal([30, 40], [30, 40], [30, 40])).not.toBeNull();
-    expect(signal([40, 40], [36, 40], [30, 40])?.description).toBe(
-      "The last 3 sprints with a commitment completed 100%, 90% and 75% of it."
+  it("is said when the last three all fall short, not of one short sprint after two good ones", () => {
+    expect(signal([30, 40], [30, 40], [30, 40])?.description).toBe(
+      "The last 3 sprints finished 75% of their commitment on average, and none of them reached 85%."
     );
+    // Its title is "Three sprints in a row under the commitment": the first met it.
+    expect(signal([40, 40], [36, 40], [30, 40])).toBeNull();
   });
 
   it("doesn't count a sprint with no commitment as one that was met", () => {
@@ -118,31 +119,34 @@ describe("tech debt accumulating", () => {
   });
 
   it("is said when more is raised than paid down, with both numbers", () => {
-    expect(detectTechDebtAcceleration(debt([3, 2, 1]))?.description).toBe(
-      "3 new debt items in last 30 days (0 paid down) vs. 0 in the prior 30."
-    );
-    const mixed = detectTechDebtAcceleration(debt([25, 20, 15, 10, 5, 2, 45], [3, 3, 3]));
+    // A list that was started this quarter has nothing to compare with yet.
+    expect(detectTechDebtAcceleration(debt([3, 2, 1]))).toBeNull();
+    const mixed = detectTechDebtAcceleration(debt([25, 20, 15, 10, 5, 2, 45, 120], [3, 3, 3]));
     expect(mixed?.description).toBe(
-      "6 new debt items in last 30 days (3 paid down) vs. 1 in the prior 30."
+      "In the last 90 days 7 debt items were raised and 3 resolved: 4 more than before."
     );
     expect(mixed?.evidence.map((e) => e.slice(0, 6))).toEqual(["Debt 3", "Debt 4", "Debt 5"]);
   });
 });
 
 describe("velocity outlier", () => {
-  const rows = [30, 31, 60, 29, 30, 31, 30, 32].map((p) => [p, 30] as [number, number]);
+  const rows = [30, 31, 60, 29, 30, 31, 30, 70].map((p) => [p, 30] as [number, number]);
   const outlier = (list: Sprint[]) =>
-    workspaceInsights(workspace({ sprints: list })).find((i) => i.kind === "anomaly")?.body;
+    workspaceInsights(workspace({ sprints: list })).find((i) => i.kind === "anomaly")?.title;
 
   it("names the sprint as the team does, not by its place in the list", () => {
-    expect(outlier(sprints(rows, 21))).toMatch(/^Sprint 23 logged 60 pts/);
-    const own = sprints(rows).map((s, i) => (i === 2 ? { ...s, name: "Checkout week" } : s));
-    expect(outlier(own)).toMatch(/^Checkout week logged 60 pts/);
+    expect(outlier(sprints(rows, 21))).toBe(
+      "Sprint 28 finished 70 points, more than twice the usual 30.5"
+    );
+    const own = sprints(rows).map((s, i) => (i === 7 ? { ...s, name: "Checkout week" } : s));
+    expect(outlier(own)).toMatch(/^Checkout week finished 70 points/);
+    // The 60 of five sprints ago is history: only the last one is remarked on.
+    expect(outlier(sprints(rows.slice(0, 7)))).toBeUndefined();
   });
 
   it("falls back to its place when it has no name", () => {
     expect(outlier(sprints(rows, 21).map((s) => ({ ...s, name: " " })))).toMatch(
-      /^Sprint 3 logged 60 pts/
+      /^Sprint 8 finished 70 points/
     );
   });
 });

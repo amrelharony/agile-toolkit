@@ -1,7 +1,8 @@
 /**
  * A CSV this site exported reads back as it was saved: the apostrophe the
  * export puts before "- slow" or "+20 100" (its guard against formulas) comes
- * off again on import, in NPS / CSAT and in Code Review Metrics.
+ * off again on import, in NPS / CSAT and in Code Review Metrics. Each knows
+ * its own file by the export's columns.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,8 +15,8 @@ vi.mock("@/lib/gamification/engine", () => ({ dispatch: vi.fn() }));
 
 import { previewImport } from "@/app/(tools)/nps-csat/import";
 import { VERBATIM_MAX } from "@/lib/nps/score";
-import { parseReviewCsv } from "@/lib/quality/review";
-import { guardFormula, unguardFormula } from "@/lib/utils/csv";
+import { parseReviewCsv, REVIEW_CSV_HEADERS } from "@/lib/quality/review";
+import { csvCell, parseCsv } from "@/lib/utils/csv";
 import { exportToCSV } from "@/lib/utils/export";
 
 const readText = (blob: Blob) =>
@@ -99,18 +100,16 @@ describe("NPS / CSAT", () => {
 });
 
 it("Code Review Metrics reads a description back without the apostrophe", async () => {
-  const csv = await exported(
-    [
-      "PR Number",
-      "Author",
-      "Opened At",
-      "Reviewer Count",
-      "Comment Count",
-      "Lines Changed",
-      "Description",
-    ],
-    [["#12", "mona", "2026-10-01T09:00", 1, 2, 40, "- adds a cache"]]
-  );
+  const row: Record<string, string | number> = {
+    "PR Number": "#12",
+    Author: "mona",
+    "Opened At": "2026-10-01T09:00",
+    "Reviewer Count": 1,
+    "Comment Count": 2,
+    "Lines Changed": 40,
+    Description: "- adds a cache",
+  };
+  const csv = await exported(REVIEW_CSV_HEADERS, [REVIEW_CSV_HEADERS.map((h) => row[h] ?? "")]);
   expect(csv).toContain("'- adds a cache");
   const back = parseReviewCsv(csv);
   expect(back.errors).toEqual([]);
@@ -119,6 +118,6 @@ it("Code Review Metrics reads a description back without the apostrophe", async 
 
 it("takes off only an apostrophe the guard puts on", () => {
   for (const text of ["=1+1", "+1", "-1+1", "@a", "\ta", "-5", "plain", "'quoted'", "'"]) {
-    expect(unguardFormula(guardFormula(text))).toBe(text);
+    expect(parseCsv(csvCell(text))[0][0]).toBe(text);
   }
 });

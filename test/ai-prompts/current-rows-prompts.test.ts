@@ -5,6 +5,7 @@ import { generateKanbanPrompts } from "@/lib/ai-prompts/kanban";
 import { generateOncallRosterPrompts } from "@/lib/ai-prompts/oncall-roster";
 import { newestFirst } from "@/lib/ai-prompts/prompt-utils";
 import { addDays } from "@/lib/impediments/model";
+import { rotaLoad } from "@/lib/oncall/load";
 
 /**
  * Prompts that can't carry every row carry the current ones. New rows sit at
@@ -108,20 +109,32 @@ describe("Kanban prompts", () => {
 
 describe("On-Call Roster prompts", () => {
   const TODAY = addDays(START, 7 * 25 + 3);
-  const prompt = (n: number) =>
-    generateOncallRosterPrompts({
+  const prompt = (n: number) => {
+    const rota = Array.from({ length: n }, (_, i) => ({
+      id: `s${i}`,
+      person: `Shift ${i}.`,
+      startDate: addDays(START, 7 * i),
+      endDate: addDays(START, 7 * i + 6),
+    }));
+    const pages = rota.slice(0, 26).map((s) => ({ shiftId: s.id, ts: `${s.startDate}T10:00:00` }));
+    const load = rotaLoad(rota, pages, TODAY);
+    return generateOncallRosterPrompts({
       // Added out of date order, as the page keeps them.
-      shifts: Array.from({ length: n }, (_, i) => ({
-        person: `Shift ${i}.`,
-        startDate: addDays(START, 7 * i),
-        endDate: addDays(START, 7 * i + 6),
-        pageCount: i <= 25 ? 1 : 0,
-      })).reverse(),
+      shifts: rota
+        .map((s) => ({
+          ...s,
+          pageCount: load.byShift[s.id].pages,
+          started: load.byShift[s.id].started,
+        }))
+        .reverse(),
       today: TODAY,
-      personStats: [{ person: "Ana", totalPages: 1, shifts: 1, pagesPerShift: 1 }],
+      people: [],
+      team: load.team,
+      weekly: load.weekly,
       totalPagesThisMonth: 1,
       topPagedPerson: "Ana",
     })[0].prompt;
+  };
   const shifts = (p: string) => firstColumn(p).filter((c) => c.startsWith("Shift "));
 
   it("list the shift on call now and the latest before it", () => {

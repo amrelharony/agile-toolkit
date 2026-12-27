@@ -339,6 +339,7 @@ describe("the AI prompts", () => {
         pageCount: load.byShift[s.id].pages,
         started: load.byShift[s.id].started,
       })),
+      today: day(1),
       people: load.people,
       team: load.team,
       weekly: load.weekly,
@@ -360,7 +361,7 @@ describe("the AI prompts", () => {
     expect(text).toMatch(/\| planned \|/);
     expect(text).toContain("The team got 7 in the last week and expected 2 a week.");
     expect(text).toContain("or say that nobody's does");
-    expect(text).not.toContain("Not listed");
+    expect(text).not.toContain("(Showing");
   });
 
   it("get the last 12 weeks, the last four, and the latest 20 shifts", () => {
@@ -373,24 +374,27 @@ describe("the AI prompts", () => {
       "In the last 12 weeks each person on call got 4.0 pages per 7 days on average. The team got 10.0 a week over the last 4 weeks. "
     );
     expect(text).toMatch(/\| Dee \| 7 \| 0 \| 49 \| 16 \| 4\.0 \|/);
-    expect(text).toContain("Not listed: 6 older shifts.\n\n| Person");
+    expect(text).toContain("(Showing 20 of 26 shifts: the latest ones and the next few)");
     expect(listed(text)).toEqual(shifts.slice(6).map((s) => s.startDate));
     expect(text).toMatch(/\| Dee \| 2026-12-14 \| 2026-12-20 \| 10 \|/);
     // Whatever order they were added in.
     expect(listed(prompt([...shifts].reverse(), pages))).toEqual(listed(text));
   });
 
-  it("list planned shifts only while there is room, and count what they leave out", () => {
+  it("list the next five planned shifts, or more while there is room", () => {
     const ana = () => "Ana";
     const many = prompt([...weeks(1, 27, ana), ...turns(26)], []);
-    expect(many).toContain("Not listed: 6 older shifts and 26 later planned shifts.");
-    expect(many).not.toMatch(/\| planned \|/);
+    expect(many).toContain("(Showing 20 of 52 shifts: the latest ones and the next few)");
+    expect(listed(many)).toEqual(
+      [...turns(26).slice(11), ...weeks(1, 6, ana)].map((s) => s.startDate)
+    );
+    expect(many.match(/\| planned \|/g)).toHaveLength(5);
     const few = prompt([...weeks(1, 21, ana), ...weeks(-1, 0, ana)], []);
-    expect(few).toContain("Not listed: 1 later planned shift.");
+    expect(few).toContain("(Showing 20 of 21 shifts: ");
     expect(listed(few)).toEqual(
       [...weeks(-1, 0, ana), ...weeks(1, 20, ana)].map((s) => s.startDate)
     );
-    expect(prompt(turns(20), [])).not.toContain("Not listed");
+    expect(prompt(turns(20), [])).not.toContain("(Showing");
   });
 
   it("say why there is no rate", () => {

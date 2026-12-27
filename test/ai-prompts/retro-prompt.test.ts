@@ -40,14 +40,14 @@ describe("generateRetroPrompts", () => {
     ]);
     expect(all).toHaveLength(3);
     for (const { prompt } of all) {
-      // Most-voted first by a card's own votes, as the columns read.
+      // Most-voted first, a card counted with its group, as the columns read.
       expect(prompt).toContain(
         [
           "### Stop",
-          "- [2 votes] Coffee is cold",
-          "- [1 votes] Deploys are slow",
+          "- [9 votes with its group] Deploys are slow",
           "  - [6 votes] Nobody can test on staging",
           "  - [2 votes] Staging is down every Monday",
+          "- [2 votes] Coffee is cold",
         ].join("\n")
       );
     }

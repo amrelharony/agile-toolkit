@@ -105,7 +105,9 @@ describe("example rows in the insights", () => {
     expect(buildWorkspaceContext(only)).not.toMatch(/impediment/i);
 
     const both = workspace({ impediments: [...example, blocker("mine")] });
-    expect(detectStaleImpediments(both)?.evidence).toEqual(["Blocker mine (critical)"]);
+    expect(detectStaleImpediments(both)?.evidence).toEqual([
+      expect.stringMatching(/^Blocker mine \(critical\) has been open for 3[01] days$/),
+    ]);
     expect(buildWorkspaceContext(both)).toContain("Active impediments: 1 (1 high/critical)");
   });
 

@@ -558,7 +558,7 @@ describe("the page", () => {
     });
     const view = renderPage();
     const tile = () => screen.getByText("Trend").parentElement!.parentElement!;
-    expect(tile()).toHaveTextContent(/unclear/i);
+    expect(tile()).toHaveTextContent(/not clear/i);
     expect(screen.getByTestId("mood-verdict")).not.toHaveTextContent(/falling|rising/);
     expect(screen.getByText(/The daily average is not clearly moving/)).toBeInTheDocument();
     view.unmount();

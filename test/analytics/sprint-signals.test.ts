@@ -175,13 +175,13 @@ describe("Sprint Metrics' sentence", () => {
   it("counts a sprint that beat its plan as that, not as a miss", () => {
     // Six sprints at 36 of 30 read "the team never met its commitment".
     expect(verdict(6, { over: 6 }, 0)).toBe(
-      "Over the last 6 sprints the team beat its commitment 6 times and carried over 0 points a sprint. There may be room to plan more."
+      "Over the last 6 sprints the team did more than it committed 6 times and carried over 0 points a sprint. There may be room to plan more."
     );
     expect(verdict(6, { met: 3, over: 2, close: 1 })).toBe(
-      "Over the last 6 sprints the team met its commitment 3 times and beat it twice."
+      "Over the last 6 sprints the team met its commitment 3 times and did more than it committed twice."
     );
     expect(verdict(5, { met: 1, over: 1, missed: 1, considered: 3 }, 2)).toBe(
-      "Over the last 5 sprints the team met its commitment once, beat it once (of 3 with one) and carried over 2 points a sprint."
+      "Over the last 5 sprints the team met its commitment once (of 3 with one), did more than it committed once and carried over 2 points a sprint."
     );
   });
 

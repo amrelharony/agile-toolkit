@@ -59,17 +59,15 @@ describe("AI settings: the model", () => {
     expect(useLlmStore.getState().providers.openai?.model).toBe("gpt-5-mini");
   });
 
-  it("says when another model answers, and when a model's last day is known", () => {
+  it("says when another model answers", () => {
     open("gemini", "gemini-2.5-flash");
     expect(picker()).toHaveAccessibleDescription(
       "Since 1 December 2026, Google answers requests for gemini-2.5-flash with gemini-3.5-flash-lite."
     );
-    act(() => {
-      useLlmStore.setState({
-        providers: { openai: { apiKey: "not-a-key", model: "gpt-4.1" } },
-        activeProvider: "openai",
-      });
-    });
+  });
+
+  it("says when a model's last day is known", () => {
+    open("openai", "gpt-4.1");
     expect(picker()).toHaveTextContent("until 14 January 2027");
     expect(picker()).toHaveAccessibleDescription(
       "OpenAI shuts gpt-4.1 down on 14 January 2027. Pick another model before then."

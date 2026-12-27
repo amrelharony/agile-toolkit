@@ -59,7 +59,7 @@ const show = (moodPulses: MoodPulse[]) => {
     tile: screen.getByText("Trend").parentElement!.parentElement!.textContent,
     sentence: screen.getByTestId("mood-verdict").textContent,
     markdown: screen.getByTestId("export-markdown").textContent,
-    advanced: screen.getByText(/Mann-Kendall, p =/).textContent,
+    advanced: screen.getByText(/Mann-Kendall, p [=<]/).textContent,
   };
 };
 

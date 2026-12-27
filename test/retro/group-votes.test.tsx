@@ -141,7 +141,7 @@ describe("where the board names a leader", () => {
       cards,
     });
     expect(insights.prompt).toContain(
-      "- [7 votes with its group] Flaky tests block the pipeline\n  - grouped with it: CI fails at random\n  - grouped with it: We re-run the build every morning\n- [4 votes] Standup runs long"
+      "- [7 votes with its group] Flaky tests block the pipeline\n  - [2 votes] CI fails at random\n  - [2 votes] We re-run the build every morning\n- [4 votes] Standup runs long"
     );
     expect(insights.prompt).toContain("with 12 total votes");
   });

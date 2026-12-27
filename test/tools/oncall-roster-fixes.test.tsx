@@ -155,7 +155,7 @@ describe("On-call top-paged person", () => {
  * towards zero, with nobody paged less.
  */
 describe("On-call shifts still to come", () => {
-  const avg = () => screen.getByText("Avg pages / shift").parentElement!.parentElement!;
+  const avg = () => screen.getByText("Pages per 7 days on call").parentElement!.parentElement!;
   const row = (person: string) =>
     within(screen.getByRole("cell", { name: person }).closest("tr")!)
       .getAllByRole("cell")
@@ -171,7 +171,7 @@ describe("On-call shifts still to come", () => {
     endDate,
   });
 
-  it("leaves planned shifts out of the averages, and lists who has only those at 0", () => {
+  it("leaves planned shifts out of the averages, and gives who has only those none", () => {
     roster(
       [
         week("past", "Omar", "2026-10-13", "2026-10-19"),
@@ -182,20 +182,21 @@ describe("On-call shifts still to come", () => {
       pages("past", 6, "2026-10-15")
     );
     render(<OncallRosterClient />);
-    expect(row("Omar")).toEqual(["Omar", "1", "6", "6.00", "6.00"]);
-    expect(row("Mona")).toEqual(["Mona", "0", "0", "0.00", "0.00"]);
-    expect(avg()).toHaveTextContent("Avg pages / shift6.0");
-    expect(prompt.text).toMatch(/\| Omar \| 1 \| 6 \| 6\.00 \|/);
+    expect(row("Omar")).toEqual(["Omar", "1 and 2 planned", "7", "6", "6.00", "6.00"]);
+    expect(row("Mona")).toEqual(["Mona", "1 planned", "—", "—", "—", "—"]);
+    expect(avg()).toHaveTextContent("Pages per 7 days on call6.0");
+    // Shifts so far, planned, days on call, pages, and the last 12 weeks' rate.
+    expect(prompt.text).toContain("| Omar | 1 | 2 | 7 | 6 | 6.0 |");
   });
 
-  it("shows 0, not NaN, when no shift has begun; one that begins today counts", () => {
+  it("says no shift has begun, not NaN or a 0; one that begins today counts", () => {
     roster([week("next", "Omar", "2026-10-20", "2026-10-26")]);
     const { unmount } = render(<OncallRosterClient />);
-    expect(avg()).toHaveTextContent("Avg pages / shift0.0");
+    expect(avg()).toHaveTextContent("Pages per 7 days on call—no shift has started yet");
     unmount();
     roster([week("now", "Omar", "2026-10-19", "2026-10-25")], pages("now", 2, "2026-10-19"));
     render(<OncallRosterClient />);
-    expect(row("Omar")).toEqual(["Omar", "1", "2", "2.00", "14.00"]);
+    expect(row("Omar")).toEqual(["Omar", "1", "1", "2", "2.00", "Too few to judge"]);
   });
 });
 

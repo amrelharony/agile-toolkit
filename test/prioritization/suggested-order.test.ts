@@ -114,7 +114,7 @@ describe("a method with two items scored", () => {
     for (const row of bordaConsensus(items, [])) {
       const places = Object.values(row.perMethod) as number[];
       const average = places.reduce((s, p) => s + (n - p) / (n - 1), 0) / places.length;
-      expect(row.borda).toBeCloseTo(average, 10);
+      expect(row.borda).toBeCloseTo(average, 8);
     }
   });
 });

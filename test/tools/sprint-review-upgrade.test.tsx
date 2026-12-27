@@ -1480,7 +1480,9 @@ describe("typed numbers never count a blank field as 0", () => {
     expect(note({ completed: 9 })).toBe(
       "Typed here. Zed is closed, so its stories' points aren't counted. The committed points are Zed's own."
     );
-    expect(note({}, { ...zed, pointsPlanned: 0 })).toBe(
+    // The points done count without a commitment too.
+    expect(note({}, { ...zed, pointsPlanned: 0 })).toBe(note({}));
+    expect(note({}, { ...zed, pointsPlanned: 0, pointsCompleted: 0 })).toBe(
       "Zed is closed with no commitment recorded on it. Type the points below."
     );
     const doc = blankReview(zed);
@@ -1582,7 +1584,7 @@ describe("a sprint closed without a commitment", () => {
     openTab("Velocity Summary");
     // Its stories have points: the note said its numbers were typed because they had none.
     const note =
-      "Sprint 12's own numbers (typed in Velocity or by an agent, or recorded when it closed). Type numbers below to use others.";
+      "Sprint 12 is closed, so these are the numbers recorded on it. Type numbers below to use others.";
     expect(screen.getByText(note)).toBeInTheDocument();
     expect(screen.getByText("8 points done; no commitment was recorded.")).toBeInTheDocument();
     const md = exported.byFile["sprint-review-sprint-12"];

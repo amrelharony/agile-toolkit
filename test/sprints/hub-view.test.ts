@@ -108,9 +108,10 @@ describe("tiles", () => {
     const open = byId(
       hubTiles(running, sprintStatus(running, log), { average: 30, count: 3, atLength: true })
     );
-    // Points left alone don't say how big the sprint is, nor how much of it is done.
-    expect(open.scope).toMatchObject({ value: "Not logged yet", empty: true });
-    expect(open.done).toMatchObject({ value: "Not logged yet", empty: true });
+    // Its first reading says what the sprint started with.
+    expect(open.scope).toMatchObject({ value: "13", tone: "default" });
+    expect(open.scope.hint).toBeUndefined();
+    expect(open.done).toMatchObject({ value: "7", hint: "54% of the scope" });
     expect(open.gap).toMatchObject({ value: "No commitment", tone: "default", empty: true });
     expect(open.remaining).toMatchObject({ value: "6" });
     expect(open.average).toMatchObject({ value: "30", hint: "The last 3 sprints at this length" });

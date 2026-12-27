@@ -4,7 +4,7 @@ import { generateHallucinationLogPrompts } from "@/lib/ai-prompts/hallucination-
 import { generateHitlPrompts } from "@/lib/ai-prompts/hitl-quality";
 import { generateOodaPrompts } from "@/lib/ai-prompts/ooda-loop";
 import { generatePromptRegistryPrompts } from "@/lib/ai-prompts/prompt-registry";
-import { newestRows } from "@/lib/ai-prompts/prompt-utils";
+import { latestNote } from "@/lib/ai-prompts/prompt-utils";
 import { generateRlhfPrompts } from "@/lib/ai-prompts/rlhf-log";
 
 /**
@@ -35,7 +35,8 @@ const attacks = forty((i) => ({
 describe("the AI gets the newest entries of a log, newest first (AI-19)", () => {
   it("red team: the table holds all 15 attacks that worked", () => {
     const { prompt } = generateAIRedTeamPrompts({ items: attacks })[0];
-    expect(prompt).toContain("## Findings\n\nNewest 25 of 40.\n\n| Date |");
+    expect(prompt).toContain("## Findings\n\n| Date |");
+    expect(prompt).toContain("\n(Showing the latest 25 of 40 findings)\n");
     expect(numbers(prompt, "attack")).toEqual(down(40, 16));
     expect(prompt.match(/\| Still works \|/g)).toHaveLength(15);
     // The totals are still the whole log's.
@@ -51,7 +52,8 @@ describe("the AI gets the newest entries of a log, newest first (AI-19)", () => 
       loggedAt: date(i),
     }));
     for (const { prompt } of generateHallucinationLogPrompts({ items })) {
-      expect(prompt).toContain("## Recent Log\n\nNewest 30 of 40.\n\n| Date |");
+      expect(prompt).toContain("## Recent Log\n\n| Date |");
+      expect(prompt).toContain("\n(Showing the latest 30 of 40 incidents)\n");
       expect(numbers(prompt, "question")).toEqual(down(40, 11));
       const dates = Array.from(prompt.matchAll(/^\| (2026-\d\d-\d\d) \|/gm), (m) => m[1]);
       expect([dates[0], dates[dates.length - 1]]).toEqual(["2026-12-22", "2026-11-23"]);
@@ -70,7 +72,7 @@ describe("the AI gets the newest entries of a log, newest first (AI-19)", () => 
     }));
     const { prompt } = generateHitlPrompts({ items, days: null })[0];
     const section = prompt.slice(prompt.indexOf("## Recent disagreements"));
-    expect(section).toMatch(/^## Recent disagreements\n\nNewest 10 of 20\.\n\n/);
+    expect(section).toContain("\n(Showing the latest 10 of 20 disagreements)\n");
     expect(numbers(section, "review")).toEqual([39, 37, 35, 33, 31, 29, 27, 25, 23, 21]);
   });
 
@@ -85,14 +87,16 @@ describe("the AI gets the newest entries of a log, newest first (AI-19)", () => 
       ...(i === 3 ? { publishedAt: date(3) } : {}),
     }));
     const { prompt } = generatePromptRegistryPrompts({ items })[0];
-    expect(prompt).toContain("## Versions\n\nNewest 20 of 40.\n\n");
+    expect(prompt).toContain(
+      "(Showing 20 of 40 versions: the ones in production, then the last added)"
+    );
     expect(numbers(prompt, "v")).toEqual(down(40, 21));
   });
 
   it("OODA cycles and the reasons for a preference", () => {
     const cycles = forty((i) => ({ id: `c${i}`, topic: `cycle ${i}`, startedAt: date(i) }));
     const ooda = generateOodaPrompts({ items: cycles })[0].prompt;
-    expect(ooda).toContain("## Recent cycles\n\nNewest 5 of 40.\n\n");
+    expect(ooda).toContain("\n(Showing the latest 5 of 40 cycles)\n");
     expect(numbers(ooda, "cycle")).toEqual(down(40, 36));
 
     const pairs = forty((i) => ({
@@ -105,7 +109,7 @@ describe("the AI gets the newest entries of a log, newest first (AI-19)", () => 
       loggedAt: date(i),
     }));
     const { prompt } = generateRlhfPrompts({ items: pairs })[0];
-    expect(prompt).toContain("## Reasons A wins\nNewest 5 of 20.\n\n");
+    expect(prompt.match(/\(Showing the latest 5 of 20 reasons\)/g)).toHaveLength(2);
     expect(numbers(prompt, "reason")).toEqual([40, 38, 36, 34, 32, 39, 37, 35, 33, 31]);
   });
 
@@ -116,12 +120,12 @@ describe("the AI gets the newest entries of a log, newest first (AI-19)", () => 
     );
   });
 
-  it("a log that fits sends every row, with no word about newest", () => {
+  it("a log that fits sends every row, with no word about the latest", () => {
     const { prompt } = generateAIRedTeamPrompts({ items: attacks.slice(0, 25) })[0];
     expect(numbers(prompt, "attack")).toEqual(down(25, 1));
-    expect(prompt).not.toContain("Newest");
-    expect(newestRows([1, 2], 2, () => undefined)).toEqual({ rows: [2, 1], note: "" });
-    expect(newestRows([], 5, () => undefined)).toEqual({ rows: [], note: "" });
+    expect(prompt).not.toContain("(Showing");
+    expect(latestNote(2, 2, "findings")).toBe("");
+    expect(latestNote(0, 0, "findings")).toBe("");
   });
 
   it("the caller's list isn't reordered", () => {

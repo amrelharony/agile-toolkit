@@ -160,7 +160,7 @@ describe("an answer cut off by our own limit", () => {
     expect(screen.getByText(`${NOTE} Raise it in AI settings and run again.`)).toBeInTheDocument();
   }, 15_000);
 
-  it("Canvas: a cluster summary keeps the mark on its sticky, where colleagues read it", async () => {
+  it("Canvas: half a cluster summary stays in the panel, off the board colleagues read", async () => {
     const stickies: string[] = [];
     const cluster = { id: "c1", bbox: { x: 0, y: 0, w: 1, h: 1 } } as never;
     const members = [{ id: "s1", type: "sticky", content: "Refunds take too long" }] as never;
@@ -184,8 +184,11 @@ describe("an answer cut off by our own limit", () => {
     // The first press opens the panel, the ones after it run.
     click("Summarize cluster");
     await run();
-    // Not "your limit": it isn't the reader's.
-    expect(await next()).toBe(`${HALF}\n\n[Cut off at the output limit of 1,024 tokens.]`);
+    expect(
+      await screen.findByText(`${NOTE} Raise it in AI settings and run again.`)
+    ).toBeInTheDocument();
+    expect(screen.getByText(HALF)).toBeInTheDocument();
+    expect(stickies).toEqual([]);
     reason = "stop";
     click("Summarize cluster");
     expect(await next()).toBe(HALF);

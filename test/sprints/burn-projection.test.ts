@@ -481,12 +481,12 @@ describe("a log that starts above the commitment", () => {
       "At the pace of 5 working days: about 27 points done on day 11 (80% range 27–27).",
       "4 points a day were done over the first 2 working days, and 4 a day over the 3 since.",
     ]);
-    // No commitment: 24 left on day 11, a pace of -9.3, and "about 0 points done on day 11".
+    // No commitment: 24 left on day 11, a pace of -9.3, and "about 0 points done on day 11". The first reading is its scope.
     expect(words(0, 36)).toEqual([
       14,
       "At the pace of 5 working days: about 4 points left on day 11 (80% range 4–4).",
       "4 points a day came off over the first 2 working days, and 4 a day over the 3 since.",
-      "No forecast: there's no trend to project from yet.",
+      "At the pace of 5 working days: about 32 points done on day 11 (80% range 32–32).",
       "4 points a day were done over the first 2 working days, and 4 a day over the 3 since.",
     ]);
   });

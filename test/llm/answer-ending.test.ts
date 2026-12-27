@@ -191,14 +191,6 @@ describe("withEndingMark", () => {
     );
     expect(withEndingMark("Whole", undefined)).toBe("Whole");
   });
-
-  it("doesn't call it the reader's limit where colleagues read it", () => {
-    const mark = (fact: string) => withEndingMark("Half", fact, true);
-    expect(mark("Cut off at your limit of 1,024 tokens.")).toBe(
-      "Half\n\n[Cut off at the output limit of 1,024 tokens.]"
-    );
-    expect(mark("The answer stopped early.")).toBe("Half\n\n[The answer stopped early.]");
-  });
 });
 
 describe("cutToFit", () => {

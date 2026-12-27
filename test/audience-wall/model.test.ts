@@ -17,7 +17,6 @@ import {
   type WallSession,
 } from "@/lib/audience-wall/model";
 import {
-  answerWords,
   cloudTexts,
   duplicateGroups,
   hasWords,
@@ -374,7 +373,7 @@ describe("words without AI", () => {
   describe("counts the answers a wall asks for", () => {
     const many = (n: number, text: string) => Array.from({ length: n }, () => text);
     const cloud = (...texts: string[]) =>
-      wordCloud(answerWords(texts)).map((w) => `${w.word} ${w.count}`);
+      wordCloudView(texts, { answers: true }).words.map((w) => `${w.word} ${w.count}`);
 
     it("a one-word answer whatever the word: the starter question used to show only “slow”", () => {
       expect(cloud(...many(5, "Good"), ...many(3, "OK"), "Slow", "slow.", "Messy")).toEqual([
@@ -392,6 +391,7 @@ describe("words without AI", () => {
     it("a two-word answer as a phrase only when it repeats and a word of it would be lost", () => {
       expect(cloud(...many(3, "Less WIP"), "Focus")).toEqual(["less wip 3"]);
       expect(cloud("Not good", "not good", "Good")).toEqual(["not good 2"]);
+      expect(cloud("Good", "Good", "Not good", "Very good")).toEqual(["good 3"]);
       // Another answer has the word too: the word is what the room has in common.
       expect(cloud(...many(3, "Our WIP"), "WIP limits")).toEqual(["wip 4"]);
       expect(
@@ -448,7 +448,7 @@ describe("words without AI", () => {
       expect(cloud("C#", "c#", "C++", "C++", "C", "C")).toEqual(["c 2", "c# 2", "c++ 2"]);
       expect(cloud("CI/CD", "ci/cd", "Node.js", "node.js!")).toEqual(["ci/cd 2", "node.js 2"]);
       // Not the ones between two words, or after one.
-      expect(cloud("Good/slow", "Slow...", "Good!!")).toEqual(["slow 2"]);
+      expect(cloud("Good/slow", "Slow...", "Good!!")).toEqual(["good 2", "slow 2"]);
       expect(["8/10", "ok", "👍", " … ", "👍 ok"].map(hasWords)).toEqual([
         true,
         true,

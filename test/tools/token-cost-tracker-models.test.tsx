@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -158,6 +158,10 @@ describe("Token-Cost Tracker: which models it can cost", () => {
   });
 
   it("uses the price of the day the tokens were used", () => {
+    // Read in January: a day that hasn't come yet is refused.
+    cleanup();
+    vi.setSystemTime(new Date(2027, 0, 2, 12));
+    render(<TokenCostTrackerClient />);
     log("gemini-3.8-flash", "2026-12-31", "1000000", "1000000");
     log("gemini-3.8-flash", "2027-01-01", "1000000", "1000000");
     expect(spend().map((x) => x.costUsd)).toEqual([4.5, 9]);

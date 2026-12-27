@@ -140,7 +140,7 @@ describe("intent.plan_sprint", () => {
   describe("beside what the sprint already holds", () => {
     type Plan = {
       selected: { id: string }[];
-      plannedPoints: number;
+      alreadyPlanned: number;
       keptForInterrupts: number;
       pointsLeft: number;
     };
@@ -171,14 +171,14 @@ describe("intent.plan_sprint", () => {
       seed([8, 8, 4]);
       const r = await plan(30);
       expect(r.selected.map((s) => s.id)).toEqual(["b0"]);
-      expect(r).toMatchObject({ plannedPoints: 20, keptForInterrupts: 0, pointsLeft: 10 });
+      expect(r).toMatchObject({ alreadyPlanned: 20, keptForInterrupts: 0, pointsLeft: 10 });
     });
 
     it("keeps the interrupt buffer free, as the page's Fill does", async () => {
       seed([], { interruptBuffer: { pct: 20 } });
       const r = await plan(30);
       // 30 with a fifth of the planned points on top leaves room for 25.
-      expect(r).toMatchObject({ plannedPoints: 0, keptForInterrupts: 5, pointsLeft: 25 });
+      expect(r).toMatchObject({ alreadyPlanned: 0, keptForInterrupts: 5, pointsLeft: 25 });
       expect(r.selected.map((s) => s.id)).toEqual(["b0", "b1", "b2"]);
     });
 
@@ -234,12 +234,14 @@ describe("intent.plan_sprint", () => {
 
     it("picks nothing for a full sprint, and says why", async () => {
       seed([13, 13, 8]);
-      expect(await plan(30)).toMatchObject({ selected: [], plannedPoints: 34, pointsLeft: 0 });
+      expect(await plan(30)).toMatchObject({ selected: [], alreadyPlanned: 34, pointsLeft: 0 });
     });
 
     it("refuses a sprint that is over, whether or not it would write", async () => {
       seed([], { status: "completed" });
-      await expect(plan(30, true)).rejects.toThrow("Sprint 1 is finished: plan the next sprint");
+      await expect(plan(30, true)).rejects.toThrow(
+        "Sprint 1 is completed, so no stories can be planned into it."
+      );
       expect(useWorkspaceStore.getState().stories.every((s) => !s.sprintId)).toBe(true);
       seed([], { status: "cancelled" });
       await expect(plan(30)).rejects.toThrow("Sprint 1 is cancelled");

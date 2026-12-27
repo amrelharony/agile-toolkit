@@ -453,7 +453,12 @@ describe("Use the A/B result", () => {
     const r = abResultUpdate(h, low);
     expect(r.ok && r.sentence).toContain("by 0.013 points");
     expect(r.ok && r.next.actual).toBe(0.034);
-    expect(r.ok && r.suggestedVerdict?.verdict).toBe("validated");
+    expect(r.ok && r.sentence).toMatch(/B 0\.034% against A 0\.021%\.$/);
+    expect(r.ok && r.comparison).toMatchObject({
+      verdict: "validated",
+      gain: 0.013,
+      wanted: 0.013,
+    });
   });
 
   it("adds the sentence only below the plan, when not significant, or for another unit", () => {

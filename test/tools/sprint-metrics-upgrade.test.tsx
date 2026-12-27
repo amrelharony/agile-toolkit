@@ -582,7 +582,7 @@ describe("statistics stay behind their minimum samples", () => {
       return trendVerdict(sprintTrends({ sprints: run, stories: [] }));
     };
     expect(say([36, 40, 36])).toBe(
-      "Over the last 3 sprints the team did more than it committed 3 times and carried over 0 points a sprint."
+      "Over the last 3 sprints the team did more than it committed 3 times and carried over 0 points a sprint. There may be room to plan more."
     );
     expect(say([30, 40, 41])).toBe(
       "Over the last 3 sprints the team met its commitment once, did more than it committed twice and carried over 0 points a sprint."

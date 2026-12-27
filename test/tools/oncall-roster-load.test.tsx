@@ -179,7 +179,7 @@ describe("a rate on one or two pages", () => {
     });
     const today = screen.getByTestId("shift-today");
     // Was "7.0 / 7 days" in red.
-    expect(today).toHaveTextContent("1pagesin 1 day, too few to judge");
+    expect(today).toHaveTextContent("1pagein 1 day, too few to judge");
     expect(today.className).not.toMatch(/success|warning|danger/);
     expect(row("Ben")).toHaveTextContent("Too few to judge");
     expect(tile("Pages per 7 days on call").textContent).toBe(
