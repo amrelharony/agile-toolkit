@@ -37,7 +37,6 @@ export function SizeCheckCard({ stories }: { stories: readonly Story[] }) {
             unit={["story with points", "stories with points"]}
             action="Finish"
             what="whether bigger stories take longer"
-            amr
           />
         ) : (
           <p className="text-sm text-text">

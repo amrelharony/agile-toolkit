@@ -1,11 +1,9 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
-import { Eye, FlaskConical, Plus, X } from "lucide-react";
+import { CalendarRange, Eye, FlaskConical, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { AmrStill } from "@/components/shared/amr-still";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
-import { AMR_NO_SPRINT } from "@/lib/mascot/pictures/no-sprint";
 
 /** No sprints yet: create one, or look around an example first. */
 export function SprintsEmptyState({
@@ -21,7 +19,7 @@ export function SprintsEmptyState({
       aria-labelledby={headingId}
       className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-card px-4 py-10 text-center"
     >
-      <AmrStill picture={AMR_NO_SPRINT} decorative />
+      <CalendarRange className="h-8 w-8 text-accent" aria-hidden="true" />
       <h2 id={headingId} className="font-display text-lg font-semibold text-text">
         No sprints yet
       </h2>

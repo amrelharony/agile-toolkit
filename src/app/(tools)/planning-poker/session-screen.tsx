@@ -740,6 +740,7 @@ export function SessionScreen({
         onOpenChange={setConfirmLeaveOpen}
         title="Leave this session?"
         description={leaveDescription}
+        picture={leaveClearsSession ? undefined : null}
         confirmLabel="Leave session"
         tone={leaveClearsSession || isHost ? "danger" : "default"}
         onConfirm={onLeave}
@@ -753,6 +754,7 @@ export function SessionScreen({
           }}
           title={removeTarget ? `Remove ${removeTarget.name} from the room?` : "Remove?"}
           description="They leave the room and their vote is dropped. Anyone with the link can still come back under another name; to keep someone out, end the room and share a new link."
+          picture={null}
           confirmLabel="Remove"
           onConfirm={() => {
             const target = removeTarget;

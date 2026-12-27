@@ -341,6 +341,7 @@ function EmptyState({ hasAnyEvents }: { hasAnyEvents: boolean }) {
     <div className="p-12 text-center text-sub">
       <AmrStill
         picture={hasAnyEvents ? AMR_NO_MATCH_FILTER : AMR_NOTHING_YET}
+        decorative
         className="mx-auto mb-3"
       />
       {hasAnyEvents ? (

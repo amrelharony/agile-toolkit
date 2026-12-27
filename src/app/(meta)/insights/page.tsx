@@ -380,7 +380,7 @@ function EmptyState({ visitor }: { visitor: boolean }) {
     <div
       className={cn("border border-dashed border-border rounded-lg p-12 text-center", "text-sub")}
     >
-      <AmrStill picture={AMR_NOTHING_YET} className="mx-auto mb-3" />
+      <AmrStill picture={AMR_NOTHING_YET} decorative className="mx-auto mb-3" />
       <p className="text-sm font-medium text-text">Insights unlock as you use the toolkit</p>
       <p className="text-xs mt-1 max-w-md mx-auto">
         Open any tool — record retros, log impediments, run a planning poker session. Insights

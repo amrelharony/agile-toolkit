@@ -27,6 +27,7 @@ import {
   type WheelView,
 } from "@/lib/picker/model";
 import { AMR_NO_TEAM } from "@/lib/mascot/pictures/no-team";
+import { AMR_PICKER } from "@/lib/mascot/pictures/picker";
 import { AMR_ROUND_AGAIN } from "@/lib/mascot/pictures/round-again";
 import { cn } from "@/lib/utils";
 import { SPIN_BUTTON_ID, byId, focusSoon } from "./focus";
@@ -131,7 +132,7 @@ export function WheelPanel({
       {empty && view.removed.length === 0 ? (
         rosterReady || !team ? (
           <EmptyState
-            picture={AMR_NO_TEAM}
+            picture={team ? AMR_NO_TEAM : AMR_PICKER}
             icon={Users}
             action={
               <div className="flex flex-wrap gap-2">

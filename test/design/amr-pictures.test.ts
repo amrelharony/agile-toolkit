@@ -14,11 +14,8 @@ const MODULES = path.join(ROOT, "src/lib/mascot/pictures");
 const ASKED = [...spec.sheets.flatMap((s) => s.slots), ...spec.frames];
 const constant = (name: string) => `AMR_${name.toUpperCase().replaceAll("-", "_")}`;
 
-const modules = import.meta.glob<Record<string, AmrPicture>>("../../src/lib/mascot/pictures/*.ts", {
-  eager: true,
-});
-const picture = (name: string) =>
-  modules[`../../src/lib/mascot/pictures/${name}.ts`]?.[constant(name)];
+const picture = async (name: string): Promise<AmrPicture | undefined> =>
+  (await import(`../../src/lib/mascot/pictures/${name}.ts`))[constant(name)];
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -47,8 +44,8 @@ describe("Amr's screen pictures", () => {
 
   it.each(ASKED.map((s) => [s.name, s.alt] as const))(
     "%s: the spec's words, a small file under its own hash, at its real size",
-    (name, alt) => {
-      const pic = picture(name);
+    async (name, alt) => {
+      const pic = await picture(name);
       expect(pic?.alt).toBe(alt);
       const bytes = readFileSync(path.join(ROOT, "public", pic!.src));
       // /mascot is cached for good, so a new drawing needs a new name.

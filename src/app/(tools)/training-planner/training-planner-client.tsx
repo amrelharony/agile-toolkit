@@ -869,6 +869,7 @@ export function TrainingPlannerClient() {
             }}
             title={ask.title}
             description={ask.description}
+            picture={liveRoom?.unsaved ? undefined : null}
             confirmLabel={ask.confirm}
             cancelLabel={ask.cancel}
             onConfirm={() => {

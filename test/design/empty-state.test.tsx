@@ -92,7 +92,7 @@ describe("AmrBeside", () => {
         <ExampleNotice onClear={() => {}} />
       </>
     );
-    expect([...container.querySelectorAll("img")].map((img) => img.dataset.amrPicture)).toEqual([
+    expect(Array.from(container.querySelectorAll("img"), (img) => img.dataset.amrPicture)).toEqual([
       "message",
       "aside",
     ]);

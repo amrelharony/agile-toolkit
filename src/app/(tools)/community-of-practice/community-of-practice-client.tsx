@@ -644,6 +644,7 @@ export function CommunityOfPracticeClient() {
             }}
             title={ask.title}
             description={ask.description}
+            picture={live?.unsaved ? undefined : null}
             confirmLabel={ask.confirm}
             cancelLabel={ask.cancel}
             onConfirm={() => {

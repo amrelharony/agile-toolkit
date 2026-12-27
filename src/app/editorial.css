@@ -267,10 +267,15 @@ html.hc[data-theme="hc"] [data-amr-network] {
   .toolkit-shell .toolkit-empty-action {
     justify-content: flex-start;
   }
-  .toolkit-shell .toolkit-empty-action button {
+  .toolkit-shell .toolkit-empty-action button,
+  .toolkit-shell .toolkit-empty-action a {
     min-height: 44px;
     max-width: 100%;
     white-space: normal;
+  }
+  /* A link dressed as a button keeps a fixed height, which a second line would spill out of. */
+  .toolkit-shell .toolkit-empty-action a {
+    height: auto;
   }
   [data-amr-side="left"] .toolkit-shell .toolkit-empty-action {
     justify-content: flex-end;
@@ -382,4 +387,11 @@ html.hc[data-theme="hc"] [data-amr-network] {
 }
 .toolkit-search[data-compact] [role="region"] > p:first-child {
   padding-block: 0.125rem;
+}
+/* So narrow that the balloon can wrap under Amr, where its tail would point at nothing. */
+@media (max-width: 340px) {
+  .toolkit-shell .toolkit-empty > .balloon::before,
+  .toolkit-shell .toolkit-empty > .balloon::after {
+    display: none;
+  }
 }

@@ -833,7 +833,8 @@ export function LiberatingStructuresClient() {
         </div>
         {shownFavorites.length === 0 ? (
           <EmptyState
-            picture={AMR_FAVOURITES}
+            // With no match below as well, that one has him.
+            picture={matches.length > 0 ? AMR_FAVOURITES : undefined}
             icon={Heart}
             padding="md"
             action={<LoadExampleButton onLoad={loadExample} label="Load an example retro plan" />}

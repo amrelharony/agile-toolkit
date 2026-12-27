@@ -22,7 +22,7 @@ describe("AiSuggestions", () => {
       <AiSuggestions items={[evil]} onAccept={() => {}} onDismiss={() => {}} source="ai" />
     );
     // The only picture is the card's own Amr, never one from the answer.
-    const pictures = [...container.querySelectorAll("img")].map((i) => i.getAttribute("src"));
+    const pictures = Array.from(container.querySelectorAll("img"), (i) => i.getAttribute("src"));
     expect(pictures).toEqual([AMR_YOU_DECIDE.src]);
     expect(container.querySelector("a")).toBeNull();
     expect(container.querySelector("strong")).toBeNull();

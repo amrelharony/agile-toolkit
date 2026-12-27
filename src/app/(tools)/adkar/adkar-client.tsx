@@ -877,6 +877,7 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
         }}
         title={ask.title}
         description={ask.description}
+        picture={roomEnded && !unsaved ? null : undefined}
         confirmLabel={ask.confirm}
         cancelLabel={ask.cancel}
         onConfirm={() => {
