@@ -418,21 +418,30 @@ export interface GameValues {
   people: MeddlersPerson[];
 }
 
+/** What's wrong with a game's title and context, in the new-game form and in Edit details. */
+export function gameDetailsErrors(
+  draft: Pick<GameDraft, "title" | "context">
+): Partial<Record<"title" | "context", string>> {
+  const errors: Partial<Record<"title" | "context", string>> = {};
+  const title = oneLine(draft.title);
+  if (!title) errors.title = "Give the game a title, such as “Next year's teams”.";
+  else if (title.length > MEDDLERS_MAX.title) {
+    errors.title = `The title is ${MEDDLERS_MAX.title} characters at most.`;
+  }
+  if (draft.context.trim().length > MEDDLERS_MAX.context) {
+    errors.context = `The context is ${MEDDLERS_MAX.context} characters at most.`;
+  }
+  return errors;
+}
+
 /** The new-game form's check: a title, a source, and at least two people from it. */
 export function validateGame(
   draft: GameDraft,
   roster: readonly TeamMember[]
 ): { ok: true; values: GameValues } | { ok: false; errors: Partial<Record<GameField, string>> } {
-  const errors: Partial<Record<GameField, string>> = {};
+  const errors: Partial<Record<GameField, string>> = gameDetailsErrors(draft);
   const title = oneLine(draft.title);
   const context = draft.context.trim();
-  if (!title) errors.title = "Give the game a title, such as “Next year's teams”.";
-  else if (title.length > MEDDLERS_MAX.title) {
-    errors.title = `The title is ${MEDDLERS_MAX.title} characters at most.`;
-  }
-  if (context.length > MEDDLERS_MAX.context) {
-    errors.context = `The context is ${MEDDLERS_MAX.context} characters at most.`;
-  }
   let people: MeddlersPerson[] = [];
   if (!draft.source) errors.source = "Pick where the people come from.";
   else if (draft.source === "placeholders") {
@@ -835,6 +844,26 @@ export function withChallenge(
       challenges: [...game.challenges, { id: challengeId, text: t, ...(deckId ? { deckId } : {}) }],
     },
     challengeId,
+  };
+}
+
+/** Challenge `id` in other words, its ratings kept; or why not. */
+export function withChallengeText(
+  game: MeddlersGame,
+  id: string,
+  line: string
+): { game: MeddlersGame } | { problem: string } {
+  const t = text(line, MEDDLERS_MAX.challenge);
+  if (!t) return { problem: "Write the challenge." };
+  if (game.challenges.some((c) => c.id !== id && cardKey(c.text) === cardKey(t))) {
+    return { problem: "That challenge is already in the game." };
+  }
+  if (!challengeOf(game, id)) return { problem: "That challenge isn't in the game any more." };
+  return {
+    game: {
+      ...game,
+      challenges: game.challenges.map((c) => (c.id === id && c.text !== t ? { ...c, text: t } : c)),
+    },
   };
 }
 
