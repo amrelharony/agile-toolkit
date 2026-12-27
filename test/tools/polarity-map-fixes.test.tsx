@@ -143,3 +143,36 @@ describe("Polarity Map: a delete, and the CSV", () => {
     expect(csv.rows[4]).toEqual(["Unnamed poles", "", "", "", "", "", "Drift"]);
   });
 });
+
+describe("Polarity Map: Enter adds, as the button does", () => {
+  const enter = (label: string, over = {}) =>
+    fireEvent.keyDown(screen.getByLabelText(label), { key: "Enter", ...over });
+
+  it("creates the polarity from any of its boxes, but not on the Enter that ends a composed word", () => {
+    render(<PolarityMapClient />);
+    type("Polarity title", "Autonomy and standardization");
+    enter("Polarity title");
+    expect(polarities()).toHaveLength(0);
+    expect(screen.getByLabelText("Left pole label")).toHaveFocus();
+    type("Left pole label", "Autonomy");
+    type("Right pole label", "Standardization");
+    enter("Right pole label", { isComposing: true });
+    expect(polarities()).toHaveLength(0);
+    enter("Right pole label");
+    expect(polarities()).toHaveLength(1);
+  });
+
+  it("names a polarity's missing poles too", () => {
+    useWorkspaceStore.setState({ polarities: [{ id: "p1", title: "Speed and care" }] });
+    render(<PolarityMapClient />);
+    type("Left pole label for Speed and care", "Speed");
+    enter("Left pole label for Speed and care");
+    expect(screen.getByLabelText("Right pole label for Speed and care")).toHaveFocus();
+    type("Right pole label for Speed and care", "Care");
+    enter("Right pole label for Speed and care");
+    expect(useWorkspaceStore.getState().polarityPoles?.map((p) => p.label)).toEqual([
+      "Speed",
+      "Care",
+    ]);
+  });
+});
