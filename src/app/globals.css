@@ -191,6 +191,14 @@
     unicode-bidi: plaintext;
     text-align: left;
   }
+  /* A box for free words starts where they do: Arabic at the right, line by
+     line. Empty, it follows its example, which is English. The shared Input
+     and Textarea say dir="auto" for the same; this is for the plain ones. */
+  :where(textarea, input:not([type]), input[type="text"], input[type="search"]):where(
+    :not([dir], [data-canvas-object-id] *)
+  ) {
+    text-align: start;
+  }
   /* A name cut to fit a chart or a diagram ends in its "…" too. */
   :where(svg text):where(:not([dir], [data-canvas-object-id] *)) {
     unicode-bidi: plaintext;
