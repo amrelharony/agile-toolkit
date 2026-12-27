@@ -3,11 +3,12 @@
 import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
 import { History } from "lucide-react";
+import { part } from "@/components/shared/page-part";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import type { ToolId } from "@/lib/history/types";
 
 const ImportHistoryDialog = dynamic(
-  () => import("./import-history-dialog").then((m) => m.ImportHistoryDialog),
+  part(() => import("./import-history-dialog").then((m) => m.ImportHistoryDialog)),
   { ssr: false }
 );
 

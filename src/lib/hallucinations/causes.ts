@@ -49,6 +49,19 @@ function listed(rows: readonly CauseCount[], key: "open" | "closed"): string {
     .join(", ");
 }
 
+/** The open incidents by severity, the worst first, in a sentence and as a table. */
+export function severityText(rows: readonly { severity: string; count: number }[]): ChartText {
+  const worstFirst = [...rows].reverse();
+  const listed = worstFirst.filter((r) => r.count > 0).map((r) => `${r.severity} ${r.count}`);
+  return {
+    summary: listed.length > 0 ? `Open: ${listed.join(", ")}.` : "Nothing is open.",
+    table: {
+      columns: ["Severity", "Open"],
+      rows: worstFirst.map((r) => [r.severity, r.count]),
+    },
+  };
+}
+
 /** The chart in a sentence and as a table; both give the open and the closed number. */
 export function causesText(rows: readonly CauseCount[]): ChartText {
   const open = listed(rows, "open");

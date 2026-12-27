@@ -23,11 +23,11 @@ import {
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useToday } from "@/hooks/use-today";
 import { WORK_HISTORY_ACTIONS } from "@/lib/history/event-actions";
 import type { ToolId } from "@/lib/history/types";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
-import { todayIso } from "@/lib/sprints/series";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { storageInUse, storageRoomProblem } from "@/lib/stores/storage-room";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -301,7 +301,7 @@ function ExportImport({ toolId, onClose }: { toolId: ToolId; onClose: () => void
   const { log } = useHistoryLogger(toolId);
   const announce = useAnnounce();
   const source = useSource();
-  const today = todayIso();
+  const today = useToday();
 
   const [mapping, setMapping] = useState<Mapping | undefined>();
   const [order, setOrder] = useState<DateOrder | undefined>();
@@ -1097,7 +1097,7 @@ function SprintsImport({ toolId, onClose }: { toolId: ToolId; onClose: () => voi
   const [cadence] = useCeremonyCadence();
   const { log } = useHistoryLogger(toolId);
   const announce = useAnnounce();
-  const today = todayIso();
+  const today = useToday();
   const [text, setText] = useState("");
   const [order, setOrder] = useState<DateOrder | undefined>();
   const [lastDay, setLastDay] = useState("");

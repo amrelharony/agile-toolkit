@@ -24,7 +24,7 @@ export function SeverityCountsChart({
   const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data}>
+      <BarChart data={data} accessibilityLayer={false}>
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
         <XAxis dataKey="severity" stroke={chartTheme.axisColor} fontSize={11} />
         {/* Whole incidents: one open incident gave an axis of 0.25, 0.5 and 0.75. */}

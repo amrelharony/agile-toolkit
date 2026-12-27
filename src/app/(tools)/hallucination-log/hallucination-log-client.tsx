@@ -29,7 +29,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import type { Hallucination, HallucinationRerun, Workspace } from "@/lib/stores/workspace-types";
 import { generateHallucinationLogPrompts } from "@/lib/ai-prompts/hallucination-log";
-import { causeCounts, causesText } from "@/lib/hallucinations/causes";
+import { causeCounts, causesText, severityText } from "@/lib/hallucinations/causes";
 import { undoable } from "@/lib/utils/undoable";
 import { RerunAnswer, SavedRerun, rerunResultText } from "./rerun-answer";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -280,6 +280,7 @@ export function HallucinationLogClient() {
     return SEVERITIES.map((s) => ({ severity: s, count: counts[s] }));
   }, [open]);
 
+  const severityChart = severityText(severityCounts);
   const causes = useMemo(() => causeCounts(list), [list]);
   const causesChart = causesText(causes);
   const causesTitle = open.length > 0 ? "Open by root cause" : "Closed by root cause";
@@ -525,9 +526,14 @@ export function HallucinationLogClient() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {open.length > 0 && (
               <SectionCard title="Open by severity" icon={AlertOctagon}>
-                <div className="-mx-2 h-56">
+                <ChartFigure
+                  label="Open by severity"
+                  summary={severityChart.summary}
+                  table={severityChart.table}
+                  plotClassName="-mx-2 h-56"
+                >
                   <SeverityCountsChart data={severityCounts} />
-                </div>
+                </ChartFigure>
               </SectionCard>
             )}
             {/* Stays when nothing is open: which causes keep coming up is
