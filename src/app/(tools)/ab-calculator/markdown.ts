@@ -1,4 +1,4 @@
-import type { AbTest } from "@/lib/stores/workspace-types";
+import type { AbTest, Hypothesis, ProductMetric } from "@/lib/stores/workspace-types";
 import {
   HOW_TO_READ,
   analysisPText,
@@ -11,7 +11,14 @@ import {
   resultDigits,
   splitPText,
 } from "@/lib/experiments/ab";
-import { DECISION_LABEL, STATUS_LABEL, countText, testSummary } from "@/lib/experiments/model";
+import {
+  DECISION_LABEL,
+  STATUS_LABEL,
+  countOf,
+  countText,
+  testSummary,
+} from "@/lib/experiments/model";
+import { hypothesisLine, metricLine } from "./view";
 
 const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ").trim();
 /** A table cell: one line, its pipes escaped. */
@@ -28,25 +35,33 @@ export function changeText(t: Pick<AbTest, "plan">): string {
 export const planSettingsText = (t: Pick<AbTest, "plan">) =>
   `${percentText(t.plan.confidence)} confidence, ${percentText(t.plan.power)} power, ${t.plan.sided === "two" ? "two-sided" : "one-sided"}`;
 
+/** Where the product metric and the hypothesis picked for a test are read from. */
+export interface TestLinks {
+  metrics: readonly ProductMetric[];
+  hypotheses: readonly Hypothesis[];
+}
+const NO_LINKS: TestLinks = { metrics: [], hypotheses: [] };
+
 /**
- * The saved tests as Markdown, one section per test: its plan (inputs, the
+ * The saved tests as Markdown, one section per test: the product metric and
+ * the hypothesis picked for it, as its card names them; its plan (inputs, the
  * people each version needs and how long), each version's counts and rate
  * with its interval, B against A with the intervals and p, the verdict
  * ("Too early to call" below the plan), the split check, guardrails, the
  * decision and its note, then the two lines of "How to read this".
  */
-export function testsToMarkdown(tests: readonly AbTest[]): string {
+export function testsToMarkdown(tests: readonly AbTest[], links: TestLinks = NO_LINKS): string {
   const lines = ["# A/B tests", ""];
   if (tests.length === 0) {
     lines.push("No saved tests yet.");
     return `${lines.join("\n")}\n`;
   }
-  for (const t of tests) lines.push(...testLines(t), "");
+  for (const t of tests) lines.push(...testLines(t, links), "");
   lines.push("## How to read this", "", ...HOW_TO_READ.map((l) => `- ${l}`));
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
-function testLines(t: AbTest): string[] {
+function testLines(t: AbTest, links: TestLinks): string[] {
   const s = testSummary(t);
   const out = [`## ${oneLine(t.name) || "Untitled test"}`, ""];
   const item = (term: string, value: string | undefined) => {
@@ -56,13 +71,17 @@ function testLines(t: AbTest): string[] {
   item("Status", STATUS_LABEL[t.status] ?? t.status);
   item("Question", t.question);
   item("Metric", t.metricName);
+  if (t.metricId) {
+    item("Product metric", metricLine(t.metricId, undefined, links.metrics) ?? undefined);
+  }
+  item("Hypothesis", hypothesisLine(t.hypothesisId, links.hypotheses)?.text);
   item(
     "Plan",
     `${rateText(t.plan.baseline, planDigits(t.plan))} today, smallest change worth finding ${changeText(t)}; ${planSettingsText(t)}`
   );
   if (s.plan) {
     const run = s.plan.run
-      ? `, ${s.plan.run.days} days at ${countText(t.plan.dailyTraffic ?? 0)} visitors a day (${s.plan.run.weeks} ${s.plan.run.weeks === 1 ? "week" : "weeks"})`
+      ? `, ${countOf(s.plan.run.days, "day")} at ${countOf(t.plan.dailyTraffic ?? 0, "visitor")} a day (${countOf(s.plan.run.weeks, "week")})`
       : "";
     item(
       "Sample",

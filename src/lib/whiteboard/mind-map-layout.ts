@@ -279,6 +279,25 @@ export function hiddenTopics(objects: readonly WhiteboardObject[]): HiddenTopics
   return out;
 }
 
+/**
+ * What the board shows of `o` among `objects`: a topic a collapsed one
+ * hides shows as that one (the nearest above it still drawn), which
+ * unfolds to it. Anything else is itself.
+ */
+export function shownFor(
+  o: WhiteboardObject,
+  objects: readonly WhiteboardObject[]
+): WhiteboardObject {
+  const { ids } = hiddenTopics(objects);
+  let at = o;
+  // No topic is hidden by more than there are hidden: a loop of parents ends.
+  for (let i = 0; i < ids.size && at.type === "mindMapNode" && ids.has(at.id); i++) {
+    const up = at.parentNodeId;
+    at = objects.find((x) => x.id === up) ?? at;
+  }
+  return at;
+}
+
 // ── Colours ─────────────────────────────────────────────────────────────
 
 /** The colours new branches take, in turn. */

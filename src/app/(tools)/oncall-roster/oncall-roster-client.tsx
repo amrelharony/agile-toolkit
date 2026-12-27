@@ -48,21 +48,30 @@ import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { cusum } from "@/lib/analytics/changepoint";
+import { listAnd, plural } from "@/lib/charts/chart-text";
 import { AMR_NEEDS_AN_OWNER } from "@/lib/mascot/pictures/needs-an-owner";
 import { AMR_PLAN_AHEAD } from "@/lib/mascot/pictures/plan-ahead";
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation";
+import { part } from "@/components/shared/page-part";
 import { useDraftDay, useToday } from "@/hooks/use-today";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 // Which shift a page is credited to: shared with the agent's log_page.
 import { parseLocalDate, rankedOnCall, shiftsOnCallAt } from "@/lib/oncall/shifts";
+import { focusBeside } from "@/lib/utils/focus-soon";
 import { hasErrors, requiredErrors, type Validation } from "@/lib/utils/form";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { undoable } from "@/lib/utils/undoable";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the paging chart, not the page.
-const PagingFrequencyChart = dynamic(() => import("./charts").then((m) => m.PagingFrequencyChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const PagingFrequencyChart = dynamic(
+  part(() => import("./charts").then((m) => m.PagingFrequencyChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 type Severity = "sev1" | "sev2" | "sev3" | "sev4";
 
@@ -263,23 +272,17 @@ function ExpectedPagesInput({
   value: number | undefined;
   commit: (next: number | undefined) => void;
 }) {
-  const [draft, setDraft] = useState<string>(value === undefined ? "" : String(value));
-  const lastSyncedRef = useRef<number | undefined>(value);
-  useEffect(() => {
-    if (lastSyncedRef.current === value) return;
-    lastSyncedRef.current = value;
-    setDraft(value === undefined ? "" : String(value));
-  }, [value]);
+  const saved = value === undefined ? "" : String(value);
+  const [draft, setDraft] = useTypedDraft(saved);
   const pred = usePredictedDefault<number>("oncall-roster", "expectedPagesPerWeek", 5);
   return (
     <SmartInput<number>
       predicted={pred}
       onAccept={(v) => {
         setDraft(String(v));
-        lastSyncedRef.current = v;
         commit(v);
       }}
-      render={({ ghost, accept, chip }) => (
+      render={({ ghost, onTab, chip }) => (
         <div className="flex flex-col gap-1">
           <Input
             id={id}
@@ -287,26 +290,23 @@ function ExpectedPagesInput({
             min={0}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => {
+            onBlur={(e) => {
+              // "5-" reads as "", the same as an emptied box, and nobody
+              // expects fewer than no pages: the saved number comes back.
+              if (e.currentTarget.validity?.badInput || Number(draft) < 0) {
+                // A draft of "" stays "": React sees no change in the box.
+                e.currentTarget.value = saved;
+                setDraft(saved);
+                return;
+              }
               if (draft === "") {
-                if (value !== undefined) {
-                  lastSyncedRef.current = undefined;
-                  commit(undefined);
-                }
+                if (value !== undefined) commit(undefined);
                 return;
               }
               const n = Number(draft);
-              if (Number.isFinite(n) && n !== value) {
-                lastSyncedRef.current = n;
-                commit(n);
-              }
+              if (Number.isFinite(n) && n !== value) commit(n);
             }}
-            onKeyDown={(e) => {
-              if (e.key === "Tab" && draft === "") {
-                e.preventDefault();
-                accept();
-              }
-            }}
+            onKeyDown={onTab}
             placeholder={ghost ?? "e.g. 5"}
             className="bg-surface border-border font-data"
             aria-label="Expected pages per week"
@@ -502,9 +502,15 @@ export function OncallRosterClient() {
   }, [state.shifts, pageCountByShift, now]);
 
   // Nobody is top-paged until someone has been paged (audit T060: with every
-  // count at 0, the first person in the roster was named).
+  // count at 0, the first person in the roster was named). A tie names them all.
+  const topPages = personStats[0]?.totalPages ?? 0;
+  const topPaged = personStats.filter((p) => topPages > 0 && p.totalPages === topPages);
   const topPagedPerson =
-    personStats[0] && personStats[0].totalPages > 0 ? personStats[0].person : null;
+    topPaged.length === 0
+      ? null
+      : topPaged.length > 3
+        ? `${topPaged.length} people`
+        : listAnd(topPaged.map((p) => p.person));
 
   // ── Tier-2: weekly paging trend + CUSUM changepoints ──────────────
   // Bucket pages into the most recent 26 calendar weeks: 25 full weeks
@@ -693,7 +699,11 @@ export function OncallRosterClient() {
           icon={Flame}
           label="Top-paged person"
           value={topPagedPerson ?? "—"}
-          hint={topPagedPerson ? `${personStats[0].totalPages} pages` : "no pages logged"}
+          hint={
+            topPagedPerson
+              ? `${plural(topPages, "page")}${topPaged.length > 1 ? " each" : ""}`
+              : "no pages logged"
+          }
         />
       </KpiGrid>
 
@@ -731,7 +741,7 @@ export function OncallRosterClient() {
             >
               <TrendingUp className={`w-3 h-3 ${pageTrend.trend === "down" ? "rotate-180" : ""}`} />
               Weekly paging volume trending {pageTrend.trend} significantly
-              <span className="opacity-60">· p={pageTrend.pValue.toFixed(3)}</span>
+              <span className="opacity-60">· {pText(pageTrend.pValue, 3)}</span>
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-1 rounded-md border border-border text-sub bg-surface">
@@ -959,13 +969,20 @@ export function OncallRosterClient() {
                   </div>
                   <div className="text-right shrink-0">
                     <div className="font-data text-lg leading-tight">{count}</div>
-                    <div className="text-xs uppercase tracking-wider opacity-70">pages</div>
+                    <div className="text-xs uppercase tracking-wider opacity-70">
+                      {count === 1 ? "page" : "pages"}
+                    </div>
                     <div className="text-xs font-data opacity-70">{rate.toFixed(1)} / 7 days</div>
                   </div>
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => removeShift(s.id)}
+                    onClick={(e) => {
+                      focusBeside(e.currentTarget.parentElement, () =>
+                        shiftForm.formRef.current?.querySelector("input")
+                      );
+                      removeShift(s.id);
+                    }}
                     className="h-7 w-7 p-0 text-sub hover:text-danger"
                     aria-label={`Remove shift for ${s.person}`}
                   >
@@ -1047,7 +1064,14 @@ export function OncallRosterClient() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => removePage(p.id)}
+                      data-remove-row
+                      onClick={(e) =>
+                        removeFocusedRow(
+                          e.currentTarget,
+                          () => removePage(p.id),
+                          () => document.getElementById("oc-page-desc")
+                        )
+                      }
                       className="h-6 w-6 p-0 text-sub hover:text-danger"
                       aria-label="Remove page"
                     >

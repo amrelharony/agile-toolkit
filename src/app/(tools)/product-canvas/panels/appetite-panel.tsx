@@ -6,14 +6,17 @@
  * two and six weeks, or another whole number of weeks up to twelve.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { APPETITE_CHIPS, WEEKS_MAX } from "@/lib/product-canvas/fields";
 import { withAppetite } from "@/lib/product-canvas/model";
+import { focusSoon } from "@/lib/utils/focus-soon";
+import { unreadableMessage } from "@/lib/utils/form";
 import type { CanvasHandle } from "../boxes";
 
 const weeksText = (n: number) => `${n} ${n === 1 ? "week" : "weeks"}`;
@@ -21,24 +24,39 @@ const weeksText = (n: number) => `${n} ${n === 1 ? "week" : "weeks"}`;
 export function AppetitePanel({ handle }: { handle: CanvasHandle }) {
   const { canvas, write, log } = handle;
   const weeks = canvas.appetiteWeeks;
-  const [other, setOther] = useState(
+  const [other, setOther] = useTypedDraft(
     weeks !== undefined && !APPETITE_CHIPS.includes(weeks) ? String(weeks) : ""
   );
   const [problem, setProblem] = useState<string | null>(null);
+  const chipsRef = useRef<HTMLDivElement>(null);
+  const otherRef = useRef<HTMLInputElement>(null);
 
   const set = (next: number | null) => {
+    setProblem(null);
     if (next === (weeks ?? null)) return;
     const w = write((c, now) => withAppetite(c, next, now));
     if (!w.ok) {
       setProblem(w.message);
       return;
     }
-    setProblem(null);
     log(PRODUCT_CANVAS_ACTIONS.CANVAS_UPDATED, { canvasId: canvas.id, field: "appetite" });
   };
-  const commitOther = () => {
+  const emptyOther = () => {
+    setOther("");
+    // By hand too: "1e" reads as "", so React sees no change and leaves it in the box.
+    if (otherRef.current) otherRef.current.value = "";
+  };
+  const commitOther = (box: HTMLInputElement) => {
+    // "1e" reads as "", the same as an empty box.
+    if (box.validity?.badInput) {
+      setProblem(unreadableMessage(box));
+      return;
+    }
     const text = other.trim();
-    if (!text) return;
+    if (!text) {
+      setProblem(null);
+      return;
+    }
     const n = Number(text);
     set(Number.isFinite(n) ? n : NaN);
   };
@@ -50,7 +68,7 @@ export function AppetitePanel({ handle }: { handle: CanvasHandle }) {
         estimate of the work.
       </p>
       <div className="flex flex-wrap items-end gap-2">
-        <div role="group" aria-label="Appetite" className="flex flex-wrap gap-2">
+        <div ref={chipsRef} role="group" aria-label="Appetite" className="flex flex-wrap gap-2">
           {APPETITE_CHIPS.map((n) => (
             <Button
               key={n}
@@ -59,7 +77,7 @@ export function AppetitePanel({ handle }: { handle: CanvasHandle }) {
               variant={weeks === n ? "toolkit" : "outline"}
               aria-pressed={weeks === n}
               onClick={() => {
-                setOther("");
+                emptyOther();
                 set(n);
               }}
             >
@@ -71,17 +89,18 @@ export function AppetitePanel({ handle }: { handle: CanvasHandle }) {
           {(props) => (
             <Input
               {...props}
+              ref={otherRef}
               type="number"
               inputMode="numeric"
               min={1}
               max={WEEKS_MAX}
               value={other}
               onChange={(e) => setOther(e.target.value)}
-              onBlur={commitOther}
+              onBlur={(e) => commitOther(e.currentTarget)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  commitOther();
+                  commitOther(e.currentTarget);
                 }
               }}
             />
@@ -93,8 +112,10 @@ export function AppetitePanel({ handle }: { handle: CanvasHandle }) {
             size="sm"
             variant="ghost"
             onClick={() => {
-              setOther("");
+              emptyOther();
               set(null);
+              // Clear goes with the appetite.
+              focusSoon(() => chipsRef.current?.querySelector("button"));
             }}
           >
             Clear

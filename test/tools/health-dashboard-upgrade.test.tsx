@@ -332,6 +332,25 @@ describe("predictability", () => {
     expect(windowed.value).toBe(100);
     expect(windowed.n).toBe(3);
   });
+
+  it("asks for a longer window, not more sprints, when the window reads too few", () => {
+    const sprints = [1, 2, 3, 4].map((n) => sprint(`s${n}`, 10, 10, 60 - n * 14));
+    const short = kpiOf(
+      { sprints, config: { id: HEALTH_DASHBOARD_ID, sprintWindow: 1 } },
+      "predictability"
+    );
+    expect(short.value).toBeNull();
+    expect(short.need).toBeUndefined();
+    expect(short.detail).toBe(
+      "It needs 3 sprints and the window reads 1: raise it under Thresholds and windows."
+    );
+    // Too few sprints for any window: it still asks for more of them.
+    const few = kpiOf(
+      { sprints: sprints.slice(0, 2), config: { id: HEALTH_DASHBOARD_ID, sprintWindow: 1 } },
+      "predictability"
+    );
+    expect(few.need).toMatchObject({ have: 2, need: "average" });
+  });
 });
 
 describe("team health", () => {
@@ -561,6 +580,21 @@ describe("overall, verdict and export", () => {
     expect(md).toContain("| Open impediments | 1 | On track | up to 1 | up to 4 |");
     expect(md).toContain("| Predictability | No data | — | from 80% | from 60% |");
     expect(md).toContain("standup blockers from the last 7 days");
+    const ones = toMarkdown({
+      kpis,
+      overall: overallHealth(kpis),
+      verdict: healthVerdict(kpis),
+      settings: settingsOf({
+        id: HEALTH_DASHBOARD_ID,
+        sprintWindow: 1,
+        blockerWindowDays: 1,
+        cycleWindowDays: 1,
+      }),
+      today: TODAY,
+    });
+    expect(ones).toContain(
+      "Windows: predictability over the latest 1 pointed sprint; standup blockers from the last 1 day; cycle time over work finished in the last 1 day."
+    );
     // The old summary hard-coded "(target: 80%)".
     expect(md).not.toContain("target: 80%");
   });

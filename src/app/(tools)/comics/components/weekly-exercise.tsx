@@ -24,7 +24,7 @@ export function WeeklyExercise({
       <h2
         id="team-exercise"
         tabIndex={-1}
-        className="scroll-mt-24 font-display text-lg font-semibold text-text"
+        className="scroll-mt-10 font-display text-lg font-semibold text-text"
       >
         15-minute team exercise
       </h2>

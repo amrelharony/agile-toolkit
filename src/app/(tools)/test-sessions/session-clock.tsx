@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Square, Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DockOvertime } from "@/components/timer/dock-overtime";
@@ -11,6 +11,7 @@ import type { TestSession } from "@/lib/stores/workspace-types";
 import { sessionEndsAt } from "@/lib/test-sessions/model";
 import { formatClock, timerRemaining, useDockTimer } from "@/lib/timer/dock-timer";
 import { cn } from "@/lib/utils";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { ownDock, secondsLeft } from "./timer";
 
 /**
@@ -44,6 +45,7 @@ export function SessionClock({
   // A new dock state shows at once, not on the next tick.
   useEffect(() => setNow(Date.now()), [dock]);
   const [stillNow] = useState(() => Date.now());
+  const buttons = useRef<HTMLSpanElement>(null);
 
   const at = example ? stillNow : now;
   const remaining = owned ? timerRemaining(owned, at) : secondsLeft(session, at);
@@ -70,10 +72,20 @@ export function SessionClock({
           )}
           {paused && <span className="ml-2 text-base font-semibold text-sub">Paused</span>}
         </span>
-        <span className="flex flex-wrap items-center gap-2">
+        <span ref={buttons} className="flex flex-wrap items-center gap-2">
           {owned && !up && <DockPauseButton timer={owned} />}
           {!example && !owned && !up && (
-            <Button type="button" size="sm" variant="outline" className="gap-1" onClick={onRestart}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="gap-1"
+              onClick={() => {
+                onRestart();
+                // Pause takes its place; it stays first when the timer couldn't restart.
+                focusSoon(() => buttons.current?.querySelector("button"));
+              }}
+            >
               <Timer aria-hidden="true" />
               Restart the timer
             </Button>

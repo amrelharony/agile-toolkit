@@ -295,6 +295,24 @@ describe("CanvasSheet on a phone", () => {
     expect(onPeekChange).not.toHaveBeenCalled();
   });
 
+  it("stays open for the click of the tap that opened it, and closes at one of its scrim's own", () => {
+    phonePortrait();
+    const onOpenChange = vi.fn();
+    render(<Sheet onOpenChange={onOpenChange} />);
+    const scrim = screen.getByTestId("canvas-sheet-scrim");
+    // A tap that puts a comment on the board opens its sheet as the finger
+    // lifts: its mouse press and click land here. Neither closes it, nor
+    // takes focus from its field.
+    expect(fireEvent.mouseDown(scrim, { detail: 1 })).toBe(false);
+    fireEvent.click(scrim, { detail: 1 });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    fireEvent.pointerDown(scrim);
+    // This press does take focus: a field saves as it's left (a frame's name).
+    expect(fireEvent.mouseDown(scrim, { detail: 1 })).toBe(true);
+    fireEvent.click(scrim, { detail: 1 });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it("keeps Amr visible to screen readers and tappable over a modal sheet", () => {
     phonePortrait();
     const ask = vi.fn();

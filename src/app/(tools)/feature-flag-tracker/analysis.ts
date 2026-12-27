@@ -14,6 +14,7 @@ import { mannKendall, type MannKendallResult } from "@/lib/analytics/trend-test"
 import { enoughData } from "@/lib/analytics/min-sample";
 import { fmt, plural, type ChartText } from "@/lib/charts/chart-text";
 import { throughputByWeek, weekOf, type ThroughputPoint } from "@/lib/flow";
+import { pText } from "@/lib/analytics/p-text";
 
 /** The live flags' age bands, in days, both ends included. */
 export const AGE_BUCKETS = [
@@ -190,5 +191,5 @@ export function trendSentence(trend: MannKendallResult, weeks: number): string {
   return `The team is creating flags ${trend.trend === "up" ? "faster" : "more slowly"} over ${plural(
     weeks,
     "week"
-  )} (Mann-Kendall p = ${fmt(trend.pValue, 3)}).`;
+  )} (Mann-Kendall ${pText(trend.pValue, 3)}).`;
 }

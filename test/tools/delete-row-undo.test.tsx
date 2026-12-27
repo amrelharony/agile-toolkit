@@ -1,13 +1,23 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { Workspace, WhiteboardObject } from "@/lib/stores/workspace-types";
+import type {
+  LLMEval,
+  ModelEntry,
+  PromptVersion,
+  RlhfPair,
+  TokenSpend,
+  VectorCollection,
+  WhiteboardObject,
+  Workspace,
+} from "@/lib/stores/workspace-types";
 
 /**
- * Five AI and survey tools deleted a row at one tap, for good: a finger on
+ * These AI and survey tools deleted a row at one tap, for good: a finger on
  * the bin next to "Mark resolved" lost the incident. Each delete says so
- * now and can be undone, with the canvas cards it unpinned.
+ * now and can be undone, with the canvas cards it unpinned, and the
+ * keyboard's place goes to the row beside it.
  */
 
 const { toastSpy } = vi.hoisted(() => ({
@@ -35,6 +45,14 @@ import { AIRedTeamClient } from "@/app/(tools)/ai-red-team/ai-red-team-client";
 import { DevexSurveyClient } from "@/app/(tools)/devex-survey/devex-survey-client";
 import { HallucinationLogClient } from "@/app/(tools)/hallucination-log/hallucination-log-client";
 import { HitlQualityClient } from "@/app/(tools)/hitl-quality/hitl-quality-client";
+import { LLMEvalTrackerClient } from "@/app/(tools)/llm-eval-tracker/llm-eval-tracker-client";
+import { ModelCardClient } from "@/app/(tools)/model-card/model-card-client";
+import { ModelComparisonClient } from "@/app/(tools)/model-comparison/model-comparison-client";
+import { ModelMigrationClient } from "@/app/(tools)/model-migration/model-migration-client";
+import { PromptRegistryClient } from "@/app/(tools)/prompt-registry/prompt-registry-client";
+import { RlhfLogClient } from "@/app/(tools)/rlhf-log/rlhf-log-client";
+import { TokenCostTrackerClient } from "@/app/(tools)/token-cost-tracker/token-cost-tracker-client";
+import { VectorStoreInventoryClient } from "@/app/(tools)/vector-store-inventory/vector-store-inventory-client";
 
 const state = () => useWorkspaceStore.getState();
 const ids = (list: readonly { id: string }[] | undefined) => (list ?? []).map((x) => x.id);
@@ -65,8 +83,120 @@ const EMPTY: Partial<Workspace> = {
   agentWorkflows: [],
   agentNodes: [],
   devexSurveys: [],
+  rlhfPairs: [],
+  prompts: [],
+  models: [],
+  llmEvals: [],
+  tokenSpend: [],
+  vectorCollections: [],
+  modelCards: [],
+  modelMigrations: [],
   whiteboardObjects: [],
 };
+
+/** One tool's rows: what it lists, the page, and the box the next row is typed in. */
+interface RowTool {
+  tool: string;
+  list: "rlhfPairs" | "prompts" | "models" | "llmEvals" | "tokenSpend" | "vectorCollections";
+  /** The canvas card's name for it. */
+  pin: string;
+  rows: [{ id: string }, { id: string }];
+  Page: ComponentType;
+  /** The remove button of the first row, in the order the page lists them. */
+  remove: string | RegExp;
+  /** What the notice calls it. */
+  called: string;
+  firstBox: string;
+}
+
+const ROW_TOOLS: RowTool[] = [
+  {
+    tool: "the RLHF Log",
+    list: "rlhfPairs",
+    pin: "rlhfPair",
+    rows: [
+      { id: "a", prompt: "Refund?", responseA: "x", responseB: "y", winner: "A", loggedAt: AT },
+      { id: "b", prompt: "Ship?", responseA: "x", responseB: "y", winner: "tie", loggedAt: AT },
+    ] as [RlhfPair, RlhfPair],
+    Page: RlhfLogClient,
+    remove: "Remove pair",
+    called: "Refund?",
+    firstBox: "Prompt",
+  },
+  {
+    tool: "the Prompt Registry",
+    list: "prompts",
+    pin: "prompt",
+    rows: [
+      { id: "a", name: "Greet", version: "1.0.0", body: "Hi", status: "production" },
+      { id: "b", name: "Reply", version: "1.0.0", body: "Yes", status: "draft" },
+    ] as [PromptVersion, PromptVersion],
+    Page: PromptRegistryClient,
+    remove: /^Remove /,
+    called: "Greet@1.0.0",
+    firstBox: "Prompt name",
+  },
+  {
+    tool: "Model Comparison",
+    list: "models",
+    pin: "model",
+    rows: [
+      { id: "a", name: "Atlas", vendor: "Acme", evalScore: 0.9, status: "production", version: 3 },
+      { id: "b", name: "Borea", vendor: "Acme", evalScore: 0.8, status: "evaluation" },
+    ] as [ModelEntry, ModelEntry],
+    Page: ModelComparisonClient,
+    remove: /^Remove /,
+    called: "Atlas",
+    firstBox: "Model name",
+  },
+  {
+    tool: "the LLM Eval Tracker",
+    list: "llmEvals",
+    pin: "llmEval",
+    rows: [
+      { id: "a", model: "atlas", dataset: "refunds", score: 0.9, recordedAt: AT },
+      { id: "b", model: "atlas", dataset: "returns", score: 0.8, recordedAt: AT },
+    ] as [LLMEval, LLMEval],
+    Page: LLMEvalTrackerClient,
+    remove: /^Remove eval/,
+    called: "atlas on refunds",
+    firstBox: "Model",
+  },
+  {
+    tool: "the Token-Cost Tracker",
+    list: "tokenSpend",
+    pin: "tokenSpend",
+    rows: [
+      ["a", "Search"],
+      ["b", "Chat"],
+    ].map(([id, feature]) => ({
+      id,
+      feature,
+      model: "atlas",
+      date: "2026-12-01",
+      inputTokens: 1,
+      outputTokens: 1,
+      costUsd: 2,
+    })) as [TokenSpend, TokenSpend],
+    Page: TokenCostTrackerClient,
+    remove: /^Remove spend entry/,
+    called: "Search on 2026-12-01",
+    firstBox: "Feature",
+  },
+  {
+    tool: "the Vector Store Inventory",
+    list: "vectorCollections",
+    pin: "vectorCollections",
+    rows: [
+      { id: "a", name: "docs", embeddingModel: "e", dim: 8, docCount: 1 },
+      { id: "b", name: "tickets", embeddingModel: "e", dim: 8, docCount: 1 },
+    ] as [VectorCollection, VectorCollection],
+    Page: VectorStoreInventoryClient,
+    remove: /^Remove collection/,
+    called: "docs",
+    firstBox: "Collection name",
+  },
+];
 
 beforeEach(() => {
   toastSpy.mockClear();
@@ -191,5 +321,97 @@ describe("a deleted row can be brought back", () => {
     undo(0);
     undo(1);
     expect(responses()).toEqual(before);
+  });
+
+  it.each(ROW_TOOLS)(
+    "in $tool, with its canvas card, and the focus stays in the list",
+    async ({ list, pin, rows, Page, remove, called, firstBox }) => {
+      useWorkspaceStore.setState({ [list]: rows, whiteboardObjects: [card(pin, "a")] });
+      render(<Page />);
+      press(remove);
+      expect(ids(state()[list])).toEqual(["b"]);
+      expect(state().whiteboardObjects![0].sourceRef).toBeUndefined();
+      expect(said()).toBe(`Deleted “${called}”`);
+      await waitFor(() => expect(screen.getByRole("button", { name: remove })).toHaveFocus());
+
+      press(remove);
+      expect(state()[list]).toEqual([]);
+      await waitFor(() => expect(screen.getByLabelText(firstBox)).toHaveFocus());
+
+      undo(1);
+      undo(0);
+      expect(state()[list]).toEqual(rows);
+      expect(state().whiteboardObjects![0].sourceRef).toEqual({ tool: pin, entityId: "a" });
+    }
+  );
+
+  it("in Model Migration: a step at its old place, ticked as it was", async () => {
+    render(<ModelMigrationClient />);
+    press("Run eval suite on candidate model");
+    const steps = () => state().modelMigrations![0].steps;
+    const before = steps();
+    press("Remove step Run eval suite on candidate model");
+    expect(steps()).toHaveLength(before.length - 1);
+    expect(said()).toBe("Deleted “Run eval suite on candidate model”");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: `Remove step ${before[2].text}` })).toHaveFocus()
+    );
+    undo();
+    expect(steps()).toEqual(before);
+    expect(steps()[1].done).toBe(true);
+  });
+
+  it("and the focus stays in the list in the tools that had an Undo already", async () => {
+    const log = { loggedAt: AT, severity: "high" as const };
+    useWorkspaceStore.setState({
+      hallucinations: ["Refunds", "Returns"].map((feature, i) => ({
+        ...log,
+        id: `h${i}`,
+        feature,
+        input: "Q",
+        actual: "A",
+      })),
+      redTeamFindings: ["Injection", "Jailbreak"].map((attackVector, i) => ({
+        ...log,
+        id: `r${i}`,
+        attackVector,
+        successful: true,
+      })),
+      hitlReviews: [4, 5].map((rating, i) => ({
+        id: `q${i}`,
+        rating: rating as 4 | 5,
+        agreedWithModel: true,
+        loggedAt: AT,
+      })),
+      modelCards: ["Atlas", "Borea"].map((modelName, i) => ({
+        id: `m${i}`,
+        modelName,
+        updatedAt: AT,
+      })) as Workspace["modelCards"],
+      agentWorkflows: [{ id: "w", name: "Triage" }],
+      agentNodes: ["Read", "Reply"].map((label, i) => ({
+        id: `n${i}`,
+        workflowId: "w",
+        label,
+        kind: "tool" as const,
+      })),
+    });
+    const cases: [ComponentType, RegExp, string][] = [
+      [HallucinationLogClient, /^Remove hallucination/, "Feature (optional)"],
+      [AIRedTeamClient, /^Remove finding/, "Attack vector"],
+      [HitlQualityClient, /^Remove review/, "Feature"],
+      [ModelCardClient, /^Remove model card/, "Model name"],
+      [AgenticWorkflowClient, /^Remove step/, "Step label"],
+    ];
+    for (const [Page, name, box] of cases) {
+      const { unmount } = render(<Page />);
+      press(name);
+      await waitFor(() => expect(screen.getByRole("button", { name })).toHaveFocus());
+      press(name);
+      await waitFor(() =>
+        expect(screen.getByLabelText(new RegExp(`^${box.replace(/[()]/g, "\\$&")}`))).toHaveFocus()
+      );
+      unmount();
+    }
   });
 });

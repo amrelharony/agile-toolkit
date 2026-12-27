@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Eye, EyeOff, Lightbulb, Plus, Trash2 } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { part } from "@/components/shared/page-part";
 import { PersonPicker } from "@/components/team/person-picker";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -29,7 +30,7 @@ import type { GameApi } from "./types";
 
 /** The quiz engine's one-screen runner, loaded once the game starts here. */
 const PracticeRunner = dynamic(
-  () => import("@/components/quiz/practice-runner").then((m) => m.PracticeRunner),
+  part(() => import("@/components/quiz/practice-runner").then((m) => m.PracticeRunner)),
   { ssr: false, loading: () => <p className="text-sm text-sub">Getting the game ready…</p> }
 );
 

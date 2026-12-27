@@ -52,7 +52,7 @@ export function ParetoChart({ data }: { data: ParetoPoint[] }) {
     <ResponsiveContainer width="100%" height={240}>
       <ComposedChart
         data={data}
-        margin={{ top: 10, right: 4, left: -20, bottom: 0 }}
+        margin={{ top: 10, right: 4, left: -12, bottom: 0 }}
         accessibilityLayer={false}
       >
         <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />

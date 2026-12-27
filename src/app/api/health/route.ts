@@ -13,8 +13,9 @@
  * make every probe a write-path dependency and turn a paused free-tier database
  * — which the keepalive cron already handles — into a false "site down" page.
  *
- * `commit` is the deployed SHA, which answers the question a probe failure
- * always raises next: is the build I just shipped actually live?
+ * `commit` is the SHA the running build was made from (next.config.mjs), which
+ * answers the question a probe failure always raises next: is the build I just
+ * shipped actually live?
  */
 
 /**
@@ -24,10 +25,14 @@
  */
 export const dynamic = "force-dynamic";
 
-/** Vercel system env vars; all absent in local dev, hence the null fallbacks. */
+/**
+ * Vercel's system variables, which another host may set or leave out, hence the
+ * null fallbacks. Where nobody names the commit, it is the one next.config.mjs
+ * wrote in at build time.
+ */
 function deployment() {
   return {
-    commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null,
+    commit: (process.env.VERCEL_GIT_COMMIT_SHA || process.env.BUILD_COMMIT)?.slice(0, 7) || null,
     env: process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? null,
     region: process.env.VERCEL_REGION ?? null,
   };
@@ -39,8 +44,8 @@ export async function GET() {
     {
       status: 200,
       headers: {
-        // Vercel's edge caches 200s from route handlers by default; a cached
-        // health check reports the state of whenever it was cached.
+        // A cached health check reports the state of whenever it was cached,
+        // so no cache between here and the probe may keep one.
         "Cache-Control": "no-store, max-age=0",
       },
     }

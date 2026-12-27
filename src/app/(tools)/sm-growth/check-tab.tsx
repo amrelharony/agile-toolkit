@@ -23,6 +23,7 @@ import { AssessmentRunPanel } from "@/components/assessments/run-panel";
 import { RoundCompare } from "@/components/assessments/round-compare";
 import type { SummaryAdded } from "@/components/assessments/summary-panel";
 import { EmptyState } from "@/components/shared/empty-state";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
@@ -66,7 +67,9 @@ import { SM_TOAST_IDS, fits, patchRound, storedRound, ws } from "./writes";
 
 /** The summary panel (and the AI kit with it) loads when a check first shows one. */
 const AssessmentSummaryPanel = dynamic(
-  () => import("@/components/assessments/summary-panel").then((m) => m.AssessmentSummaryPanel),
+  part(() =>
+    import("@/components/assessments/summary-panel").then((m) => m.AssessmentSummaryPanel)
+  ),
   { loading: () => <p className="text-sm text-sub">Loading the summary…</p> }
 );
 

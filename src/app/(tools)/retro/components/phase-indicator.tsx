@@ -6,8 +6,10 @@
  * Phase" advance button (hidden on the final phase).
  */
 
+import { useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { focusSoon } from "../../sprint-goal/focus";
 import { PHASES, type BoardPhase } from "../types";
 
 export function PhaseIndicator({
@@ -23,6 +25,14 @@ export function PhaseIndicator({
   const idx = PHASES.findIndex((p) => p.key === current);
   const isFirst = idx <= 0;
   const isLast = idx === PHASES.length - 1;
+  const currentRef = useRef<HTMLSpanElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
+  /** At either end the button just pressed goes: focus goes to the phase it reached. */
+  const go = (move: () => void, button: typeof nextRef) => {
+    move();
+    focusSoon(() => (button.current ? null : currentRef.current));
+  };
 
   return (
     <div className="flex items-center gap-1 flex-wrap">
@@ -31,7 +41,10 @@ export function PhaseIndicator({
         return (
           <div key={phase.key} className="flex items-center gap-1">
             <span
-              className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${
+              ref={i === idx ? currentRef : undefined}
+              tabIndex={i === idx ? -1 : undefined}
+              aria-current={i === idx ? "step" : undefined}
+              className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 state === "active"
                   ? "bg-accent-cyan/20 text-accent border-accent-cyan shadow-neon-cyan"
                   : state === "done"
@@ -47,9 +60,10 @@ export function PhaseIndicator({
       })}
       {onBack && !isFirst && (
         <Button
+          ref={backRef}
           size="sm"
           variant="ghost"
-          onClick={onBack}
+          onClick={() => go(onBack, backRef)}
           className="ml-2 h-7 px-3 text-xs text-sub hover:text-accent hover:bg-accent-cyan/10"
         >
           <ChevronLeft className="w-3 h-3 mr-1" aria-hidden="true" /> Previous phase
@@ -57,9 +71,10 @@ export function PhaseIndicator({
       )}
       {!isLast && (
         <Button
+          ref={nextRef}
           size="sm"
           variant="outline"
-          onClick={onAdvance}
+          onClick={() => go(onAdvance, nextRef)}
           className={`${onBack && !isFirst ? "" : "ml-2 "}h-7 px-3 text-xs border-border text-sub hover:border-accent-cyan/50 hover:text-accent`}
         >
           Next Phase <ChevronRight className="w-3 h-3 ml-1" aria-hidden="true" />

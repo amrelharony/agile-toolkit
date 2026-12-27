@@ -875,7 +875,9 @@ export function useObjectInteractions(params: {
       const draft = draftRef.current?.id === id ? draftRef.current : null;
       // With a draft saved, this render's copy may be from before it.
       const obj = (draft && liveObject(id)) || objectsById.get(id);
-      const text = obj ? wordsLeftIn(obj, typed) : typed;
+      const left = obj ? wordsLeftIn(obj, typed) : typed;
+      // A name of spaces alone is none: "Frame" or "Card title" shows again.
+      const text = obj && EDIT_FIELD[obj.type] && isBlankText(left) ? "" : left;
       draftRef.current = null;
       if (!obj) {
         endEdit();

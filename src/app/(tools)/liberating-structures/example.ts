@@ -2,6 +2,7 @@ import { exampleId } from "@/components/tool-frame/example-data";
 import type { LsFavorite, WorkshopRun, WorkshopRunItem } from "@/lib/stores/workspace-types";
 import type { CeremonyKind } from "@/lib/sprints/cadence";
 import { EXAMPLE_CEREMONY } from "./example-ids";
+import { localDayFrom } from "@/lib/utils/local-day";
 
 export { EXAMPLE_CEREMONY } from "./example-ids";
 
@@ -57,7 +58,7 @@ const line = (id: string, text: string, more: Partial<WorkshopRunItem> = {}): Wo
 export function buildRunsExample(now: Date = new Date()): WorkshopRun[] {
   const at = (daysAgo: number, minutes = 0) =>
     new Date(now.getTime() - daysAgo * DAY_MS + minutes * 60_000).toISOString();
-  const day = (daysAgo: number) => at(daysAgo).slice(0, 10);
+  const day = (daysAgo: number) => localDayFrom(now, -daysAgo);
   const ldj: WorkshopRun = {
     id: exampleId("run-ldj"),
     structureId: "ws-lightning-decision-jam",

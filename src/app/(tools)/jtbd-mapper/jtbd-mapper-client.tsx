@@ -25,6 +25,8 @@ import {
   hasExampleItems,
   isExampleId,
 } from "@/components/tool-frame/example-data";
+import { cn } from "@/lib/utils";
+import { editedOver } from "@/lib/utils/edited-over";
 import { undoable } from "@/lib/utils/undoable";
 import { sendHandoff } from "@/lib/handoffs/send";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
@@ -77,6 +79,8 @@ const EXAMPLE_NOTE_ID = "jtbd-example-story-note";
 
 /** Deep enough for any real job map; stops a hand-edited chain from blowing the stack. */
 const MAX_DEPTH = 30;
+/** Levels that indent on a phone; deeper ones line up under their parent, so it keeps its width. */
+const INDENT_LEVELS = 3;
 
 const EMPTY_JOBS: JobStory[] = [];
 
@@ -124,7 +128,9 @@ export function JtbdMapperClient() {
   function save(job: JobStory, v: JobValues) {
     closeEditor(job.id);
     if (sameJob(job, v)) return;
-    setJobs((s) => s.map((j) => (j.id === job.id ? withJobValues(j, v) : j)));
+    const next = withJobValues(job, v);
+    // Only what the form changed. It follows `job`, so `job` is what it is compared with.
+    setJobs((s) => s.map((j) => (j.id === job.id ? editedOver(j, job, next) : j)));
     log(JTBD_ACTIONS.JOB_STORY_UPDATED, { jobId: job.id, patch: v });
   }
 
@@ -406,7 +412,10 @@ export function JtbdMapperClient() {
         </div>
         {children.length > 0 && (
           <ul
-            className="ml-2 space-y-2 border-l border-border pl-3 sm:pl-6"
+            className={cn(
+              "space-y-2 border-l border-border",
+              depth < INDENT_LEVELS ? "ml-2 pl-3 sm:pl-6" : "pl-1 sm:ml-2 sm:pl-6"
+            )}
             aria-label={`Under: when ${job.situation || "(situation)"}`}
           >
             {children.map((c) => renderRow(c, depth + 1, nextSeen))}

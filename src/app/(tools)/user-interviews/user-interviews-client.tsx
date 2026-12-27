@@ -112,6 +112,7 @@ export function UserInterviewsClient() {
   const [anonymise, setAnonymise] = useState(true);
   const paneRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
+  const themesRef = useRef<HTMLDivElement>(null);
   // Each rename made here, numbered, with its boxes; an undone one leaves.
   // A delete's Undo makes those since the delete again, each with its own
   // boxes, on what it puts back (renamedSince).
@@ -479,16 +480,18 @@ export function UserInterviewsClient() {
             </KpiGrid>
 
             {themes.length > 0 && (
-              <ThemePanel
-                themes={themes}
-                people={people}
-                active={tag}
-                label={view.tag}
-                onToggle={(t) => {
-                  if (anonymise && t !== tag) closeBesideTheme();
-                  setActiveTag((cur) => (cur === t ? null : t));
-                }}
-              />
+              <div ref={themesRef}>
+                <ThemePanel
+                  themes={themes}
+                  people={people}
+                  active={tag}
+                  label={view.tag}
+                  onToggle={(t) => {
+                    if (anonymise && t !== tag) closeBesideTheme();
+                    setActiveTag((cur) => (cur === t ? null : t));
+                  }}
+                />
+              </div>
             )}
             {tag && (
               <TaggedQuotes
@@ -497,7 +500,14 @@ export function UserInterviewsClient() {
                 interviews={interviews}
                 shownAs={shownAs}
                 onOpen={open}
-                onClear={() => setActiveTag(null)}
+                onClear={() => {
+                  // "Clear filter" goes with the quotes: back to the theme that opened
+                  // them, or the first one when "Show fewer" has folded it away.
+                  const theme = (which: string) =>
+                    themesRef.current?.querySelector<HTMLElement>(`li button${which}`);
+                  (theme('[aria-pressed="true"]') ?? theme(""))?.focus();
+                  setActiveTag(null);
+                }}
               />
             )}
 

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { ToggleGroup } from "@/components/ui/toggle-group";
+import { ToggleGroup, focusFirstOption } from "@/components/ui/toggle-group";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import type { CynefinAnswer, CynefinDomain } from "@/lib/stores/workspace-types";
 import type { FormErrors, Validation } from "@/lib/utils/form";
@@ -99,6 +99,12 @@ export function SenseForm({ onSave }: { onSave: (values: NewCynefinItem) => void
     focusDomain.current = false;
     domainRef.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
   });
+  // "Clear the answers" goes with them: focus moves to the first question.
+  const questionsRef = useRef<HTMLFieldSetElement>(null);
+  const clearAnswers = () => {
+    update({ answers: {} });
+    focusFirstOption(questionsRef.current);
+  };
   const takeSuggestion = () => {
     if (!suggestion.domain) return;
     focusDomain.current = true;
@@ -127,7 +133,7 @@ export function SenseForm({ onSave }: { onSave: (values: NewCynefinItem) => void
         )}
       </Field>
 
-      <fieldset className="space-y-3 rounded-md border border-border p-3">
+      <fieldset ref={questionsRef} className="space-y-3 rounded-md border border-border p-3">
         <legend className="px-1 text-sm text-text">Make sense of it</legend>
         {QUESTIONS.map((q) => (
           <div key={q.id} className="flex flex-col gap-1.5">
@@ -145,7 +151,7 @@ export function SenseForm({ onSave }: { onSave: (values: NewCynefinItem) => void
         ))}
         <div className="flex flex-wrap items-center gap-2">
           {Object.keys(draft.answers).length > 0 && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => update({ answers: {} })}>
+            <Button type="button" variant="ghost" size="sm" onClick={clearAnswers}>
               Clear the answers
             </Button>
           )}

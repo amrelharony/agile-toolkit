@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { cn } from "@/lib/utils";
 
 /**
@@ -27,12 +28,9 @@ export function NameField({
   onRename: (next: string) => string | null;
   className?: string;
 }) {
-  const [draft, setDraft] = useState(name);
+  const [draft, setDraft] = useTypedDraft(name);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setDraft(name);
-    setError(null);
-  }, [name]);
+  useEffect(() => setError(null), [name]);
   const commit = () => {
     if (draft.trim() === name) {
       setDraft(name);

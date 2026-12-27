@@ -8,6 +8,8 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { LongText } from "@/components/shared/long-text";
+import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -30,16 +32,20 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { AGENTIC_WORKFLOW_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { themed, tint } from "@/lib/utils/theme-color";
 
 // Lazy-load — adapter chunks stay async for users who only sketch
 // workflows without running them.
-const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
-  ssr: false,
-  loading: () => (
-    <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
-  ),
-});
+const AiRunPanel = dynamic(
+  part(() => import("@/components/shared/ai-run-panel")),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
+    ),
+  }
+);
 
 const KIND_COLORS: Record<AgentNode["kind"], string> = {
   agent: "#00f0ff",
@@ -137,10 +143,39 @@ export function AgenticWorkflowClient() {
   );
 
   // Auto-select first workflow after hydration if none selected (race: initial
-  // useState ran before persist rehydrated, so workflows[0] was undefined).
+  // useState ran before persist rehydrated, so workflows[0] was undefined), and
+  // when the open one is gone, deleted in another tab or by an agent.
   useEffect(() => {
-    if (!activeWfId && workflows.length > 0) setActiveWfId(workflows[0]!.id);
-  }, [workflows, activeWfId]);
+    if (!activeWf && workflows.length > 0) setActiveWfId(workflows[0]!.id);
+  }, [workflows, activeWf]);
+
+  /** Where the keyboard goes once a list's last row is deleted: the box that adds the next. */
+  const firstBox = (form: HTMLElement | null) => form?.querySelector<HTMLElement>("input");
+
+  function deleteWorkflow(wf: AgentWorkflow) {
+    const open = wf.id === activeWfId;
+    const steps = nodes.filter((n) => n.workflowId === wf.id).length;
+    removeRowWithUndo({
+      name: wf.name,
+      description: steps > 0 ? `With its ${plural(steps, "step")}.` : undefined,
+      lists: ["agentWorkflows", "agentNodes"],
+      remove: () => removeWf(wf.id),
+      // The one on screen comes back to it.
+      onUndone: () => open && openWorkflow(wf.id),
+    });
+    log(AGENTIC_WORKFLOW_ACTIONS.WORKFLOW_REMOVED, { id: wf.id });
+    if (open) openWorkflow("");
+  }
+
+  function deleteNode(n: AgentNode) {
+    removeRowWithUndo({
+      name: n.label,
+      lists: ["agentNodes"],
+      remove: () => removeNode(n.id),
+    });
+    log(AGENTIC_WORKFLOW_ACTIONS.NODE_REMOVED, { id: n.id });
+    if (testingNodeId === n.id) setTestingNodeId(null);
+  }
 
   const workspace = useWorkspaceStore(
     useShallow(
@@ -209,9 +244,9 @@ export function AgenticWorkflowClient() {
             </div>
           </ReadyFieldset>
           {workflows.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-2">
+            <ul className="mt-3 flex flex-wrap gap-2">
               {workflows.map((wf) => (
-                <div
+                <li
                   key={wf.id}
                   className={`inline-flex items-center text-xs rounded border ${wf.id === activeWfId ? "bg-accent/20 border-accent text-accent" : "bg-surface-deep border-border text-sub"}`}
                 >
@@ -225,28 +260,22 @@ export function AgenticWorkflowClient() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      const open = wf.id === activeWfId;
-                      const steps = nodes.filter((n) => n.workflowId === wf.id).length;
-                      removeRowWithUndo({
-                        name: wf.name,
-                        description: steps > 0 ? `With its ${plural(steps, "step")}.` : undefined,
-                        lists: ["agentWorkflows", "agentNodes"],
-                        remove: () => removeWf(wf.id),
-                        // The one on screen comes back to it.
-                        onUndone: () => open && openWorkflow(wf.id),
-                      });
-                      log(AGENTIC_WORKFLOW_ACTIONS.WORKFLOW_REMOVED, { id: wf.id });
-                      if (open) openWorkflow("");
-                    }}
+                    data-remove-row
+                    onClick={(e) =>
+                      removeFocusedRow(
+                        e.currentTarget,
+                        () => deleteWorkflow(wf),
+                        () => firstBox(wfFormRef.current)
+                      )
+                    }
                     className="pr-2 py-1 text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
                     aria-label={`Remove workflow ${wf.name}`}
                   >
                     <Trash2 className="w-3 h-3 inline" aria-hidden="true" />
                   </button>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </SectionCard>
 
@@ -313,10 +342,12 @@ export function AgenticWorkflowClient() {
                 const stepPrompt = [n.label, n.description?.trim()].filter(Boolean).join("\n\n");
                 return (
                   <li key={n.id} className="border border-border bg-surface-deep rounded">
-                    <div className="flex items-center gap-2 p-2">
-                      <span className="text-xs text-sub font-mono w-6">#{i + 1}</span>
+                    {/* On a phone the step's words take their own line: beside
+                        the buttons they had room for three letters. */}
+                    <div className="flex flex-wrap items-center gap-2 p-2 sm:flex-nowrap">
+                      <span className="shrink-0 text-xs text-sub font-mono min-w-6">#{i + 1}</span>
                       <span
-                        className="text-xs uppercase font-bold px-1.5 py-0.5 rounded"
+                        className="shrink-0 text-xs uppercase font-bold px-1.5 py-0.5 rounded"
                         style={{
                           backgroundColor: tint(KIND_COLORS[n.kind], 13),
                           color: themed(KIND_COLORS[n.kind]),
@@ -324,10 +355,16 @@ export function AgenticWorkflowClient() {
                       >
                         {n.kind}
                       </span>
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm text-text truncate">{n.label}</div>
+                      <div className="order-last w-full min-w-0 sm:order-none sm:w-auto sm:flex-1">
+                        <p className="text-sm text-text">{n.label}</p>
                         {n.description && (
-                          <div className="text-xs text-sub truncate">{n.description}</div>
+                          <p className="text-xs text-sub whitespace-pre-wrap">
+                            <LongText
+                              text={n.description}
+                              max={300}
+                              of={`the description of ${n.label}`}
+                            />
+                          </p>
                         )}
                       </div>
                       {/* Test step button — agent-kind only. Other node kinds
@@ -339,7 +376,7 @@ export function AgenticWorkflowClient() {
                           type="button"
                           onClick={() => setTestingNodeId(isTesting ? null : n.id)}
                           disabled={!llm.isReady}
-                          className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-border text-sub hover:text-accent hover:border-accent/40 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-sub disabled:hover:border-border"
+                          className="ml-auto shrink-0 inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-border text-sub hover:text-accent hover:border-accent/40 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-sub disabled:hover:border-border"
                           title={
                             !llm.isReady
                               ? "Configure an AI provider in settings to test this step"
@@ -361,17 +398,16 @@ export function AgenticWorkflowClient() {
                       )}
                       <button
                         type="button"
-                        onClick={() => {
-                          removeRowWithUndo({
-                            name: n.label,
-                            lists: ["agentNodes"],
-                            remove: () => removeNode(n.id),
-                          });
-                          log(AGENTIC_WORKFLOW_ACTIONS.NODE_REMOVED, { id: n.id });
-                          if (testingNodeId === n.id) setTestingNodeId(null);
-                        }}
+                        data-remove-row
+                        onClick={(e) =>
+                          removeFocusedRow(
+                            e.currentTarget,
+                            () => deleteNode(n),
+                            () => firstBox(stepFormRef.current)
+                          )
+                        }
                         aria-label={`Remove step: ${n.label}`}
-                        className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
+                        className={`${isAgent ? "" : "ml-auto "}shrink-0 text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center`}
                       >
                         <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>

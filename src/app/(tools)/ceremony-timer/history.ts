@@ -211,16 +211,16 @@ export function percent(share: number): string {
 
 /**
  * The shares in one sentence with no names in it, for an export that
- * leaves names out: "Over the last 5 meetings with turns, 6 people spoke;
+ * leaves names out: "Over the last 5 meetings with turns, 6 people had a turn;
  * shares ran from 9% to 28% of the speaking time (an even share was about 17%)."
  */
 export function anonymousSharesText(shares: SpeakingShares): string {
   const { runs, people } = shares;
   if (runs === 0 || people.length === 0) return "No meetings with turns kept yet.";
   const meetings = runs === 1 ? "the last meeting" : `the last ${runs} meetings`;
-  if (people.length === 1) return `Over ${meetings} with turns, 1 person spoke.`;
+  if (people.length === 1) return `Over ${meetings} with turns, 1 person had a turn.`;
   const min = Math.min(...people.map((p) => p.share));
   const max = Math.max(...people.map((p) => p.share));
   const even = people.reduce((s, p) => s + p.even, 0) / people.length;
-  return `Over ${meetings} with turns, ${people.length} people spoke; shares ran from ${percent(min)} to ${percent(max)} of the speaking time (an even share was about ${percent(even)}).`;
+  return `Over ${meetings} with turns, ${people.length} people had a turn; shares ran from ${percent(min)} to ${percent(max)} of the speaking time (an even share was about ${percent(even)}).`;
 }

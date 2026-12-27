@@ -35,6 +35,7 @@ import {
 } from "@/lib/ai/tasks/audience-wall.lite";
 import {
   WALL_KIND_LABEL,
+  WALL_MERGED_MAX,
   isScored,
   mergeSessionPosts,
   rankedPosts,
@@ -53,6 +54,7 @@ import { sendHandoff } from "@/lib/handoffs/send";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import { AUDIENCE_WALL_ACTIONS } from "@/lib/history/event-actions";
 import { isExampleId } from "@/lib/utils/example-id";
+import { toast } from "@/lib/utils/toast";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { wallFilename, wallMarkdown } from "./markdown";
@@ -479,7 +481,8 @@ function Duplicates({ session }: { session: WallSession }) {
   const forAi = postsForAi(session);
   const askRef = useRef<HTMLDivElement>(null);
 
-  const merge = (accepted: MergeOutput["groups"][number]) => {
+  /** False when nothing could go in: the group stays on the list. */
+  const merge = (accepted: MergeOutput["groups"][number]): boolean | void => {
     // The posts that are still on the wall (another merge may have taken some).
     const [g] = cleanMerges([accepted], known);
     if (!g) {
@@ -488,12 +491,23 @@ function Duplicates({ session }: { session: WallSession }) {
     }
     const before = readWalls().find((s) => s.id === session.id);
     if (!before) return;
+    const mergeInto = (s: WallSession) =>
+      g.merge.reduce((acc, id) => mergeSessionPosts(acc, id, g.keep), s);
+    // A post holds only so many merged ones: say what really went in.
+    const count = before.posts.length - mergeInto(before).posts.length;
+    const into = `“${short(textOf(g.keep), 30)}”`;
+    if (count === 0) {
+      toast.error(`Nothing merged: ${into} holds ${WALL_MERGED_MAX} merged posts at most.`);
+      return false;
+    }
     undoable({
-      label: `Merged ${plural(g.merge.length, "post")} into “${short(textOf(g.keep), 30)}”`,
-      apply: () =>
-        updateWall(session.id, (s) =>
-          g.merge.reduce((acc, id) => mergeSessionPosts(acc, id, g.keep), s)
-        ),
+      label: `Merged ${plural(count, "post")} into ${into}`,
+      ...(count < g.merge.length
+        ? {
+            description: `${plural(g.merge.length - count, "post")} left out: it holds ${WALL_MERGED_MAX} merged posts at most.`,
+          }
+        : {}),
+      apply: () => updateWall(session.id, mergeInto),
       // This group's posts come back; other merges, themes and sent items stay.
       revert: () => updateWall(session.id, (s) => unmergeSessionPosts(s, before, g.keep, g.merge)),
     });

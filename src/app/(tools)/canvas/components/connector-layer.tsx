@@ -251,6 +251,7 @@ function ConnectorLayerImpl({
               label={c.label}
               color={stroke}
               editing={editingConnectorId === c.id}
+              onPointerDown={interactive ? (e) => onConnectorPointerDown?.(c.id, e) : undefined}
               onEdit={() => onConnectorDoubleClick?.(c.id)}
               onCommit={(text) => onCommitConnectorLabel?.(c.id, text)}
             />

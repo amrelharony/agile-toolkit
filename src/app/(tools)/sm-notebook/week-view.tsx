@@ -114,7 +114,7 @@ function Counts({
       <ul className="space-y-1">
         {rows.map((r) => (
           <li key={r.key} className="flex items-center gap-2 text-sm text-text">
-            <span className="min-w-0 flex-1 truncate">{r.label}</span>
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{r.label}</span>
             <span
               aria-hidden="true"
               className="h-2 rounded-full bg-accent/20"

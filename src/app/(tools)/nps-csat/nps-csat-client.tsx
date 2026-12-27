@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import Link from "@/components/motion/transition-link";
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState, type RefObject } from "react";
 import { BarChart3, MessageSquareQuote, Plus, Tags, Upload, X } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { ResetButton } from "@/components/shared/reset-button";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
@@ -61,7 +62,7 @@ import { nanoid } from "nanoid";
 import { focusAfterRemoval, focusSoon } from "@/app/(tools)/sprint-goal/focus";
 import { CHART_MIN_PERIODS, periodTrendText } from "./chart-text";
 import { buildExample } from "./example";
-import { emptyResponse, newResponse, withResponseValues, type ResponseValues } from "./form";
+import { editedResponse, emptyResponse, newResponse, type ResponseValues } from "./form";
 import { ImportPanel } from "./import-panel";
 import type { ImportRow } from "./import";
 import { toMarkdown } from "./markdown";
@@ -69,13 +70,17 @@ import { ResponseForm } from "./response-form";
 import { DELETE_SELECTOR, ResponseRow, categoryOf } from "./response-row";
 import { RECENT_DAYS, hypothesisTag, tagCsatText, tagNpsText } from "./tags";
 import { surveyVerdict, thinPeriodWarning } from "./verdict";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the score trend chart, not the page. The placeholder
 // matches the chart's fixed 240px height so the card doesn't jump.
-const ScoreTrendChart = dynamic(() => import("./charts").then((m) => m.ScoreTrendChart), {
-  ssr: false,
-  loading: () => <ChartSketch className="h-[240px]" />,
-});
+const ScoreTrendChart = dynamic(
+  part(() => import("./charts").then((m) => m.ScoreTrendChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch className="h-[240px]" />,
+  }
+);
 
 /** The period grouping, remembered per viewer on this device. */
 export const PERIOD_KEY = "agile-toolkit:nps-csat:period";
@@ -138,6 +143,8 @@ function NpsCsatTracker() {
   const listRef = useRef<HTMLUListElement>(null);
   const importRef = useRef<HTMLButtonElement>(null);
   const addRef = useRef<HTMLDivElement>(null);
+  const verdictRef = useRef<HTMLParagraphElement>(null);
+  const listTitleRef = useRef<HTMLHeadingElement>(null);
   const chartTitleId = useId();
   // Not a ref: a clear made after this one would write over what its Undo needs.
   let cleared: NpsResponse[] = [];
@@ -224,8 +231,10 @@ function NpsCsatTracker() {
     );
   };
 
-  const edit = (before: NpsResponse, values: ResponseValues) => {
-    const after = withResponseValues(before, values);
+  const edit = (was: NpsResponse, values: ResponseValues) => {
+    const now = useWorkspaceStore.getState().npsResponses ?? NONE;
+    const before = now.find((r) => r.id === was.id) ?? was;
+    const after = editedResponse(before, was, values);
     upsert(after);
     const fields = (["kind", "score", "date", "respondent", "verbatim"] as const).filter(
       (k) => before[k] !== after[k]
@@ -288,6 +297,20 @@ function NpsCsatTracker() {
     setTag(next);
     setLimit(LIST_PAGE);
     announce(next ? `Showing responses tagged ${next}` : "Showing every response");
+  };
+
+  /** "Show every response" goes once pressed: focus moves to the line it changed. */
+  const clearTag = (line: RefObject<HTMLElement>) => {
+    chooseTag(null);
+    line.current?.focus();
+  };
+
+  /** The last "Show more" goes once pressed: focus moves to the first row it added. */
+  const showMore = () => {
+    if (order.ordered.length <= limit + LIST_PAGE) {
+      focusSoon(() => listRef.current?.children[limit]?.querySelector<HTMLElement>("button"));
+    }
+    setLimit((l) => l + LIST_PAGE);
   };
 
   /* ── Cards ────────────────────────────────────────────────────────── */
@@ -446,14 +469,20 @@ function NpsCsatTracker() {
                   size="sm"
                   variant="ghost"
                   className="ml-auto gap-1"
-                  onClick={() => chooseTag(null)}
+                  onClick={() => clearTag(verdictRef)}
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                   Show every response
                 </Button>
               </div>
             )}
-            <p className="text-sm font-medium text-text">{verdict}</p>
+            <p
+              ref={verdictRef}
+              tabIndex={-1}
+              className="text-sm font-medium text-text focus:outline-none"
+            >
+              {verdict}
+            </p>
             <KpiGrid cols={3} gap="lg">
               <StatCard
                 variant="compact"
@@ -605,8 +634,8 @@ function NpsCsatTracker() {
                         <p className="text-text">
                           {s.label}:{" "}
                           {s.mk.significant && s.mk.trend !== "none"
-                            ? `trending ${s.mk.trend} across ${s.n} ${by}s with enough responses (Mann-Kendall, p = ${s.mk.pValue.toFixed(3)}).`
-                            : `no clear trend across ${s.n} ${by}s with enough responses (Mann-Kendall, p = ${s.mk.pValue.toFixed(3)}).`}
+                            ? `trending ${s.mk.trend} across ${s.n} ${by}s with enough responses (Mann-Kendall, ${pText(s.mk.pValue, 3)}).`
+                            : `no clear trend across ${s.n} ${by}s with enough responses (Mann-Kendall, ${pText(s.mk.pValue, 3)}).`}
                         </p>
                         {s.shifts !== null && (
                           <p className="text-xs text-sub">
@@ -681,7 +710,12 @@ function NpsCsatTracker() {
 
             <section aria-labelledby={`${chartTitleId}-list`} className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 id={`${chartTitleId}-list`} className="min-w-0 text-sm font-semibold text-text">
+                <h2
+                  ref={listTitleRef}
+                  id={`${chartTitleId}-list`}
+                  tabIndex={-1}
+                  className="min-w-0 text-sm font-semibold text-text focus:outline-none"
+                >
                   {activeTag ? `Responses tagged “${activeTag}”` : "Responses"}{" "}
                   <span className="font-normal text-sub">({shown.length})</span>
                 </h2>
@@ -691,7 +725,7 @@ function NpsCsatTracker() {
                     size="sm"
                     variant="ghost"
                     className="gap-1"
-                    onClick={() => chooseTag(null)}
+                    onClick={() => clearTag(listTitleRef)}
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                     Show every response
@@ -705,19 +739,14 @@ function NpsCsatTracker() {
                     key={r.id}
                     response={r}
                     today={today}
-                    onEdit={(values) => edit(r, values)}
+                    onEdit={edit}
                     onDelete={() => remove(r)}
                     onTag={(t) => chooseTag(t)}
                   />
                 ))}
               </ul>
               {order.ordered.length > limit && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setLimit((l) => l + LIST_PAGE)}
-                >
+                <Button type="button" variant="outline" size="sm" onClick={showMore}>
                   Show {Math.min(LIST_PAGE, order.ordered.length - limit)} more of{" "}
                   {order.ordered.length - limit}
                 </Button>

@@ -9,6 +9,7 @@ import { AmrStill } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { part } from "@/components/shared/page-part";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { AMR_TWO_CUPS } from "@/lib/mascot/pictures/two-cups";
@@ -26,10 +27,13 @@ import {
 import { totalsChartText } from "./markdown";
 
 // Recharts loads with the chart, not the page; the box keeps the space meanwhile.
-const WeightedScoreChart = dynamic(() => import("./charts").then((m) => m.WeightedScoreChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const WeightedScoreChart = dynamic(
+  part(() => import("./charts").then((m) => m.WeightedScoreChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 const ROUTES = ["decision"] as const;
 
@@ -54,9 +58,10 @@ export function ResultCard({
   const complete = result.options.filter((o) => o.total !== null);
   const text = totalsChartText(result);
   const bars = complete.map((o) => ({
-    name: `${o.rank}. ${o.name.length > 16 ? `${o.name.slice(0, 15)}…` : o.name}`,
+    name: `${o.rank}. ${o.name}`,
     total: Math.round((o.total ?? 0) * 100) / 100,
-    leader: o.id === result.leaderId,
+    // Every tied option, as the table stars them.
+    leader: result.tie ? result.tie.ids.includes(o.id) : o.id === result.leaderId,
   }));
   const flip = result.sensitivity[0];
   const why = sendError(matrix, result);
@@ -127,13 +132,15 @@ export function ResultCard({
                   return (
                     <tr key={c.id} className="border-t border-border">
                       <th scope="row" className="p-2 text-left font-normal">
-                        {c.name}
+                        <span className="block max-w-40 break-words sm:max-w-80">{c.name}</span>
                       </th>
                       <td className="p-2 font-mono">{c.weight}</td>
                       <td className="p-2">
-                        {f
-                          ? `${changePercent(f.changePct)}% ${f.direction} (to ${formatTotal(f.weightAt)}): ${f.newLeader} leads`
-                          : `None within ±${Math.round(SENSITIVITY_LIMIT * 100)}%`}
+                        <span className="block max-w-40 break-words sm:max-w-80">
+                          {f
+                            ? `${changePercent(f.changePct)}% ${f.direction} (to ${formatTotal(f.weightAt)}): ${f.newLeader} leads`
+                            : `None within ±${Math.round(SENSITIVITY_LIMIT * 100)}%`}
+                        </span>
                       </td>
                     </tr>
                   );

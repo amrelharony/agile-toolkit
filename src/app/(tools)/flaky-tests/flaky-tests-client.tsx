@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
@@ -66,18 +67,28 @@ import {
   weeklyChartText,
   type SortKey,
 } from "./view";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with each chart, not the page. ChartCard reserves the
 // chart's height while the chunk loads.
-const FlakiestTestsChart = dynamic(() => import("./charts").then((m) => m.FlakiestTestsChart), {
-  ssr: false,
-});
-const WeeklyNewChart = dynamic(() => import("./charts").then((m) => m.WeeklyNewChart), {
-  ssr: false,
-});
-const WeeklyControlChart = dynamic(() => import("./charts").then((m) => m.WeeklyControlChart), {
-  ssr: false,
-});
+const FlakiestTestsChart = dynamic(
+  part(() => import("./charts").then((m) => m.FlakiestTestsChart)),
+  {
+    ssr: false,
+  }
+);
+const WeeklyNewChart = dynamic(
+  part(() => import("./charts").then((m) => m.WeeklyNewChart)),
+  {
+    ssr: false,
+  }
+);
+const WeeklyControlChart = dynamic(
+  part(() => import("./charts").then((m) => m.WeeklyControlChart)),
+  {
+    ssr: false,
+  }
+);
 
 // A stable empty list: zustand re-renders forever on a selector that
 // returns a fresh array each call.
@@ -555,7 +566,7 @@ export function FlakyTestsClient() {
                   {trend.trend === "none" || !trend.significant
                     ? "no clear trend in new flaky tests"
                     : `new flaky tests are trending ${trend.trend}`}{" "}
-                  (p = {trend.pValue.toFixed(3)}).
+                  ({pText(trend.pValue, 3)}).
                 </p>
               ) : (
                 <NotEnoughData

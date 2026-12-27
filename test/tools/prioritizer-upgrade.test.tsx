@@ -55,6 +55,7 @@ vi.stubGlobal(
 import { PrioritizerClient } from "@/app/(tools)/prioritizer/prioritizer-client";
 import { buildExample } from "@/app/(tools)/prioritizer/example";
 import { toMarkdown } from "@/app/(tools)/prioritizer/markdown";
+import { generatePrioritizerPrompts } from "@/lib/ai-prompts/prioritizer";
 import {
   DISAGREE_SPREAD,
   analyseOrder,
@@ -73,7 +74,7 @@ import {
 import { usePrioritizerStore } from "@/app/(tools)/prioritizer/use-prioritizer-store";
 import { scorePatch, validateNewItem, validateScores } from "@/app/(tools)/prioritizer/hub-form";
 import { matrixPoints, matrixText, valueAt } from "@/app/(tools)/prioritizer/matrix";
-import { itemName as shownName, methodText } from "@/app/(tools)/prioritizer/method-text";
+import { methodText } from "@/app/(tools)/prioritizer/method-text";
 import { evaluateItemIn, evaluateRow } from "@/lib/prioritization/methods";
 import { bordaConsensus, rankByMethod, rankMethodRows } from "@/lib/prioritization/rank";
 import { importCandidates, storyFromBacklogItem } from "@/app/(tools)/sprint-planning/view";
@@ -608,6 +609,28 @@ describe("the items table", () => {
     expect(storedRow("r1")?.backlogItemId).toBe("b1");
   });
 
+  it("counts the places of the saved order without a gap where an item was deleted", () => {
+    useWorkspaceStore.setState({
+      backlogItems: [
+        item("b1", "Auth", { rank: 1 }),
+        item("b2", "Search", { rank: 2 }),
+        item("b3", "Refunds", { rank: 3 }),
+        item("b4", "Exports"),
+      ],
+    });
+    renderHub();
+    const order = () =>
+      within(screen.getAllByRole("table", { name: /Backlog items/ })[0])
+        .getAllByRole("row")
+        .slice(1)
+        .map((r) => within(r).getAllByRole("cell")[0].textContent);
+    expect(order()).toEqual(["Rank 1", "Rank 2", "Rank 3", "Not ordered yet"]);
+    fireEvent.click(first("button", "Delete Search"));
+    expect(order()).toEqual(["Rank 1", "Rank 2", "Not ordered yet"]);
+    undoLast();
+    expect(order()).toEqual(["Rank 1", "Rank 2", "Rank 3", "Not ordered yet"]);
+  });
+
   it("holds a sorted table still while scores change, until Re-sort", () => {
     useWorkspaceStore.setState({
       backlogItems: [
@@ -669,6 +692,40 @@ describe("the items table", () => {
     fireEvent.change(beta, { target: { value: "Zebra" } });
     fireEvent.blur(beta);
     expect(screen.getByText(/^Names changed since the last sort/)).toBeInTheDocument();
+  });
+
+  it("keeps a score another tab saved while the popover was open", () => {
+    useWorkspaceStore.setState({
+      backlogItems: [
+        item("a", "Alpha", { businessValue: 1, timeCriticality: 2, riskReduction: 3, jobSize: 5 }),
+      ],
+    });
+    renderHub();
+    fireEvent.click(first("button", /^Edit WSJF for Alpha/));
+    const d = dialog("WSJF for Alpha");
+    act(() =>
+      useWorkspaceStore.setState({ backlogItems: [{ ...stored("a")!, businessValue: 20 }] })
+    );
+    pick(d, "Job size", "1");
+    fireEvent.click(within(d).getByRole("button", { name: "Save" }));
+    expect(stored("a")).toMatchObject({ businessValue: 20, timeCriticality: 2, jobSize: 1 });
+  });
+
+  it("shows whole names in the All methods, WSJF and RICE tabs", () => {
+    const story =
+      "As a returning customer on a slow mobile connection I want to be able to pay with ";
+    useWorkspaceStore.setState({
+      backlogItems: [item("a", `${story}Apple Pay`), item("g", `${story}Google Pay`)],
+    });
+    renderHub();
+    for (const tab of ["All methods", "WSJF", "RICE"]) {
+      openTab(tab);
+      const panel = within(screen.getByRole("tabpanel", { name: tab }));
+      for (const pay of ["Apple Pay", "Google Pay"]) {
+        // The desktop table and the phone cards.
+        expect(panel.getAllByText(`${story}${pay}`)).toHaveLength(2);
+      }
+    }
   });
 
   it("moves focus to the next row's Delete after a delete", () => {
@@ -1255,6 +1312,51 @@ describe("the order elsewhere", () => {
     ).toContain("A \\| B");
   });
 
+  // Search was deleted from between them: the saved ranks keep its gap.
+  const withGap = () => [
+    item("b1", "Auth", { rank: 1 }),
+    item("b3", "Refunds", { rank: 3 }),
+    item("b4", "Exports"),
+  ];
+
+  it("numbers the Markdown's decided order as the page does, without a deleted item's gap", () => {
+    const md = toMarkdown({
+      items: withGap(),
+      rows: [],
+      analysis: analyseOrder(withGap(), []),
+      verdict: "v",
+    });
+    expect(md).toContain("| 1 | Auth |");
+    expect(md).toContain("| 2 | Refunds |");
+    expect(md).not.toContain("| 3 |");
+  });
+
+  it("gives the AI prompt and the agent the places the page shows, without a deleted item's gap", async () => {
+    const [prompt] = generatePrioritizerPrompts({ items: withGap() });
+    expect(prompt.prompt).toContain("| 1 | Auth |");
+    expect(prompt.prompt).toContain("| 2 | Refunds |");
+    expect(prompt.prompt).toContain("| Not ordered yet | Exports |");
+
+    useWorkspaceStore.setState({ backlogItems: withGap(), prioritizations: [] });
+    const run = (name: string) =>
+      registry.get(`tool.prioritizer.${name}`)!.handler({}, makeContext("u", "agent"));
+    const ranks = (rows: { name: string; rank: number | null }[]) =>
+      Object.fromEntries(rows.map((r) => [r.name, r.rank]));
+    const places = { Auth: 1, Refunds: 2, Exports: null };
+    const state = (await run("list_state")) as Record<
+      "items" | "ordered" | "rankedByWsjf",
+      { name: string; rank: number | null }[]
+    >;
+    expect(ranks(state.items)).toEqual(places);
+    expect(state.ordered.map((r) => r.rank)).toEqual([1, 2, null]);
+    const decided = (await run("decide_order")) as {
+      consensus: { name: string; rank: number | null }[];
+    };
+    expect(ranks(decided.consensus)).toEqual(places);
+    // Only the answer counts so: the stored ranks, which Undo compares, stay.
+    expect(items().map((i) => i.rank)).toEqual([1, 3, undefined]);
+  });
+
   it("the agent's list_state and decide_order read the page's places and consensus", async () => {
     useWorkspaceStore.setState({ backlogItems: buildExample(NOW), prioritizations: [] });
     const ctx = makeContext("u", "agent");
@@ -1290,7 +1392,7 @@ describe("the order elsewhere", () => {
     openTab("Decide order");
     const consensusColumn = 2 + page.used.length; // #, Item, a column per method, Consensus
     for (const i of state.items.filter((x) => x.consensus !== null)) {
-      const name = shownName(items().find((x) => x.id === i.id)!.name);
+      const { name } = items().find((x) => x.id === i.id)!;
       const row = within(consensusTable())
         .getAllByRole("row")
         .find((r) => within(r).queryByText(name))!;
@@ -1509,7 +1611,7 @@ describe("pure helpers", () => {
     expect(points[0].quadrant).toBe("quick_wins");
     const text = matrixText(points, unplaced.length);
     expect(text.summary).toBe(
-      "6 items placed: 3 Quick Wins, 1 Big Bets, 1 Fill-Ins and 1 Time Wasters; do first: “Clearer card-declined message” (value 8, effort 2); 2 items not placed yet."
+      "6 items placed: 3 Quick Wins, 1 Big Bet, 1 Fill-In and 1 Time Waster; do first: “Clearer card-declined message” (value 8, effort 2); 2 items not placed yet."
     );
     expect(text.table.columns).toEqual(["Item", "Value", "Effort", "Quadrant"]);
     expect(text.table.rows).toHaveLength(6);

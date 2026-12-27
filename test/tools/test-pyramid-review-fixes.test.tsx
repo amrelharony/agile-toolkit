@@ -186,7 +186,10 @@ describe("the forms stay mounted across a save", () => {
     fireEvent.change(unit, { target: { value: "999" } });
     act(() => seed({ ...LEGACY_TEST_PYRAMID, unit: 150, e2e: 70 }));
     expect(unit).toHaveValue("999");
-    expect(screen.getByLabelText(/^End-to-end tests/)).toHaveValue("60");
+    // The count nobody typed in follows, so saving doesn't put the old 60 back.
+    expect(screen.getByLabelText(/^End-to-end tests/)).toHaveValue("70");
+    press(screen.getByRole("button", { name: "Save counts" }));
+    expect(doc()).toMatchObject({ unit: 999, e2e: 70 });
   });
 });
 

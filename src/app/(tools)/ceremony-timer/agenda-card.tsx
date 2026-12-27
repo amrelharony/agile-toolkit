@@ -35,6 +35,7 @@ import {
 } from "./agenda";
 import {
   draftOf,
+  followAgenda,
   validateAgenda,
   validateAgendaName,
   withAddedRow,
@@ -323,6 +324,7 @@ function AgendaEditor({
     validate: (d) => validateEditor(d, agenda, takenNames),
     onSave: ({ segments, name }) => onSave(segments, name),
     resetOnSave: false,
+    follow: followAgenda,
   });
   const { draft, errors } = form;
   const multi = draft.rows.length > 1;

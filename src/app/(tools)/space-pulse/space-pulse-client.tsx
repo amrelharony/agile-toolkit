@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
@@ -10,6 +10,7 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
+import { part } from "@/components/shared/page-part";
 import { QuarterPicker } from "@/components/shared/quarter-picker";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -22,21 +23,28 @@ import { SPACE_ACTIONS } from "@/lib/history/event-actions";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace, SpaceScore } from "@/lib/stores/workspace-types";
+import { focusBeside } from "@/lib/utils/focus-soon";
+import { undoNote } from "@/lib/utils/undo-note";
+import { undoable } from "@/lib/utils/undoable";
 import {
   canonicalQuarter,
   isDatedPulse,
   pulseTimeline,
   pulsesForQuarter,
   quarterError,
+  withPulseBack,
   withSpaceScore,
 } from "@/lib/space-pulse/score";
 import { ReplacePulseDialog, type PendingReplace } from "./replace-pulse-dialog";
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
 // reserves the space while it does.
-const SpaceRadarChart = dynamic(() => import("./charts").then((m) => m.SpaceRadarChart), {
-  ssr: false,
-});
+const SpaceRadarChart = dynamic(
+  part(() => import("./charts").then((m) => m.SpaceRadarChart)),
+  {
+    ssr: false,
+  }
+);
 
 type SpaceDimensionKey =
   | "satisfaction"
@@ -117,6 +125,7 @@ export function SpacePulseClient() {
   // A pulse for a quarter that already has one, waiting for Replace pulse.
   const [pending, setPending] = useState<PendingReplace | null>(null);
   const { log } = useHistoryLogger("space-pulse");
+  const addRef = useRef<HTMLButtonElement>(null);
 
   const addScore = () => {
     // BUG-T8-space-pulse-2: canonicalize to upper-case "YYYY-QN" on
@@ -178,11 +187,28 @@ export function SpacePulseClient() {
 
   const removeScore = (id: string) => {
     const score = state.scores.find((s) => s.id === id);
-    setState((s) => ({ scores: s.scores.filter((x) => x.id !== id) }));
+    if (!score) return;
+    let was: SpaceScore[] = [];
+    let left: SpaceScore[] = [];
+    undoable({
+      label: `Deleted the pulse for ${score.quarter}`,
+      apply: () =>
+        setState((s) => {
+          was = s.scores;
+          left = s.scores.filter((x) => x.id !== id);
+          return { scores: left };
+        }),
+      revert: () =>
+        setState((s) => {
+          const scores = withPulseBack(s.scores, was, left, score);
+          if (!scores) undoNote(`Kept the pulse logged for ${score.quarter} since.`);
+          return scores ? { scores } : s;
+        }),
+    });
     log(SPACE_ACTIONS.SCORE_REMOVED, {
       scoreId: id,
-      quarter: score?.quarter,
-      description: score?.description,
+      quarter: score.quarter,
+      description: score.description,
     });
   };
 
@@ -336,6 +362,7 @@ export function SpacePulseClient() {
               />
             </div>
             <Button
+              ref={addRef}
               onClick={addScore}
               className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
             >
@@ -377,10 +404,10 @@ export function SpacePulseClient() {
                 {/* The flagged pulses first, then the newest quarter first. */}
                 {[...undated, ...[...dated].reverse()].map((s) => (
                   <tr key={s.id} className="border-b border-border">
-                    <td className="py-2 pr-3 font-data text-text">
+                    <td className="py-2 pr-3 font-data text-text whitespace-nowrap">
                       {s.quarter}
                       {!isDatedPulse(s) && (
-                        <span className="block font-sans text-xs text-warning">
+                        <span className="block whitespace-normal font-sans text-xs text-warning">
                           Not a quarter: not charted
                         </span>
                       )}
@@ -390,8 +417,8 @@ export function SpacePulseClient() {
                         {s[d.key]}
                       </td>
                     ))}
-                    <td className="py-2 pr-3 text-sub max-w-[260px]">
-                      <span className="line-clamp-2 break-words whitespace-pre-wrap">
+                    <td className="py-2 pr-3 text-sub max-w-[26rem]">
+                      <span className="block min-w-[10rem] whitespace-pre-wrap [overflow-wrap:anywhere]">
                         {s.description ?? "—"}
                       </span>
                     </td>
@@ -399,7 +426,10 @@ export function SpacePulseClient() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => removeScore(s.id)}
+                        onClick={(e) => {
+                          focusBeside(e.currentTarget.closest("tr"), () => addRef.current);
+                          removeScore(s.id);
+                        }}
                         aria-label={`Remove pulse for ${s.quarter}`}
                         className="h-7 w-7 p-0 text-sub hover:text-danger"
                       >

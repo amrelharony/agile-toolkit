@@ -13,6 +13,7 @@ import { FOUR_CS, type TrainingModule, type TrainingPlan } from "@/lib/stores/wo
 import { exampleId } from "@/lib/utils/example-id";
 import { splitMinutes } from "@/lib/training/model";
 import type { TrainingToolId } from "@/lib/training/parts";
+import { localDayFrom } from "@/lib/utils/local-day";
 
 type PartLine = string | { activity: string; tool: TrainingToolId };
 
@@ -37,8 +38,7 @@ function exampleModule(
   };
 }
 
-const daysBefore = (now: Date, days: number) =>
-  new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10);
+const daysBefore = (now: Date, days: number) => localDayFrom(now, -days);
 
 export function buildExample(now: Date = new Date()): TrainingPlan[] {
   const at = now.toISOString();

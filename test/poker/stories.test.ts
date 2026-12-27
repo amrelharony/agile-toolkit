@@ -96,7 +96,7 @@ describe("removeStory / restoreStory", () => {
     // The round on the current story is untouched.
     expect(removed.participants[1].vote).toBe("3");
 
-    const restored = restoreStory(removed, s.stories[0], 0, false);
+    const restored = restoreStory(removed, s.stories[0], 0, null);
     expect(ids(restored)).toEqual(["a", "b", "c"]);
     expect(restored.currentStoryIdx).toBe(1);
   });
@@ -105,7 +105,7 @@ describe("removeStory / restoreStory", () => {
     const removed = removeStory(session(), "c");
     expect(ids(removed)).toEqual(["a", "b"]);
     expect(removed.currentStoryIdx).toBe(1);
-    expect(restoreStory(removed, story("c"), 2, false).currentStoryIdx).toBe(1);
+    expect(restoreStory(removed, story("c"), 2, null).currentStoryIdx).toBe(1);
   });
 
   it("drops the round with the current story, and Undo makes it current again", () => {
@@ -116,10 +116,27 @@ describe("removeStory / restoreStory", () => {
     expect(removed.revealed).toBe(false);
     expect(removed.participants.every((p) => p.vote === null)).toBe(true);
 
-    const restored = restoreStory(removed, s.stories[1], 1, true);
+    const restored = restoreStory(removed, s.stories[1], 1, s);
     expect(ids(restored)).toEqual(["a", "b", "c"]);
     expect(restored.currentStoryIdx).toBe(1);
     expect(isValidSession(restored)).toBe(true);
+    // With its round: the votes shown when it was deleted.
+    expect(restored).toEqual(s);
+  });
+
+  it("brings the votes back for those still at the table only", () => {
+    const s = session();
+    const removed = removeStory(s, "b");
+    const changed = {
+      ...removed,
+      participants: [removed.participants[1], { id: "p3", name: "Mona", vote: null }],
+    };
+    const restored = restoreStory(changed, s.stories[1], 1, s);
+    expect(restored.revealed).toBe(false);
+    expect(restored.participants).toEqual([
+      { id: "p2", name: "Dev", vote: "3" },
+      { id: "p3", name: "Mona", vote: null },
+    ]);
   });
 
   it("keeps a round that started since the delete on its story", () => {
@@ -128,7 +145,7 @@ describe("removeStory / restoreStory", () => {
       ...removed,
       participants: removed.participants.map((p) => ({ ...p, vote: "5" })),
     };
-    const restored = restoreStory(voting, story("b"), 1, true);
+    const restored = restoreStory(voting, story("b"), 1, session());
     expect(ids(restored)).toEqual(["a", "b", "c"]);
     // "c" is still the story being voted on.
     expect(restored.stories[restored.currentStoryIdx].id).toBe("c");
@@ -139,9 +156,9 @@ describe("removeStory / restoreStory", () => {
     const empty = removeStory(one, "a");
     expect(empty.stories).toEqual([]);
     expect(empty.currentStoryIdx).toBe(0);
-    const back = restoreStory(empty, story("a"), 0, true);
+    const back = restoreStory(empty, story("a"), 0, one);
     expect(ids(back)).toEqual(["a"]);
-    expect(restoreStory(back, story("a"), 0, true)).toBe(back);
+    expect(restoreStory(back, story("a"), 0, one)).toBe(back);
     expect(removeStory(back, "missing")).toBe(back);
   });
 });

@@ -167,7 +167,8 @@ export function NoteCard({
       aria-label={`Edit note: ${name}`}
     >
       <NoteForm
-        initial={() => getDraft(note) ?? noteDraftFrom(note)}
+        initial={() => noteDraftFrom(note)}
+        start={getDraft(note)}
         today={today}
         stored={note}
         knownTags={knownTags}

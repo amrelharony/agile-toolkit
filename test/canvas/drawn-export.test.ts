@@ -23,6 +23,7 @@ import {
   shapeFixture,
   stickyFixture,
   tableFixture,
+  timerFixture,
   votingFixture,
 } from "./object-fixtures";
 
@@ -230,6 +231,12 @@ describe("what the drawing has of the board", () => {
     expect(Math.max(...lines.map((l) => l.y))).toBeLessThan(240);
   });
 
+  it.each([undefined, ""])("a note without a colour (%j) see-through, not black", (color) => {
+    const svg = svgOf([stickyFixture({ x: 0, y: 0, w: 200, h: 200, color, content: "Ship it" })]);
+    expect(svg).toMatch(/<rect x="40" y="40" width="200" height="200" fill="none"/);
+    expect(wordsOf(svg)).toEqual(["Ship it"]);
+  });
+
   it("a shape's words as they were typed, a tag among them too, and a line each", () => {
     const svg = svgOf([shapeFixture("rect", { w: 400, content: "<b> is bold\nR&D" })]);
     expect(wordsOf(svg)).toEqual(["&lt;b&gt; is bold", "R&amp;D"]);
@@ -323,6 +330,49 @@ describe("what the drawing has of the board", () => {
     expect(svg).toContain(">@منى\u200e · 5pt<");
   });
 
+  it("a name on one line no longer than its box, a frame's over it as on the board", async () => {
+    const long = "Everything the whole team said went well in the sprint ".repeat(4);
+    const box = { x: 0, y: 0, w: 200, h: 200 };
+    const objects = [
+      frameFixture({ ...box, id: "f", label: `Frame ${long}` }),
+      frameFixture({ ...box, id: "short", x: 300, label: "What next" }),
+      kanbanFixture({
+        ...box,
+        id: "k",
+        y: 300,
+        label: `Kanban ${long}`,
+        columns: ["a", "b"],
+        columnLabels: [long, long],
+      }),
+      timerFixture({ ...box, id: "t", y: 600, label: `Timer ${long}` }),
+    ];
+    for (const svg of [svgOf(objects), await slideOf(objects)]) {
+      const names = Array.from(
+        svg.matchAll(/<text x="[\d.]+" y="([\d.]+)" font-size="(\d+)"[^>]*>([^<]*[a-zA-Z][^<]*)</g),
+        ([, y, size, words]) => ({ y: Number(y), size: Number(size), words })
+      );
+      expect(names).toHaveLength(6);
+      for (const { size, words } of names) {
+        // A letter is about half as wide as it's tall.
+        expect(words.length * size * 0.5).toBeLessThan(200);
+        expect(words === "What next" || words.endsWith("…")).toBe(true);
+      }
+      // The drawing starts 40 px over the frames.
+      for (const frame of names.slice(0, 2)) expect(frame.y).toBeLessThan(40);
+    }
+  });
+
+  it("a vote's question and options over the count at its foot", () => {
+    const options = Array.from({ length: 30 }, (_, i) => `Option ${i} that was typed in full`);
+    const question = "Which of these should the team do first, and why? ".repeat(8);
+    const lines = linesOf(
+      svgOf([votingFixture({ x: 0, y: 0, w: 260, h: 180, question, options, votes: {} })])
+    );
+    expect(lines.length).toBeGreaterThan(3);
+    // The box ends at 220, and the count is written at 210.
+    expect(Math.max(...lines.map((l) => l.y))).toBeLessThan(202);
+  });
+
   it("words with a character no file may hold, and still opens", () => {
     // A line break inside a paragraph, as PowerPoint copies it.
     const svg = svgOf([
@@ -374,6 +424,50 @@ describe("what the drawing has of the board", () => {
     expect(words.split(title)).toHaveLength(3);
     expect(words).toContain("Option 11");
     expect(svg).toContain("due 2026-12-24 · wallet");
+  });
+
+  it("an embed's name and whole address as on the board, in the SVG and the PowerPoint file", async () => {
+    const video = embedFixture({ x: 0, y: 0, w: 480, h: 270 });
+    for (const svg of [svgOf([video]), await slideOf([video])]) {
+      expect(wordsOf(svg)).toEqual(["YouTube video", "youtube.com/watch?v=dQw4w9WgXcQ"]);
+    }
+  });
+
+  it("an embed's long address over more lines, in the middle of its box", () => {
+    const address = `figma.com/design/AbC123/${"Checkout-flow-".repeat(8)}end`;
+    const src = `https://www.${address}`;
+    const lines = linesOf(
+      svgOf([embedFixture({ x: 0, y: 0, w: 240, h: 200, src, kind: "figma" })])
+    );
+    const [name, ...rest] = lines;
+    expect(name.words).toBe("Figma file");
+    expect(rest.length).toBeGreaterThan(2);
+    expect(rest.map((l) => l.words).join("")).toBe(address);
+    // Its box starts 40 px in.
+    for (const l of lines) expect(l.x).toBe(160);
+    expect(lines[0].y).toBeGreaterThan(40);
+    expect(lines[lines.length - 1].y).toBeLessThan(240);
+  });
+
+  it("an embed's address with no room for all of it ends in an ellipsis, inside the box", () => {
+    const src = `https://www.figma.com/design/AbC123/${"Checkout-flow-".repeat(8)}end`;
+    const lines = linesOf(svgOf([embedFixture({ x: 0, y: 0, w: 240, h: 80, src, kind: "figma" })]));
+    expect(lines[lines.length - 1].words).toMatch(/…$/);
+    expect(lines[0].y).toBeGreaterThan(40);
+    expect(lines[lines.length - 1].y).toBeLessThan(120);
+  });
+
+  it("an embed too flat for its name and its address: the address, inside the box", () => {
+    const lines = linesOf(svgOf([embedFixture({ x: 0, y: 0, w: 320, h: 20 })]));
+    expect(lines.map((l) => l.words)).toEqual(["youtube.com/watch?v=dQw4w9WgXcQ"]);
+    // The foot of its letters, in a box from 40 to 60: their heads are about 9 px up.
+    expect(lines[0].y).toBeGreaterThan(49);
+    expect(lines[0].y).toBeLessThan(57);
+  });
+
+  it("an embed that came without a kind or an address, and still opens", () => {
+    const bare = embedFixture({ src: "", kind: undefined });
+    expect(wordsOf(svgOf([bare]))).toEqual(["Web page", "No address"]);
   });
 
   it("what's turned, turned about its middle, with room for its corners", () => {

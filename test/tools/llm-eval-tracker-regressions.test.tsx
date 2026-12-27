@@ -204,6 +204,44 @@ describe("LLM Eval Tracker: logging and comparing", () => {
     expect(screen.getByText(/Only No version · Lime has run on this dataset/)).toBeInTheDocument();
   });
 
+  it("refuses test cases the browser can't read as a number, not logging the run without them", () => {
+    // A number field holding "1e" shows the text while its value is "" and
+    // validity.badInput is set. jsdom has no badInput, so it is stubbed.
+    render(<LLMEvalTrackerClient />);
+    type("Model", "Lime");
+    type("Dataset", "faq");
+    type("Score 0–1", "0.84");
+    const cases = screen.getByLabelText("Test cases (optional)");
+    let badInput = true;
+    Object.defineProperty(cases, "validity", {
+      configurable: true,
+      get: () => ({ badInput }),
+    });
+    fireEvent.input(cases, { target: { value: "" } });
+    log();
+    expect(useWorkspaceStore.getState().llmEvals).toEqual([]);
+    expect(screen.getByRole("alert")).toHaveTextContent("Test cases is a whole number");
+
+    badInput = false;
+    fireEvent.input(cases, { target: { value: "50" } });
+    expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+    log();
+    expect(useWorkspaceStore.getState().llmEvals).toMatchObject([{ score: 0.84, cases: 50 }]);
+  });
+
+  it("counts one test case as one in the versions table", () => {
+    const [a, b] = evals([1, 0.5]);
+    useWorkspaceStore.setState({
+      llmEvals: [
+        { ...a, promptVersion: "v1", cases: 1 },
+        { ...b, promptVersion: "v2", cases: 2 },
+      ],
+    });
+    render(<LLMEvalTrackerClient />);
+    expect(screen.getByText("1 run, 1 test case")).toBeInTheDocument();
+    expect(screen.getByText("1 run, 2 test cases")).toBeInTheDocument();
+  });
+
   it("doesn't show a green 0 before anything could be checked", () => {
     useWorkspaceStore.setState({ llmEvals: evals([0.9, 0.2]) });
     render(<LLMEvalTrackerClient />);

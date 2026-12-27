@@ -57,6 +57,7 @@ export function TaskList({
   offerAddToRoster: boolean;
   onToggle: (task: DesignSprintTask) => void;
   onAdd: (values: TaskValues) => void;
+  /** The task as its form shows it, and what the form holds. */
   onSave: (task: DesignSprintTask, values: TaskValues) => void;
   onRemove: (task: DesignSprintTask, index: number) => void;
 }) {

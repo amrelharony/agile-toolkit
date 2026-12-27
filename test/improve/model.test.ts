@@ -41,6 +41,7 @@ import {
   stepDoneIn,
   validateImprovementDraft,
   validateStep,
+  valueText,
   withCondition,
   withObstacle,
   withObstaclePatch,
@@ -557,6 +558,12 @@ describe("the A3 gap checks", () => {
 });
 
 describe("progress towards the target", () => {
+  it("shows a very small number as it is, never as 0", () => {
+    expect(valueText({ value: 0.004, unit: "days" })).toBe("0.004 days");
+    expect(valueText({ value: 0 })).toBe("0");
+    expect(valueText({ value: 1.2345 })).toBe("1.23");
+  });
+
   it("runs from where things stood to the target at the latest reading, lower is better too", () => {
     const kata = improvement({
       current: { text: "", value: 19 },

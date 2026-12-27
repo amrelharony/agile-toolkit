@@ -60,8 +60,10 @@ export function toMarkdown(
   const step = run ? currentStep(run) : undefined;
   if (run && (step || run.finished)) {
     lines.push("", "## On now", "");
-    if (run.finished) lines.push(`- ${run.title}: done, all ${run.steps.length} steps.`);
-    else if (run.kind === "break" && paused) {
+    if (run.finished) {
+      const all = run.steps.length > 1 ? `, all ${run.steps.length} steps` : "";
+      lines.push(`- ${run.title}: done${all}.`);
+    } else if (run.kind === "break" && paused) {
       lines.push(`- Break: paused, ${lengthText(remainingSeconds)} left.`);
     } else if (run.kind === "break" && run.backAt !== undefined) {
       lines.push(

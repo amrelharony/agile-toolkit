@@ -23,10 +23,11 @@ import React, {
 } from "react";
 import { Lock, StickyNote } from "lucide-react";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { useDraftSource } from "../../hooks/use-edit-draft";
 import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit, returnAddsLine } from "../../lib/touch-text";
 import { cn } from "@/lib/utils";
-import { modKeyName } from "@/lib/whiteboard/keyboard";
+import { CANVAS_BOARD_ATTR, modKeyName } from "@/lib/whiteboard/keyboard";
 import { cleanRichHtml, wordsDir } from "../../lib/rich-html";
 import { isMacContextClick } from "../../lib/secondary-click";
 
@@ -373,23 +374,52 @@ export function FramePresenterNotesAffordance({
   onCommit: (text: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(notes);
+  // Notes changed from upstream (peer edit, undo) show, but not over words being typed.
+  const [draft, setDraft] = useTypedDraft(notes);
   const fieldId = useId();
-  // Re-sync draft when notes change from upstream (peer edit, undo).
-  useEffect(() => {
-    setDraft(notes);
-  }, [notes]);
+  // A press on the board deselects the frame, and the field goes with this
+  // pill before any blur: what was typed is saved as it does.
+  const unsavedRef = useRef<(() => void) | null>(null);
+  unsavedRef.current = open && draft !== notes ? () => onCommit(draft) : null;
+  useEffect(() => () => unsavedRef.current?.(), []);
+  const save = () => {
+    unsavedRef.current?.();
+    unsavedRef.current = null;
+    setOpen(false);
+  };
+  const pillRef = useRef<HTMLButtonElement | null>(null);
+  // The pill goes with the selection (Esc once more, Delete): the board gets
+  // the focus it had, or its keys would do nothing.
+  useIsomorphicLayoutEffect(() => {
+    const pill = pillRef.current;
+    return () => {
+      if (!pill || document.activeElement !== pill) return;
+      document.querySelector<HTMLElement>(`[${CANVAS_BOARD_ATTR}]`)?.focus({ preventScroll: true });
+    };
+  }, []);
+  /** Esc, or the pill pressed again: focus goes back to the pill, on the board. */
+  const close = () => {
+    save();
+    pillRef.current?.focus();
+  };
   const hasNotes = notes.trim().length > 0;
   return (
     <>
       <button
+        ref={pillRef}
         type="button"
         aria-label={hasNotes ? "Edit speaker notes" : "Add speaker notes"}
         title={hasNotes ? "Edit speaker notes" : "Add speaker notes"}
         onPointerDown={(e) => e.stopPropagation()}
+        // Pressed to close: the field's blur would close it first, and the
+        // click open it again.
+        onMouseDown={(e) => {
+          if (open) e.preventDefault();
+        }}
         onClick={(e) => {
           e.stopPropagation();
-          setOpen((v) => !v);
+          if (open) close();
+          else setOpen(true);
         }}
         style={{
           position: "absolute",
@@ -457,16 +487,12 @@ export function FramePresenterNotesAffordance({
             aria-describedby={`${fieldId}-hint`}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => {
-              if (draft !== notes) onCommit(draft);
-              setOpen(false);
-            }}
+            onBlur={save}
             onKeyDown={(e) => {
               e.stopPropagation();
               if (e.key === "Escape") {
                 e.preventDefault();
-                if (draft !== notes) onCommit(draft);
-                setOpen(false);
+                close();
               }
             }}
             autoFocus

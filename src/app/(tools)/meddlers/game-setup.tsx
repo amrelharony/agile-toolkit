@@ -29,7 +29,6 @@ import { AMR_STRUCTURE_GAME } from "@/lib/mascot/pictures/structure-game";
 import { CHALLENGE_DECK, cardKey, drawChallenge } from "@/lib/meddlers/deck";
 import {
   NAME_MAX,
-  SOURCE_LABELS,
   oneLine,
   peopleCount,
   ratingOf,
@@ -57,8 +56,10 @@ import { MEDDLERS_AI_SENDS } from "@/lib/site/org-disclosure";
 import {
   MEDDLERS_MAX,
   type MeddlersChallenge,
+  type MeddlersPeopleSource,
   type TeamMember,
 } from "@/lib/stores/workspace-types";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { writeWithUndo, type GameHandle } from "./game-handle";
 import { StructurePanel } from "./structure-panel";
 
@@ -69,15 +70,22 @@ const short = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1).
  * when it was last), or the list's own field when the list emptied.
  */
 function focusAfter(list: HTMLElement | null, index: number) {
-  window.setTimeout(() => {
+  focusSoon(() => {
     const removes = Array.from(list?.querySelectorAll<HTMLElement>("[data-remove]") ?? []);
-    const target =
+    return (
       removes[Math.min(Math.max(index, 0), removes.length - 1)] ??
-      list?.closest("[data-focus-home]")?.querySelector<HTMLElement>("input");
-    target?.focus();
-  }, 0);
+      list?.closest("[data-focus-home]")?.querySelector<HTMLElement>("input")
+    );
+  });
 }
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** How the game's people came in, after their count. */
+const PEOPLE_FROM: Record<MeddlersPeopleSource, string> = {
+  names: "from the team, by name",
+  roles: "from the team, by role",
+  typed: "typed in",
+  placeholders: "placeholders",
+};
 
 type Suggestion = MeddlersChallengesOutput["challenges"][number];
 
@@ -150,6 +158,13 @@ export function GameSetup({
   };
 
   /* ── Structures ────────────────────────────────────────────────── */
+  /** Focus the tab shown now, or Add a structure when there is none. */
+  const focusTab = () =>
+    focusSoon(
+      () =>
+        structuresRef.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]') ??
+        structuresRef.current?.querySelector<HTMLElement>("[data-add-structure]")
+    );
   const addStructure = () => {
     if (!newStructure) return;
     let id: string | null = null;
@@ -172,6 +187,7 @@ export function GameSetup({
     });
     setNewStructure(null);
     if (id) setTab(id);
+    focusTab();
   };
   const removeStructure = (id: string) => {
     const s = game.structures.find((x) => x.id === id);
@@ -196,19 +212,21 @@ export function GameSetup({
       if (w.ok) {
         const neighbour = w.game.structures[at] ?? w.game.structures[at - 1];
         setTab(neighbour?.id ?? "");
-        // Focus goes to the tab shown now, or Add a structure when none is left.
-        window.setTimeout(() => {
-          const target =
-            structuresRef.current?.querySelector<HTMLElement>(
-              '[role="tab"][data-state="active"]'
-            ) ?? structuresRef.current?.querySelector<HTMLElement>("[data-add-structure]");
-          target?.focus();
-        }, 0);
+        focusTab();
       }
     });
   };
 
   /* ── Challenges ────────────────────────────────────────────────── */
+  /** After one is added by hand: back to the box, or to the last challenge once the game is full. */
+  const focusOwnChallenge = () =>
+    focusSoon(() => {
+      const list = challengesRef.current;
+      return (
+        list?.querySelector<HTMLElement>("[data-own-challenge] input") ??
+        Array.from(list?.querySelectorAll<HTMLElement>("[data-remove]") ?? []).at(-1)
+      );
+    });
   const addChallenge = (line: string, source: "deck" | "typed", deckId?: string) => {
     const made = withChallenge(game, line, deckId);
     if ("problem" in made) {
@@ -229,10 +247,14 @@ export function GameSetup({
       setNote("Every card in the deck is in the game already.");
       return;
     }
-    addChallenge(card.text, "deck", card.id);
+    const added = addChallenge(card.text, "deck", card.id);
+    // The last one the game holds takes the buttons away.
+    if (added && game.challenges.length + 1 >= MEDDLERS_MAX.challenges) focusOwnChallenge();
   };
   const addTyped = () => {
-    if (addChallenge(typed, "typed")) setTyped("");
+    if (!addChallenge(typed, "typed")) return;
+    setTyped("");
+    focusOwnChallenge();
   };
   const removeChallenge = (c: MeddlersChallenge) => {
     let removed: RemovedChallenge | null = null;
@@ -254,24 +276,27 @@ export function GameSetup({
       )
     );
   };
-  const accept = (items: readonly Suggestion[], source: AiSource): boolean => {
+  /** Add these; returns the indexes of those that didn't go in. */
+  const accept = (items: readonly Suggestion[], source: AiSource): number[] => {
     let added = 0;
-    let skipped = 0;
+    let skipped: number[] = [];
     const made: MeddlersChallenge[] = [];
     const w = writeWithUndo(handle, {
-      label: items.length === 1 ? "Added a challenge" : `Added ${items.length} challenges`,
+      label: () => (added === 1 ? "Added a challenge" : `Added ${added} challenges`),
       id: `meddlers-challenges-${game.id}`,
       change: (g) => {
         let next = g;
-        for (const item of items) {
+        added = 0;
+        skipped = [];
+        items.forEach((item, i) => {
           const one = withChallenge(next, item.text);
           if ("game" in one) {
             next = one.game;
             added++;
             const c = next.challenges.find((x) => x.id === one.challengeId);
             if (c) made.push(c);
-          } else skipped++;
-        }
+          } else skipped.push(i);
+        });
         return added > 0 ? next : null;
       },
       // Only the challenges this added go, with any ratings given them since.
@@ -289,12 +314,14 @@ export function GameSetup({
             ? `A game holds ${MEDDLERS_MAX.challenges} challenges at most.`
             : "That challenge is already in the game.")
       );
-      return false;
+      return items.map((_, i) => i);
     }
     setNote(
-      skipped > 0 ? `${plural(skipped, "challenge")} didn't fit or were there already.` : null
+      skipped.length > 0
+        ? `${plural(skipped.length, "challenge")} didn't fit or ${skipped.length === 1 ? "was" : "were"} there already.`
+        : null
     );
-    return true;
+    return skipped;
   };
 
   /* ── Rating by hand ────────────────────────────────────────────── */
@@ -310,7 +337,7 @@ export function GameSetup({
         <div className="space-y-3" data-focus-home="">
           <p className="text-sm text-sub">
             {peopleCount(game.people.length)}
-            {game.peopleFrom ? `, ${SOURCE_LABELS[game.peopleFrom].toLowerCase()}` : ""}.
+            {game.peopleFrom ? `, ${PEOPLE_FROM[game.peopleFrom]}` : ""}.
           </p>
           <ul ref={peopleRef} className="flex min-w-0 flex-wrap gap-2">
             {game.people.map((p) => (
@@ -384,7 +411,10 @@ export function GameSetup({
                     handle={handle}
                     structure={s}
                     roster={roster}
-                    onCopied={setTab}
+                    onCopied={(id) => {
+                      setTab(id);
+                      focusTab();
+                    }}
                     onRemove={() => removeStructure(s.id)}
                   />
                 </TabsContent>
@@ -399,7 +429,10 @@ export function GameSetup({
             </AmrBeside>
           )}
           {newStructure ? (
-            <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
+            <div
+              data-new-structure=""
+              className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end"
+            >
               <Field label="Structure name">
                 {(props) => (
                   <Input
@@ -435,7 +468,12 @@ export function GameSetup({
                   size="sm"
                   variant="ghost"
                   className="min-touch-coarse"
-                  onClick={() => setNewStructure(null)}
+                  onClick={() => {
+                    setNewStructure(null);
+                    focusSoon(() =>
+                      structuresRef.current?.querySelector<HTMLElement>("[data-add-structure]")
+                    );
+                  }}
                 >
                   Cancel
                 </Button>
@@ -450,12 +488,15 @@ export function GameSetup({
                 className="min-touch-coarse gap-1"
                 data-add-structure=""
                 disabled={structureRoomProblem(game) !== null}
-                onClick={() =>
+                onClick={() => {
                   setNewStructure({
                     name: game.structures.length === 0 ? "Today" : "",
                     today: !game.structures.some((s) => s.today) && game.structures.length === 0,
-                  })
-                }
+                  });
+                  focusSoon(() =>
+                    structuresRef.current?.querySelector<HTMLElement>("[data-new-structure] input")
+                  );
+                }}
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 Add a structure
@@ -501,7 +542,7 @@ export function GameSetup({
             </p>
           ) : (
             <>
-              <div className="flex min-w-0 flex-wrap items-end gap-2">
+              <div data-own-challenge="" className="flex min-w-0 flex-wrap items-end gap-2">
                 <Field label="Your own challenge" className="min-w-0 flex-1 basis-48">
                   {(props) => (
                     <Input
@@ -573,10 +614,8 @@ export function GameSetup({
               title="Challenges to try"
               render={(item) => item.text}
               itemKey={(item) => item.text}
-              onAccept={(item) => accept([item], offer.source)}
-              onAcceptAll={(items) => {
-                accept(items, offer.source);
-              }}
+              onAccept={(item) => accept([item], offer.source).length === 0}
+              onAcceptAll={(items) => accept(items, offer.source)}
               onDismiss={() => setOffer(null)}
               returnFocus={() => askRef.current?.querySelector<HTMLButtonElement>("button") ?? null}
             />

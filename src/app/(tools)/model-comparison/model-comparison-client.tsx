@@ -8,6 +8,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -19,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { ModelEntry, Workspace } from "@/lib/stores/workspace-types";
 import { generateModelComparisonPrompts } from "@/lib/ai-prompts/model-comparison";
@@ -28,6 +30,7 @@ import { useLlmStore } from "@/lib/stores/llm-store";
 import { useLlmUiStore } from "@/lib/stores/llm-ui-store";
 import { PROVIDER_META, findModel } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
 import { focusFirstInvalid, hasErrors, parseNumber, requiredErrors } from "@/lib/utils/form";
@@ -49,12 +52,15 @@ import {
 
 // Lazy-load the run panel so the OpenAI/Anthropic/Gemini/GLM adapter chunks
 // stay out of the eager bundle for users who never touch Live Compare.
-const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
-  ssr: false,
-  loading: () => (
-    <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
-  ),
-});
+const AiRunPanel = dynamic(
+  part(() => import("@/components/shared/ai-run-panel")),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
+    ),
+  }
+);
 
 const STATUSES: ModelEntry["status"][] = ["production", "evaluation", "experimental", "deprecated"];
 
@@ -294,8 +300,8 @@ export function ModelComparisonClient() {
   const existing = rowToReplace(list, name, vendor);
   const replaceNoteId = useId();
 
-  function remove(id: string) {
-    removeOne(id);
+  function remove({ id, name }: ModelEntry) {
+    removeRowWithUndo({ name, lists: ["models"], remove: () => removeOne(id) });
     log(MODEL_COMPARISON_ACTIONS.MODEL_REMOVED, { id });
   }
 
@@ -613,7 +619,8 @@ export function ModelComparisonClient() {
 
         {list.length > 0 && (
           <SectionCard
-            title={`Models (${list.length}) — sorted by eval score`}
+            title={`Models (${list.length})`}
+            titleSuffix={<span className="text-xs text-sub">sorted by eval score</span>}
             icon={Cpu}
             actions={
               <>
@@ -651,12 +658,14 @@ export function ModelComparisonClient() {
                     return (
                       <tr key={m.id} className="border-t border-border">
                         <td className="p-2 font-mono text-xs">
-                          {m.name}
+                          <span className="block max-w-56 break-words">{m.name}</span>
                           {note && (
                             <span className="block font-sans text-xs text-warning">{note}</span>
                           )}
                         </td>
-                        <td className="p-2">{m.vendor}</td>
+                        <td className="p-2">
+                          <span className="block max-w-56 break-words">{m.vendor}</span>
+                        </td>
                         <td className="p-2 text-right font-mono text-xs">
                           {m.inputCostPer1k != null ? `$${m.inputCostPer1k}` : "—"}
                         </td>
@@ -679,7 +688,14 @@ export function ModelComparisonClient() {
                         <td className="p-2">
                           <button
                             type="button"
-                            onClick={() => remove(m.id)}
+                            data-remove-row
+                            onClick={(e) =>
+                              removeFocusedRow(
+                                e.currentTarget,
+                                () => remove(m),
+                                () => addFormRef.current?.querySelector<HTMLElement>("input")
+                              )
+                            }
                             aria-label={`Remove ${m.name}`}
                             className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
                           >

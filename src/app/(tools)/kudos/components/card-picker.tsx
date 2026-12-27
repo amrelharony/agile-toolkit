@@ -90,12 +90,14 @@ export function CardPicker({ design, remindsOf, onDesignChange, onRemindsOfChang
         Card
       </p>
       {/* Five across where the form is wide enough for their names, not the
-          screen: beside the wall in a 1024 px window they ran into each other. */}
+          screen: beside the wall in a 1024 px window they ran into each other.
+          Two across on the narrowest, where Present's larger type (or a 320 px
+          phone) put "Ownership" over its button's edge. */}
       <div className="@container">
         <div
           role="group"
           aria-labelledby={captionId}
-          className="grid grid-cols-3 gap-2 @lg:grid-cols-5"
+          className="grid grid-cols-2 gap-2 @[17rem]:grid-cols-3 @lg:grid-cols-5"
         >
           {THEMES.map((t) => {
             const on = t.habit === current.habit;

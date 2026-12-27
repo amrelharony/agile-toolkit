@@ -12,8 +12,8 @@
  * keep it allocation-light.
  */
 
-import type { Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { embedLink, embedName } from "./embed-name";
 import { isRichHtml } from "./plain-lines";
 import { isShapeObject, shapeKindDef, shapeKindOf } from "./shape-kinds";
 
@@ -139,7 +139,7 @@ export function objectText(o: WhiteboardObject): string | null {
     case "image":
       return o.alt ? `[Image: ${o.alt}]` : "[Image]";
     case "embed":
-      return `[Embed (${o.kind}): ${o.src.slice(0, 60)}]`;
+      return `[Embed (${embedName(o.kind)}): ${embedLink(o.src)}]`;
     case "card":
       return (
         o.title +
@@ -173,16 +173,23 @@ export function objectText(o: WhiteboardObject): string | null {
   }
 }
 
+/**
+ * What Find reads of `o`: its text, but a connector by its label alone. The
+ * ids it joins say nothing to a person, and any few letters matched one.
+ */
+function findText(o: WhiteboardObject): string | null {
+  if (o.type !== "connector") return objectText(o);
+  return o.label ? `[Connector: ${o.label}]` : "[Connector]";
+}
+
 export interface SearchHit {
   /** Object id — used by the UI to pan-zoom + highlight. */
   id: string;
-  /** Bbox in WORLD coordinates so fitToRects can centre on it. */
-  rect: Rect;
   /** Short preview snippet — the matched substring with ~20 chars of
    * surrounding context. Rendered in the find-bar results list. */
   preview: string;
-  /** Object type — used for the icon in the results list. */
-  type: WhiteboardObject["type"];
+  /** What it is, in the user's words (kindLabel). */
+  kind: string;
   /** Match position score: lower is better (earlier-in-string wins). */
   score: number;
 }
@@ -203,7 +210,7 @@ export function searchObjects(objects: readonly WhiteboardObject[], query: strin
   const needle = trimmed.toLowerCase();
   const hits: SearchHit[] = [];
   for (const o of objects) {
-    const text = objectText(o);
+    const text = findText(o);
     if (!text) continue;
     const hay = text.toLowerCase();
     const idx = hay.indexOf(needle);
@@ -221,9 +228,8 @@ export function searchObjects(objects: readonly WhiteboardObject[], query: strin
       (start > 0 ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "");
     hits.push({
       id: o.id,
-      rect: { x: o.x, y: o.y, w: o.w, h: o.h },
       preview,
-      type: o.type,
+      kind: kindLabel(o),
       score,
     });
     // R11-fix: do NOT cap before scoring. The previous early-break at
@@ -263,9 +269,13 @@ const OBJECT_KIND_LABEL: Record<WhiteboardObject["type"], string> = {
   voting: "Vote",
 };
 
-/** What kind of thing `o` is, in the user's words: a shape by the shape it's drawn as. */
+/**
+ * What kind of thing `o` is, in the user's words: a shape by the shape it's
+ * drawn as, an embed by the name on it.
+ */
 export function kindLabel(o: WhiteboardObject): string {
   if (isShapeObject(o)) return shapeKindDef(shapeKindOf(o)).label;
+  if (o.type === "embed") return embedName(o.kind);
   return OBJECT_KIND_LABEL[o.type] ?? "Object";
 }
 

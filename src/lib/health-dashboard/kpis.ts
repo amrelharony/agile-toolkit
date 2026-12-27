@@ -47,7 +47,7 @@ import {
   finishedItems,
   storyItems,
 } from "@/lib/flow";
-import { enoughData, type SampleKind } from "@/lib/analytics/min-sample";
+import { MIN_SAMPLE, enoughData, type SampleKind } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import {
   HEALTH_KPI_IDS,
@@ -204,8 +204,11 @@ function predictabilityKpi(sprints: readonly Sprint[], settings: HealthSettings)
         ? `None of the ${plural(finished.length, "finished sprint")} is pointed: ${reasons.join(" and ")}.`
         : "No finished sprints yet.";
   const trend = seriesTrend(history);
-  const detail =
-    v.average !== null
+  // More sprints won't help when the window itself reads too few of them.
+  const windowShort = !enough && enoughData(history.length, "average");
+  const detail = windowShort
+    ? `It needs ${MIN_SAMPLE.average} sprints and the window reads ${settings.windows.sprintWindow}: raise it under Thresholds and windows.`
+    : v.average !== null
       ? `Velocity ${v.average} points (latest ${plural(v.count, "sprint")})${
           p.meanSayDoPct !== null ? `; mean say/do ${p.meanSayDoPct}%` : ""
         }.`
@@ -219,11 +222,12 @@ function predictabilityKpi(sprints: readonly Sprint[], settings: HealthSettings)
     ...(detail ? { detail } : {}),
     series: history,
     ...(trend ? { trend } : {}),
-    ...(enough
+    ...(enough || windowShort
       ? {}
       : {
           need: {
-            have: p.count,
+            // Every pointed sprint, not only the ones a short window read.
+            have: history.length,
             need: "average" as const,
             unit: ["pointed sprint", "pointed sprints"] as const,
             action: "Close",

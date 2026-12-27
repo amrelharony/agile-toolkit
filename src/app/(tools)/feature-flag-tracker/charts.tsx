@@ -22,10 +22,18 @@ import type { AgeBucket } from "./analysis";
 export function FlagSurvivalChart({ data }: { data: readonly SurvivalCurvePoint[] }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={[...data]} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
+      <LineChart
+        accessibilityLayer={false}
+        data={[...data]}
+        margin={{ top: 8, right: 16, left: 0, bottom: 8 }}
+      >
         <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" />
         <XAxis
           dataKey="t"
+          // To scale: as categories, 2 to 3 days took the same width as 5 to 30.
+          type="number"
+          domain={[0, (last: number) => Math.max(1, last)]}
+          allowDecimals={false}
           tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
           axisLine={{ stroke: chartTheme.gridColor }}
           tickFormatter={(v) => `${v}d`}
@@ -59,11 +67,16 @@ export function FlagAgeChart({ data }: { data: readonly AgeBucket[] }) {
   const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={[...data]} margin={{ top: 10, right: 12, left: -8, bottom: 0 }}>
+      <BarChart
+        accessibilityLayer={false}
+        data={[...data]}
+        margin={{ top: 10, right: 12, left: -8, bottom: 0 }}
+      >
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
+        {/* The narrow Y axis and 11 px keep the five names apart on a phone. */}
         <XAxis
           dataKey="bucket"
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
+          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
           axisLine={{ stroke: chartTheme.gridColor }}
           interval={0}
           tickFormatter={(v: string) => v.replace(" days", "d").replace("Over ", ">")}
@@ -72,6 +85,7 @@ export function FlagAgeChart({ data }: { data: readonly AgeBucket[] }) {
           tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
           axisLine={{ stroke: chartTheme.gridColor }}
           allowDecimals={false}
+          width={44}
         />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}

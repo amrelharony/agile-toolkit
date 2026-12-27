@@ -156,7 +156,7 @@ export function ManualsTab({
               className={SELECT_CLASS}
             >
               {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
+                <option key={p.id} value={p.id} dir="auto">
                   {p.name}
                   {isExampleId(p.id) ? " (example)" : ""}
                 </option>
@@ -203,7 +203,7 @@ export function ManualsTab({
               className={SELECT_CLASS}
             >
               {prompts.map((q) => (
-                <option key={q.id} value={q.id}>
+                <option key={q.id} value={q.id} dir="auto">
                   {q.label}
                 </option>
               ))}
@@ -260,7 +260,7 @@ export function ManualsTab({
             </>
           )}
           <div className="space-y-1">
-            <h4 className="text-sm font-semibold text-text">Common words</h4>
+            <h3 className="text-sm font-semibold text-text">Common words</h3>
             {common.length === 0 ? (
               <p className="text-sm text-sub">No common words yet.</p>
             ) : (
@@ -268,7 +268,7 @@ export function ManualsTab({
                 {common.map((w) => (
                   <li
                     key={w.word}
-                    className="min-w-0 break-words rounded-full border border-border px-2.5 py-0.5 text-xs text-text"
+                    className="min-w-0 break-words rounded-xl border border-border px-2.5 py-0.5 text-xs text-text"
                   >
                     {w.word}: {w.people.join(", ")}
                   </li>
@@ -291,7 +291,7 @@ export function ManualsTab({
                   size="sm"
                   aria-label={`Add ${m.name}`}
                   onClick={() => setAddProblem(onAddMember(m))}
-                  className="h-auto max-w-full whitespace-normal text-left [overflow-wrap:anywhere]"
+                  className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                 >
                   <UserPlus aria-hidden="true" />
                   {m.name}

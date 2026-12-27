@@ -28,7 +28,8 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 }));
 
 import { EisenhowerClient } from "@/app/(tools)/eisenhower/eisenhower-client";
-import { eisRows, legacyQuadrantFirst, previewText } from "@/app/(tools)/eisenhower/model";
+import { eisRows, legacyQuadrantFirst, previewText, toCsv } from "@/app/(tools)/eisenhower/model";
+import { toMarkdown } from "@/app/(tools)/eisenhower/markdown";
 import "@/lib/actions/tools/eisenhower";
 
 const FW = "eisenhower" as const;
@@ -238,5 +239,37 @@ describe("Eisenhower fixes: announcements and focus", () => {
     editor = screen.getByRole("button", { name: "Save" }).closest("form") as HTMLElement;
     fireEvent.click(within(editor).getByRole("button", { name: "Cancel" }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit Answer emails" }));
+  });
+});
+
+describe("Eisenhower fixes: exports and focus", () => {
+  const YES = { urgent: "true", important: "true" };
+  const three = [
+    task("a", "No date", YES),
+    task("b", "Next week", { ...YES, dueAt: "2026-11-03" }),
+    task("c", "Tomorrow", { ...YES, dueAt: "2026-10-28" }),
+  ];
+
+  it("exports each pane due soonest first, as the page lists it", () => {
+    const ranked = eisRows(three, TODAY);
+    expect(toCsv(ranked, TODAY).rows.map((r) => r[1])).toEqual([
+      "Tomorrow",
+      "Next week",
+      "No date",
+    ]);
+    const md = toMarkdown(ranked, TODAY);
+    expect(md.indexOf("| Tomorrow")).toBeLessThan(md.indexOf("| Next week"));
+    expect(md.indexOf("| Next week")).toBeLessThan(md.indexOf("| No date"));
+  });
+
+  it("moves focus after a delete to the next task, else the one before, else the form", () => {
+    useWorkspaceStore.setState({ prioritizations: three });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Next week" }));
+    expect(screen.getByRole("button", { name: "Edit No date" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Delete No date" }));
+    expect(screen.getByRole("button", { name: "Edit Tomorrow" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Tomorrow" }));
+    expect(within(addForm()).getByLabelText(/^Task/)).toHaveFocus();
   });
 });

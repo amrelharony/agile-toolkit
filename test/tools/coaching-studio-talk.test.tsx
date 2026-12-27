@@ -290,6 +290,19 @@ describe("Talk it through without AI", () => {
     expect(screen.getByLabelText("Your answer")).toBeInTheDocument();
   });
 
+  it("focuses the summing up on Keep it once the talk asks no more", async () => {
+    const turns = Array.from({ length: 8 }, (_, i) => [
+      { role: "coach" as const, text: `Question ${i}?`, step: "goal" },
+      { role: "me" as const, text: `Answer ${i}.`, step: "goal" },
+    ]).flat();
+    useTalkStore.setState({ talk: talkOn("csession_1", { turns }) });
+    renderPage();
+    await talkPanel();
+    press("Start again");
+    press("Keep it");
+    expect(screen.getByRole("button", { name: /sum/i })).toHaveFocus();
+  });
+
   it("asks before Start again ends the talk, and keeps it on Keep it", async () => {
     useTalkStore.setState({ talk: talkOn("csession_1") });
     renderPage();

@@ -9,7 +9,26 @@ const TooltipProvider = TooltipPrimitive.Provider;
 
 const Tooltip = TooltipPrimitive.Root;
 
-const TooltipTrigger = TooltipPrimitive.Trigger;
+/**
+ * Focus opens the tooltip only where the focus ring shows: for a keyboard. A
+ * row removed by a tap passes focus to the next row's button, and on a phone
+ * that button's tooltip opened over the message with the Undo.
+ */
+const TooltipTrigger = React.forwardRef<
+  React.ElementRef<typeof TooltipPrimitive.Trigger>,
+  React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Trigger>
+>(({ onFocus, ...props }, ref) => (
+  <TooltipPrimitive.Trigger
+    ref={ref}
+    onFocus={(e) => {
+      onFocus?.(e);
+      // Radix leaves the tooltip shut when its own handler finds this set.
+      if (!e.currentTarget.matches(":focus-visible")) e.preventDefault();
+    }}
+    {...props}
+  />
+));
+TooltipTrigger.displayName = TooltipPrimitive.Trigger.displayName;
 
 const TooltipContent = React.forwardRef<
   React.ElementRef<typeof TooltipPrimitive.Content>,

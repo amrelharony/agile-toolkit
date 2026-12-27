@@ -79,7 +79,10 @@ function Board({
         <tbody>
           {rows.map((r) => (
             <tr key={r.team} className="border-b border-border">
-              <th scope="row" className="break-words py-1.5 pr-3 font-normal text-text">
+              <th
+                scope="row"
+                className="py-1.5 pr-3 font-normal text-text [overflow-wrap:anywhere]"
+              >
                 {r.name}
               </th>
               <td className="py-1.5 pr-3 font-data text-text">{r.right}</td>

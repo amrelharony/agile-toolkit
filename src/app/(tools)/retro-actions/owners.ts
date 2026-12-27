@@ -53,6 +53,17 @@ export function ownerOptions(
     .map(({ name, open }) => ({ name, open }));
 }
 
+/**
+ * "Sam (2 open)", the option's text. After an Arabic or Hebrew name a
+ * left-to-right mark keeps the count in order: without it the number joins
+ * the name and the option reads "(open 2)".
+ */
+export function ownerLabel({ name, open }: OwnerOption): string {
+  if (open === 0) return name;
+  const mark = /[\u0590-\u08FF]/.test(name) ? "\u200E" : "";
+  return `${name} (${mark}${open} open)`;
+}
+
 /** Whether `action` passes the owner filter. */
 export function matchesOwner(action: Pick<RetroAction, "assignee">, owner: string): boolean {
   if (owner === EVERYONE) return true;

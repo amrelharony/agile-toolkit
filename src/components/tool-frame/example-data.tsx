@@ -3,6 +3,7 @@
 import { Sparkles, X } from "lucide-react";
 import { AmrStill } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
+import { keepFocusAfterClearing, keepFocusAfterLoading } from "./after-clear-example";
 import { AMR_EXAMPLE_DATA } from "@/lib/mascot/pictures/example-data";
 
 /**
@@ -29,7 +30,17 @@ export function LoadExampleButton({
   className?: string;
 }) {
   return (
-    <Button type="button" variant="outline" size="sm" onClick={onLoad} className={className}>
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      data-load-example=""
+      onClick={(e) => {
+        keepFocusAfterLoading(e.currentTarget);
+        onLoad();
+      }}
+      className={className}
+    >
       <Sparkles aria-hidden="true" />
       {label}
     </Button>
@@ -52,7 +63,9 @@ export function ExampleNotice({
   return (
     <div
       role="status"
-      className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-info/30 bg-info/10 px-4 py-2.5 text-sm text-text"
+      data-example-notice=""
+      tabIndex={-1}
+      className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-info/30 bg-info/10 px-4 py-2.5 text-sm text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       {/* Amr with a toy: this one is for playing with. */}
       <AmrStill picture={AMR_EXAMPLE_DATA} size="xs" aside decorative className="-my-1" />
@@ -63,7 +76,15 @@ export function ExampleNotice({
           ? "Explore it, or clear it and start with your own."
           : "Explore it, edit it, or clear it and start with your own."}
       </p>
-      <Button type="button" size="sm" variant="ghost" onClick={onClear}>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        onClick={() => {
+          keepFocusAfterClearing();
+          onClear();
+        }}
+      >
         <X aria-hidden="true" />
         Clear example
       </Button>

@@ -26,7 +26,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { SourceLink } from "@/components/handoff/source-link";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { ToggleGroup } from "@/components/ui/toggle-group";
+import { ToggleGroup, focusFirstOption } from "@/components/ui/toggle-group";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -93,6 +93,12 @@ const FILTER_OPTIONS: { value: StatusFilter; label: string }[] = [
 
 const touches = (e: DependencyEdge, id: string) => e.from === id || e.to === id;
 
+/** The row that takes a removed one's place in the list on screen: the next, else the one before. */
+function neighbourOf(rows: readonly { id: string }[], id: string): string | undefined {
+  const at = rows.findIndex((r) => r.id === id);
+  return (rows[at + 1] ?? rows[at - 1])?.id;
+}
+
 /** The list with `items` put back at their old positions (clamped to the list as it is now). */
 function insertAt<T>(list: readonly T[], items: readonly { item: T; index: number }[]): T[] {
   const next = [...list];
@@ -120,6 +126,7 @@ export function DependencyMapClient() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [overdueOnly, setOverdueOnly] = useState(false);
   const { refFor, returnTo } = useReturnFocus();
+  const filterRef = useRef<HTMLDivElement>(null);
 
   /** Close the editor and put focus back on the row's Edit button. */
   const closeEditor = (id: string) => {
@@ -169,6 +176,9 @@ export function DependencyMapClient() {
       edges: { item: DependencyEdge; index: number }[];
     } = { node: [], edges: [] };
     const count = (currentDependencyMap()?.edges ?? []).filter((e) => touches(e, node.id)).length;
+    // Its buttons go with it: focus the row that takes its place, else the add form.
+    const next = neighbourOf(map.nodes, node.id);
+    returnTo(next ? `remove:${next}` : "add:node");
     undoable({
       label: `Removed “${node.label}”`,
       description:
@@ -234,6 +244,9 @@ export function DependencyMapClient() {
 
   const removeEdge = (edge: DependencyEdge) => {
     let index = -1;
+    // Its buttons go with it: focus the row that takes its place, else Show all, else the add form.
+    const next = neighbourOf(shown, edge.id);
+    returnTo(next ? `remove:${next}` : edges.length > 1 ? "show-all" : "add:edge");
     undoable({
       label: `Removed “${label(edge.from)} ${edge.kind} ${label(edge.to)}”`,
       apply: () => {
@@ -484,7 +497,7 @@ export function DependencyMapClient() {
 
         <SectionCard title={`Nodes (${map.nodes.length})`} icon={Network}>
           <div className="space-y-4">
-            <NodeAddForm nodes={map.nodes} onAdd={addNode} />
+            <NodeAddForm nodes={map.nodes} onAdd={addNode} firstRef={refFor("add:node")} />
             {map.nodes.length > 0 && (
               <ul className="divide-y divide-border" aria-label="Nodes">
                 {map.nodes.map((n) => (
@@ -518,11 +531,19 @@ export function DependencyMapClient() {
             {map.nodes.length < 2 ? (
               <p className="text-sm text-sub">Add at least two nodes to draw a dependency.</p>
             ) : (
-              <EdgeAddForm nodes={map.nodes} edges={map.edges} onAdd={addEdge} />
+              <EdgeAddForm
+                nodes={map.nodes}
+                edges={map.edges}
+                onAdd={addEdge}
+                firstRef={refFor("add:edge")}
+              />
             )}
             {edges.length > 0 && (
               <>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-4">
+                <div
+                  ref={filterRef}
+                  className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-4"
+                >
                   <ToggleGroup
                     label="Show dependencies"
                     size="sm"
@@ -550,11 +571,14 @@ export function DependencyMapClient() {
                     <p className="text-sm text-sub">
                       No dependencies match these filters.{" "}
                       <button
+                        ref={refFor("show-all")}
                         type="button"
                         className="text-accent underline-offset-2 hover:underline"
                         onClick={() => {
                           setStatusFilter("all");
                           setOverdueOnly(false);
+                          // This button goes once the list is back.
+                          focusFirstOption(filterRef.current);
                         }}
                       >
                         Show all
@@ -662,6 +686,7 @@ function NodeRow({
           onClick={onEdit}
         />
         <IconButton
+          ref={refFor(`remove:${node.id}`)}
           label={`Remove node ${node.label}`}
           icon={<Trash2 className="h-4 w-4" />}
           className="text-sub hover:text-danger"
@@ -694,14 +719,15 @@ function EdgeRow({
   const late = isOverdue(edge, today);
   const name = `${sides.from} ${edge.kind} ${sides.to}`;
   return (
-    <div
-      className={cn(
-        "flex flex-wrap items-start gap-x-3 gap-y-1",
-        status === "resolved" && "opacity-70"
-      )}
-    >
+    <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
       <div className="min-w-0 flex-1 basis-56 space-y-1">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text">
+        {/* Quieter once resolved, by colour: faded, the chip and the day fell under 4.5:1. */}
+        <p
+          className={cn(
+            "flex flex-wrap items-center gap-x-2 gap-y-1 text-sm",
+            status === "resolved" ? "text-sub" : "text-text"
+          )}
+        >
           <span className="min-w-0 break-words">{sides.from}</span>
           <span className="text-xs font-medium uppercase text-accent">{edge.kind}</span>
           <span className="min-w-0 break-words">{sides.to}</span>
@@ -755,6 +781,7 @@ function EdgeRow({
           onClick={onEdit}
         />
         <IconButton
+          ref={refFor(`remove:${edge.id}`)}
           label={`Remove dependency ${name}`}
           icon={<Trash2 className="h-4 w-4" />}
           className="text-sub hover:text-danger"

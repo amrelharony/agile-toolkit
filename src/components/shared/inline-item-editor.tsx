@@ -12,7 +12,9 @@
  *   - Save and Cancel buttons for pointer and touch.
  *
  * The title is a growing textarea so a long card wraps while it's edited,
- * but it stays one line: line breaks become spaces.
+ * but it stays one line: line breaks become spaces. With `multiline`, for an
+ * item whose add form takes line breaks, it keeps them and Shift+Enter starts
+ * a new line.
  *
  * Pair it with `useInlineEdit` for the trigger (the item's text, or an Edit
  * button). After a keyboard save or cancel, or either button, focus goes
@@ -42,6 +44,12 @@ export interface InlineItemEditorProps {
   /** Accessible name of the whole form ("Edit card", "Edit story"). */
   label?: string;
   title: string;
+  /**
+   * Open on these words instead of the title: ones the tool refused, not
+   * saved yet. The edit still ends against `title`, so the same words again
+   * are a new try.
+   */
+  startWith?: string;
   description?: string;
   /** Show a description field under the title. */
   withDescription?: boolean;
@@ -50,6 +58,8 @@ export interface InlineItemEditorProps {
   descriptionLabel?: string;
   titleMaxLength?: number;
   descriptionMaxLength?: number;
+  /** The text may hold line breaks: they stay, and Shift+Enter adds one. */
+  multiline?: boolean;
   /**
    * Called once when the edit ends. `next` is null when it was cancelled,
    * the title was emptied, or nothing changed. `refocus` asks the caller to
@@ -77,20 +87,31 @@ const keepFocus = (e: MouseEvent) => e.preventDefault();
 export function InlineItemEditor({
   label = "Edit",
   title,
+  startWith,
   description,
   withDescription = false,
   titleLabel,
   descriptionLabel = "Description",
   titleMaxLength,
   descriptionMaxLength,
+  multiline = false,
   onDone,
   className,
 }: InlineItemEditorProps) {
-  const [titleDraft, setTitleDraft] = useState(title);
+  const [titleDraft, setTitleDraft] = useState(startWith ?? title);
   const [descriptionDraft, setDescriptionDraft] = useState(description ?? "");
   const rootRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  // Text nobody has typed in follows a change made elsewhere: another tab's
+  // new title or description must not be saved over.
+  const seen = useRef({ title, description: description ?? "" });
+  useEffect(() => {
+    const was = seen.current;
+    seen.current = { title, description: description ?? "" };
+    setTitleDraft((d) => (d === was.title ? title : d));
+    setDescriptionDraft((d) => (d === was.description ? (description ?? "") : d));
+  }, [title, description]);
   // Enter, a button, then the unmount blur: only the first one counts.
   const done = useRef(false);
 
@@ -110,11 +131,12 @@ export function InlineItemEditor({
         onDone(null, { refocus });
         return;
       }
-      const raw = oneLine(titleDraft);
+      const clean = (text: string) => (multiline ? text.trim() : oneLine(text));
+      const raw = clean(titleDraft);
       const nextTitle = titleMaxLength ? raw.slice(0, titleMaxLength) : raw;
       const nextDescription = withDescription ? descriptionDraft.trim() : undefined;
       const unchanged =
-        nextTitle === oneLine(title) &&
+        nextTitle === clean(title) &&
         (nextDescription === undefined || nextDescription === (description ?? "").trim());
       // An emptied title reverts rather than wiping the item.
       if (!nextTitle || unchanged) {
@@ -126,12 +148,21 @@ export function InlineItemEditor({
         { refocus }
       );
     },
-    [description, descriptionDraft, onDone, title, titleDraft, titleMaxLength, withDescription]
+    [
+      description,
+      descriptionDraft,
+      multiline,
+      onDone,
+      title,
+      titleDraft,
+      titleMaxLength,
+      withDescription,
+    ]
   );
 
   const onTitleKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return;
-    if (e.key === "Enter") {
+    if (e.key === "Enter" && !(multiline && e.shiftKey)) {
       e.preventDefault();
       finish(true, true);
     } else if (e.key === "Escape") {

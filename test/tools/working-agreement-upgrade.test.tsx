@@ -36,6 +36,7 @@ import {
   withCheckIn,
   withClearUndone,
   withConsent,
+  withRuleText,
 } from "@/lib/working-agreement/model";
 
 /**
@@ -557,6 +558,55 @@ describe("the page", () => {
     expect(stored().rules.map((r) => r.id)).toEqual(["r1", "r2", "r3"]);
   });
 
+  it("brings a deleted rule back once when it was written again since, with its answers", () => {
+    const ann = { name: "Ann", vote: "consent" as const, at: PUBLISHED };
+    seed({
+      rules: [rule("r1", "One"), rule("r2", "Two", { consent: [ann], agreedBy: ["Ann"] })],
+      checkIns: [round("c1", "2026-10-01", { r2: "working" })],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Delete “Two”" }));
+    // Written again, and Sam answers the new one, before Undo.
+    act(() => {
+      const now = stored();
+      ws().upsertWorkingAgreement({
+        ...now,
+        rules: [
+          ...now.rules,
+          withConsent(rule("new", "two."), "Sam", "object", "2026-10-22T09:00:00.000Z"),
+        ],
+      });
+    });
+    undoLast();
+    expect(stored().rules.map((r) => r.id)).toEqual(["r1", "r2"]);
+    expect(stored().rules[1].consent?.map((c) => [c.name, c.vote])).toEqual(
+      expect.arrayContaining([
+        ["Ann", "consent"],
+        ["Sam", "object"],
+      ])
+    );
+    expect(stored().rules[1].agreedBy).toEqual(["Ann"]);
+    expect(stored().checkIns?.[0].results).toEqual({ r2: "working" });
+  });
+
+  it("leaves another rule alone that was reworded to the deleted rule's words since", () => {
+    seed({
+      rules: [rule("r1", "One"), rule("r2", "Two")],
+      checkIns: [round("c1", "2026-10-01", { r1: "working", r2: "partly" })],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Delete “Two”" }));
+    act(() => {
+      ws().upsertWorkingAgreement({
+        ...stored(),
+        rules: [withRuleText(rule("r1", "One"), "Two", "")],
+      });
+    });
+    undoLast();
+    expect(stored().rules.map((r) => [r.id, r.text])).toEqual([["r1", "Two"]]);
+    expect(stored().checkIns?.[0].results).toEqual({ r1: "working", r2: "partly" });
+  });
+
   it("asks everyone on the roster, and agreedBy follows their consent", () => {
     seed({ rules: [rule("r1", "Cameras on")] });
     renderPage();
@@ -660,6 +710,24 @@ describe("the page", () => {
     expect(stored().checkIns?.map((c) => c.id)).toEqual(["c2"]);
     undoLast();
     expect(stored().checkIns?.map((c) => c.id)).toEqual(["c1", "c2"]);
+  });
+
+  it("says a check-in saved before the first publish was before v1, not on v0", () => {
+    const doc = normalizeAgreement({
+      ...emptyAgreement(),
+      rules: [rule("r1", "One")],
+      checkIns: [
+        round("c1", "2026-09-01", { r1: "working" }, 0),
+        round("c2", "2026-10-01", { r1: "working" }, 1),
+      ],
+      meta: { version: 1, publishedAt: PUBLISHED },
+    });
+    const table = adherenceChartText(checkInTrend(doc), () => undefined).table;
+    expect(table?.rows.map((r) => r[1])).toEqual(["before v1", "v1"]);
+    expect(agreementMarkdown(doc, ROSTER)).toContain("| 2026-09-01 | before v1 |");
+    seed(doc);
+    renderPage();
+    expect(screen.queryByText(/v0/)).not.toBeInTheDocument();
   });
 
   it("publishes v1 once, shows the changes since, and Undo takes the publish back", () => {

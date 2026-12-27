@@ -9,6 +9,8 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { LongText } from "@/components/shared/long-text";
+import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -32,31 +34,40 @@ import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { toast } from "@/lib/utils/toast";
 import { useIsOwner } from "@/lib/auth/use-is-owner";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { themed, tint } from "@/lib/utils/theme-color";
 import { formatDate, savedDay } from "@/lib/utils/formatters";
-import { cutText } from "@/lib/utils/cut-text";
 import { ResolveDialog, resolveActionId } from "./resolve-dialog";
 
 // Lazy-load — keeps the adapter chunks async for users who only paste
 // in hallucinations they spotted in production.
-const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
-  ssr: false,
-  loading: () => (
-    <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
-  ),
-});
+const AiRunPanel = dynamic(
+  part(() => import("@/components/shared/ai-run-panel")),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
+    ),
+  }
+);
 
 // Recharts loads with each chart, not the page. The fixed-height boxes
 // around them reserve the space while the chunk loads.
 const chartPlaceholder = () => <ChartSketch />;
-const SeverityCountsChart = dynamic(() => import("./charts").then((m) => m.SeverityCountsChart), {
-  ssr: false,
-  loading: chartPlaceholder,
-});
-const CauseCountsChart = dynamic(() => import("./charts").then((m) => m.CauseCountsChart), {
-  ssr: false,
-  loading: chartPlaceholder,
-});
+const SeverityCountsChart = dynamic(
+  part(() => import("./charts").then((m) => m.SeverityCountsChart)),
+  {
+    ssr: false,
+    loading: chartPlaceholder,
+  }
+);
+const CauseCountsChart = dynamic(
+  part(() => import("./charts").then((m) => m.CauseCountsChart)),
+  {
+    ssr: false,
+    loading: chartPlaceholder,
+  }
+);
 
 const SEVERITIES: Hallucination["severity"][] = ["low", "medium", "high", "critical"];
 const CAUSES: NonNullable<Hallucination["rootCause"]>[] = [
@@ -145,6 +156,8 @@ export function HallucinationLogClient() {
     setExpected("");
     setFeature("");
     setRootCause("");
+    // The next incident isn't as bad as this one until somebody says so.
+    setSeverity("medium");
   }
 
   // The incident whose resolve dialog is open.
@@ -196,6 +209,7 @@ export function HallucinationLogClient() {
 
   const open = useMemo(() => list.filter((x) => !x.resolvedAt), [list]);
   const resolved = list.length - open.length;
+  const criticalOpen = open.filter((x) => x.severity === "critical").length;
 
   const severityCounts = useMemo(() => {
     const counts: Record<Hallucination["severity"], number> = {
@@ -283,8 +297,8 @@ export function HallucinationLogClient() {
           <KPI label="Resolved" value={String(resolved)} tone="ok" />
           <KPI
             label="Critical open"
-            value={String(open.filter((x) => x.severity === "critical").length)}
-            tone="danger"
+            value={String(criticalOpen)}
+            tone={criticalOpen > 0 ? "danger" : "ok"}
           />
         </div>
 
@@ -490,8 +504,8 @@ export function HallucinationLogClient() {
                     key={x.id}
                     className={`rounded border p-3 text-sm ${x.resolvedAt ? "bg-success/5 border-success/30" : "bg-surface-deep border-border"}`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-start justify-between gap-2 mb-1">
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                         <span
                           className="text-xs uppercase font-bold px-1.5 py-0.5 rounded"
                           // Fallback to the medium colour when the persisted
@@ -508,7 +522,7 @@ export function HallucinationLogClient() {
                         </span>
                         {x.rootCause && <span className="text-xs text-sub">{x.rootCause}</span>}
                         {x.feature && (
-                          <span className="text-xs text-text truncate">{x.feature}</span>
+                          <span className="min-w-0 text-xs text-text">{x.feature}</span>
                         )}
                       </span>
                       <span className="flex items-center gap-2 shrink-0">
@@ -538,7 +552,14 @@ export function HallucinationLogClient() {
                         )}
                         <button
                           type="button"
-                          onClick={() => remove(x)}
+                          data-remove-row
+                          onClick={(e) =>
+                            removeFocusedRow(
+                              e.currentTarget,
+                              () => remove(x),
+                              () => exportRef.current?.querySelector<HTMLElement>("input")
+                            )
+                          }
                           className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
                           aria-label={`Remove hallucination: ${x.feature || x.input.slice(0, 40)}`}
                         >
@@ -547,14 +568,16 @@ export function HallucinationLogClient() {
                       </span>
                     </div>
                     <p className="text-xs text-sub">
-                      <span className="text-text">In:</span> {x.input.slice(0, 200)}
+                      <span className="text-text">In:</span>{" "}
+                      <LongText text={x.input} max={200} of="the input" />
                     </p>
                     <p className="text-xs text-sub mt-1">
-                      <span className="text-text">Out:</span> {x.actual.slice(0, 200)}
+                      <span className="text-text">Out:</span>{" "}
+                      <LongText text={x.actual} max={200} of="the response" />
                     </p>
                     {x.expected && (
                       <p className="text-xs text-success mt-1">
-                        Expected: {x.expected.slice(0, 200)}
+                        Expected: <LongText text={x.expected} max={200} of="the expected answer" />
                       </p>
                     )}
                     {x.resolvedAt ? (
@@ -563,13 +586,15 @@ export function HallucinationLogClient() {
                           Resolved {formatDate(x.resolvedAt)}
                           {x.fixApplied ? ":" : ", no fix recorded."}
                         </span>{" "}
-                        {x.fixApplied && cutText(x.fixApplied, 400)}
+                        {x.fixApplied && (
+                          <LongText text={x.fixApplied} max={400} of="the resolution" />
+                        )}
                       </p>
                     ) : (
                       x.fixApplied && (
                         <p className="text-xs text-sub mt-1 break-words">
                           <span className="text-text font-medium">Earlier resolution:</span>{" "}
-                          {cutText(x.fixApplied, 400)}
+                          <LongText text={x.fixApplied} max={400} of="the earlier resolution" />
                         </p>
                       )
                     )}

@@ -156,22 +156,27 @@ export function NotPostedPanel({
           {notYet.map((name) => (
             <li
               key={name}
-              className="flex min-w-0 items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5"
+              className="flex min-w-0 flex-wrap items-center gap-x-2 rounded-md border border-border bg-card px-3 py-1.5"
             >
-              <span className="min-w-0 flex-1 truncate text-sm text-text">{name}</span>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="gap-1 text-xs"
-                // Starts with the visible text, so "click Post for" works by voice.
-                aria-label={`Post for ${name}`}
-                onClick={() => onPostFor(name)}
-              >
-                <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                Post for
-              </Button>
-              <AwayButton name={name} onAway={markAway} />
+              {/* Beside the buttons a narrow panel cut "Mona Hassan": they go under a name with no room. */}
+              <span className="min-w-0 flex-1 basis-24 text-sm text-text [overflow-wrap:anywhere]">
+                {name}
+              </span>
+              <span className="ml-auto flex shrink-0 items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="gap-1 text-xs"
+                  // Starts with the visible text, so "click Post for" works by voice.
+                  aria-label={`Post for ${name}`}
+                  onClick={() => onPostFor(name)}
+                >
+                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                  Post for
+                </Button>
+                <AwayButton name={name} onAway={markAway} />
+              </span>
             </li>
           ))}
         </ul>

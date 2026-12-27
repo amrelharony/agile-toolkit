@@ -36,6 +36,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
@@ -97,6 +98,7 @@ import type { PlanHandle, PlanWrite } from "./plan-handle";
 import { PlanView, ROTI_PANEL_ID } from "./plan-view";
 import { advanceModuleRun, runIsLive, startModuleRun, stopModuleRun, useTrainingRun } from "./run";
 import { SkillChips, type SkillChip } from "./skill-chips";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TOOL_ID = "training-planner";
 const NONE: readonly never[] = [];
@@ -108,10 +110,13 @@ const PLAN_GONE = "That plan isn't here any more.";
 const ROTI_PLAN_GONE = "A round can't start for a plan that's gone.";
 
 /** The ROTI panel, and the vote kit with it, load on "Ask the room for a ROTI". */
-const RotiRound = dynamic(() => import("./roti-round").then((m) => m.RotiRound), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Preparing the ROTI…</p>,
-});
+const RotiRound = dynamic(
+  part(() => import("./roti-round").then((m) => m.RotiRound)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Preparing the ROTI…</p>,
+  }
+);
 
 const ws = () => useWorkspaceStore.getState();
 const fresh = (id: string) =>
@@ -375,7 +380,7 @@ export function TrainingPlannerClient() {
           return;
         }
         pickSkill({ skillId: skill.id, name: skill.name, text: skill.name });
-      });
+      }, cantLoad("the skill from your Team Skills Matrix"));
     }
     // The handlers read the newest state when they run.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -413,7 +418,7 @@ export function TrainingPlannerClient() {
         setCreating(null);
         setRotiFor(null);
         focus.current = "shown";
-      });
+      }, cantLoad("the example"));
     });
 
   const clearExample = () =>
@@ -791,6 +796,7 @@ export function TrainingPlannerClient() {
                         rotiFocus.current = opening;
                         setRotiFor(opening ? selected.id : null);
                       }}
+                      rotiRef={refFor("roti")}
                       rotiOpen={rotiOpenHere}
                       onRun={(m) => startRun(selected.id, m)}
                       runBlocked={runBlocked}
@@ -806,7 +812,7 @@ export function TrainingPlannerClient() {
           )}
 
           {rotiPlanId && (
-            <div id={ROTI_PANEL_ID} ref={rotiPanelRef} className="scroll-mt-24">
+            <div id={ROTI_PANEL_ID} ref={rotiPanelRef} className="scroll-mt-10">
               <SectionCard
                 title={
                   <span
@@ -828,6 +834,7 @@ export function TrainingPlannerClient() {
                       guard(Boolean(liveRef.current), "close", () => {
                         setRotiFor(null);
                         setRotiNote("");
+                        returnTo("roti", { keepPlace: true });
                       })
                     }
                   >

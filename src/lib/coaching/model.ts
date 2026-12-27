@@ -70,6 +70,11 @@ export function isDay(v: unknown): v is string {
   return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
 }
 
+/** Why a day typed into an action or a review can't be saved, or null. None is fine: it clears the day. */
+export function dayProblem(day: string): string | null {
+  return !day || isDay(day) ? null : "Pick a real day, or clear it.";
+}
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** A day as people read it here ("12 Dec 2026"); "" for anything that isn't a day. */

@@ -16,10 +16,12 @@ import { ResetButton } from "@/components/shared/reset-button";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { VoteRoundPanel } from "@/components/collab/vote-room";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { placeOnEmptiedPage } from "@/components/tool-frame/after-clear-example";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { useStableOrder } from "@/hooks/use-stable-order";
 import { useDayPick } from "@/hooks/use-today";
 import { useClientToday } from "@/hooks/use-client-today";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { AllocationRound, PrioritizationItem, Workspace } from "@/lib/stores/workspace-types";
 import type { AllocationRoundResult } from "@/lib/realtime/vote-room/allocation";
@@ -88,6 +90,7 @@ export function HundredDollarTestClient() {
   const { log } = useHistoryLogger("hundred-dollar-test");
   const announce = useAnnounce();
   const exportRef = useRef<HTMLDivElement>(null);
+  const askRef = useRef<HTMLDivElement>(null);
   // Why the last amount typed was changed, shown under that item.
   const [allocNote, setAllocNote] = useState<{ id: string; text: string } | null>(null);
   const [pickedRound, setPickedRound] = useState<string | null>(null);
@@ -145,14 +148,12 @@ export function HundredDollarTestClient() {
   const remove = (row: PrioritizationItem) => {
     if (preview) return;
     if (allocNote?.id === row.id) setAllocNote(null);
-    undoable({
-      label: `Deleted “${row.title}”`,
-      apply: () => {
-        ws().removePrioritization(row.id);
-        log(HUNDRED_DOLLAR_ACTIONS.ITEM_REMOVED, { id: row.id });
-      },
-      revert: () => ws().upsertPrioritization(row),
+    removeRowWithUndo({
+      name: row.title,
+      lists: ["prioritizations"],
+      remove: () => ws().removePrioritization(row.id),
     });
+    log(HUNDRED_DOLLAR_ACTIONS.ITEM_REMOVED, { id: row.id });
     announce(`Deleted ${row.title}`);
   };
 
@@ -410,21 +411,23 @@ export function HundredDollarTestClient() {
               disabled={preview}
             />
           </ReadyFieldset>
-          <VoteRoundPanel
-            tool="hundred-dollar-test"
-            toolName="$100 Test"
-            sheet={sheet}
-            onSave={saveRound}
-            blockedReason={
-              preview
-                ? "Clear the example to run a round with your team."
-                : rows.length < 2
-                  ? "Add at least two items to split between first, then run a round."
-                  : null
-            }
-            // Split anonymously: every way to count it asks for paper, never hands.
-            paperOnly
-          />
+          <div ref={askRef}>
+            <VoteRoundPanel
+              tool="hundred-dollar-test"
+              toolName="$100 Test"
+              sheet={sheet}
+              onSave={saveRound}
+              blockedReason={
+                preview
+                  ? "Clear the example to run a round with your team."
+                  : rows.length < 2
+                    ? "Add at least two items to split between first, then run a round."
+                    : null
+              }
+              // Split anonymously: every way to count it asks for paper, never hands.
+              paperOnly
+            />
+          </div>
         </SectionCard>
 
         {round && (
@@ -439,7 +442,13 @@ export function HundredDollarTestClient() {
               {rounds.length === 1 && ` (${roundWhen(round)})`}
             </p>
             <TeamResults round={round} rows={rows} />
-            <RoundHistory rounds={rounds} readOnly={preview} onDelete={deleteRound} />
+            <RoundHistory
+              rounds={rounds}
+              readOnly={preview}
+              onDelete={deleteRound}
+              // The card goes with its last round: to the one just above it, not the page's top.
+              onEmpty={() => askRef.current?.querySelector("button") ?? placeOnEmptiedPage()}
+            />
           </SectionCard>
         )}
       </div>

@@ -311,6 +311,49 @@ describe("words without AI", () => {
     expect(capped).toMatchObject({ once: 1, past: 1 });
   });
 
+  it("counts a filler word that is somebody's whole answer, in every post that uses it", () => {
+    const texts = ["good", "Good!", "very good", "good pace", "bad", "No", "no", "the", "slow"];
+    const view = (list: string[]) =>
+      wordCloudView(list, { answers: true }).words.map((w) => [w.word, w.count]);
+    expect(view(texts)).toEqual([
+      ["good", 4],
+      ["no", 2],
+    ]);
+    expect(view(["bad", "slow"])).toEqual([
+      ["bad", 1],
+      ["slow", 1],
+    ]);
+    // A grammar word counts only where it is the whole answer.
+    expect(view(["No", "no", "no tests", "no time for docs"])).toEqual([["no", 2]]);
+    // Nobody answers with it alone: filler stays out, and so do grammar words in a sentence.
+    expect(view(["A good pace", "The good pace", "how is it"])).toEqual([["pace", 2]]);
+    // Notes aren't answers: the plain cloud drops filler as before.
+    expect(wordCloud(texts).map((w) => w.word)).toEqual(["pace", "slow"]);
+  });
+
+  it("leaves links and email addresses out of the cloud, the groups and the duplicates", () => {
+    const linked = [
+      { id: "a", text: "Slides https://files.example.com/x/one.pdf" },
+      { id: "b", text: "Ask ann@example.com about pairing" },
+      { id: "c", text: "Recording https://files.example.com/x/two.pdf" },
+    ];
+    expect(wordCloud(linked.map((p) => p.text)).map((w) => w.word)).toEqual([
+      "ask",
+      "pairing",
+      "recording",
+      "slides",
+    ]);
+    expect(keywordGroups(linked)).toEqual([]);
+    // A post that is only a link still counts as one: three of five isn't nearly all of them.
+    const builds = ["Slow builds", "Builds again", "Builds!", "https://a.example/x", "b@c.example"];
+    expect(
+      keywordGroups([...builds, "Too many meetings"].map((text, i) => ({ id: `p${i}`, text }))).map(
+        (g) => [g.name, g.postIds.length]
+      )
+    ).toEqual([["Builds", 3]]);
+    expect(duplicateGroups(linked)).toEqual([]);
+  });
+
   it("counts each text merged into a post as its own post, so a merge keeps the mentions (T122)", () => {
     let s = sessionFromDraft(
       { prompt: "Concerns?", posts: "Delay\nDelay\ndelay\nQuality" },

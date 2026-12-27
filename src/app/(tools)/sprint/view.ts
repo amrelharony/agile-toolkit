@@ -41,7 +41,14 @@ import {
   type Tile,
   type TileId,
 } from "@/lib/sprints/hub-view";
-import { CEREMONY_HREF, CEREMONY_LABEL, type CeremonyKind } from "@/lib/sprints/cadence";
+import {
+  CEREMONY_HREF,
+  CEREMONY_LABEL,
+  nextCeremonies,
+  type CeremonyCadence,
+  type CeremonyKind,
+  type CeremonyOccurrence,
+} from "@/lib/sprints/cadence";
 import { dayForDate, hasSyntheticDates, sprintLengthDays, todayIso } from "@/lib/sprints/series";
 import {
   remainingToday,
@@ -391,6 +398,24 @@ export function flowCards(input: CockpitInput): FlowCard[] {
   }
 
   return [planning, daily, refinement, reviewCard, retroCard];
+}
+
+/**
+ * The next one or two ceremonies `sprint` still has. A cancelled sprint has
+ * none, and one closed before its last day has only its review and retro
+ * ahead: there is nothing left in it to plan, refine or sync on.
+ */
+export function upcomingCeremonies(
+  sprint: Sprint,
+  cadence: CeremonyCadence,
+  now: Date,
+  limit = 2
+): CeremonyOccurrence[] {
+  if (sprint.status === "cancelled") return [];
+  if (sprint.status !== "completed") return nextCeremonies(sprint, cadence, now, limit);
+  return nextCeremonies(sprint, cadence, now, Number.POSITIVE_INFINITY)
+    .filter((o) => o.kind === "review" || o.kind === "retro")
+    .slice(0, limit);
 }
 
 /* ── Blockers ──────────────────────────────────────────────────────────── */

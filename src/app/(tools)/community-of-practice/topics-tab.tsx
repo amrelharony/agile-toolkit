@@ -95,6 +95,9 @@ function usePollModule(): PollModule | null {
   return mod;
 }
 
+/** A stepper that can't step: greyed, but still focusable. */
+const STEP_OFF = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+
 /** What the page says when the kit's topic rule refuses a topic. */
 export const TOPIC_REFUSAL_TEXT: Record<TopicRefusal | "blank", string> = {
   // The cap counts every stored topic, dropped and done ones too: only a delete frees a place.
@@ -163,10 +166,15 @@ function TopicRow({
   const planned = example ? [] : plansFromTopic(plans, topic.id);
   /** Why the last change to this topic wasn't saved (gone, or too big to save). */
   const [problem, setProblem] = useState<string | null>(null);
+  // Typed votes that come down to the ones it has save nothing: a new round shows those again.
+  const [votesRound, setVotesRound] = useState(0);
 
   const setVotes = (votes: number) => {
     const n = clampVotes(votes);
-    if (n === topic.votes) return;
+    if (n === topic.votes) {
+      setVotesRound((r) => r + 1);
+      return;
+    }
     const w = write((cur, now) => withTopicPatch(cur, topic.id, (t) => ({ ...t, votes: n }), now));
     setProblem(w.ok ? null : w.message);
     if (!w.ok) return;
@@ -212,14 +220,17 @@ function TopicRow({
             </p>
           )}
         </div>
+        {/* A stepper that can't step stays focusable, so the last press never drops focus. */}
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           <IconButton
             label={`Take a vote from ${words}`}
             icon={<Minus className="h-4 w-4" />}
-            disabled={topic.votes <= 0}
+            aria-disabled={topic.votes <= 0 || undefined}
             onClick={() => setVotes(topic.votes - 1)}
+            className={STEP_OFF}
           />
           <BlurInput
+            key={votesRound}
             aria-label={`Votes for ${words}`}
             type="number"
             inputMode="numeric"
@@ -235,8 +246,9 @@ function TopicRow({
           <IconButton
             label={`Add a vote to ${words}`}
             icon={<Plus className="h-4 w-4" />}
-            disabled={topic.votes >= 999}
+            aria-disabled={topic.votes >= 999 || undefined}
             onClick={() => setVotes(topic.votes + 1)}
+            className={STEP_OFF}
           />
         </div>
       </div>

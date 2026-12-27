@@ -61,6 +61,7 @@ import {
 } from "@/lib/adkar/lean-change";
 import { cleanDay, dayText } from "@/lib/adkar/read";
 import { ADKAR_AI_SENDS } from "@/lib/site/org-disclosure";
+import { cutText } from "@/lib/utils/cut-text";
 import type { Validation } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
@@ -79,7 +80,7 @@ const DECISION_OPTIONS = LEAN_CHANGE_DECISIONS.map((d) => ({
 /** One line on one line, for names in controls. */
 const short = (text: string, max = 60) => {
   const one = text.replace(/\s+/g, " ").trim();
-  return one.length > max ? `${one.slice(0, max - 1).trimEnd()}…` : one;
+  return one.length > max ? `${cutText(one, max - 1).trimEnd()}…` : one;
 };
 
 const newId = () => `lean_${crypto.randomUUID().slice(0, 12)}`;
@@ -380,7 +381,8 @@ export function LeanChange({ initiative: i, lens }: { initiative: AdkarInitiativ
                 className="flex items-start gap-2 rounded-md border border-border bg-card px-3 py-2"
               >
                 <p className="min-w-0 flex-1 break-words text-sm text-text">
-                  {x.text}
+                  {/* Its own direction: after Arabic words the day broke off from its month. */}
+                  <bdi>{x.text}</bdi>
                   {x.on ? <span className="text-xs text-sub"> · {dayText(x.on)}</span> : null}
                 </p>
                 <IconButton

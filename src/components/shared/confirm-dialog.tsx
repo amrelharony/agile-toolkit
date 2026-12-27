@@ -31,6 +31,8 @@ export interface ConfirmDialogProps {
   onConfirm: () => void;
   /** More to read or do before deciding, between the description and the buttons. */
   children?: React.ReactNode;
+  /** Where focus goes when the button that opened this can't take it back (it went, or is disabled). */
+  fallbackFocus?: () => readonly HTMLElement[];
 }
 
 /**
@@ -50,11 +52,13 @@ export function ConfirmDialog({
   picture = tone === "danger" ? AMR_ERASE_CHECK : undefined,
   onConfirm,
   children,
+  fallbackFocus,
 }: ConfirmDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="max-w-md"
+        fallbackFocus={fallbackFocus}
         {...(description ? {} : { "aria-describedby": undefined })}
       >
         <div className="flex items-center gap-3">

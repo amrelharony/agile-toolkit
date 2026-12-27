@@ -8,6 +8,7 @@ import {
   TOOL_KEYWORDS,
 } from "@/lib/search/tool-search";
 import { buildKbIndex, matchKb } from "@/lib/search/kb-core";
+import { JOBS } from "@/lib/constants/jobs";
 import { getToolById, tools } from "@/lib/constants/tools";
 import { getVisibleTools, isShelved, isVipOnly } from "@/lib/tools/catalog";
 
@@ -188,6 +189,32 @@ describe("searchTools", () => {
   );
 
   // Flow Games adds "kanban game" and "wip game": the board itself stays first.
+  it("opens the home page's own jobs with the tool each names", () => {
+    for (const job of JOBS) {
+      // What the palette's Enter opens: the first row, said in any case.
+      const { main } = searchToolGroups(job.title.toLowerCase(), 8, false);
+      expect(main[0]?.id, job.title).toBe(job.primaryToolId);
+    }
+  });
+
+  it.each([
+    ["burn down", "burndown"],
+    ["Burn-down chart", "burndown"],
+    ["burn up", "burnup"],
+    ["icebreaker", "icebreaker"],
+    ["plan the sprint", "sprint-planning"],
+    ["a/b test", "ab-calculator"],
+    ["mind map", "canvas"],
+    ["flowchart", "canvas"],
+    ["learn scrum", "scrum-guide"],
+    ["vacation", "capacity-planner"],
+    ["when will it be done", "release-planner"],
+    ["experiment", "hypothesis-tracker"],
+  ])("lists the right tool in the first rows for %j", (query, id) => {
+    const { main } = searchToolGroups(query, 12, false);
+    expect(main.slice(0, 3).map((t) => t.id)).toContain(id);
+  });
+
   it("still ranks the Kanban board first for 'kanban'", () => {
     expect(ids("kanban", 1)).toEqual(["kanban"]);
   });
@@ -288,7 +315,7 @@ describe("a query that names a tool outright", () => {
       "Squad Health Checks",
       "health",
       // An alias names its tool only as the whole query.
-      "A/B test",
+      "A/B test results",
       "AB testing",
       "a b c",
       "ab calc",
@@ -310,7 +337,7 @@ describe("a query that names a tool outright", () => {
     ["error budget"],
     ["estimate story points"],
     ["sprint review demo"],
-    ["burn down chart"],
+    ["burn down by severity"],
     ["ab test"],
     ["AB testing"],
   ])("keeps the matcher's order for %j", (query) => {

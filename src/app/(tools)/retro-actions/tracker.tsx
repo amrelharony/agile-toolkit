@@ -13,6 +13,7 @@ import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -63,7 +64,7 @@ import {
 } from "./follow-through";
 import { actionsToCsv } from "./csv";
 import { actionsToMarkdown } from "./markdown";
-import { EVERYONE, NO_OWNER, matchesOwner, ownerOptions } from "./owners";
+import { EVERYONE, NO_OWNER, matchesOwner, ownerLabel, ownerOptions } from "./owners";
 import { QuickAddForm } from "./quick-add";
 import { retroActionsVerdict } from "./verdict";
 import { archivedRetroCount, recurringThemes } from "@/lib/retro/recurring-themes";
@@ -72,14 +73,17 @@ export const TOOL_ID = "retro-actions";
 
 // Recharts loads with the chart, not the page; the fixed-height box
 // reserves the space while it does.
-const FollowThroughChart = dynamic(() => import("./charts").then((m) => m.FollowThroughChart), {
-  ssr: false,
-});
+const FollowThroughChart = dynamic(
+  part(() => import("./charts").then((m) => m.FollowThroughChart)),
+  {
+    ssr: false,
+  }
+);
 
 // The recurring themes load with their panel, not the page: its Ask Amr
 // brings the AI kit and the task's schemas, which the page needs no sooner.
 const RecurringThemesPanel = dynamic(
-  () => import("./recurring-themes-panel").then((m) => m.RecurringThemesPanel),
+  part(() => import("./recurring-themes-panel").then((m) => m.RecurringThemesPanel)),
   { ssr: false }
 );
 
@@ -542,11 +546,15 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
                 >
                   <option value={EVERYONE}>Everyone</option>
                   {owners.map((o) => (
-                    <option key={o.name} value={o.name}>
-                      {o.open > 0 ? `${o.name} (${o.open} open)` : o.name}
+                    <option key={o.name} value={o.name} dir="auto">
+                      {ownerLabel(o)}
                     </option>
                   ))}
-                  {ownerMissing && <option value={owner}>{owner}</option>}
+                  {ownerMissing && (
+                    <option value={owner} dir="auto">
+                      {owner}
+                    </option>
+                  )}
                   <option value={NO_OWNER}>
                     {unowned > 0 ? `No owner (${unowned} open)` : "No owner"}
                   </option>

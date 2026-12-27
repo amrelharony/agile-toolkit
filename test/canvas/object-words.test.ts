@@ -6,7 +6,13 @@
 import { describe, expect, it } from "vitest";
 import { describeObject, objectText, searchObjects } from "@/lib/whiteboard/search";
 import { objectWords } from "@/lib/whiteboard/object-words";
-import { shapeFixture, stickyFixture, tableFixture, textFixture } from "./object-fixtures";
+import {
+  embedFixture,
+  shapeFixture,
+  stickyFixture,
+  tableFixture,
+  textFixture,
+} from "./object-fixtures";
 
 const RULE = "if a < b and c > d then stop";
 
@@ -46,5 +52,32 @@ describe("the words on an object", () => {
   it("finds a box by a word inside the angle brackets", () => {
     const box = shapeFixture("rect", { id: "box", content: RULE });
     expect(searchObjects([box], "b and c").map((h) => h.id)).toEqual(["box"]);
+  });
+});
+
+describe("an embed", () => {
+  // Longer than 60 characters: the CSV, Find and the AI prompts had it cut there.
+  const src = "https://www.figma.com/design/AbC123DeF456/Checkout-flow-redesign?node-id=12-345";
+  const file = embedFixture({ id: "file", src, kind: "figma" });
+
+  it("has the board's name for it and its whole address", () => {
+    expect(objectText(file)).toBe(`[Embed (Figma file): ${src}]`);
+    expect(objectText(embedFixture())).toBe(
+      "[Embed (YouTube video): https://www.youtube.com/watch?v=dQw4w9WgXcQ]"
+    );
+  });
+
+  it("is found by the end of its address, by its name and by the word embed", () => {
+    for (const query of ["node-id=12-345", "Figma file", "embed", src]) {
+      const hits = searchObjects([file], query);
+      expect(hits.map((h) => [h.id, h.kind])).toEqual([["file", "Figma file"]]);
+    }
+  });
+
+  it("is said to a screen reader by the name the board shows", () => {
+    expect(describeObject(embedFixture())).toBe("YouTube video");
+    expect(describeObject(embedFixture({ kind: "generic", locked: true }))).toBe(
+      "Web page, locked"
+    );
   });
 });

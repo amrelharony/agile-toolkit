@@ -32,6 +32,7 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Textarea } from "@/components/ui/textarea";
 import { useToday } from "@/hooks/use-today";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { ProductGoal, Story } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -522,8 +523,7 @@ export function GoalBoard({
 
 /** The vision, saved when the field loses focus. */
 function VisionField({ vision, onCommit }: { vision: string; onCommit: (v: string) => void }) {
-  const [draft, setDraft] = useState(vision);
-  useEffect(() => setDraft(vision), [vision]);
+  const [draft, setDraft] = useTypedDraft(vision);
   return (
     <Field
       label="Product vision"

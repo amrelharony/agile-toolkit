@@ -77,6 +77,7 @@ function MemberRow({
   // A note-first placeholder from an older build has no mood yet.
   const real = entry && !entry.isPlaceholder ? entry : undefined;
   const [note, setNote] = useState(entry?.note ?? "");
+  const [inNote, setInNote] = useState(false);
   const groupRef = useRef<HTMLDivElement>(null);
   // The day and note last shown, and the last day shown while it was today.
   const last = useRef({ day, live: today, saved: entry?.note ?? "" });
@@ -84,9 +85,11 @@ function MemberRow({
     const was = last.current;
     const saved = entry?.note ?? "";
     last.current = { day, live: day === today ? day : was.live, saved };
-    // Moved on by the clock at midnight: a note typed and not saved yet stays.
+    // A note typed and not saved yet stays when the clock moves on at midnight,
+    // or when another device saves one for the same person and day.
     const byClock = was.day !== day && was.day === was.live && day === today;
-    if (byClock && !saved && note !== was.saved) return;
+    const unsaved = note !== was.saved && note.trim() !== saved.trim();
+    if (unsaved && (was.day === day || (byClock && !saved))) return;
     setNote(saved);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when another note is shown, not per keystroke
   }, [entry?.note, day]);
@@ -96,11 +99,16 @@ function MemberRow({
     onFocusTaken();
   }, [takeFocus, onFocusTaken]);
 
-  const typedOnly = !real && note.trim().length > 0;
+  // Leaving the box saves the note on a check-in; one typed before there was a
+  // check-in (here, or from another device meanwhile) waits for a face.
+  const waiting =
+    note.trim() !== "" && (!real || (!inNote && note.trim() !== (real.note ?? "").trim()));
   return (
     <li className="space-y-2 rounded-lg border border-border bg-bg p-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="w-full min-w-0 text-sm text-text sm:w-40 sm:truncate">{member.name}</span>
+        <span className="w-full min-w-0 text-sm text-text [overflow-wrap:anywhere] sm:w-40">
+          {member.name}
+        </span>
         <div
           ref={groupRef}
           role="group"
@@ -144,7 +152,9 @@ function MemberRow({
         maxLength={MOOD_NOTE_MAX}
         disabled={readOnly}
         onChange={(e) => setNote(e.target.value)}
+        onFocus={() => setInNote(true)}
         onBlur={() => {
+          setInNote(false);
           // An existing check-in takes the note in place; without one it waits for a face.
           if (real && note.trim() !== (real.note ?? "")) onNote(note);
         }}
@@ -153,7 +163,7 @@ function MemberRow({
         className="resize-none bg-surface text-xs"
         aria-label={`Note for ${member.name}`}
       />
-      {typedOnly && (
+      {waiting && (
         <p className="text-xs text-sub">
           Pick a face to save the note with {member.name}&apos;s mood.
         </p>

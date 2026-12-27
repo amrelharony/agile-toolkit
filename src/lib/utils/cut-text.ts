@@ -17,3 +17,9 @@ export function cutText(text: string, max: number): string {
   const last = cut.charCodeAt(cut.length - 1);
   return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
 }
+
+/** `text` on one line, at most `max` characters, ending in "…" when it was longer. */
+export function shortText(text: string, max: number): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > max ? `${cutText(line, max - 1).trimEnd()}…` : line;
+}

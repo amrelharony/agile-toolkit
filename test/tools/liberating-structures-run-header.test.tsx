@@ -153,3 +153,30 @@ describe("a workshop run's question", () => {
     expect(toast).not.toHaveBeenCalled();
   });
 });
+
+describe("a box whose words a run can't keep", () => {
+  const type = (label: string, value: string) => {
+    const box = screen.getByLabelText(label);
+    fireEvent.change(box, { target: { value } });
+    fireEvent.blur(box);
+  };
+  const shows = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
+
+  it("says why and shows what is saved again", async () => {
+    await mount();
+    type("People", "99999");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "People: a whole number from 2 to 10,000. “99999” wasn't saved."
+    );
+    expect(shows("People")).toBe("8");
+    type("What it's about", " ");
+    expect(screen.getByRole("alert")).toHaveTextContent("the title can't be empty");
+    expect(shows("What it's about")).toBe("Trunk-based work");
+    // A year left half typed.
+    type("Day", "0202-12-30");
+    expect(screen.getByRole("alert")).toHaveTextContent("Day: check the year. It wasn't saved.");
+    expect(shows("Day")).toBe("");
+    expect(row("wsrun_head")).toMatchObject({ people: 8, title: "Trunk-based work" });
+    expect(row("wsrun_head")?.date).toBeUndefined();
+  });
+});

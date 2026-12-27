@@ -190,7 +190,7 @@ export function peopleCsv(people: readonly TeamTimePerson[], roster: readonly Te
     headers: ["Name", "Time zone", "Start", "End", "Working days", "Office days", "Office"],
     rows: people.map((p) => [
       personName(p, roster),
-      p.timeZone,
+      currentZoneName(p.timeZone),
       p.start,
       p.end,
       daysLabel(p.workingDays),

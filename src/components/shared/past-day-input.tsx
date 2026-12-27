@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { isIsoDate } from "@/lib/sprints/calendar";
 
 /** With no other floor: a half-typed year ("0202-12-30") is a real day too. */
@@ -31,8 +31,7 @@ export function PastDayInput({
   onCommit: (day: string) => void;
   className?: string;
 }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [draft, setDraft] = useTypedDraft(value);
   const inRange = (d: string) => isIsoDate(d) && d <= max && d >= min;
   return (
     <Input

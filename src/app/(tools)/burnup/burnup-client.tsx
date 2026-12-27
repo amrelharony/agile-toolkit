@@ -16,6 +16,7 @@ import { ChartCard } from "@/components/shared/chart-card";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
@@ -66,9 +67,12 @@ import { burnupView } from "./view";
 
 // Recharts loads with the chart, not the page. ChartCard reserves the
 // chart's height while the chunk loads.
-const BurnupChart = dynamic(() => import("./charts").then((m) => m.BurnupChart), {
-  ssr: false,
-});
+const BurnupChart = dynamic(
+  part(() => import("./charts").then((m) => m.BurnupChart)),
+  {
+    ssr: false,
+  }
+);
 
 type Log = HistoryLogger["log"];
 
@@ -233,7 +237,10 @@ function BurnupLog({
                 className="min-touch-coarse h-9 w-9 justify-self-end disabled:opacity-30 sm:order-last"
               />
 
-              <div className="col-span-2 sm:col-span-1">
+              {/* The column headings are for a wider screen: on a phone each box
+                  says which number it takes. */}
+              <div className="col-span-2 space-y-1 sm:col-span-1">
+                <span className="text-xs text-sub sm:hidden">Scope (total pts)</span>
                 <DraftInput
                   id={inputId(e.day)}
                   type="number"
@@ -250,11 +257,17 @@ function BurnupLog({
                   className="font-data focus:border-accent-magenta/50 focus:ring-accent-magenta/20"
                 />
                 {planScope && (
-                  <DerivedCaption id={scopeCaptionId} value={e.scopeInForce} from="the plan" />
+                  <DerivedCaption
+                    id={scopeCaptionId}
+                    value={e.scopeInForce}
+                    // Without a plan it is what Burndown's first reading says is left.
+                    from={e.scopeInForce === sprint.pointsPlanned ? "the plan" : "Burndown"}
+                  />
                 )}
               </div>
 
-              <div className="col-span-2 sm:col-span-1">
+              <div className="col-span-2 space-y-1 sm:col-span-1">
+                <span className="text-xs text-sub sm:hidden">Completed (pts)</span>
                 <DraftInput
                   type="number"
                   inputMode="decimal"

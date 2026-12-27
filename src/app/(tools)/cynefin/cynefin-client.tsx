@@ -21,15 +21,10 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { sendHandoff } from "@/lib/handoffs/send";
 import { HYPOTHESIS_TRACKER_ID } from "@/lib/handoffs/targets/hypothesis";
 import type { HandoffLink } from "@/lib/handoffs/types";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type {
-  CynefinDomain,
-  CynefinItem,
-  HypothesisTracker,
-  WhiteboardObject,
-} from "@/lib/stores/workspace-types";
+import type { CynefinDomain, CynefinItem, HypothesisTracker } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { undoable } from "@/lib/utils/undoable";
 import {
   DOMAINS,
   DOMAIN_IDS,
@@ -47,36 +42,6 @@ import { DOMAIN_TONE, SenseForm, type NewCynefinItem } from "./sense-form";
 
 const NO_ITEMS: CynefinItem[] = [];
 const NO_TRACKERS: HypothesisTracker[] = [];
-
-/** A canvas card's link to an item, as the delete found it. */
-type CardLink = { id: string; sourceRef: NonNullable<WhiteboardObject["sourceRef"]> };
-
-/** The canvas cards pinned to item `id` (the store's delete unpins them). */
-function cardLinksTo(id: string): CardLink[] {
-  return (useWorkspaceStore.getState().whiteboardObjects ?? []).flatMap((o) =>
-    o.sourceRef && o.sourceRef.tool === "cynefin" && o.sourceRef.entityId === id
-      ? [{ id: o.id, sourceRef: o.sourceRef }]
-      : []
-  );
-}
-
-/**
- * Re-pin cards a delete unpinned (its Undo), each only while it is still
- * there and unpinned, as lib/decisions/store's restoreDecisionRecord does.
- */
-function repinCards(cards: readonly CardLink[]): void {
-  if (cards.length === 0) return;
-  const objects = new Map(
-    (useWorkspaceStore.getState().whiteboardObjects ?? []).map((o) => [o.id, o])
-  );
-  const at = new Date().toISOString();
-  const back = cards.flatMap(({ id, sourceRef }) => {
-    const o = objects.get(id);
-    // version + updatedAt bump so peers accept the change (last write wins).
-    return o && !o.sourceRef ? [{ ...o, sourceRef, version: o.version + 1, updatedAt: at }] : [];
-  });
-  if (back.length > 0) useWorkspaceStore.getState().upsertWhiteboardObjects(back);
-}
 
 /**
  * Cynefin: place each problem in a domain to choose how to act on it.
@@ -157,18 +122,15 @@ export function CynefinClient() {
     const board = DOMAIN_IDS.flatMap((d) => grouped[d]);
     const at = board.findIndex((x) => x.id === it.id);
     const neighbour = board[at + 1] ?? board[at - 1];
-    // The store unpins the item's canvas cards; Undo pins them back.
-    const cards = cardLinksTo(it.id);
     if (neighbour) focusNext.current = itemControlId("delete", neighbour.id);
-    undoable({
-      label: `Deleted “${it.title}”`,
-      apply: () => {
+    // Undo puts it back in its place in the domain, and re-pins the canvas
+    // cards the store unpinned.
+    removeRowWithUndo({
+      name: it.title,
+      lists: ["cynefinItems"],
+      remove: () => {
         ws().removeCynefinItem(it.id);
         record(it.id, CYNEFIN_ACTIONS.ITEM_REMOVED, { id: it.id });
-      },
-      revert: () => {
-        ws().upsertCynefinItem(it);
-        repinCards(cards);
       },
     });
     if (!neighbour) {

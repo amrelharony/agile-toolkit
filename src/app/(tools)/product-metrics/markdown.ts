@@ -16,6 +16,7 @@ import {
   metricChips,
   metricProgress,
   metricTrend,
+  noLeakText,
   northStarView,
   pctText,
   pointsText,
@@ -111,7 +112,7 @@ export function toMarkdown({
       funnel.nested
         ? funnel.leakiest
           ? `Leakiest stage: ${AARRR_LABEL[funnel.leakiest]}.`
-          : "No leakiest stage yet."
+          : noLeakText(funnel)
         : "These counts don't nest: check the period's numbers.",
       ""
     );

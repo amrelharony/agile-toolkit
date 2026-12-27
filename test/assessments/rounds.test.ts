@@ -304,6 +304,14 @@ describe("the small helpers", () => {
       )
     ).toBe("Round 2");
     expect(defaultRoundName(undefined, "team-assessments", "_sample")).toBe("Round 1");
+    // Round 1 of three was deleted: the next is not a second "Round 3".
+    expect(
+      defaultRoundName(
+        [round({ name: "Round 2" }), round({ name: "Round 3" })],
+        "team-assessments",
+        "_sample"
+      )
+    ).toBe("Round 4");
     expect(roundDateProblem("2026-11-02", "2026-11-30")).toBeNull();
     expect(roundDateProblem("2026-11-30", "2026-11-30")).toBeNull();
     expect(roundDateProblem("2026-12-01", "2026-11-30")).toMatch(/future/);

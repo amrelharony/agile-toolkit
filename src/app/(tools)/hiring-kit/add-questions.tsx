@@ -5,6 +5,7 @@ import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "reac
 import { Library, PenLine } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import type { AiSource } from "@/lib/ai/task-types";
@@ -34,9 +35,12 @@ import { SELECT_CLASS } from "./fields";
 import type { HiringHandle } from "./hiring-handle";
 import { QuestionForm } from "./question-form";
 
-const BankDialog = dynamic(() => import("./bank-dialog").then((m) => m.BankDialog), {
-  ssr: false,
-});
+const BankDialog = dynamic(
+  part(() => import("./bank-dialog").then((m) => m.BankDialog)),
+  {
+    ssr: false,
+  }
+);
 
 /** What the page can ask of the panel: show a competency and move focus to it. */
 export interface AddQuestionsHandle {
@@ -70,6 +74,7 @@ export const AddQuestions = forwardRef<
   const [problem, setProblem] = useState<string | null>(null);
   const selectRef = useRef<HTMLSelectElement>(null);
   const bankRef = useRef<HTMLButtonElement>(null);
+  const writeRef = useRef<HTMLButtonElement>(null);
   const askRef = useRef<HTMLDivElement>(null);
 
   const competency =
@@ -161,6 +166,7 @@ export const AddQuestions = forwardRef<
         <>
           <div className="flex flex-wrap items-start gap-2">
             <Button
+              ref={writeRef}
               type="button"
               variant="outline"
               size="sm"
@@ -227,7 +233,10 @@ export const AddQuestions = forwardRef<
                 announce(`Added a question for ${competency.name}.`);
                 return true;
               }}
-              onCancel={() => setWriting(false)}
+              onCancel={() => {
+                setWriting(false);
+                writeRef.current?.focus();
+              }}
             />
           )}
         </>

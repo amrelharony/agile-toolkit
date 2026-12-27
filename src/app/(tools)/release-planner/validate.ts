@@ -69,6 +69,16 @@ export const validateItemCount: NumberCheck = (raw) => {
   return { ok: true, values: n };
 };
 
+/**
+ * What's wrong with a typed day's year, or null (blank included). A date box
+ * hands over "0002-01-03" for a year left half typed, which the forecast read
+ * as 1902, and "20270-01-03" for one digit too many. The years are those of a
+ * sprint's own dates (lastDayProblem).
+ */
+export function yearProblem(day: string): string | null {
+  return day && !/^20\d\d-/.test(day) ? "Check the year." : null;
+}
+
 /** Sprint length: a whole number of days, 1 to 90 (the forecast action's range too). */
 export const validateSprintLength: NumberCheck = (raw) => {
   const n = parseNumber(raw);

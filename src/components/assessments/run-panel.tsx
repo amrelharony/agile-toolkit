@@ -50,6 +50,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
 import type { LiveVoteRoom } from "@/components/collab/vote-room/vote-round-panel";
+import { part } from "@/components/shared/page-part";
 import { questionnaireOf } from "@/lib/assessments/questionnaire";
 import {
   draftFromVoteResult,
@@ -71,7 +72,9 @@ import { SelfCheckForm } from "./self-check-form";
 
 /** The vote kit, loaded only when a room way is offered. */
 const VoteRoundPanel = dynamic(
-  () => import("@/components/collab/vote-room/vote-round-panel").then((m) => m.VoteRoundPanel),
+  part(() =>
+    import("@/components/collab/vote-room/vote-round-panel").then((m) => m.VoteRoundPanel)
+  ),
   { loading: () => <p className="text-sm text-sub">Preparing the round…</p> }
 );
 

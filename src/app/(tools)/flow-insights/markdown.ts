@@ -105,10 +105,12 @@ export function toMarkdown(x: FlowInsights, today: string): string {
   const notes: string[] = [];
   if (x.totals.guessed > 0) {
     notes.push(
-      `${x.totals.guessed} of the ${x.totals.finished} finished items are sorted by a guess from their title, tags or the tool they came from.`
+      `${x.totals.guessed} of the ${x.totals.finished} finished items ${x.totals.guessed === 1 ? "is" : "are"} sorted by a guess from their title, tags or the tool they came from.`
     );
   }
-  if (x.totals.unsorted > 0) notes.push(`${x.totals.unsorted} aren't sorted yet.`);
+  if (x.totals.unsorted > 0) {
+    notes.push(`${x.totals.unsorted} ${x.totals.unsorted === 1 ? "isn't" : "aren't"} sorted yet.`);
+  }
   if (rows.length > 0) {
     notes.push(
       rows.some((r) => r.rough)

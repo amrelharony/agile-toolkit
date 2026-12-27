@@ -19,7 +19,12 @@ import {
 } from "@/lib/ai/tasks/liberating-structures.lite";
 import { useToolAi } from "@/lib/ai/use-tool-ai";
 import { isRunDay } from "@/lib/liberating-structures/run-head";
-import { RUN_PEOPLE_MAX, RUN_PEOPLE_MIN, oneLine } from "@/lib/liberating-structures/runs";
+import {
+  RUN_PEOPLE_MAX,
+  RUN_PEOPLE_MIN,
+  oneLine,
+  shortText,
+} from "@/lib/liberating-structures/runs";
 import { LS_RUN_INVITE_AI_SENDS } from "@/lib/site/workshop-disclosure";
 import { TOOL_TEXT_MAX, WORKSHOP_INVITE_MAX, type WorkshopRun } from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
@@ -32,6 +37,8 @@ import { INVITE_ASK_LABEL, INVITE_FALLBACK_LABEL } from "./components/invite-pan
 /** Said when the title is emptied: a run always says what it's about. */
 export const RUN_TITLE_NEEDED = "Say what the run is about: the title can't be empty.";
 export const RUN_PEOPLE_RANGE = `People: a whole number from ${RUN_PEOPLE_MIN} to ${RUN_PEOPLE_MAX.toLocaleString("en-GB")}.`;
+/** Said when the day typed is before 2000. */
+export const RUN_DAY_YEAR = "Day: check the year. It wasn't saved.";
 
 /** One field's label and control, stacked. */
 function Labelled({
@@ -61,6 +68,8 @@ export function RunHeader({ handle }: { handle: RunHandle }) {
   const ids = { title: useId(), date: useId(), people: useId(), invite: useId() };
   const problemId = useId();
   const [problem, setProblem] = useState<string | null>(null);
+  /** Bumped to put a box back to what is saved after a refusal, so it never shows what wasn't kept. */
+  const [tries, setTries] = useState({ title: 0, date: 0, people: 0 });
   const [drafts, setDrafts] = useState<{ items: string[]; source: AiSource } | null>(null);
   const askRef = useRef<HTMLDivElement>(null);
   const sends = ai.available || ai.reason === "loading";
@@ -68,6 +77,11 @@ export function RunHeader({ handle }: { handle: RunHandle }) {
   const patch = (fn: (r: WorkshopRun) => WorkshopRun) => {
     const w = write((cur, now) => ({ ...fn(cur), updatedAt: now }));
     setProblem(w.ok ? null : w.message);
+  };
+
+  const refuse = (box: keyof typeof tries, why: string) => {
+    setProblem(why);
+    setTries((t) => ({ ...t, [box]: t[box] + 1 }));
   };
 
   const setInvite = (text: string) => {
@@ -128,6 +142,7 @@ export function RunHeader({ handle }: { handle: RunHandle }) {
       <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,10rem)_minmax(0,7rem)]">
         <Labelled id={ids.title} label="What it's about">
           <BlurInput
+            key={tries.title}
             id={ids.title}
             value={run.title}
             maxLength={TOOL_TEXT_MAX.short}
@@ -136,7 +151,7 @@ export function RunHeader({ handle }: { handle: RunHandle }) {
             onCommit={(text) => {
               const title = cutText(oneLine(text), TOOL_TEXT_MAX.short);
               if (!title) {
-                setProblem(RUN_TITLE_NEEDED);
+                refuse("title", RUN_TITLE_NEEDED);
                 return;
               }
               patch((r) => ({ ...r, title }));
@@ -145,12 +160,18 @@ export function RunHeader({ handle }: { handle: RunHandle }) {
         </Labelled>
         <Labelled id={ids.date} label="Day">
           <BlurInput
+            key={tries.date}
             id={ids.date}
             type="date"
             value={run.date ?? ""}
+            aria-describedby={problem ? problemId : undefined}
             onCommit={(text) => {
               const day = text.trim();
-              if (day && !isRunDay(day)) return;
+              // A year left half typed ("0202") is a real day too.
+              if (day && (!isRunDay(day) || day < "2000-01-01")) {
+                refuse("date", RUN_DAY_YEAR);
+                return;
+              }
               patch((r) => {
                 const { date: _was, ...rest } = r;
                 void _was;
@@ -161,6 +182,7 @@ export function RunHeader({ handle }: { handle: RunHandle }) {
         </Labelled>
         <Labelled id={ids.people} label="People">
           <BlurInput
+            key={tries.people}
             id={ids.people}
             type="number"
             inputMode="numeric"
@@ -173,7 +195,7 @@ export function RunHeader({ handle }: { handle: RunHandle }) {
               const t = text.trim();
               const n = Number(t);
               if (t && (!/^\d+$/.test(t) || n < RUN_PEOPLE_MIN || n > RUN_PEOPLE_MAX)) {
-                setProblem(RUN_PEOPLE_RANGE);
+                refuse("people", `${RUN_PEOPLE_RANGE} “${shortText(t, 12)}” wasn't saved.`);
                 return;
               }
               patch((r) => {

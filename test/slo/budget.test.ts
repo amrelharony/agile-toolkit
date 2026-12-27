@@ -60,6 +60,14 @@ describe("the budget and what is used", () => {
     expect(s.leftPct).toBe(0);
   });
 
+  it("reads a window over ten years as ten years, and doesn't run past the last date", () => {
+    // One stored before the form refused it: this froze, then threw.
+    const endless = { ...SLO, windowDays: 99_999_999 };
+    const s = state(burns([1, 5]), endless);
+    expect(s.budget).toBeCloseTo(3650 * 1.44, 6);
+    expect(s.nextBack?.on).toBe(addDaysIso(TODAY, 3649));
+  });
+
   it("a 100% target has no budget until an error burns it", () => {
     const none = { ...SLO, target: 1 };
     expect(state([], none)).toMatchObject({ noBudget: true, burned: false });

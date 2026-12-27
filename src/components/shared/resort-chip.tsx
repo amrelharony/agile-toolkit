@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { ArrowDownUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -11,6 +12,9 @@ import { Button } from "@/components/ui/button";
  * It stands above the rows someone is tapping in, so it keeps its place
  * while there is nothing to say: showing up only then, it pushed the rows
  * down under the finger and the next tap hit another one.
+ *
+ * The button goes as the list is sorted, so focus moves to that place: the
+ * next Tab goes on into the list rather than back to the top of the page.
  */
 export function ResortChip({
   isStale,
@@ -22,13 +26,16 @@ export function ResortChip({
   /** What changed, plural: "Scores", "Ratings". */
   what?: string;
 }) {
+  const placeRef = useRef<HTMLDivElement>(null);
   return (
     // Always mounted, so the message is announced when it appears, and as
     // tall as its button (`size="sm"`): the text wraps beside it, not above.
     <div
+      ref={placeRef}
+      tabIndex={-1}
       role="status"
       aria-live="polite"
-      className="mb-2 flex min-h-9 items-center gap-2 text-xs text-sub pointer-coarse:min-h-11"
+      className="mb-2 flex min-h-9 items-center gap-2 rounded-sm text-xs text-sub focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring pointer-coarse:min-h-11"
     >
       {isStale && (
         <>
@@ -38,7 +45,10 @@ export function ResortChip({
             size="sm"
             variant="outline"
             className="shrink-0 gap-1"
-            onClick={onResort}
+            onClick={() => {
+              onResort();
+              placeRef.current?.focus({ preventScroll: true });
+            }}
           >
             <ArrowDownUp aria-hidden="true" />
             Re-sort

@@ -1,6 +1,6 @@
 import { fmt } from "@/lib/charts/chart-text";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
-import type { LowMoodStreak, MoodSummary } from "@/lib/team/mood";
+import type { LowMoodStreak, MoodMode, MoodSummary } from "@/lib/team/mood";
 
 /** "24 Oct" for a YYYY-MM-DD day. */
 export function shortDay(day: string): string {
@@ -33,10 +33,16 @@ export function streakSpan(s: Pick<LowMoodStreak, "start" | "end">): string {
 export function moodVerdict(
   summary: MoodSummary,
   streak: LowMoodStreak | null,
-  { days, trend }: { days: number; trend?: "rising" | "falling" | "unclear" | null }
+  {
+    days,
+    trend,
+    mode = "named",
+  }: { days: number; trend?: "rising" | "falling" | "unclear" | null; mode?: MoodMode }
 ): string {
   if (summary.checkIns === 0) {
-    return `No check-ins in the last ${days} days: pick a face for each person, or run an anonymous pulse.`;
+    // The anonymous mode has no list of people to pick a face for.
+    const how = mode === "anonymous" ? "" : "pick a face for each person, or ";
+    return `No check-ins in the last ${days} days: ${how}run an anonymous pulse.`;
   }
   if (streak) {
     return `Team mood has been low for ${streak.days} check-in days (${fmt(streak.average)} on average, ${streakSpan(streak)}): worth raising at the retro.`;

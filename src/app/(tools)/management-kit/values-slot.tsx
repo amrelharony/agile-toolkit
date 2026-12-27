@@ -50,7 +50,8 @@ import { useVoteRoomsAvailable } from "@/lib/realtime/vote-room/use-vote-room";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TeamValueSet } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
-import { focusFirstInvalid } from "@/lib/utils/form";
+import { focusFirstInvalid, unreadableInputs, unreadableMessage } from "@/lib/utils/form";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import { stillSaved } from "@/lib/utils/still-saved";
 import type { MkLiveRoom, MkLiveRoomRef } from "./live-slot";
@@ -96,6 +97,7 @@ export function ValuesSlot({
   /** The open room's subject, held from the moment it opens. */
   const [held, setHeld] = useState<TeamValueSet | null>(null);
   const [counting, setCounting] = useState(false);
+  const countRef = useRef<HTMLButtonElement>(null);
   const [note, setNote] = useState<string | null>(null);
   const wasOpen = useRef(false);
 
@@ -211,6 +213,8 @@ export function ValuesSlot({
     });
     setNote(null);
     setCounting(false);
+    // The form goes: back to the button that opened it.
+    focusSoon(() => countRef.current);
     return true;
   };
 
@@ -242,6 +246,7 @@ export function ValuesSlot({
             description: `Each person raises a hand for up to ${HANDS_EACH} values. Type how many hands each got.`,
             action: (
               <Button
+                ref={countRef}
                 type="button"
                 variant="outline"
                 className="gap-1.5"
@@ -316,8 +321,13 @@ function HandCounts({
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const check = validateHandCounts(set.shortlist, draft);
-    if (!check.ok) {
-      setErrors(check.errors);
+    // Text the browser can't read ("5-") comes as a blank, which counts as 0 hands.
+    const unread = unreadableInputs(formRef.current).map((el): [string, string] => [
+      el.name,
+      unreadableMessage(el),
+    ]);
+    if (!check.ok || unread.length > 0) {
+      setErrors({ ...(check.ok ? {} : check.errors), ...Object.fromEntries(unread) });
       setTimeout(() => focusFirstInvalid(formRef.current), 0);
       return;
     }
@@ -343,6 +353,7 @@ function HandCounts({
               {(props) => (
                 <Input
                   {...props}
+                  name={id}
                   type="number"
                   inputMode="numeric"
                   min={0}
@@ -362,6 +373,7 @@ function HandCounts({
         {(props) => (
           <Input
             {...props}
+            name="people"
             type="number"
             inputMode="numeric"
             min={1}

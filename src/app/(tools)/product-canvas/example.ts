@@ -18,6 +18,7 @@ import {
 import { hypothesisSentence } from "@/lib/product-canvas/model";
 import type { ProductCanvas, ProductCanvasItem, ProductGoal } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
+import { localDayFrom } from "@/lib/utils/local-day";
 
 export { EXAMPLE_STORY_TITLES, EXAMPLE_VISION };
 
@@ -39,7 +40,7 @@ const line = (
 /** The example canvases, stamped around `now`. */
 export function buildExample(now: Date = new Date()): ProductCanvas[] {
   const at = (days: number) => new Date(now.getTime() + days * 86_400_000).toISOString();
-  const day = (days: number) => at(days).slice(0, 10);
+  const day = (days: number) => localDayFrom(now, days);
   const stamp = (days: number) => ({ createdAt: at(days - 3), updatedAt: at(days) });
 
   const visionBoard: ProductCanvas = {

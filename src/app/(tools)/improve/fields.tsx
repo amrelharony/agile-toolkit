@@ -11,6 +11,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
 import { DayInput } from "@/components/shared/day-input";
 import { PersonPicker } from "@/components/team/person-picker";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import {
   IMPROVEMENT_STATUSES,
   IMPROVEMENT_UNIT_MAX,
@@ -20,6 +21,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { STATUS_LABEL, isDay } from "@/lib/improve/model";
 import { cn } from "@/lib/utils";
+import { numberText } from "@/lib/utils/typed-number";
 
 /** Matches <Input>: 44 px / 16 px on touch, 36 px / 14 px for a mouse at md+. */
 export const SELECT_CLASS =
@@ -98,8 +100,7 @@ export function PersonField({
   hideLabel?: boolean;
   className?: string;
 }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [draft, setDraft] = useTypedDraft(value);
   const box = useRef<HTMLDivElement>(null);
   // Saved when focus leaves the field (its input or "Add to the team").
   const commit = useRef(() => {});
@@ -160,9 +161,9 @@ export function ItemStatusSelect({
   );
 }
 
-/** A number typed into a box: undefined when blank, NaN when it isn't one. */
+/** A number typed into a box ("2,5" and "1,200" too): undefined when blank, NaN when it isn't one. */
 export function parseValue(raw: string): number | undefined {
-  const t = raw.trim().replace(",", ".");
+  const t = numberText(raw);
   if (!t) return undefined;
   return Number(t);
 }

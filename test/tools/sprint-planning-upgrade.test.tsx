@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { CapacityPlan, Sprint, Story } from "@/lib/stores/workspace-types";
+import type {
+  CapacityPlan,
+  Sprint,
+  SprintInterruptBuffer,
+  Story,
+} from "@/lib/stores/workspace-types";
 import { resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { OLD_BACKLOG_DEFAULTS } from "@/lib/prioritization/defaults";
 
@@ -52,6 +57,7 @@ import {
   forecastText,
   targetError,
   leftoverGroups,
+  leftoverReason,
   leftoverTitle,
   planFill,
   planWarnings,
@@ -229,6 +235,17 @@ describe("stories no sprint and no backlog holds", () => {
       ["Left over from Sprint 1", ["left-1", "left-2"], 8],
       ["In no sprint", ["st-todo", "st-wip", "st-dead"], 8],
     ]);
+  });
+
+  it("says why in the singular for a single story", () => {
+    const [group] = leftoverGroups([S1, S2], STORIES, "s2");
+    expect(leftoverReason(group)).toBe("Not done when Sprint 1 closed, so they are");
+    expect(leftoverReason({ ...group, stories: group.stories.slice(0, 1) })).toBe(
+      "Not done when Sprint 1 closed, so it is"
+    );
+    expect(leftoverReason({ stories: strays.slice(0, 1) })).toBe(
+      "Planned or started, but its sprint was removed or it never had one, so it is"
+    );
   });
 
   it("offers them on the page, to plan or to send back, with Undo", () => {
@@ -493,6 +510,11 @@ describe("the add-story form", () => {
       errors: { points: expect.stringContaining("0 or more") },
     });
     expect(validateStory({ title: "x", points: "abc" })).toMatchObject({ ok: false });
+    // "5-" in the number box: it reads as blank, and isn't one.
+    expect(validateStory({ title: "x", points: "", pointsBad: true })).toMatchObject({
+      ok: false,
+      errors: { points: expect.stringContaining("0 or more") },
+    });
     const long = validateStory({ title: "y".repeat(500), points: "1e6" });
     expect(long).toMatchObject({ ok: true, values: { points: 1e6 } });
     expect(long.ok && long.values.title).toHaveLength(200);
@@ -614,6 +636,67 @@ describe("Sprint Planning page", () => {
     );
     expect(hint()).toMatch(/enter that as days off/);
     expect(screen.getByTestId("export-markdown").textContent).toContain(hint());
+  });
+
+  it("refuses text a number box can't read, instead of taking it as blank", () => {
+    renderPlanning();
+    // As the browser reports "5-": blank, with badInput set.
+    const type = (field: HTMLElement, value: string, badInput = false) => {
+      Object.defineProperty(field, "validity", { configurable: true, value: { badInput } });
+      fireEvent.input(field, { target: { value } });
+    };
+    const unreadable = (field: HTMLElement) => {
+      type(field, "5");
+      type(field, "", true);
+    };
+    const sprint2 = () => state().sprints.find((s) => s.id === "s2");
+    const share = screen.getByLabelText("Buffer share (%)");
+    fireEvent.change(share, { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save the buffer" }));
+    unreadable(share);
+    fireEvent.click(screen.getByRole("button", { name: "Save the buffer" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a number.");
+    expect(sprint2()?.interruptBuffer).toEqual({ pct: 20 });
+
+    const count = state().stories.length;
+    fireEvent.change(screen.getByLabelText("New story"), { target: { value: "Pay by link" } });
+    const points = screen.getByRole("spinbutton", { name: "Points" });
+    unreadable(points);
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(state().stories).toHaveLength(count);
+    // The box cleared again is blank: a story not sized yet.
+    type(points, "");
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(state().stories).toHaveLength(count + 1);
+  });
+
+  it("keeps a buffer being typed when another tab saves one, the number with its unit", () => {
+    renderPlanning();
+    const buffer = () => state().sprints.find((s) => s.id === "s2")?.interruptBuffer;
+    const elsewhere = (interruptBuffer: SprintInterruptBuffer) =>
+      act(() =>
+        useWorkspaceStore.setState({
+          sprints: state().sprints.map((s) => (s.id === "s2" ? { ...s, interruptBuffer } : s)),
+        })
+      );
+    const mode = screen.getByLabelText("Keep for interrupts");
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Save the buffer" }));
+    // Untouched, it shows what the other tab saved, the unit with the number.
+    elsewhere({ points: 4 });
+    expect(mode).toHaveValue("points");
+    expect(screen.getByLabelText("Buffer points")).toHaveValue(4);
+    elsewhere({ pct: 20 });
+    fireEvent.change(screen.getByLabelText("Buffer share (%)"), { target: { value: "25.04" } });
+    elsewhere({ points: 6 });
+    expect(mode).toHaveValue("pct");
+    expect(screen.getByLabelText("Buffer share (%)")).toHaveValue(25.04);
+    save();
+    expect(buffer()).toEqual({ pct: 25 });
+    // Saved, it reads as it was kept, and follows again.
+    expect(screen.getByLabelText("Buffer share (%)")).toHaveValue(25);
+    elsewhere({ points: 6 });
+    save();
+    expect(buffer()).toEqual({ points: 6 });
   });
 
   it("carries the left-over stories over with their status, and Undo sends them back", () => {
@@ -871,6 +954,20 @@ describe("Sprint Planning page", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("shows a 0 saved with Enter as no points, and never puts it over points set elsewhere", () => {
+    renderPlanning();
+    const input = screen.getByLabelText("Points for Remove a saved card");
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: "0" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(story("b1")?.points).toBe(0);
+    expect(input).toHaveValue(null);
+    act(() => state().upsertStory({ ...story("b1")!, points: 8 }));
+    expect(input).toHaveValue(8);
+    act(() => input.blur());
+    expect(story("b1")?.points).toBe(8);
+  });
+
   it("doesn't count a blank row of an older general plan as a person", () => {
     useWorkspaceStore.setState({
       capacityPlans: [
@@ -1026,9 +1123,36 @@ describe("Sprint Planning page", () => {
     expect(within(rows[0]).getByText("Apple Pay")).toBeInTheDocument();
     expect(within(rows[0]).getByText("Rank 1")).toBeInTheDocument();
     expect(within(rows[1]).getByText("Remove a saved card")).toBeInTheDocument();
-    expect(within(rows[1]).getByText("Rank 3")).toBeInTheDocument();
+    // Second of the two, as the Prioritizer counts them: item 2 was deleted there.
+    expect(within(rows[1]).getByText("Rank 2")).toBeInTheDocument();
     // The stored stories keep the rank they were pulled in with.
     expect(story("b1")?.backlogRank).toBe(1);
+  });
+
+  it("shows no rank for a story whose item was deleted, and keeps its place in the list", () => {
+    // All three were pulled in at 1, 2, 3; then the second item was deleted.
+    const pulled = (rank: number, itemId: string) => ({
+      backlogRank: rank,
+      sourceRef: { tool: "prioritizer", id: itemId },
+    });
+    useWorkspaceStore.setState({
+      stories: STORIES.map((s) => ({
+        ...s,
+        ...(s.id === "b1" ? pulled(1, "i-remove") : {}),
+        ...(s.id === "b2" ? pulled(2, "i-gone") : {}),
+        ...(s.id === "b3" ? pulled(3, "i-fraud") : {}),
+      })),
+      backlogItems: [
+        { id: "i-remove", name: "Remove a saved card", rank: 1 },
+        { id: "i-fraud", name: "Fraud checks", rank: 3 },
+      ],
+    });
+    renderPlanning();
+    const rows = within(screen.getByRole("list", { name: "Backlog" })).getAllByRole("listitem");
+    const read = (row: HTMLElement) => row.textContent!.match(/Rank \d+/)?.[0];
+    expect(rows.map(read)).toEqual(["Rank 1", undefined, "Rank 2"]);
+    expect(within(rows[1]).getByText("Apple Pay")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Priority 8")).toBeInTheDocument();
   });
 
   it("says the imported stories follow the backlog's order, not WSJF alone", () => {

@@ -355,6 +355,23 @@ describe("How we work: the definition", () => {
     );
   });
 
+  it("doesn't clear a saved number for one the browser can't read", async () => {
+    seed({ defs: [{ id: WORKFLOW_DEFINITION_ID, board: "flow", sle: { days: 12, pct: 85 } }] });
+    renderBoard();
+    await section();
+    // "1e" in a number box: its value reads "", and only `validity` says something is typed.
+    type("Finish within (days)", "");
+    const days = screen.getByLabelText("Finish within (days)");
+    Object.defineProperty(days, "validity", { value: { badInput: true }, configurable: true });
+    save();
+    expect(def()?.sle).toEqual({ days: 12, pct: 85 });
+    expect(screen.getByText("Enter a number, or clear it.")).toBeInTheDocument();
+    // Cleared for good, the number goes.
+    Object.defineProperty(days, "validity", { value: { badInput: false }, configurable: true });
+    save();
+    expect(def()?.sle).toBeUndefined();
+  });
+
   it("saves the definition with Undo, and logs which parts changed", async () => {
     renderBoard();
     await section();
@@ -595,6 +612,27 @@ describe("How we work: STATIK", () => {
     expect(def()?.cadences).toBeUndefined();
     undoLast();
     expect(def()?.cadences).toHaveLength(1);
+  });
+
+  it("keeps the keyboard's place when a cadence is removed", async () => {
+    seed({
+      defs: [
+        {
+          id: WORKFLOW_DEFINITION_ID,
+          cadences: [
+            { id: "c1", name: "Replenishment", cadence: "weekly" },
+            { id: "c2", name: "Daily look", cadence: "daily" },
+          ],
+        },
+      ],
+    });
+    renderBoard();
+    await openTab("Design it (STATIK)");
+    fireEvent.click(await screen.findByRole("button", { name: /^7: Cadences/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove Replenishment" }));
+    expect(screen.getByRole("button", { name: "Remove Daily look" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Daily look" }));
+    expect(screen.getByLabelText("Meeting")).toHaveFocus();
   });
 
   it("takes back only its own change to the definition: a later save stays", async () => {

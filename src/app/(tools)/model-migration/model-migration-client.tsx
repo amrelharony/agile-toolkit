@@ -20,6 +20,9 @@ import { MIGRATION_ID, defaultMigration } from "@/lib/model-migration/default-mi
 import { generateModelMigrationPrompts } from "@/lib/ai-prompts/model-migration";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MODEL_MIGRATION_ACTIONS } from "@/lib/history/event-actions";
+import { cutText } from "@/lib/utils/cut-text";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { removeWithUndo } from "@/lib/utils/undoable";
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 
 // Synced workspace singleton (was isolated localStorage), so MCP migration
@@ -56,8 +59,12 @@ function useMigration() {
         ...c,
         steps: c.steps.map((s) => (s.id === id ? { ...s, done: !s.done } : s)),
       })),
-    removeStep: (id: string) =>
-      mutate((c) => ({ ...c, steps: c.steps.filter((s) => s.id !== id) })),
+    removeStep: ({ id, text }: ModelMigration["steps"][number]) =>
+      removeWithUndo<ModelMigration["steps"][number]>({
+        label: `Deleted “${text.length > 40 ? `${cutText(text, 39)}…` : text}”`,
+        update: (fn) => mutate((c) => ({ ...c, steps: fn(c.steps) })),
+        match: (s) => s.id === id,
+      }),
   };
 }
 
@@ -230,7 +237,7 @@ export function ModelMigrationClient() {
                     log(MODEL_MIGRATION_ACTIONS.STEP_TOGGLED, { id: s.id });
                   }}
                   aria-pressed={s.done}
-                  className="flex min-w-0 items-center gap-2 flex-1 text-left"
+                  className="flex min-w-0 items-center gap-2 flex-1 text-left [&>svg]:shrink-0"
                 >
                   {s.done ? (
                     <CheckCircle2 className="w-4 h-4 text-success" />
@@ -244,7 +251,14 @@ export function ModelMigrationClient() {
                   </span>
                 </button>
                 <button
-                  onClick={() => removeStep(s.id)}
+                  data-remove-row
+                  onClick={(e) =>
+                    removeFocusedRow(
+                      e.currentTarget,
+                      () => removeStep(s),
+                      () => stepFormRef.current?.querySelector<HTMLElement>("input")
+                    )
+                  }
                   aria-label={`Remove step ${s.text}`}
                   className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
                 >

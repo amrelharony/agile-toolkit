@@ -16,7 +16,7 @@
  * Pure: no store, no React.
  */
 
-import { fmt, mean, plural } from "@/lib/charts/chart-text";
+import { fmt, listAnd, mean, plural } from "@/lib/charts/chart-text";
 import { cycleSummary, type CycleSummary } from "@/lib/flow/cycle";
 import { littlesLawByDay } from "@/lib/flow/throughput";
 import { createRng, flipCoin } from "@/lib/utils/random";
@@ -417,8 +417,9 @@ export function paceLine(m: Pick<FbMetrics, "lead">): string {
 
 /**
  * What changed, in a sentence: the round with the shortest lead time
- * against round 1, or the first round's pace while it is the only one
- * played. Empty before a day is played.
+ * (or every round that ties for it, as shown) against round 1, or the
+ * first round's pace while it is the only one played. Empty before a day
+ * is played.
  */
 export function fbTakeaway(rounds: readonly FbRound[]): string {
   const played = rounds.filter((r) => r.day > 0);
@@ -434,6 +435,16 @@ export function fbTakeaway(rounds: readonly FbRound[]): string {
     null
   );
   if (!best) return NO_LEAD;
+  const tied = timed.filter((x) => fmt(x.m.lead) === fmt(best.m.lead));
+  if (tied.length > 1) {
+    const against =
+      tied[0].r === first
+        ? ""
+        : m1.lead === null
+          ? "; round 1 finished none"
+          : `, against ${fmt(m1.lead)} in round 1`;
+    return `Rounds ${listAnd(tied.map((x) => String(x.r.n)))} had the shortest lead time: about ${days(best.m.lead)} each${against}.`;
+  }
   if (best.r === first)
     return `Round 1 (${limitsText(first.limits)}) still had the shortest lead time: about ${days(best.m.lead)}.`;
   const cards = (n: number) => plural(n, "card");

@@ -39,8 +39,11 @@ export function FailureSection({ x }: { x: FlowInsights }) {
           {x.periods
             .filter((p) => p.finished > 0)
             .map((p) => (
-              <li key={p.id} className="rounded-md border border-border px-2 py-1 text-xs text-sub">
-                <span className="text-text">{p.label}</span>{" "}
+              <li
+                key={p.id}
+                className="max-w-full rounded-md border border-border px-2 py-1 text-xs text-sub [overflow-wrap:anywhere]"
+              >
+                <bdi className="text-text">{p.label}</bdi>{" "}
                 <span className="font-data">{p.failurePct}%</span> ({p.failure} of {p.finished})
               </li>
             ))}

@@ -94,7 +94,7 @@ export function StoryQueueItem({
           {/* Two lines, not one: the host's Edit and Delete share the row. */}
           <div className="line-clamp-2 break-words">{story.title}</div>
           {story.description && (
-            <div className="text-sub text-xs mt-0.5 whitespace-pre-wrap break-words font-normal opacity-80">
+            <div className="text-sub text-xs mt-0.5 whitespace-pre-wrap break-words font-normal">
               {story.description}
             </div>
           )}
@@ -102,7 +102,7 @@ export function StoryQueueItem({
         {story.finalEstimate !== null ? (
           <span className="font-data shrink-0 text-accent-green">{story.finalEstimate}</span>
         ) : current ? (
-          <span className="shrink-0 opacity-60">now</span>
+          <span className="shrink-0 text-sub">now</span>
         ) : null}
       </button>
       {isHost && (

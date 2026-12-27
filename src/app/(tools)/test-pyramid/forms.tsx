@@ -18,6 +18,7 @@ import {
 } from "@/lib/quality/pyramid";
 import type { TestLayerRuntime, TestPyramid } from "@/lib/stores/workspace-types";
 import { parseNumber, type FormErrors, type Validation } from "@/lib/utils/form";
+import { numberText } from "@/lib/utils/typed-number";
 import { useStoredItemForm } from "./use-stored-form";
 
 /** The description's bound: the agent's set_counts takes the same. */
@@ -145,8 +146,16 @@ export function runtimeDraftOf(runtime: TestLayerRuntime | undefined): RuntimeDr
   return out;
 }
 
-/** Minutes are optional per layer (a blank clears that layer's), 0 or more when typed. */
-export function validateRuntime(draft: RuntimeDraft): Validation<TestLayerRuntime, TestLayer> {
+/**
+ * Minutes are optional per layer (a blank clears that layer's), 0 or more
+ * when typed: "4.5", or "4,5" from a keyboard whose decimal key is a comma.
+ */
+export function validateRuntime(typed: RuntimeDraft): Validation<TestLayerRuntime, TestLayer> {
+  const draft: RuntimeDraft = {
+    unit: numberText(typed.unit),
+    integration: numberText(typed.integration),
+    e2e: numberText(typed.e2e),
+  };
   const errors = runtimeErrors(draft);
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   const runtime: TestLayerRuntime = {};

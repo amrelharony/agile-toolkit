@@ -109,6 +109,20 @@ interface Line {
   fromRight: boolean;
 }
 
+/** `text` on one line no wider than `width`, one too long for it ending in "…": a name, as the board cuts it. */
+export function oneLine(text: string | undefined, width: number, size: number): string {
+  const line = String(text ?? "").replace(/\s+/g, " ");
+  if (widthOf(line, size) <= width) return line;
+  let kept = "";
+  let used = letterEm("M") * size;
+  for (const letter of Array.from(line)) {
+    used += letterEm(letter) * size;
+    if (used > width) break;
+    kept += letter;
+  }
+  return `${kept.trimEnd()}…`;
+}
+
 const startsRight = (text: string) => textSide(text) === "right";
 
 /** wrapWords' lines, each reading the way its own paragraph starts. */
@@ -119,6 +133,14 @@ export function wrapLines(text: string | undefined, width: number, size: number)
       const fromRight = startsRight(paragraph);
       return wrapWords(paragraph, width, size).map((line) => ({ text: line, fromRight }));
     });
+}
+
+/** The first `most` of `lines`, the last ending in "…" when there are more. */
+export function atMost(lines: readonly Line[], most: number): Line[] {
+  const kept = lines.slice(0, most);
+  const cut = kept[most - 1];
+  if (cut && lines.length > most) kept[most - 1] = { ...cut, text: `${cut.text}…` };
+  return kept;
 }
 
 /** Words that read from the left whatever they start with: a list of names, say. */
@@ -361,10 +383,7 @@ export function cardWordsSvg(
   const footTop = y + o.h - 6 - foot.length * 13;
   const room = Math.floor((footTop - aboutTop) / (11 * 1.3));
   const most = Math.max(1, Math.min(3, room));
-  const lines = o.description ? wrapLines(o.description, width, 11) : [];
-  const about = lines.slice(0, most);
-  const cut = about[most - 1];
-  if (cut && lines.length > most) about[most - 1] = { ...cut, text: `${cut.text}…` };
+  const about = o.description ? atMost(wrapLines(o.description, width, 11), most) : [];
   const column = { x: x + 10, w: width };
   return (
     linesSvg(title, column, y + 5, { size: 13, lineHeight: 1.3, fill: c.ink, weight: 600 }) +

@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Pencil, ShieldAlert, Trash2 } from "lucide-react";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
 import { PersonPicker } from "@/components/team/person-picker";
 import { IconButton } from "@/components/ui/icon-button";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { findRosterMember } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import type { PremortemCause } from "../model";
 
 /** Who a cause is, in a control's name: "“Scope creep”". */
@@ -76,7 +77,10 @@ export function CauseText({
   );
 }
 
-/** Delete, with the cause named for screen readers. */
+/**
+ * Delete, with the cause named for screen readers. The row goes, button and
+ * all: focus goes to the next row's Delete, or the current step after the last.
+ */
 export function RemoveCauseButton({
   cause,
   onRemove,
@@ -89,7 +93,12 @@ export function RemoveCauseButton({
       label={`Delete ${causeName(cause)}`}
       icon={<Trash2 className="h-4 w-4" />}
       className="shrink-0 text-sub hover:text-danger"
-      onClick={onRemove}
+      data-remove-row=""
+      onClick={(e) =>
+        removeFocusedRow(e.currentTarget, onRemove, () =>
+          document.querySelector<HTMLElement>('nav [aria-current="step"]')
+        )
+      }
     />
   );
 }
@@ -130,8 +139,7 @@ export function OwnerField({
   cause: PremortemCause;
   onChange: (owner: string) => void;
 }) {
-  const [draft, setDraft] = useState(cause.owner ?? "");
-  useEffect(() => setDraft(cause.owner ?? ""), [cause.owner]);
+  const [draft, setDraft] = useTypedDraft(cause.owner ?? "");
   const commit = (name: string) => {
     if (name.trim() !== (cause.owner ?? "").trim()) onChange(name.trim());
   };

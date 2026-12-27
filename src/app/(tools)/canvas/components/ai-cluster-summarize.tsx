@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
@@ -9,7 +10,10 @@ import { summarizeClusterPrompt } from "@/lib/whiteboard/ai-actions";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { ClusterResult } from "@/lib/whiteboard/cluster-bridge";
 
-const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), { ssr: false });
+const AiRunPanel = dynamic(
+  part(() => import("@/components/shared/ai-run-panel")),
+  { ssr: false }
+);
 
 /**
  * Reduce the AI's free-form response to a clean summary string.

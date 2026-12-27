@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
@@ -11,6 +11,7 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,9 +38,18 @@ import {
 } from "lucide-react";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { INCIDENT_ACTIONS } from "@/lib/history/event-actions";
+import {
+  focusFirstInvalid,
+  focusInView,
+  unreadableInputs,
+  unreadableMessage,
+} from "@/lib/utils/form";
 import { putBack } from "@/lib/utils/put-back";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { undoable } from "@/lib/utils/undoable";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
+import { useReturnFocus } from "@/hooks/use-return-focus";
 import { generateIncidentCommanderPrompts } from "@/lib/ai-prompts/incident-commander";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
@@ -63,12 +73,17 @@ import {
 import { mttrHours, nowIso, statusEntryText, toLocalInput } from "./helpers";
 import { useIncidentCommander } from "./use-incident-commander";
 import { ActiveIncidentCard } from "./components/active-incident-card";
+import { focusAfterRemoval } from "../sprint-goal/focus";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the survival chart, not the page.
-const RecoveryChart = dynamic(() => import("./charts").then((m) => m.RecoveryChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const RecoveryChart = dynamic(
+  part(() => import("./charts").then((m) => m.RecoveryChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 interface IncidentDraft {
   title: string;
@@ -106,14 +121,26 @@ export function IncidentCommanderClient() {
     return () => clearInterval(id);
   }, []);
 
-  const draftStartError = draft.startedAt ? startError(draft.startedAt, now + 60_000) : null;
+  const formRef = useRef<HTMLDivElement>(null);
+  const needs = useRequiredBoxes(formRef, { title: draft.title }, { title: "Name the incident." });
+  // A start with a part missing: its box gives "", which is saved as now.
+  const [startUnread, setStartUnread] = useState<string | null>(null);
+  const draftStartError = draft.startedAt ? startError(draft.startedAt, now + 60_000) : startUnread;
+  // The buttons that move or remove an incident go with it: focus follows it.
+  const { refFor, returnTo } = useReturnFocus();
+  const cardsRef = useRef<HTMLDivElement>(null);
+  const titleBox = () => document.getElementById("ic-title");
 
   const addIncident = () => {
     // Bound user-controlled strings before persisting. Incident commander
     // boards run live; a runaway paste could trash multi-week incident
     // history if localStorage's 5 MB quota is exceeded.
     const title = draft.title.trim().slice(0, 240);
-    if (!title || draftStartError) return;
+    if (!needs.filled()) return;
+    const [unread] = unreadableInputs(formRef.current);
+    setStartUnread(unread ? unreadableMessage(unread) : null);
+    if (unread) return focusInView(unread);
+    if (draft.startedAt && draftStartError) return focusFirstInvalid(formRef.current);
     const incident: Incident = {
       id: crypto.randomUUID(),
       title,
@@ -176,8 +203,11 @@ export function IncidentCommanderClient() {
       chain: false,
     });
     if (status === "resolved") {
+      // Its card goes. It can be reopened from the list, when it is on it.
+      returnTo(recent.some((i) => i.id === id) ? `reopen:${id}` : "title", { keepPlace: true });
       log(INCIDENT_ACTIONS.INCIDENT_RESOLVED, { incidentId: id });
     } else {
+      if (prev.status === "resolved") returnTo(`resolve:${id}`, { keepPlace: true });
       log(INCIDENT_ACTIONS.INCIDENT_UPDATED, { incidentId: id, status });
     }
   };
@@ -415,7 +445,7 @@ export function IncidentCommanderClient() {
                 className={`w-3 h-3 ${incidentTrend.trend === "down" ? "rotate-180" : ""}`}
               />
               Weekly incidents trending {incidentTrend.trend} significantly
-              <span className="opacity-60">· p={incidentTrend.pValue.toFixed(3)}</span>
+              <span className="opacity-60">· {pText(incidentTrend.pValue, 3)}</span>
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-1 rounded-md border border-border text-sub bg-surface">
@@ -484,13 +514,16 @@ export function IncidentCommanderClient() {
         <SectionCard title="Declare an incident" icon={Plus} titleSize="lg">
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
-            <div className="space-y-3">
+            <div ref={formRef} className="space-y-3">
               <div>
                 <Label htmlFor="ic-title" className="text-xs text-sub">
                   Title
                 </Label>
                 <Input
                   id="ic-title"
+                  ref={refFor("title")}
+                  aria-invalid={needs.missing.title ? true : undefined}
+                  aria-describedby={needs.missing.title ? "ic-title-error" : undefined}
                   value={draft.title}
                   onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
                   onKeyDown={(e) => {
@@ -499,6 +532,11 @@ export function IncidentCommanderClient() {
                   placeholder="e.g. Checkout 500s spiking"
                   className="bg-surface border-border"
                 />
+                {needs.missing.title && (
+                  <p id="ic-title-error" role="alert" className="mt-1.5 text-xs text-danger">
+                    {needs.missing.title}
+                  </p>
+                )}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
@@ -571,7 +609,10 @@ export function IncidentCommanderClient() {
                     // Not in the server HTML: its minute can be over by hydration.
                     max={hydrated ? toLocalInput(new Date(now).toISOString()) : undefined}
                     value={draft.startedAt}
-                    onChange={(e) => setDraft((d) => ({ ...d, startedAt: e.target.value }))}
+                    onChange={(e) => {
+                      setStartUnread(null);
+                      setDraft((d) => ({ ...d, startedAt: e.target.value }));
+                    }}
                     className="bg-surface border-border font-data"
                   />
                 )}
@@ -613,8 +654,8 @@ export function IncidentCommanderClient() {
           comms templates.
         </EmptyState>
       ) : (
-        <div className="space-y-4 mb-6">
-          {active.map((incident) => (
+        <div ref={cardsRef} className="space-y-4 mb-6">
+          {active.map((incident, index) => (
             <ActiveIncidentCard
               key={incident.id}
               incident={incident}
@@ -622,7 +663,11 @@ export function IncidentCommanderClient() {
               onMarkStatus={markStatus}
               onSetStart={setStart}
               onAssignRole={assignRole}
-              onRemove={removeIncident}
+              onRemove={(id) => {
+                removeIncident(id);
+                focusAfterRemoval(cardsRef, "[data-delete-incident]", index, titleBox);
+              }}
+              resolveRef={refFor(`resolve:${incident.id}`)}
               onAddTimelineEntry={addTimelineEntry}
             />
           ))}
@@ -649,8 +694,9 @@ export function IncidentCommanderClient() {
                   const m = recoveryMinutes(i);
                   return (
                     <tr key={i.id} className="border-b border-border">
-                      <td className="py-2 pr-3 text-text">
-                        <span className="line-clamp-1">{i.title}</span>
+                      {/* The one place a resolved incident's title can be read. */}
+                      <td className="min-w-40 py-2 pr-3 text-text [overflow-wrap:anywhere]">
+                        {i.title}
                       </td>
                       <td className="py-2 pr-3">
                         <Badge
@@ -673,6 +719,7 @@ export function IncidentCommanderClient() {
                       <td className="py-2 pr-3 text-right whitespace-nowrap">
                         {i.status === "resolved" && (
                           <Button
+                            ref={refFor(`reopen:${i.id}`)}
                             variant="ghost"
                             size="sm"
                             onClick={() => markStatus(i.id, "active")}
@@ -685,7 +732,10 @@ export function IncidentCommanderClient() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => removeIncident(i.id)}
+                          data-remove-row
+                          onClick={(e) =>
+                            removeFocusedRow(e.currentTarget, () => removeIncident(i.id), titleBox)
+                          }
                           aria-label={`Remove ${i.title}`}
                           className="h-7 w-7 p-0 text-sub hover:text-danger"
                         >

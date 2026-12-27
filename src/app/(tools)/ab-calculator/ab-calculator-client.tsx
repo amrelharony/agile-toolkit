@@ -165,7 +165,10 @@ export function AbCalculatorClient() {
   const counted = useMemo(() => countedTests(tests), [tests]);
   const editing = editingId ? (tests.find((t) => t.id === editingId) ?? null) : null;
   const checkedPlan = validatePlan(plan);
-  const markdown = useMemo(() => testsToMarkdown(tests), [tests]);
+  const markdown = useMemo(
+    () => testsToMarkdown(tests, { metrics, hypotheses }),
+    [tests, metrics, hypotheses]
+  );
   const promptConfig = useMemo(
     () => ({ toolName: "A/B Calculator", prompts: generateAbCalculatorPrompts(counted.tests) }),
     [counted]

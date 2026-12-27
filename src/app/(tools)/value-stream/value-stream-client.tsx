@@ -19,6 +19,7 @@ import { DataTable, type DataTableColumn } from "@/components/shared/data-table"
 import { ResetButton } from "@/components/shared/reset-button";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { useToday } from "@/hooks/use-today";
@@ -34,7 +35,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VALUE_STREAM_ACTIONS } from "@/lib/history/event-actions";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
 import { cardItems, recentMoves, storyItems } from "@/lib/flow";
-import { fmt } from "@/lib/charts/chart-text";
+import { fmt, plural } from "@/lib/charts/chart-text";
 import { ragTone } from "@/lib/utils/rag-tone";
 import { undoable, removeWithUndo } from "@/lib/utils/undoable";
 import type { HandoffLink } from "@/lib/handoffs/types";
@@ -71,10 +72,13 @@ import type { StageValues } from "./form";
 export const TOOL_ID = "value-stream";
 
 // Recharts loads with the chart, not the page.
-const StageTimesChart = dynamic(() => import("./charts").then((m) => m.StageTimesChart), {
-  ssr: false,
-  loading: () => <ChartSketch className="h-40" />,
-});
+const StageTimesChart = dynamic(
+  part(() => import("./charts").then((m) => m.StageTimesChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch className="h-40" />,
+  }
+);
 
 const NO_STAGES: ValueStreamStage[] = [];
 const NO_RETROS: RetroBoard[] = [];
@@ -317,7 +321,7 @@ export function ValueStreamClient() {
     });
     record(VALUE_STREAM_ACTIONS.FUTURE_STATE_STARTED, { stages: copies.length });
     setView("future");
-    announce(`Copied ${copies.length} stages into the future state`);
+    announce(`Copied ${plural(copies.length, "stage")} into the future state`);
     // The button goes once the copies land: focus the first future stage.
     focusSoon(firstStageField);
   };
@@ -328,6 +332,8 @@ export function ValueStreamClient() {
     cleared = stages.filter((s) => stageState(s) === state);
     write((list) => list.filter((s) => stageState(s) !== state));
     record(VALUE_STREAM_ACTIONS.VALUE_STREAM_RESET, { state, stages: cleared.length });
+    // The Clear button goes with the stages: focus the form that starts the map again.
+    setTimeout(() => addRef.current?.querySelector<HTMLElement>("input")?.focus(), 0);
   };
   const undoReset = () => {
     const back = cleared;
@@ -566,7 +572,7 @@ export function ValueStreamClient() {
               <SendToMenu
                 routes={["retro-topic"]}
                 item={{
-                  title: `Work waits ${fmt(currentNeck.waitDays)} days in ${
+                  title: `Work waits ${plural(currentNeck.waitDays, "day")} in ${
                     currentNeck.stage.name.trim() || "one stage"
                   } (${fmt(currentNeck.sharePct, 0)}% of our lead time)`,
                   description: verdict,
@@ -615,7 +621,7 @@ export function ValueStreamClient() {
               <ResetButton
                 label={view === "current" ? "Clear the current state" : "Clear the future state"}
                 title={`Clear the ${mapLabel}?`}
-                description={`All ${shown.length} of its stages go${
+                description={`${shown.length === 1 ? "Its one stage goes" : `All ${shown.length} of its stages go`}${
                   view === "current" && future.length > 0 ? "; the future state stays" : ""
                 }. You can undo this for a few seconds.`}
                 confirmLabel="Clear stages"

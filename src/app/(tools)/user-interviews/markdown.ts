@@ -1,6 +1,6 @@
 import type { Interview } from "@/lib/stores/workspace-types";
 import { normTags, participantCount } from "@/lib/interviews/model";
-import { logView } from "./view";
+import { compareInterviews, logView } from "./view";
 
 const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ").trim();
 /** A table cell: one line, with pipes escaped so they don't split the cell. */
@@ -23,7 +23,8 @@ export function interviewsToMarkdown(
     return `${lines.join("\n")}\n`;
   }
   const view = logView(interviews, anonymise);
-  const rows = view.rows;
+  // Newest first, as on the page and in the CSV.
+  const rows = [...view.rows].sort(compareInterviews);
   lines.push(`> ${view.verdict}`, "");
   if (anonymise)
     lines.push(

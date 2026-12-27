@@ -367,6 +367,48 @@ describe("structures", () => {
     expect(screen.queryByText("browse is already a team in By journey.")).toBeNull();
   });
 
+  it("keeps a team's name and the note being typed, and never writes an old note back", () => {
+    seed(game());
+    renderPage();
+    const note = () => screen.getByLabelText("Note");
+    const write = (over: { note?: string; team?: string }) =>
+      act(() => {
+        const [today, journey] = byId().structures;
+        const [first, ...rest] = today.teams;
+        ws().upsertMeddlersGame({
+          ...byId(),
+          structures: [
+            {
+              ...today,
+              ...(over.note ? { note: over.note } : {}),
+              teams: [over.team ? { ...first, name: over.team } : first, ...rest],
+            },
+            journey,
+          ],
+        });
+      });
+    write({ note: "Written elsewhere" });
+    expect(note()).toHaveValue("Written elsewhere");
+    act(() => note().focus());
+    act(() => note().blur());
+    expect(byId().structures[0].note).toBe("Written elsewhere");
+
+    act(() => note().focus());
+    fireEvent.change(note(), { target: { value: "Typed here" } });
+    write({ note: "Another one" });
+    expect(note()).toHaveValue("Typed here");
+    act(() => note().blur());
+    expect(byId().structures[0].note).toBe("Typed here");
+
+    const team = screen.getByLabelText("Team 1's name");
+    act(() => team.focus());
+    fireEvent.change(team, { target: { value: "Shop floor" } });
+    write({ team: "Web" });
+    expect(team).toHaveValue("Shop floor");
+    act(() => team.blur());
+    expect(byId().structures[0].teams[0].name).toBe("Shop floor");
+  });
+
   // Finding 212: leaving a box that still held the old name wrote it back.
   it("follows a structure or a team renamed in another tab, and passing the boxes changes nothing", () => {
     seed(game());
@@ -467,6 +509,46 @@ describe("challenges and ratings", () => {
       ["person-1", "person-2"],
       ["person-4"],
     ]);
+  });
+
+  it("counts only the suggestions that went in once the game is nearly full, and keeps the rest", async () => {
+    seed(
+      game({
+        challenges: Array.from({ length: 15 }, (_, i) => ({
+          id: `challenge-${i + 1}`,
+          text: `Challenge number ${i + 1}.`,
+        })),
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Draw three without AI" }));
+    const list = await screen.findByRole("region", { name: "Challenges to try" });
+    fireEvent.click(within(list).getByRole("button", { name: "Add all 3" }));
+    expect(byId().challenges).toHaveLength(16);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Added a challenge");
+    expect(screen.getByText("2 challenges didn't fit or were there already.")).toBeInTheDocument();
+    // The two that didn't fit are still offered, never "All added."
+    expect(within(list).getAllByRole("button", { name: /^Add: / })).toHaveLength(2);
+    expect(within(list).queryByText("All added.")).toBeNull();
+  });
+
+  it("keeps the keyboard's place as structures and challenges are added", async () => {
+    seed(game({ structures: [], challenges: game().challenges.slice(0, 1) }));
+    renderPage();
+    const button = (name: string) => screen.getByRole("button", { name });
+    fireEvent.click(button("Add a structure"));
+    await waitFor(() => expect(screen.getByLabelText("Structure name")).toHaveFocus());
+    fireEvent.click(button("Cancel"));
+    await waitFor(() => expect(button("Add a structure")).toHaveFocus());
+    fireEvent.click(button("Add a structure"));
+    fireEvent.click(button("Add it"));
+    await waitFor(() => expect(screen.getByRole("tab", { name: /^Today/ })).toHaveFocus());
+    fireEvent.click(button("Copy this structure"));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Today (copy)" })).toHaveFocus());
+    const own = screen.getByLabelText("Your own challenge");
+    fireEvent.change(own, { target: { value: "A new law comes in." } });
+    fireEvent.click(button("Add the challenge"));
+    await waitFor(() => expect(own).toHaveFocus());
   });
 
   it("says why Undo can't put a challenge back once the game is full, changing nothing", () => {
@@ -738,6 +820,23 @@ describe("choosing and going on", () => {
       { action: "structure_chosen", payload: { teams: 2 } },
     ]);
     expect(cheers).toEqual([["meddlers", "agreed"]]);
+  });
+
+  it("moves focus on as Choose, Plan the move and Put on the team map go", async () => {
+    seed(rated());
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Choose this one: By journey" }));
+    await waitFor(() => expect(screen.getByText("Chosen")).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Plan the move" }));
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: "Open the plan in Reteaming" })).toHaveFocus()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Put on the team map" }));
+    await waitFor(() =>
+      expect(
+        screen.getByText("Every team in this structure is on the team map already.")
+      ).toHaveFocus()
+    );
   });
 
   // T165: a mean from one of two challenges read like a full comparison.

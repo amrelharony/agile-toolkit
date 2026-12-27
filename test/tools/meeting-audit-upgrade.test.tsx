@@ -277,6 +277,19 @@ describe("editing and deleting", () => {
     });
   });
 
+  it("keeps what another tab changed while the form was open", async () => {
+    seed([audit()]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit: Weekly sync" }));
+    act(() => seed([{ ...find("m1")!, minutes: 30 }]));
+    const form = within(card("m1"));
+    fireEvent.change(form.getByRole("textbox", { name: /^What to change/ }), {
+      target: { value: "End with decisions" },
+    });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(find("m1")).toMatchObject({ minutes: 30, notes: "End with decisions" });
+  });
+
   it("deletes a meeting with Undo", async () => {
     seed([audit()]);
     renderPage();
@@ -470,6 +483,19 @@ describe("the export", () => {
     const md = screen.getByTestId("export-markdown").textContent ?? "";
     expect(md).toContain("| Weekly sync | Weekly | 60 | 6 | 6 | — | Drop |");
     expect(md).toContain("- Weekly sync (frees 6 person-hours a week): Write it up");
+  });
+
+  it("keeps the changes agreed for one meeting apart", async () => {
+    seed([
+      audit({ verdict: "change", notes: "Cut it to 30 minutes\nInvite only who it needs" }),
+      audit({ id: "m2", meeting: "Demo", verdict: "keep", notes: "It works.\nKeep it" }),
+    ]);
+    renderPage();
+    await screen.findByRole("heading", { name: "Weekly sync" });
+    const md = screen.getByTestId("export-markdown").textContent;
+    expect(md).toContain("- Weekly sync: Cut it to 30 minutes; Invite only who it needs");
+    // Lines typed as sentences already end.
+    expect(md).toContain("- Demo: It works. Keep it");
   });
 
   it("exports the team's own meetings, not the example beside them", async () => {

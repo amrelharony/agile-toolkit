@@ -183,7 +183,7 @@ export function OverallStart({
                           : "border-border bg-bg text-sub hover:text-text"
                       )}
                     >
-                      {name}
+                      <span className="min-w-0">{name}</span>
                     </button>
                   </li>
                 );

@@ -30,6 +30,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { latinCommas } from "@/lib/utils/typed-list";
 import { BOARD_Z } from "../lib/layers";
+import { useBackdropClose } from "@/hooks/use-backdrop-close";
 import { DIALOG_MAX_H, HEADER_END } from "./board-dialog-frame";
 
 interface Props {
@@ -250,9 +251,12 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
     onClose();
   };
 
-  // R10-deferred: focus-trap (WCAG 2.4.3).
+  // R10-deferred: focus-trap (WCAG 2.4.3). It takes focus itself: an
+  // autoFocus field would be what it gives focus back to, gone by then, and
+  // the board's keys would do nothing until it was pressed.
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef, { active: true });
+  const backdrop = useBackdropClose(onClose);
 
   return (
     // Backdrop: clicking outside the panel closes (Esc does the same from
@@ -262,9 +266,7 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
       role="presentation"
       className={`fixed inset-0 ${BOARD_Z.cardDetail} flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3`}
       style={{ top: HEADER_END }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      {...backdrop}
     >
       <div
         role="dialog"
@@ -322,7 +324,6 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
                 className={`bg-surface-deep border rounded px-2 py-1.5 text-sm text-text focus:outline-none focus:border-accent ${
                   titleError ? "border-danger" : "border-border"
                 }`}
-                autoFocus
               />
             </label>
             {/* Outside the label, so the field's name stays "Title". */}
@@ -412,7 +413,9 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
                 type="number"
                 inputMode="decimal"
                 min={0}
-                step={1}
+                // Any number, as the bar's Points takes: a card at 2.5
+                // couldn't be saved here again.
+                step="any"
                 value={points}
                 onChange={(e) => {
                   touchedRef.current.points = true;

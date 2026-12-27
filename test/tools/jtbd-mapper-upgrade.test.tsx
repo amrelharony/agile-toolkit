@@ -565,3 +565,70 @@ describe("Job Story Mapper keyboard focus", () => {
     expect(actions).not.toHaveClass("shrink-0");
   });
 });
+
+describe("a job's form open while another tab saves", () => {
+  it("writes only what the form changed", () => {
+    useWorkspaceStore.setState({ jobStories: [job("j1", "a sprint ends")] });
+    renderJtbd();
+    fireEvent.click(screen.getByRole("button", { name: /^Edit job story/ }));
+    act(() =>
+      useWorkspaceStore.setState({
+        jobStories: [{ ...job("j1", "a sprint ends"), description: "Said by five teams" }],
+      })
+    );
+    const form = screen.getByRole("button", { name: "Save" }).closest("form")!;
+    fireEvent.change(within(form).getByLabelText(/^So I can/), {
+      target: { value: "plan the next one" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(jobs()[0]).toMatchObject({
+      outcome: "plan the next one",
+      description: "Said by five teams",
+    });
+  });
+
+  it("saves a field set back to what it was before the other tab changed it", () => {
+    const before = job("j1", "a sprint ends");
+    const put = (j: JobStory) => act(() => useWorkspaceStore.setState({ jobStories: [j] }));
+    const edit = () => fireEvent.click(screen.getByRole("button", { name: /^Edit job story/ }));
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const box = () =>
+      within(screen.getByRole("button", { name: "Save" }).closest("form")!).getByLabelText(
+        /^Notes/
+      );
+    put(before);
+    renderJtbd();
+    edit();
+    put({ ...before, description: "Said by five teams" });
+    expect(box()).toHaveValue("Said by five teams");
+    fireEvent.change(box(), { target: { value: "" } });
+    save();
+    expect(jobs()[0].description).toBeUndefined();
+    // Saved with nothing typed, the other tab's change stays.
+    edit();
+    put({ ...before, description: "Said by five teams" });
+    save();
+    expect(jobs()[0]).toMatchObject({ description: "Said by five teams" });
+  });
+});
+
+describe("a deep job map", () => {
+  it("stops indenting after three levels on a phone, and never on a wider screen", () => {
+    const ids = ["a", "b", "c", "d", "e", "f"];
+    useWorkspaceStore.setState({
+      jobStories: ids.map((id, i) => job(id, `job ${id}`, ids[i - 1])),
+    });
+    renderJtbd();
+    const lists = ids
+      .slice(0, -1)
+      .map((id) => screen.getByRole("list", { name: `Under: when job ${id}` }));
+    expect(lists.map((l) => l.classList.contains("ml-2"))).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+    ]);
+    for (const list of lists) expect(list).toHaveClass("sm:pl-6");
+  });
+});

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { CheckCircle2, MinusCircle, XCircle } from "lucide-react";
-import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -91,6 +91,63 @@ function AnswerPicker({
   );
 }
 
+/** The answer and its note, with Save; Cancel only where there is something to go back to. */
+function AnswerForm({
+  form,
+  onCancel,
+}: {
+  form: ItemFormState<OutcomeDraft, keyof OutcomeDraft>;
+  onCancel?: () => void;
+}) {
+  return (
+    <ItemForm form={form} submitLabel="Save answer" onCancel={onCancel} className="mt-3">
+      <AnswerPicker
+        value={form.draft.met}
+        onChange={(met) => form.update({ met })}
+        error={form.errors.met}
+      />
+      <Field
+        label="Note"
+        hint="Optional. What made the difference, in a line."
+        error={form.errors.note}
+      >
+        {(control) => (
+          <Input
+            {...control}
+            value={form.draft.note}
+            onChange={(e) => form.update({ note: e.target.value })}
+            maxLength={OUTCOME_NOTE_MAX}
+            placeholder="e.g., Size filters shipped; colour filters moved to the next sprint"
+          />
+        )}
+      </Field>
+    </ItemForm>
+  );
+}
+
+/**
+ * A change to the recorded answer. It starts from that answer and follows it:
+ * changing the answer alone keeps a note added on another device meanwhile.
+ */
+function ChangeForm({
+  outcome,
+  onSave,
+  onCancel,
+}: {
+  /** Undefined once it was cleared elsewhere: what was typed here stays. */
+  outcome: SprintGoalOutcome | undefined;
+  onSave: (values: OutcomeValues) => void;
+  onCancel: () => void;
+}) {
+  const form = useItemForm<OutcomeDraft, OutcomeValues, keyof OutcomeDraft>({
+    initial: () => (outcome ? draftFromOutcome(outcome) : EMPTY_OUTCOME_DRAFT),
+    validate: validateOutcome,
+    onSave,
+    resetOnSave: false,
+  });
+  return <AnswerForm form={form} onCancel={onCancel} />;
+}
+
 /**
  * "Did we meet the sprint goal?" for the sprint on screen. It asks once
  * the sprint is in its last day or over (and has a goal to answer for),
@@ -121,38 +178,39 @@ export function OutcomeCard({
   const formRoot = useRef<HTMLDivElement>(null);
   const resultRef = useRef<HTMLParagraphElement>(null);
   const changeRef = useRef<HTMLButtonElement>(null);
+  const save = (values: OutcomeValues) => {
+    onSave(values);
+    setChanging(false);
+    // The form goes with the Save pressed: land on the answer it recorded.
+    focusSoon(() => resultRef.current);
+  };
+  /** The first answer: empty again once saved or cancelled. */
   const form = useItemForm<OutcomeDraft, OutcomeValues, keyof OutcomeDraft>({
     initial: EMPTY_OUTCOME_DRAFT,
     validate: validateOutcome,
-    onSave: (values) => {
-      onSave(values);
-      setChanging(false);
-      // The form goes with the Save pressed: land on the answer it recorded.
-      focusSoon(() => resultRef.current);
-    },
+    onSave: save,
   });
+  // One begun here stays open when another tab records an answer meanwhile.
+  const begun = form.draft.met !== null || form.draft.note.trim() !== "";
 
   const asking = !outcome && Boolean(moment) && hasGoal;
-  if (!outcome && !asking) return null;
-  // Only an answer that is still there can be changed (an agent or another
-  // tab may have cleared it meanwhile); otherwise this is the first answer.
-  const isChange = changing && Boolean(outcome);
+  if (!outcome && !asking && !changing) return null;
 
+  const firstRadio = () =>
+    formRoot.current?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]');
   const startChange = () => {
-    if (!outcome) return;
-    form.reset(draftFromOutcome(outcome));
     setChanging(true);
-    focusSoon(() => formRoot.current?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]'));
+    focusSoon(firstRadio);
   };
-  const cancelChange = () => {
+  const cancel = () => {
     form.reset();
     setChanging(false);
-    focusSoon(() => changeRef.current);
+    focusSoon(() => changeRef.current ?? firstRadio());
   };
 
   const shell = "mb-4 rounded-lg border border-border bg-card p-4 text-sm";
 
-  if (outcome && !changing) {
+  if (outcome && !changing && !begun) {
     const { icon: Icon, tone } = ICON[outcome.met];
     const date = outcomeDate(outcome);
     return (
@@ -183,44 +241,28 @@ export function OutcomeCard({
   }
 
   const recordedOn = outcome ? outcomeDate(outcome) : null;
+  const intro = changing
+    ? outcome
+      ? `Saving replaces the answer recorded${recordedOn ? ` on ${recordedOn}` : ""}.`
+      : "The answer was cleared elsewhere. Saving records this one."
+    : outcome
+      ? `“${GOAL_OUTCOME_LABEL[outcome.met]}” was recorded elsewhere. Saving replaces it.`
+      : outcomePrompt(moment, sprint.name);
   return (
     <section aria-labelledby={headingId} className={shell}>
       <h2 id={headingId} className="font-semibold text-text">
         {QUESTION}
       </h2>
-      <p className="mt-1 text-sub">
-        {isChange
-          ? `Saving replaces the answer recorded${recordedOn ? ` on ${recordedOn}` : ""}.`
-          : outcomePrompt(moment, sprint.name)}
+      {/* Polite: read out when another tab changes the answer under the form. */}
+      <p className="mt-1 text-sub" aria-live="polite">
+        {intro}
       </p>
       <div ref={formRoot}>
-        <ItemForm
-          form={form}
-          submitLabel="Save answer"
-          onCancel={isChange ? cancelChange : undefined}
-          className="mt-3"
-        >
-          <AnswerPicker
-            value={form.draft.met}
-            onChange={(met) => form.update({ met })}
-            error={form.errors.met}
-          />
-          <Field
-            label="Note"
-            hint="Optional. What made the difference, in a line."
-            error={form.errors.note}
-          >
-            {(control) => (
-              <Input
-                {...control}
-                value={form.draft.note}
-                onChange={(e) => form.update({ note: e.target.value })}
-                maxLength={OUTCOME_NOTE_MAX}
-                placeholder="e.g., Size filters shipped; colour filters moved to the next sprint"
-              />
-            )}
-          </Field>
-        </ItemForm>
+        {changing ? (
+          <ChangeForm outcome={outcome} onSave={save} onCancel={cancel} />
+        ) : (
+          <AnswerForm form={form} onCancel={outcome ? cancel : undefined} />
+        )}
       </div>
     </section>
   );

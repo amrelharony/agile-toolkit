@@ -8,9 +8,10 @@ import { IconButton } from "@/components/ui/icon-button";
 import { SourceLink } from "@/components/handoff/source-link";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
 import { StoryDetailsPanel, StoryTicket } from "@/components/stories/story-details";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { cn } from "@/lib/utils";
 import type { Story, StoryGwt } from "@/lib/stores/workspace-types";
-import { isRankedStory, storyPoints } from "@/lib/sprints/plan";
+import { storyPoints } from "@/lib/sprints/plan";
 import {
   hasStoryDetails,
   hasStoryGwt,
@@ -53,13 +54,9 @@ function PointsCell({
   className?: string;
 }) {
   const shown = storyPoints(story) > 0 ? String(story.points) : "";
-  const [draft, setDraft] = useState(shown);
+  const [draft, setDraft] = useTypedDraft(shown);
   const badInput = useRef(false);
-  // A new saved value replaces the draft and whatever was wrong with it.
-  useEffect(() => {
-    setDraft(shown);
-    onError(undefined);
-  }, [shown, onError]);
+  useEffect(() => onError(undefined), [shown, onError]);
   const commit = () => {
     const checked = checkStoryPoints(draft, storyPoints(story), badInput.current);
     if (!checked.ok) {
@@ -67,6 +64,8 @@ function PointsCell({
       return;
     }
     onError(undefined);
+    // Enter keeps the cursor here: a typed 0 reads as none, as it is shown once saved.
+    setDraft(checked.points ? String(checked.points) : "");
     if (checked.points === undefined) {
       if (storyPoints(story) > 0) onChange(undefined);
       return;
@@ -165,6 +164,7 @@ function StoryRow({
   keptNote,
   showStatus,
   showPriority,
+  place,
   cantAdd,
 }: {
   story: Story;
@@ -183,6 +183,8 @@ function StoryRow({
   keptNote?: string;
   showStatus?: boolean;
   showPriority?: boolean;
+  /** Its place in the backlog's decided order, if it has one. */
+  place?: number;
   /** Why the box can't tick the story into the sprint (a closed sprint), if it can't. */
   cantAdd?: string;
 }) {
@@ -208,7 +210,7 @@ function StoryRow({
   if (showPriority) {
     // The backlog's decided order (the Prioritizer's Decide order) comes
     // first, so a row's place reads right even when its score is lower.
-    if (isRankedStory(story)) meta.push(`Rank ${story.backlogRank}`);
+    if (place !== undefined) meta.push(`Rank ${place}`);
     meta.push(
       typeof story.priorityScore === "number" ? `Priority ${story.priorityScore}` : "Not scored"
     );
@@ -394,6 +396,7 @@ export function StoryList({
   keptNoteOf,
   showStatus,
   showPriority,
+  places,
   label,
   listKey,
   cantAdd,
@@ -416,6 +419,8 @@ export function StoryList({
   keptNoteOf?: (story: Story) => string | undefined;
   showStatus?: boolean;
   showPriority?: boolean;
+  /** Each story's place in the decided order, by its id (`backlogPlaces`), for `showPriority`. */
+  places?: ReadonlyMap<string, number>;
   /** The list's accessible name. */
   label: string;
   /** Names the list for `focusAfterMove`. */
@@ -444,6 +449,7 @@ export function StoryList({
           keptNote={keptNoteOf?.(story)}
           showStatus={showStatus}
           showPriority={showPriority}
+          place={places?.get(story.id)}
           cantAdd={cantAdd}
         />
       ))}

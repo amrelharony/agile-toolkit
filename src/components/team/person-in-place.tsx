@@ -138,12 +138,12 @@ export function PersonInPlace({
         title={`Change the ${label}`}
         aria-label={`${label}: ${current || emptyText}. Change`}
         className={cn(
-          "min-touch-coarse inline-flex h-8 min-w-0 max-w-full items-center gap-1 rounded-sm px-1 text-left text-sm transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+          "min-touch-coarse inline-flex min-h-8 min-w-0 max-w-full items-center gap-1 rounded-sm px-1 text-left text-sm transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
           current ? "text-text" : "text-sub"
         )}
       >
         <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span className="truncate">{current || emptyText}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{current || emptyText}</span>
       </button>
     </div>
   );

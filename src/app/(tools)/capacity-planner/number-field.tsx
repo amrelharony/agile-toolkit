@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { cn } from "@/lib/utils";
 import { validateNumber, withUnit, type NumberRule } from "./model";
 
@@ -36,14 +37,11 @@ export function NumberField({
   hideLabel?: boolean;
   className?: string;
 }) {
-  const [draft, setDraft] = useState(String(value));
+  const [draft, setDraft] = useTypedDraft(String(value));
   // Errors show once the user leaves the field (or presses Enter), not while
   // they clear it to type a new value.
   const [touched, setTouched] = useState(false);
-  useEffect(() => {
-    setDraft(String(value));
-    setTouched(false);
-  }, [value]);
+  useEffect(() => setTouched(false), [value]);
 
   const checked = validateNumber(draft, rule);
   const error =

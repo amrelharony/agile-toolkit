@@ -8,6 +8,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { cn } from "@/lib/utils";
 import {
   QUADRANTS,
@@ -52,8 +53,7 @@ function NameField({
   onCommit: (v: string) => void;
   label: string;
 }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [draft, setDraft] = useTypedDraft(value);
   return (
     <Input
       value={draft}
@@ -70,6 +70,47 @@ function NameField({
       }}
       className="bg-bg border-border font-semibold"
     />
+  );
+}
+
+/**
+ * A day that can be left empty, saved as it's typed or picked. A year typed
+ * digit by digit passes through 0002 and 0202 (and 1202, one digit too many
+ * for 2027), so the field shows what is typed and saves only a day from 2000
+ * on, up to `max`; left on any other, it goes back to the saved day.
+ */
+function DayField({
+  caption,
+  value,
+  max,
+  label,
+  onCommit,
+}: {
+  caption: string;
+  value: string;
+  max?: string;
+  label: string;
+  onCommit: (day: string | undefined) => void;
+}) {
+  const [draft, setDraft] = useTypedDraft(value);
+  return (
+    <label className="inline-flex items-center gap-1.5">
+      {caption}
+      <Input
+        type="date"
+        value={draft}
+        max={max}
+        aria-label={label}
+        onChange={(e) => {
+          const day = e.target.value;
+          setDraft(day);
+          if (!day) onCommit(undefined);
+          else if (isIsoDay(day) && day >= "2000-01-01" && (!max || day <= max)) onCommit(day);
+        }}
+        onBlur={() => setDraft(value)}
+        className="h-8 w-auto border-border bg-bg text-xs"
+      />
+    </label>
   );
 }
 
@@ -260,34 +301,20 @@ export function StakeholderRow({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs text-sub">
-          <label className="inline-flex items-center gap-1.5">
-            Last contact
-            <Input
-              type="date"
-              value={s.lastContactAt ?? ""}
-              max={today}
-              aria-label={`Last contact with ${s.name}`}
-              onChange={(e) => {
-                const day = e.target.value;
-                // Backdatable, or cleared; a day after today hasn't happened.
-                if (isIsoDay(day) && day > today) return;
-                onPatch({ lastContactAt: isIsoDay(day) ? day : undefined });
-              }}
-              className="h-8 w-auto border-border bg-bg text-xs"
-            />
-          </label>
-          <label className="inline-flex items-center gap-1.5">
-            Next touch
-            <Input
-              type="date"
-              value={s.nextTouchAt ?? ""}
-              aria-label={`Next touch with ${s.name}`}
-              onChange={(e) =>
-                onPatch({ nextTouchAt: isIsoDay(e.target.value) ? e.target.value : undefined })
-              }
-              className="h-8 w-auto border-border bg-bg text-xs"
-            />
-          </label>
+          {/* Backdatable, or cleared; a day after today hasn't happened. */}
+          <DayField
+            caption="Last contact"
+            value={s.lastContactAt ?? ""}
+            max={today}
+            label={`Last contact with ${s.name}`}
+            onCommit={(lastContactAt) => onPatch({ lastContactAt })}
+          />
+          <DayField
+            caption="Next touch"
+            value={s.nextTouchAt ?? ""}
+            label={`Next touch with ${s.name}`}
+            onCommit={(nextTouchAt) => onPatch({ nextTouchAt })}
+          />
           <span className={cn("rounded-full border px-2 py-0.5", TOUCH_TONE[touch])}>
             {TOUCH_LABEL[touch]}
           </span>

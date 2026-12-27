@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { Hallucination } from "@/lib/stores/workspace-types";
+import { shortText } from "@/lib/utils/cut-text";
 
 export type ResolutionKind = "fixed" | "accepted";
 
@@ -171,7 +172,7 @@ function ResolveForm({
       <DialogHeader>
         <DialogTitle>Resolve incident</DialogTitle>
         <DialogDescription className="break-words">
-          {item.feature || item.input.slice(0, 80)}
+          {item.feature || shortText(item.input, 80)}
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-1.5">

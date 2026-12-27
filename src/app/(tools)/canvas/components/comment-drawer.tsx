@@ -6,6 +6,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardCommentThread } from "@/lib/stores/workspace-types";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { wbId } from "@/lib/whiteboard/clipboard";
+import { shortcutLabel } from "@/lib/whiteboard/keyboard";
 import { firstChars } from "@/lib/utils/first-chars";
 import { setThreadResolved } from "../lib/comment-list";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
@@ -376,13 +377,21 @@ export function CommentDrawer({ thread, onClose }: Props) {
                 sendReply();
               }
             }}
-            placeholder={`${isNew ? "Comment" : "Reply"}… (use @name to mention. Cmd+Enter to send)`}
+            placeholder={`${isNew ? "Comment" : "Reply"}… (use @name to mention. ${shortcutLabel("Mod+Enter")} to send)`}
             className="w-full h-16 bg-surface-deep border border-border rounded p-2 text-xs text-text resize-none focus:outline-none focus:border-accent"
           />
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={sendReply}
+              onClick={(e) => {
+                sendReply();
+                // The button greys out: focus goes on in the field, as with
+                // the shortcut. Not a finger's, which would raise the keyboard
+                // over what was just said.
+                if ((e.nativeEvent as PointerEvent).pointerType !== "touch") {
+                  fieldRef.current?.focus();
+                }
+              }}
               disabled={!draft.trim()}
               className="flex items-center gap-1 px-2 py-1 rounded bg-accent/15 text-accent border border-accent/30 hover:bg-accent/20 text-xs disabled:opacity-40 disabled:cursor-not-allowed"
             >

@@ -182,8 +182,8 @@ export function TimerPanel({
           <>
             <AmrStill picture={AMR_ALL_DONE} decorative />
             <p className="text-base text-text">
-              {run.title} done: all {run.steps.length} steps ({lengthText(stepsSeconds(run.steps))}
-              ).
+              {run.title} done{run.steps.length > 1 && `: all ${run.steps.length} steps`} (
+              {lengthText(stepsSeconds(run.steps))}).
             </p>
           </>
         ) : (

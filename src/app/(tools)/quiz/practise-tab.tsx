@@ -16,6 +16,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -50,14 +51,17 @@ import { isExampleId } from "@/lib/utils/example-id";
 import type { PracticeEnd, PracticeMeta } from "./practice-run";
 import { SELECT_CLASS } from "./select-class";
 
-const PracticeRun = dynamic(() => import("./practice-run").then((m) => m.PracticeRun), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-sm text-sub">
-      Loading the questions…
-    </p>
-  ),
-});
+const PracticeRun = dynamic(
+  part(() => import("./practice-run").then((m) => m.PracticeRun)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-sm text-sub">
+        Loading the questions…
+      </p>
+    ),
+  }
+);
 
 /** The saving lines at the end of a practice. */
 export const SAVED_TO_RESULTS = "Saved to Results.";

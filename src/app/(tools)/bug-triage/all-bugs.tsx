@@ -33,6 +33,10 @@ const STATUS_FILTERS = [
 
 const ALL = "all";
 
+/** A long name with no space in it (a pasted link) breaks, or it pushes the other columns out of sight. */
+const longText = (text: string) =>
+  /[^\s-]{20,}/.test(text) ? "[overflow-wrap:anywhere]" : undefined;
+
 const WENT_WORD: Readonly<Record<LinkState, string>> = {
   live: "in progress",
   done: "done",
@@ -70,7 +74,7 @@ export function AllBugs({
   const [status, setStatus] = useState("open");
   const [severity, setSeverity] = useState(ALL);
   const [priority, setPriority] = useState(ALL);
-  const [area, setArea] = useState(ALL);
+  const [pickedArea, setArea] = useState(ALL);
   const areas = useMemo(
     () =>
       Array.from(new Set(bugs.map((b) => b.area).filter((a): a is string => Boolean(a)))).sort(
@@ -78,6 +82,9 @@ export function AllBugs({
       ),
     [bugs]
   );
+  // The picked area went (its last bug was moved to another one, or deleted):
+  // the box shows "Any", so the list does too.
+  const area = areas.includes(pickedArea) ? pickedArea : ALL;
   const rows = bugs.filter(
     (b) =>
       (status === "all" || (status === "open" ? b.status !== "closed" : b.status === status)) &&
@@ -92,7 +99,7 @@ export function AllBugs({
       header: "Bug",
       primary: true,
       cell: (b) => (
-        <span className="break-words">
+        <span className={longText(b.title)}>
           {b.title}
           {sourceLabel(b.sourceRef) && (
             <span className="block text-xs text-sub">{sourceLabel(b.sourceRef)}</span>
@@ -129,7 +136,7 @@ export function AllBugs({
           <span>
             {days === 1 ? "1 day" : `${days} days`}
             {fixBy && b.status !== "closed" && (
-              <span className="block text-xs text-sub">fix by {dayText(fixBy)}</span>
+              <span className="block text-xs text-sub">fix by {dayText(fixBy, today)}</span>
             )}
             {overTarget(b, today) && (
               <span className="block text-xs font-semibold text-danger">over target</span>

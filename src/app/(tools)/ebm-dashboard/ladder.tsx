@@ -6,12 +6,13 @@
  * tactical goal (the sprint's). The framework's own names, our wording.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import {
   STRATEGIC_GOAL_MAX,
   STRATEGIC_WHY_MAX,
@@ -28,18 +29,24 @@ export function LadderCard({
   onSave: (values: { goal?: string; why?: string }) => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const goalRef = useRef<HTMLDivElement>(null);
+  /** The button and the form take each other's place: focus the one now shown. */
+  const show = (on: boolean) => {
+    setEditing(on);
+    focusSoon(() => goalRef.current?.querySelector<HTMLElement>("textarea, button"));
+  };
   return (
     <section aria-label="Goals" className="space-y-3 rounded-lg border border-border p-3">
-      <div className="space-y-1">
+      <div ref={goalRef} className="space-y-1">
         <h3 className="text-xs font-medium text-sub">Strategic goal</h3>
         {editing ? (
           <StrategicForm
             initial={{ goal: ladder.strategic?.goal ?? "", why: ladder.strategic?.why ?? "" }}
             onSave={(v) => {
               onSave(v);
-              setEditing(false);
+              show(false);
             }}
-            onCancel={() => setEditing(false)}
+            onCancel={() => show(false)}
           />
         ) : (
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -52,7 +59,7 @@ export function LadderCard({
                 <p className="break-words text-xs text-sub">Why: {ladder.strategic.why}</p>
               )}
             </div>
-            <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}>
+            <Button type="button" size="sm" variant="outline" onClick={() => show(true)}>
               {ladder.strategic ? "Edit" : "Write it"}
               <span className="sr-only"> the strategic goal</span>
             </Button>

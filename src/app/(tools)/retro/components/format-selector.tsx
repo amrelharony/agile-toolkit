@@ -49,6 +49,7 @@ import { MessagesSquare, Trash2 } from "lucide-react";
 import { listAnd } from "@/lib/charts/chart-text";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { EmptyState } from "@/components/shared/empty-state";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
@@ -76,6 +77,7 @@ import {
   useRetroFormatsStore,
   useSavedFormats,
 } from "../custom-formats-store";
+import { focusAfterRemoval } from "../../sprint-goal/focus";
 import { useFormatSuggestion } from "../use-format-suggestion";
 import { recentFormatIds } from "@/lib/retro/surprise";
 import { savePlan } from "../plan-store";
@@ -89,22 +91,25 @@ import { RetroSprintPicker } from "./retro-sprint-picker";
 // task's schemas, which the format cards don't need to show. Its button's
 // space is held meanwhile, so the cards below don't jump.
 const SurprisePlanPanel = dynamic(
-  () => import("./surprise-plan").then((m) => m.SurprisePlanPanel),
+  part(() => import("./surprise-plan").then((m) => m.SurprisePlanPanel)),
   { ssr: false, loading: () => <div className="min-h-[44px] md-fine:min-h-9" aria-hidden="true" /> }
 );
 
 // The overall retro's start form loads when its card is pressed, its room
 // held meanwhile (about the form's own height: 528 px on a phone, 364 px
 // wide), so what sits below it doesn't jump when it arrives.
-const OverallStart = dynamic(() => import("./overall-start").then((m) => m.OverallStart), {
-  ssr: false,
-  loading: () => (
-    <div
-      className="min-h-[33rem] rounded-lg border border-border bg-card sm:min-h-[23rem]"
-      aria-hidden="true"
-    />
-  ),
-});
+const OverallStart = dynamic(
+  part(() => import("./overall-start").then((m) => m.OverallStart)),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        className="min-h-[33rem] rounded-lg border border-border bg-card sm:min-h-[23rem]"
+        aria-hidden="true"
+      />
+    ),
+  }
+);
 
 /**
  * The start form: drawn at once when the card already fetched its chunk
@@ -277,6 +282,7 @@ export function FormatSelector({
     [onSelect]
   );
 
+  const formatsRef = useRef<HTMLDivElement>(null);
   const deleteSaved = useCallback((format: SavedCustomFormat) => {
     const before = readSavedFormats();
     undoable({
@@ -285,6 +291,8 @@ export function FormatSelector({
       // Back where it was, and nothing else drops off for it.
       revert: () => updateSavedFormats((list) => withRestoredFormat(list, format, before)),
     });
+    const at = before.findIndex((f) => f.id === format.id);
+    focusAfterRemoval(formatsRef, "[data-remove-format]", at, () => customButton.current);
   }, []);
 
   // Surprise me: the built-in formats and the saved ones, never the last three used.
@@ -366,7 +374,10 @@ export function FormatSelector({
           sprintId={sprintId}
           onStart={startSurprise}
         />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div
+          ref={formatsRef}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
+        >
           {retroFormats.map((fmt) => (
             <FormatCard
               key={fmt.id}
@@ -385,6 +396,7 @@ export function FormatSelector({
                   type="button"
                   variant="ghost"
                   size="sm"
+                  data-remove-format=""
                   onClick={() => deleteSaved(s)}
                   aria-label={`Delete the ${s.name} format`}
                   className="min-touch-coarse h-7 gap-1.5 px-2 text-xs text-sub hover:bg-danger/10 hover:text-danger"
@@ -491,7 +503,7 @@ export function FormatSelector({
           <Button
             size="lg"
             onClick={() => onSelect(retroFormats[0])}
-            className="h-auto min-h-10 max-w-full whitespace-normal py-2 bg-accent-cyan text-bg font-bold hover:bg-accent-cyan/90 shadow-neon-cyan"
+            className="h-auto md-fine:h-auto min-h-10 max-w-full whitespace-normal py-2 bg-accent-cyan text-bg font-bold hover:bg-accent-cyan/90 shadow-neon-cyan"
           >
             Quick Start: Start / Stop / Continue
           </Button>

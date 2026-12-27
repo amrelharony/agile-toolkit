@@ -18,7 +18,7 @@ import { HYPOTHESIS_TRACKER_ID } from "@/lib/hypotheses/model";
 import { addDays } from "@/lib/flow/days";
 import { abResultUpdate } from "@/lib/hypotheses/value";
 import { isExampleId } from "@/lib/utils/example-id";
-import { abTests, countText, planResult, testCounts, testForHypothesis } from "./model";
+import { abTests, countOf, countText, planResult, testCounts, testForHypothesis } from "./model";
 
 /** What the rule reads from the workspace. */
 export interface AbCalculatorStepsInput {
@@ -55,7 +55,7 @@ function readyReason(t: AbTest, today: string): string | null {
   if (sized.run && t.startedOn) {
     const end = addDays(t.startedOn, sized.run.days);
     if (end && end <= today) {
-      return `It started on ${t.startedOn} and has run the ${sized.run.days} days the plan needs. Type the visitors and conversions to read it.`;
+      return `It started on ${t.startedOn} and has run the ${countOf(sized.run.days, "day")} the plan needs. Type the visitors and conversions to read it.`;
     }
   }
   return null;

@@ -11,6 +11,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ import { Field, type FieldControlProps } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 import { nextSprintName, sprintLabel } from "@/components/sprints/sprint-picker";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { generateSprintComparePrompts } from "@/lib/ai-prompts/sprint-compare";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPRINT_COMPARE_ACTIONS } from "@/lib/history/event-actions";
@@ -65,9 +67,12 @@ import { compareVerdict } from "./verdict";
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
 // reserves the space while it does.
-const SprintRadarChart = dynamic(() => import("./charts").then((m) => m.SprintRadarChart), {
-  ssr: false,
-});
+const SprintRadarChart = dynamic(
+  part(() => import("./charts").then((m) => m.SprintRadarChart)),
+  {
+    ssr: false,
+  }
+);
 
 const NO_STORIES: Story[] = [];
 const RATING_ERROR = `Rate ${MIN_RATING} to ${MAX_RATING}.`;
@@ -153,11 +158,14 @@ function RatingInput({
   onError: (message: string | null) => void;
 }) {
   const shown = value === undefined ? "" : String(value);
-  const [draft, setDraft] = useState(shown);
-  useEffect(() => setDraft(shown), [shown]);
+  const [draft, setDraft] = useTypedDraft(shown);
 
-  const commit = () => {
-    const check = validateRating(draft);
+  const commit = (input: HTMLInputElement) => {
+    // A number box gives text it can't read ("5-", "1e") as blank, which
+    // would clear the team's rating without a word.
+    const check = input.validity?.badInput
+      ? ({ ok: false, error: RATING_ERROR } as const)
+      : validateRating(draft);
     if (!check.ok) {
       onError(check.error);
       return;
@@ -182,7 +190,7 @@ function RatingInput({
         setDraft(e.target.value);
         if (error) onError(null);
       }}
-      onBlur={commit}
+      onBlur={(e) => commit(e.currentTarget)}
       onKeyDown={(e) => {
         if (e.key === "Enter") e.currentTarget.blur();
         if (e.key === "Escape") {
@@ -848,7 +856,8 @@ function ComparisonTable({ rows }: { rows: CompareRow[] }) {
               className="border-b border-border px-4 py-2 text-center text-xs font-medium uppercase tracking-wider"
               style={{ color: r.color }}
             >
-              {r.name}
+              {/* A name without spaces breaks: whole, it pushed the scores off the screen. */}
+              <span className="mx-auto block max-w-[10rem] break-words">{r.name}</span>
             </th>
           ))}
         </tr>

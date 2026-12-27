@@ -23,6 +23,7 @@ import dynamic from "next/dynamic";
 import { BookOpen, Puzzle } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { OnSearchParams, dropSearchParams } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice } from "@/components/tool-frame/example-data";
 import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -47,14 +48,17 @@ export const SCRUM_GUIDE_TABS = ["reader", "patterns"] as const;
 export type ScrumGuideTab = (typeof SCRUM_GUIDE_TABS)[number];
 
 /** The Patterns tab loads the first time it shows. */
-const PatternsPanelLazy = dynamic(() => import("./patterns-panel").then((m) => m.PatternsPanel), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-sm text-sub">
-      Loading the patterns…
-    </p>
-  ),
-});
+const PatternsPanelLazy = dynamic(
+  part(() => import("./patterns-panel").then((m) => m.PatternsPanel)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-sm text-sub">
+        Loading the patterns…
+      </p>
+    ),
+  }
+);
 
 /**
  * One of the two tabs: 44 px on touch, the selected one outlined in the

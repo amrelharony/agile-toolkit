@@ -255,6 +255,17 @@ describe("health check", () => {
     );
   });
 
+  it("words a red KPI on the Team Dashboard as a sentence", () => {
+    const red = steps("health-dashboard", {
+      healthChecks: doc([
+        check("c1", "2026-10-23", {
+          scores: scores(Object.fromEntries(HEALTH_CHECK_DIMENSIONS.map((d) => [d, "red"]))),
+        }),
+      ]),
+    }).find((s) => s.id === "health-dashboard-red");
+    expect(red?.detail).toMatch(/^Team health is .*\.$/);
+  });
+
   it("reads saved checks only, never an example one", () => {
     expect(
       ids("health-check", {
@@ -896,6 +907,15 @@ describe("Definition of Done", () => {
         href: "/kanban?sprint=s2",
       },
     ]);
+  });
+
+  it("says one done story misses the DoD", () => {
+    const [step] = steps("dod-builder", {
+      definitionsOfDone: [dod([true, true, false])],
+      sprints: [sprint()],
+      stories: [story("Pay by card", { status: "done", ...ticked("d1") })],
+    });
+    expect(step.label).toBe("Check the 1 done story that misses the DoD");
   });
 
   it("asks for required criteria once stories are done, and is quiet before", () => {

@@ -25,6 +25,7 @@ import { OnSearchParams, dropSearchParams } from "@/components/shared/on-search-
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { VoteRoundPanel } from "@/components/collab/vote-room";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
@@ -103,19 +104,25 @@ import type { GamesRoom, RoomChange } from "./games/product-games";
  * the first time one of their tabs opens: Buy a feature, the default,
  * never downloads them.
  */
-const ProductGames = dynamic(() => import("./games/product-games").then((m) => m.ProductGames), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Loading the games…</p>,
-});
+const ProductGames = dynamic(
+  part(() => import("./games/product-games").then((m) => m.ProductGames)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Loading the games…</p>,
+  }
+);
 
 /**
  * The box games' pitch timebox, beside the Game switcher while it runs
  * (whichever game is on screen); its module loads only then.
  */
-const PitchClock = dynamic(() => import("./games/pitch-clock").then((m) => m.PitchClock), {
-  ssr: false,
-  loading: () => null,
-});
+const PitchClock = dynamic(
+  part(() => import("./games/pitch-clock").then((m) => m.PitchClock)),
+  {
+    ssr: false,
+    loading: () => null,
+  }
+);
 
 /** The page that owns the pitch timer (games/pitch-clock's PITCH_HREF, pinned equal by a test). */
 export const PITCH_DOCK_HREF = "/buy-a-feature";

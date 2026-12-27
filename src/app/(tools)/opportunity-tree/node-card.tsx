@@ -32,7 +32,8 @@ export interface NodeCardProps {
   testable: boolean;
   /** An example node takes nothing of the user's: "Clear example" would leave it orphaned. */
   example: boolean;
-  onSave: (node: TreeNode, values: NodeValues) => void;
+  /** `was` is the node as its editor last read it: what the values are held against. */
+  onSave: (was: TreeNode, values: NodeValues) => void;
   onAdd: (parent: TreeNode, kind: TreeNodeKind, values: NodeValues) => void;
   onToggleTarget: (node: TreeNode) => void;
   onTest: (node: TreeNode) => void;

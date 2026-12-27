@@ -219,6 +219,10 @@ describe("staleness by purpose", () => {
     expect(
       stalenessText(flagStaleness(flag({ createdAt: on(-3), removeBy: on(-12) }), TODAY), "rollout")
     ).toBe("Past its removal date by 12 days");
+    // The year too: "Due by 30 Nov" in December read as a day gone by.
+    expect(
+      stalenessText(flagStaleness(flag({ removeBy: "2099-11-30" }), TODAY), "permission")
+    ).toBe("Due by 30 Nov 2099");
     expect(stalenessText(flagStaleness(flag({ createdAt: on(-35) }), TODAY), "rollout")).toBe(
       "Over 30 days for a rollout (by 5 days)"
     );

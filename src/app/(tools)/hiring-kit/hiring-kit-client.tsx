@@ -39,6 +39,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import {
@@ -90,6 +91,7 @@ import type { HiringHandle } from "./hiring-handle";
 import { interviewGuideMarkdown } from "./markdown";
 import { PlanTab } from "./plan-tab";
 import { StartForm } from "./start-form";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TOOL_ID = "hiring-kit";
 const NONE: readonly unknown[] = [];
@@ -98,7 +100,7 @@ export const HIRING_TABS = ["plan", "candidates", "practice"] as const;
 export type HiringTab = (typeof HIRING_TABS)[number];
 
 const CandidatesTab = dynamic(
-  () => import("./candidates/candidates-tab").then((m) => m.CandidatesTab),
+  part(() => import("./candidates/candidates-tab").then((m) => m.CandidatesTab)),
   {
     ssr: false,
     loading: () => (
@@ -110,12 +112,12 @@ const CandidatesTab = dynamic(
 );
 
 const RemovePlanDialog = dynamic(
-  () => import("./candidates/remove-plan-dialog").then((m) => m.RemovePlanDialog),
+  part(() => import("./candidates/remove-plan-dialog").then((m) => m.RemovePlanDialog)),
   { ssr: false }
 );
 
 const ConfirmDialog = dynamic(
-  () => import("@/components/shared/confirm-dialog").then((m) => m.ConfirmDialog),
+  part(() => import("@/components/shared/confirm-dialog").then((m) => m.ConfirmDialog)),
   { ssr: false }
 );
 
@@ -123,14 +125,17 @@ const ConfirmDialog = dynamic(
 const STILL_SCORED =
   "A candidate of this plan has a submitted scorecard, so it stays locked. Save a copy to change it.";
 
-const PracticeTab = dynamic(() => import("./practice-tab").then((m) => m.PracticeTab), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-sm text-sub">
-      Loading Practice…
-    </p>
-  ),
-});
+const PracticeTab = dynamic(
+  part(() => import("./practice-tab").then((m) => m.PracticeTab)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-sm text-sub">
+        Loading Practice…
+      </p>
+    ),
+  }
+);
 
 const ws = () => useWorkspaceStore.getState();
 const nowIso = () => new Date().toISOString();
@@ -388,7 +393,8 @@ export function HiringKitClient() {
         choose(EXAMPLE_PLAN_ID);
         setStarting(false);
         setTab("plan");
-      }
+      },
+      cantLoad("the example")
     );
 
   const clearExample = () => {

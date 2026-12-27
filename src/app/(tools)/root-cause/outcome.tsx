@@ -38,6 +38,7 @@ import {
   type RootCauseAnalysis,
 } from "@/lib/stores/workspace-types";
 import { hasCountermeasureCheck, whyLines } from "@/lib/root-cause/model";
+import { focusSoon } from "../sprint-goal/focus";
 import { isExampleId } from "@/lib/utils/example-id";
 
 export interface PostMortemOption {
@@ -94,6 +95,7 @@ export function Outcome({
   const ids = useId();
   /** Around Ask Amr: where focus goes back to when the list is dismissed. */
   const askRef = useRef<HTMLDivElement>(null);
+  const sentRef = useRef<HTMLAnchorElement>(null);
   const announce = useAnnounce();
   const example = isExampleId(analysis.id);
   const [suggested, setSuggested] = useState<{
@@ -204,6 +206,7 @@ export function Outcome({
       <div className="flex flex-wrap items-center gap-2">
         {sent ? (
           <Link
+            ref={sentRef}
             href={getHandoffRoute("retro-action").targetHref(sent.targetId)}
             className="inline-flex items-center gap-1 text-sm font-medium text-success hover:underline"
           >
@@ -215,7 +218,11 @@ export function Outcome({
             type="button"
             size="sm"
             className="gap-1.5"
-            onClick={onSend}
+            onClick={() => {
+              onSend();
+              // The button goes, and the link to the action takes its place.
+              focusSoon(() => sentRef.current);
+            }}
             disabled={!counter || example}
             aria-describedby={`${ids}-send-note`}
           >

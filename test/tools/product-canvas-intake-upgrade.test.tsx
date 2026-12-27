@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -210,6 +210,8 @@ describe("the idea inbox", () => {
     fireEvent.click(screen.getByRole("button", { name: "Log an idea" }));
     const field = await screen.findByLabelText(/^The idea/);
     expect(useProductCanvasPrefs.getState().lastFormat).toBe("idea");
+    // The inbox loads on its own (this is its first use here): the cursor is in it once it comes.
+    await waitFor(() => expect(field).toHaveFocus());
     fireEvent.change(field, { target: { value: "Split a bill between two cards" } });
     fireEvent.change(screen.getByLabelText(/^Who asked/), { target: { value: "Support inbox" } });
     fireEvent.change(screen.getByLabelText("Where it came from"), {
@@ -699,6 +701,18 @@ describe("the Shape Up pitch", () => {
     expect(byId("pcanvas_p")!).not.toHaveProperty("appetiteWeeks");
   });
 
+  it("never writes an old appetite back over the one another tab set", async () => {
+    seed(pitch("pcanvas_p", undefined, { appetiteWeeks: 5 }));
+    renderPage();
+    const other = await screen.findByLabelText(/^Other, in weeks/);
+    expect(other).toHaveValue(5);
+    act(() => seed(pitch("pcanvas_p", undefined, { appetiteWeeks: 3 })));
+    expect(other).toHaveValue(3);
+    act(() => other.focus());
+    act(() => other.blur());
+    expect(byId("pcanvas_p")!.appetiteWeeks).toBe(3);
+  });
+
   it("marks a scope nice to have with a ~, and sends a scope to the backlog", async () => {
     seed(
       pitch("pcanvas_p", undefined, {
@@ -1042,5 +1056,178 @@ describe("the example", () => {
     expect(within(list).getByRole("button", { name: /Pay with two cards/ })).toHaveTextContent(
       /Merged/
     );
+  });
+});
+
+describe("what is open, and where focus goes", () => {
+  const show = (id: string) => screen.getByDisplayValue(byId(id)!.title);
+
+  it("keeps the pitch on screen when another canvas changes in another tab", () => {
+    seed(
+      pitch("pcanvas_a", undefined, { updatedAt: "2026-11-21T09:00:00.000Z" }),
+      pitch("pcanvas_b")
+    );
+    renderPage();
+    expect(show("pcanvas_a")).toBeInTheDocument();
+    act(() =>
+      ws().upsertProductCanvas({
+        ...byId("pcanvas_b")!,
+        title: "Pitch b, renamed",
+        updatedAt: "2026-11-22T09:00:00.000Z",
+      })
+    );
+    expect(show("pcanvas_a")).toBeInTheDocument();
+  });
+
+  it("keeps an idea open when it leaves the filter shown, so it can be handed on", async () => {
+    seed(
+      idea("pcanvas_a", "Receipts", {}, { updatedAt: "2026-11-21T09:00:00.000Z" }),
+      idea("pcanvas_b", "Tips")
+    );
+    useProductCanvasPrefs.setState({ lastFormat: "idea", inboxFilter: "new" });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+    expect(byId("pcanvas_a")!.intake?.status).toBe("accepted");
+    expect(screen.getByText("Hand it on:")).toBeInTheDocument();
+    // The button went; the line that says the new status has focus.
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Accepted/));
+  });
+
+  it("puts focus on Load an example after the last canvas is deleted, and on New canvas after its form is cancelled", async () => {
+    seed(pitch("pcanvas_a"));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "New canvas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "New canvas" })).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Delete canvas" }));
+    expect(screen.getByRole("button", { name: /Load an example/ })).toHaveFocus();
+  });
+
+  it("swaps focus with the decline form, and forgets why it was refused", async () => {
+    seed(idea("pcanvas_a", "Receipts"));
+    useProductCanvasPrefs.setState({ lastFormat: "idea" });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Decline…" }));
+    await waitFor(() => expect(screen.getByLabelText(/^Why not/)).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Decline the idea" }));
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Decline…" })).toHaveFocus());
+  });
+
+  it("goes to the line that says where an idea stands after a merge and after taking it out", async () => {
+    seed(idea("pcanvas_a", "Receipts", { demand: 3 }), idea("pcanvas_b", "Paper slips"));
+    useProductCanvasPrefs.setState({ lastFormat: "idea" });
+    renderPage();
+    const list = await screen.findByRole("list", { name: "Ideas" });
+    fireEvent.click(within(list).getByRole("button", { name: /Paper slips/ }));
+    fireEvent.change(await screen.findByLabelText("A repeat of"), {
+      target: { value: "pcanvas_a" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Merged/));
+    fireEvent.click(screen.getByRole("button", { name: "Take it out of the merge" }));
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Assessing/));
+  });
+
+  it("says which way two ideas merge when both were asked for as often", async () => {
+    seed(
+      idea("pcanvas_a", "Split a bill between two cards"),
+      idea("pcanvas_b", "Split the bill between cards")
+    );
+    useProductCanvasPrefs.setState({ lastFormat: "idea" });
+    renderPage();
+    const merge = await screen.findByText("Merge the first into the second");
+    expect(screen.queryByText("Merge into the one asked for more")).toBeNull();
+    fireEvent.click(merge);
+    // Its row goes with the merge: focus stays in the inbox.
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Open 1/ })).toHaveFocus());
+  });
+
+  it("clears the appetite's message with a chip, asks about one it can't read, and keeps focus after Clear", async () => {
+    seed(pitch("pcanvas_a", undefined, { appetiteWeeks: 2 }));
+    renderPage();
+    const other = await screen.findByLabelText(/^Other, in weeks/);
+    fireEvent.change(other, { target: { value: "13" } });
+    fireEvent.blur(other);
+    expect(screen.getByRole("alert")).toHaveTextContent("Set the appetite in whole weeks");
+    // The chip already pressed: nothing to save, and nothing left to say.
+    fireEvent.click(screen.getByRole("button", { name: "2 weeks" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // "1e": the browser gives "" for it.
+    Object.defineProperty(other, "validity", { configurable: true, value: { badInput: true } });
+    fireEvent.blur(other);
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a number, or clear it.");
+    expect(byId("pcanvas_a")!.appetiteWeeks).toBe(2);
+
+    // The box is emptied by hand: React sees no change from "" and would leave "1e" in it.
+    const empty = vi.fn();
+    Object.defineProperty(other, "value", { configurable: true, get: () => "", set: empty });
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(empty).toHaveBeenCalledWith("");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "1 week" })).toHaveFocus());
+  });
+
+  it("takes focus to the betting table when it is opened from a pitch", async () => {
+    seed(pitch("pcanvas_a"));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Open the betting table" }));
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Betting table$/));
+  });
+
+  it("keeps focus with a pitch as it is placed, moved and cut on the betting table", async () => {
+    seed(pitch("pcanvas_a"));
+    useProductCanvasPrefs.setState({ lastFormat: "shape-up" });
+    renderPage();
+    const row = () =>
+      within(
+        screen
+          .getAllByRole("button", { name: "Pitch pcanvas_a" })
+          .map((b) => b.closest("li")!)
+          .find((li) => within(li).queryByLabelText("Where it stands"))!
+      );
+    await screen.findByRole("heading", { name: /On the table/ });
+    // A key, not a pointer: a tapped control stays where the finger is.
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    fireEvent.click(row().getByRole("button", { name: "Place in a cycle" }));
+    await waitFor(() => expect(row().getByLabelText("Cycle")).toHaveFocus());
+    fireEvent.click(row().getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(row().getByRole("button", { name: "Place in a cycle" })).toHaveFocus()
+    );
+    fireEvent.click(row().getByRole("button", { name: "Place in a cycle" }));
+    fireEvent.click(row().getByRole("button", { name: "Place the bet" }));
+    // Now in the Bet column, drawn anew.
+    await waitFor(() =>
+      expect(row().getByRole("button", { name: "Move to another cycle" })).toHaveFocus()
+    );
+    fireEvent.change(row().getByLabelText("Where it stands"), { target: { value: "cut" } });
+    await waitFor(() => expect(row().getByLabelText("Where it stands")).toHaveFocus());
+  });
+
+  it("swaps focus with a cycle's dates, and forgets why they were refused", async () => {
+    seed(
+      pitch("pcanvas_a", {
+        status: "bet",
+        cycle: 4,
+        start: "2026-10-05",
+        weeks: 6,
+      } as ProductPitchBet)
+    );
+    useProductCanvasPrefs.setState({ lastFormat: "shape-up" });
+    renderPage();
+    const change = () => screen.getByRole("button", { name: "Change Cycle 4's dates" });
+    await screen.findByRole("heading", { name: "Cycles" });
+    fireEvent.click(change());
+    await waitFor(() => expect(screen.getByLabelText("Starts on")).toHaveFocus());
+    fireEvent.change(screen.getByLabelText(/^Weeks/), { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save the dates" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("A cycle runs 1 to 12 whole weeks.");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(change()).toHaveFocus());
   });
 });

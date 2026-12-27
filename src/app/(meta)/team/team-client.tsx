@@ -13,6 +13,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { getToolById } from "@/lib/constants/tools";
+import { useFollowedDraft } from "@/hooks/use-followed-draft";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TeamMember } from "@/lib/stores/workspace-types";
 import { nameKey, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -148,7 +149,9 @@ function MemberForm({
   onSubmit: (values: MemberValues) => void;
   onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState<Draft>(() => (initial ? toDraft(initial) : EMPTY_DRAFT));
+  const [draft, setDraft] = useFollowedDraft<Draft>(() =>
+    initial ? toDraft(initial) : EMPTY_DRAFT
+  );
   const [submitted, setSubmitted] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const capacityRef = useRef<HTMLInputElement>(null);

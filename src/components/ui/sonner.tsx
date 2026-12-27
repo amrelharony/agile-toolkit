@@ -36,6 +36,17 @@ function detectTheme(): "dark" | "light" {
   return "light";
 }
 
+/**
+ * Sonner notes what had focus when a toast takes it, and hands focus back
+ * once the last toast goes: seconds after a click on Undo, and out of
+ * whatever field is being typed in by then (an inline editor saves on blur,
+ * so half a name was kept). The keyboard needs that way back. A click or a
+ * tap doesn't, so sonner never hears of theirs.
+ */
+function keyboardFocusOnly(e: React.FocusEvent<HTMLElement>) {
+  if (!e.target.matches(":focus-visible")) e.stopPropagation();
+}
+
 const Toaster = ({ ...props }: ToasterProps) => {
   const [theme, setTheme] = useState<"dark" | "light">("light");
 
@@ -50,23 +61,25 @@ const Toaster = ({ ...props }: ToasterProps) => {
   }, []);
 
   return (
-    <Sonner
-      theme={theme}
-      className="toaster group"
-      toastOptions={{
-        // The close button is shown per toast (lib/notify/policy.ts); on touch
-        // screens globals.css gives it a 44 px hit area.
-        closeButtonAriaLabel: "Dismiss",
-        classNames: {
-          toast:
-            "group toast group-[.toaster]:bg-background group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-lg",
-          description: "group-[.toast]:text-muted-foreground",
-          actionButton: `group-[.toast]:bg-primary group-[.toast]:text-primary-foreground ${TOUCH_BUTTON}`,
-          cancelButton: `group-[.toast]:bg-muted group-[.toast]:text-muted-foreground ${TOUCH_BUTTON}`,
-        },
-      }}
-      {...props}
-    />
+    <div className="contents" onFocusCapture={keyboardFocusOnly}>
+      <Sonner
+        theme={theme}
+        className="toaster group"
+        toastOptions={{
+          // The close button is shown per toast (lib/notify/policy.ts); on touch
+          // screens globals.css gives it a 44 px hit area.
+          closeButtonAriaLabel: "Dismiss",
+          classNames: {
+            toast:
+              "group toast group-[.toaster]:bg-background group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-lg",
+            description: "group-[.toast]:text-muted-foreground",
+            actionButton: `group-[.toast]:bg-primary group-[.toast]:text-primary-foreground ${TOUCH_BUTTON}`,
+            cancelButton: `group-[.toast]:bg-muted group-[.toast]:text-muted-foreground ${TOUCH_BUTTON}`,
+          },
+        }}
+        {...props}
+      />
+    </div>
   );
 };
 

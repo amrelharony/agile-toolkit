@@ -290,7 +290,8 @@ describe("tool UX contract", () => {
 
     it("offers Undo for every delete or reset", () => {
       const deletes = /\b(remove|delete)\w*\s*\(|\bonRemove\b|\bonDelete\b/i.test(src);
-      if (deletes) expect(src).toMatch(/\b(undoable|removeWithUndo|ResetButton)\b/);
+      if (deletes)
+        expect(src).toMatch(/\b(undoable|removeWithUndo|removeRowWithUndo|ResetButton)\b/);
     });
 
     it("validates before saving instead of defaulting", () => {

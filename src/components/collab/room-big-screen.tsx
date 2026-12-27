@@ -26,12 +26,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { startPresenting, usePresentation } from "@/components/presentation/presentation-mode";
+import { part } from "@/components/shared/page-part";
 import type { VisitorTool } from "@/lib/realtime/visitor-rooms";
 import type { RoomTimer } from "@/lib/realtime/room-timer";
 import type { FloatingReaction } from "@/lib/realtime/room-reactions";
 
 const RoomBigScreenView = dynamic(
-  () => import("./room-big-screen-view").then((m) => m.RoomBigScreenView),
+  part(() => import("./room-big-screen-view").then((m) => m.RoomBigScreenView)),
   { ssr: false }
 );
 

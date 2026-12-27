@@ -56,7 +56,7 @@ async function onHoliday(when: string) {
 // none waits for a slow machine to load them.
 beforeAll(async () => {
   await Promise.all(
-    (["new-year", "coptic-christmas", "ramadan", "halloween"] as const).map(loadTheme)
+    (["new-year", "coptic-christmas", "jan-25", "ramadan", "halloween"] as const).map(loadTheme)
   );
 }, 60_000);
 
@@ -91,6 +91,36 @@ describe("the holiday artwork", () => {
     act(() => useHolidayStore.getState().setPreview("ramadan"));
     await screen.findByRole("button", { name: "Dismiss Ramadan theme" });
     expect(new Set(h.overlayHtml).size).toBe(2);
+  });
+});
+
+describe("the artwork over the top of the page", () => {
+  const artwork = () => document.querySelector("[data-holiday-overlay]");
+  beforeEach(() => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+
+  it("greets, then goes, and leaves the label and the colours", async () => {
+    await onHoliday("2027-01-25T10:00:00+02:00");
+    // The theme comes up outside act: let its effects run before the clock does.
+    await act(async () => {});
+    expect(artwork()).not.toBeNull();
+    act(() => void vi.advanceTimersByTime(7_100));
+    expect(artwork()!.className).toContain("opacity-0");
+    act(() => void vi.advanceTimersByTime(1_000));
+    expect(artwork()).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Dismiss January 25 Revolution theme" })
+    ).toBeTruthy();
+    expect(document.documentElement.getAttribute("data-holiday-theme")).toBe("jan-25");
+  });
+
+  it("stays for as long as it is previewed", async () => {
+    useHolidayStore.setState({ previewThemeId: "ramadan" });
+    await onHoliday("2026-12-10T10:00:00+02:00");
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(artwork()!.className).not.toContain("opacity-0");
   });
 });
 

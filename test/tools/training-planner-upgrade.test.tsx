@@ -8,6 +8,7 @@ import {
   FOUR_CS,
   type PracticeCommunity,
   type SkillsMatrix,
+  type TrainingDelivery,
   type TrainingModule,
   type TrainingPlan,
 } from "@/lib/stores/workspace-types";
@@ -410,6 +411,31 @@ describe("editing a plan", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save the plan" }));
     expect(stored().communityId).toBeUndefined();
   });
+
+  it("saves an objective reworded here together with the one added elsewhere", async () => {
+    seed(plan());
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit plan" }));
+    fireEvent.change(screen.getByLabelText("Objective 1"), { target: { value: "Run the events" } });
+    act(() =>
+      seed(
+        plan({
+          objectives: [
+            { id: "o1", text: "Know the events" },
+            { id: "o2", text: "Write a goal" },
+          ],
+        })
+      )
+    );
+    expect(screen.getByLabelText("Objective 1")).toHaveValue("Run the events");
+    expect(screen.getByLabelText("Objective 2")).toHaveValue("Write a goal");
+    fireEvent.click(screen.getByRole("button", { name: "Save the plan" }));
+    expect(stored().objectives).toEqual([
+      { id: "o1", text: "Run the events" },
+      { id: "o2", text: "Write a goal" },
+    ]);
+  });
 });
 
 describe("modules and parts", () => {
@@ -508,6 +534,32 @@ describe("modules and parts", () => {
     expect(stored().modules[0].parts[2].minutes).toBe(200);
     typeAndLeave(screen.getByLabelText("Minutes for Concrete practice in “Module a”"), "150");
     expect(stored().modules[0].parts[2].minutes).toBe(150);
+  });
+
+  it("never saves minutes it can't read as none: the saved ones come back", async () => {
+    seed(plan({ modules: [mod("a", [10, 20, 30, 10], { breakAfter: 15 })] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    // A browser reports "30-" in a number box as "" with validity.badInput.
+    const slip = (el: HTMLElement) => {
+      fireEvent.change(el, { target: { value: "" } });
+      Object.defineProperty(el, "validity", { configurable: true, value: { badInput: true } });
+      fireEvent.blur(el);
+      Object.defineProperty(el, "validity", { configurable: true, value: { badInput: false } });
+    };
+    const part = screen.getByLabelText("Minutes for Concrete practice in “Module a”");
+    slip(part);
+    expect(screen.getByText("Minutes are a whole number from 0 to 240.")).toBeInTheDocument();
+    expect(part).toHaveValue(30);
+    const rest = screen.getByLabelText("Break after “Module a” (minutes)");
+    slip(rest);
+    expect(screen.getByText(/^A break is a whole number of minutes/)).toBeInTheDocument();
+    expect(rest).toHaveValue(15);
+    expect(stored().modules[0]).toMatchObject({ breakAfter: 15 });
+    expect(stored().modules[0].parts[2].minutes).toBe(30);
+    // A cleared box means none, as before.
+    typeAndLeave(part, "");
+    expect(stored().modules[0].parts[2].minutes).toBe(0);
   });
 
   it("says once, beside the part, why a part's change wasn't saved", async () => {
@@ -886,6 +938,8 @@ describe("running a module", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Log this session" }));
     expect(await screen.findByRole("button", { name: "Log the session" })).toBeInTheDocument();
+    // The form opens far below the run's panel, which goes: focus goes to it.
+    await waitFor(() => expect(screen.getByLabelText(/^Day it ran/)).toHaveFocus());
   });
 
   it("says who holds the timer when another page does", async () => {
@@ -959,6 +1013,16 @@ describe("the ROTI and Log a session", () => {
     expect(stored().deliveries ?? []).toEqual([]);
   });
 
+  it("puts focus back on the ROTI's button when its panel is closed", async () => {
+    seed(plan());
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    const ask = screen.getByRole("button", { name: "Ask the room for a ROTI" });
+    fireEvent.click(ask);
+    fireEvent.click(await screen.findByRole("button", { name: "Close the ROTI" }));
+    await waitFor(() => expect(ask).toHaveFocus());
+  });
+
   it("logs a session once, with the cheer, and an edit later is a plain change", async () => {
     seed(plan({ modules: [mod("a", [5, 5, 20, 5])] }));
     renderPage();
@@ -1001,12 +1065,34 @@ describe("the ROTI and Log a session", () => {
     expect(h.cheers).toHaveLength(1);
   });
 
+  it("saves a session's counts and modules edited here together with the ones from elsewhere", async () => {
+    const session = (over: Partial<TrainingDelivery>): Partial<TrainingPlan> => ({
+      modules: [mod("a", [5, 5, 20, 5]), mod("b", [5, 5, 20, 5])],
+      deliveries: [{ id: "d1", date: "2026-11-01", source: "typed", createdAt: AT, ...over }],
+    });
+    seed(plan(session({ roti: [0, 0, 1, 2, 3] })));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit the session on 1 Nov 2026" }));
+    const edit = screen.getByRole("button", { name: "Save session" }).closest("form")!;
+    fireEvent.change(within(edit).getByLabelText("3: More than I gave"), {
+      target: { value: "4" },
+    });
+    fireEvent.click(within(edit).getByLabelText("Module a"));
+    // Another device corrects another count and ticks the other module.
+    act(() => seed(plan(session({ roti: [0, 0, 5, 2, 3], moduleIds: ["b"] }))));
+    fireEvent.click(within(edit).getByRole("button", { name: "Save session" }));
+    expect(stored().deliveries?.[0].roti).toEqual([0, 0, 5, 4, 3]);
+    expect([...(stored().deliveries?.[0].moduleIds ?? [])].sort()).toEqual(["a", "b"]);
+  });
+
   it("puts focus back on what opened a session's form when it's cancelled", async () => {
     seed(plan({ deliveries: [{ id: "d1", date: "2026-11-01", source: "typed", createdAt: AT }] }));
     renderPage();
     await screen.findByRole("heading", { name: "Scrum basics" });
     const log = screen.getByRole("button", { name: "Log a session" });
     fireEvent.click(log);
+    await waitFor(() => expect(screen.getByLabelText(/^Day it ran/)).toHaveFocus());
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole("button", { name: "Log a session" }))

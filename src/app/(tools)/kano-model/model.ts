@@ -36,6 +36,7 @@ import {
 import { listAnd } from "@/lib/charts/chart-text";
 import { formatNumber, toNumber } from "@/lib/prioritization/methods/fields";
 import { rankMethodRows, type RankedRow } from "@/lib/prioritization/rank";
+import { cutText } from "@/lib/utils/cut-text";
 
 export const FRAMEWORK = "kano" as const;
 
@@ -49,7 +50,7 @@ export type KanoGroupId = KanoCategory | typeof NEEDS_MORE | typeof UNANSWERED;
 /** A name short enough for a sentence or a toast. */
 export function shortName(name: string, max = 40): string {
   const t = name.trim() || "Untitled feature";
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+  return t.length > max ? `${cutText(t, max - 1).trimEnd()}…` : t;
 }
 
 /** The features, read and scored by the registry. */
@@ -205,8 +206,14 @@ export interface KanoGroup {
   features: FeatureView[];
 }
 
-/** The lists in GROUP_ORDER, features in the order given (the order on screen while editing). */
-export function kanoGroups(rows: readonly RankedRow[]): KanoGroup[] {
+/**
+ * The lists in GROUP_ORDER, features in the order given (the order on screen
+ * while editing). `held` stays in the list it names, whatever its answers say.
+ */
+export function kanoGroups(
+  rows: readonly RankedRow[],
+  held?: { id: string; group?: KanoGroupId } | null
+): KanoGroup[] {
   const groups = GROUP_ORDER.map((id) => ({
     id,
     label: GROUP_LABEL[id],
@@ -216,7 +223,8 @@ export function kanoGroups(rows: readonly RankedRow[]): KanoGroup[] {
   const byId = new Map(groups.map((g) => [g.id, g]));
   for (const r of rows) {
     const f = featureView(r);
-    byId.get(f.group)?.features.push(f);
+    const group = held?.id === r.row.id ? (held.group ?? f.group) : f.group;
+    byId.get(group)?.features.push(f);
   }
   return groups;
 }
@@ -276,14 +284,14 @@ export function previewText(v: Values, mode: "pair" | "counts"): string {
   return `“${KANO_ANSWER_LABEL[r.pair.functional]}” if it has it, “${KANO_ANSWER_LABEL[r.pair.dysfunctional]}” if it doesn't: ${KANO_CATEGORY_LABEL[KANO_CLASS_CATEGORY[cls]]} (${cls}).`;
 }
 
-/** The CSV export: the category derived, never a stored one. */
+/** The CSV export: the category derived, never a stored one, in list order. */
 export function toCsv(rows: readonly RankedRow[]): {
   headers: string[];
   rows: (string | number)[][];
 } {
   return {
     headers: ["Feature", "Category", "How answered", "Answers", ...KANO_CLASSES, "Better", "Worse"],
-    rows: rows.map((r) => {
+    rows: [...rows].sort(compareFeatures).map((r) => {
       const f = featureView(r);
       const c = f.reading.counts;
       return [

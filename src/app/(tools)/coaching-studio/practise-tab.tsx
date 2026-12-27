@@ -39,6 +39,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { PracticePlan } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import type { CoachingLog, RecordHandle } from "./coaching-handle";
 import { PracticeSetup } from "./practice-setup";
@@ -74,6 +75,7 @@ export function PractiseTab({ openId, onOpened, log }: PractiseTabProps) {
   const [creating, setCreating] = useState(false);
   const heading = useRef<HTMLSpanElement>(null);
   const newRef = useRef<HTMLDivElement>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
   const focus = useRef<"plan" | "new" | null>(null);
 
   useEffect(() => {
@@ -154,7 +156,14 @@ export function PractiseTab({ openId, onOpened, log }: PractiseTabProps) {
       <div ref={newRef} className="space-y-4">
         <PracticeSetup
           onSave={save}
-          onCancel={plans.length > 0 ? () => setCreating(false) : undefined}
+          onCancel={
+            plans.length > 0
+              ? () => {
+                  setCreating(false);
+                  focusSoon(() => newButton.current);
+                }
+              : undefined
+          }
         />
         <div className="space-y-1 border-t border-border pt-3 text-xs text-sub">
           <p>Practise everyday work conversations here.</p>
@@ -214,6 +223,7 @@ export function PractiseTab({ openId, onOpened, log }: PractiseTabProps) {
         </ul>
         {!creating && (
           <Button
+            ref={newButton}
             type="button"
             variant="outline"
             size="sm"

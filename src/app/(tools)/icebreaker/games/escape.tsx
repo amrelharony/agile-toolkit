@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { nanoid } from "nanoid";
 import { Eye, EyeOff, Lightbulb, Send } from "lucide-react";
 import type { SaveQuizResult } from "@/components/collab/quiz-room";
+import { part } from "@/components/shared/page-part";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -62,7 +63,7 @@ import type { GameApi } from "./types";
 
 /** The quiz engine's one-screen runner, loaded once the game starts here. */
 const PracticeRunner = dynamic(
-  () => import("@/components/quiz/practice-runner").then((m) => m.PracticeRunner),
+  part(() => import("@/components/quiz/practice-runner").then((m) => m.PracticeRunner)),
   { ssr: false, loading: () => <p className="text-sm text-sub">Getting the locks ready…</p> }
 );
 

@@ -24,6 +24,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
@@ -84,18 +85,22 @@ import { Interactions, linkRowId } from "./interactions";
 import { LoadSection, TOO_BIG } from "./load-section";
 import { LookAt } from "./look-at";
 import { markdownFilename, topologyToMarkdown } from "./markdown";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TITLE = "Team Types";
 const DESCRIPTION = "Your teams by type, how each pair works together, and each team's load.";
 
 /** The map's picture, loaded on first use. */
-const TeamMap = dynamic(() => import("./components/team-map").then((m) => m.TeamMap), {
-  loading: () => <p className="text-sm text-sub">Drawing the map…</p>,
-});
+const TeamMap = dynamic(
+  part(() => import("./components/team-map").then((m) => m.TeamMap)),
+  {
+    loading: () => <p className="text-sm text-sub">Drawing the map…</p>,
+  }
+);
 
 /** "Add teams from other tools" (and PI Planning's store behind it), loaded on first use. */
 const ImportTeamsDialog = dynamic(
-  () => import("./import-teams-dialog").then((m) => m.ImportTeamsDialog),
+  part(() => import("./import-teams-dialog").then((m) => m.ImportTeamsDialog)),
   { ssr: false }
 );
 
@@ -580,7 +585,7 @@ export function TeamTopologiesClient() {
           setPickedId(shown.subject);
           setShownRoundId(null);
         }
-      });
+      }, cantLoad("the example"));
     });
 
   const clearExample = () =>
@@ -737,7 +742,8 @@ export function TeamTopologiesClient() {
           >
             <TeamForm
               key={form.team?.id ?? "new"}
-              team={form.team}
+              // As it is now, not as it was when the form opened.
+              team={form.team && (storedTeam(form.team.id) ?? form.team)}
               teams={map.teams}
               onSave={saveTeam}
               onCancel={closeForm}

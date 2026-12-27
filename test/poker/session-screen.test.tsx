@@ -100,6 +100,30 @@ function acceptOptions(): { cards: string[]; picked: string | null } {
   };
 }
 
+describe("the revealed round's figures", () => {
+  const reveal = (votes: string[]) =>
+    render(
+      <Harness
+        initial={makeSession({
+          revealed: true,
+          participants: votes.map((vote, i) => ({ id: i ? `p${i}` : HOST, name: `P${i}`, vote })),
+        })}
+      />
+    );
+  const mode = () => screen.queryByText("Mode")?.nextElementSibling?.textContent ?? null;
+
+  it("shows the card played most as the mode", () => {
+    reveal(["5", "8", "5", "3"]);
+    expect(mode()).toBe("5");
+  });
+
+  it("shows no mode when no card was played more than the others", () => {
+    reveal(["8", "1"]);
+    expect(mode()).toBeNull();
+    expect(screen.getByText("Average").nextElementSibling?.textContent).toBe("4.5");
+  });
+});
+
 describe("accepting an estimate", () => {
   it("offers T-shirt sizes and commits the chosen one", () => {
     render(

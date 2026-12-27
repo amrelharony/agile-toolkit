@@ -29,7 +29,7 @@ import {
   dayOf,
 } from "@/lib/impediments/model";
 import { NAME_MAX, TEXT_MAX, TITLE_MAX } from "../constants";
-import { dayLabel, daysText } from "../helpers";
+import { dayNear, daysText } from "../helpers";
 import { earliestDay, type ImpedimentDraft, type ImpedimentField } from "../form";
 
 /** Matches <Input>: 44 px / 16 px on touch, 36 px / 14 px for a mouse at md+. */
@@ -236,7 +236,7 @@ export function ImpedimentFields({
               onClick={() => update({ dueDate: suggested })}
             >
               <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              Due {dayLabel(suggested)}: your average of {daysText(typicalDays)}
+              Due {dayNear(suggested, today)}: your average of {daysText(typicalDays)}
             </Button>
           )}
         </div>

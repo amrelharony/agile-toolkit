@@ -2,7 +2,7 @@
 /**
  * The privacy page (/privacy) states facts about the site. Each one is checked
  * here against the place it comes from: the wording people are shown, the
- * limits the rooms enforce, the cookie lifetimes, the migrations, vercel.json,
+ * limits the rooms enforce, the cookie lifetimes, the migrations,
  * lighthouserc.json and the middleware. If the site changes, a test here fails
  * until the page says the new thing.
  */
@@ -51,7 +51,6 @@ import {
   NO_ACCOUNT_LINE,
   RETENTION_LINE,
   accessibilityLines,
-  hostingRegion,
   lighthouseGate,
   otherProcessors,
   ownKeyProviders,
@@ -484,48 +483,22 @@ describe("how long the forms' rows are kept", () => {
 });
 
 describe("who processes what, and where", () => {
-  it("takes the hosting region from vercel.json", () => {
-    const config = JSON.parse(read("vercel.json")) as { regions: string[] };
-    expect(config.regions).toEqual(["fra1"]);
-    expect(hostingRegion()).toEqual({ code: "fra1", place: "Frankfurt, Germany" });
-    const [vercel] = processors();
-    expect(vercel.name).toBe("Vercel");
-    expect(vercel.does).toContain(
-      "Its serverless functions run in Frankfurt, Germany (Vercel region fra1)."
-    );
-    expect(vercel.does).toContain("receives your IP address");
+  // The site left Vercel for Amr's own server in December 2026. vercel.json is
+  // still in the repository, as history: nothing on the page may come from it.
+  it("names Amr's own server as the host, and Vercel nowhere", () => {
+    const [host] = processors();
+    expect(host.name).toBe("Amr's own server");
+    expect(host.does).toContain("runs all of its server code");
+    expect(host.does).toContain("receives your IP address");
+    // A web server's access log holds the address, so the page can't leave it out.
+    expect(host.does).toContain("access log");
+    const everything = JSON.stringify([processors(), otherProcessors(), privacyRows()]);
+    expect(everything).not.toMatch(/vercel|edge network|serverless/i);
   });
 
-  // vercel.json's region covers serverless functions only. The middleware and
-  // any route on the edge runtime run near whoever makes the request, so the
-  // page names each one. A new edge route, or one pinned to a region, fails
-  // here until the Vercel line is reviewed.
-  it("says which server code runs on the edge, not in that region", () => {
-    const [vercel] = processors();
-    expect(vercel.does).toContain("run on Vercel's edge network, close to wherever the request");
-    const EDGE: Record<string, string> = {
-      "src/app/og/tools/[id]/route.tsx": "the tools' share images",
-    };
-    const files = sourceTexts();
-    const edge = files
-      .filter(({ text }) =>
-        /export\s+const\s+runtime\s*=\s*["'](?:experimental-)?edge["']/.test(text)
-      )
-      .map(({ file }) => file)
-      .sort();
-    expect(edge).toEqual(Object.keys(EDGE).sort());
-    for (const [file, words] of Object.entries(EDGE)) expect(vercel.does, file).toContain(words);
-    // Nothing asks for a region of its own.
-    expect(files.filter(({ text }) => /\bpreferredRegion\b/.test(text))).toEqual([]);
-    // Next 14's middleware always runs on the edge: nothing switches it to Node.
-    expect(vercel.does).toContain("The middleware that checks each request");
-    const middleware = read("src/middleware.ts");
-    expect(middleware).toContain("export async function middleware(");
-    expect(middleware.slice(middleware.indexOf("export const config"))).not.toMatch(/runtime/);
-    // vercel.json moves no function to another region.
-    expect(Object.keys(JSON.parse(read("vercel.json")))).not.toContain("functions");
-    // The first read of every file under src: about 1.5 s alone, past 5 s under a full run.
-  }, 20_000);
+  it("states no place for the server, which this repository can't prove", () => {
+    expect(processors()[0].does).not.toMatch(/region|Frankfurt|Germany|Europe/i);
+  });
 
   it("names Supabase for the database, storage and realtime, with no region it can't prove", () => {
     const [, supabase] = processors();

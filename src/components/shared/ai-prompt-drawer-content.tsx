@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { Sparkles, Copy, Check, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -18,7 +19,10 @@ import { useIsOwner } from "@/lib/auth/use-is-owner";
  * bundle when a user actually clicks "Run with AI". Non-AI users get only
  * the original copy-paste path with no additional code.
  */
-const AiRunPanel = dynamic(() => import("./ai-run-panel"), { ssr: false });
+const AiRunPanel = dynamic(
+  part(() => import("./ai-run-panel")),
+  { ssr: false }
+);
 
 /**
  * Heavy body of the AI prompt drawer. Split into its own file so it can be
@@ -169,7 +173,9 @@ export default function AiPromptDrawerContent({ config }: AiPromptDrawerContentP
         </div>
       </SheetHeader>
 
-      <ScrollArea className="h-[calc(100dvh-160px)] px-4 sm:px-6 py-4">
+      {/* A phone on its side leaves about 100 px under the title: there the
+          whole sheet scrolls instead. */}
+      <ScrollArea className="h-[calc(100dvh-160px)] [@media(max-height:30rem)]:h-auto [@media(max-height:30rem)]:shrink-0 px-4 sm:px-6 py-4">
         {hasPrompts ? (
           <div className="space-y-4 pb-6">
             {config.prompts.map((p) => (

@@ -59,6 +59,24 @@ const HILL_PATH = (() => {
   return `M ${pts.join(" L ")}`;
 })();
 
+/** How far each dot on the same spot sits above the one before it, in px. */
+const STACK_STEP = 12;
+/** Half a dot (44 px on touch) with the ring of a stuck one. */
+const DOT_ROOM = 26;
+
+/** Room above the drawing for a stack of dots that is taller than it: none for a dot or two. */
+function roomAbove(scopes: readonly HillScope[]): string | undefined {
+  const count = new Map<number, number>();
+  for (const s of scopes) count.set(s.position, (count.get(s.position) ?? 0) + 1);
+  const over = Array.from(count)
+    .filter(([, n]) => n > 1)
+    .map(
+      ([p, n]) =>
+        `calc(${(n - 1) * STACK_STEP + DOT_ROOM}px - ${((down(p) * H * 100) / W).toFixed(2)}%)`
+    );
+  return over.length > 0 ? `max(0px, ${over.join(", ")})` : undefined;
+}
+
 export interface HillViewProps {
   scopes: readonly HillScope[];
   /** Ids of the stuck scopes: their dots get the warning ring. */
@@ -177,7 +195,7 @@ export function HillView({ scopes, stuckIds, onMove, className }: HillViewProps)
   const seen = new Map<number, number>();
 
   return (
-    <div className={cn("space-y-2", className)}>
+    <div className={cn("space-y-2", className)} style={{ paddingTop: roomAbove(scopes) }}>
       <div ref={boxRef} className="relative aspect-video w-full">
         <svg
           viewBox={`0 0 ${W} ${H}`}
@@ -239,7 +257,7 @@ export function HillView({ scopes, stuckIds, onMove, className }: HillViewProps)
               )}
               style={{
                 left: `${across(position) * 100}%`,
-                top: `calc(${down(position) * 100}% - ${stack * 12}px)`,
+                top: `calc(${down(position) * 100}% - ${stack * STACK_STEP}px)`,
               }}
               onKeyDown={(e) => onKeyDown(e, s)}
               onBlur={() => {

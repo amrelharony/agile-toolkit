@@ -27,8 +27,9 @@ import type { PrioritizationItem } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import type { BacklogItem, MoSCoWCategory } from "../types";
 import { MOSCOW_CATEGORIES, MOSCOW_CONFIG, TONE_CLASS } from "../constants";
+import { NAME_MAX } from "../hub-form";
 import { countText, itemName } from "../method-text";
-import { groupReorder, moveTo, rankOf } from "../order";
+import { groupReorder, moveTo, orderPlaces, rankOf } from "../order";
 import { OrderList } from "./order-list";
 
 const NO_ROWS: readonly PrioritizationItem[] = [];
@@ -60,7 +61,9 @@ export function MoSCoWTab({
     return { groups: result, unsorted: rest };
   }, [items, rows]);
   const byId = new Map(items.map((i) => [i.id, i]));
-  const nameOf = (id: string) => itemName(byId.get(id)?.name);
+  const places = orderPlaces(items);
+  // Whole: two stories that share their first words read the same once cut.
+  const nameOf = (id: string) => itemName(byId.get(id)?.name, NAME_MAX);
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -103,11 +106,11 @@ export function MoSCoWTab({
                 label={`${cfg.label}, in order`}
                 where={` in ${cfg.label}`}
                 nameOf={nameOf}
-                meta={(id) => `Backlog order ${rankOf(byId.get(id) ?? {})}`}
+                meta={(id) => `Backlog order ${places.get(id)}`}
                 onMove={(id, to) =>
                   onReorder(
                     groupReorder(items, moveTo(ids, id, to)),
-                    `Moved “${nameOf(id)}” to ${to + 1} of ${ids.length} in ${cfg.label}`
+                    `Moved “${itemName(byId.get(id)?.name)}” to ${to + 1} of ${ids.length} in ${cfg.label}`
                   )
                 }
               />
@@ -181,7 +184,7 @@ export function MoSCoWTab({
             {unsorted.map((item) => (
               <li
                 key={item.id}
-                className="min-w-0 rounded-full border border-border px-2.5 py-0.5 text-sm text-sub"
+                className="min-w-0 max-w-full break-words rounded-[0.875rem] border border-border px-2.5 py-0.5 text-sm text-sub"
               >
                 {nameOf(item.id)}
               </li>

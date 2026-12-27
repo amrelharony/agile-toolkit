@@ -10,13 +10,15 @@
  * the canvas that needs it (next/dynamic), not with the page.
  */
 
-import { forwardRef, type ReactNode } from "react";
+import { forwardRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { Trash2 } from "lucide-react";
+import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ProductGoalLine } from "@/components/product-goal/product-goal-line";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { SectionCard } from "@/components/shared/section-card";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import type { DraftContext } from "@/lib/ai/tasks/product-canvas.lite";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
@@ -33,34 +35,46 @@ import { CanvasBox, type CanvasHandle } from "./boxes";
 import { CheckPanel } from "./check-panel";
 import { DraftPanel } from "./draft-panel";
 
-const VisionPanel = dynamic(() => import("./panels/vision-panel").then((m) => m.VisionPanel), {
-  ssr: false,
-});
-const FitPanel = dynamic(() => import("./panels/fit-panel").then((m) => m.FitPanel), {
-  ssr: false,
-});
+const VisionPanel = dynamic(
+  part(() => import("./panels/vision-panel").then((m) => m.VisionPanel)),
+  {
+    ssr: false,
+  }
+);
+const FitPanel = dynamic(
+  part(() => import("./panels/fit-panel").then((m) => m.FitPanel)),
+  {
+    ssr: false,
+  }
+);
 const HypothesesPanel = dynamic(
-  () => import("./panels/hypotheses-panel").then((m) => m.HypothesesPanel),
+  part(() => import("./panels/hypotheses-panel").then((m) => m.HypothesesPanel)),
   { ssr: false }
 );
 const PressReleasePanel = dynamic(
-  () => import("./panels/press-release-panel").then((m) => m.PressReleasePanel),
+  part(() => import("./panels/press-release-panel").then((m) => m.PressReleasePanel)),
   { ssr: false }
 );
-const IntakePanel = dynamic(() => import("./panels/intake-panel").then((m) => m.IntakePanel), {
-  ssr: false,
-});
+const IntakePanel = dynamic(
+  part(() => import("./panels/intake-panel").then((m) => m.IntakePanel)),
+  {
+    ssr: false,
+  }
+);
 const DecisionPanel = dynamic(
-  () => import("./panels/decision-panel").then((m) => m.DecisionPanel),
+  part(() => import("./panels/decision-panel").then((m) => m.DecisionPanel)),
   { ssr: false }
 );
 const AppetitePanel = dynamic(
-  () => import("./panels/appetite-panel").then((m) => m.AppetitePanel),
+  part(() => import("./panels/appetite-panel").then((m) => m.AppetitePanel)),
   { ssr: false }
 );
-const BetPanel = dynamic(() => import("./panels/bet-panel").then((m) => m.BetPanel), {
-  ssr: false,
-});
+const BetPanel = dynamic(
+  part(() => import("./panels/bet-panel").then((m) => m.BetPanel)),
+  {
+    ssr: false,
+  }
+);
 
 /** Each group's heading on the page. */
 const GROUP_TITLE: Record<string, string> = {
@@ -143,6 +157,9 @@ export const CanvasView = forwardRef<HTMLSpanElement, CanvasViewProps>(function 
   headingRef
 ) {
   const { canvas, write, log } = handle;
+  const announce = useAnnounce();
+  // A name left blank isn't saved: a new round puts the saved one back.
+  const [titleRound, setTitleRound] = useState(0);
   const format = formatOf(canvas);
   const example = isExampleId(canvas.id);
   const earlier = !example && canvas.productGoalId && canvas.productGoalId !== goal?.id;
@@ -222,12 +239,18 @@ export const CanvasView = forwardRef<HTMLSpanElement, CanvasViewProps>(function 
               {canvas.format === "idea" ? "The idea" : "Canvas name"}
             </label>
             <BlurInput
+              key={titleRound}
               id={`pc-title-${canvas.id}`}
               value={canvas.title}
               maxLength={TITLE_MAX}
               className="font-semibold"
               onCommit={(text) => {
-                if (!text.trim() || text.trim() === canvas.title) return;
+                if (!text.trim()) {
+                  setTitleRound((r) => r + 1);
+                  announce("The canvas needs a name, so its old one stays.");
+                  return;
+                }
+                if (text.trim() === canvas.title) return;
                 const w = write((c, now) => withTitle(c, text, now));
                 if (w.ok)
                   log(PRODUCT_CANVAS_ACTIONS.CANVAS_UPDATED, {

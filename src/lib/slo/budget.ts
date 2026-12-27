@@ -32,12 +32,20 @@ export const RECENT_DAYS = 7;
 export const HISTORY_DAYS_MAX = 90;
 /** The most weeks the weekly trend reads. */
 const TREND_WEEKS_MAX = 26;
+/**
+ * The longest window, ten years. The outlook steps through it day by day: a
+ * window of 99,999,999 days froze the page, and then ran past the last date
+ * there is and took the page down.
+ */
+export const WINDOW_DAYS_MAX = 3650;
 
 type SloTerms = Pick<SloDefinition, "target" | "windowDays">;
 
-/** The window in whole days; 0 when the stored value isn't usable. */
-function windowOf(slo: SloTerms): number {
-  return Number.isFinite(slo.windowDays) && slo.windowDays >= 1 ? Math.floor(slo.windowDays) : 0;
+/** The window in whole days, up to WINDOW_DAYS_MAX; 0 when the stored value isn't usable. */
+export function windowOf(slo: Pick<SloTerms, "windowDays">): number {
+  return Number.isFinite(slo.windowDays) && slo.windowDays >= 1
+    ? Math.min(WINDOW_DAYS_MAX, Math.floor(slo.windowDays))
+    : 0;
 }
 
 /** The error minutes the target allows in one window: 99.9% over 30 days is 43.2. */

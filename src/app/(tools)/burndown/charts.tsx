@@ -125,6 +125,12 @@ export function dayAxisInterval(days: number): number | "preserveEnd" {
   return days > MOST_DAYS_MEASURED ? Math.ceil(days / LONG_AXIS_NAMES) - 1 : "preserveEnd";
 }
 
+/**
+ * The days' names and, on a row of its own under them, "Sprint day": beside
+ * the legend the two printed over each other on a phone.
+ */
+export const DAY_AXIS_HEIGHT = 42;
+
 function dayAxis(days: number, label = "Sprint day") {
   return (
     <XAxis
@@ -134,10 +140,11 @@ function dayAxis(days: number, label = "Sprint day") {
       tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
       axisLine={{ stroke: chartTheme.gridColor }}
       tickLine={false}
+      height={DAY_AXIS_HEIGHT}
       label={{
         value: label,
         position: "insideBottomRight",
-        offset: -10,
+        offset: 0,
         fill: chartTheme.axisColor,
         fontSize: 12,
       }}
@@ -227,7 +234,7 @@ const LABEL_CHAR_PX = 7;
 // Recharts' default label offset from the line.
 const LABEL_OFFSET = 5;
 const LABEL_GAP = 4;
-const LABEL_ROW_PX = 14;
+export const LABEL_ROW_PX = 14;
 
 /**
  * Lays the scope labels out inside the plot's top edge, each beside its line
@@ -340,26 +347,49 @@ function scopeLines(marks: readonly ScopeMark[], spots: readonly (ScopeLabelSpot
 }
 
 /**
- * Burnup's markers where scope joined (+) or left (−) the sprint, or a day
- * the log flags, each labelled above the plot. Burnup keeps the layout it
- * had: inside the plot its labels would cut gaps in the scope line along the
- * top edge, and it has no tooltip or legend entry to carry a label laid off
- * its line, so every amount stays printed.
+ * Burnup's markers where scope joined (+) or left (−) the sprint, each
+ * labelled above the plot, on the row `rows` gives it. Burnup keeps its
+ * labels up there: inside the plot they would cut gaps in the scope line
+ * along the top edge, and it has no tooltip or legend entry to carry a label
+ * laid off its line, so every amount stays printed.
  */
-export function scopeMarkers(
-  moves: readonly ScopeMove[] | undefined,
-  flaggedDays: readonly number[]
-) {
-  return scopeMarks(moves, flaggedDays).map((m) => (
+export function scopeMarkers(marks: readonly ScopeMark[], rows: readonly number[]) {
+  return marks.map((m, i) => (
     <ReferenceLine
       key={`scope-${m.day}`}
       x={m.day}
       stroke={m.color}
       strokeDasharray="3 3"
       strokeWidth={1.5}
-      label={{ value: m.label, position: "top", fill: m.color, fontSize: 12 }}
+      label={{
+        value: m.label,
+        position: "top",
+        dy: -(rows[i] ?? 0) * LABEL_ROW_PX,
+        fill: m.color,
+        fontSize: 12,
+      }}
     />
   ));
+}
+
+/**
+ * The row above the plot (0: the one next to it) for each label centred on
+ * its line: a label that would touch one already placed goes a row up, so
+ * "−3.5" on day 5 and "Today" on day 6 of a phone's chart no longer print
+ * over each other. Pure, for tests.
+ */
+export function stackTopLabels(labels: readonly { x: number; label: string }[]): number[] {
+  const rows = labels.map(() => 0);
+  const ends: number[] = [];
+  const order = labels.map((_, i) => i).sort((a, b) => labels[a].x - labels[b].x);
+  for (const i of order) {
+    const width = labels[i].label.length * LABEL_CHAR_PX;
+    const from = labels[i].x - width / 2;
+    const free = ends.findIndex((end) => end + LABEL_GAP <= from);
+    rows[i] = free === -1 ? ends.length : free;
+    ends[rows[i]] = from + width;
+  }
+  return rows;
 }
 
 /** A legend entry per kind of unlabelled scope line, so a bare dashed line still has a name. */

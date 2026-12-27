@@ -19,6 +19,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { ResetButton } from "@/components/shared/reset-button";
 import { SectionCard } from "@/components/shared/section-card";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
@@ -103,19 +104,22 @@ import { UNSIZED_BATCH_MIN, unsizedBacklog } from "@/lib/relative-sizing/unsized
  * earlier sessions once there is one. A refinement with one team never
  * downloads them (nor the AI kit and the Send to menu they bring).
  */
-const StoryTeamRow = dynamic(() => import("./multi-team-row").then((m) => m.StoryTeamRow), {
-  ssr: false,
-});
+const StoryTeamRow = dynamic(
+  part(() => import("./multi-team-row").then((m) => m.StoryTeamRow)),
+  {
+    ssr: false,
+  }
+);
 const StartSessionForm = dynamic(
-  () => import("./multi-team-start").then((m) => m.StartSessionForm),
+  part(() => import("./multi-team-start").then((m) => m.StartSessionForm)),
   { ssr: false }
 );
 const MultiTeamSummaryCard = dynamic(
-  () => import("./multi-team-summary").then((m) => m.MultiTeamSummaryCard),
+  part(() => import("./multi-team-summary").then((m) => m.MultiTeamSummaryCard)),
   { ssr: false }
 );
 const EarlierSessions = dynamic(
-  () => import("./multi-team-earlier").then((m) => m.EarlierSessions),
+  part(() => import("./multi-team-earlier").then((m) => m.EarlierSessions)),
   { ssr: false }
 );
 

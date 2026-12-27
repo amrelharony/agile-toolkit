@@ -65,6 +65,7 @@ import {
   areaKey,
   areaTextProblem,
   areasText,
+  boardDraftOf,
   fitsBoardRow,
   newAreaId,
   newBoard,
@@ -98,6 +99,7 @@ import { BoardForm } from "./board-form";
 import { LIVE_PICKER_REASON, SELECT_CLASS } from "./fields";
 import { delegationMarkdown } from "./delegation-markdown";
 import { slug } from "./markdown-parts";
+import { useShownForm } from "./use-shown-form";
 
 const KIT_TOOL = "management-kit";
 const NO_AREAS: readonly string[] = [];
@@ -156,15 +158,10 @@ export function DelegationTab({
 }) {
   // A rule deleted in the Working Agreement un-marks its area as sent.
   useWorkspaceStore((s) => s.workingAgreements);
-  const [form, setForm] = useState<"new" | "edit" | null>(null);
+  const [form, setForm] = useShownForm(shown, boards);
   const [problem, setProblem] = useState<string | null>(null);
   const tabRef = useRef<HTMLDivElement>(null);
   const live = liveBoardId !== null;
-
-  // Edit board closes once its board has gone (deleted, or cleared with the example).
-  useEffect(() => {
-    if (form === "edit" && !shown) setForm(null);
-  }, [form, shown]);
 
   /** Log for a real board only: nothing done to the example is history. */
   const logFor = (boardId: string, action: string, payload: Record<string, unknown>) => {
@@ -207,8 +204,8 @@ export function DelegationTab({
     focusLater("[data-area-add] input");
   };
 
-  const saveDetails = (b: DelegationBoard, v: BoardDraft) => {
-    write(b.id, (cur, now) => withBoardDetails(cur, v, now));
+  const saveDetails = (b: DelegationBoard, v: BoardDraft, was: BoardDraft) => {
+    write(b.id, (cur, now) => withBoardDetails(cur, v, now, was));
     setForm(null);
     focusLater("[data-board-edit]");
   };
@@ -327,14 +324,9 @@ export function DelegationTab({
       {form === "edit" && shown && (
         <BoardForm
           key={shown.id}
-          initial={{
-            title: shown.title,
-            note: shown.note ?? "",
-            leader: shown.leader || BOARD_DEFAULTS.leader,
-            team: shown.team || BOARD_DEFAULTS.team,
-          }}
+          initial={boardDraftOf(shown)}
           submitLabel="Save"
-          onSave={(v) => saveDetails(shown, v)}
+          onSave={(v, was) => saveDetails(shown, v, was)}
           onCancel={() => {
             setForm(null);
             focusLater("[data-board-edit]");
@@ -709,8 +701,8 @@ function BoardView({
                   key={a.id}
                   board={board}
                   area={a}
-                  onDone={(edit) => {
-                    if (edit) write(board.id, (b, now) => withAreaEdit(b, a.id, edit, now));
+                  onDone={(edit, opened) => {
+                    if (edit) write(board.id, (b, now) => withAreaEdit(b, a.id, edit, now, opened));
                     setEditId(null);
                     focusLater(`[data-area-edit="${a.id}"]`);
                   }}

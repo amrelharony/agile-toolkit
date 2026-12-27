@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -9,6 +9,7 @@ import { BlurInput } from "@/components/shared/blur-fields";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import type { WeightedCriterion, WeightedOption } from "@/lib/stores/workspace-types";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { cn } from "@/lib/utils";
@@ -78,9 +79,7 @@ function ScoreCell({
 }) {
   const cell = cellOf(option, criterion.id);
   const stored = cell.kind === "empty" ? "" : String(cell.value);
-  const [draft, setDraft] = useState(stored);
-  // A change from elsewhere (another tab, an agent, an Undo) replaces the draft.
-  useEffect(() => setDraft(stored), [stored]);
+  const [draft, setDraft] = useTypedDraft(stored);
 
   const commit = () => {
     const raw = draft.trim();
@@ -137,6 +136,8 @@ function Star({ tied }: { tied: boolean }) {
 /** An option's Total, or its partial sum and what is still missing. */
 function TotalCell({ o }: { o: OptionResult }) {
   if (o.total !== null) return <span className="font-mono">{formatTotal(o.total)}</span>;
+  // Every cell is scored and still no Total: no criterion has a weight.
+  if (o.unscored.length === 0) return <span className="text-xs text-sub">No weights yet</span>;
   return (
     <span className="block text-xs text-sub">
       <span className="font-mono">Partial: {formatTotal(o.partialTotal)}</span>
@@ -257,7 +258,10 @@ export function MatrixTable({
                   </th>
                   {criteria.map((c) => (
                     <th key={c.id} scope="col" className="p-2 text-center font-medium">
-                      {c.name} <span className="font-mono">×{c.weight}</span>
+                      {/* At most this wide: one long word made the table several screens wide. */}
+                      <span className="mx-auto block max-w-40 break-words">
+                        <bdi>{c.name}</bdi> <span className="font-mono">×{c.weight}</span>
+                      </span>
                     </th>
                   ))}
                   <th scope="col" className="p-2 text-right">

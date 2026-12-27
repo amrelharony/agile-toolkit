@@ -51,7 +51,8 @@ export interface StepDraft {
   owner: string;
   due: string;
   expect: string;
-  obstacleId: string;
+  /** The obstacle picked by hand ("" for none); until then it's the one being worked on. */
+  obstacleId?: string;
 }
 
 export type StepDraftField = keyof StepDraft;
@@ -303,7 +304,6 @@ export function StepList({
       owner: "",
       due: "",
       expect: "",
-      obstacleId: working?.id ?? "",
     }),
     validate: validateStepDraft,
     resetOnSave: false,
@@ -313,7 +313,7 @@ export function StepList({
         ...(kata
           ? {
               expect: values.expect,
-              ...(values.obstacleId ? { obstacleId: values.obstacleId } : {}),
+              ...(worksOn ? { obstacleId: worksOn } : {}),
             }
           : { owner: values.owner, due: values.due }),
       });
@@ -325,6 +325,7 @@ export function StepList({
     },
   });
   const { draft, update, errors } = form;
+  const worksOn = draft.obstacleId ?? working?.id ?? "";
 
   // After an add or a delete, focus goes to the next row (or the add form's first field).
   useEffect(() => {
@@ -413,7 +414,7 @@ export function StepList({
                 {(props) => (
                   <select
                     {...props}
-                    value={draft.obstacleId}
+                    value={worksOn}
                     onChange={(e) => update({ obstacleId: e.target.value })}
                     className={SELECT_CLASS}
                   >

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Pencil, Save, Star, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -58,8 +58,33 @@ export interface MeetingCardProps {
   onToggleRating: (a: MeetingAudit | null) => void;
   onVerdict: (a: MeetingAudit, verdict: MeetingVerdict | null) => void;
   onEdit: (a: MeetingAudit | null) => void;
-  onSave: (a: MeetingAudit, values: MeetingValues) => void;
+  /** `opened` is the meeting as it was when its form opened. */
+  onSave: (opened: MeetingAudit, values: MeetingValues) => void;
   onDelete: (a: MeetingAudit) => void;
+}
+
+/** The meeting's form, in place of its card. */
+function EditForm({
+  audit,
+  onSave,
+  onCancel,
+}: {
+  audit: MeetingAudit;
+  onSave: MeetingCardProps["onSave"];
+  onCancel: () => void;
+}) {
+  const [opened] = useState(audit);
+  return (
+    <MeetingForm
+      initial={draftOf(opened)}
+      submitLabel="Save"
+      submitIcon={<Save className="h-4 w-4" aria-hidden="true" />}
+      withNotes
+      autoFocus
+      onSave={(values) => onSave(opened, values)}
+      onCancel={onCancel}
+    />
+  );
 }
 
 /**
@@ -88,15 +113,7 @@ export function MeetingCard({
   if (editing) {
     return (
       <li id={`meeting-${a.id}`} className="rounded-lg border border-border bg-card p-3">
-        <MeetingForm
-          initial={draftOf(a)}
-          submitLabel="Save"
-          submitIcon={<Save className="h-4 w-4" aria-hidden="true" />}
-          withNotes
-          autoFocus
-          onSave={(values) => onSave(a, values)}
-          onCancel={() => onEdit(null)}
-        />
+        <EditForm audit={a} onSave={onSave} onCancel={() => onEdit(null)} />
       </li>
     );
   }

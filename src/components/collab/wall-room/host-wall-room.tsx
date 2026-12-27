@@ -37,6 +37,7 @@ import { useWallRoom, type WallRoundScreen } from "@/lib/realtime/wall-room/use-
 import { AMR_AUDIENCE_WALL } from "@/lib/mascot/pictures/audience-wall";
 import { AMR_HIDDEN_UNTIL_REVEAL } from "@/lib/mascot/pictures/hidden-until-reveal";
 import { cn } from "@/lib/utils";
+import { focusPastDisabled } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import { WallPostList } from "./wall-post-list";
 import type { WallRoomHostProps } from "./wall-room-host";
@@ -284,7 +285,10 @@ export function HostWallRoom({
               type="button"
               variant="toolkit"
               className="gap-1.5"
-              onClick={() => save(result)}
+              onClick={(e) => {
+                save(result);
+                focusPastDisabled(e.currentTarget);
+              }}
             >
               <Check className="h-4 w-4" aria-hidden="true" />
               Save round
@@ -394,7 +398,7 @@ export function HostWallRoom({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-auto max-w-full whitespace-normal py-1 text-left [overflow-wrap:anywhere]"
+                  className="h-auto md-fine:h-auto max-w-full whitespace-normal py-1 text-left [overflow-wrap:anywhere]"
                   aria-pressed={prompt === s}
                   onClick={() => {
                     setPrompt(s);
@@ -508,7 +512,10 @@ export function HostWallRoom({
                 variant="toolkit"
                 className="gap-1.5"
                 disabled={!result || saved}
-                onClick={() => save(result)}
+                onClick={(e) => {
+                  save(result);
+                  focusPastDisabled(e.currentTarget);
+                }}
               >
                 <Check className="h-4 w-4" aria-hidden="true" />
                 {saved ? "Round saved" : "Save round"}

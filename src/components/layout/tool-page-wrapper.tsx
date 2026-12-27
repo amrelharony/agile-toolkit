@@ -11,6 +11,7 @@ import { PresentButton } from "@/components/presentation/presentation-mode";
 import { FavoriteButton } from "@/components/tool-frame/favorite-button";
 import { InkPlay } from "@/components/ink/ink-play";
 import { useToolArt } from "@/components/ink/tool-art-context";
+import { part } from "@/components/shared/page-part";
 import type { InkDrawing } from "@/lib/ink/types";
 import type { NextStepPage } from "@/components/tool-frame/next-step-page";
 import { growFrom } from "@/lib/motion/grow-from";
@@ -29,11 +30,15 @@ import { cn } from "@/lib/utils";
 // text reaches it as data from the tool's route layout, so it is in that HTML
 // too (components/tool-frame/tool-guide.tsx).
 const InsightsEngine = dynamic(
-  () => import("@/components/shared/insights-engine").then((m) => m.InsightsEngine),
+  part(() => import("@/components/shared/insights-engine").then((m) => m.InsightsEngine), {
+    quiet: true,
+  }),
   { ssr: false }
 );
 const NextStepCard = dynamic(
-  () => import("@/components/tool-frame/next-step").then((m) => m.NextStepCard),
+  part(() => import("@/components/tool-frame/next-step").then((m) => m.NextStepCard), {
+    quiet: true,
+  }),
   { ssr: false }
 );
 

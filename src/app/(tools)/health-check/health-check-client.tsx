@@ -19,6 +19,7 @@ import { BlurInput } from "@/components/shared/blur-fields";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { VoteRoundPanel } from "@/components/collab/vote-room";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import {
   ExampleNotice,
@@ -95,10 +96,13 @@ import { healthVerdict } from "./verdict";
 
 // Recharts loads with the trend chart, not the page. The placeholder keeps
 // the chart's height while the chunk loads.
-const HealthTrendChart = dynamic(() => import("./charts").then((m) => m.HealthTrendChart), {
-  ssr: false,
-  loading: () => <ChartSketch className="h-[260px]" />,
-});
+const HealthTrendChart = dynamic(
+  part(() => import("./charts").then((m) => m.HealthTrendChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch className="h-[260px]" />,
+  }
+);
 
 /** Saved checks the trend chart needs before it draws a line. */
 export const TREND_MIN_CHECKS = 2;
@@ -313,6 +317,8 @@ export function HealthCheckClient() {
 
   const restoreDimension = (key: string, name: string) => {
     if (write((d) => withDimensionPatch(d, key, { archived: false }))) {
+      // Its Restore button goes: focus the row it came back to.
+      focusAfter(`archive:${key}`);
       announce(`Restored ${name}`);
     }
   };
@@ -724,7 +730,7 @@ export function HealthCheckClient() {
               <NotEnoughData
                 have={trend.rows.length}
                 need={TREND_MIN_CHECKS}
-                unit={["saved check", "saved checks"]}
+                unit={["check", "checks"]}
                 action="Save"
                 what="health over time"
                 amr

@@ -34,6 +34,7 @@ import {
   type WallKind,
 } from "@/lib/audience-wall/model";
 import { hydrateAudienceWall, updateWalls, useAudienceWallStore } from "@/lib/audience-wall/store";
+import { plural } from "@/lib/charts/chart-text";
 import { AUDIENCE_WALL_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { AMR_AUDIENCE_WALL } from "@/lib/mascot/pictures/audience-wall";
@@ -107,7 +108,9 @@ export function AudienceWallClient() {
       mode: "manual",
       posts: session.posts.length,
     });
-    announce(`Saved the wall with ${session.posts.length} posts. It's under Saved walls.`);
+    announce(
+      `Saved the wall with ${plural(session.posts.length, "post")}. It's under Saved walls.`
+    );
   };
 
   const loadExample = () => {

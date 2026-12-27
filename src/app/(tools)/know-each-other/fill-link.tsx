@@ -15,6 +15,7 @@
  */
 
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { QrCode as QrIcon, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -37,14 +38,17 @@ import { KNOW_MAX, KNOW_PARTS, type KnowPart } from "@/lib/stores/workspace-type
 import { SELECT_CLASS } from "./fields";
 
 // The QR encoder loads the first time a code is shown.
-const QrCode = dynamic(() => import("@/components/collab/qr-code").then((m) => m.QrCode), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-xs text-sub">
-      Drawing the QR code…
-    </p>
-  ),
-});
+const QrCode = dynamic(
+  part(() => import("@/components/collab/qr-code").then((m) => m.QrCode)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-xs text-sub">
+        Drawing the QR code…
+      </p>
+    ),
+  }
+);
 
 export interface FillLinkPanelProps {
   settings: KnowSettings;
@@ -123,9 +127,12 @@ export function FillLinkPanel({ settings, log }: FillLinkPanelProps) {
     if (!qr || !link) return;
     let live = true;
     // The encoder's chunk is the one the QR code itself loads.
-    void import("@/lib/qr/encode").then(({ QR_MAX_BYTES }) => {
-      if (live && new TextEncoder().encode(link).length <= QR_MAX_BYTES) noteMade();
-    });
+    void import("@/lib/qr/encode").then(
+      ({ QR_MAX_BYTES }) => {
+        if (live && new TextEncoder().encode(link).length <= QR_MAX_BYTES) noteMade();
+      },
+      () => {}
+    );
     return () => {
       live = false;
     };

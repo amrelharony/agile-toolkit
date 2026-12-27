@@ -74,6 +74,7 @@ import { putBack } from "@/lib/utils/put-back";
 import {
   EMPTY_STORY_DRAFT,
   PASTE_STORIES_CAP,
+  backlogPlaces,
   backlogStories,
   carryOverLabel,
   fmt,
@@ -83,6 +84,7 @@ import {
   improvementsFor,
   isClosed,
   leftoverGroups,
+  leftoverReason,
   leftoverTitle,
   notRefinedText,
   planFill,
@@ -118,6 +120,7 @@ import { placeStory, undoOfMove, type PlanningWriter } from "./writer";
 import { PlanningBuffer } from "./buffer-field";
 import { ProductGoalLine, useActiveProductGoal } from "@/components/product-goal/product-goal-line";
 import { useToday } from "@/hooks/use-today";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 
 /** What Amr shows beside the plan's notices: the first of them that has a picture. */
 const PLAN_PICTURE: Partial<Record<PlanWarning["id"], AmrPicture>> = {
@@ -230,6 +233,7 @@ export function PlanningBoard({
   const inSprint = useMemo(() => sprintStories(stories, sprint.id), [stories, sprint.id]);
   // In the backlog's decided order as it is now (a story reads its item's live rank).
   const backlog = useMemo(() => backlogStories(stories, backlogItems), [stories, backlogItems]);
+  const places = useMemo(() => backlogPlaces(backlog, backlogItems), [backlog, backlogItems]);
   const leftovers = useMemo(
     () => leftoverGroups(sprints, stories, sprint.id),
     [sprints, stories, sprint.id]
@@ -1134,6 +1138,10 @@ export function PlanningBoard({
                       value={form.draft.points}
                       placeholder="Points"
                       onChange={(e) => form.update({ points: e.target.value })}
+                      // Not onChange: clearing "5-" leaves the value blank, so that never fires.
+                      onInput={(e) =>
+                        form.update({ pointsBad: e.currentTarget.validity?.badInput === true })
+                      }
                     />
                   )}
                 </Field>
@@ -1213,6 +1221,7 @@ export function PlanningBoard({
                 removalOf={removalOf}
                 keptNoteOf={keptNoteOf}
                 showPriority
+                places={places}
                 cantAdd={cantAdd}
               />
             )}
@@ -1328,10 +1337,8 @@ function LeftoverSection({
             </span>
           </h3>
           <p className="mt-1 text-xs text-sub">
-            {group.sprint
-              ? `Not done when ${group.sprint.name} closed, so they are`
-              : "Planned or started, but their sprint was removed or they never had one, so they are"}{" "}
-            in neither {planning.name} nor the backlog until you move them.
+            {leftoverReason(group)} in neither {planning.name} nor the backlog until you move{" "}
+            {group.stories.length === 1 ? "it" : "them"}.
           </p>
         </div>
       </div>
@@ -1352,8 +1359,7 @@ function LeftoverSection({
 
 /** The goal, edited in a draft and saved when the field loses focus. */
 function GoalEditor({ goal, onSave }: { goal: string; onSave: (value: string) => void }) {
-  const [draft, setDraft] = useState(goal);
-  useEffect(() => setDraft(goal), [goal]);
+  const [draft, setDraft] = useTypedDraft(goal);
   return (
     <Field label="Sprint goal" hint="One sentence the team can say yes or no to at the review.">
       {(control) => (

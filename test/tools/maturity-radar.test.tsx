@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
+import { ResponsiveContainer } from "recharts";
 import { MATURITY_DIMENSIONS } from "@/lib/constants/maturity-model";
 import { MaturityRadarChart } from "@/app/(tools)/maturity/charts";
 
@@ -32,6 +33,16 @@ describe("the radar's dimension names", () => {
     expect(lines(container)).toEqual(
       expect.arrayContaining(["Stakeholder", "Engagement", "Technical", "Excellence"])
     );
+    expect(lines(container)).not.toContain("Stakeholder Engagement");
+  });
+
+  it("wrap in a narrow card too, where only the chart itself knows its width", () => {
+    const { container } = render(
+      <ResponsiveContainer width={295} height={360}>
+        <MaturityRadarChart data={data} />
+      </ResponsiveContainer>
+    );
+    expect(lines(container)).toEqual(expect.arrayContaining(["Stakeholder", "Engagement"]));
     expect(lines(container)).not.toContain("Stakeholder Engagement");
   });
 

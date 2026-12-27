@@ -243,7 +243,7 @@ export function GuideReader({ guide = GUIDE_2020 }: { guide?: GuideText }) {
               data-sg-title={s.title}
               aria-labelledby={`sg-${s.id}-heading`}
               className={cn(
-                "min-w-0 scroll-mt-24 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,15rem)] xl:gap-x-6",
+                "min-w-0 scroll-mt-10 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,15rem)] xl:gap-x-6",
                 "group-data-[notes=off]/sg:block"
               )}
             >

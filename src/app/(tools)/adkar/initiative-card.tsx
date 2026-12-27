@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   AlertTriangle,
@@ -22,11 +22,13 @@ import { DayInput } from "@/components/shared/day-input";
 import { EditableName } from "@/components/shared/editable-name";
 import { useInlineEdit } from "@/components/shared/inline-item-editor";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { part } from "@/components/shared/page-part";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDayPick } from "@/hooks/use-today";
 import { cn } from "@/lib/utils";
 import { nameKey } from "@/lib/team/names";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { formatDate } from "@/lib/utils/formatters";
 import type { Validation } from "@/lib/utils/form";
 import type {
@@ -67,18 +69,27 @@ const tabLoading = () => (
 );
 
 // The lenses load the first time their tab opens, not with the page.
-const KotterCheck = dynamic(() => import("./components/kotter-check").then((m) => m.KotterCheck), {
-  ssr: false,
-  loading: tabLoading,
-});
-const LeanChange = dynamic(() => import("./components/lean-change").then((m) => m.LeanChange), {
-  ssr: false,
-  loading: tabLoading,
-});
-const ChangeCurve = dynamic(() => import("./components/change-curve").then((m) => m.ChangeCurve), {
-  ssr: false,
-  loading: tabLoading,
-});
+const KotterCheck = dynamic(
+  part(() => import("./components/kotter-check").then((m) => m.KotterCheck)),
+  {
+    ssr: false,
+    loading: tabLoading,
+  }
+);
+const LeanChange = dynamic(
+  part(() => import("./components/lean-change").then((m) => m.LeanChange)),
+  {
+    ssr: false,
+    loading: tabLoading,
+  }
+);
+const ChangeCurve = dynamic(
+  part(() => import("./components/change-curve").then((m) => m.ChangeCurve)),
+  {
+    ssr: false,
+    loading: tabLoading,
+  }
+);
 
 /** The card's tabs: today's ADKAR view first, then the three lenses. */
 const TABS = [
@@ -146,6 +157,7 @@ function GroupRow({
           label={`Delete the group ${group.name} from ${initiative.name}`}
           icon={<Trash2 className="h-3.5 w-3.5" />}
           className="h-8 w-8 text-sub hover:text-danger"
+          data-adkar-delete={group.id}
           onClick={onRemove}
         />
       </div>
@@ -180,9 +192,11 @@ function GroupRow({
 }
 
 function AddGroupForm({
+  initiativeId,
   groups,
   onAdd,
 }: {
+  initiativeId: string;
   groups: readonly AdkarGroup[];
   onAdd: (name: string) => void;
 }) {
@@ -201,6 +215,7 @@ function AddGroupForm({
         {(props) => (
           <Input
             {...props}
+            data-add-group={initiativeId}
             value={form.draft.name}
             onChange={(e) => form.update({ name: e.target.value })}
             placeholder="e.g. Support, On-call engineers"
@@ -247,6 +262,8 @@ export function InitiativeCard({
   // Edit swaps the header for the form: focus goes into it, and back to Edit after.
   const edit = useInlineEdit();
   const editing = edit.editing;
+  const backRef = useRef<HTMLButtonElement>(null);
+  const advanceRef = useRef<HTMLButtonElement>(null);
   const [moveOn, setMoveOn] = useDayPick(today);
   const [moveError, setMoveError] = useState<string | null>(null);
   const dateId = useId();
@@ -264,6 +281,12 @@ export function InitiativeCard({
     setMoveError(error);
     if (error) return;
     handlers.onMove(direction, moveOn);
+    // At either end the button just pressed is disabled: focus goes to the other one.
+    if (direction === "advance" && at + 1 === ADKAR_ELEMENTS.length - 1) {
+      focusSoon(() => backRef.current);
+    } else if (direction === "back" && at === 1) {
+      focusSoon(() => advanceRef.current);
+    }
   };
 
   return (
@@ -300,7 +323,7 @@ export function InitiativeCard({
                 type="button"
                 size="sm"
                 variant="ghost"
-                onClick={edit.start}
+                onClick={() => edit.start()}
                 aria-label={`Edit ${i.name}`}
               >
                 <Pencil aria-hidden="true" />
@@ -310,6 +333,7 @@ export function InitiativeCard({
                 label={`Delete ${i.name}`}
                 icon={<Trash2 className="h-3.5 w-3.5" />}
                 className="text-sub hover:text-danger"
+                data-adkar-delete={i.id}
                 onClick={handlers.onRemove}
               />
             </div>
@@ -393,6 +417,7 @@ export function InitiativeCard({
                   />
                 </div>
                 <Button
+                  ref={backRef}
                   type="button"
                   size="sm"
                   variant="ghost"
@@ -404,6 +429,7 @@ export function InitiativeCard({
                   Step back
                 </Button>
                 <Button
+                  ref={advanceRef}
                   type="button"
                   size="sm"
                   variant="outline"
@@ -491,7 +517,7 @@ export function InitiativeCard({
                   ))}
                 </ul>
               )}
-              <AddGroupForm groups={groups} onAdd={handlers.onAddGroup} />
+              <AddGroupForm initiativeId={i.id} groups={groups} onAdd={handlers.onAddGroup} />
             </div>
           </TabsContent>
           <TabsContent value="kotter">

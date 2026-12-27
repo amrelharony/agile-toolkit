@@ -16,17 +16,17 @@
  * big to save; the card then shows the reason.
  */
 
-import { useId } from "react";
 import { Copy } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { SectionItemsCard } from "@/components/sectioned/section-items-card";
+import { DayInput } from "@/components/shared/day-input";
 import { IconButton } from "@/components/ui/icon-button";
-import { Input } from "@/components/ui/input";
 import { COACHING_STUDIO_ACTIONS } from "@/lib/history/event-actions";
 import { fillFrame, type CoachStepDef } from "@/lib/coaching/models";
 import {
   dayLabel,
+  dayProblem,
   isPastDue,
   lineSendProblem,
   lineSource,
@@ -62,21 +62,19 @@ function DueField({
   disabled: boolean;
   onSet: (day: string | null) => void;
 }) {
-  const id = useId();
   // A done session's actions aren't chased, as its header and next steps don't.
   const past = !disabled && isPastDue(item, today);
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-sub">
       {!disabled && (
         <>
-          <label htmlFor={id}>Due</label>
-          <Input
-            id={id}
-            type="date"
+          <span aria-hidden="true">Due</span>
+          <DayInput
+            label={`Due day for “${shortText(item.text, 40) || "this action"}”`}
             value={item.due ?? ""}
-            onChange={(e) => onSet(e.target.value || null)}
-            aria-label={`Due day for “${shortText(item.text, 40) || "this action"}”`}
-            className="h-11 w-auto pointer-fine:md:h-8"
+            validate={dayProblem}
+            onCommit={(day) => onSet(day || null)}
+            inputClassName="h-11 w-auto pointer-fine:md:h-8"
           />
         </>
       )}

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { useSearchParams } from "next/navigation";
 import { X, Sparkles } from "lucide-react";
 import { useHolidayStore } from "@/lib/stores/holiday-store";
@@ -63,10 +64,13 @@ async function initParticles(): Promise<boolean> {
   return particlesInitPromise;
 }
 
-const Particles = dynamic(() => import("@tsparticles/react").then((m) => m.default), {
-  ssr: false,
-  loading: () => null,
-});
+const Particles = dynamic(
+  part(() => import("@tsparticles/react").then((m) => m.default)),
+  {
+    ssr: false,
+    loading: () => null,
+  }
+);
 
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined") return false;
@@ -107,6 +111,10 @@ function removeThemeStyle() {
 interface ResolvedTheme extends HolidayTheme {
   window: HolidayWindow;
 }
+
+/** How long the artwork greets before it fades, and how long the fade takes. */
+const GREETING_MS = 7000;
+const FADE_MS = 1000;
 
 export function HolidayEngine() {
   const searchParams = useSearchParams();
@@ -332,6 +340,23 @@ export function HolidayEngine() {
     [theme, particleOptions]
   );
 
+  // The artwork greets, then goes. It stands over the top of the page, so for
+  // as long as the holiday lasted it covered the tool's name and its buttons.
+  // The dots, the colours and the label stay. A preview keeps it up.
+  const isPreview = !!previewParam || !!previewThemeId;
+  const [artwork, setArtwork] = useState<"up" | "fading" | "gone">("up");
+  useEffect(() => {
+    setArtwork("up");
+    if (!theme?.overlay || isPreview) return;
+    const fade = window.setTimeout(() => setArtwork("fading"), GREETING_MS);
+    const go = window.setTimeout(() => setArtwork("gone"), GREETING_MS + FADE_MS);
+    return () => {
+      window.clearTimeout(fade);
+      window.clearTimeout(go);
+    };
+  }, [theme, isPreview]);
+  const artworkGone = artwork === "gone";
+
   // ------------------------------------------------------------------------
   // SVG overlay + GSAP animation
   // ------------------------------------------------------------------------
@@ -351,7 +376,7 @@ export function HolidayEngine() {
   }, [windMultiplier]);
 
   useEffect(() => {
-    if (!theme?.overlay) return;
+    if (!theme?.overlay || artworkGone) return;
     if (prefersReducedMotion()) return;
     if (isSaveData()) return;
 
@@ -399,7 +424,7 @@ export function HolidayEngine() {
         }
       }
     };
-  }, [theme]);
+  }, [theme, artworkGone]);
 
   // One html object per theme. Next's React writes innerHTML again whenever
   // this object changes, without comparing the markup, so a new one on every
@@ -411,7 +436,6 @@ export function HolidayEngine() {
   const showParticles = particles && particlesReady && !prefersReducedMotion() && !isSaveData();
 
   const dismissKey = windowKey(theme.id, theme.window);
-  const isPreview = !!previewParam || !!previewThemeId;
 
   // Position offsets need to clear the sticky header. The header runs across
   // the full width at ~64–80px tall (search bar + XP bar + user cluster), so
@@ -450,7 +474,7 @@ export function HolidayEngine() {
         </div>
       ) : null}
 
-      {theme.overlay ? (
+      {theme.overlay && !artworkGone ? (
         <div
           ref={overlayRef}
           // Header sits at z-100; the overlay must NOT exceed that or it
@@ -460,7 +484,8 @@ export function HolidayEngine() {
           // — is what keeps it from hiding behind the header (see position
           // class offsets above).
           className={cn(
-            "pointer-events-none fixed z-[7]",
+            "pointer-events-none fixed z-[7] transition-opacity duration-1000 motion-reduce:transition-none",
+            artwork === "fading" && "opacity-0",
             overlayPositionClass,
             theme.overlay.className
           )}

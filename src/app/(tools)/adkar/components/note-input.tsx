@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { cn } from "@/lib/utils";
 
 /**
@@ -27,9 +27,8 @@ export function NoteInput({
   onCommit: (text: string) => void;
   className?: string;
 }) {
-  const [draft, setDraft] = useState(value);
-  // A change from elsewhere (Undo, Amr, another tab) shows at once.
-  useEffect(() => setDraft(value), [value]);
+  // A change from elsewhere (Undo, Amr, another tab) shows, but not over words being typed.
+  const [draft, setDraft] = useTypedDraft(value);
   const commit = () => {
     const next = draft.replace(/\s+/g, " ").trim();
     if (next !== value) onCommit(next);

@@ -3,7 +3,7 @@
  * and status changes with Undo, and the agent's writes.
  */
 
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -17,7 +17,13 @@ vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
-vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }));
+const out = vi.hoisted(() => ({ rows: [] as unknown[][] }));
+vi.mock("@/components/shared/export-button", () => ({
+  ExportButton: ({ csvData }: { csvData: { rows: unknown[][] } }) => {
+    out.rows = csvData.rows;
+    return null;
+  },
+}));
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: vi.fn() }),
 }));
@@ -206,5 +212,65 @@ describe("the agent", () => {
     seed(issue("a", { resolvedAt: ago(5) }));
     await run("set_status", { issueId: "a", status: "resolved" });
     expect(stored()[0].resolvedAt).toBe(today);
+  });
+});
+
+describe("two tabs, the focus and the add form", () => {
+  it("an edit keeps what another tab changed while the form was open", () => {
+    seed(issue("Header", { description: "old" }));
+    render(<A11yTrackerClient />);
+    fireEvent.click(screen.getByRole("button", { name: /^Edit Header/ }));
+    const form = within(screen.getByRole("form", { name: /^Edit Header/ }));
+    fireEvent.change(form.getByLabelText(/^Description/), { target: { value: "new" } });
+    act(() => seed({ ...stored()[0], component: "Top bar", severity: "minor" }));
+    expect(form.getByLabelText("Component")).toHaveValue("Top bar");
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(stored()[0]).toMatchObject({
+      component: "Top bar",
+      severity: "minor",
+      description: "new",
+    });
+  });
+
+  it("says what is missing, and keeps the focus on the button that added one", () => {
+    render(<A11yTrackerClient />);
+    const add = screen.getByRole("button", { name: "Add issue" });
+    fireEvent.click(add);
+    expect(stored()).toHaveLength(0);
+    expect(screen.getByText("Name the component.")).toBeInTheDocument();
+    expect(screen.getByText("Enter a criterion.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Component")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Component"), { target: { value: "Header" } });
+    fireEvent.change(screen.getByLabelText("WCAG criterion"), { target: { value: "1.4.3" } });
+    act(() => add.focus());
+    fireEvent.click(add);
+    expect(stored()).toHaveLength(1);
+    // Greyed out once the boxes emptied, it dropped the focus on the page.
+    expect(add).toBeEnabled();
+    expect(add).toHaveFocus();
+    expect(screen.queryByText("Name the component.")).toBeNull();
+  });
+
+  it("the CSV gives no resolved day for one opened again", () => {
+    seed(issue("Header", { status: "open", resolvedAt: ago(3) }));
+    render(<A11yTrackerClient />);
+    expect(out.rows[0]).not.toContain(ago(3));
+    act(() => seed(issue("Header", { status: "resolved", resolvedAt: ago(3) })));
+    expect(out.rows[0]).toContain(ago(3));
+  });
+
+  it("removing one hands the focus to the next, then to the add form", async () => {
+    seed(issue("Header"), issue("Footer"));
+    render(<A11yTrackerClient />);
+    const press = (button: HTMLElement) => {
+      button.focus();
+      fireEvent.click(button);
+    };
+    press(screen.getAllByRole("button", { name: /^Remove issue/ })[0]);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Remove issue/ })).toHaveFocus()
+    );
+    press(screen.getByRole("button", { name: /^Remove issue/ }));
+    await waitFor(() => expect(screen.getByLabelText("Component")).toHaveFocus());
   });
 });

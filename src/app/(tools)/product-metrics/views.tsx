@@ -36,6 +36,7 @@ import {
   metricChips,
   metricProgress,
   metricTrend,
+  noLeakText,
   pctText,
   pointsText,
   progressText,
@@ -297,6 +298,9 @@ export function NorthStarPanel({
 
 /* ── HEART ──────────────────────────────────────────────────────────── */
 
+/** A long link breaks anywhere: its width would push the table past the page. */
+const WORDS_CELL = "py-2 pr-2 align-top [overflow-wrap:anywhere]";
+
 export function HeartPanel({
   features,
   actions,
@@ -353,9 +357,9 @@ export function HeartPanel({
                     <th scope="row" className="py-2 pr-2 align-top font-medium text-text">
                       {HEART_LABEL[c]}
                     </th>
-                    <td className="break-words py-2 pr-2 align-top">{m?.heart?.goal ?? "—"}</td>
-                    <td className="break-words py-2 pr-2 align-top">{m?.heart?.signal ?? "—"}</td>
-                    <td className="break-words py-2 pr-2 align-top">{m?.name ?? "—"}</td>
+                    <td className={WORDS_CELL}>{m?.heart?.goal ?? "—"}</td>
+                    <td className={WORDS_CELL}>{m?.heart?.signal ?? "—"}</td>
+                    <td className={WORDS_CELL}>{m?.name ?? "—"}</td>
                     <td className="py-2 pr-2 align-top font-data">{m ? latestText(m) : "—"}</td>
                     <td className="py-2 align-top">
                       {m ? (
@@ -476,7 +480,7 @@ export function FunnelPanel({
             funnel.nested
               ? leak
                 ? `${AARRR_LABEL[leak.stage]} is the leakiest stage, at ${share}${otherText}.`
-                : "Add counts for Activation and Retention to find the leakiest stage."
+                : noLeakText(funnel)
               : "These counts don't nest: check the period's numbers."
           }`}
           table={table}

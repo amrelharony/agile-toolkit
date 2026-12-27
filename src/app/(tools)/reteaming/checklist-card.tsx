@@ -11,6 +11,7 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { ListChecks, Pencil, Plus, Trash2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { DayInput } from "@/components/shared/day-input";
 import { SectionCard } from "@/components/shared/section-card";
 import { PersonPicker } from "@/components/team/person-picker";
 import { Button } from "@/components/ui/button";
@@ -26,11 +27,11 @@ import {
 import { RETEAMING_ACTIONS } from "@/lib/history/event-actions";
 import {
   dayLabel,
-  isDay,
   lineKey,
   oneLine,
   patternLinesFor,
   removedLine,
+  typedDayProblem,
   withChecklistLines,
   withLine,
   withLineBack,
@@ -49,6 +50,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { cutText } from "@/lib/utils/cut-text";
+import { focusPastDisabled } from "@/lib/utils/focus-soon";
 import { SELECT_CLASS } from "./fields";
 import { writeWithUndo, type ReteamingHandle } from "./reteaming-handle";
 
@@ -274,20 +276,17 @@ export function ChecklistCard({ handle }: { handle: ReteamingHandle }) {
                           value={c.owner ?? ""}
                           onCommit={(owner) => change(c, { owner: owner || undefined })}
                         />
-                        <Field label="Due">
-                          {(props) => (
-                            <Input
-                              {...props}
-                              type="date"
-                              value={c.due ?? ""}
-                              onChange={(e) =>
-                                change(c, {
-                                  due: isDay(e.target.value) ? e.target.value : undefined,
-                                })
-                              }
-                            />
-                          )}
-                        </Field>
+                        <div className="min-w-0">
+                          <p className="mb-1.5 text-sm font-medium text-text" aria-hidden="true">
+                            Due
+                          </p>
+                          <DayInput
+                            label="Due"
+                            value={c.due ?? ""}
+                            validate={typedDayProblem}
+                            onCommit={(due) => change(c, { due: due || undefined })}
+                          />
+                        </div>
                       </div>
                     )}
                   </li>
@@ -362,7 +361,10 @@ export function ChecklistCard({ handle }: { handle: ReteamingHandle }) {
               size="sm"
               className="min-touch-coarse"
               disabled={patternLines.length === 0 || full}
-              onClick={() => addLines(patternLines, "pattern")}
+              onClick={(e) => {
+                addLines(patternLines, "pattern");
+                focusPastDisabled(e.currentTarget);
+              }}
             >
               Add the pattern&apos;s lines
             </Button>

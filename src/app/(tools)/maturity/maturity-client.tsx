@@ -25,6 +25,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { useToday } from "@/hooks/use-today";
 import { generateMaturityPrompts } from "@/lib/ai-prompts/maturity";
@@ -89,12 +90,18 @@ export const TOOL_ID = "maturity";
 
 // Recharts loads with the charts, not the page. The fixed-height boxes hold
 // the space while they load.
-const MaturityRadarChart = dynamic(() => import("./charts").then((m) => m.MaturityRadarChart), {
-  ssr: false,
-});
-const MaturityTrendChart = dynamic(() => import("./charts").then((m) => m.MaturityTrendChart), {
-  ssr: false,
-});
+const MaturityRadarChart = dynamic(
+  part(() => import("./charts").then((m) => m.MaturityRadarChart)),
+  {
+    ssr: false,
+  }
+);
+const MaturityTrendChart = dynamic(
+  part(() => import("./charts").then((m) => m.MaturityTrendChart)),
+  {
+    ssr: false,
+  }
+);
 
 const NO_BOARDS: RetroBoard[] = [];
 

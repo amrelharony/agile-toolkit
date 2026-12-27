@@ -31,6 +31,7 @@ import { Check, Monitor, Radio } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { VisitorRoomConsent } from "@/components/collab/visitor-room-consent";
 import { LiveRoomLimits, RUN_MODES } from "@/components/collab/run-modes";
+import { part } from "@/components/shared/page-part";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { useGuestProfile } from "@/lib/auth/guest-profile-provider";
 import {
@@ -46,9 +47,12 @@ import type { RetroThumbsHost } from "./use-retro-room";
 import type { LiveSession } from "./host-live-session";
 
 /** The open room (./host-live-session): it loads once the host has agreed to open one. */
-const HostLiveRoom = dynamic(() => import("./host-live-session").then((m) => m.HostLiveRoom), {
-  ssr: false,
-});
+const HostLiveRoom = dynamic(
+  part(() => import("./host-live-session").then((m) => m.HostLiveRoom)),
+  {
+    ssr: false,
+  }
+);
 
 /**
  * Told whether the host's screen hides cards: a check to ask, card by card,

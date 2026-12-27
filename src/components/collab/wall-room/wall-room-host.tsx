@@ -31,6 +31,7 @@ import { VisitorRoomConsent } from "@/components/collab/visitor-room-consent";
 import { LiveRoomLimits } from "@/components/collab/run-modes";
 import { liveOnlyReason } from "@/components/collab/live-room-reasons";
 import type { SaveRound } from "@/components/collab/vote-room/save-round";
+import { part } from "@/components/shared/page-part";
 import { signalGamification } from "@/lib/gamification/signal";
 import {
   clearVisitorIdentity,
@@ -101,10 +102,13 @@ export interface WallSessionState {
 }
 
 /** The open room (./host-wall-room): it loads once the host has agreed to open one. */
-const HostWallRoom = dynamic(() => import("./host-wall-room").then((m) => m.HostWallRoom), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Preparing the wall…</p>,
-});
+const HostWallRoom = dynamic(
+  part(() => import("./host-wall-room").then((m) => m.HostWallRoom)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Preparing the wall…</p>,
+  }
+);
 
 export function WallRoomHost({
   startLabel = "Open a live wall",

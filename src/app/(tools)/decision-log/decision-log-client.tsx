@@ -53,6 +53,7 @@ import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Decision, DecisionStatus, DecisionTemplate } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { ConflictNotice, withOldText } from "./conflict-notice";
@@ -277,6 +278,7 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
       },
     });
     if (neighbour) setJumpTo(neighbour.id);
+    else focusSoon(() => newRef.current);
     announce(`Deleted ${label}`);
   };
 
@@ -311,7 +313,11 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
       size="sm"
       className="gap-1"
       aria-expanded={formOpen}
-      onClick={() => setFormOpen((o) => !o)}
+      onClick={() => {
+        setFormOpen((o) => !o);
+        // The empty log's own New button goes as the form opens: the one at the top stays.
+        if (!ref) focusSoon(() => newRef.current);
+      }}
     >
       <Plus className="h-4 w-4" aria-hidden="true" />
       New {spec.label}

@@ -7,21 +7,17 @@
 
 import type { InterruptItem, Sprint } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
+import { localDayFrom } from "@/lib/utils/local-day";
 
 export interface InterruptExample {
   sprints: Sprint[];
   items: InterruptItem[];
 }
 
-const iso = (d: Date) => d.toISOString().slice(0, 10);
-
 export function buildExample(now: Date = new Date()): InterruptExample {
-  const at = (days: number, hour = 10) => {
-    const d = new Date(now.getTime() + days * 86_400_000);
-    d.setUTCHours(hour, 0, 0, 0);
-    return d.toISOString();
-  };
-  const day = (days: number) => iso(new Date(now.getTime() + days * 86_400_000));
+  const at = (days: number, hour = 10) =>
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hour).toISOString();
+  const day = (days: number) => localDayFrom(now, days);
   const current = exampleId("sprint-14");
   const previous = exampleId("sprint-13");
   return {

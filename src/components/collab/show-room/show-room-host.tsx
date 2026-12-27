@@ -38,13 +38,17 @@ import type { ShowRoomTool } from "@/lib/realtime/show-room/protocol";
 import type { ShowRoom } from "@/lib/realtime/show-room/use-show-room";
 import { toast } from "@/lib/utils/toast";
 import { liveOnlyReason } from "@/components/collab/live-room-reasons";
+import { part } from "@/components/shared/page-part";
 import type { ShowSession } from "./host-show-room";
 
 /** The open room (./host-show-room): it loads once the host has agreed to open one. */
-const HostShowRoom = dynamic(() => import("./host-show-room").then((m) => m.HostShowRoom), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Preparing the room…</p>,
-});
+const HostShowRoom = dynamic(
+  part(() => import("./host-show-room").then((m) => m.HostShowRoom)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Preparing the room…</p>,
+  }
+);
 
 export interface ShowRoomHostProps {
   tool: ShowRoomTool;

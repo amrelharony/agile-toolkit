@@ -221,6 +221,18 @@ describe("Scrum Master Growth's next steps", () => {
     expect(run({ assessmentRounds: [check("2026-11-20")], smGrowthSteps: [step()] })).toEqual([]);
   });
 
+  it("4. never calls one area the lowest when others score the same", () => {
+    expect(run({ assessmentRounds: [check("2026-11-20")] })).toMatchObject([
+      {
+        label: "Pick a step for your plan",
+        detail: "Every area scores the same in your latest check, and your plan has no open step.",
+      },
+    ]);
+    expect(
+      run({ assessmentRounds: [check("2026-11-20", { low: ["product", "done"] })] })[0].detail
+    ).toBe("It's one of the lowest areas in your latest check, and your plan has no open step.");
+  });
+
   it("keeps its order, and reads another tool's rounds as none", () => {
     const out = run({
       assessmentRounds: [

@@ -16,6 +16,8 @@ import type { Okr, Sprint, SprintGoal } from "@/lib/stores/workspace-types";
 const toastSpy = vi.hoisted(() => Object.assign(vi.fn(), { dismiss: vi.fn(), success: vi.fn() }));
 const exported = vi.hoisted(() => ({
   markdown: undefined as string | undefined,
+  clipboardText: undefined as string | undefined,
+  jsonData: undefined as { acceptanceCriteria: { text: string }[] } | undefined,
   targetRef: undefined as unknown,
 }));
 const history = vi.hoisted(() => ({ log: vi.fn() }));
@@ -25,8 +27,20 @@ vi.mock("@/components/layout/tool-page-wrapper", () => ({
 }));
 vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
 vi.mock("@/components/shared/export-button", () => ({
-  ExportButton: ({ markdown, targetRef }: { markdown?: string; targetRef?: unknown }) => {
+  ExportButton: ({
+    markdown,
+    clipboardText,
+    jsonData,
+    targetRef,
+  }: {
+    markdown?: string;
+    clipboardText?: string;
+    jsonData?: { acceptanceCriteria: { text: string }[] };
+    targetRef?: unknown;
+  }) => {
     exported.markdown = markdown;
+    exported.clipboardText = clipboardText;
+    exported.jsonData = jsonData;
     exported.targetRef = targetRef;
     return null;
   },
@@ -1315,7 +1329,7 @@ describe("Sprint Goal criteria and key results", () => {
   });
 });
 
-describe("Sprint Goal step tabs on a phone", () => {
+describe("Sprint Goal step tabs in a narrow bar", () => {
   const STEP_TABS: [full: string, short: string][] = [
     ["Business Objective", "Objective"],
     ["Sprint Goal", "Goal"],
@@ -1323,7 +1337,7 @@ describe("Sprint Goal step tabs on a phone", () => {
     ["Key Results", "Results"],
   ];
 
-  it("shows a word under each icon below sm, and keeps each tab's full name", () => {
+  it("shows a word under each icon where the bar is narrow, and keeps each tab's full name", () => {
     renderGoal();
     const tabs = screen.getAllByRole("tab");
     expect(tabs.map((t) => t.getAttribute("aria-label"))).toEqual(STEP_TABS.map(([f]) => f));
@@ -1331,20 +1345,69 @@ describe("Sprint Goal step tabs on a phone", () => {
       const tab = screen.getByRole("tab", { name: full });
       expect(tab).toBe(tabs[i]);
       const word = within(tab).getByText(short, { exact: true });
-      // Shown below sm only, and left out of the name (the label is the name).
-      expect(word).toHaveClass("sm:hidden", "text-xs");
+      // By the bar's own width: at 1024 px the card beside the preview is
+      // narrower than the four full labels, and "Key Results" was cut off.
+      // Left out of the name (the label is the name).
+      expect(word).toHaveClass("@[40rem]:hidden", "text-xs");
       expect(word).toHaveAttribute("aria-hidden", "true");
       // Every word shown is part of the name a voice user says.
       expect(full).toContain(short);
-      // The full label still shows from sm up.
-      expect(within(tab).getByText(full, { exact: true })).toHaveClass("hidden", "sm:inline");
-      // Icon over word on a phone, side by side from sm up.
-      expect(tab).toHaveClass("flex-col", "sm:flex-row");
+      // The full label still shows where it fits.
+      expect(within(tab).getByText(full, { exact: true })).toHaveClass("hidden", "@[40rem]:inline");
+      // Icon over word in a narrow bar, side by side in a wide one.
+      expect(tab).toHaveClass("flex-col", "@[40rem]:flex-row");
     });
   });
 
   it("lets the bar grow to fit the stacked tabs", () => {
     renderGoal();
     expect(screen.getByRole("tablist")).toHaveClass("h-auto");
+  });
+});
+
+describe("Sprint Goal: the count, blank criteria and Clear example", () => {
+  beforeEach(() => {
+    resetSelectedSprint();
+    window.localStorage.removeItem(SELECTED_SPRINT_KEY);
+    useWorkspaceStore.setState({ sprints: [], sprintGoals: [], okrs: [], stories: [] });
+  });
+
+  it("counts the goal's characters while they are typed, before it is saved", () => {
+    renderGoal();
+    openStep("Sprint Goal");
+    expect(screen.getByText("0/300")).toBeInTheDocument();
+    fireEvent.input(screen.getByRole("textbox", { name: "Sprint goal" }), {
+      target: { value: "Ship size filters" },
+    });
+    expect(screen.getByText("17/300")).toBeInTheDocument();
+    expect(docs()).toEqual([]);
+  });
+
+  it("leaves a criterion emptied in place out of every export", () => {
+    useWorkspaceStore.setState({
+      sprintGoals: [
+        goalDoc(DRAFT_GOAL_ID, {
+          goal: "Ship size filters",
+          criteria: [
+            { id: "c1", text: "   ", relevantChecked: false },
+            { id: "c2", text: "Filters show 12 sizes", relevantChecked: true },
+          ],
+        }),
+      ],
+    });
+    renderGoal();
+    expect(exported.clipboardText).toContain("ACCEPTANCE CRITERIA:\n1. Filters show 12 sizes\n");
+    expect(exported.jsonData?.acceptanceCriteria.map((c) => c.text)).toEqual([
+      "Filters show 12 sizes",
+    ]);
+  });
+
+  it("keeps the keyboard on the page after Clear example", async () => {
+    renderGoal();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Load an example" })).toHaveFocus()
+    );
   });
 });

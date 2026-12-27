@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { X, FileInput } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -18,16 +18,20 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { signalGamification } from "@/lib/gamification/signal";
+import type { Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { BoardDialogFrame } from "./board-dialog-frame";
 import { canvasAuthorInPublic } from "../lib/canvas-author";
 import { stampNewObjects } from "../lib/create-object";
+import { placeImport } from "../lib/import-place";
 import { pushBoardSnapshot } from "../use-undo-stack";
 
 interface Props {
   boardId: string;
   onClose: () => void;
+  /** The box the import covers on the board, just before the dialog closes: the canvas fits the view to it. */
+  onApplied?: (rect: Rect) => void;
 }
 
 /** What the table box says of rows and columns past what a table on the board holds, or null. */
@@ -40,7 +44,7 @@ function tableLeftOutText(rows: number, cols: number): string | null {
   return `A table on the board holds ${PASTE_TABLE_MAX_ROWS} rows and ${PASTE_TABLE_MAX_COLS} columns: ${left} will be left out.`;
 }
 
-export function ImportModal({ boardId, onClose }: Props) {
+export function ImportModal({ boardId, onClose, onApplied }: Props) {
   // Stable callback ref so the keydown effect doesn't re-register on
   // every parent render (the canvas typically passes an inline
   // `onClose={() => setShowImport(false)}`).
@@ -80,89 +84,60 @@ export function ImportModal({ boardId, onClose }: Props) {
   const risks = useWorkspaceStore((s) => s.risks);
   const okrs = useWorkspaceStore((s) => s.okrs);
   const upsertMany = useWorkspaceStore((s) => s.upsertWhiteboardObjects);
-  // Read existing objects so we can compute a z-baseline before applying
-  // the import. Without this, imported objects come in at z=1+ which
-  // can fall UNDER objects already on the board.
-  const allObjects = useWorkspaceStore((s) => s.whiteboardObjects);
   const { log } = useHistoryLogger("canvas");
 
   /**
-   * BUG-RD3-import-modal-1: read the FRESHEST z-baseline at click
-   * time, not the closure-captured `allObjects` from render time.
-   * Between render and the user clicking Import, a realtime peer
-   * (or sibling import) could have added objects; the prior code
-   * would land the new content UNDER that newer content. Always
-   * pull `whiteboardObjects` from the live store inside the handler.
+   * THIS board's objects as they are at the click, not at the last render:
+   * a peer may have added some since. The importers look among them for what
+   * they made the last time (an item on another board is not it), and
+   * placeImport puts the import above and beside them.
    */
-  const freshZBaseline = (): number => {
-    const live = useWorkspaceStore.getState().whiteboardObjects ?? [];
-    let zBase = 0;
-    for (const o of live) {
-      if (o.boardId === boardId && o.z > zBase) zBase = o.z;
-    }
-    return zBase;
-  };
+  const onThisBoard = () =>
+    (useWorkspaceStore.getState().whiteboardObjects ?? []).filter((o) => o.boardId === boardId);
 
   /**
-   * An import's objects raised `zBase` above the board, each one new to
-   * the board stamped as the importer's (lib/create-object), in public
-   * (an import is no one's private writing). A re-import updates its
-   * stickies in place, and they keep their maker.
+   * `seeded` on the board, where placeImport says, and in view. Each object
+   * new to the board is stamped as the importer's (lib/create-object), in
+   * public (an import is no one's private writing); one an import run again
+   * updates keeps its maker. An undo step of its own: without one, the next
+   * Undo takes back the edit before the import too, and an import onto an
+   * empty board can't be undone at all. Returns how many objects it wrote.
    */
-  const landed = (seeded: readonly WhiteboardObject[], zBase: number): WhiteboardObject[] => {
-    const onBoard = new Map(
-      (useWorkspaceStore.getState().whiteboardObjects ?? []).map((o) => [o.id, o])
-    );
-    const raised = seeded.map((o) => ({ ...o, z: o.z + zBase }));
-    return stampNewObjects(raised, canvasAuthorInPublic(), onBoard);
-  };
-
-  // An undo step of its own: without one, the next Undo takes back the
-  // edit before the import too, and an import onto an empty board can't be
-  // undone at all.
-  const addToBoard = (objects: WhiteboardObject[]) => {
+  const addToBoard = (seeded: readonly WhiteboardObject[]): number => {
+    const onBoard = onThisBoard();
+    const { objects, bounds } = placeImport(seeded, onBoard);
+    const byId = new Map(onBoard.map((o) => [o.id, o]));
     pushBoardSnapshot(boardId);
-    upsertMany(objects);
+    upsertMany(stampNewObjects(objects, canvasAuthorInPublic(), byId));
+    if (bounds) onApplied?.(bounds);
+    return objects.length;
   };
 
-  // R10-deferred: filter to THIS board's objects so the importers'
-  // (tool, entityId) → existing-id reuse map only finds matches on
-  // the current board (not stickies for the same Story on a sibling
-  // board). This makes re-imports idempotent: re-running "Stories →
-  // Swimlane" upserts the existing stickies instead of stacking a
-  // second set.
-  const boardObjects = useMemo(
-    () => (allObjects ?? []).filter((o) => o.boardId === boardId),
-    [allObjects, boardId]
-  );
-  const sources = useMemo(
-    () => [
-      {
-        id: "stories" as const,
-        label: "Stories → Swimlane",
-        count: stories.length,
-        description:
-          "Drop all backlog stories onto a 5-stage swimlane (backlog · todo · in progress · review · done).",
-        run: () => importFromStories(boardId, stories, boardObjects),
-      },
-      {
-        id: "risks" as const,
-        label: "Risks → P × I Matrix",
-        count: risks.length,
-        description: "Plot every risk on a 5×5 probability × impact grid, colored by score band.",
-        run: () => importFromRisks(boardId, risks, boardObjects),
-      },
-      {
-        id: "okrs" as const,
-        label: "OKRs → Tree",
-        count: okrs.length,
-        description:
-          "Lay out each Objective with its Key Results as a downward tree, connected by orthogonal arrows.",
-        run: () => importFromOkrs(boardId, okrs, boardObjects),
-      },
-    ],
-    [boardId, stories, risks, okrs, boardObjects]
-  );
+  const sources = [
+    {
+      id: "stories" as const,
+      label: "Stories → Swimlane",
+      count: stories.length,
+      description:
+        "Drop all backlog stories onto a 5-stage swimlane (backlog · todo · in progress · review · done).",
+      run: () => importFromStories(boardId, stories, onThisBoard()),
+    },
+    {
+      id: "risks" as const,
+      label: "Risks → P × I Matrix",
+      count: risks.length,
+      description: "Plot every risk on a 5×5 probability × impact grid, colored by score band.",
+      run: () => importFromRisks(boardId, risks, onThisBoard()),
+    },
+    {
+      id: "okrs" as const,
+      label: "OKRs → Tree",
+      count: okrs.length,
+      description:
+        "Lay out each Objective with its Key Results as a downward tree, connected by orthogonal arrows.",
+      run: () => importFromOkrs(boardId, okrs, onThisBoard()),
+    },
+  ];
 
   // Jira CSV paste import (Phase 30). The user pastes a Jira Cloud CSV
   // export. It is read in the browser by the one Jira reader
@@ -232,20 +207,9 @@ export function ImportModal({ boardId, onClose }: Props) {
   };
   const applyTable = () => {
     if (!tableRows || tableRows.length === 0) return;
-    const zBase = freshZBaseline();
-    // Land at world origin + 200px offset so the new table doesn't
-    // overlap whatever else is at the centre.
-    const table = rowsToTable(
-      tableRows,
-      boardId,
-      { x: 200, y: 200 },
-      {
-        headerRow: true,
-        z: zBase + 1,
-      }
-    );
+    const table = rowsToTable(tableRows, boardId, { x: 0, y: 0 }, { headerRow: true });
     if (!table) return;
-    addToBoard(landed([table], 0));
+    addToBoard([table]);
     log(CANVAS_ACTIONS.IMPORT_PERFORMED, {
       source: "csv-table",
       rows: tableRows.length,
@@ -262,16 +226,13 @@ export function ImportModal({ boardId, onClose }: Props) {
 
   const applyDiagram = () => {
     if (!diagramParsed || diagramParsed.rows.length === 0) return;
-    // Land the diagram on the active board near world origin — the
-    // user can pan/zoom or use Fit-to-content right after.
-    const seeded = diagramToObjects(boardId, diagramParsed, { x: 200, y: 200 });
+    const seeded = diagramToObjects(boardId, diagramParsed, { x: 0, y: 0 });
     if (seeded.length === 0) return;
-    const offset = landed(seeded, freshZBaseline());
-    addToBoard(offset);
+    const count = addToBoard(seeded);
     log(CANVAS_ACTIONS.IMPORT_PERFORMED, {
       source: "smart-diagram",
       shape: diagramParsed.shape,
-      count: offset.length,
+      count,
     });
     emitSignal({
       kind: "whiteboard.crossToolImport",
@@ -281,7 +242,7 @@ export function ImportModal({ boardId, onClose }: Props) {
         source: "smart-diagram",
         shape: diagramParsed.shape,
         boardId,
-        count: offset.length,
+        count,
       },
     });
     onClose();
@@ -292,15 +253,13 @@ export function ImportModal({ boardId, onClose }: Props) {
     if (text.length === 0) return;
     const { issues } = parseJiraCsv(text);
     if (issues.length === 0) return;
-    const seeded = issuesToCards(boardId, issues, boardObjects);
-    const offset = landed(seeded, freshZBaseline());
-    addToBoard(offset);
-    log(CANVAS_ACTIONS.IMPORT_PERFORMED, { source: "jira", count: offset.length });
+    const count = addToBoard(issuesToCards(boardId, issues, onThisBoard()));
+    log(CANVAS_ACTIONS.IMPORT_PERFORMED, { source: "jira", count });
     emitSignal({
       kind: "whiteboard.crossToolImport",
       at: new Date().toISOString(),
       toolId: "canvas",
-      payload: { source: "jira", boardId, count: offset.length },
+      payload: { source: "jira", boardId, count },
     });
     onClose();
   };
@@ -310,19 +269,15 @@ export function ImportModal({ boardId, onClose }: Props) {
     if (!src || src.count === 0) return;
     const seeded = src.run();
     if (seeded.length === 0) return;
-    // Z-baseline so imports land visually on top of existing content.
-    // Filter to objects on THIS board only — z-values from other boards
-    // would over-inflate the baseline.
-    const offset = landed(seeded, freshZBaseline());
-    addToBoard(offset);
-    log(CANVAS_ACTIONS.IMPORT_PERFORMED, { source: kind, count: offset.length });
+    const count = addToBoard(seeded);
+    log(CANVAS_ACTIONS.IMPORT_PERFORMED, { source: kind, count });
     // "Data Migrator": workspace data (stories, risks, OKRs) imported.
     signalGamification("workspace-import", { source: kind });
     emitSignal({
       kind: "whiteboard.crossToolImport",
       at: new Date().toISOString(),
       toolId: "canvas",
-      payload: { source: kind, boardId, count: offset.length },
+      payload: { source: kind, boardId, count },
     });
     onClose();
   };

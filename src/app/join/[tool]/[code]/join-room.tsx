@@ -44,6 +44,7 @@ import {
   VisitorRoomConsent,
   type VisitorRoomConsentVariant,
 } from "@/components/collab/visitor-room-consent";
+import { part } from "@/components/shared/page-part";
 import {
   VISITOR_ROOM_KIND,
   readVisitorIdentity,
@@ -68,28 +69,30 @@ const isWallTool = (t: VisitorTool): t is WallRoomTool => VISITOR_ROOM_KIND[t] =
 const isQuizTool = (t: VisitorTool): t is QuizRoomTool => VISITOR_ROOM_KIND[t] === "quiz";
 
 const VisitorPokerRoom = dynamic(
-  () => import("@/app/(tools)/planning-poker/visitor-poker-room").then((m) => m.VisitorPokerRoom),
+  part(() =>
+    import("@/app/(tools)/planning-poker/visitor-poker-room").then((m) => m.VisitorPokerRoom)
+  ),
   { ssr: false, loading: RoomLoading }
 );
 const VisitorRetroRoom = dynamic(
-  () => import("@/app/(tools)/retro/room/visitor-retro-room").then((m) => m.VisitorRetroRoom),
+  part(() => import("@/app/(tools)/retro/room/visitor-retro-room").then((m) => m.VisitorRetroRoom)),
   { ssr: false, loading: RoomLoading }
 );
 const VoteJoinRoom = dynamic(
-  () => import("@/components/collab/vote-room/vote-join-room").then((m) => m.VoteJoinRoom),
+  part(() => import("@/components/collab/vote-room/vote-join-room").then((m) => m.VoteJoinRoom)),
   { ssr: false, loading: RoomLoading }
 );
 const ShowJoinRoom = dynamic(
-  () => import("@/components/collab/show-room/show-join-room").then((m) => m.ShowJoinRoom),
+  part(() => import("@/components/collab/show-room/show-join-room").then((m) => m.ShowJoinRoom)),
   { ssr: false, loading: RoomLoading }
 );
 const WallJoinRoom = dynamic(
-  () => import("@/components/collab/wall-room/wall-join-room").then((m) => m.WallJoinRoom),
+  part(() => import("@/components/collab/wall-room/wall-join-room").then((m) => m.WallJoinRoom)),
   { ssr: false, loading: RoomLoading }
 );
 // From its own file, never the quiz-room barrel, which exports only the host.
 const QuizJoinRoom = dynamic(
-  () => import("@/components/collab/quiz-room/quiz-join-room").then((m) => m.QuizJoinRoom),
+  part(() => import("@/components/collab/quiz-room/quiz-join-room").then((m) => m.QuizJoinRoom)),
   { ssr: false, loading: RoomLoading }
 );
 

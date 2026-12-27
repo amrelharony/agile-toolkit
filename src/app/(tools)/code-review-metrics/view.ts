@@ -57,14 +57,18 @@ export const hoursText = (h: number | null) =>
 export const moreToSee = (count: number, kind: SampleKind, [one, many]: [string, string]) =>
   `Log ${plural(needMore(count, kind), `more ${one}`, `more ${many}`)} to see it`;
 
-/** A stored wall-clock time as people read it: "16 Oct, 16:30". */
-export function whenText(value: string | undefined): string {
+/**
+ * A stored wall-clock time as people read it: "16 Oct, 16:30", with the year
+ * when it isn't `today`'s ("16 Oct 2025, 16:30").
+ */
+export function whenText(value: string | undefined, today: string): string {
   if (!value) return NO_VALUE;
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(value);
   if (!m) return value;
   const day = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString("en-GB", {
     day: "numeric",
     month: "short",
+    ...(m[1] === today.slice(0, 4) ? {} : { year: "numeric" }),
   });
   return m[4] ? `${day}, ${m[4]}:${m[5]}` : day;
 }

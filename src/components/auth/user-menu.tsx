@@ -43,6 +43,7 @@ import { toast } from "@/lib/utils/toast";
 import { useSonificationStore } from "@/lib/stores/sonification-store";
 import { SCRUM_ROLE_LABEL, type SignOutResult } from "@/lib/auth/types";
 import { ActivityDot, useVisibleUnreadCount } from "@/components/notify/activity-dot";
+import { part } from "@/components/shared/page-part";
 import { useActivityUiStore } from "@/lib/stores/activity-ui-store";
 import { closeAmrSheet } from "@/lib/layout/amr-sheet";
 import { useNotificationPrefsStore } from "@/lib/stores/notification-prefs-store";
@@ -69,7 +70,7 @@ import {
 
 // Loaded on first open: backup/restore isn't needed until someone asks.
 const YourDataDialog = dynamic(
-  () => import("@/components/data/your-data-dialog").then((m) => m.YourDataDialog),
+  part(() => import("@/components/data/your-data-dialog").then((m) => m.YourDataDialog)),
   { ssr: false }
 );
 

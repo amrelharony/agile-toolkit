@@ -19,6 +19,7 @@ import { BlurInput } from "@/components/shared/blur-fields";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import type { DataEntry, StatusColumn } from "../types";
 import { countError, dateError } from "../form";
 
@@ -49,12 +50,9 @@ function CountCell({
   const id = useId();
   const stored = entry.counts[column.id];
   const shown = stored === undefined ? "" : String(stored);
-  const [draft, setDraft] = useState(shown);
+  const [draft, setDraft] = useTypedDraft(shown);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setDraft(shown);
-    setError(null);
-  }, [shown]);
+  useEffect(() => setError(null), [shown]);
   const commit = () => {
     if (draft.trim() === shown) {
       setError(null);
@@ -108,12 +106,9 @@ function DateCell({
   onCommit: (date: string) => boolean;
 }) {
   const id = useId();
-  const [draft, setDraft] = useState(entry.date);
+  const [draft, setDraft] = useTypedDraft(entry.date);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setDraft(entry.date);
-    setError(null);
-  }, [entry.date]);
+  useEffect(() => setError(null), [entry.date]);
   const commit = (value: string) => {
     if (value === entry.date) {
       setError(null);
@@ -190,7 +185,8 @@ export function DataEntryTable({
     ...columns.map(
       (c): DataTableColumn<DataEntry> => ({
         key: `count-${c.id}`,
-        header: c.name,
+        // A link for a name wraps, so the counts after it stay in view.
+        header: <span className="inline-block max-w-[10rem]">{c.name}</span>,
         align: "center",
         cell: (e) => <CountCell entry={e} column={c} onCommit={(n) => onUpdateCount(e, c.id, n)} />,
       })

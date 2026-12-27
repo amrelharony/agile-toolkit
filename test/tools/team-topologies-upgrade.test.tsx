@@ -311,6 +311,25 @@ describe("Team Types: the team form", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Add a team" })).toHaveFocus());
   });
 
+  it("keeps the keyboard's place when an area is removed", async () => {
+    const area = (id: string, name: string) => ({ id, name, complexity: "simple" as const });
+    seed({ teams: [team("a", "Payments", { areas: [area("1", "Cards"), area("2", "Refunds")] })] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Payments" }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("tt-form-heading"));
+    const remove = (name: string) => {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+    };
+    remove("Remove area 1: Cards");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove area 1: Refunds" })).toHaveFocus()
+    );
+    remove("Remove area 1: Refunds");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add an area" })).toHaveFocus());
+  });
+
   it("closes a form open on an example team when Clear example removes it", async () => {
     const ex = buildExample(todayLocalISO());
     seed({ teams: [...ex.teams, team("m", "Mobile")], links: ex.links });
@@ -440,6 +459,19 @@ describe("Team Types: how teams work together and the map", () => {
     expect(lastUndo().id).toBe("team-topologies-link-removed");
     act(() => lastUndo().revert());
     expect(links()).toHaveLength(1);
+  });
+
+  it("goes to the form on a link's Edit: it opens above the list", async () => {
+    seed({
+      teams: [team("a", "Enablement", { type: "enabling" }), team("b", "Checkout")],
+      links: [link("l", "a", "b")],
+    });
+    renderPage();
+    const edit = screen.getByRole("button", { name: "Edit: Enablement → Checkout, as a service" });
+    edit.focus();
+    fireEvent.click(edit);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: /From:/ })).toHaveFocus());
+    expect(screen.getByRole("button", { name: "Save link" })).toBeInTheDocument();
   });
 
   it("keeps focus on the link after Add link, End, Save link and Cancel", async () => {
@@ -933,6 +965,42 @@ describe("Team Types: more of the page", () => {
       "Alpha has no type yet. Place it with Move to….",
     ]);
     expect(teams()[0].createdAt).toBe(team("a", "Alpha").createdAt);
+  });
+
+  it("saves people and areas edited here together with the ones added elsewhere", async () => {
+    const area = (id: string, name: string, complexity: "simple" | "complex" = "simple") => ({
+      id,
+      name,
+      complexity,
+    });
+    const saved = { members: ["Sam", "Lee"], areas: [area("1", "Cards"), area("2", "Refunds")] };
+    seed({ teams: [team("a", "Payments", saved)] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Payments" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Lee" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Area 1" }), {
+      target: { value: "Card payments" },
+    });
+    // Another device adds a person and an area, and changes how hard the first one is.
+    act(() =>
+      seed({
+        teams: [
+          team("a", "Payments", {
+            members: ["Sam", "Lee", "Omar"],
+            areas: [area("1", "Cards", "complex"), area("2", "Refunds"), area("3", "Payouts")],
+          }),
+        ],
+      })
+    );
+    expect(screen.getByRole("textbox", { name: "Area 1" })).toHaveValue("Card payments");
+    expect(screen.getByRole("textbox", { name: "Area 3" })).toHaveValue("Payouts");
+    fireEvent.click(screen.getByRole("button", { name: "Save team" }));
+    await waitFor(() => expect(teams()[0].members).toEqual(["Sam", "Omar"]));
+    expect(teams()[0].areas).toEqual([
+      area("1", "Card payments", "complex"),
+      area("2", "Refunds"),
+      area("3", "Payouts"),
+    ]);
   });
 
   it("adds teams other tools name, not the ones on the map, without a type and with Undo", async () => {

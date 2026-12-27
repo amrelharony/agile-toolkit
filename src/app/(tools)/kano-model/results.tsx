@@ -17,10 +17,13 @@ import {
 } from "@/lib/prioritization/methods/kano";
 import type { PairRoundResult } from "@/lib/realtime/vote-room/pair";
 import type { RankedRow } from "@/lib/prioritization/rank";
+import { leaders } from "@/lib/prioritization/ties";
+import { listAnd } from "@/lib/charts/chart-text";
 import type { PrioritizationItem } from "@/lib/stores/workspace-types";
 import {
   FRAMEWORK,
   coefText,
+  compareFeatures,
   featureView,
   shortName,
   shownCoefficients,
@@ -123,24 +126,62 @@ export function EvaluationTable() {
 
 /** The features with Better and Worse (3 answers or more that count), in list order. */
 export function plotted(rows: readonly RankedRow[]): FeatureView[] {
-  return rows.map(featureView).filter((f) => f.coefficients !== null);
+  return [...rows]
+    .sort(compareFeatures)
+    .map(featureView)
+    .filter((f) => f.coefficients !== null);
+}
+
+/** "“A” and “B” (Better 0.71)": the features furthest along one axis, a tie named whole; "" at 0. */
+function furthest(points: readonly FeatureView[], axis: "better" | "worse"): string {
+  const at = (f: FeatureView) => Math.abs(f.coefficients?.[axis] ?? 0);
+  const shown = (f: FeatureView) => coefText(f.coefficients?.[axis]);
+  const { lead } = leaders(
+    [...points].sort((a, b) => at(b) - at(a)),
+    (a, b) => shown(a) === shown(b)
+  );
+  if (at(lead[0]) === 0) return "";
+  const names = listAnd(lead.map((f) => `“${shortName(f.ranked.row.title)}”`));
+  return `${names} (${axis === "better" ? "Better" : "Worse"} ${shown(lead[0])})`;
 }
 
 /** The plot's one-sentence summary. */
 export function plotSummary(points: readonly FeatureView[]): string {
   if (points.length === 0) return "No feature has 3 answers yet.";
-  const best = [...points].sort(
-    (a, b) => (b.coefficients?.better ?? 0) - (a.coefficients?.better ?? 0)
-  )[0];
-  const worst = [...points].sort(
-    (a, b) => (a.coefficients?.worse ?? 0) - (b.coefficients?.worse ?? 0)
-  )[0];
   const n = points.length;
-  return (
-    `${n} ${n === 1 ? "feature" : "features"} with enough answers. ` +
-    `Most satisfying to have: “${shortName(best.ranked.row.title)}” (Better ${coefText(best.coefficients?.better)}). ` +
-    `Most missed when absent: “${shortName(worst.ranked.row.title)}” (Worse ${coefText(worst.coefficients?.worse)}).`
-  );
+  const best = furthest(points, "better");
+  const worst = furthest(points, "worse");
+  return [
+    `${n} ${n === 1 ? "feature" : "features"} with enough answers.`,
+    best ? `Most satisfying to have: ${best}.` : "None satisfies more for being there (Better 0).",
+    worst ? `Most missed when absent: ${worst}.` : "None is missed when absent (Worse 0).",
+  ].join(" ");
+}
+
+/** A dot and the gap to the next, in pixels. */
+const DOT_STEP = 22;
+/** Dots in a column before the next column starts. */
+const DOT_COLUMN = 3;
+
+/**
+ * How far each dot moves from its spot, in pixels, when others share it:
+ * features with the same Better and Worse stood on top of each other, and
+ * only the last one's number showed. They stand in columns instead, away
+ * from the nearest edges.
+ */
+export function dotOffsets(points: readonly FeatureView[]): { dx: number; dy: number }[] {
+  const seen = new Map<string, number>();
+  return points.map((f) => {
+    const better = f.coefficients?.better ?? 0;
+    const worse = f.coefficients?.worse ?? 0;
+    const spot = `${coefText(better)}:${coefText(worse)}`;
+    const i = seen.get(spot) ?? 0;
+    seen.set(spot, i + 1);
+    return {
+      dx: Math.floor(i / DOT_COLUMN) * DOT_STEP * (Math.abs(worse) > 0.5 ? -1 : 1),
+      dy: (i % DOT_COLUMN) * DOT_STEP * (better > 0.5 ? 1 : -1),
+    };
+  });
 }
 
 /**
@@ -153,6 +194,7 @@ export function plotSummary(points: readonly FeatureView[]): string {
  */
 export function BetterWorsePlot({ rows }: { rows: readonly RankedRow[] }) {
   const points = plotted(rows);
+  const offsets = dotOffsets(points);
   const answered = rows.map(featureView).filter((f) => f.reading.counts !== null);
   if (points.length === 0) {
     // Answers Better and Worse count (not Reverse or Questionable).
@@ -187,14 +229,15 @@ export function BetterWorsePlot({ rows }: { rows: readonly RankedRow[] }) {
         <div className="text-xs uppercase tracking-wider text-sub">↑ Better (having it helps)</div>
         <div className="relative aspect-square w-full overflow-hidden rounded-lg border border-border bg-bg">
           <div className="absolute inset-0 grid grid-cols-2 grid-rows-2">
-            <div className="border-b border-r border-border p-2 text-xs text-success">
+            {/* Room beside each name: a dot at 0 or 1 stands in the corner. */}
+            <div className="border-b border-r border-border p-2 pl-8 text-xs text-success">
               Attractive
             </div>
-            <div className="border-b border-border p-2 text-right text-xs text-accent">
+            <div className="border-b border-border p-2 pr-8 text-right text-xs text-accent">
               Performance
             </div>
-            <div className="border-r border-border p-2 text-xs text-sub">Indifferent</div>
-            <div className="p-2 text-right text-xs text-danger">Must-be</div>
+            <div className="border-r border-border p-2 pl-8 text-xs text-sub">Indifferent</div>
+            <div className="p-2 pr-8 text-right text-xs text-danger">Must-be</div>
           </div>
           {points.map((f, i) => {
             const x = Math.min(1, Math.abs(f.coefficients?.worse ?? 0));
@@ -207,7 +250,10 @@ export function BetterWorsePlot({ rows }: { rows: readonly RankedRow[] }) {
                   f.category ? DOT[f.category] : "bg-sub"
                 )}
                 // Kept inside the frame at 0 and 1.
-                style={{ left: `${4 + x * 92}%`, top: `${96 - y * 92}%` }}
+                style={{
+                  left: `calc(${4 + x * 92}% + ${offsets[i].dx}px)`,
+                  top: `calc(${96 - y * 92}% + ${offsets[i].dy}px)`,
+                }}
                 title={f.ranked.row.title}
               >
                 {i + 1}

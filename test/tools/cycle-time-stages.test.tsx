@@ -238,6 +238,14 @@ describe("Time in each status, on the page", () => {
     expect(screen.queryByRole("group", { name: "Statuses where work waits" })).toBeNull();
   });
 
+  it("exports the one finished item without moves as one", () => {
+    useWorkspaceStore.setState({ stories: [stamped("old")] });
+    renderPage();
+    expect(exported()).toContain(
+      "The one finished item has no moves recorded, so the time in each status isn't known."
+    );
+  });
+
   it("isn't shown for typed items alone", () => {
     useCycleTimeStore.setState({
       items: [{ id: "t1", name: "Typed thing", startDate: day(5), endDate: day(4) }],

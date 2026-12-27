@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type HTMLAttributes } from "react";
+import { useState, type HTMLAttributes } from "react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 
 /**
  * A one-line field of the matrix edited in place: saved when it is left
@@ -43,10 +44,8 @@ export function FieldInPlace({
   placeholder?: string;
   inputMode?: HTMLAttributes<HTMLInputElement>["inputMode"];
 }) {
-  const [draft, setDraft] = useState(value);
+  const [draft, setDraft] = useTypedDraft(value);
   const [error, setError] = useState<string | null>(null);
-  // A change from elsewhere (an agent, another tab, an Undo) replaces the draft.
-  useEffect(() => setDraft(value), [value]);
 
   const commit = () => {
     const next = draft.trim();

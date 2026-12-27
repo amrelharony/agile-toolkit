@@ -20,6 +20,7 @@ import {
   wipColumns,
 } from "@/lib/kanban/workflow-view";
 import { WORK_TYPE_LABEL } from "@/lib/flow/work-types";
+import { plural } from "@/lib/charts/chart-text";
 import { cycleTimeDays, FLOW_COLUMNS, isLimited } from "./flow-view";
 import {
   SPRINT_COLUMNS,
@@ -58,7 +59,7 @@ function cardLine(c: KanbanCard): string {
   if (c.blocked && c.column !== "done") tags.push("blocked");
   if (c.assignee?.trim()) tags.push(`assigned to ${oneLine(c.assignee)}`);
   const days = c.column === "done" ? cycleTimeDays(c) : null;
-  if (days !== null) tags.push(`cycle time ${days.toFixed(1)} days`);
+  if (days !== null) tags.push(`cycle time ${plural(days, "day")}`);
   const description = oneLine(c.description);
   return `- ${oneLine(c.title)}${tags.length ? ` (${tags.join(", ")})` : ""}${
     description ? ` — ${description}` : ""

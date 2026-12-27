@@ -526,7 +526,7 @@ export function PatternsPanel({
             type="button"
             size="sm"
             variant="ghost"
-            className="h-auto min-w-0 whitespace-normal text-left text-accent underline underline-offset-2"
+            className="h-auto md-fine:h-auto min-w-0 whitespace-normal text-left text-accent underline underline-offset-2"
             onClick={() => showCard(id)}
             aria-label={`Show ${patternName(id)}`}
           >

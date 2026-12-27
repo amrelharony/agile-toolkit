@@ -7,11 +7,16 @@
  * code, `status: "ok"`, a timestamp that moves, and headers that forbid caching.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET, dynamic } from "@/app/api/health/route";
 
-const VERCEL_VARS = ["VERCEL_GIT_COMMIT_SHA", "VERCEL_ENV", "VERCEL_REGION"] as const;
+const VERCEL_VARS = [
+  "BUILD_COMMIT",
+  "VERCEL_GIT_COMMIT_SHA",
+  "VERCEL_ENV",
+  "VERCEL_REGION",
+] as const;
 
 describe("GET /api/health", () => {
   const saved: Partial<Record<(typeof VERCEL_VARS)[number], string | undefined>> = {};
@@ -65,6 +70,31 @@ describe("GET /api/health", () => {
       env: "production",
       region: "fra1",
     });
+  });
+
+  it("names the commit the build was made from, on any host", async () => {
+    process.env.BUILD_COMMIT = "6f4adbdb0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f";
+    await expect((await GET()).json()).resolves.toMatchObject({ commit: "6f4adbd" });
+    // A host that names the running commit itself knows best.
+    process.env.VERCEL_GIT_COMMIT_SHA = "8a095fa1bd3854ea97ea8625ebf6a2714f0cfdc5";
+    await expect((await GET()).json()).resolves.toMatchObject({ commit: "8a095fa" });
+  });
+
+  it("the build writes its commit in", async () => {
+    process.env.BUILD_COMMIT = "0123456789abcdef";
+    vi.resetModules();
+    const { default: config } = (await import("../../next.config.mjs")) as {
+      default: { env: Record<string, string> };
+    };
+    expect(config.env).toEqual({ BUILD_COMMIT: "0123456789abcdef" });
+  });
+
+  it("reads the commit from git when nothing names it, and never fails a build over it", async () => {
+    vi.resetModules();
+    const { default: config } = (await import("../../next.config.mjs")) as {
+      default: { env: Record<string, string> };
+    };
+    expect(config.env.BUILD_COMMIT).toMatch(/^([0-9a-f]{40})?$/);
   });
 
   it("degrades to nulls off Vercel instead of throwing", async () => {

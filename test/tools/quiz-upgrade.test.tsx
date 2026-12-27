@@ -411,6 +411,105 @@ describe("quizzes and questions", () => {
   });
 });
 
+describe("what another tab saved meanwhile, and where focus goes", () => {
+  /** What another tab saves: the store changes under the open form. */
+  const elsewhere = (fn: (b: QuizBank) => QuizBank) =>
+    act(() => useWorkspaceStore.setState({ quizBanks: banks().map(fn) }));
+
+  it("saves only what the quiz form changed", async () => {
+    await openQuizzes(quiz({ id: "quiz_a", title: "Old title", about: "Old words" }));
+    await click(button("Edit quiz"));
+    expect(screen.getByLabelText(/^Title/)).toHaveFocus();
+    elsewhere((b) => ({ ...b, about: "From the other tab" }));
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "New title" } });
+    await click(button("Save quiz"));
+    expect(bankOf("quiz_a")).toMatchObject({ title: "New title", about: "From the other tab" });
+    await click(button("Edit quiz"));
+    fireEvent.change(screen.getByLabelText(/^About/), { target: { value: "" } });
+    await click(button("Save quiz"));
+    expect(bankOf("quiz_a").about).toBeUndefined();
+  });
+
+  it("saves a title set back, and an about text cleared, after another tab changed them", async () => {
+    await openQuizzes(quiz({ id: "quiz_a", title: "Alpha" }));
+    const open = async () => {
+      await click(button("Edit quiz"));
+      elsewhere((b) => ({ ...b, title: "Beta", about: "From the other tab" }));
+      expect(screen.getByLabelText(/^Title/)).toHaveValue("Beta");
+      expect(screen.getByLabelText(/^About/)).toHaveValue("From the other tab");
+    };
+    await open();
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Alpha" } });
+    fireEvent.change(screen.getByLabelText(/^About/), { target: { value: "" } });
+    await click(button("Save quiz"));
+    expect(bankOf("quiz_a").title).toBe("Alpha");
+    expect(bankOf("quiz_a").about).toBeUndefined();
+    // Left alone, the other tab's words stay.
+    await open();
+    await click(button("Save quiz"));
+    expect(bankOf("quiz_a")).toMatchObject({ title: "Beta", about: "From the other tab" });
+  });
+
+  it("closes the quiz form when the quiz is deleted elsewhere, instead of renaming the next one", async () => {
+    await openQuizzes(
+      quiz({ id: "quiz_a", title: "Mine" }),
+      quiz({ id: "quiz_b", title: "Other" })
+    );
+    await click(button("Edit quiz"));
+    act(() => useWorkspaceStore.setState({ quizBanks: banks().filter((b) => b.id !== "quiz_a") }));
+    expect(screen.queryByRole("button", { name: "Save quiz" })).toBeNull();
+    expect(button("Edit quiz")).toBeInTheDocument();
+  });
+
+  it("saves only what the question form changed, its options and answer as one", async () => {
+    await openQuizzes(
+      quiz({ id: "quiz_a", questions: [q("qq_1", { tags: ["Old"], checked: true })] })
+    );
+    const change = (over: Partial<QuizItem>) =>
+      elsewhere((b) => ({ ...b, questions: b.questions.map((x) => ({ ...x, ...over })) }));
+    await click(button("Edit: Question qq_1?"));
+    expect(screen.getByRole("textbox", { name: /^Question/ })).toHaveFocus();
+    change({ tags: ["Other tab"], options: ["Wrong", "Right"], answer: [1] });
+    fireEvent.change(screen.getByLabelText(/^Why/), { target: { value: "Because" } });
+    await click(button("Save question"));
+    expect(bankOf("quiz_a").questions[0]).toMatchObject({
+      explain: "Because",
+      tags: ["Other tab"],
+      options: ["Wrong", "Right"],
+      answer: [1],
+      checked: true,
+    });
+    await click(button("Edit: Question qq_1?"));
+    change({ prompt: "Reworded elsewhere?" });
+    await click(screen.getByRole("radio", { name: /Right answer: option A/ }));
+    await click(button("Save question"));
+    expect(bankOf("quiz_a").questions[0]).toMatchObject({
+      prompt: "Reworded elsewhere?",
+      options: ["Wrong", "Right"],
+      answer: [0],
+      checked: false,
+    });
+  });
+
+  it("keeps the keyboard's place in the question form", async () => {
+    await openQuizzes(quiz({ id: "quiz_a", questions: [q("qq_1", { checked: false })] }));
+    await click(button(/^Check: /));
+    expect(screen.getByText("Question qq_1?")).toHaveFocus();
+    await click(button("Add a question"));
+    await click(button("Remove option C"));
+    await waitFor(() => expect(button("Add an option")).toHaveFocus());
+    for (let i = 0; i < 3; i++) await click(button("Add an option"));
+    expect(button("Add an option")).toBeInTheDocument();
+    await click(button("Add an option"));
+    expect(screen.queryByRole("button", { name: "Add an option" })).toBeNull();
+    await waitFor(() => expect(screen.getByLabelText("Option F")).toHaveFocus());
+    await click(button("Remove option D"));
+    await waitFor(() => expect(button("Remove option D")).toHaveFocus());
+    await click(button("Cancel"));
+    expect(button("Add a question")).toHaveFocus();
+  });
+});
+
 describe("checking drafts", () => {
   it("shows each question's status chip", async () => {
     await openQuizzes(

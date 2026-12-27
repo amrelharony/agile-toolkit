@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { lineFixture, stickyFixture } from "./object-fixtures";
-import { stubBoardLayout } from "./touch-harness";
+import { pointerAt, stubBoardLayout } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => ({ status: "anonymous", user: null }),
@@ -17,6 +17,7 @@ vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { LineObject } from "@/app/(tools)/canvas/components/objects/line-object";
+import { newConnector } from "@/app/(tools)/canvas/lib/connector-pick";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardLine, WhiteboardObject } from "@/lib/stores/workspace-types";
@@ -136,6 +137,37 @@ describe("a line on the board", () => {
     fireEvent.keyDown(field("Line label"), { key: "Enter" });
     expect(line().label).toBe("blocks");
     expect(screen.queryByRole("textbox", { name: "Line label" })).toBeNull();
+  });
+
+  it("takes a press on its words, and a double-click there opens them", () => {
+    renderBoard(at({ label: "blocks" }));
+    act(() => useCanvasStore.setState({ selection: [] }));
+    const words = screen.getByText("blocks", { selector: "text" });
+    // The box round it takes no presses (lib/thin-stroke-hit); the words do.
+    expect(words.style.pointerEvents).toBe("auto");
+    fireEvent(words, pointerAt("pointerdown", "mouse", 150, 100));
+    fireEvent(words, pointerAt("pointerup", "mouse", 150, 100));
+    expect(useCanvasStore.getState().selection).toEqual(["ln"]);
+    fireEvent.doubleClick(words);
+    expect(field("Line label")).toHaveValue("blocks");
+  });
+
+  it("so does a connector's", () => {
+    const [from, to] = [0, 300].map((x, i) =>
+      stickyFixture({ id: `n${i}`, boardId: BOARD, x, y: 100, w: 60, h: 60, z: i })
+    );
+    const joins = {
+      ...newConnector({ id: "join", boardId: BOARD, fromId: "n0", toId: "n1", z: 3 }),
+      label: "needs",
+    };
+    useWorkspaceStore.setState({ whiteboardObjects: [from, to, joins] });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const words = screen.getByText("needs", { selector: "text" });
+    fireEvent(words, pointerAt("pointerdown", "mouse", 180, 126));
+    fireEvent(words, pointerAt("pointerup", "mouse", 180, 126));
+    expect(useCanvasStore.getState().selection).toEqual(["join"]);
+    fireEvent.doubleClick(words);
+    expect(field("Connector label")).toHaveValue("needs");
   });
 
   it("opens with Enter too, and Esc keeps what it said", () => {

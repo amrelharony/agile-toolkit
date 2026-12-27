@@ -28,6 +28,7 @@ import {
   waitOf,
 } from "@/lib/value-stream/summary";
 import "@/lib/actions/tools/value-stream";
+import { generateValueStreamPrompts } from "@/lib/ai-prompts/value-stream";
 
 /**
  * Value Stream, upgraded: stages in a stored order that survives a fresh
@@ -657,6 +658,53 @@ describe("Value Stream page", () => {
     expect(logs.find((l) => l.action === "stage_updated")?.payload).toMatchObject({
       field: "leadTime",
     });
+  });
+
+  it("saves a time that was refused once the other time allows it", () => {
+    useWorkspaceStore.setState({ valueStreamStages: [stage("a", 1, 2, { order: 0 })] });
+    renderPage();
+    const process = screen.getByLabelText("Process time (days) of a");
+    fireEvent.change(process, { target: { value: "3" } });
+    fireEvent.blur(process);
+    expect(stored()[0].processTime).toBe(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("2 d");
+    // A lead time still too short: the message names the new one.
+    const lead = screen.getByLabelText("Lead time (days) of a");
+    fireEvent.change(lead, { target: { value: "2.5" } });
+    fireEvent.blur(lead);
+    expect(screen.getByRole("alert")).toHaveTextContent("2.5 d");
+    fireEvent.change(lead, { target: { value: "8" } });
+    fireEvent.blur(lead);
+    expect(stored()[0]).toMatchObject({ processTime: 3, leadTime: 8 });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("counts one day and one stage in words", async () => {
+    useWorkspaceStore.setState({
+      valueStreamStages: [stage("Review", 1, 2, { order: 0 }), stage("Ship", 1, 1, { order: 1 })],
+    });
+    renderPage();
+    // The retro topic's title names its Send to button.
+    expect(screen.getByRole("button", { name: /Work waits 1 day in Review/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete stage Ship" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear the current state" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/^Its one stage goes\. /)).toBeInTheDocument();
+    // The Clear button goes with the stages: the keyboard lands on the add form.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Clear stages" }));
+    await waitFor(() => expect(screen.getByLabelText(/^Stage name/)).toHaveFocus());
+  });
+
+  it("gives the AI prompt the wait as the person would work it out", () => {
+    const [prompt] = generateValueStreamPrompts({
+      stages: [stage("Review", 0.02, 0.05)],
+      totalProcess: 0.02,
+      totalLead: 0.05,
+      flowEfficiency: 40,
+      rolledCA: 100,
+    });
+    expect(JSON.stringify(prompt)).toContain("0.03");
+    expect(JSON.stringify(prompt)).not.toContain("0.0300");
   });
 
   it("starts the future state from the current one and compares them", async () => {

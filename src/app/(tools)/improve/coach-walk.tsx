@@ -23,6 +23,7 @@ import {
 import { hasCondition, isDay, lastExperiment } from "@/lib/improve/model";
 import { latestCheckInDay } from "@/lib/okrs/progress";
 import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
+import { unreadableInputs, unreadableMessage } from "@/lib/utils/form";
 import { FieldLabel, parseValue } from "./fields";
 import { COACH_REFUSAL_TEXT, short, type CoachSaveRefusal } from "./use-item-actions";
 
@@ -124,6 +125,7 @@ export function CoachWalk({
 }) {
   const ids = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const boxRef = useRef<HTMLElement>(null);
   const today = useToday();
   const [steps] = useState(() => coachStepsFor(item));
   const [at, setAt] = useState(0);
@@ -160,8 +162,16 @@ export function CoachWalk({
     headingRef.current?.focus();
   }, [at]);
 
+  /** Why this step can't be kept yet: a half-typed day reads as "", so it's asked for first. */
+  const problem = (): string | null => {
+    const [unread] = unreadableInputs(boxRef.current);
+    if (!unread) return stepProblem(step.id, draft, today);
+    unread.focus();
+    return unreadableMessage(unread);
+  };
+
   const go = (to: number) => {
-    const why = to > at ? stepProblem(step.id, draft, today) : null;
+    const why = to > at ? problem() : null;
     if (why) {
       setError(why);
       return;
@@ -172,7 +182,7 @@ export function CoachWalk({
   };
 
   const save = () => {
-    const why = stepProblem(step.id, draft, today);
+    const why = problem();
     if (why) {
       setError(why);
       return;
@@ -192,6 +202,7 @@ export function CoachWalk({
 
   return (
     <section
+      ref={boxRef}
       aria-labelledby={`${ids}-heading`}
       className="space-y-4 rounded-lg border border-accent bg-card p-4"
     >

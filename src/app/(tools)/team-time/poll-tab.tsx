@@ -190,7 +190,9 @@ function NewPoll({ ctx, onDone }: { ctx: TeamTimeCtx; onDone: () => void }) {
       slots: poll.slots.length,
       minutes: poll.minutes,
     });
-    ctx.announce(`Created the poll “${poll.title}” with ${poll.slots.length} times`);
+    ctx.announce(
+      `Created the poll “${poll.title}” with ${poll.slots.length} ${poll.slots.length === 1 ? "time" : "times"}`
+    );
     onDone();
   };
 

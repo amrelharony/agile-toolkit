@@ -14,16 +14,17 @@ import { useId, useRef, useState } from "react";
 import { CalendarClock, CheckCircle2, CircleDot, Trash2, Users } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { SectionItemsCard } from "@/components/sectioned/section-items-card";
+import { DayInput } from "@/components/shared/day-input";
 import { SectionCard } from "@/components/shared/section-card";
 import { PersonInPlace } from "@/components/team/person-in-place";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cheer } from "@/lib/celebrate/cheer";
 import { AGREEMENT_FORMAT, PARTY_LABEL, canAgree, reviewDue } from "@/lib/coaching/agreement";
 import {
   agreementItems,
   dayLabel,
+  dayProblem,
   localStampDay,
   withAgreementItems,
   withAgreementStatus,
@@ -42,6 +43,7 @@ import {
 import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import type { AgreementHandle } from "./coaching-handle";
 
 const ROLES: readonly AgreementPartyRole[] = ["coach", "coachee", "sponsor"];
@@ -135,12 +137,15 @@ function StatusBar({ handle }: { handle: AgreementHandle }) {
   const { record: a, write, log, example } = handle;
   const announce = useAnnounce();
   const reasonId = useId();
+  const lineRef = useRef<HTMLSpanElement>(null);
   const ready = canAgree(a);
 
   const move = (to: CoachingAgreementStatus) => {
     const from = a.status;
     const w = write((cur, now) => withAgreementStatus(cur, to, now));
     if (!w.ok) return;
+    // Each status has buttons of its own, so the one pressed goes: focus the line before them.
+    focusSoon(() => lineRef.current);
     if (from === "draft" && to === "agreed") {
       if (!example) {
         log(COACHING_STUDIO_ACTIONS.AGREEMENT_AGREED, { agreementId: a.id });
@@ -177,7 +182,13 @@ function StatusBar({ handle }: { handle: AgreementHandle }) {
         ) : (
           <CircleDot className="mt-0.5 h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
         )}
-        <span>{line}</span>
+        <span
+          ref={lineRef}
+          tabIndex={-1}
+          className="min-w-0 rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {line}
+        </span>
       </p>
       <div className="flex flex-wrap items-center gap-2">
         {a.status === "draft" && (
@@ -224,10 +235,8 @@ function Reviews({ handle, today }: { handle: AgreementHandle; today: string }) 
   const { record: a, write, log } = handle;
   const announce = useAnnounce();
   const [note, setNote] = useState("");
-  const dayId = useId();
-  const askId = useId();
   const noteId = useId();
-  const dayRef = useRef<HTMLInputElement>(null);
+  const dayBox = useRef<HTMLDivElement>(null);
   const due = reviewDue(a, today);
   const ended = a.status === "ended";
   // A review on or after its day clears the day: ask for the next one.
@@ -241,7 +250,7 @@ function Reviews({ handle, today }: { handle: AgreementHandle; today: string }) 
     setNote("");
     announce("Logged the review.");
     // The review day is done with: carry on to the next one.
-    if (before && !w.record.reviewOn) dayRef.current?.focus();
+    if (before && !w.record.reviewOn) dayBox.current?.querySelector("input")?.focus();
   };
 
   return (
@@ -252,25 +261,19 @@ function Reviews({ handle, today }: { handle: AgreementHandle; today: string }) 
       contentClassName="space-y-3"
     >
       <div className="flex min-w-0 flex-wrap items-end gap-3">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <label htmlFor={dayId} className="text-sm text-text">
+        <div ref={dayBox} className="flex min-w-0 flex-col gap-1.5">
+          <span aria-hidden="true" className="text-sm text-text">
             Next review
-          </label>
-          <Input
-            ref={dayRef}
-            id={dayId}
-            type="date"
+          </span>
+          <DayInput
+            label="Next review"
             value={a.reviewOn ?? ""}
             disabled={ended}
-            aria-describedby={askNext ? askId : undefined}
-            onChange={(e) => write((cur, now) => withReviewOn(cur, e.target.value || null, now))}
-            className="w-auto"
+            hint={askNext ? "Set the next review day." : undefined}
+            validate={dayProblem}
+            onCommit={(day) => write((cur, now) => withReviewOn(cur, day || null, now))}
+            inputClassName="w-auto"
           />
-          {askNext && (
-            <p id={askId} className="text-xs text-sub">
-              Set the next review day.
-            </p>
-          )}
         </div>
         {due && (
           <span

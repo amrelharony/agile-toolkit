@@ -27,15 +27,17 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Search, X, ChevronDown, ChevronUp } from "lucide-react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { shownFor } from "@/lib/whiteboard/mind-map-layout";
 import { searchObjects, type SearchHit } from "@/lib/whiteboard/search";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
-import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
+import { CANVAS_BOARD_ATTR, claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import type { Camera } from "@/lib/geometry/bbox";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useBoardViewApi } from "../hooks/use-canvas-shortcuts";
 import { BOARD_CHROME_ATTR } from "../hooks/use-stage-chrome-insets";
 import { BOARD_Z } from "../lib/layers";
+import { selectionBox } from "../lib/selection-box";
 import { SIDE_SHEET_SELECTOR } from "./canvas-sheet";
 
 /** The bar's gap from the stage's edges (its `top-3 right-3`), and from a sheet beside it, px. */
@@ -222,6 +224,11 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
     if (!el) return;
     el.focus();
     el.setSelectionRange(0, el.value.length);
+    // Closed with focus in it, it gives focus to the board: the keys go on there.
+    return () => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      document.querySelector<HTMLElement>(`[${CANVAS_BOARD_ATTR}]`)?.focus({ preventScroll: true });
+    };
   }, []);
 
   // Document-level Esc handler. Previously Esc only fired when focus was
@@ -288,34 +295,40 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
    * deleted the target object between the search and the click,
    * `objects` no longer contains it. We re-check ownership here so
    * we don't set a ghost selection. */
-  const goToHit = (idx: number) => {
-    if (hits.length === 0 || viewportSize.w === 0) return;
-    const clamped = ((idx % hits.length) + hits.length) % hits.length;
+  const goToHit = (idx: number, among: readonly SearchHit[] = hits) => {
+    if (among.length === 0 || viewportSize.w === 0) return;
+    const clamped = ((idx % among.length) + among.length) % among.length;
     setCursor(clamped);
-    const hit = hits[clamped];
+    const hit = among[clamped];
     // Verify the hit is still in the live object list. If the object
     // was deleted (locally or by a peer) since the search ran, skip
     // the selection — selecting a phantom id would confuse the
     // property panel / selection handles.
-    if (!objects.some((o) => o.id === hit.id)) return;
-    if (view) view.fitRect(hit.rect, 0.6);
-    else {
-      const camera = fitToRects([hit.rect], viewportSize.w, viewportSize.h, 0.6);
+    const found = objects.find((o) => o.id === hit.id);
+    if (!found) return;
+    const target = shownFor(found, objects);
+    // Its box on the board: a connector's is what it joins, and a line
+    // drawn up or to the left still has one.
+    const rect = selectionBox([target], new Map(objects.map((o) => [o.id, o])));
+    if (rect && view) view.fitRect(rect, 0.6);
+    else if (rect) {
+      const camera = fitToRects([rect], viewportSize.w, viewportSize.h, 0.6);
       if (camera) onPanToRect(camera);
     }
-    onSelect([hit.id]);
+    onSelect([target.id]);
   };
 
   /** Enter / Shift+Enter handler. Special-cases the initial cursor=-1
    * state so the FIRST Enter lands on hit #1 instead of hit #2 (which
    * is what the naïve `cursor + 1` formula produces from cursor=0). */
   const advance = (direction: 1 | -1) => {
-    if (hits.length === 0) return;
-    if (cursor === -1) {
-      goToHit(direction === 1 ? 0 : hits.length - 1);
-      return;
-    }
-    goToHit(cursor + direction);
+    // Enter straight after the last letter, before the search has caught up:
+    // what's typed is looked for now.
+    const late = query !== debouncedQuery;
+    const among = late ? searchObjects(objects, query) : hits;
+    if (late) setDebouncedQuery(query);
+    if (cursor === -1) goToHit(direction === 1 ? 0 : among.length - 1, among);
+    else goToHit(cursor + direction, among);
   };
 
   return (
@@ -353,7 +366,11 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
           ref={inputRef}
           type="text"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            // Other words, other matches: Enter starts at the first again.
+            setQuery(e.target.value);
+            setCursor(-1);
+          }}
           placeholder="Find on board…"
           aria-label="Find on board query"
           // Combobox pattern (WAI-ARIA APG): the input drives a listbox
@@ -451,7 +468,7 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
                     : "text-sub hover:bg-surface-deep hover:text-text"
                 }`}
               >
-                <span className="font-mono text-xs uppercase text-sub flex-shrink-0">{h.type}</span>
+                <span className="font-mono text-xs uppercase text-sub flex-shrink-0">{h.kind}</span>
                 <span className="truncate flex-1">{h.preview}</span>
               </button>
             ))

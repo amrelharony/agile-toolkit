@@ -290,6 +290,9 @@ function SessionProceedings({
   const notes = session.notes ?? [];
   const actions = session.actions ?? [];
   const name = oneLine(session.text) || "Untitled session";
+  /** Has held a line: the box stays as it is when its last one goes, or it would fold over the field in use. */
+  const held = useRef(false);
+  if (notes.length + actions.length > 0) held.current = true;
 
   useEffect(() => {
     const want = refocus.current;
@@ -396,7 +399,7 @@ function SessionProceedings({
   return (
     <details
       className="group min-w-0 rounded-lg border border-border bg-card"
-      open={notes.length + actions.length > 0 || undefined}
+      open={held.current || undefined}
     >
       <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-2 px-3 py-2 text-sm">
         <span className="min-w-0 break-words font-medium text-text">{name}</span>

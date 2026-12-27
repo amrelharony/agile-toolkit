@@ -109,7 +109,7 @@ export function matrixText(
       n: points.filter((p) => p.quadrant === q).length,
     }))
       .filter((c) => c.n > 0)
-      .map((c) => `${c.n} ${VE_LABEL[c.q]}`);
+      .map((c) => countText(c.n, VE_LABEL[c.q].replace(/s$/, "")));
     const first = points[0];
     const lead =
       first.quadrant === "quick_wins"

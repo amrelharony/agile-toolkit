@@ -9,6 +9,7 @@
  * so a future "sync" feature could re-import / push updates.
  */
 
+import type { Rect } from "@/lib/geometry/bbox";
 import type {
   WhiteboardObject,
   WhiteboardSticky,
@@ -47,6 +48,13 @@ function makeZ(): () => number {
   let z = 1;
   return () => z++;
 }
+
+/**
+ * `sourceRef.tool` of what an import draws around its items: a lane, a cell
+ * of the risk matrix, the Jira kanban. Imported again, the same one is
+ * filled instead of a second drawn over it (canvas/lib/import-place).
+ */
+export const IMPORT_PART_TOOL = "import";
 
 /**
  * Import retro cards as stickies arranged into 4-corner Mad/Sad/Glad/Action
@@ -224,8 +232,24 @@ export function importFromStories(
   const reuse = buildReuseMap(existing, "story");
   const stages: Story["status"][] = ["backlog", "todo", "in_progress", "review", "done"];
   const knownStages = new Set<string>(stages);
-  const stageW = 240,
-    stageH = 700;
+  const stageW = 240;
+  const buckets: Record<string, Story[]> = {};
+  const unknownStatuses = new Set<string>();
+  for (const s of stories) {
+    const stage = knownStages.has(s.status) ? s.status : "backlog";
+    if (!knownStages.has(s.status)) unknownStatuses.add(s.status);
+    (buckets[stage] = buckets[stage] ?? []).push(s);
+  }
+  if (unknownStatuses.size > 0) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      "[canvas] importFromStories: stories with unknown status routed to 'backlog':",
+      Array.from(unknownStatuses).join(", ")
+    );
+  }
+  // Every lane as tall as the fullest one needs.
+  const most = Math.max(...stages.map((stage) => buckets[stage]?.length ?? 0));
+  const stageH = Math.max(700, 60 + most * 130);
   stages.forEach((stage, i) => {
     out.push({
       id: id(),
@@ -241,22 +265,9 @@ export function importFromStories(
       version: 1,
       updatedAt: now(),
       createdAt: now(),
+      sourceRef: { tool: IMPORT_PART_TOOL, entityId: `story:${stage}` },
     });
   });
-  const buckets: Record<string, Story[]> = {};
-  const unknownStatuses = new Set<string>();
-  for (const s of stories) {
-    const stage = knownStages.has(s.status) ? s.status : "backlog";
-    if (!knownStages.has(s.status)) unknownStatuses.add(s.status);
-    (buckets[stage] = buckets[stage] ?? []).push(s);
-  }
-  if (unknownStatuses.size > 0) {
-    // eslint-disable-next-line no-console
-    console.warn(
-      "[canvas] importFromStories: stories with unknown status routed to 'backlog':",
-      Array.from(unknownStatuses).join(", ")
-    );
-  }
   stages.forEach((stage, i) => {
     (buckets[stage] ?? []).forEach((s, j) => {
       const content = storyStickyText(s);
@@ -288,6 +299,24 @@ export function importFromStories(
   return out;
 }
 
+/** One cell of the risk matrix to the next, board px. */
+const RISK_CELL = 140;
+
+/** Where `n` notes go in a cell of the matrix, from its corner: side by side, none on another. */
+export function riskSlots(n: number): Rect[] {
+  const gap = 4;
+  const cols = n <= 2 ? 1 : Math.ceil(Math.sqrt(n));
+  const rows = Math.ceil(n / cols);
+  const w = (RISK_CELL - 20 - gap * (cols - 1)) / cols;
+  const h = (RISK_CELL - 20 - gap * (rows - 1)) / rows;
+  return Array.from({ length: n }, (_, k) => ({
+    x: 8 + (k % cols) * (w + gap),
+    y: 8 + Math.floor(k / cols) * (h + gap),
+    w,
+    h,
+  }));
+}
+
 /**
  * Import risks onto a 5×5 P × I matrix. Same coordinates as the
  * `risk-matrix` template so users can also start from the template and
@@ -301,11 +330,10 @@ export function importFromRisks(
   const z = makeZ();
   const out: WhiteboardObject[] = [];
   // R10-deferred: idempotent re-import — reuse sticky ids keyed by
-  // (tool="risk", entityId=r.id). The grid background rects don't
-  // carry a sourceRef so they're always regenerated; the user's
-  // expected idempotency target is the per-risk stickies.
+  // (tool="risk", entityId=r.id). The grid cells carry a sourceRef of
+  // their own (IMPORT_PART_TOOL), so the canvas reuses them too.
   const reuse = buildReuseMap(existing, "risk");
-  const cell = 140;
+  const cell = RISK_CELL;
   // Grid cells (same as risk-matrix template, but boardId attached).
   for (let p = 0; p < 5; p++) {
     for (let i = 0; i < 5; i++) {
@@ -326,10 +354,12 @@ export function importFromRisks(
         version: 1,
         updatedAt: now(),
         createdAt: now(),
+        sourceRef: { tool: IMPORT_PART_TOOL, entityId: `risk:${p + 1}:${5 - i}` },
       });
     }
   }
   // Place each risk as a small sticky inside its cell.
+  const cells = new Map<string, { p: number; i: number; risks: Risk[] }>();
   for (const r of risks) {
     // `Math.max(1, Math.min(5, NaN))` is NaN — without the explicit
     // Number.isFinite gate, a risk whose probability/impact came in as
@@ -340,24 +370,32 @@ export function importFromRisks(
     const iRaw = Number.isFinite(r.impact) ? (r.impact as number) : 3;
     const p = Math.max(1, Math.min(5, pRaw)) - 1;
     const i = 5 - Math.max(1, Math.min(5, iRaw));
-    const reuseEntry = reuse.get(r.id);
-    out.push({
-      id: reuseEntry?.id ?? id(),
-      boardId,
-      type: "sticky",
-      x: 200 + p * cell + 8,
-      y: 60 + i * cell + 8,
-      w: cell - 20,
-      h: cell - 20,
-      z: z(),
-      // Cap title — matches the importFromRetro/Stories truncation.
-      content: stickyContent(r.title ?? ""),
-      color: r.status === "closed" ? "#9ca3af" : "#fde68a",
-      // R11-fix: bump off existing version so peer LWW accepts the update.
-      version: reuseEntry ? reuseEntry.version + 1 : 1,
-      updatedAt: now(),
-      createdAt: now(),
-      sourceRef: { tool: "risk", entityId: r.id },
+    const at = cells.get(`${p}:${i}`) ?? { p, i, risks: [] };
+    at.risks.push(r);
+    cells.set(`${p}:${i}`, at);
+  }
+  for (const { p, i, risks: inCell } of Array.from(cells.values())) {
+    const slots = riskSlots(inCell.length);
+    inCell.forEach((r, n) => {
+      const reuseEntry = reuse.get(r.id);
+      out.push({
+        id: reuseEntry?.id ?? id(),
+        boardId,
+        type: "sticky",
+        x: 200 + p * cell + slots[n].x,
+        y: 60 + i * cell + slots[n].y,
+        w: slots[n].w,
+        h: slots[n].h,
+        z: z(),
+        // Cap title — matches the importFromRetro/Stories truncation.
+        content: stickyContent(r.title ?? ""),
+        color: r.status === "closed" ? "#9ca3af" : "#fde68a",
+        // R11-fix: bump off existing version so peer LWW accepts the update.
+        version: reuseEntry ? reuseEntry.version + 1 : 1,
+        updatedAt: now(),
+        createdAt: now(),
+        sourceRef: { tool: "risk", entityId: r.id },
+      });
     });
   }
   return out;

@@ -32,6 +32,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import {
@@ -89,6 +90,7 @@ import { KNOW_TAB } from "./fields";
 import type { KnowPageHandle, KnowStopRef } from "./know-handle";
 import { knowToMarkdown } from "./markdown";
 import { PeoplePanel, addField } from "./people-panel";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TOOL_ID = "know-each-other";
 const NONE: readonly unknown[] = [];
@@ -109,28 +111,46 @@ const loadingLine = (what: string) =>
     );
   };
 
-const ManualsTab = dynamic(() => import("./manuals-tab").then((m) => m.ManualsTab), {
-  ssr: false,
-  loading: loadingLine(`the ${partInSentence(KNOW_PART_NAMES.manual)}`),
-});
-const MapsTab = dynamic(() => import("./maps-tab").then((m) => m.MapsTab), {
-  ssr: false,
-  loading: loadingLine(`the ${partInSentence(KNOW_PART_NAMES.map)}`),
-});
-const JohariTab = dynamic(() => import("./johari-tab").then((m) => m.JohariTab), {
-  ssr: false,
-  loading: loadingLine(`the ${KNOW_PART_HEADINGS.words}`),
-});
-const GameTab = dynamic(() => import("./game-tab").then((m) => m.GameTab), {
-  ssr: false,
-  loading: loadingLine(`the ${partInSentence(KNOW_PART_NAMES.facts)}`),
-});
-const FillLinkPanel = dynamic(() => import("./fill-link").then((m) => m.FillLinkPanel), {
-  ssr: false,
-});
-const ReplyImport = dynamic(() => import("./reply-import").then((m) => m.ReplyImport), {
-  ssr: false,
-});
+const ManualsTab = dynamic(
+  part(() => import("./manuals-tab").then((m) => m.ManualsTab)),
+  {
+    ssr: false,
+    loading: loadingLine(`the ${partInSentence(KNOW_PART_NAMES.manual)}`),
+  }
+);
+const MapsTab = dynamic(
+  part(() => import("./maps-tab").then((m) => m.MapsTab)),
+  {
+    ssr: false,
+    loading: loadingLine(`the ${partInSentence(KNOW_PART_NAMES.map)}`),
+  }
+);
+const JohariTab = dynamic(
+  part(() => import("./johari-tab").then((m) => m.JohariTab)),
+  {
+    ssr: false,
+    loading: loadingLine(`the ${KNOW_PART_HEADINGS.words}`),
+  }
+);
+const GameTab = dynamic(
+  part(() => import("./game-tab").then((m) => m.GameTab)),
+  {
+    ssr: false,
+    loading: loadingLine(`the ${partInSentence(KNOW_PART_NAMES.facts)}`),
+  }
+);
+const FillLinkPanel = dynamic(
+  part(() => import("./fill-link").then((m) => m.FillLinkPanel)),
+  {
+    ssr: false,
+  }
+);
+const ReplyImport = dynamic(
+  part(() => import("./reply-import").then((m) => m.ReplyImport)),
+  {
+    ssr: false,
+  }
+);
 
 const ws = () => useWorkspaceStore.getState();
 const nowIso = () => new Date().toISOString();
@@ -481,7 +501,7 @@ export function KnowEachOtherClient() {
       void import("./example").then(({ buildExample }) => {
         for (const p of buildExample()) ws().upsertKnowProfile(p);
         choosePerson(exampleId("know-maya"));
-      });
+      }, cantLoad("the example"));
     });
 
   const clearExample = () =>

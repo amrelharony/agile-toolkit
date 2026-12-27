@@ -9,6 +9,7 @@ import { History, RotateCcw } from "lucide-react";
 import { AmrStill } from "@/components/shared/amr-still";
 import { useHistory } from "@/lib/history/use-history";
 import { formatActionLabel } from "@/lib/history/event-actions";
+import { payloadText } from "@/lib/history/payload-text";
 import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { useTimeTravel } from "@/lib/stores/use-time-travel";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
@@ -71,27 +72,9 @@ function dayLabel(iso: string): string {
   });
 }
 
-function summarisePayload(payload: Record<string, unknown> | unknown): string {
-  if (!payload || typeof payload !== "object") return "";
-  const entries = Object.entries(payload as Record<string, unknown>).slice(0, 2);
-  return entries
-    .map(([k, v]) => {
-      // `JSON.stringify(undefined)` returns `undefined`, not a string —
-      // reading `.length` off it throws TypeError DURING RENDER and takes
-      // out the whole drawer. Payloads legitimately carry `undefined`
-      // values (a blank optional field logs `{owner: undefined}`), so
-      // coerce whatever stringify hands back.
-      const str =
-        typeof v === "string"
-          ? v
-          : typeof v === "number" || typeof v === "boolean"
-            ? String(v)
-            : String(JSON.stringify(v) ?? v);
-      const trimmed = str.length > 30 ? `${str.slice(0, 30)}…` : str;
-      return `${k}: ${trimmed}`;
-    })
-    .join(" • ");
-}
+/** The two things of an event worth a line under its name. */
+const summaryOf = (event: HistoryEvent) =>
+  payloadText(event.payload, { fields: 2, letters: 30, between: " • " });
 
 interface Props {
   toolId: string;
@@ -236,10 +219,8 @@ export default function ToolHistoryDrawerContent({ toolId, onClose }: Props) {
                             {timeAgo(event.occurredAt)}
                           </span>
                         </div>
-                        {summarisePayload(event.payload) && (
-                          <div className="text-xs text-sub mt-0.5 truncate">
-                            {summarisePayload(event.payload)}
-                          </div>
+                        {summaryOf(event) && (
+                          <div className="text-xs text-sub mt-0.5 truncate">{summaryOf(event)}</div>
                         )}
                       </button>
                       {isSelected && (

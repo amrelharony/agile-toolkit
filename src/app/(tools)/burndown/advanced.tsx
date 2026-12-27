@@ -5,14 +5,18 @@ import dynamic from "next/dynamic";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { offDayRanges, type BurnSeries } from "@/lib/sprints/burn";
 import { burnAnalysis, forecastText, paceSentence, type BurnPick } from "./analysis";
 
 // Recharts loads with the chart, and only once the section is opened and has data.
-const ForecastChart = dynamic(() => import("./charts").then((m) => m.ForecastChart), {
-  ssr: false,
-  loading: () => <div className="h-[240px]" />,
-});
+const ForecastChart = dynamic(
+  part(() => import("./charts").then((m) => m.ForecastChart)),
+  {
+    ssr: false,
+    loading: () => <div className="h-[240px]" />,
+  }
+);
 
 const WORKING_DAYS = ["working day", "working days"] as const;
 

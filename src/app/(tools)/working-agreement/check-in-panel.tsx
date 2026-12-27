@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import dynamic from "next/dynamic";
 import { Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,8 +12,10 @@ import { BlurInput } from "@/components/shared/blur-fields";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { useDraftDay } from "@/hooks/use-today";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import type { CharterCheckIn, Sprint } from "@/lib/stores/workspace-types";
 import {
   CHECK_IN_NOTE_MAX,
@@ -21,6 +23,7 @@ import {
   adherencePhrase,
   checkInAdherence,
   checkInTrend,
+  checkedVersion,
   dayLabel,
 } from "@/lib/working-agreement/model";
 import {
@@ -40,9 +43,12 @@ import {
 } from "./trend";
 
 // Recharts loads with the chart, not the page.
-const AdherenceChart = dynamic(() => import("./charts").then((m) => m.AdherenceChart), {
-  ssr: false,
-});
+const AdherenceChart = dynamic(
+  part(() => import("./charts").then((m) => m.AdherenceChart)),
+  {
+    ssr: false,
+  }
+);
 
 /**
  * "Save check-in round": the marks on the rules become a dated round
@@ -173,10 +179,9 @@ function RoundDayInput({
   today: string;
   onDate: (round: CharterCheckIn, date: string) => void;
 }) {
-  const [draft, setDraft] = useState(round.date);
+  const [draft, setDraft] = useTypedDraft(round.date);
   const [error, setError] = useState<string | null>(null);
   const errorId = useId();
-  useEffect(() => setDraft(round.date), [round.date]);
   const commit = () => {
     if (draft === round.date || (ISO_DAY.test(draft) && draft <= today)) {
       setError(null);
@@ -238,7 +243,7 @@ function RoundRow({
         {adherencePhrase(a)}
         <span className="text-sub">
           {" "}
-          · v{round.version}
+          · {checkedVersion(round)}
           {sprint ? ` · ${sprint}` : ""}
         </span>
       </span>

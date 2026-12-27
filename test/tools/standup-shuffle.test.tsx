@@ -60,7 +60,7 @@ function renderStandup() {
 const shown = () =>
   within(screen.getByRole("list", { name: "Speaking order" }))
     .getAllByRole("listitem")
-    .map((li) => li.querySelector(".truncate")?.textContent ?? "");
+    .map((li) => li.querySelector(".flex-1")?.textContent ?? "");
 const announced = () => screen.getByTestId("live-polite").textContent ?? "";
 
 beforeEach(() => {

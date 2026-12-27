@@ -64,6 +64,7 @@ import {
   cadenceByReport,
   cadenceVerdict,
   carriedAgenda,
+  followUpText,
   meetingsThisMonth,
   memberFor,
   normalizeCadence,
@@ -543,7 +544,9 @@ export function OneOnOneClient() {
                 tabIndex={-1}
                 className="text-sm font-medium text-text break-words rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                {activeMeeting.manager} ↔ {activeMeeting.report} · {activeMeeting.date || "No date"}
+                {/* bdi: after an Arabic name the date would read 10-12-2026. */}
+                <bdi>{activeMeeting.manager}</bdi> ↔ <bdi>{activeMeeting.report}</bdi> ·{" "}
+                {activeMeeting.date || "No date"}
               </h3>
               {activeMeeting.description && !editingDetails && (
                 <p className="mt-1 text-xs text-sub whitespace-pre-wrap">
@@ -667,14 +670,21 @@ export function OneOnOneClient() {
                       aria-expanded={expanded}
                     >
                       {expanded ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-sub" aria-hidden="true" />
+                        <ChevronDown className="w-3.5 h-3.5 shrink-0 text-sub" aria-hidden="true" />
                       ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-sub" aria-hidden="true" />
+                        <ChevronRight
+                          className="w-3.5 h-3.5 shrink-0 text-sub"
+                          aria-hidden="true"
+                        />
                       )}
                       {/* Wraps on a phone rather than cut the report's name off; one
-                          line, cut short, from sm up where there's room. */}
-                      <span className="min-w-0 break-words text-sm text-text sm:truncate">
-                        {m.date || "No date"} · {m.manager} ↔ {m.report}
+                          line, cut short, from sm up where there's room: the whole
+                          line is its title. */}
+                      <span
+                        className="min-w-0 break-words text-sm text-text sm:truncate"
+                        title={`${m.date || "No date"} · ${m.manager} ↔ ${m.report}`}
+                      >
+                        {m.date || "No date"} · <bdi>{m.manager}</bdi> ↔ <bdi>{m.report}</bdi>
                       </span>
                       <span className="text-xs text-sub shrink-0">
                         {m.agenda.length} item{m.agenda.length === 1 ? "" : "s"}
@@ -718,13 +728,8 @@ export function OneOnOneClient() {
                             {STATUS_LABELS[a.status]}
                           </span>
                           <span className="text-text">{a.text}</span>
-                          {a.action && (
-                            <div className="text-xs mt-1 text-sub">
-                              → {a.action}
-                              {a.owner && ` (${a.owner})`}
-                              {a.dueDate && ` · due ${a.dueDate}`}
-                              {a.status === "done" && a.doneAt && ` · done ${a.doneAt}`}
-                            </div>
+                          {followUpText(a) && (
+                            <div className="text-xs mt-1 text-sub">→ {followUpText(a)}</div>
                           )}
                         </div>
                       ))}

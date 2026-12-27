@@ -69,6 +69,7 @@ import { signalGamification } from "@/lib/gamification/signal";
 import { VisitorRoomConsent } from "@/components/collab/visitor-room-consent";
 import { LiveRoomLimits, RunModeChoice, type RunModeOption } from "@/components/collab/run-modes";
 import { liveOnlyReason } from "@/components/collab/live-room-reasons";
+import { part } from "@/components/shared/page-part";
 import {
   clearVisitorIdentity,
   newVisitorRoomCode,
@@ -132,10 +133,13 @@ import type {
 } from "./save-round";
 
 /** The live room loads once the host has agreed to open one (see above). */
-const HostVoteRoom = dynamic(() => import("./host-vote-room").then((m) => m.HostVoteRoom), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Preparing the round…</p>,
-});
+const HostVoteRoom = dynamic(
+  part(() => import("./host-vote-room").then((m) => m.HostVoteRoom)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Preparing the round…</p>,
+  }
+);
 
 interface VoteRoundPanelBase {
   /** Shown in the consent title, e.g. "Health Check". */

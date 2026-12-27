@@ -12,7 +12,7 @@ import type { ImpedimentSeverity } from "@/lib/stores/workspace-types";
 import { IMPEDIMENT_STATUS_LABEL, type ImpedimentStatus } from "@/lib/impediments/model";
 import { cn } from "@/lib/utils";
 import { SEVERITY_TONE, STATUS_TONE, ageTone } from "../constants";
-import { dayLabel, daysText, isSeverity, severityLabel } from "../helpers";
+import { dayNear, daysText, isSeverity, severityLabel } from "../helpers";
 
 function Chip({ className, children }: { className?: string; children: ReactNode }) {
   return (
@@ -87,7 +87,7 @@ export function DueBadge({
   return (
     <Chip className="border-border text-sub">
       <CalendarClock className="h-3 w-3" aria-hidden="true" />
-      {due === today ? "Due today" : `Due ${dayLabel(due)}`}
+      {due === today ? "Due today" : `Due ${dayNear(due, today)}`}
     </Chip>
   );
 }

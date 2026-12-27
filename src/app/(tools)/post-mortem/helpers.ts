@@ -19,6 +19,32 @@ export function todayIso(): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+/** Why a day can't be the day of an incident, or null. */
+export function incidentDayError(day: string, today: string): string | null {
+  if (!day) return "Pick the day of the incident.";
+  if (day > today) return "That day hasn't happened yet.";
+  return day < "2000" ? "Check the year." : null;
+}
+
+/** Why a `datetime-local` value can't be when an event happened, or null. Blank means now. */
+export function eventTimeError(value: string, now: number): string | null {
+  if (!value) return null;
+  // The box has no seconds, so the minute that is running counts as now.
+  if (Date.parse(value) > now + 60_000) return "That time hasn't come yet.";
+  return value < "2000" ? "Check the year." : null;
+}
+
+/** A line short enough for a one-line notice. */
+export function shortText(text: string, max = 40): string {
+  const chars = Array.from(text.replace(/\s+/g, " ").trim());
+  return chars.length > max
+    ? `${chars
+        .slice(0, max - 1)
+        .join("")
+        .trimEnd()}…`
+    : chars.join("");
+}
+
 function parseLocalDate(iso: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
   if (!m) return null;

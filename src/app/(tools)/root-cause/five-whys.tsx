@@ -31,6 +31,7 @@ import {
 import { WHYS_TYPICAL, whyLines } from "@/lib/root-cause/model";
 import { cn } from "@/lib/utils";
 import type { WhyCheck } from "./checks-store";
+import { markRootFrom } from "./mark-root";
 
 export interface FiveWhysProps {
   analysis: RootCauseAnalysis;
@@ -128,7 +129,7 @@ function WhyRow({
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-1">
-        <p id={questionId} className="min-w-0 flex-1 text-xs text-sub">
+        <p id={questionId} className="min-w-0 flex-1 basis-full text-xs text-sub sm:basis-0">
           <CircleHelp className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
           Is this really why? If we fixed it, would “{above}” stop?
         </p>
@@ -157,7 +158,11 @@ function WhyRow({
           </Button>
         </div>
         {isRoot ? (
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
+          <span
+            data-root-mark=""
+            tabIndex={-1}
+            className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             <Target className="h-3.5 w-3.5" aria-hidden="true" />
             Root cause
           </span>
@@ -166,7 +171,7 @@ function WhyRow({
             type="button"
             size="sm"
             variant="ghost"
-            onClick={onMarkRoot}
+            onClick={(e) => markRootFrom(e.currentTarget, onMarkRoot)}
             // The visible words first, then which why (each row has one).
             aria-label={`Mark as root cause: why ${index + 1}`}
             className="h-7 gap-1 px-2 text-xs"

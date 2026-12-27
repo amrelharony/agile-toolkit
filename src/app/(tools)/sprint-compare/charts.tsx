@@ -11,6 +11,7 @@ import {
   Polygon,
   Legend,
   Tooltip,
+  useChartWidth,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
@@ -57,6 +58,45 @@ export function ScoredRadarShape({
   );
 }
 
+/** Below this chart width the names beside the radar go on two lines. */
+const NARROW_CHART = 480;
+
+/**
+ * A dimension's name at its spoke. On a phone a name beside the radar splits
+ * over two lines ("Goal" / "Achievement"), so with the chart's side margins it
+ * stays inside: on one line its start or end was cut off.
+ */
+function DimensionTick({
+  x,
+  y,
+  textAnchor,
+  payload,
+}: {
+  x?: number;
+  y?: number;
+  textAnchor?: "start" | "middle" | "end" | "inherit";
+  payload?: { value?: unknown };
+}) {
+  const narrow = (useChartWidth() ?? NARROW_CHART) < NARROW_CHART;
+  const name = String(payload?.value ?? "");
+  const lines = narrow && textAnchor !== "middle" ? name.split(" ") : [name];
+  return (
+    <text
+      x={x}
+      y={y}
+      textAnchor={textAnchor}
+      fill={chartTheme.axisColor}
+      fontSize={narrow ? 11 : 12}
+    >
+      {lines.map((line, i) => (
+        <tspan key={i} x={x} dy={i === 0 ? (lines.length > 1 ? "-0.2em" : "0.35em") : "1.1em"}>
+          {line}
+        </tspan>
+      ))}
+    </text>
+  );
+}
+
 interface SprintRadarChartProps {
   /** One row per dimension; each sprint's score keyed by its id (null = not scored). */
   data: Record<string, string | number | null>[];
@@ -73,13 +113,14 @@ export function SprintRadarChart({ data, series, width, height }: SprintRadarCha
       width={width}
       height={height}
       data={data}
-      margin={{ top: 10, right: 30, left: 30, bottom: 10 }}
+      // The sides leave a phone room for the names; a wider chart's height sets its size.
+      margin={{ top: 10, right: 60, left: 60, bottom: 10 }}
       // ChartCard hides the plot from assistive tech behind its summary and
       // table, so the SVG mustn't be a tab stop.
       accessibilityLayer={false}
     >
       <PolarGrid stroke={chartTheme.gridColor} />
-      <PolarAngleAxis dataKey="dimension" tick={{ fill: chartTheme.axisColor, fontSize: 12 }} />
+      <PolarAngleAxis dataKey="dimension" tick={<DimensionTick />} />
       <PolarRadiusAxis
         domain={[0, 10]}
         tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
@@ -103,7 +144,21 @@ export function SprintRadarChart({ data, series, width, height }: SprintRadarCha
           shape={ScoredRadarShape}
         />
       ))}
-      <Legend wrapperStyle={{ paddingTop: "12px", ...chartTheme.legendStyle }} />
+      <Legend
+        // As wide as the chart, not the room between its side margins.
+        wrapperStyle={{ paddingTop: "12px", left: 0, width: "100%", ...chartTheme.legendStyle }}
+        // One line a sprint: wrapped, long names took the chart's height. The
+        // table and the scores below show each name in full.
+        formatter={(name: string) => (
+          <span
+            dir="auto"
+            title={name}
+            className="inline-block max-w-[12rem] truncate align-bottom"
+          >
+            {name}
+          </span>
+        )}
+      />
     </RadarChart>
   );
 }

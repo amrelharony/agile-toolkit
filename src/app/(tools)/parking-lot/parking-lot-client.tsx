@@ -32,6 +32,7 @@ import { AMR_PARKING_LOT } from "@/lib/mascot/pictures/parking-lot";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HandoffLink, ParkingLotItem, ParkingLotStatus } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { editedOver } from "@/lib/utils/edited-over";
 import { putBack } from "@/lib/utils/put-back";
 import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
@@ -399,18 +400,18 @@ export function ParkingLotClient() {
     if (first && done > 0) cheerIfClear(first.item);
   };
 
-  const save = (item: ParkingLotItem, values: ParkingValues) => {
-    const current = findParkingItem(item.id);
+  /** Only what was edited is written: a field changed since in another tab stays. */
+  const save = (opened: ParkingLotItem, values: ParkingValues) => {
     setEditingId(null);
-    if (current) {
-      const fields = changedFields(current, values);
-      if (fields.length > 0) {
-        patchParkingItem(item.id, (x) => editedParkingItem(x, values, nowIso()));
-        record(item, PARKING_LOT_ACTIONS.ITEM_UPDATED, { itemId: item.id, fields });
+    const fields = changedFields(opened, values);
+    if (fields.length > 0) {
+      const edited = editedParkingItem(opened, values, nowIso());
+      if (patchParkingItem(opened.id, (x) => editedOver(x, opened, edited))) {
+        record(opened, PARKING_LOT_ACTIONS.ITEM_UPDATED, { itemId: opened.id, fields });
         announce(`Saved “${shortText(values.text)}”`);
       }
     }
-    focusSoon(item.id);
+    focusSoon(opened.id);
   };
 
   const startEdit = (item: ParkingLotItem | null) => {

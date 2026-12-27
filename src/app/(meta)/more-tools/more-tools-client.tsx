@@ -97,10 +97,7 @@ export function MoreToolsClient() {
         return (
           <section key={group.category} aria-labelledby={headingId} className="space-y-3">
             {/* scroll-mt keeps a jumped-to heading clear of the sticky header. */}
-            <h2
-              id={headingId}
-              className="scroll-mt-20 font-display text-lg font-semibold text-text"
-            >
+            <h2 id={headingId} className="scroll-mt-6 font-display text-lg font-semibold text-text">
               {group.category}
               {/* One unit, so a long name never leaves "tools" alone on a line. */}
               <span className="ml-2 inline-block whitespace-nowrap font-mono text-xs font-normal text-sub">

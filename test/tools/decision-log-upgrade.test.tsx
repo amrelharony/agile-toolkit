@@ -428,6 +428,111 @@ describe("deciding, superseding, carrying out, reopening", () => {
     expect(find("d1")?.decision).toBe("");
   });
 
+  it("keeps a decision being typed when another tab records one, and says what it is", () => {
+    seed([rec({ id: "d1", number: 1 })]);
+    renderPage();
+    open("ADR-0001");
+    const startTyping = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Record the decision" }));
+      fireEvent.change(screen.getByLabelText(/^What was decided/), {
+        target: { value: "We host it ourselves, on two racks." },
+      });
+    };
+    const elsewhere = (over: Partial<Decision>) =>
+      act(() => seed([rec({ id: "d1", number: 1, ...over })]));
+    const theirs = {
+      status: "accepted" as const,
+      decision: "We use Azure.",
+      decidedAt: "2026-10-20",
+      implementedAt: "2026-10-21",
+    };
+    startTyping();
+    elsewhere(theirs);
+    expect(screen.getByLabelText(/^What was decided/)).toHaveValue(
+      "We host it ourselves, on two racks."
+    );
+    expect(
+      screen.getByText("Decided elsewhere meanwhile: “We use Azure.” Saving here replaces it.")
+    ).toBeInTheDocument();
+    // Cancel shows what the other tab recorded, with focus on the record.
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByLabelText(/^What was decided/)).toHaveValue("We use Azure.");
+    expect(header("ADR-0001")).toHaveFocus();
+
+    // Saved instead, it takes the other's place: decided today, not carried out.
+    elsewhere({});
+    startTyping();
+    elsewhere(theirs);
+    fireEvent.click(screen.getByRole("button", { name: "Record the decision" }));
+    expect(find("d1")).toMatchObject({
+      status: "accepted",
+      decision: "We host it ourselves, on two racks.",
+      decidedAt: TODAY,
+    });
+    expect(find("d1")).not.toHaveProperty("implementedAt");
+    undoLast();
+    expect(find("d1")).toMatchObject(theirs);
+  });
+
+  it("never puts another tab's option beside the words typed here", () => {
+    const options = [
+      { id: "o1", text: "Our own servers" },
+      { id: "o2", text: "Azure" },
+    ];
+    seed([rec({ id: "d1", number: 1, options })]);
+    renderPage();
+    open("ADR-0001");
+    fireEvent.click(screen.getByRole("button", { name: "Record the decision" }));
+    fireEvent.change(screen.getByLabelText(/^What was decided/), {
+      target: { value: "We host it ourselves." },
+    });
+    act(() =>
+      seed([
+        rec({
+          id: "d1",
+          number: 1,
+          options,
+          status: "accepted",
+          decision: "We use Azure.",
+          chosenOptionId: "o2",
+          decider: "Ben",
+        }),
+      ])
+    );
+    expect(screen.getByLabelText(/^Option chosen/)).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Record the decision" }));
+    expect(find("d1")).toMatchObject({ decision: "We host it ourselves.", decider: "Ben" });
+    expect(find("d1")).not.toHaveProperty("chosenOptionId");
+  });
+
+  it("keeps a decision being typed when another tab closes the record, and Supersede ends it", () => {
+    seed([rec({ id: "d1", number: 1 }), rec({ id: "d2", number: 2, title: "Replacement" })]);
+    renderPage();
+    open("ADR-0001");
+    const inCard = () => within(card("d1"));
+    fireEvent.click(inCard().getByRole("button", { name: "Record the decision" }));
+    act(() =>
+      seed([
+        rec({ id: "d1", number: 1, status: "superseded", supersededBy: "d2" }),
+        rec({ id: "d2", number: 2, title: "Replacement" }),
+      ])
+    );
+    expect(
+      inCard().getByText(
+        "This record is no longer proposed: it was changed elsewhere. Saving here records your decision."
+      )
+    ).toBeInTheDocument();
+    fireEvent.click(inCard().getByRole("button", { name: "Reopen" }));
+    expect(inCard().queryByText(/no longer proposed/)).toBeNull();
+    // Superseded here, on purpose: the form goes, and isn't there on the next Reopen.
+    fireEvent.change(inCard().getByLabelText("The record that replaces ADR-0001"), {
+      target: { value: "d2" },
+    });
+    fireEvent.click(inCard().getByRole("button", { name: "Supersede" }));
+    fireEvent.click(inCard().getByRole("button", { name: "Reopen" }));
+    expect(inCard().queryByRole("button", { name: "Cancel" })).toBeNull();
+  });
+
   it("refuses a decided day before the record was raised or in the future", () => {
     const d = rec({ date: "2026-10-10", template: "adr" });
     const draft = { outcome: "Go", chosenOptionId: "", decider: "", date: "2026-10-01" };
@@ -1500,5 +1605,77 @@ describe("review fixes: the old page's text", () => {
     );
     expect(screen.getByText(/The log kept the text under “In the log now”\./)).toBeInTheDocument();
     expect(screen.queryByText(/on the left/)).not.toBeInTheDocument();
+  });
+});
+
+describe("review fixes: a second look", () => {
+  it("focus follows into the New form, the outcome form and past a removed option", async () => {
+    renderPage();
+    const [top, empty] = screen.getAllByRole("button", { name: "New ADR" });
+    fireEvent.click(empty);
+    await waitFor(() => expect(top).toHaveFocus());
+    const addOption = screen.getByRole("button", { name: "Add an option" });
+    fireEvent.click(addOption);
+    fireEvent.click(addOption);
+    fireEvent.click(screen.getByRole("button", { name: "Remove option 1" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove option 1" })).toHaveFocus()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove option 1" }));
+    await waitFor(() => expect(addOption).toHaveFocus());
+  });
+
+  it("on a card: a removed option, Record the decision, and the last record deleted", async () => {
+    seed([
+      rec({
+        id: "a",
+        number: 1,
+        options: [
+          { id: "o1", text: "Postgres" },
+          { id: "o2", text: "Kafka" },
+        ],
+      }),
+    ]);
+    renderPage();
+    open("ADR-0001");
+    const inCard = within(card("a"));
+    fireEvent.click(inCard.getByRole("button", { name: "Remove the option “Postgres”" }));
+    await waitFor(() =>
+      expect(inCard.getByRole("button", { name: "Remove the option “Kafka”" })).toHaveFocus()
+    );
+    fireEvent.click(inCard.getByRole("button", { name: "Remove the option “Kafka”" }));
+    await waitFor(() => expect(inCard.getByLabelText(/^New option/)).toHaveFocus());
+
+    fireEvent.click(inCard.getByRole("button", { name: "Record the decision" }));
+    expect(inCard.getByLabelText(/^What was decided/)).toHaveFocus();
+    fireEvent.click(inCard.getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(inCard.getByRole("button", { name: /^Delete/ }));
+    expect(ws().decisions).toEqual([]);
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "New ADR" })[0]).toHaveFocus()
+    );
+  });
+
+  it("a picked replacement that is deleted meanwhile can't supersede the record", () => {
+    seed([
+      rec({ id: "a", number: 1, status: "accepted", decision: "Go", decidedAt: "2026-10-05" }),
+      rec({ id: "b", number: 2, title: "Replacement" }),
+      rec({ id: "c", number: 3, title: "Another" }),
+    ]);
+    renderPage();
+    open("ADR-0001");
+    const pick = () =>
+      within(card("a")).getByLabelText("The record that replaces ADR-0001") as HTMLSelectElement;
+    fireEvent.change(pick(), { target: { value: "b" } });
+    expect(within(card("a")).getByRole("button", { name: "Supersede" })).toBeEnabled();
+    act(() =>
+      useWorkspaceStore.setState({ decisions: ws().decisions.filter((d) => d.id !== "b") })
+    );
+    expect(pick().value).toBe("");
+    const button = within(card("a")).getByRole("button", { name: "Supersede" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(find("a")?.status).toBe("accepted");
   });
 });

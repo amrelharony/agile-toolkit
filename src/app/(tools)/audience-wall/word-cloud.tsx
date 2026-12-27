@@ -28,7 +28,7 @@ export function WordCloud({
   label?: string;
   max?: number;
 }) {
-  const { words, once, past } = wordCloudView(texts, { max });
+  const { words, once, past } = wordCloudView(texts, { max, answers: true });
   if (words.length === 0) {
     return <p className="text-sm text-sub">No words to show yet: the posts are too short.</p>;
   }

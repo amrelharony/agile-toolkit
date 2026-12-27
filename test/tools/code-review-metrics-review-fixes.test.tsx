@@ -56,7 +56,7 @@ vi.mock("@/lib/quality/review", async (importOriginal) => {
 });
 
 import { CodeReviewMetricsClient } from "@/app/(tools)/code-review-metrics/code-review-metrics-client";
-import { moreToSee } from "@/app/(tools)/code-review-metrics/view";
+import { moreToSee, whenText } from "@/app/(tools)/code-review-metrics/view";
 
 const doc = () =>
   (useWorkspaceStore.getState().codeReviewLogs ?? []).find((d) => d.id === CODE_REVIEW_LOG_ID) ??
@@ -135,7 +135,10 @@ describe("the working-hours form", () => {
     fireEvent.change(start, { target: { value: "10:00" } });
     act(() => seed({ ...CODE_REVIEW_LOG, workingWindow: { start: "07:00", end: "15:00" } }));
     expect(start).toHaveValue("10:00");
-    expect(screen.getByLabelText(/^Day ends/)).toHaveValue("16:00");
+    // The end nobody typed in follows, so saving keeps the agent's 15:00.
+    expect(screen.getByLabelText(/^Day ends/)).toHaveValue("15:00");
+    press(screen.getByRole("button", { name: "Save working hours" }));
+    expect(doc()?.workingWindow).toEqual({ start: "10:00", end: "15:00" });
   });
 });
 
@@ -328,5 +331,14 @@ describe("the AI prompts", () => {
     const [bottlenecks] = prompts();
     expect(bottlenecks.prompt).toContain("Median cycle, opened to merged: — (needs 3 merged PRs)");
     expect(bottlenecks.prompt).not.toContain("—h");
+  });
+});
+
+describe("a pull request's dates", () => {
+  it("name the year when it isn't this one, so an old PR doesn't read as this month's", () => {
+    expect(whenText("2026-12-03T10:00", "2026-12-24")).toBe("3 Dec, 10:00");
+    expect(whenText("1990-12-03T10:00", "2026-12-24")).toBe("3 Dec 1990, 10:00");
+    expect(whenText("2025-10-16", "2026-12-24")).toBe("16 Oct 2025");
+    expect(whenText(undefined, "2026-12-24")).toBe("—");
   });
 });

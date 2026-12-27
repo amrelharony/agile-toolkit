@@ -11,6 +11,7 @@ import { mannKendall, type MannKendallResult } from "@/lib/analytics/trend-test"
 import { enoughData } from "@/lib/analytics/min-sample";
 import { fmt, plural, type ChartText } from "@/lib/charts/chart-text";
 import { dayLabel } from "./text";
+import { pText } from "@/lib/analytics/p-text";
 
 /** The most recent ships the pass-rate chart reads. */
 export const PASS_SERIES_CAP = 20;
@@ -126,8 +127,5 @@ export function passChartText(series: readonly PassPoint[], control: PassControl
 /** One line on the trend: "No significant change" or which way it moves. */
 export function trendSentence(trend: MannKendallResult): string {
   if (!trend.significant) return "No significant trend in the gate-pass rate.";
-  return `The gate-pass rate is trending ${trend.trend === "up" ? "up" : "down"} (Mann-Kendall p = ${fmt(
-    trend.pValue,
-    3
-  )}).`;
+  return `The gate-pass rate is trending ${trend.trend === "up" ? "up" : "down"} (Mann-Kendall ${pText(trend.pValue, 3)}).`;
 }

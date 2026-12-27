@@ -34,6 +34,7 @@ import { emit as sonify } from "@/lib/sonification/emit";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { dockOwnedBy, useDockTimer } from "@/lib/timer/dock-timer";
+import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import { undoable } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { PhaseStepper } from "./components/phase-stepper";
@@ -198,6 +199,9 @@ export function PremortemClient() {
           return { ...s, premortems };
         }),
     });
+    // Its Delete button went with it: on to the picker, which names the one now open.
+    if (state.premortems.length > 1) returnTo("picker");
+    else focusAfterClearingExample();
   };
 
   const setPhase = (phase: PremortemPhase) => {
@@ -512,6 +516,7 @@ export function PremortemClient() {
               {(props) => (
                 <select
                   {...props}
+                  ref={refFor("picker")}
                   className={SELECT_CLASS}
                   value={selected.id}
                   onChange={(e) => {

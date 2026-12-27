@@ -14,6 +14,7 @@ import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { Button } from "@/components/ui/button";
 import { BlurInput } from "@/components/shared/blur-fields";
+import { part } from "@/components/shared/page-part";
 import { Label } from "@/components/ui/label";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { Layers, ChevronRight, Save, RotateCcw } from "lucide-react";
@@ -29,7 +30,7 @@ import type { Workspace } from "@/lib/stores/workspace-types";
 // Recharts loads with the radar, not the page. ChartCard's fixed-height box
 // holds the space while it loads.
 const PlatformMaturityRadar = dynamic(
-  () => import("./charts").then((m) => m.PlatformMaturityRadar),
+  part(() => import("./charts").then((m) => m.PlatformMaturityRadar)),
   { ssr: false }
 );
 

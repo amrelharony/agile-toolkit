@@ -6,12 +6,10 @@
 
 import { exampleId } from "@/lib/utils/example-id";
 import type { ScrumPatternMark } from "@/lib/stores/workspace-types";
+import { localDayFrom } from "@/lib/utils/local-day";
 
-const DAY_MS = 86_400_000;
-
-/** A day `days` before `now`, as YYYY-MM-DD (UTC, as the marks keep days). */
-const daysAgo = (now: Date, days: number) =>
-  new Date(now.getTime() - days * DAY_MS).toISOString().slice(0, 10);
+/** A day `days` before `now`, as YYYY-MM-DD. */
+const daysAgo = (now: Date, days: number) => localDayFrom(now, -days);
 
 /** The example's marks, dated back from `now`. */
 export function buildExample(now: Date = new Date()): ScrumPatternMark[] {

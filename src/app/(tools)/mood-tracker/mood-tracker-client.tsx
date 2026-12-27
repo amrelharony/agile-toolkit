@@ -21,6 +21,7 @@ import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { VoteRoundPanel } from "@/components/collab/vote-room";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -43,12 +44,14 @@ import { AMR_LOW_MOOD } from "@/lib/mascot/pictures/low-mood";
 import { AMR_MOOD_CARDS } from "@/lib/mascot/pictures/mood-cards";
 import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { addToRoster, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import {
   MOOD_SCORES,
   MOOD_WINDOW_DAYS,
+  checkInFor,
   dailyMood,
   isMoodScore,
   lastDays,
@@ -80,13 +83,17 @@ import { toMarkdown } from "./markdown";
 import { moodPromptData } from "./prompt-data";
 import { PulseList, pulseOrder } from "./pulses";
 import { moodVerdict, shortDay, streakSpan } from "./verdict";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the daily-average chart, not the page. The placeholder
 // matches the chart's fixed 220px height so the card doesn't jump.
-const DailyMoodChart = dynamic(() => import("./charts").then((m) => m.DailyMoodChart), {
-  ssr: false,
-  loading: () => <ChartSketch className="h-[220px]" />,
-});
+const DailyMoodChart = dynamic(
+  part(() => import("./charts").then((m) => m.DailyMoodChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch className="h-[220px]" />,
+  }
+);
 
 const MOOD_EVENT: Record<MoodScore, string> = {
   1: "mood-rough",
@@ -201,7 +208,7 @@ export function MoodTrackerClient() {
   // The tile, the sentence and the test under the chart give the one answer.
   const trend = mk && (mk.trend === "none" ? "unclear" : mk.trend === "up" ? "rising" : "falling");
   const dailyText = useMemo(() => dailyMoodText(series), [series]);
-  const verdict = moodVerdict(summary, streak, { days: MOOD_WINDOW_DAYS, trend });
+  const verdict = moodVerdict(summary, streak, { days: MOOD_WINDOW_DAYS, trend, mode });
 
   /* ── Writes ─────────────────────────────────────────────────────────── */
 
@@ -250,10 +257,21 @@ export function MoodTrackerClient() {
     if (preview) return;
     // The Clear button goes with the check-in: focus that person's faces.
     focusAfter(`faces:${entry.memberId}`);
+    // A synced or older workspace can hold two for one day: the other one isn't picked since.
+    const before = new Set((useWorkspaceStore.getState().moodEntries ?? []).map((e) => e.id));
     undoable({
       label: `Cleared ${name}'s check-in for ${shortDay(entry.date.slice(0, 10))}`,
       apply: () => useWorkspaceStore.getState().removeMoodEntry(entry.id),
-      revert: () => useWorkspaceStore.getState().upsertMoodEntry(entry),
+      revert: () => {
+        const now = useWorkspaceStore.getState();
+        // A face picked since then stays: one check-in per person and day.
+        const since = (now.moodEntries ?? []).filter((e) => !before.has(e.id));
+        if (checkInFor(since, entry.memberId, entry.date.slice(0, 10))) {
+          undoNote(`Kept the face picked for ${name} since.`);
+          return;
+        }
+        now.upsertMoodEntry(entry);
+      },
     });
     logEvent(MOOD_ACTIONS.MOOD_REMOVED, { date: entry.date.slice(0, 10) });
     announce(`Cleared ${name}'s check-in`);
@@ -570,8 +588,9 @@ export function MoodTrackerClient() {
               <LoadExampleButton onLoad={() => setExample(buildExample())} className="mt-4" />
             }
           >
-            No check-ins yet. Pick a face for each person above, or run an anonymous pulse: the
-            team&apos;s average and its trend show here.
+            {mode === "anonymous"
+              ? "No check-ins yet. Run an anonymous pulse above: the team's average and its trend show here."
+              : "No check-ins yet. Pick a face for each person above, or run an anonymous pulse: the team's average and its trend show here."}
           </EmptyState>
         ) : (
           <SectionCard title={<span id={dailyTitleId}>Daily team average</span>} icon={Heart}>
@@ -635,7 +654,7 @@ export function MoodTrackerClient() {
                       ? "rising"
                       : "falling"
                     : "not clearly moving"}{" "}
-                  (Mann-Kendall, p = {mk.pValue.toFixed(3)}).
+                  (Mann-Kendall, {pText(mk.pValue, 3)}).
                 </p>
               ) : (
                 <NotEnoughData

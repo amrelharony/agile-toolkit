@@ -248,7 +248,8 @@ function EntryTable({ entries, dataset }: { entries: EvalEntry[]; dataset: strin
                 {/* The two columns a phone has no room for. */}
                 <span className="block text-xs font-normal text-sub sm:hidden">
                   {e.runs} {e.runs === 1 ? "run" : "runs"}
-                  {e.cases !== undefined && `, ${e.cases} test cases`}
+                  {e.cases !== undefined &&
+                    `, ${e.cases} ${e.cases === 1 ? "test case" : "test cases"}`}
                 </span>
               </th>
               <td className="hidden py-2 pr-3 text-right font-data text-text sm:table-cell">

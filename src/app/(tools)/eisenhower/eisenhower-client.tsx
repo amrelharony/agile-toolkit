@@ -36,9 +36,11 @@ import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/exampl
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
+  ADD_TITLE,
   MethodRowEditor,
   draftFrom,
   exportRows,
+  focusAfterRemove,
   useMethodActions,
   validateMethodDraft,
   withClears,
@@ -185,6 +187,10 @@ export function EisenhowerClient() {
   const groups = eisGroups(ordered, today);
   const panes = groups.filter((g) => g.id !== UNSORTED);
   const unsorted = groups.find((g) => g.id === UNSORTED) as EisGroup;
+  // The tasks on screen with an Edit button, in order: delete hands focus to a neighbour.
+  const shownIds = groups
+    .flatMap((g) => g.tasks.map((t) => t.ranked.row.id))
+    .filter((id) => id !== editingId);
 
   const renderTasks = (g: EisGroup) => (
     <ul className="divide-y divide-border">
@@ -202,7 +208,10 @@ export function EisenhowerClient() {
               task={t}
               inDelegate={g.id === "delegate"}
               onEdit={() => setEditingId(t.ranked.row.id)}
-              onRemove={() => actions.remove(t.ranked.row)}
+              onRemove={() => {
+                returnTo(focusAfterRemove(shownIds, t.ranked.row.id));
+                actions.remove(t.ranked.row);
+              }}
               editRef={refFor(`edit:${t.ranked.row.id}`)}
             />
           )}
@@ -233,6 +242,7 @@ export function EisenhowerClient() {
                 {(props) => (
                   <Input
                     {...props}
+                    ref={refFor(ADD_TITLE)}
                     value={form.draft.title}
                     onChange={(e) => form.update({ title: e.target.value })}
                     placeholder={EIS_CONFIG.titlePlaceholder}

@@ -36,6 +36,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { OnSearchParams, dropSearchParams, replaceUrl } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import { ExampleNotice, isExampleId } from "@/components/tool-frame/example-data";
@@ -57,17 +58,21 @@ import type { LiveQuizInfo } from "./live-tab";
 import { PractiseTab, type PracticeAsk } from "./practise-tab";
 import { QuizzesTab } from "./quizzes-tab";
 import { ResultsTab } from "./results-tab";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 // The Live quiz tab (its picker, team scores and the room's entry point)
 // loads the first time the tab opens.
-const LiveTab = dynamic(() => import("./live-tab").then((m) => m.LiveTab), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-sm text-sub">
-      Loading the live quiz…
-    </p>
-  ),
-});
+const LiveTab = dynamic(
+  part(() => import("./live-tab").then((m) => m.LiveTab)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-sm text-sub">
+        Loading the live quiz…
+      </p>
+    ),
+  }
+);
 
 const TOOL_ID = "quiz";
 const NONE: readonly unknown[] = [];
@@ -243,7 +248,7 @@ export function QuizClient() {
       for (const r of exampleRuns) ws().upsertQuizRun(r);
       setQuizId(banks[0]?.id ?? null);
       announce("Loaded the example.");
-    });
+    }, cantLoad("the example"));
 
   /**
    * Run `go`, first asking (and ending the room) while an open live quiz

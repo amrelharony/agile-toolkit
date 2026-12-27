@@ -329,7 +329,7 @@ function Compare({
         <NotEnoughData
           have={result.after.finished}
           need="distribution"
-          unit={["finished item", "finished items"]}
+          unit={["item", "items"]}
           action="Finish"
           what="cycle time after the change"
         />

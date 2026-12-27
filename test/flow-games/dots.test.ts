@@ -69,6 +69,17 @@ describe("what a round shows", () => {
       /^Round 1 \(push in batches\) still finished the most/
     );
   });
+
+  it("names every round that ties for the most, and none when no note was finished", () => {
+    const tie = [round({ done: 6 }), round({ n: 2, done: 6 }), round({ n: 3, done: 3 })];
+    expect(dotsTakeaway(tie)).toBe("Rounds 1 and 2 finished the most: 2 notes a minute each.");
+    expect(dotsTakeaway([round({ done: 3 }), ...[2, 3].map((n) => round({ n, done: 6 }))])).toBe(
+      "Rounds 2 and 3 finished the most: 2 notes a minute each, against 1 in round 1."
+    );
+    expect(dotsTakeaway([round({ done: 0 }), round({ n: 2, done: 0 })])).toBe(
+      "No round has finished a note yet."
+    );
+  });
 });
 
 describe("validateDotRound", () => {

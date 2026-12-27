@@ -8,4 +8,4 @@ export const SELECT_CLASS =
 
 /** A team chip's toggle: 44 px on a touch screen, the pressed one filled. */
 export const CHIP_CLASS =
-  "min-touch-coarse inline-flex min-h-8 min-w-0 max-w-full items-center rounded-full border px-3 py-1 text-sm break-words transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "min-touch-coarse inline-flex min-h-8 min-w-0 max-w-full items-center rounded-full border px-3 py-1 text-sm [overflow-wrap:anywhere] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";

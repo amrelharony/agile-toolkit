@@ -130,7 +130,7 @@ export function FlagCard({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <h3 id={titleId} className="break-all font-data text-sm text-text">
+          <h3 id={titleId} className="font-data text-sm text-text [overflow-wrap:anywhere]">
             {name}
           </h3>
           {f.description && (
@@ -363,8 +363,8 @@ function FlagEditor({
   onCancel: () => void;
 }) {
   const retired = flag.status === "retired";
-  // What the editor opened with: dates still holding it aren't judged again.
-  const [stored] = useState(() => draftFrom(flag));
+  // As it is stored: dates still holding it aren't judged again.
+  const stored = draftFrom(flag);
   const form = useItemForm<FlagDraft, FlagValues, FlagField>({
     initial: stored,
     validate: (d) => validateFlag(d, today, { retired, stored }),

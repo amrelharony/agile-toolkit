@@ -55,3 +55,21 @@ describe("editing a note whose text is plain", () => {
     );
   });
 });
+
+describe("a press on the note beside its text", () => {
+  it("goes on with the edit, the caret at the end when it's under the text", async () => {
+    const { field, editor, onCommit } = await open("Raise NPS");
+    act(() => {
+      editor.commands.focus("start");
+    });
+    // jsdom lays nothing out: the text's foot is at 0, so y 40 is under it.
+    const note = field.closest('[role="presentation"]')!;
+    let kept = true;
+    act(() => {
+      kept = !fireEvent.mouseDown(note, { clientY: 40 });
+    });
+    expect(kept).toBe(true);
+    expect(editor.state.selection.from).toBe(editor.state.doc.content.size - 1);
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+});

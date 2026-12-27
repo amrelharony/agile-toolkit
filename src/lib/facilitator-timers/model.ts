@@ -454,11 +454,16 @@ export function planText(
     const p = normalizePomodoro(settings.pomodoro);
     const total = lengthText(stepsSeconds(pomodoroSteps(p)));
     if (p.rounds === 1) return `One ${p.workMinutes} min focus block`;
-    return `${p.rounds} × ${p.workMinutes} min focus with ${p.breakMinutes} min breaks (${total})`;
+    const breaks =
+      p.rounds === 2 ? `one ${p.breakMinutes} min break` : `${p.breakMinutes} min breaks`;
+    return `${p.rounds} × ${p.workMinutes} min focus with ${breaks} (${total})`;
   }
   if (kind === "crazy-8s") {
     const c = normalizeCrazy8s(settings.crazy8s);
+    if (c.rounds === 1) return `1 sketch, ${lengthText(c.roundSeconds)}`;
     return `${c.rounds} sketches, ${lengthText(c.roundSeconds)} each (${lengthText(c.rounds * c.roundSeconds)})`;
   }
-  return `A ${normalizeBreakMinutes(settings.breakMinutes)} min break`;
+  const minutes = normalizeBreakMinutes(settings.breakMinutes);
+  // "An 8", "an 11", "an 18" and "an 80 min break".
+  return `${/^(8\d?|11|18)$/.test(String(minutes)) ? "An" : "A"} ${minutes} min break`;
 }

@@ -32,6 +32,7 @@ import {
 import { SourceLink } from "@/components/handoff/source-link";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import type { ItemText } from "@/components/shared/inline-item-editor";
+import { part } from "@/components/shared/page-part";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -102,10 +103,11 @@ import {
   type CardDraft,
   type CardValues,
 } from "./flow-view";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the throughput chart, not the page.
 const WeeklyThroughputChart = dynamic(
-  () => import("./charts").then((m) => m.WeeklyThroughputChart),
+  part(() => import("./charts").then((m) => m.WeeklyThroughputChart)),
   {
     ssr: false,
     loading: () => <ChartSketch />,
@@ -666,7 +668,7 @@ export function FlowBoard({
                             setWip("in_progress", v);
                             setWipEditBuffer(null);
                           }}
-                          render={({ ghost, chip, accept }) => (
+                          render={({ ghost, chip, onTab }) => (
                             <>
                               <Input
                                 type="number"
@@ -674,10 +676,7 @@ export function FlowBoard({
                                 value={wipEditBuffer ?? String(limit)}
                                 placeholder={ghost ?? "WIP"}
                                 onKeyDown={(e) => {
-                                  if (e.key === "Tab" && wipEditBuffer === "") {
-                                    e.preventDefault();
-                                    accept();
-                                  }
+                                  onTab(e);
                                   if (e.key === "Enter") e.currentTarget.blur();
                                 }}
                                 onChange={(e) => setWipEditBuffer(e.target.value)}
@@ -999,8 +998,8 @@ function FlowAdvanced({
         {trend ? (
           <p className="text-sm text-sub">
             {trend.significant
-              ? `Weekly throughput is trending ${trend.trend} (Mann-Kendall p = ${trend.pValue.toFixed(3)}).`
-              : `No clear trend in weekly throughput yet (Mann-Kendall p = ${trend.pValue.toFixed(3)}).`}
+              ? `Weekly throughput is trending ${trend.trend} (Mann-Kendall ${pText(trend.pValue, 3)}).`
+              : `No clear trend in weekly throughput yet (Mann-Kendall ${pText(trend.pValue, 3)}).`}
           </p>
         ) : (
           <NotEnoughData

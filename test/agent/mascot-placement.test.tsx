@@ -800,6 +800,59 @@ describe("stepping aside", () => {
     act(() => useBubbleStore.setState({ current: null }));
   });
 
+  it("with a mouse, moves only off the control the keyboard is on, and comes home after", async () => {
+    stubScreen({ phone: false, coarse: false });
+    // Two Delete buttons where his figure stands (hit box [291,547,42x89] at 360x640).
+    const boxes = [
+      { left: 295, top: 560, width: 36, height: 36 },
+      { left: 295, top: 598, width: 36, height: 36 },
+    ];
+    const buttons = boxes.map((box, i) => {
+      const b = document.createElement("button");
+      b.setAttribute("data-test-control", "");
+      b.textContent = `Delete ${i + 1}`;
+      // jsdom shows focus only after a real key press; here the keyboard put it there.
+      b.matches = (sel: string) =>
+        sel === ":focus-visible"
+          ? document.activeElement === b
+          : Element.prototype.matches.call(b, sel);
+      vi.spyOn(b, "getBoundingClientRect").mockReturnValue({
+        ...box,
+        x: box.left,
+        y: box.top,
+        right: box.left + box.width,
+        bottom: box.top + box.height,
+        toJSON: () => ({}),
+      } as DOMRect);
+      document.body.appendChild(b);
+      return b;
+    });
+    Object.defineProperty(document, "elementsFromPoint", {
+      configurable: true,
+      value: (x: number, y: number) => {
+        const i = boxes.findIndex(
+          (b) => x >= b.left && x <= b.left + b.width && y >= b.top && y <= b.top + b.height
+        );
+        return i < 0 ? [document.body] : [buttons[i], document.body];
+      },
+    });
+    render(<MascotAssistant />);
+    act(() => {
+      window.dispatchEvent(new Event("pointerdown"));
+    });
+    await screen.findByTestId("mascot-sprite", {}, { timeout: 2000 });
+    const home = amrButton().style.cssText;
+    await new Promise((r) => setTimeout(r, 900));
+    // Nobody is on them: he keeps his place.
+    expect(amrButton().style.cssText).toBe(home);
+
+    act(() => buttons[0].focus());
+    await waitFor(() => expect(amrButton().style.cssText).not.toBe(home), { timeout: 2000 });
+
+    act(() => buttons[0].blur());
+    await waitFor(() => expect(amrButton().style.cssText).toBe(home), { timeout: 2000 });
+  });
+
   it("leaves a desktop with a mouse alone", async () => {
     stubScreen({ phone: false, coarse: false });
     const elementsFromPoint = vi.fn(() => [document.body]);

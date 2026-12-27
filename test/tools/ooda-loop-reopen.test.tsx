@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { OODACycle } from "@/lib/stores/workspace-types";
@@ -13,6 +13,8 @@ import type { OODACycle } from "@/lib/stores/workspace-types";
  */
 
 const h = vi.hoisted(() => ({ logs: [] as { action: string; payload: unknown }[] }));
+const toastSpy = vi.hoisted(() => Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn() }));
+vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -43,6 +45,7 @@ const stored = () => (useWorkspaceStore.getState().oodaCycles ?? []).find((c) =>
 
 beforeEach(() => {
   h.logs = [];
+  toastSpy.mockReset();
   useWorkspaceStore.setState({ oodaCycles: [cycle()] });
 });
 
@@ -175,5 +178,54 @@ describe("OODA Loop: a cycle's start is in the reader's own time", () => {
     render(<OodaLoopClient />);
     expect(screen.getByText("Competitor price cut")).toBeInTheDocument();
     expect(screen.queryByText(/NaN|Invalid/)).toBeNull();
+  });
+});
+
+describe("OODA Loop: a blank start, and a delete", () => {
+  it("asks for the topic instead of doing nothing", () => {
+    render(<OodaLoopClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    expect(useWorkspaceStore.getState().oodaCycles).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("Name the topic or situation.");
+    const topic = screen.getByLabelText("Topic / situation");
+    expect(topic).toHaveFocus();
+    expect(topic).toHaveAttribute("aria-invalid", "true");
+    fireEvent.change(topic, { target: { value: "Outage" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("Undo puts a deleted cycle back with its stages, in its place", async () => {
+    useWorkspaceStore.setState({
+      oodaCycles: [
+        cycle({ observe: "They cut list price 20%" }),
+        cycle({ id: "o2", topic: "Second" }),
+      ],
+    });
+    render(<OodaLoopClient />);
+    const ids = () => (useWorkspaceStore.getState().oodaCycles ?? []).map((c) => c.id);
+    fireEvent.click(screen.getByRole("button", { name: "Remove cycle: Competitor price cut" }));
+    expect(ids()).toEqual(["o2"]);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove cycle: Second" })).toHaveFocus()
+    );
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    act(() => opts.action.onClick());
+    expect(ids()).toEqual(["o1", "o2"]);
+    expect(stored()?.observe).toBe("They cut list price 20%");
+  });
+
+  it("keeps the words being typed in a stage when another device fills the same one", () => {
+    render(<OodaLoopClient />);
+    const observe = screen.getByLabelText("Observe");
+    act(() => observe.focus());
+    fireEvent.change(observe, { target: { value: "Our own notes" } });
+    act(() =>
+      useWorkspaceStore.setState({ oodaCycles: [cycle({ observe: "Theirs", act: "Match it" })] })
+    );
+    expect(observe).toHaveValue("Our own notes");
+    // A stage nobody is typing in shows theirs.
+    expect(screen.getByLabelText("Act")).toHaveValue("Match it");
+    act(() => observe.blur());
+    expect(stored()).toMatchObject({ observe: "Our own notes", act: "Match it" });
   });
 });

@@ -83,6 +83,7 @@ import { RunView, type RunActions } from "./run-view";
 import { SavedGames } from "./saved-games";
 import { GameCards, StartForm, type StartValues } from "./start-form";
 import { startFlowRound, startFlowStep, stopFlowTimer } from "./timer";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 export const TOOL_ID = "flow-games";
 
@@ -255,7 +256,7 @@ export function FlowGamesClient() {
       const a = apply((s) => planAddExamples(s, buildExample()));
       if (!a.ok) setStatus(a.reason);
       else setStatus(null);
-    });
+    }, cantLoad("the example"));
   const clearExample = () => {
     let removed: FlowGameRun[] = [];
     undoable({

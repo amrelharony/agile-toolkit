@@ -27,6 +27,7 @@ import Link from "@/components/motion/transition-link";
 import { ListPlus, RotateCcw } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field, type FieldControlProps } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -49,6 +50,8 @@ import {
 import {
   AXIS_MAX,
   ITEMS_TEXT_MAX,
+  ITEM_MAX,
+  LABEL_MAX,
   LIST_TEXT_MAX,
   OPTION_MAX,
   QUESTION_MAX,
@@ -72,7 +75,7 @@ import type { ComposerSources } from "./model";
 
 /** The picture with its grid: loads only once a pin round is set up. */
 const PairGridBoard = dynamic(
-  () => import("@/components/collab/vote-room/pair-grid-board").then((m) => m.PairGridBoard),
+  part(() => import("@/components/collab/vote-room/pair-grid-board").then((m) => m.PairGridBoard)),
   { ssr: false, loading: () => null }
 );
 
@@ -134,6 +137,15 @@ const DECIMALS = [
 ];
 
 const NUMBER_CLASS = "w-28";
+
+/** Lines longer than a round can carry are cut: the hint says so, or "" when none is. */
+export function cutNote(text: string, max: number): string {
+  const n = parseLines(text, Infinity).filter((line) => Array.from(line).length > max).length;
+  if (n === 0) return "";
+  return n === 1
+    ? ` One line is over ${max} characters: it is cut there.`
+    : ` ${n} lines are over ${max} characters: they are cut there.`;
+}
 
 const NO_IDEAS =
   "Without AI, only a yes-or-no or a how-sure question gets options. Type yours, one per line.";
@@ -226,7 +238,7 @@ export function RoundComposer({
         <div className="space-y-3">
           <Field
             label="Options, one per line"
-            hint={`${options.length} of ${optionsMax} at most. Paste a list: bullets and numbers are dropped.`}
+            hint={`${options.length} of ${optionsMax} at most. Paste a list: bullets and numbers are dropped.${cutNote(draft.optionsText, OPTION_MAX)}`}
             error={shown("options")}
             required
           >
@@ -361,7 +373,7 @@ export function RoundComposer({
           )}
           <Field
             label="Answers on each scale, lowest first, one per line"
-            hint={`${VOTE_LIMITS.minPairPoints} to ${VOTE_LIMITS.maxPairPoints}. Two make a 2×2.`}
+            hint={`${VOTE_LIMITS.minPairPoints} to ${VOTE_LIMITS.maxPairPoints}. Two make a 2×2.${cutNote(draft.pointsText, LABEL_MAX)}`}
             error={shown("points")}
             required
           >
@@ -379,7 +391,7 @@ export function RoundComposer({
           </Field>
           <Field
             label="Items to place, one per line"
-            hint={`${items.length} of ${itemsMax} at most. Paste a list: bullets and numbers are dropped.`}
+            hint={`${items.length} of ${itemsMax} at most. Paste a list: bullets and numbers are dropped.${cutNote(draft.itemsText, ITEM_MAX)}`}
             error={shown("items")}
             required
           >
@@ -432,7 +444,7 @@ export function RoundComposer({
         <div className="space-y-3">
           <Field
             label="Questions to pin, one per line"
-            hint={`1 to ${itemsMax}. Everyone taps one spot on the picture for each.`}
+            hint={`1 to ${itemsMax}. Everyone taps one spot on the picture for each.${cutNote(draft.itemsText, ITEM_MAX)}`}
             error={shown("items")}
             required
           >
@@ -543,7 +555,7 @@ export function RoundComposer({
       {preset.editable === "labels" && (
         <Field
           label="Answers, lowest first, one per line"
-          hint={`${VOTE_LIMITS.minPoints} to ${VOTE_LIMITS.maxPoints} answers.`}
+          hint={`${VOTE_LIMITS.minPoints} to ${VOTE_LIMITS.maxPoints} answers.${cutNote(draft.labelsText, LABEL_MAX)}`}
           error={shown("labels")}
           required
         >

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import Link from "@/components/motion/transition-link";
 import { FlaskConical, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -28,8 +28,8 @@ import { DOMAIN_TONE } from "./sense-form";
 
 /**
  * Why the item sits where it does: shown as text, edited in place (click,
- * then Save, Ctrl+Enter or clicking away; Escape keeps it). An emptied
- * reason is removed.
+ * then Ctrl+Enter or clicking away; Escape keeps it). Either key puts focus
+ * back on the text. An emptied reason is removed.
  */
 function RationaleInPlace({
   label,
@@ -40,8 +40,10 @@ function RationaleInPlace({
   value: string;
   onSave: (next: string) => void;
 }) {
-  const [editing, setEditing] = useState(false);
+  const { editing, start, stop, triggerRef } = useInlineEdit();
   const ref = useRef<HTMLTextAreaElement>(null);
+  // Set by Ctrl+Enter: its save is a blur too, but focus goes back.
+  const byKey = useRef(false);
   useEffect(() => {
     if (editing) ref.current?.focus();
   }, [editing]);
@@ -55,7 +57,8 @@ function RationaleInPlace({
         defaultValue={value}
         className="text-xs"
         onBlur={(e) => {
-          setEditing(false);
+          stop({ refocus: byKey.current });
+          byKey.current = false;
           if (e.target.value.trim() !== value.trim()) onSave(e.target.value.trim());
         }}
         onKeyDown={(e) => {
@@ -63,9 +66,11 @@ function RationaleInPlace({
             e.preventDefault();
             e.stopPropagation();
             e.currentTarget.value = value;
-            setEditing(false);
+            byKey.current = true;
+            e.currentTarget.blur();
           } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
+            byKey.current = true;
             e.currentTarget.blur();
           }
         }}
@@ -74,8 +79,9 @@ function RationaleInPlace({
   }
   return (
     <button
+      ref={triggerRef}
       type="button"
-      onClick={() => setEditing(true)}
+      onClick={start}
       title="Click to edit"
       aria-label={value ? `${label}: ${value}. Edit` : `${label}: add a reason`}
       className={cn(

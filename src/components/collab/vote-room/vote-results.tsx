@@ -242,7 +242,7 @@ function QuestionResult({
                 key={p.value}
                 className="grid grid-cols-[minmax(0,7rem)_1fr_auto] items-center gap-2 text-xs"
               >
-                <span className="truncate text-sub">{p.label}</span>
+                <span className="min-w-0 break-words text-sub">{p.label}</span>
                 <span className="h-3 rounded bg-card-hover">
                   <span
                     className="block h-3 rounded bg-accent/70"

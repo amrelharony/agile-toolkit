@@ -73,7 +73,10 @@ export function MoodHeatmap({
               {members.map((m) => (
                 <tr key={m.id} className="border-t border-border">
                   <th scope="row" className="py-1 pr-3 text-left font-normal text-text">
-                    {m.name}
+                    {/* A long name wraps: on one line it pushed every day off the screen. */}
+                    <span className="block w-max max-w-[8.5rem] [overflow-wrap:anywhere] sm:max-w-[18rem]">
+                      {m.name}
+                    </span>
                   </th>
                   {days.map((d) => (
                     <td key={d} className="px-1 py-1 text-center text-sub">

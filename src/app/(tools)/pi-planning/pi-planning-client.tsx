@@ -22,6 +22,7 @@ import { CalloutAlert } from "@/components/shared/callout-alert";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { KpiGrid } from "@/components/shared/kpi-grid";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ import {
   exampleId,
   hasExampleItems,
 } from "@/components/tool-frame/example-data";
+import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import { generatePiPlanningPrompts } from "@/lib/ai-prompts/pi-planning";
 import { plural } from "@/lib/charts/chart-text";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -92,24 +94,30 @@ import { piVerdict } from "./verdict";
  * The confidence vote loads only when the board has teams to vote, so the
  * vote kit doesn't come down with every visit to the board.
  */
-const ConfidenceVote = dynamic(() => import("./confidence-vote").then((m) => m.ConfidenceVote), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-sm text-sub">
-      Loading the confidence vote…
-    </p>
-  ),
-});
+const ConfidenceVote = dynamic(
+  part(() => import("./confidence-vote").then((m) => m.ConfidenceVote)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-sm text-sub">
+        Loading the confidence vote…
+      </p>
+    ),
+  }
+);
 
 /** The votes kept with no teams left on the board: loaded only when there are some. */
-const SavedVotes = dynamic(() => import("./saved-votes").then((m) => m.SavedVotes), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-sm text-sub">
-      Loading the saved votes…
-    </p>
-  ),
-});
+const SavedVotes = dynamic(
+  part(() => import("./saved-votes").then((m) => m.SavedVotes)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-sm text-sub">
+        Loading the saved votes…
+      </p>
+    ),
+  }
+);
 
 type Placed<T> = { item: T; index: number }[];
 
@@ -125,6 +133,12 @@ function putBack<T extends { id: string }>(list: readonly T[], placed: Placed<T>
     if (!ids.has(item.id)) next.splice(Math.min(index, next.length), 0, item);
   }
   return next;
+}
+
+/** The row after `id`, else the one before it: where focus goes when it is removed. */
+function neighbour<T extends { id: string }>(list: readonly T[], id: string): T | undefined {
+  const at = list.findIndex((x) => x.id === id);
+  return at < 0 ? undefined : (list[at + 1] ?? list[at - 1]);
 }
 
 /** `obj` with `key` set, or without it when the value is undefined. */
@@ -232,6 +246,10 @@ export function PiPlanningClient() {
    * stay.
    */
   const removeTeam = (team: PiTeam) => {
+    // Its card goes with its buttons: focus moves to the next team's, else the last one's.
+    const next = neighbour(state.teams, team.id);
+    if (next) returnTo(`team:${next.id}`);
+    else focusAfterClearingExample();
     const leaving = state.items.filter((i) => i.teamId === team.id);
     const own = leaving.flatMap((i) => ownEdge(i)?.id ?? []);
     const heir = boardHeir(state.items, new Set(leaving.map((i) => i.id)));
@@ -358,6 +376,7 @@ export function PiPlanningClient() {
   };
 
   const removeItem = (item: PiItem) => {
+    returnTo(`add:${item.teamId}:${item.iteration}`, { keepPlace: true });
     const own = ownEdge(item);
     const heir = boardHeir(state.items, new Set([item.id]));
     // A shared edge stays on the map with the item or entry that still shows it.
@@ -511,6 +530,11 @@ export function PiPlanningClient() {
   };
 
   const removeObjective = (o: PiObjective) => {
+    const next = neighbour(
+      objectives.filter((x) => x.teamId === o.teamId),
+      o.id
+    );
+    returnTo(next ? `objective:${next.id}` : "objective-add", { keepPlace: true });
     let removed: Placed<PiObjective> = [];
     undoable({
       label: `Deleted objective “${o.title}”`,
@@ -617,8 +641,8 @@ export function PiPlanningClient() {
     () => ({
       toolName: "PI Planning Board",
       prompts: generatePiPlanningPrompts({
-        teams: state.teams.map((t) => ({ ...t, velocity: t.velocity ?? 0 })),
-        items: state.items.map((i) => ({ ...i, points: i.points ?? 0 })),
+        teams: state.teams,
+        items: state.items,
         iterations: state.iterations,
         overloads: over,
       }),
@@ -797,6 +821,7 @@ export function PiPlanningClient() {
                     team={team}
                     state={state}
                     views={views}
+                    today={today}
                     editing={editing}
                     setEditing={setEditing}
                     onClose={closeEditor}

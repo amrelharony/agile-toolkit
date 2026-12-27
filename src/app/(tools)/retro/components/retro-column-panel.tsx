@@ -222,7 +222,7 @@ export function RetroColumnPanel({
   }
 
   return (
-    <div className="flex flex-col min-h-0">
+    <div className="flex flex-col min-h-0" data-retro-column="">
       {/* Column header */}
       <div
         className="flex items-center justify-between gap-2 px-3 py-2 rounded-t-lg border-t-2 border-x border-border mb-0"
@@ -252,7 +252,7 @@ export function RetroColumnPanel({
               // Include grouped children right after parent
               const children = displayCards.filter((c) => c.groupedWith === card.id);
               return (
-                <div key={card.id} className="space-y-1">
+                <div key={card.id} className="space-y-1" data-card-group="">
                   <RetroCardItem
                     card={card}
                     allCards={boardCards}

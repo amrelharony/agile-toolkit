@@ -35,6 +35,9 @@ import {
   type DeliveryValues,
 } from "@/lib/training/model";
 import { ROTI_POINT_LABELS } from "@/lib/training/parts";
+import { focusSoon } from "@/lib/utils/focus-soon";
+import { followList, itself } from "@/lib/utils/follow-list";
+import { followUntouched } from "@/lib/utils/follow-untouched";
 import { unitAfter } from "@/lib/utils/unit-after";
 import { undoable } from "@/lib/utils/undoable";
 import type { PlanHandle } from "./plan-handle";
@@ -92,6 +95,7 @@ export function Sessions({
   const [editing, setEditing] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const logRef = useRef<HTMLButtonElement>(null);
+  const newForm = useRef<HTMLDivElement>(null);
   /** Each session's Edit button, to go back to when its form closes. */
   const editButtons = useRef(new Map<string, HTMLButtonElement>());
   const full = deliveries.length >= TOOL_LIST_MAX.trainingDeliveries;
@@ -101,6 +105,11 @@ export function Sessions({
     setEditing(openId);
     onOpened();
   }, [openId, onOpened]);
+
+  // The button that opens a new session's form gives way to it, or is in the run's panel far above.
+  useEffect(() => {
+    if (editing === "new") focusSoon(() => newForm.current?.querySelector("input"));
+  }, [editing]);
 
   /** Close the form, putting focus back on what opened it. */
   const closeForm = (id: string | null) => {
@@ -269,15 +278,17 @@ export function Sessions({
         </ul>
       )}
       {editing === "new" ? (
-        <DeliveryForm
-          handle={handle}
-          initial={draftOf(null, today)}
-          adding
-          today={today}
-          submitLabel="Log the session"
-          onSave={save}
-          onCancel={() => closeForm(null)}
-        />
+        <div ref={newForm}>
+          <DeliveryForm
+            handle={handle}
+            initial={draftOf(null, today)}
+            adding
+            today={today}
+            submitLabel="Log the session"
+            onSave={save}
+            onCancel={() => closeForm(null)}
+          />
+        </div>
       ) : (
         <Button
           ref={logRef}
@@ -329,6 +340,13 @@ function DeliveryForm({
     validate: (d) => validateDelivery(d, today),
     onSave,
     resetOnSave: false,
+    // Count by count and module by module: a save here must not put the old
+    // ones back over another device's.
+    follow: (d, was, now) => ({
+      ...followUntouched(d, was, now),
+      roti: d.roti.map((n, i) => (n === was.roti[i] ? now.roti[i] : n)),
+      moduleIds: followList(d.moduleIds, was.moduleIds, now.moduleIds, itself),
+    }),
   });
   const { draft, update, errors } = form;
   useDraftDay(form, adding ? "date" : null, today);

@@ -82,6 +82,7 @@ import {
   type AssessmentSummary,
   type TeamMember,
 } from "@/lib/stores/workspace-types";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { jsonBytes } from "@/lib/utils/json-bytes";
 import { undoable } from "@/lib/utils/undoable";
@@ -197,6 +198,8 @@ export function AskTab({
   const [problem, setProblem] = useState<string | null>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
   const rowRefs = useRef(new Map<string, HTMLElement>());
+  const formBox = useRef<HTMLDivElement>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
 
   /* ── The live round: held on screen while it runs ───────────────────── */
 
@@ -254,6 +257,7 @@ export function AskTab({
     log(FEEDBACK_STUDIO_ACTIONS.ASK_CREATED, { askId: id, about: d.about, role: d.role }, id);
     setCreating(false);
     open(id);
+    focusSoon(() => rowRefs.current.get(id)?.querySelector("button"));
     return null;
   };
 
@@ -498,7 +502,16 @@ export function AskTab({
         actions={
           <>
             {!formOpen && (
-              <Button type="button" variant="outline" size="sm" onClick={() => setCreating(true)}>
+              <Button
+                ref={newButton}
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setCreating(true);
+                  focusSoon(() => formBox.current?.querySelector("button"));
+                }}
+              >
                 <Plus aria-hidden="true" />
                 New round
               </Button>
@@ -515,14 +528,21 @@ export function AskTab({
         }
       >
         {formOpen && (
-          <div className="rounded-md border border-border bg-surface-deep p-3">
+          <div ref={formBox} className="rounded-md border border-border bg-surface-deep p-3">
             <AskForm
               asks={asks}
               roster={roster}
               today={today}
               instruments={instruments}
               onCreate={create}
-              onCancel={asks.length > 0 ? () => setCreating(false) : undefined}
+              onCancel={
+                asks.length > 0
+                  ? () => {
+                      setCreating(false);
+                      focusSoon(() => newButton.current);
+                    }
+                  : undefined
+              }
             />
           </div>
         )}

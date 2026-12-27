@@ -14,6 +14,7 @@ import { roundFor } from "@/lib/quick-vote/sheets";
 import {
   MAX_RESULTS,
   guessVerdict,
+  withUnit,
   latestVerdict,
   normalizeResults,
   normalizeRoundResult,
@@ -233,6 +234,17 @@ describe("reading a result", () => {
     expect(guessVerdict(base, 11)).toBe(
       "The real answer was 11 days: the median guess was 3 days low (27%). It sits inside the middle half of the guesses."
     );
+    // One of a unit is said as one.
+    expect(guessVerdict({ ...base, spread: null }, base.median + 1)).toContain(" 1 day low");
+    expect([1, 2].map((n) => withUnit(n, "people"))).toEqual(["1 person", "2 people"]);
+    expect(["%", "ms", "fps", "s", "stories", "bus"].map((u) => withUnit(1, u))).toEqual([
+      "1%",
+      "1 ms",
+      "1 fps",
+      "1 s",
+      "1 story",
+      "1 bus",
+    ]);
     expect(guessVerdict(base, 30)).toMatch(/Nobody guessed that far out\.$/);
     expect(guessVerdict({ ...base, spread: null }, 8)).toBe(
       "The real answer was 8 days: the median guess was spot on."

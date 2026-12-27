@@ -312,6 +312,30 @@ describe("cards", () => {
     expect(stored()!.questions.map((q) => q.id)).toEqual(["q1"]);
   });
 
+  it("keeps focus by the card as its forms open and close, and as a card goes", async () => {
+    useWorkspaceStore.setState({
+      exampleMaps: [{ ...twoRules(), questions: [{ id: "q1", text: "Who?", status: "open" }] }],
+    });
+    renderPage();
+    const button = (name: string | RegExp) => screen.getByRole("button", { name });
+    fireEvent.click(button(/^Write as Given, When, Then: Ana saves/));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Given" })).toHaveFocus());
+    fireEvent.click(button("Cancel"));
+    await waitFor(() => expect(button(/^Write as Given, When, Then: Ana saves/)).toHaveFocus());
+    fireEvent.click(button("Answer it: Who?"));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Answer" })).toHaveFocus());
+    type("Answer", "The holder");
+    fireEvent.click(button("Save the answer"));
+    await waitFor(() => expect(button("Change the answer: Who?")).toHaveFocus());
+    fireEvent.click(button("Delete the rule “An expired card is refused” and its examples"));
+    await waitFor(() =>
+      expect(document.activeElement?.closest("[data-rule-id]")).toHaveAttribute(
+        "data-rule-id",
+        "r2"
+      )
+    );
+  });
+
   it("checks Given, When and Then before it saves them", () => {
     useWorkspaceStore.setState({ exampleMaps: [twoRules()] });
     renderPage();
@@ -579,6 +603,15 @@ describe("sending", () => {
     act(() => lastUndo().revert());
     expect(stored()!.storyId).toBeUndefined();
     expect(storyById(linked)).toBeUndefined();
+  });
+
+  it("counts a story's one point as one", () => {
+    useWorkspaceStore.setState({
+      stories: [story({ points: 1 })],
+      exampleMaps: [map({ storyId: "st1" })],
+    });
+    renderPage();
+    expect(screen.getByText(/In the backlog · 1 point ·/)).toBeInTheDocument();
   });
 
   it("splits picked rules into stories with one Undo, then splits another", () => {

@@ -59,6 +59,26 @@ describe("snapshot links end to end", () => {
     expect(push).toHaveBeenCalledWith("/wsjf");
   });
 
+  it("is headed by its title, or by the tool's name when the title is only a file name", async () => {
+    const raci = await buildSnapshotUrl("https://agile.example", "raci", "raci-matrix", {
+      markdown: "Who does what",
+    });
+    await openLink(raci.url);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /^Shared RACI/ })
+    ).toBeInTheDocument();
+    expect(screen.queryByText("raci-matrix")).not.toBeInTheDocument();
+    cleanup();
+
+    const named = await buildSnapshotUrl("https://agile.example", "raci", "Checkout launch", {
+      markdown: "Who does what",
+    });
+    await openLink(named.url);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Checkout launch" })
+    ).toBeInTheDocument();
+  });
+
   it("keeps the Undo for a replaced story map on the page the copy opens", async () => {
     const storyMap = (title: string): StoryMap => ({
       id: STORY_MAP_ID,

@@ -51,12 +51,18 @@ export function resultsSummary(
   const of = `of ${scoreText(score.range.max)}`;
   const scored = score.dimensions.filter((d) => d.score !== null);
   if (scored.length === 0) return "No dimension has enough answers to score.";
-  const desc = (d: (typeof scored)[number]) =>
-    `${d.label} ${scoreText(d.score as number)} ${of}${d.band ? ` (${d.band.label})` : ""}`;
+  const said = (d: (typeof scored)[number]) =>
+    `${scoreText(d.score as number)} ${of}${d.band ? ` (${d.band.label})` : ""}`;
+  const desc = (d: (typeof scored)[number]) => `${d.label} ${said(d)}`;
   const high = [...scored].sort((a, b) => (b.score as number) - (a.score as number))[0];
   const low = [...scored].sort((a, b) => (a.score as number) - (b.score as number))[0];
-  const parts =
-    scored.length === 1 ? [`${desc(high)}.`] : [`Highest: ${desc(high)}. Lowest: ${desc(low)}.`];
+  const parts = [
+    scored.length === 1
+      ? `${desc(high)}.`
+      : said(high) === said(low)
+        ? `${scored.length === 2 ? "Both" : `All ${scored.length}`} score the same: ${said(high)}.`
+        : `Highest: ${desc(high)}. Lowest: ${desc(low)}.`,
+  ];
   const unscored = score.dimensions.length - scored.length;
   if (unscored > 0) {
     parts.push(

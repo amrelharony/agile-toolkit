@@ -8,6 +8,7 @@
  * rules, so the page refuses what Amr's verbs and the CRUD refuse.
  */
 
+import { useEffect } from "react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -73,6 +74,7 @@ export interface MetricFormChild {
 
 export function MetricForm({
   initial,
+  place,
   id,
   all,
   submitLabel,
@@ -83,6 +85,8 @@ export function MetricForm({
   children,
 }: {
   initial: MetricDraft;
+  /** Where the "Add" button pressed puts a new metric; another one moves it, words kept. */
+  place?: Partial<MetricDraft>;
   /** The row's id (a new one's too), so the rules leave its own stored row out. */
   id: string;
   all: readonly ProductMetric[];
@@ -102,6 +106,9 @@ export function MetricForm({
     resetOnSave: false,
   });
   const { draft, update, errors } = form;
+  useEffect(() => {
+    if (place) update(place);
+  }, [place, update]);
   return (
     <ItemForm form={form} submitLabel={submitLabel} onCancel={onCancel}>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">

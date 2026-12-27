@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * The causal loop as a picture: the things on a circle in list order, an
- * arrow for each link with its sign (+ same way, − opposite ways) in a
- * badge and ‖ when it takes time, and each loop's label (R1, B1…) at its
- * centre. Arrows curve to their left, so A→B and B→A sit apart.
+ * The causal loop as a picture: the things on a circle (a tall oval once
+ * there are many) in list order, an arrow for each link with its sign
+ * (+ same way, − opposite ways) in a badge and ‖ when it takes time, and
+ * each loop's label (R1, B1…) at its centre, or beside it when something is
+ * there. Arrows curve to their left, so A→B and B→A sit apart.
  *
  * Read-only: the lists beside it are where the loop is edited. The figure
  * has a one-sentence summary and the arrows as a table (From | To | Moves
@@ -18,33 +19,53 @@ import type { ChartTable } from "@/lib/charts/chart-text";
 import type { RootCauseLoop, RootCauseLoopNode } from "@/lib/stores/workspace-types";
 import {
   LOOP_NODE_BOX,
-  LOOP_VIEWBOX,
   loopLayout,
+  loopViewBox,
   type LoopsFound,
   type LoopPoint,
 } from "@/lib/root-cause/loops";
 import { cn } from "@/lib/utils";
 
-/** Characters a line in a thing's box holds at 12 px. */
-const LINE_FIT = 16;
+/** The width a line of words has in a thing's box. */
+const LINE_WIDTH = LOOP_NODE_BOX.width - 8;
 
-const fitLine = (s: string) => (s.length > LINE_FIT ? `${s.slice(0, LINE_FIT - 1).trimEnd()}…` : s);
+/** How wide a letter is at 12 px, on the generous side, so no line runs out of its box. */
+function letterWidth(ch: string): number {
+  if (/[iljtfrI.,:;'’|!()[\] ]/.test(ch)) return 4;
+  if (/[MW@%]/.test(ch)) return 12;
+  // The wide Arabic letters (seen, sheen, sad, dad, tah, zah) too.
+  if (/[mw\u0633-\u0638]/.test(ch)) return 10.5;
+  if (/[A-Z0-9]/.test(ch)) return 8;
+  return (ch.codePointAt(0) ?? 0) >= 0x2e80 ? 15 : 6.6;
+}
 
-/** A thing's words in at most two lines of LINE_FIT, the second ending in "…" when cut. */
+const lineWidth = (s: string) => Array.from(s).reduce((sum, ch) => sum + letterWidth(ch), 0);
+
+/** As many letters from the start of `s` as a line holds, with `room` px kept free. */
+function lineStart(s: string, room = 0): string {
+  const chars = Array.from(s);
+  while (chars.length > 1 && lineWidth(chars.join("")) + room > LINE_WIDTH) chars.pop();
+  return chars.join("");
+}
+
+const fitLine = (s: string) =>
+  lineWidth(s) > LINE_WIDTH ? `${lineStart(s, letterWidth("…")).trimEnd()}…` : s;
+
+/** A thing's words in at most two lines that fit its box, the second ending in "…" when cut. */
 export function boxLines(text: string): string[] {
   const clean = text.replace(/\s+/g, " ").trim();
-  if (clean.length <= LINE_FIT) return [clean];
+  if (lineWidth(clean) <= LINE_WIDTH) return [clean];
   const words = clean.split(" ");
   let first = "";
   let i = 0;
   for (; i < words.length; i++) {
     const next = first ? `${first} ${words[i]}` : words[i];
-    if (next.length > LINE_FIT) break;
+    if (lineWidth(next) > LINE_WIDTH) break;
     first = next;
   }
   // One word longer than a line: cut it across the two.
-  const rest = first ? words.slice(i).join(" ") : clean.slice(LINE_FIT);
-  if (!first) first = clean.slice(0, LINE_FIT);
+  if (!first) first = lineStart(clean);
+  const rest = i > 0 ? words.slice(i).join(" ") : clean.slice(first.length);
   return rest ? [first, fitLine(rest)] : [first];
 }
 
@@ -103,7 +124,102 @@ function boxEdge(p: LoopPoint, to: { x: number; y: number }) {
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
-/** An arrow's path, its middle and where it bends: curving to the left of its way. */
+interface Spot {
+  x: number;
+  y: number;
+}
+
+/** Room taken on the drawing: a centre, and half its width and height. */
+interface Taken extends Spot {
+  hw: number;
+  hh: number;
+}
+
+/** Half the size of an arrow's sign (with its ring), alone and with its ‖, and of a loop's label. */
+const SIGN_HALF = { hw: 10, hh: 10 };
+const SIGN_DELAY_HALF = { hw: 15, hh: 10 };
+const LABEL_HALF = { hw: 11, hh: 8 };
+
+const isFree = (at: Spot, half: { hw: number; hh: number }, taken: readonly Taken[]) =>
+  taken.every(
+    (t) => Math.abs(t.x - at.x) >= t.hw + half.hw || Math.abs(t.y - at.y) >= t.hh + half.hh
+  );
+
+/** Along an arrow, the middle first: where its sign can sit. */
+const ALONG = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82];
+
+/**
+ * Where each arrow's sign and each loop's label go: in the middle of the
+ * arrow and of the loop when that's free, else along the arrow, or around
+ * the middle, so no box, sign or label covers another. With no free place
+ * near, they stay in the middle.
+ */
+export function placeMarks(
+  loop: RootCauseLoop,
+  found: LoopsFound,
+  points: readonly LoopPoint[]
+): { signs: Map<string, Spot>; labels: Map<string, Spot> } {
+  const at = new Map(points.map((p) => [p.id, p]));
+  const taken: Taken[] = points.map((p) => ({
+    x: p.x,
+    y: p.y,
+    hw: LOOP_NODE_BOX.width / 2,
+    hh: LOOP_NODE_BOX.height / 2,
+  }));
+  const signs = new Map<string, Spot>();
+  for (const l of loop.links) {
+    const a = at.get(l.from);
+    const b = at.get(l.to);
+    if (!a || !b) continue;
+    const { on, mid } = arrowPath(a, b);
+    // An arrow that takes time has its ‖ to the right of the sign.
+    const shift = l.delay ? 5 : 0;
+    const half = l.delay ? SIGN_DELAY_HALF : SIGN_HALF;
+    const room = (s: Spot): Spot => ({ x: s.x + shift, y: s.y });
+    const spot = ALONG.map(on).find((s) => isFree(room(s), half, taken)) ?? mid;
+    signs.set(l.id, spot);
+    taken.push({ ...room(spot), ...half });
+  }
+  const { width, height } = loopViewBox(points.length);
+  const labels = new Map<string, Spot>();
+  for (const l of found.loops) {
+    const ps = l.nodeIds.flatMap((id) => at.get(id) ?? []);
+    if (ps.length === 0) continue;
+    const mid = {
+      x: ps.reduce((s, p) => s + p.x, 0) / ps.length,
+      y: ps.reduce((s, p) => s + p.y, 0) / ps.length,
+    };
+    const spot =
+      aroundOf(mid).find(
+        (s) =>
+          s.x >= LABEL_HALF.hw &&
+          s.x <= width - LABEL_HALF.hw &&
+          s.y >= LABEL_HALF.hh &&
+          s.y <= height - LABEL_HALF.hh &&
+          isFree(s, LABEL_HALF, taken)
+      ) ?? mid;
+    labels.set(l.key, spot);
+    taken.push({ ...spot, ...LABEL_HALF });
+  }
+  return { signs, labels };
+}
+
+/** The middle itself, then rings of eight places around it, 10 px further out each. */
+function aroundOf(mid: Spot): Spot[] {
+  const out = [mid];
+  for (let ring = 1; ring <= 12; ring++) {
+    for (let i = 0; i < 8; i++) {
+      const angle = (Math.PI * i) / 4;
+      out.push({
+        x: mid.x + ring * 10 * Math.cos(angle),
+        y: mid.y + ring * 10 * Math.sin(angle),
+      });
+    }
+  }
+  return out;
+}
+
+/** An arrow's path, its middle and the point a share of the way along it: curving to the left of its way. */
 export function arrowPath(a: LoopPoint, b: LoopPoint) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -112,10 +228,14 @@ export function arrowPath(a: LoopPoint, b: LoopPoint) {
   const c = { x: (a.x + b.x) / 2 + (dy / len) * bend, y: (a.y + b.y) / 2 - (dx / len) * bend };
   const s = boxEdge(a, c);
   const e = boxEdge(b, c);
-  const mid = { x: 0.25 * s.x + 0.5 * c.x + 0.25 * e.x, y: 0.25 * s.y + 0.5 * c.y + 0.25 * e.y };
+  const on = (t: number) => ({
+    x: (1 - t) * (1 - t) * s.x + 2 * t * (1 - t) * c.x + t * t * e.x,
+    y: (1 - t) * (1 - t) * s.y + 2 * t * (1 - t) * c.y + t * t * e.y,
+  });
   return {
     d: `M${r1(s.x)},${r1(s.y)} Q${r1(c.x)},${r1(c.y)} ${r1(e.x)},${r1(e.y)}`,
-    mid,
+    mid: on(0.5),
+    on,
   };
 }
 
@@ -135,7 +255,8 @@ export function LoopDiagram({
   const uid = useId().replace(/:/g, "");
   const points = useMemo(() => loopLayout(loop.nodes), [loop.nodes]);
   const at = new Map(points.map((p) => [p.id, p]));
-  const { width, height } = LOOP_VIEWBOX;
+  const { width, height } = loopViewBox(points.length);
+  const marks = useMemo(() => placeMarks(loop, found, points), [loop, found, points]);
   const bw = LOOP_NODE_BOX.width;
   const bh = LOOP_NODE_BOX.height;
 
@@ -171,6 +292,7 @@ export function LoopDiagram({
           const b = at.get(l.to);
           if (!a || !b) return null;
           const { d, mid } = arrowPath(a, b);
+          const sign = marks.signs.get(l.id) ?? mid;
           return (
             <g key={l.id}>
               <path
@@ -180,7 +302,7 @@ export function LoopDiagram({
                 className={l.polarity === "same" ? "stroke-accent" : "stroke-warning"}
                 markerEnd={`url(#${uid}-${l.polarity})`}
               />
-              <g transform={`translate(${r1(mid.x)},${r1(mid.y)})`}>
+              <g transform={`translate(${r1(sign.x)},${r1(sign.y)})`}>
                 <circle r={9} className="fill-card stroke-border" strokeWidth={1} />
                 <text
                   textAnchor="middle"
@@ -208,19 +330,14 @@ export function LoopDiagram({
           );
         })}
 
-        {found.loops.map((l, i) => {
-          const ps = l.nodeIds.flatMap((id) => {
-            const p = at.get(id);
-            return p ? [p] : [];
-          });
-          if (ps.length === 0) return null;
-          const x = ps.reduce((s, p) => s + p.x, 0) / ps.length;
-          const y = ps.reduce((s, p) => s + p.y, 0) / ps.length + (i % 3) * 4;
+        {found.loops.map((l) => {
+          const spot = marks.labels.get(l.key);
+          if (!spot) return null;
           return (
             <text
               key={l.key}
-              x={r1(x)}
-              y={r1(y)}
+              x={r1(spot.x)}
+              y={r1(spot.y)}
               textAnchor="middle"
               dominantBaseline="central"
               fontSize={13}
@@ -258,7 +375,7 @@ export function LoopDiagram({
                   textAnchor="middle"
                   dominantBaseline="central"
                   fontSize={12}
-                  className="fill-text"
+                  className="fill-text [unicode-bidi:plaintext]"
                 >
                   {line}
                 </text>

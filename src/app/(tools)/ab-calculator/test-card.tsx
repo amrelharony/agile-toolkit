@@ -25,9 +25,16 @@ import type {
   ProductMetric,
 } from "@/lib/stores/workspace-types";
 import { AB_DECISIONS, AB_TEST_STATUSES, TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
-import { DECISION_LABEL, STATUS_LABEL, countText, testSummary } from "@/lib/experiments/model";
+import {
+  DECISION_LABEL,
+  STATUS_LABEL,
+  countOf,
+  countText,
+  testSummary,
+} from "@/lib/experiments/model";
 import { isExampleId } from "@/lib/utils/example-id";
 import { cn } from "@/lib/utils";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { ResultView } from "./result-view";
 import { ToggleField } from "./plan-fields";
 import { changeText, planSettingsText } from "./markdown";
@@ -154,7 +161,7 @@ export function TestCard({
         {s.plan
           ? `${countText(s.plan.perVariant)} a version to find ${changeText(t)} (${planSettingsText(t)})${
               s.plan.run
-                ? `; ${s.plan.run.days} days at ${countText(t.plan.dailyTraffic ?? 0)} a day`
+                ? `; ${countOf(s.plan.run.days, "day")} at ${countText(t.plan.dailyTraffic ?? 0)} a day`
                 : ""
             }.`
           : "This plan can't be sized: open it in the calculator to fix it."}
@@ -180,7 +187,14 @@ export function TestCard({
                   label={`Remove the guardrail ${g.name}`}
                   icon={<X className="h-3.5 w-3.5" />}
                   className="shrink-0 text-sub hover:text-danger"
-                  onClick={() => onRemoveGuardrail(t, i)}
+                  data-remove-row
+                  onClick={(e) =>
+                    removeFocusedRow(
+                      e.currentTarget,
+                      () => onRemoveGuardrail(t, i),
+                      () => aiRef.current?.querySelector("button")
+                    )
+                  }
                 />
               </li>
             ))}

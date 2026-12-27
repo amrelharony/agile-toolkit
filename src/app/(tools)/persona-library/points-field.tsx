@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -12,6 +12,7 @@ import {
   PERSONA_POINT_MAX,
   type PersonaList,
 } from "@/lib/personas/model";
+import { focusSoon } from "@/lib/utils/focus-soon";
 
 const short = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
@@ -42,10 +43,19 @@ export function PointsField({
 }) {
   const id = useId();
   const [note, setNote] = useState<string | null>(null);
+  const root = useRef<HTMLFieldSetElement>(null);
+  const fullNote = useRef<HTMLParagraphElement>(null);
   const one = LIST_ONE[list];
   // A draft can fill the list around a point being typed: the line stays, or
   // Save would refuse words nobody can see.
   const full = items.length >= PERSONA_POINTS_MAX && !text.trim();
+
+  /** A removed point takes its button along: focus the point now at `i`, or the line to add one. */
+  const focusPoint = (i: number) =>
+    focusSoon(() => {
+      const rows = root.current?.querySelectorAll<HTMLElement>("li button") ?? [];
+      return rows[Math.min(i, rows.length - 1)] ?? root.current?.querySelector("input");
+    });
 
   const add = () => {
     const point = text.replace(/\s+/g, " ").trim();
@@ -55,7 +65,11 @@ export function PointsField({
     }
     const why = onAdd(point);
     setNote(why);
-    if (!why) onText("");
+    if (why) return;
+    onText("");
+    // The last one it holds takes the line away. On to the note that says so,
+    // not a Remove button: a space typed for a ninth point would press it.
+    if (items.length + 1 >= PERSONA_POINTS_MAX) focusSoon(() => fullNote.current);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter") return;
@@ -64,7 +78,7 @@ export function PointsField({
   };
 
   return (
-    <fieldset className="min-w-0 space-y-1.5" aria-describedby={`${id}-hint`}>
+    <fieldset ref={root} className="min-w-0 space-y-1.5" aria-describedby={`${id}-hint`}>
       <legend className="text-sm text-text">{LIST_LABEL[list]}</legend>
       {items.length > 0 && (
         <ul className="space-y-1" aria-label={LIST_LABEL[list]}>
@@ -78,14 +92,22 @@ export function PointsField({
                 label={`Remove ${one} “${short(item)}”`}
                 icon={<X className="h-4 w-4" />}
                 className="text-sub hover:text-danger"
-                onClick={() => onRemove(i)}
+                onClick={() => {
+                  onRemove(i);
+                  focusPoint(i);
+                }}
               />
             </li>
           ))}
         </ul>
       )}
       {full ? (
-        <p id={`${id}-hint`} className="text-xs text-sub">
+        <p
+          ref={fullNote}
+          id={`${id}-hint`}
+          tabIndex={-1}
+          className="text-xs text-sub focus:outline-none"
+        >
           Full: {PERSONA_POINTS_MAX} is the most. Remove one to add another.
         </p>
       ) : (

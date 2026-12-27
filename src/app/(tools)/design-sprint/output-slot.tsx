@@ -68,6 +68,7 @@ export interface OutputSlotProps {
   planId: string;
   /** Returns the new output (null when it couldn't be saved). */
   onAdd: (values: OutputValues) => DesignSprintOutput | null;
+  /** The output as its form shows it, and what the form holds. */
   onSave: (output: DesignSprintOutput, values: OutputValues) => void;
   onRemove: (output: DesignSprintOutput) => void;
   onLinksChange: (
@@ -100,7 +101,7 @@ export function OutputSlotSection({
   };
   const closeAdd = () => {
     setAdding(false);
-    returnTo(addKey);
+    returnTo(canAdd ? addKey : `edit:${outputs[0].id}`);
   };
   const remove = (o: DesignSprintOutput, index: number) => {
     const neighbour = outputs[index + 1] ?? outputs[index - 1];
@@ -149,7 +150,8 @@ export function OutputSlotSection({
           ))}
         </ul>
       )}
-      {canAdd &&
+      {/* An open form stays when another tab fills the slot: its words would go with it. */}
+      {(canAdd || adding) &&
         (adding ? (
           <div className="rounded border border-border bg-bg p-3">
             <OutputAddForm

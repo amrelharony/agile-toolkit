@@ -92,6 +92,19 @@ describe("a new vote", () => {
     expect(Object.values(vote().votes)).toEqual(["Yes"]);
   });
 
+  it("still asks after the finger's tap that places it, whose click lands on its middle", () => {
+    place();
+    const yesNo = within(chooser()!).getByRole("button", { name: /^Yes or no/ });
+    fireEvent.click(yesNo, { detail: 1 });
+    expect(chooser()).not.toBeNull();
+    expect(voteKindOf(vote().options)).toBe("estimate");
+    // A press of its own picks.
+    fireEvent(yesNo, pointerAt("pointerdown", "touch", 400, 300));
+    fireEvent(yesNo, pointerAt("pointerup", "touch", 400, 300));
+    fireEvent.click(yesNo, { detail: 1 });
+    expect(vote().options).toEqual(["Yes", "No"]);
+  });
+
   it("stays the estimate it is when it's left without an answer", () => {
     place();
     act(() => useCanvasStore.getState().setSelection([]));
@@ -138,9 +151,38 @@ describe("a new vote", () => {
     expect(screen.getByRole("button", { name: "Vote Online (3 votes)" })).toHaveTextContent(
       "3 · 75%"
     );
-    expect(screen.getByRole("button", { name: "Vote Cairo office (1 votes)" })).toHaveTextContent(
+    expect(screen.getByRole("button", { name: "Vote Cairo office (1 vote)" })).toHaveTextContent(
       "1 · 25%"
     );
+  });
+
+  it("cuts a long question, option and result to the lines the vote has room for", () => {
+    const options = ["The long idea nobody could shorten ".repeat(3).trim(), "B", "C"];
+    const question =
+      "Which of these ideas should we try first in the next sprint, and why? ".repeat(3);
+    const v = { ...makeVote({ boardId: BOARD, z: 1, id: "v" }, { x: 200, y: 200 }, { options }) };
+    const h = voteHeight(options, v.w);
+    const show = (height: number) =>
+      act(() =>
+        useWorkspaceStore.setState({
+          whiteboardObjects: [
+            { ...v, question, h: height, revealed: true, votes: { a: options[0], b: "B" } },
+          ],
+        })
+      );
+    show(h);
+    useCanvasStore.setState({ tool: "select" });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const asked = () => screen.getByTitle(question.trim(), { exact: false });
+    expect(asked()).toHaveStyle({ WebkitLineClamp: "2" });
+    // The whole of an option is read out, and shown on its button's title.
+    const option = screen.getByRole("button", { name: `Vote ${options[0]} (1 vote)` });
+    expect(option).toHaveAttribute("title", options[0]);
+    expect(within(option).getByText(options[0])).toHaveClass("line-clamp-2");
+    expect(screen.getByText(/^2 votes · Tie: /)).toHaveClass("line-clamp-2");
+    // A taller vote has room for more of the question.
+    show(h + 48);
+    expect(asked()).toHaveStyle({ WebkitLineClamp: "5" });
   });
 });
 

@@ -1,6 +1,7 @@
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest, NextResponse } from "next/server";
 import { getAuthServerClient } from "@/lib/auth/supabase-server";
 import { authorizedEmailCount, isOwnerUser } from "@/lib/auth/authorize";
+import { redirectHere } from "@/lib/server/redirect-here";
 
 /**
  * OAuth callback handler.
@@ -49,6 +50,8 @@ function safeNext(raw: string | null): string {
   try {
     const u = new URL(raw, "http://dummy.local");
     if (u.origin !== "http://dummy.local") return "/";
+    // Again once parsed: "/.//evil.com" comes out as "//evil.com".
+    if (u.pathname.startsWith("//")) return "/";
     return u.pathname + u.search + u.hash;
   } catch {
     return "/";
@@ -56,30 +59,25 @@ function safeNext(raw: string | null): string {
 }
 
 /**
- * Back to the sign-in page with `?auth_error=<slug>` (the page maps the slug
+ * Back to the sign-in card with a short error slug (sign-in-card.tsx maps it
  * to a message) and the sanitised `next`, so a retry still lands where the
- * user was going. Built with the URL API: `next` is a full path that may
+ * user was going. Built with URLSearchParams: `next` is a full path that may
  * carry its own query and hash, and must arrive as one encoded param.
  */
-function redirectToSignIn(origin: string, slug: string, next: string): NextResponse {
-  const u = new URL("/auth/sign-in", origin);
-  u.searchParams.set("auth_error", slug);
-  u.searchParams.set("next", next);
-  return NextResponse.redirect(u);
+function redirectToSignIn(slug: string, next: string): NextResponse {
+  return redirectHere(`/auth/sign-in?${new URLSearchParams({ auth_error: slug, next })}`);
 }
 
-function redirectNotAuthorized(origin: string, reason: "denied" | "config"): NextResponse {
-  const u = new URL("/not-authorized", origin);
-  u.searchParams.set("reason", reason);
-  return NextResponse.redirect(u);
+function redirectNotAuthorized(reason: "denied" | "config"): NextResponse {
+  return redirectHere(`/not-authorized?reason=${reason}`);
 }
 
-function redirectNotOwner(origin: string): NextResponse {
-  return redirectNotAuthorized(origin, "denied");
+function redirectNotOwner(): NextResponse {
+  return redirectNotAuthorized("denied");
 }
 
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
   const next = safeNext(searchParams.get("next"));
 
@@ -110,17 +108,17 @@ export async function GET(request: NextRequest) {
     );
     // Sign-ups are disabled on the project, so a Google account Supabase
     // has never seen is by definition not the owner's.
-    if (providerErrorCode === "signup_disabled") return redirectNotOwner(origin);
-    return redirectToSignIn(origin, "oauth_failed", next);
+    if (providerErrorCode === "signup_disabled") return redirectNotOwner();
+    return redirectToSignIn("oauth_failed", next);
   }
 
   if (!code) {
-    return redirectToSignIn(origin, "missing_code", next);
+    return redirectToSignIn("missing_code", next);
   }
 
   const supabase = getAuthServerClient();
   if (!supabase) {
-    return redirectToSignIn(origin, "auth_disabled", next);
+    return redirectToSignIn("auth_disabled", next);
   }
 
   // Same rule as the middleware and requireAuthorizedUser: with no owner
@@ -130,7 +128,7 @@ export async function GET(request: NextRequest) {
   // sessions on every device sharing this Supabase project) and show the
   // operator hint instead of "not the owner".
   if (authorizedEmailCount() === 0) {
-    return redirectNotAuthorized(origin, "config");
+    return redirectNotAuthorized("config");
   }
 
   // PKCE state verification: Supabase's `exchangeCodeForSession` requires
@@ -150,7 +148,7 @@ export async function GET(request: NextRequest) {
     // UI can localise; log the verbose message server-side for debugging.
     // eslint-disable-next-line no-console
     console.error("[auth/callback] exchangeCodeForSession failed:", error.message);
-    return redirectToSignIn(origin, mapAuthErrorToSlug(error.message), next);
+    return redirectToSignIn(mapAuthErrorToSlug(error.message), next);
   }
 
   // Owner check: even though the code exchange succeeded, the identity
@@ -164,10 +162,10 @@ export async function GET(request: NextRequest) {
     await supabase.auth.signOut().catch(() => {
       /* best-effort; cookie is gone either way after redirect */
     });
-    return redirectNotOwner(origin);
+    return redirectNotOwner();
   }
 
-  return NextResponse.redirect(`${origin}${next}`);
+  return redirectHere(next);
 }
 
 function mapAuthErrorToSlug(message: string): string {

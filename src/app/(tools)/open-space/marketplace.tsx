@@ -15,6 +15,7 @@ import { Combine, MessagesSquare, Pencil, Plus, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { PersonPicker } from "@/components/team/person-picker";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ import {
   withoutSession,
 } from "@/lib/open-space/model";
 import type { OpenSpaceEvent, OpenSpaceSession } from "@/lib/stores/workspace-types";
+import { editedOver } from "@/lib/utils/edited-over";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
@@ -45,14 +47,17 @@ import type { OpenSpaceHandle } from "./event-handle";
 import type { LiveBoardState } from "./live-board";
 
 /** The live board, an Audience Wall room: it loads only when asked for. */
-const LiveBoard = dynamic(() => import("./live-board").then((m) => m.LiveBoard), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-sm text-sub">
-      Loading the live board…
-    </p>
-  ),
-});
+const LiveBoard = dynamic(
+  part(() => import("./live-board").then((m) => m.LiveBoard)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-sm text-sub">
+        Loading the live board…
+      </p>
+    ),
+  }
+);
 
 /** A session as the add and edit forms hold it. */
 export interface SessionDraft {
@@ -253,26 +258,24 @@ function EditSessionForm({
   onDone: () => void;
 }) {
   const [problem, setProblem] = useState<string | null>(null);
+  /** The session as the form opened on it: what changed elsewhere since stays. */
+  const [opened] = useState(session);
   const form = useItemForm<SessionDraft, SessionValues, keyof SessionDraft>({
-    initial: () => draftOf(session),
+    initial: () => draftOf(opened),
     validate: (d) => validateSession(d, handle.event, session.id),
     resetOnSave: false,
     onSave: (v) => {
       const w = handle.write((e) => ({
         ...e,
-        sessions: withSession(e, session.id, (s) => {
-          const { owner: _o, note: _n, interest: _i, ...rest } = s;
-          void _o;
-          void _n;
-          void _i;
-          return {
-            ...rest,
+        sessions: withSession(e, session.id, (s) =>
+          editedOver(s, opened, {
+            ...opened,
             text: v.title,
-            ...(v.convener ? { owner: v.convener } : {}),
-            ...(v.detail ? { note: v.detail } : {}),
-            ...(v.going !== undefined ? { interest: v.going } : {}),
-          };
-        }),
+            owner: v.convener || undefined,
+            note: v.detail || undefined,
+            interest: v.going,
+          })
+        ),
       }));
       if (!w.ok && w.message) {
         setProblem(w.message);

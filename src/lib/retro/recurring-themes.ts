@@ -23,7 +23,7 @@
 
 import type { RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
 import { RETRO_ARCHIVE_LIMIT, pastRetros } from "@/app/(tools)/retro/archive";
-import { cardWords, stem } from "@/app/(tools)/retro/themes";
+import { cardWords, stem, withoutLinks } from "@/app/(tools)/retro/themes";
 import { isExampleId } from "@/lib/utils/example-id";
 import { savedDay } from "@/lib/utils/formatters";
 import { isOverallRetro } from "./overall-format";
@@ -80,7 +80,7 @@ export function keywordRecurring(
   for (const card of cards) {
     if (!order.has(card.retro)) order.set(card.retro, order.size);
     const seen = new Set<string>();
-    for (const word of cardWords(card.text)) {
+    for (const word of cardWords(withoutLinks(card.text))) {
       const s = stem(word);
       const entry = byStem.get(s) ?? { cards: [], forms: [] };
       entry.forms.push(word);

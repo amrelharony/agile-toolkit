@@ -9,10 +9,12 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { LLMEval, Workspace } from "@/lib/stores/workspace-types";
 import {
@@ -30,24 +32,31 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { LLM_EVAL_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { toast } from "@/lib/utils/toast";
 import { savedDay } from "@/lib/utils/formatters";
 import { rangeText, VersionCompare } from "./version-compare";
 
 // Lazy-loaded — the BYOK adapter chunks should never land in the eager
 // bundle of users who only manually log scores.
-const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
-  ssr: false,
-  loading: () => (
-    <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
-  ),
-});
+const AiRunPanel = dynamic(
+  part(() => import("@/components/shared/ai-run-panel")),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
+    ),
+  }
+);
 
 // Recharts loads with the score chart, not the page.
-const ScoreOverTimeChart = dynamic(() => import("./charts").then((m) => m.ScoreOverTimeChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const ScoreOverTimeChart = dynamic(
+  part(() => import("./charts").then((m) => m.ScoreOverTimeChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 export function LLMEvalTrackerClient() {
   const evals = useWorkspaceStore((s) => s.llmEvals ?? []);
@@ -61,9 +70,12 @@ export function LLMEvalTrackerClient() {
   const [score, setScore] = useState("");
   const [promptVersion, setPromptVersion] = useState("");
   const [cases, setCases] = useState("");
+  /** Test cases holds text the browser can't read as a number ("1e"): its value is "" then. */
+  const [casesUnreadable, setCasesUnreadable] = useState(false);
   /** After a refused Log: why shows under the form and updates as it is filled in. */
   const [attempted, setAttempted] = useState(false);
   const formErrorId = useId();
+  const formRef = useRef<HTMLDivElement>(null);
 
   // --- Live Eval Run state ---
   // BYOK active provider/model — single shot here (A/B comparison lives in
@@ -123,7 +135,7 @@ export function LLMEvalTrackerClient() {
         ? `Enter the score from 0 to 1: ${sc}% is ${sc / 100}.`
         : "Enter a score from 0 to 1.";
     }
-    if (cases.trim() && validCases(Number(cases)) === undefined) {
+    if (casesUnreadable || (cases.trim() && validCases(Number(cases)) === undefined)) {
       return "Test cases is a whole number, 1 or more. Leave it empty if you don't know.";
     }
     return null;
@@ -157,8 +169,12 @@ export function LLMEvalTrackerClient() {
     setScore("");
   }
 
-  function remove(id: string) {
-    removeLLMEval(id);
+  function remove({ id, model, dataset }: LLMEval) {
+    removeRowWithUndo({
+      name: `${model} on ${dataset}`,
+      lists: ["llmEvals"],
+      remove: () => removeLLMEval(id),
+    });
     log(LLM_EVAL_ACTIONS.EVAL_REMOVED, { id });
   }
 
@@ -455,7 +471,7 @@ export function LLMEvalTrackerClient() {
         <SectionCard title="Log eval run" icon={Plus}>
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div ref={formRef} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <Input
                 placeholder="Model (e.g. gpt-5)"
                 aria-label="Model"
@@ -493,6 +509,7 @@ export function LLMEvalTrackerClient() {
                 aria-label="Test cases (optional)"
                 value={cases}
                 onChange={(e) => setCases(e.target.value)}
+                onInput={(e) => setCasesUnreadable(e.currentTarget.validity.badInput)}
               />
               <Button
                 onClick={addEval}
@@ -564,9 +581,17 @@ export function LLMEvalTrackerClient() {
                     .map((e) => (
                       <tr key={e.id} className="border-t border-border">
                         <td className="p-2 font-mono text-xs">{savedDay(e.recordedAt)}</td>
-                        <td className="p-2">{e.model}</td>
-                        <td className="p-2 text-sub">{e.dataset}</td>
-                        <td className="p-2 font-mono text-xs">{e.promptVersion ?? "—"}</td>
+                        <td className="p-2">
+                          <span className="block max-w-56 break-words">{e.model}</span>
+                        </td>
+                        <td className="p-2 text-sub">
+                          <span className="block max-w-56 break-words">{e.dataset}</span>
+                        </td>
+                        <td className="p-2 font-mono text-xs">
+                          <span className="block max-w-56 break-words">
+                            {e.promptVersion ?? "—"}
+                          </span>
+                        </td>
                         <td className="p-2 text-right font-mono">{(e.score * 100).toFixed(1)}%</td>
                         <td className="p-2 text-right font-mono">{e.cases ?? "—"}</td>
                         <td className="whitespace-nowrap p-2 text-right font-mono">
@@ -575,7 +600,14 @@ export function LLMEvalTrackerClient() {
                         <td className="p-2">
                           <button
                             type="button"
-                            onClick={() => remove(e.id)}
+                            data-remove-row
+                            onClick={(click) =>
+                              removeFocusedRow(
+                                click.currentTarget,
+                                () => remove(e),
+                                () => formRef.current?.querySelector<HTMLElement>("input")
+                              )
+                            }
                             className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
                             aria-label={`Remove eval: ${e.model} on ${e.dataset}`}
                           >

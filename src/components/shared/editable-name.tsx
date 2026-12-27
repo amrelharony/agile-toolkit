@@ -63,10 +63,14 @@ export function EditableName({
   const refocusButton = useRef(false);
 
   // Keep the draft in sync when the parent updates `value` from elsewhere
-  // (e.g. an external import / undo).
+  // (an import, an Undo, another tab), but not over a name being typed.
+  const shown = useRef(value);
   useEffect(() => {
-    setDraft(value);
-  }, [value]);
+    const was = shown.current;
+    if (value === was) return;
+    shown.current = value;
+    setDraft((now) => (editing && now !== was ? now : value));
+  }, [value, editing]);
 
   useEffect(() => {
     if (editing) {

@@ -125,6 +125,7 @@ export function InitiativeForm({
             <Input
               {...props}
               ref={nameRef}
+              data-add-initiative={editing ? undefined : ""}
               value={draft.name}
               maxLength={NAME_MAX}
               onChange={(e) => update({ name: e.target.value })}

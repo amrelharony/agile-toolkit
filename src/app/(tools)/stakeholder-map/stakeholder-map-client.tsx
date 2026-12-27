@@ -216,7 +216,14 @@ export function StakeholderMapClient() {
   );
 
   const columns: DataTableColumn<Stakeholder>[] = [
-    { key: "name", header: "Name", primary: true, cell: (s) => s.name, sortValue: (s) => s.name },
+    {
+      key: "name",
+      header: "Name",
+      primary: true,
+      // One long word would push the other columns off the table.
+      cell: (s) => <span className="block min-w-24 [overflow-wrap:anywhere]">{s.name}</span>,
+      sortValue: (s) => s.name,
+    },
     {
       key: "quadrant",
       header: "Quadrant",
@@ -437,7 +444,8 @@ export function StakeholderMapClient() {
                     className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
                   >
                     <span className="min-w-0 break-words text-text">
-                      <span className="font-medium">{s.name}</span>
+                      {/* bdi: after an Arabic name the date would read 10-12-2026. */}
+                      <bdi className="font-medium">{s.name}</bdi>
                       <span className="text-sub"> · {s.nextTouchAt}</span>
                     </span>
                     <span

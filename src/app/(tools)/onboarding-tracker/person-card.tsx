@@ -124,7 +124,7 @@ function MilestoneRow({
             )}
           </div>
           {completed && (
-            <label className="inline-flex items-center gap-1.5 text-xs text-sub">
+            <label className="inline-flex max-w-full flex-wrap items-center gap-1.5 text-xs text-sub">
               Reached on
               {/* Backdated to when it happened; never emptied, past today or before the start. */}
               <PastDayInput
@@ -133,7 +133,7 @@ function MilestoneRow({
                 max={today}
                 label={`${m.name} (${person.name}) reached on`}
                 onCommit={(completedAt) => onPatch({ completedAt })}
-                className="h-8 w-auto border-border bg-surface text-xs"
+                className="h-8 w-auto min-w-0 max-w-full border-border bg-surface text-xs"
               />
             </label>
           )}
@@ -175,14 +175,15 @@ export function PersonCard({
   onPatchMilestone: (m: Milestone, patch: Partial<Milestone>) => void;
   onSaveDetails: (values: PersonValues) => void;
   onAddToRoster: () => void;
-  onRemove: () => void;
+  /** Remove them; the pressed button says where focus goes next. */
+  onRemove: (button: HTMLElement) => void;
 }) {
   // The form replaces the Edit button; Save and Cancel give focus back to it.
   const edit = useInlineEdit();
   const day = dayOf(p, today);
   const completedCount = p.milestones.filter((m) => m.completedAt).length;
   return (
-    <Card className="bg-surface border-border">
+    <Card data-person={p.id} className="bg-surface border-border">
       <CardContent className="p-4 space-y-3">
         {edit.editing ? (
           <PersonForm
@@ -213,7 +214,10 @@ export function PersonCard({
                 {p.startDate
                   ? `${day !== null && day < 0 ? "Starts" : "Started"} ${p.startDate}`
                   : "No start date"}{" "}
-                · {dayLabel(day)} · {completedCount}/{p.milestones.length} milestones
+                · {dayLabel(day)} ·{" "}
+                {p.milestones.length === 0
+                  ? "no milestones"
+                  : `${completedCount}/${p.milestones.length} milestones`}
                 {p.buddy && ` · buddy ${p.buddy}`}
               </div>
               {p.description && (
@@ -245,7 +249,7 @@ export function PersonCard({
                 label={`Remove ${p.name}`}
                 icon={<Trash2 className="w-3.5 h-3.5" />}
                 className="h-8 w-8 text-sub hover:text-danger"
-                onClick={onRemove}
+                onClick={(e) => onRemove(e.currentTarget)}
               />
             </div>
           </div>

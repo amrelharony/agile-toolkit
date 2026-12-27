@@ -3,20 +3,30 @@ import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 /** The dashed band lines the chart drew. Recharts has nothing to measure in jsdom. */
-const { lines } = vi.hoisted(() => ({ lines: [] as { y: number; label: string }[] }));
+const { lines, overflow, tooltip } = vi.hoisted(() => ({
+  lines: [] as { y: number; label: string | undefined }[],
+  overflow: new Set<string | undefined>(),
+  tooltip: { format: (v: unknown): unknown => v },
+}));
 
-vi.mock("recharts", () => {
+vi.mock("recharts", async (importOriginal) => {
+  const { getNiceTickValues } = await importOriginal<typeof import("recharts")>();
   const Box = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return {
+    getNiceTickValues,
     ResponsiveContainer: Box,
     LineChart: Box,
     CartesianGrid: () => null,
     XAxis: () => null,
     YAxis: () => null,
-    Tooltip: () => null,
+    Tooltip: (p: { formatter: (v: unknown) => unknown }) => {
+      tooltip.format = p.formatter;
+      return null;
+    },
     Line: () => null,
-    ReferenceLine: (p: { y: number; label: { value: string } }) => {
-      lines.push({ y: p.y, label: p.label.value });
+    ReferenceLine: (p: { y: number; label?: { value: string }; ifOverflow?: string }) => {
+      lines.push({ y: p.y, label: p.label?.value });
+      overflow.add(p.ifOverflow);
       return null;
     },
   };
@@ -27,6 +37,7 @@ import { DORA_BANDS, doraBand } from "@/lib/dora/bands";
 
 beforeEach(() => {
   lines.length = 0;
+  overflow.clear();
 });
 
 describe("the DORA trend chart's band lines", () => {
@@ -47,5 +58,36 @@ describe("the DORA trend chart's band lines", () => {
       { y: cut.high, label: "High" },
       { y: cut.medium, label: "Medium" },
     ]);
+  });
+
+  it("leaves out a name with no room beside a better band's, and keeps its line", () => {
+    const quarter = (deploys: number) => ({
+      quarter: "2026-Q3",
+      deployFreqPerWeek: deploys,
+      leadTimeHours: 20,
+      changeFailRatePct: 7,
+      mttrHours: 2,
+    });
+    render(<MetricTrendChart metric="deployFreqPerWeek" data={[quarter(3)]} />);
+    expect(lines.map((l) => l.label)).toEqual(["Elite", "High", "Medium"]);
+    lines.length = 0;
+    // At 8, the example's best quarter, there is just room.
+    render(<MetricTrendChart metric="deployFreqPerWeek" data={[quarter(8)]} />);
+    expect(lines.map((l) => l.label)).toEqual(["Elite", "High", "Medium"]);
+    lines.length = 0;
+    // At 12 a week the High and Medium lines are a few pixels apart.
+    render(<MetricTrendChart metric="deployFreqPerWeek" data={[quarter(12)]} />);
+    expect(lines.map((l) => l.label)).toEqual(["Elite", "High", undefined]);
+  });
+
+  it('drops a line past the scale with its name: "hidden" left half of "High" at the top', () => {
+    render(<MetricTrendChart metric="leadTimeHours" data={[]} />);
+    expect(Array.from(overflow)).toEqual(["discard"]);
+  });
+
+  it("shows a 7% change failure rate as 7 in the tooltip, not 7.000000000000001", () => {
+    render(<MetricTrendChart metric="changeFailRate" data={[]} />);
+    expect(tooltip.format(0.07 * 100)).toBe("7");
+    expect(tooltip.format(12.35)).toBe("12.35");
   });
 });

@@ -38,6 +38,7 @@ import {
 } from "@/lib/test-sessions/model";
 import type { Validation } from "@/lib/utils/form";
 import { isExampleId } from "@/lib/utils/example-id";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { lengthText } from "./plan-form";
 import { SessionClock } from "./session-clock";
 
@@ -50,6 +51,7 @@ export interface SessionActions {
   /** `typed` is a note still in its box as End session is pressed: it goes in too. */
   end: (s: TestSession, typed?: NoteDraft) => void;
   addNote: (s: TestSession, kind: TestNoteKind, text: string) => void;
+  /** `s` is the session as the debrief's form last read it: what the values are held against. */
   debrief: (s: TestSession, values: DebriefValues) => void;
   remove: (s: TestSession) => void;
   followUp: (s: TestSession, note: TestSessionNote) => void;
@@ -192,10 +194,13 @@ const debriefDraftOf = (s: TestSession): DebriefDraft => ({
 
 function DebriefForm({
   session,
+  onTyped,
   onSave,
   onCancel,
 }: {
   session: TestSession;
+  /** Something was filled in: the form holds words nobody has saved. */
+  onTyped: () => void;
   onSave: (v: DebriefValues) => void;
   onCancel?: () => void;
 }) {
@@ -205,7 +210,11 @@ function DebriefForm({
     onSave,
     resetOnSave: false,
   });
-  const { draft, update, errors } = form;
+  const { draft, errors } = form;
+  const update: typeof form.update = (patch) => {
+    onTyped();
+    form.update(patch);
+  };
   const pct = (key: "testing" | "bugs" | "setup", label: string) => (
     <Field label={label} error={errors[key]}>
       {(props) => (
@@ -462,7 +471,15 @@ export function SessionCard({
                 size="sm"
                 variant="ghost"
                 className="gap-1"
-                onClick={() => setEditingDebrief(true)}
+                onClick={() => {
+                  setEditingDebrief(true);
+                  // The button goes with the debrief: on to its form.
+                  focusSoon(() =>
+                    heading.current
+                      ?.closest("article")
+                      ?.querySelector<HTMLElement>('form [role="radio"][tabindex="0"]')
+                  );
+                }}
               >
                 <Pencil aria-hidden="true" />
                 Edit debrief
@@ -471,6 +488,8 @@ export function SessionCard({
           ) : (
             <DebriefForm
               session={session}
+              // A first debrief saved in another tab must not take this one's words.
+              onTyped={() => setEditingDebrief(true)}
               onSave={(v) => {
                 actions.debrief(session, v);
                 setEditingDebrief(false);

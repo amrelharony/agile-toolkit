@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { Clock, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
@@ -10,7 +11,10 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardActivityEvent } from "@/lib/stores/workspace-types";
 import { useBoardLastCatchup } from "../hooks/use-board-last-catchup";
 
-const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), { ssr: false });
+const AiRunPanel = dynamic(
+  part(() => import("@/components/shared/ai-run-panel")),
+  { ssr: false }
+);
 
 /**
  * "What's new since you were last here" — AI-summarised activity log.

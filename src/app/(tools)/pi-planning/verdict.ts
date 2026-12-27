@@ -22,7 +22,7 @@ export function piVerdict(state: PiState, map: Graph, today: ISODateString): str
   const withCapacity = loads.filter((l) => l.capacity !== null);
   const capacity = withCapacity.reduce((a, l) => a + (l.capacity as number), 0);
 
-  let text = `${plural(teams.length, "team")} plan ${fmt(planned)} feature ${planned === 1 ? "point" : "points"}`;
+  let text = `${plural(teams.length, "team")} ${teams.length === 1 ? "plans" : "plan"} ${fmt(planned)} feature ${planned === 1 ? "point" : "points"}`;
   if (withCapacity.length === teams.length) {
     text += ` against a capacity of ${fmt(capacity)} (${Math.round((planned / capacity) * 100)}%)`;
   } else if (withCapacity.length === 0) {

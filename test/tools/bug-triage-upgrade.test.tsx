@@ -59,6 +59,7 @@ vi.mock("@/components/shared/export-button", () => ({
 }));
 
 import { BugTriageClient } from "@/app/(tools)/bug-triage/bug-triage-client";
+import { dayText } from "@/app/(tools)/bug-triage/bug-detail";
 import { buildExample } from "@/app/(tools)/bug-triage/example";
 import { bugsCsv, toMarkdown } from "@/app/(tools)/bug-triage/markdown";
 
@@ -736,6 +737,57 @@ describe("all bugs", () => {
   });
 });
 
+describe("bugs with a history", () => {
+  it("keeps who found it in sight while it's filled, though More details is closed", async () => {
+    renderPage();
+    await screen.findByText(/No bugs yet/);
+    fireEvent.click(screen.getByRole("button", { name: "More details" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Who found it" }), {
+      target: { value: "Sam" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "More details" }));
+    expect(screen.getByRole("combobox", { name: "Who found it" })).toHaveValue("Sam");
+  });
+
+  it("gives a day in another year with its year", () => {
+    expect(dayText("2027-02-03", "2026-12-25")).toBe("3 Feb 2027");
+    expect(dayText("2026-01-19", "2026-12-25")).toBe("19 Jan");
+  });
+
+  it("lists every bug again once the area it was filtered by is gone", async () => {
+    seed([placed({ area: "Checkout" })]);
+    renderPage();
+    await screen.findByText("The grid");
+    const area = screen.getByRole("combobox", { name: "Area" });
+    fireEvent.change(area, { target: { value: "Checkout" } });
+    act(() => useWorkspaceStore.setState({ bugReports: [placed({ area: "Payments" })] }));
+    expect(screen.queryByText("No bugs match these filters.")).toBeNull();
+    expect(
+      within(screen.getByRole("table", { name: "All bugs" })).getAllByRole("row")
+    ).toHaveLength(2);
+  });
+
+  it("moves focus into the details editor and back to its button", async () => {
+    seed([placed()]);
+    renderPage();
+    await screen.findByText("The grid");
+    fireEvent.click(cellButton(/^Major × Next/));
+    fireEvent.click(
+      within(screen.getByTestId("cell-bugs")).getByRole("button", {
+        name: "The receipt shows the wrong currency",
+      })
+    );
+    fireEvent.click(within(detail()).getByRole("button", { name: "Edit details" }));
+    await waitFor(() =>
+      expect(within(detail()).getByRole("textbox", { name: /^What's wrong/ })).toHaveFocus()
+    );
+    fireEvent.click(within(detail()).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(within(detail()).getByRole("button", { name: "Edit details" })).toHaveFocus()
+    );
+  });
+});
+
 describe("Amr's severities", () => {
   it("shows the AI's answer as his, dropping bugs not asked about and duplicates it can't name", async () => {
     vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
@@ -845,6 +897,29 @@ describe("the export", () => {
     } finally {
       process.env.TZ = zone;
     }
+  });
+
+  it("gives a tracker the whole report in the CSV, not only its title", () => {
+    const told = placed({
+      steps: "1. Open the cart\n2. Pay",
+      expected: "A receipt",
+      actual: "A blank page",
+      environment: "Chrome, Android",
+    });
+    const { headers, rows } = bugsCsv(
+      [told, placed()],
+      { stories: [], interrupts: [] },
+      "2026-10-22"
+    );
+    const of = (row: number) =>
+      ["Steps", "Expected", "What happened", "Where"].map((h) => rows[row][headers.indexOf(h)]);
+    expect(of(0)).toEqual([
+      "1. Open the cart\n2. Pay",
+      "A receipt",
+      "A blank page",
+      "Chrome, Android",
+    ]);
+    expect(of(1)).toEqual(["", "", "", ""]);
   });
 
   it("caps the open bugs it lists at 100, counting the rest", () => {

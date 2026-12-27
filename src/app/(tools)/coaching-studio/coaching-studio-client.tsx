@@ -30,6 +30,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParams } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import {
@@ -78,6 +79,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { findRosterMember, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { AgreementForm } from "./agreement-form";
@@ -86,6 +88,7 @@ import type { AgreementHandle, CoachingLog, RecordHandle, SessionHandle } from "
 import { agreementToMarkdown, coachingStudioToMarkdown, sessionToMarkdown } from "./markdown";
 import { SessionForm } from "./session-form";
 import { SessionView } from "./session-view";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TOOL_ID = "coaching-studio";
 const NONE: readonly unknown[] = [];
@@ -102,14 +105,20 @@ const loadingTab = () => (
   </p>
 );
 /** Practise and Stances load the first time they show. */
-const PractiseTabLazy = dynamic(() => import("./practise-tab").then((m) => m.PractiseTab), {
-  ssr: false,
-  loading: loadingTab,
-});
-const StancesTabLazy = dynamic(() => import("./stances-tab").then((m) => m.StancesTab), {
-  ssr: false,
-  loading: loadingTab,
-});
+const PractiseTabLazy = dynamic(
+  part(() => import("./practise-tab").then((m) => m.PractiseTab)),
+  {
+    ssr: false,
+    loading: loadingTab,
+  }
+);
+const StancesTabLazy = dynamic(
+  part(() => import("./stances-tab").then((m) => m.StancesTab)),
+  {
+    ssr: false,
+    loading: loadingTab,
+  }
+);
 
 /**
  * One of the four tabs: 44 px on touch, the selected one outlined in the
@@ -195,6 +204,9 @@ export function CoachingStudioClient() {
   const agreementHeading = useRef<HTMLSpanElement>(null);
   const newSessionRef = useRef<HTMLDivElement>(null);
   const newAgreementRef = useRef<HTMLDivElement>(null);
+  // Cancel takes the form away: back to the button that opened it.
+  const newSessionButton = useRef<HTMLButtonElement>(null);
+  const newAgreementButton = useRef<HTMLButtonElement>(null);
   const focus = useRef<"session" | "agreement" | "new-session" | "new-agreement" | null>(null);
 
   const session = sessions.find((s) => s.id === sessionId) ?? sessions[0] ?? null;
@@ -396,7 +408,7 @@ export function CoachingStudioClient() {
       setSessionId(ex.sessions[0]?.id ?? null);
       setAgreementId(ex.agreements[0]?.id ?? null);
       announce("Loaded the example.");
-    });
+    }, cantLoad("the example"));
 
   const clearExample = () => {
     let removed = {
@@ -466,6 +478,7 @@ export function CoachingStudioClient() {
               ? () => {
                   sessionTyped.current = null;
                   setCreatingSession(false);
+                  focusSoon(() => newSessionButton.current);
                 }
               : undefined
           }
@@ -484,6 +497,7 @@ export function CoachingStudioClient() {
               ? () => {
                   agreementTyped.current = null;
                   setCreatingAgreement(false);
+                  focusSoon(() => newAgreementButton.current);
                 }
               : undefined
           }
@@ -575,6 +589,7 @@ export function CoachingStudioClient() {
                     </ul>
                     {!creatingSession && (
                       <Button
+                        ref={newSessionButton}
                         type="button"
                         variant="outline"
                         size="sm"
@@ -682,6 +697,7 @@ export function CoachingStudioClient() {
                     </ul>
                     {!creatingAgreement && (
                       <Button
+                        ref={newAgreementButton}
                         type="button"
                         variant="outline"
                         size="sm"

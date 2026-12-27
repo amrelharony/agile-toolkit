@@ -516,6 +516,8 @@ describe("VoteRoundPanel: a live round", () => {
     toastMock.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Save round" }));
     expect(screen.getByRole("button", { name: "Round saved" })).toBeDisabled();
+    // Greyed out, it hands the keyboard's place to the button beside it.
+    await waitFor(() => expect(screen.getByRole("button", { name: "New round" })).toHaveFocus());
     expect(toastMock).toHaveBeenCalledWith(
       "Saved the round",
       expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })

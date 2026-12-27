@@ -2,13 +2,17 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { Network, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { generateMindMapPrompt } from "@/lib/whiteboard/ai-actions";
 import { extractJson } from "@/lib/utils/extract-json";
 
-const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), { ssr: false });
+const AiRunPanel = dynamic(
+  part(() => import("@/components/shared/ai-run-panel")),
+  { ssr: false }
+);
 
 /**
  * Recursive shape produced by the LLM. Parser validates that every

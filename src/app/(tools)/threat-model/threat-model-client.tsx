@@ -33,6 +33,8 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
+import { focusAfterRemoval } from "../sprint-goal/focus";
 import type {
   Workspace,
   Threat,
@@ -159,6 +161,10 @@ function useDraftField(value: string, commit: (next: string) => void) {
     if (draft !== lastRef.current) {
       lastRef.current = draft;
       commit(draft);
+    } else if (value !== draft) {
+      // Changed in another tab while this box had the focus, and not typed in.
+      lastRef.current = value;
+      setDraft(value);
     }
   };
   return { draft, setDraft, onBlur, inputRef };
@@ -222,7 +228,9 @@ function ThreatRow({
             />
             <span className="font-data text-sub">SEV {t.severity}</span>
           </span>
-          <span className="text-text font-medium text-sm flex-1 min-w-0 truncate">{t.service}</span>
+          <span className="text-text font-medium text-sm flex-1 basis-40 min-w-0 [overflow-wrap:anywhere]">
+            {t.service}
+          </span>
           <Select
             value={t.status}
             onValueChange={(v) => {
@@ -255,6 +263,7 @@ function ThreatRow({
           <Button
             variant="ghost"
             size="sm"
+            data-remove-threat
             onClick={() => remove(t.id)}
             className="text-sub hover:text-danger min-touch-coarse"
             aria-label={`Remove ${t.service} threat`}
@@ -300,8 +309,12 @@ export function ThreatModelClient() {
   const [mitigation, setMitigation] = useState("");
   const [description, setDescription] = useState("");
 
+  const formRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const needs = useRequiredBoxes(formRef, { service }, { service: "Name the service." });
+
   const addThreat = () => {
-    if (!service.trim()) return;
+    if (!needs.filled()) return;
     const threat: Threat = {
       id: crypto.randomUUID(),
       service: service.trim(),
@@ -519,7 +532,7 @@ export function ThreatModelClient() {
       <SectionCard title="New threat" icon={Shield} className="mb-6 bg-surface border-border">
         {/* Disabled until hydration: text typed earlier would be lost. */}
         <ReadyFieldset>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div ref={formRef} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="space-y-1">
               <Label htmlFor="threat-service" className="text-xs text-sub">
                 Service
@@ -531,7 +544,14 @@ export function ThreatModelClient() {
                 onKeyDown={(e) => e.key === "Enter" && addThreat()}
                 placeholder="auth-api, billing-svc..."
                 className="bg-bg border-border"
+                aria-invalid={needs.missing.service ? true : undefined}
+                aria-describedby={needs.missing.service ? "threat-service-error" : undefined}
               />
+              {needs.missing.service && (
+                <p id="threat-service-error" role="alert" className="text-xs text-danger">
+                  {needs.missing.service}
+                </p>
+              )}
             </div>
             <div className="space-y-1">
               <Label htmlFor="threat-category" className="text-xs text-sub">
@@ -617,7 +637,9 @@ export function ThreatModelClient() {
           icon={Shield}
           className="mb-6 bg-surface border-border"
         >
-          <div className="overflow-x-auto">
+          {/* relative: a word only read aloud (sr-only) scrolls with its cell. Outside it, it
+              made the page wider than a phone while presenting. */}
+          <div className="relative overflow-x-auto">
             <table className="w-full text-xs font-data">
               <thead>
                 <tr>
@@ -677,12 +699,23 @@ export function ThreatModelClient() {
         </SectionCard>
       )}
 
-      <div className="space-y-2">
+      <div ref={listRef} className="space-y-2">
         {state.threats
           .slice()
           .sort((a, b) => b.severity - a.severity)
-          .map((t) => (
-            <ThreatRow key={t.id} t={t} update={update} logUpdate={logUpdate} remove={remove} />
+          .map((t, at) => (
+            <ThreatRow
+              key={t.id}
+              t={t}
+              update={update}
+              logUpdate={logUpdate}
+              remove={(id) => {
+                remove(id);
+                focusAfterRemoval(listRef, "[data-remove-threat]", at, () =>
+                  document.getElementById("threat-service")
+                );
+              }}
+            />
           ))}
         {state.threats.length === 0 && (
           <EmptyState picture={AMR_THREAT_MODEL} icon={Shield}>

@@ -24,6 +24,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { ResetButton } from "@/components/shared/reset-button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -91,9 +92,12 @@ import { toMarkdown } from "./markdown";
 export const TOOL_ID = "dora-scorecard";
 
 // Recharts loads with the charts, not the page; the figure reserves the space.
-const MetricTrendChart = dynamic(() => import("./charts").then((m) => m.MetricTrendChart), {
-  ssr: false,
-});
+const MetricTrendChart = dynamic(
+  part(() => import("./charts").then((m) => m.MetricTrendChart)),
+  {
+    ssr: false,
+  }
+);
 
 const NO_SAMPLES: DoraSample[] = [];
 

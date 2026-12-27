@@ -195,7 +195,7 @@ describe("placing the cards", () => {
       day: 4,
     });
     const figure = screen.getByRole("figure", { name: "The sprint's highs and lows by day" });
-    expect(within(figure).getByText("1 of 2 cards are on a day.")).toBeInTheDocument();
+    expect(within(figure).getByText("1 of 2 cards is on a day.")).toBeInTheDocument();
     fireEvent.click(within(figure).getByRole("button", { name: /View as table/ }));
     const rows = within(within(figure).getByRole("table")).getAllByRole("row");
     expect(rows.map((r) => r.textContent)).toContain("Day 4LowOutage0");

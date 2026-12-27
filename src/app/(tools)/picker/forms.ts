@@ -6,6 +6,7 @@
 
 import { nameKey } from "@/lib/team/names";
 import type { Validation } from "@/lib/utils/form";
+import { sameStored } from "@/lib/utils/put-back";
 import { PICKER_LIMITS, type PickerList, type PickerRole } from "@/lib/picker/model";
 import { parseNames } from "@/lib/picker/people";
 
@@ -52,6 +53,29 @@ export function editedEntries(
 ): { name: string; weight: number }[] {
   const weights = new Map(before.map((e) => [nameKey(e.name), e.weight]));
   return names.map((name) => ({ name, weight: weights.get(nameKey(name)) ?? 1 }));
+}
+
+/**
+ * The list `now` with an edit form's values over it. Only what the form
+ * changed in `opened`, the list as it last read it, is written: a name, or
+ * names, another tab saved meanwhile stay.
+ */
+export function editedList(
+  now: PickerList,
+  opened: PickerList,
+  values: { name: string; names: readonly string[] },
+  at: string
+): PickerList {
+  const kept = sameStored(
+    values.names,
+    opened.entries.map((e) => e.name)
+  );
+  return {
+    ...now,
+    name: values.name === opened.name ? now.name : values.name,
+    entries: kept ? now.entries : editedEntries(now.entries, values.names),
+    updatedAt: at,
+  };
 }
 
 export interface RoleDraft {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowRightLeft, Pencil, Trash2 } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
 import {
@@ -14,13 +14,15 @@ import { InlineItemEditor } from "@/components/shared/inline-item-editor";
 import { useReturnFocus, type RefFor } from "@/hooks/use-return-focus";
 import type { SixHatsHat, SixHatsThought } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { cutText } from "@/lib/utils/cut-text";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { HATS, hatInfo } from "./hats";
 import { THOUGHT_MAX, byHat, hatColumns } from "./session";
 
 /** "Ship behind feature flags so…" for a button's name. */
 export function shortText(text: string, max = 40): string {
   const t = text.replace(/\s+/g, " ").trim();
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+  return t.length > max ? `${cutText(t, max - 1).trimEnd()}…` : t;
 }
 
 /**
@@ -50,9 +52,15 @@ export function ThoughtColumns({
   const [editingId, setEditingId] = useState<string | null>(null);
   const { refFor, returnTo } = useReturnFocus();
   const groups = byHat(thoughts);
+  const rootRef = useRef<HTMLDivElement>(null);
+  /** With a hat's last thought deleted: on another hat's thought, else on what comes next. */
+  const besideColumn = () =>
+    rootRef.current?.querySelector<HTMLElement>("[data-remove-row]") ??
+    document.querySelector<HTMLElement>('[data-focus="thought"]') ??
+    document.querySelector<HTMLElement>('[data-focus="reopen"], [data-focus="session-topic"]');
 
   return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+    <div ref={rootRef} className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
       {hatColumns(order, thoughts).map((hat) => {
         const info = hatInfo(hat);
         const list = groups[hat];
@@ -94,6 +102,7 @@ export function ThoughtColumns({
                         titleLabel="Thought"
                         title={t.text}
                         titleMaxLength={THOUGHT_MAX}
+                        multiline
                         onDone={(next, { refocus }) => {
                           setEditingId(null);
                           if (refocus) returnTo(`edit:${t.id}`);
@@ -110,7 +119,9 @@ export function ThoughtColumns({
                           returnTo(`move:${t.id}`);
                           onMove(t, to);
                         }}
-                        onRemove={() => onRemove(t)}
+                        onRemove={(button) =>
+                          removeFocusedRow(button, () => onRemove(t), besideColumn)
+                        }
                       />
                     )}
                   </li>
@@ -135,7 +146,7 @@ function ThoughtRow({
   refFor: RefFor;
   onEdit: () => void;
   onMove: (hat: SixHatsHat) => void;
-  onRemove: () => void;
+  onRemove: (button: HTMLElement) => void;
 }) {
   const name = shortText(thought.text);
   return (
@@ -184,7 +195,8 @@ function ThoughtRow({
           label={`Delete thought: ${name}`}
           icon={<Trash2 className="h-3.5 w-3.5" />}
           className="text-sub hover:text-danger"
-          onClick={onRemove}
+          data-remove-row
+          onClick={(e) => onRemove(e.currentTarget)}
         />
       </span>
     </div>

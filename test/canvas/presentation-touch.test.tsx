@@ -338,7 +338,7 @@ describe("the control bar", () => {
     const box = screen.getByTestId("presentation-bar-box");
     // The box is the width container the label's two places follow.
     expect(box).toHaveClass("@container");
-    expect(BAR_LABEL).toEqual({ inBar: "hidden @[20rem]:flex", chip: "flex @[20rem]:hidden" });
+    expect(BAR_LABEL).toEqual({ inBar: "hidden @[26rem]:flex", chip: "flex @[26rem]:hidden" });
     const inBar = screen.getByTestId("presentation-label");
     const chip = screen.getByTestId("presentation-label-chip");
     expect(inBar).toHaveClass(...BAR_LABEL.inBar.split(" "));
@@ -381,17 +381,31 @@ describe("the control bar", () => {
     expect(notes.style.pointerEvents).toBe("auto");
   });
 
+  it("has no Speaker notes button for notes with nothing in them", () => {
+    const frames = FRAMES.map((f) => ({ ...f, presenterNotes: "  \n" }));
+    render(
+      <PresentationMode
+        frames={frames}
+        index={0}
+        onPrev={() => {}}
+        onNext={() => {}}
+        onExit={() => {}}
+      />
+    );
+    expect(screen.queryByRole("button", { name: "Speaker notes" })).toBeNull();
+  });
+
   it("keeps to the row's box, the board's width: the buttons fit it on a 320 px phone", () => {
-    // Previous, Next and Exit at 44 px, the divider (1 + 8), the gaps
-    // (6 px each), the bar's padding and border.
-    const buttonsOnly = 3 * 44 + 9 + 3 * 6 + 2 * 10 + 2;
+    // Previous, Next, Speaker notes, Laser and Exit at 44 px, the divider
+    // (1 + 8), the gaps (6 px each), the bar's padding and border.
+    const buttonsOnly = 5 * 44 + 9 + 5 * 6 + 2 * 10 + 2;
     // With the name and place in it, their 12 px each side and a gap more.
     const withLabel = buttonsOnly + 6 + 2 * 12;
     expect(buttonsOnly).toBeLessThanOrEqual(320 - 16);
-    // At 20rem the label in the bar has 100 px or more; under it (a phone
-    // narrower than 336 px), the chip over the bar says it.
-    expect(20 * 16 - withLabel).toBeGreaterThanOrEqual(100);
-    expect(360 - 16).toBeGreaterThanOrEqual(20 * 16);
+    // At 26rem the label in the bar has 100 px or more; under it (a phone
+    // held upright), the chip over the bar says it.
+    expect(26 * 16 - withLabel).toBeGreaterThanOrEqual(100);
+    expect(430 - 16).toBeLessThan(26 * 16);
   });
 });
 
@@ -537,6 +551,41 @@ describe("on the board", () => {
     } finally {
       window.matchMedia = matchMedia;
     }
+  });
+
+  it("Tab leaves the slide as it is: it picks nothing on the board", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const camera = useCanvasStore.getState().camera;
+    board().focus();
+    // The browser's own Tab then, on to the slides' bar.
+    expect(fireEvent.keyDown(board(), { key: "Tab" })).toBe(true);
+    expect(useCanvasStore.getState().selection).toEqual([]);
+    expect(useCanvasStore.getState().camera).toEqual(camera);
+  });
+
+  it("shows the last slide there is when the one showing is deleted elsewhere", () => {
+    useCanvasStore.setState({ presentationFrameIndex: 2 });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    expect(screen.getByTestId("presentation-label")).toHaveTextContent("3 / 3");
+    act(() => useWorkspaceStore.getState().removeWhiteboardObjects([frames[2].id]));
+    expect(index()).toBe(1);
+    expect(screen.getByTestId("presentation-label")).toHaveTextContent("2 / 2");
+  });
+
+  it("has focus on the board while it runs, and gives it back to what started it", () => {
+    useCanvasStore.setState({ presentationFrameIndex: null });
+    render(
+      <>
+        <button type="button">Present</button>
+        <WhiteboardCanvas boardId={BOARD} />
+      </>
+    );
+    const present = screen.getByRole("button", { name: "Present" });
+    present.focus();
+    act(() => useCanvasStore.setState({ presentationFrameIndex: 0 }));
+    expect(board()).toHaveFocus();
+    act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
+    expect(present).toHaveFocus();
   });
 
   it("keeps a first visit's touch tips for after the presentation", () => {

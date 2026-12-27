@@ -21,6 +21,7 @@ import { KANO_CATEGORY_LABEL, KANO_CATEGORIES } from "@/lib/prioritization/metho
 import { COD_URGENCIES, COD_URGENCY_LABEL } from "@/lib/prioritization/methods/cost-of-delay";
 import { toChoice } from "@/lib/prioritization/methods/fields";
 import { extraPlaces } from "@/lib/prioritization/rank";
+import { cutText } from "@/lib/utils/cut-text";
 
 export const NOT_SCORED = "Not scored";
 
@@ -105,7 +106,7 @@ export const scored = (s: MethodScore): boolean => s.sortKey !== null;
 /** An item's name for a sentence or a toast: trimmed, "Untitled item" when blank, cut at `max`. */
 export function itemName(name: string | undefined, max = 40): string {
   const t = name?.trim() || "Untitled item";
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+  return t.length > max ? `${cutText(t, max - 1).trimEnd()}…` : t;
 }
 
 /** "a", "a and b", "a, b and c". */

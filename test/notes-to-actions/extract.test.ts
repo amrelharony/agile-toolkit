@@ -148,6 +148,20 @@ describe("extractByRules", () => {
     expect(extractByRules({ notes: "Action: book the room", date: FRI })[0].owner).toBe(undefined);
   });
 
+  it("starts an item with a capital, but leaves a link or an address as typed", () => {
+    const texts = extractByRules({
+      notes:
+        "Action: https://x.example.com/plan\nAction: send the plan\nTODO ana@x.example.com\nAction: www.example.com/plan",
+      date: "2026-11-20",
+    }).map((i) => i.text);
+    expect(texts).toEqual([
+      "https://x.example.com/plan",
+      "Send the plan",
+      "ana@x.example.com",
+      "www.example.com/plan",
+    ]);
+  });
+
   it("reads 'went down well' as praise, and 'the site went down' as a blocker", () => {
     const notes = [
       "- The new search went down well with the three customers who came.",

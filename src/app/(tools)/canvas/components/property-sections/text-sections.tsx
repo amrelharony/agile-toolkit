@@ -24,6 +24,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { cn } from "@/lib/utils";
 import { textSide } from "@/lib/whiteboard/text-side";
 import type {
@@ -47,6 +48,7 @@ import {
   nextFontSize,
   patchAll,
   sharedValue,
+  useFieldKey,
   type FontFamilyId,
   type FontSizeStepId,
   type SectionProps,
@@ -218,6 +220,7 @@ export function SizeSection({ sel, onPatch }: SectionProps) {
   const { stickies, texts } = sel;
   const targets = [...stickies, ...texts];
   const { value, custom, drawn } = readTextSize(targets);
+  const fieldKey = useFieldKey(targets);
   const autos = stickies.map((o) => stickyDrawnFontSize(o, true));
   const lo = Math.min(...autos);
   const hi = Math.max(...autos);
@@ -255,6 +258,7 @@ export function SizeSection({ sel, onPatch }: SectionProps) {
         className="font-mono"
       />
       <SizeStepper
+        key={fieldKey}
         custom={custom}
         drawn={drawn}
         sizes={targets.map(drawnFontSize)}
@@ -310,15 +314,18 @@ function SizeStepper({
   onStep: (dir: 1 | -1) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState("");
+  const shown = drawn === null ? "" : String(drawn);
+  const [draft, setDraft] = useTypedDraft(shown);
   const cancelledRef = useRef(false);
   const layout = useBarLayout();
   useEffect(() => {
-    if (open) setDraft(drawn === null ? "" : String(drawn));
-  }, [open, drawn]);
-  // An Escape with focus off the field (on − or +) leaves no blur to clear it.
-  useEffect(() => {
-    if (open) cancelledRef.current = false;
+    if (!open) return;
+    // An Escape with focus off the field (on − or +) leaves no blur to clear it.
+    cancelledRef.current = false;
+    // Nor does one in it take back what was typed: it opens on the size there is.
+    setDraft(shown);
+    // As it opens only: a size set elsewhere meanwhile is the draft's to follow.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const set = (px: number) => {
     const next = clampFontSize(px);

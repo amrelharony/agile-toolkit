@@ -19,6 +19,14 @@ export function focusSoon(find: () => HTMLElement | null | undefined) {
 }
 
 /**
+ * The sentence above the tabs, for a press that swaps the whole review (the
+ * draft opened or left, a review started from it): it says what's on screen now.
+ */
+export function focusVerdict() {
+  focusSoon(() => document.querySelector<HTMLElement>("[data-review-verdict]"));
+}
+
+/**
  * After a move, keep focus on the moved item's arrow; at the top or bottom
  * that arrow is disabled, so focus its other one.
  */

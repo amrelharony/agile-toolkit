@@ -41,7 +41,7 @@ import type {
 import { WORKING_AGREEMENT_ID } from "@/lib/stores/workspace-types";
 import { findRosterMember, nameKey } from "@/lib/team/names";
 import { enoughData } from "@/lib/analytics/min-sample";
-import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { putBackDoc, withOldIds } from "@/lib/utils/put-back-doc";
 import { normalizeTemplates, readTemplateRef } from "./template-values";
 
 /** The agreement's one document id. */
@@ -945,6 +945,38 @@ export function withClearUndone(
   };
 }
 
+/**
+ * A deleted rule back, for its Undo: `was` is the charter before the delete,
+ * `left` what it left. A rule written again since is the old one, with its
+ * answers and check-ins back: the charter holds a rule once. Another rule
+ * reworded to its words since stays, and the old one stays away. `onKept`:
+ * see putBackDoc.
+ */
+export function withRuleBack(
+  now: WorkingAgreement,
+  was: WorkingAgreement,
+  left: WorkingAgreement,
+  onKept?: () => void
+): WorkingAgreement {
+  const stayed = new Set(left.rules.map((r) => r.id));
+  const gone = was.rules.filter((r) => !stayed.has(r.id)).map((r) => ruleKey(r.text));
+  if (now.rules.some((r) => stayed.has(r.id) && gone.includes(ruleKey(r.text)))) {
+    onKept?.();
+    return now;
+  }
+  const here = withOldIds(
+    now,
+    was,
+    (d) => d.rules,
+    (r) => ruleKey(r.text)
+  );
+  const doc = putBackDoc(here, was, left, onKept);
+  return {
+    ...doc,
+    rules: doc.rules.map((r) => (r.consent ? { ...r, agreedBy: agreedByOf(r.consent) } : r)),
+  };
+}
+
 /** The newest version taken back off, for the Undo of its publish. */
 export function withoutLatestVersion(
   doc: WorkingAgreement,
@@ -967,6 +999,10 @@ export function listAnd(parts: readonly string[]): string {
   if (parts.length <= 1) return parts.join("");
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
+
+/** The version a check-in was about: "v2", or "before v1" for one saved before the first publish. */
+export const checkedVersion = (round: { version: number }): string =>
+  round.version > 0 ? `v${round.version}` : "before v1";
 
 /** "12 Sep" (or with the year), from a day or a timestamp; "" when it isn't one. */
 export function dayLabel(value: string | undefined | null, withYear = false): string {

@@ -83,7 +83,16 @@ export function toMarkdown(audits: readonly MeetingAudit[], now: Date = new Date
     if (list.length === 0) return;
     lines.push(`### ${heading}`, "", ...list.map((a) => `- ${cell(a.meeting)}${detail(a)}`), "");
   };
-  const notes = (a: MeetingAudit) => (a.notes?.trim() ? `: ${cell(a.notes)}` : "");
+  // One change to a line of the notes: on one line here, each still reads as its own.
+  const notes = (a: MeetingAudit) => {
+    const changes = (a.notes ?? "")
+      .split(/[\r\n]+/)
+      .map(cell)
+      .filter(Boolean)
+      // A line that ends its own sentence needs no ";" after it.
+      .map((c, i, all) => (i === all.length - 1 || /[.!?;:,،؛؟]$/.test(c) ? c : `${c};`));
+    return changes.length > 0 ? `: ${changes.join(" ")}` : "";
+  };
   group("Keep", plan.keep, notes);
   group("Change", plan.change, (a) => notes(a) || ": what to change isn't written yet");
   group("Drop", plan.drop, (a) => ` (frees ${weeklyText(weeklyHours(a))})${notes(a)}`);

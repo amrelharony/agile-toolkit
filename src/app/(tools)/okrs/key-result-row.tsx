@@ -81,7 +81,8 @@ export function KeyResultRow({
 }: {
   kr: KeyResult;
   today: string;
-  onEdit: (values: KeyResultValues) => void;
+  /** `was` is the key result as its form last read it: what the values are held against. */
+  onEdit: (was: KeyResult, values: KeyResultValues) => void;
   onDelete: () => void;
   onCheckIn: (values: Omit<KeyResultCheckIn, "id">) => void;
   onRemoveCheckIn: (checkIn: KeyResultCheckIn) => void;
@@ -126,7 +127,7 @@ export function KeyResultRow({
           autoFocus
           submitLabel="Save key result"
           onSave={(values) => {
-            onEdit(values);
+            onEdit(kr, values);
             close("edit");
           }}
           onCancel={() => close("edit")}

@@ -78,16 +78,24 @@ export function overallVerdict({
         : `${plural(ships, "ship")} so far: ${more} more to see how often releases go out on time`;
     return next ? `${next.replace(/\.$/, "")}. ${sofar}.` : `${sofar}.`;
   }
-  const onTime = `${stats.onTime} of ${ships} ships were on time`;
+  const onTime = `${stats.onTime} of ${ships} ships ${stats.onTime === 1 ? "was" : "were"} on time`;
   const rolledBack =
     stats.rolledBack === 0
       ? "none was rolled back"
       : stats.rolledBack === 1
         ? "1 was rolled back"
         : `${stats.rolledBack} were rolled back`;
-  const top = stats.skippedByGate.find((g) => g.skipped > 0);
-  const skipped = top ? `${labelOf(top.gateId)} is skipped most` : "no gate was skipped";
-  return `${onTime}; ${rolledBack}; ${skipped}.`;
+  return `${onTime}; ${rolledBack}; ${skippedMost(stats, labelOf)}.`;
+}
+
+/** The gate skipped most, or every one that ties for it: naming the first of them singled it out. */
+function skippedMost(stats: ReleaseStats, labelOf: (gateId: string) => string): string {
+  const most = stats.skippedByGate.filter(
+    (g) => g.skipped > 0 && g.skipped === stats.skippedByGate[0].skipped
+  );
+  if (most.length === 0) return "no gate was skipped";
+  if (most.length > 3) return `${most.length} gates tie as the most skipped`;
+  return `${listAnd(most.map((g) => labelOf(g.gateId)))} ${most.length === 1 ? "is" : "are"} skipped most`;
 }
 
 /** Shown with the % on time while it's hidden. */

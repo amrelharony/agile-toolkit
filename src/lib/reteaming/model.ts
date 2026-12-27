@@ -113,6 +113,13 @@ export function isDay(v: unknown): v is string {
   return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
 }
 
+/** What's wrong with a day someone typed, or null. A year typed in part ("0202") reads as a day too. */
+export function typedDayProblem(day: string): string | null {
+  if (!day) return null;
+  if (!isDay(day)) return "Pick a day.";
+  return day < "2000-01-01" ? "Check the year." : null;
+}
+
 /** `day` moved by `n` days (UTC calendar arithmetic, so no clock shift). */
 export function addDays(day: string, n: number): string {
   const t = Date.parse(`${day}T00:00:00Z`);
@@ -776,7 +783,8 @@ export function validateReteaming(
   if (why.length > RETEAMING_MAX.why) {
     errors.why = `Why is ${RETEAMING_MAX.why} characters at most.`;
   }
-  if (date && !isDay(date)) errors.date = "Pick a day.";
+  const dateProblem = typedDayProblem(date);
+  if (dateProblem) errors.date = dateProblem;
   if (teams.length === 0) errors.teams = "Add at least one team the change is about.";
   else if (teams.length > RETEAMING_MAX.teams) {
     errors.teams = `A change holds ${RETEAMING_MAX.teams} teams at most.`;

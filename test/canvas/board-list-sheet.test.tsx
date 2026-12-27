@@ -17,7 +17,7 @@ import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useBoardSessionStore } from "@/lib/whiteboard/session-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { cssPx } from "../layout/css-px";
-import { frameFixture, stickyFixture } from "./object-fixtures";
+import { frameFixture, mindMapNodeFixture, stickyFixture } from "./object-fixtures";
 
 const note = (id: string, x: number, y: number, content: string, more = {}) =>
   stickyFixture({ id, x, y, w: 200, h: 200, content, z: 5, ...more });
@@ -160,6 +160,74 @@ describe("the board as a list", () => {
     fireEvent.change(field, { target: { value: "Themes" } });
     fireEvent.click(screen.getByRole("button", { name: "Make it" }));
     expect(api.edit!.moveToNewFrame).toHaveBeenCalledWith("Themes", ["a"]);
+  });
+
+  it("keeps focus in the list as the bar goes: on what was ticked, or after what's deleted", async () => {
+    let set: (list: WhiteboardObject[]) => void = () => {};
+    function Live() {
+      const [list, setList] = useState(objects);
+      set = setList;
+      return <BoardListSheet objects={list} onClose={onClose} />;
+    }
+    render(<Live />);
+    const box = (name: RegExp) => screen.getByRole("checkbox", { name });
+    const press = (name: string) => {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+    };
+    tick(/^Pairing/);
+    press("Untick all");
+    expect(box(/^Pairing/)).toHaveFocus();
+
+    // Moved: its row is a new one, in its new section.
+    tick(/^Pairing/);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Move to…" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "To improve" }));
+    act(() => set(objects.map((o) => (o.id === "a" ? { ...o, x: 488, y: 300 } : o))));
+    expect(rowsOf("To improve")).toEqual(["c", "a"]);
+    expect(box(/^Pairing/)).toHaveFocus();
+    act(() => set(objects));
+
+    api.edit!.deleteSelected.mockImplementation(() => {
+      useCanvasStore.setState({ selection: [] });
+      set(objects.filter((o) => o.id !== "a"));
+    });
+    tick(/^Pairing/);
+    act(() => press("Delete"));
+    expect(screen.queryByRole("checkbox", { name: /^Pairing/ })).toBeNull();
+    expect(box(/^The demo/)).toHaveFocus();
+  });
+
+  it("keeps focus in the list when its last note is deleted", () => {
+    let set: (list: WhiteboardObject[]) => void = () => {};
+    function Live() {
+      const [list, setList] = useState<WhiteboardObject[]>([note("only", 0, 0, "The only one")]);
+      set = setList;
+      return <BoardListSheet objects={list} onClose={onClose} />;
+    }
+    render(<Live />);
+    api.edit!.deleteSelected.mockImplementation(() => {
+      useCanvasStore.setState({ selection: [] });
+      set([]);
+    });
+    tick(/^The only one/);
+    const button = screen.getByRole("button", { name: "Delete" });
+    button.focus();
+    act(() => void fireEvent.click(button));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByRole("button", { name: "Add a note to On the board" })).toHaveFocus();
+  });
+
+  it("goes to the topic that hides a folded one", () => {
+    const topics = [
+      mindMapNodeFixture({ id: "root", x: 900, y: 900, w: 160, h: 50, collapsed: true }),
+      mindMapNodeFixture({ id: "leaf", text: "Tucked", parentNodeId: "root" }),
+    ];
+    sheet([...objects, ...topics]);
+    fireEvent.click(screen.getByRole("button", { name: /Tucked/ }));
+    expect(selection()).toEqual(["root"]);
+    expect(api.view.fitRect).toHaveBeenCalledWith({ x: 900, y: 900, w: 160, h: 50 }, 0.5, 1);
   });
 
   it("says nothing of a teammate's private note but that it's hidden", () => {

@@ -150,7 +150,9 @@ describe("Capacity Planner summary tiles", () => {
   it("let a label wrap and a unit drop under a long value in a narrow tile", () => {
     render(<CapacityPlannerClient />);
     const label = screen.getByText("Avg Availability");
-    expect(label).toHaveClass("min-w-0", "break-words");
+    // Between words, never inside one: a word too wide goes under the icon.
+    expect(label).toHaveClass("min-w-min", "flex-1");
+    expect(label.parentElement).toHaveClass("flex-wrap");
     expect(label).not.toHaveClass("truncate");
     // The value row wraps; the tile keeps its desktop size from sm up.
     const valueRow = label.parentElement!.nextElementSibling!;

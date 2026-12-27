@@ -35,6 +35,7 @@ import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-p
 import { SectionCard } from "@/components/shared/section-card";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -75,6 +76,7 @@ import { GameOutcome } from "./game-outcome";
 import { GameSetup } from "./game-setup";
 import { MEDDLERS_CREDIT, gameToMarkdown } from "./markdown";
 import { NewGameForm } from "./new-game-form";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TOOL_ID = "meddlers";
 const NONE: readonly never[] = [];
@@ -92,10 +94,13 @@ const GAME_INDEPENDENT =
 const CHALLENGE_GONE = "That challenge was removed, so the result wasn't saved.";
 
 /** The rating panel, and the vote kit with it, load on "Rate on phones". */
-const RateLive = dynamic(() => import("./rate-live").then((m) => m.RateLive), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Preparing the round…</p>,
-});
+const RateLive = dynamic(
+  part(() => import("./rate-live").then((m) => m.RateLive)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Preparing the round…</p>,
+  }
+);
 
 const ws = () => useWorkspaceStore.getState();
 const fresh = (id: string) => normalizeGame((ws().meddlersGames ?? []).find((g) => g.id === id));
@@ -181,7 +186,9 @@ export function MeddlersClient() {
   const [creating, setCreating] = useState(false);
   const headingRef = useRef<HTMLSpanElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
-  const focus = useRef<"shown" | "start" | null>(null);
+  const newRef = useRef<HTMLButtonElement>(null);
+  const rateRef = useRef<HTMLDivElement>(null);
+  const focus = useRef<"shown" | "start" | "new" | "rate" | null>(null);
 
   /* ── The rating round on phones ────────────────────────────────── */
   /** The game and challenge the rating panel is open on; null when it's closed. */
@@ -221,7 +228,13 @@ export function MeddlersClient() {
     const target =
       want === "start"
         ? startRef.current?.querySelector<HTMLElement>("input, button")
-        : (headingRef.current ?? startRef.current?.querySelector<HTMLElement>("input, button"));
+        : want === "new"
+          ? newRef.current
+          : want === "rate"
+            ? // The button that opens the rating, or, once it's open, the challenge to rate.
+              (rateRef.current?.querySelector<HTMLElement>("[data-rate-open]") ??
+              rateRef.current?.querySelector<HTMLElement>("select"))
+            : (headingRef.current ?? startRef.current?.querySelector<HTMLElement>("input, button"));
     target?.focus();
   });
 
@@ -324,7 +337,7 @@ export function MeddlersClient() {
         }
         setSelectedId(null);
         setPanel(null);
-      });
+      }, cantLoad("the example"));
     });
   const clearExample = () =>
     guard(isExampleId(liveRef.current?.gameId), "clear", () => {
@@ -477,7 +490,14 @@ export function MeddlersClient() {
         <NewGameForm
           roster={roster}
           onStart={create}
-          onCancel={games.length > 0 ? () => setCreating(false) : undefined}
+          onCancel={
+            games.length > 0
+              ? () => {
+                  setCreating(false);
+                  focus.current = "new";
+                }
+              : undefined
+          }
         />
       </div>
     </SectionCard>
@@ -540,6 +560,7 @@ export function MeddlersClient() {
                 </ul>
                 {!creating && (
                   <Button
+                    ref={newRef}
                     type="button"
                     variant="outline"
                     size="sm"
@@ -627,6 +648,7 @@ export function MeddlersClient() {
                       guard(Boolean(liveRef.current), "close", () => {
                         setPanel(null);
                         setRateNote("");
+                        focus.current = "rate";
                       })
                     }
                   >
@@ -636,7 +658,7 @@ export function MeddlersClient() {
                 ) : null
               }
             >
-              <div className="space-y-3">
+              <div ref={rateRef} className="space-y-3">
                 <p className="text-sm text-sub">
                   Everyone rates how well each structure copes with one challenge, on their own
                   phone or counted by hand.
@@ -687,11 +709,13 @@ export function MeddlersClient() {
                     type="button"
                     size="sm"
                     className="min-touch-coarse gap-1"
+                    data-rate-open=""
                     disabled={!canRate || !selected}
                     onClick={() => {
                       if (!selected || !challengeId) return;
                       setRateNote("");
                       setPanel({ gameId: selected.id, challengeId });
+                      focus.current = "rate";
                     }}
                   >
                     <Radio className="h-4 w-4" aria-hidden="true" />

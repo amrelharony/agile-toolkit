@@ -1,6 +1,7 @@
 /**
  * The team map as Markdown, for the Export button: the teams (type, people,
- * areas, latest load), how they work together, each team's load checks
+ * areas, latest load, then what each is for, offers and how to reach it), how
+ * they work together and what for, each team's load checks
  * through the engine's own export ("N people answered; totals only,
  * nothing per person"), what to look at (the map's checks and the notes
  * kept), and the credits. Every cell goes through `mdCell`. Pure.
@@ -83,17 +84,28 @@ export function topologyToMarkdown(o: TopologyMarkdownInput): string {
         `| ${mdCell(t.name)}${t.ours ? " (ours)" : ""} | ${mdCell(typeLabel(t.type))} | ${size ?? ""} | ${mdCell(areas)} | ${mdCell(load)} |`
       );
     }
+    for (const t of o.teams) {
+      const about = [
+        t.purpose ? `Purpose: ${mdCell(t.purpose)}` : "",
+        t.offers ? `Offers other teams: ${mdCell(t.offers)}` : "",
+        t.contact ? `How to reach them: ${mdCell(t.contact)}` : "",
+      ].filter(Boolean);
+      if (about.length > 0) lines.push("", `${mdCell(t.name)}:`, "", ...about.map((x) => `- ${x}`));
+    }
   }
   lines.push("");
 
   lines.push("## How teams work together", "");
   if (o.links.length === 0) lines.push("No links between teams yet.");
   else {
-    lines.push("| From | Mode | To | Until | Status |", "|---|---|---|---|---|");
+    lines.push(
+      "| From | Mode | To | Until | Status | What it's for |",
+      "|---|---|---|---|---|---|"
+    );
     for (const l of o.links) {
       const until = l.until && TEAM_MODE_INFO[l.mode].ends ? dayText(l.until) : "";
       lines.push(
-        `| ${mdCell(nameOf(l.from))} | ${TEAM_MODE_INFO[l.mode].label} | ${mdCell(nameOf(l.to))} | ${until} | ${TEAM_STATUS_LABEL[l.status]} |`
+        `| ${mdCell(nameOf(l.from))} | ${TEAM_MODE_INFO[l.mode].label} | ${mdCell(nameOf(l.to))} | ${until} | ${TEAM_STATUS_LABEL[l.status]} | ${mdCell(l.purpose ?? "")} |`
       );
     }
   }

@@ -606,7 +606,15 @@ export function RACIClient() {
                 rows={counts}
                 rowKey={(c) => c.roleId}
                 columns={[
-                  { key: "name", header: "Role", cell: (c) => c.name, primary: true },
+                  {
+                    key: "name",
+                    header: "Role",
+                    // One long word would push the letters' columns off the table.
+                    cell: (c) => (
+                      <span className="block min-w-24 [overflow-wrap:anywhere]">{c.name}</span>
+                    ),
+                    primary: true,
+                  },
                   ...RACI_LETTERS.map((l) => ({
                     key: l,
                     header: RACI_LETTER_NAME[l],

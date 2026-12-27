@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
@@ -11,11 +11,13 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useDraftDay, useToday } from "@/hooks/use-today";
 import { Plus, ScrollText, AlertTriangle, BookOpenCheck, Activity } from "lucide-react";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -23,7 +25,14 @@ import { POST_MORTEM_ACTIONS } from "@/lib/history/event-actions";
 import { generatePostMortemPrompts } from "@/lib/ai-prompts/post-mortem";
 import { durationsFromTimeRanges, kaplanMeier, medianSurvivalTime } from "@/lib/analytics/survival";
 import type { ActionItem, PMStatus, PostMortem, TimelineEntry } from "./types";
-import { insertByEventTime, isOverdue, isThisQuarter, todayIso } from "./helpers";
+import {
+  incidentDayError,
+  insertByEventTime,
+  isOverdue,
+  isThisQuarter,
+  shortText,
+  todayIso,
+} from "./helpers";
 import { usePostMortemLog } from "./use-post-mortem-log";
 import { PostMortemEditor, type LinkedAnalysis } from "./components/post-mortem-editor";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -38,13 +47,20 @@ import {
   readAnalyses,
   type LinkIsLive,
 } from "@/lib/root-cause/model";
-import { removeWithUndo } from "@/lib/utils/undoable";
+import { unreadableInputs, unreadableMessage } from "@/lib/utils/form";
+import { savedDay } from "@/lib/utils/formatters";
+import { putBackList } from "@/lib/utils/put-back-list";
+import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { focusAfterRemoval } from "../sprint-goal/focus";
 
 // Recharts loads with the survival chart, not the page.
-const TimeToPublishChart = dynamic(() => import("./charts").then((m) => m.TimeToPublishChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const TimeToPublishChart = dynamic(
+  part(() => import("./charts").then((m) => m.TimeToPublishChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 interface NewPMDraft {
   title: string;
@@ -102,9 +118,33 @@ export function PostMortemClient() {
     today
   );
 
+  const formRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const dateRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const needs = useRequiredBoxes(
+    formRef,
+    { title: draft.title },
+    { title: "Name the incident first." }
+  );
+  const [dateError, setDateError] = useState<string | null>(null);
+
   const addPostMortem = () => {
+    if (!needs.filled()) return;
+    // A half-typed day reads as blank, and the incident would be saved on today.
+    const [unread] = unreadableInputs(formRef.current);
+    setDateError(unread ? unreadableMessage(unread) : null);
+    if (unread) {
+      unread.focus();
+      return;
+    }
+    const badDay = draft.incidentDate ? incidentDayError(draft.incidentDate, today) : null;
+    if (badDay) {
+      setDateError(badDay);
+      dateRef.current?.focus();
+      return;
+    }
     const title = draft.title.trim();
-    if (!title) return;
     const pm: PostMortem = {
       id: crypto.randomUUID(),
       title,
@@ -127,12 +167,14 @@ export function PostMortemClient() {
   };
 
   const removePostMortem = (id: string) => {
-    const pm = state.postmortems.find((p) => p.id === id);
+    const at = state.postmortems.findIndex((p) => p.id === id);
+    const pm = state.postmortems[at];
     removeWithUndo<PostMortem>({
       label: `Deleted “${pm?.title ?? "the post-mortem"}”`,
       update: (fn) => setState((s) => ({ postmortems: fn(s.postmortems) })),
       match: (p) => p.id === id,
     });
+    focusAfterRemoval(listRef, "[data-remove-pm]", at, () => titleRef.current);
     log(POST_MORTEM_ACTIONS.POSTMORTEM_REMOVED, {
       postmortemId: id,
       title: pm?.title,
@@ -188,17 +230,26 @@ export function PostMortemClient() {
     });
   };
 
-  const removeContributingFactor = (id: string, idx: number) => {
+  /** Change one list of a post-mortem, as it is at that moment. */
+  const changeList = <K extends "contributingFactors" | "timeline" | "actions">(
+    id: string,
+    key: K,
+    fn: (list: PostMortem[K]) => PostMortem[K]
+  ) =>
     setState((s) => ({
-      postmortems: s.postmortems.map((p) =>
-        p.id === id
-          ? {
-              ...p,
-              contributingFactors: p.contributingFactors.filter((_, i) => i !== idx),
-            }
-          : p
-      ),
+      postmortems: s.postmortems.map((p) => (p.id === id ? { ...p, [key]: fn(p[key]) } : p)),
     }));
+
+  const removeContributingFactor = (id: string, idx: number) => {
+    // A factor is only its text, and two can read the same: this one goes by its place.
+    const was = state.postmortems.find((p) => p.id === id)?.contributingFactors ?? [];
+    const left = was.filter((_, i) => i !== idx);
+    undoable({
+      label: `Removed “${shortText(was[idx] ?? "the factor")}”`,
+      apply: () => changeList(id, "contributingFactors", () => left),
+      revert: () =>
+        changeList(id, "contributingFactors", (now) => putBackList(now, was, left, (f) => f)),
+    });
     log(POST_MORTEM_ACTIONS.POSTMORTEM_UPDATED, {
       postmortemId: id,
       fields: ["contributingFactors"],
@@ -234,11 +285,14 @@ export function PostMortemClient() {
   };
 
   const removeTimelineEntry = (id: string, entryId: string) => {
-    setState((s) => ({
-      postmortems: s.postmortems.map((p) =>
-        p.id === id ? { ...p, timeline: p.timeline.filter((e) => e.id !== entryId) } : p
-      ),
-    }));
+    const entry = state.postmortems
+      .find((p) => p.id === id)
+      ?.timeline.find((e) => e.id === entryId);
+    removeWithUndo<TimelineEntry>({
+      label: `Removed “${shortText(entry?.text ?? "the entry")}”`,
+      update: (fn) => changeList(id, "timeline", fn),
+      match: (e) => e.id === entryId,
+    });
     log(POST_MORTEM_ACTIONS.POSTMORTEM_UPDATED, {
       postmortemId: id,
       fields: ["timeline"],
@@ -284,11 +338,14 @@ export function PostMortemClient() {
   };
 
   const removeAction = (id: string, actionId: string) => {
-    setState((s) => ({
-      postmortems: s.postmortems.map((p) =>
-        p.id === id ? { ...p, actions: p.actions.filter((a) => a.id !== actionId) } : p
-      ),
-    }));
+    const action = state.postmortems
+      .find((p) => p.id === id)
+      ?.actions.find((a) => a.id === actionId);
+    removeWithUndo<ActionItem>({
+      label: `Removed “${shortText(action?.text ?? "the action")}”`,
+      update: (fn) => changeList(id, "actions", fn),
+      match: (a) => a.id === actionId,
+    });
     log(POST_MORTEM_ACTIONS.ACTION_REMOVED, {
       postmortemId: id,
       actionId,
@@ -305,8 +362,12 @@ export function PostMortemClient() {
   );
   const publishedThisQuarter = useMemo(
     () =>
-      state.postmortems.filter((p) => p.status === "published" && isThisQuarter(p.incidentDate))
-        .length,
+      // By the day it was published; an old one without that day, by its incident's.
+      state.postmortems.filter(
+        (p) =>
+          p.status === "published" &&
+          isThisQuarter(p.publishedAt ? savedDay(p.publishedAt) : p.incidentDate)
+      ).length,
     [state.postmortems]
   );
   const overdueActions = useMemo(
@@ -496,7 +557,7 @@ export function PostMortemClient() {
       <SectionCard title="Create a post-mortem" icon={Plus} titleSize="lg" className="mb-6">
         {/* Disabled until hydration: text typed earlier would be lost. */}
         <ReadyFieldset>
-          <div className="space-y-3">
+          <div ref={formRef} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
                 <Label htmlFor="pm-title" className="text-xs text-sub">
@@ -504,7 +565,10 @@ export function PostMortemClient() {
                 </Label>
                 <Input
                   id="pm-title"
+                  ref={titleRef}
                   value={draft.title}
+                  aria-invalid={needs.missing.title ? true : undefined}
+                  aria-describedby={needs.missing.title ? "pm-title-error" : undefined}
                   onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") addPostMortem();
@@ -512,6 +576,11 @@ export function PostMortemClient() {
                   placeholder="e.g. Checkout 500 spike"
                   className="bg-surface border-border"
                 />
+                {needs.missing.title && (
+                  <p id="pm-title-error" className="mt-1 text-xs text-danger">
+                    {needs.missing.title}
+                  </p>
+                )}
               </div>
               <div>
                 <Label htmlFor="pm-date" className="text-xs text-sub">
@@ -519,11 +588,28 @@ export function PostMortemClient() {
                 </Label>
                 <Input
                   id="pm-date"
+                  ref={dateRef}
                   type="date"
+                  max={today}
                   value={draft.incidentDate}
-                  onChange={(e) => setDraft((d) => ({ ...d, incidentDate: e.target.value }))}
+                  aria-invalid={dateError ? true : undefined}
+                  aria-describedby={dateError ? "pm-date-error" : undefined}
+                  onChange={(e) => {
+                    setDraft((d) => ({ ...d, incidentDate: e.target.value }));
+                    setDateError(null);
+                  }}
+                  // Emptying a half-typed day changes nothing the page can read, so it's checked on leaving.
+                  onBlur={(e) => {
+                    const { validity, value } = e.currentTarget;
+                    if (!validity?.badInput && !value) setDateError(null);
+                  }}
                   className="bg-surface border-border font-data"
                 />
+                {dateError && (
+                  <p id="pm-date-error" role="alert" className="mt-1 text-xs text-danger">
+                    {dateError}
+                  </p>
+                )}
               </div>
             </div>
             <div>
@@ -555,11 +641,12 @@ export function PostMortemClient() {
           factors, and follow-up actions.
         </EmptyState>
       ) : (
-        <div className="space-y-4">
+        <div ref={listRef} className="space-y-4">
           {state.postmortems.map((pm) => (
             <PostMortemEditor
               key={pm.id}
               pm={pm}
+              today={today}
               onUpdate={(patch) => updatePostMortem(pm.id, patch)}
               onSetStatus={(status) => setStatus(pm.id, status)}
               onRemove={() => removePostMortem(pm.id)}

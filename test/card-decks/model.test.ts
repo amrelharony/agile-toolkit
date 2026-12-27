@@ -35,6 +35,7 @@ import {
   validateCardDraft,
   validateDeckDraft,
   withDealsBack,
+  withEditSaved,
   withEditUndone,
   type CustomDeck,
 } from "@/lib/card-decks/model";
@@ -364,6 +365,22 @@ describe("an edited deck taken back", () => {
     // Shuffled, or a deal put back, since: the round is as it was left.
     expect(withDealsBack([], before, held)).toEqual([]);
     expect(withDealsBack([["c1"]], before, held)).toEqual([["c1"]]);
+  });
+
+  it("saves over the deck as it is now only what the form changed", () => {
+    const opened = own();
+    const [, two, three] = opened.cards;
+    const four = { id: "c4", text: "Four" };
+    // Elsewhere: One taken out, Four added, and the rest put in another order.
+    const now = own({ cards: [four, three, two] });
+    const save = (name: string, ...cards: string[]) =>
+      withEditSaved(now, opened, { name, cards }, () => "n1");
+    expect(save("Away day", "One", "Two", "Three")).toEqual({ ...now, name: "Away day" });
+    expect(save("Offsite", "One", "TWO", "Five").cards).toEqual([
+      { ...two, text: "TWO" },
+      { id: "n1", text: "Five" },
+      four,
+    ]);
   });
 
   it("puts back the cards and the name, keeping what was done to the deck since", () => {

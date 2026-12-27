@@ -10,14 +10,17 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";
-import { useDraftDay, useToday } from "@/hooks/use-today";
+import { useClientToday } from "@/hooks/use-client-today";
+import { useDraftDay } from "@/hooks/use-today";
 import { Plus, Trash2, Activity, MessageSquare, Brain } from "lucide-react";
-import { focusFirstInvalid, type FormErrors } from "@/lib/utils/form";
+import { focusBeside } from "@/lib/utils/focus-soon";
+import { focusFirstInvalid, unreadableMessage, type FormErrors } from "@/lib/utils/form";
 import { generateDevexPrompts } from "@/lib/ai-prompts/devex-survey";
 import { devexChangeText, readDevexSurvey, type DevexDimension } from "@/lib/devex/rounds";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -31,7 +34,7 @@ import type { Workspace, DevexResponse } from "@/lib/stores/workspace-types";
 // Recharts loads with the chart, not the page. ChartCard reserves the
 // chart's height while the chunk loads.
 const DevexScoreDistributionChart = dynamic(
-  () => import("./charts").then((m) => m.DevexScoreDistributionChart),
+  part(() => import("./charts").then((m) => m.DevexScoreDistributionChart)),
   { ssr: false }
 );
 
@@ -105,15 +108,29 @@ function unansweredErrors(d: DraftState): FormErrors<Question> {
   return errors;
 }
 
+/** Why the day in the box can't be the answers' day; null when it can, or was cleared (that is today). */
+function dayProblem(el: HTMLInputElement | null, day: string): string | null {
+  if (el?.validity?.badInput) return unreadableMessage(el);
+  // A later day would stay the latest round, and its averages the cards', until that day came.
+  if (day > todayLocalISO()) return "Pick today or an earlier day.";
+  // A half-typed year ("0026-12-25") is a real day too.
+  return day && day < "2000-01-01" ? "Check the year." : null;
+}
+
 export function DevexSurveyClient() {
   const [state, setState] = useDevexSurvey();
   const [draft, setDraft] = useState<DraftState>(makeDraft);
-  const today = useToday();
+  // "" in the first HTML, built on another day: the date box's latest day
+  // would stay stuck on it, and a phone's calendar would refuse today.
+  const today = useClientToday();
   useDraftDay({ draft, update: (patch) => setDraft((d) => ({ ...d, ...patch })) }, "date", today);
   const { log } = useHistoryLogger("devex-survey");
   // Messages show after the first Submit that couldn't save, then stay live.
   const [attempt, setAttempt] = useState(0);
   const formRef = useRef<HTMLDivElement>(null);
+  const dayRef = useRef<HTMLInputElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const [dayError, setDayError] = useState<string | null>(null);
   const errors = attempt > 0 ? unansweredErrors(draft) : {};
   useEffect(() => {
     if (attempt > 0) focusFirstInvalid(formRef.current);
@@ -123,7 +140,9 @@ export function DevexSurveyClient() {
     // Every question must be answered: an untouched form used to submit
     // 3/3/3, indistinguishable from three deliberate midpoint answers.
     const { flowState, feedbackLoops, cognitiveLoad } = draft;
-    if (!isScore(flowState) || !isScore(feedbackLoops) || !isScore(cognitiveLoad)) {
+    const wrongDay = dayProblem(dayRef.current, draft.date);
+    setDayError(wrongDay);
+    if (wrongDay || !isScore(flowState) || !isScore(feedbackLoops) || !isScore(cognitiveLoad)) {
       setAttempt((n) => n + 1);
       return;
     }
@@ -314,7 +333,7 @@ export function DevexSurveyClient() {
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <SectionCard title="Log a response" icon={Plus} titleSize="lg" gateUntilHydrated>
-          <div className="space-y-4">
+          <div ref={formRef} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <Label htmlFor="devex-respondent" className="text-xs text-sub">
@@ -333,16 +352,28 @@ export function DevexSurveyClient() {
                   Date
                 </Label>
                 <Input
+                  ref={dayRef}
                   id="devex-date"
                   type="date"
+                  max={today || undefined}
                   value={draft.date}
-                  onChange={(e) => setDraft((d) => ({ ...d, date: e.target.value }))}
+                  onChange={(e) => {
+                    setDraft((d) => ({ ...d, date: e.target.value }));
+                    setDayError(null);
+                  }}
+                  aria-invalid={dayError ? true : undefined}
+                  aria-describedby={dayError ? "devex-date-error" : undefined}
                   className="bg-surface border-border"
                 />
+                {dayError && (
+                  <p id="devex-date-error" role="alert" className="mt-1 text-xs text-danger">
+                    {dayError}
+                  </p>
+                )}
               </div>
             </div>
             {/* Not answered until picked; Clear takes an answer back. */}
-            <div ref={formRef} className="space-y-4">
+            <div className="space-y-4">
               {QUESTIONS.map((q) => (
                 <ScalePicker
                   key={q.id}
@@ -370,6 +401,7 @@ export function DevexSurveyClient() {
               />
             </div>
             <Button
+              ref={addRef}
               onClick={addResponse}
               className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
             >
@@ -394,7 +426,7 @@ export function DevexSurveyClient() {
                   <th className="py-2 pr-3">Respondent</th>
                   <th className="py-2 pr-3">Flow</th>
                   <th className="py-2 pr-3">Feedback</th>
-                  <th className="py-2 pr-3">Cog. load</th>
+                  <th className="py-2 pr-3 whitespace-nowrap">Cog. load</th>
                   <th className="py-2 pr-3">Comments</th>
                   <th className="py-2 pr-3 w-10">
                     <span className="sr-only">Actions</span>
@@ -404,13 +436,17 @@ export function DevexSurveyClient() {
               <tbody>
                 {[...sorted].reverse().map((r) => (
                   <tr key={r.id} className="border-b border-border">
-                    <td className="py-2 pr-3 font-data text-text">{r.date}</td>
-                    <td className="py-2 pr-3 text-sub">{r.respondent || "anon"}</td>
+                    <td className="py-2 pr-3 font-data text-text whitespace-nowrap">{r.date}</td>
+                    <td className="py-2 pr-3 text-sub">
+                      <span className="block w-max max-w-[10rem] [overflow-wrap:anywhere]">
+                        {r.respondent || "anon"}
+                      </span>
+                    </td>
                     <td className="py-2 pr-3 font-data">{r.flowState}</td>
                     <td className="py-2 pr-3 font-data">{r.feedbackLoops}</td>
                     <td className="py-2 pr-3 font-data">{r.cognitiveLoad}</td>
-                    <td className="py-2 pr-3 text-sub max-w-[260px]">
-                      <span className="line-clamp-2 break-words whitespace-pre-wrap">
+                    <td className="py-2 pr-3 text-sub max-w-[26rem]">
+                      <span className="block min-w-[10rem] whitespace-pre-wrap [overflow-wrap:anywhere]">
                         {r.comments ?? "—"}
                       </span>
                     </td>
@@ -418,8 +454,11 @@ export function DevexSurveyClient() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => removeResponse(r.id)}
-                        aria-label={`Remove response from ${r.date}`}
+                        onClick={(e) => {
+                          focusBeside(e.currentTarget.closest("tr"), () => addRef.current);
+                          removeResponse(r.id);
+                        }}
+                        aria-label={`Remove response from ${r.respondent || "anon"}, ${r.date}`}
                         className="h-7 w-7 p-0 text-sub hover:text-danger"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />

@@ -70,7 +70,7 @@ import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { undoNote } from "@/lib/utils/undo-note";
 import { EXAMPLE_LIST_ID, buildExample } from "./example";
 import { focusSoon, spinButton } from "./focus";
-import { editedEntries } from "./forms";
+import { editedEntries, editedList } from "./forms";
 import { ListsCard } from "./lists-card";
 import { toMarkdown } from "./markdown";
 import { NamesPanel } from "./names-panel";
@@ -299,21 +299,12 @@ export function PickerClient() {
   };
 
   // ── Lists ─────────────────────────────────────────────────
-  const saveList = (values: { name: string; names: string[] }, editingId?: string) => {
+  const saveList = (values: { name: string; names: string[] }, was?: PickerList) => {
     const at = new Date().toISOString();
-    if (editingId) {
+    if (was) {
       updatePicker((s) => ({
         ...s,
-        lists: s.lists.map((l) =>
-          l.id === editingId
-            ? {
-                ...l,
-                name: values.name,
-                entries: editedEntries(l.entries, values.names),
-                updatedAt: at,
-              }
-            : l
-        ),
+        lists: s.lists.map((l) => (l.id === was.id ? editedList(l, was, values, at) : l)),
       }));
     } else {
       const list: PickerList = {
@@ -324,8 +315,8 @@ export function PickerClient() {
       };
       updatePicker((s) => ({ ...s, lists: [...s.lists, list], source: list.id }));
     }
-    log(PICKER_ACTIONS.LIST_SAVED, { size: values.names.length, edited: Boolean(editingId) });
-    announce(editingId ? `Saved ${values.name}.` : `Saved ${values.name}. The wheel spins it now.`);
+    log(PICKER_ACTIONS.LIST_SAVED, { size: values.names.length, edited: Boolean(was) });
+    announce(was ? `Saved ${values.name}.` : `Saved ${values.name}. The wheel spins it now.`);
   };
 
   const deleteList = (list: PickerList) => {

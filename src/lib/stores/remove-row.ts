@@ -17,8 +17,20 @@ type RowList =
   | "hallucinations"
   | "redTeamFindings"
   | "hitlReviews"
+  | "rlhfPairs"
+  | "prompts"
+  | "models"
+  | "llmEvals"
+  | "tokenSpend"
+  | "vectorCollections"
   | "agentWorkflows"
-  | "agentNodes";
+  | "agentNodes"
+  | "prioritizations"
+  | "cynefinItems"
+  | "staceyItems"
+  | "oodaCycles"
+  | "polarities"
+  | "polarityPoles";
 
 type Cards = readonly WhiteboardObject[] | undefined;
 

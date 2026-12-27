@@ -587,6 +587,36 @@ describe("Scrum Master Growth: Scrum audit", () => {
     );
     const group = screen.getByRole("radiogroup", { name: text("sprint-goal-known") });
     expect(within(group).getAllByRole("radio")[0]).toHaveFocus();
+    // Answered, the count of missing lines no longer holds.
+    fireEvent.click(within(group).getByRole("radio", { name: "Yes" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("puts the answers back in the form when a save is undone", async () => {
+    renderPage();
+    openTab("Scrum audit");
+    await screen.findByRole("button", { name: "Save the audit" }, LOADED);
+    for (const yes of screen.getAllByRole("radio", { name: "Yes" })) fireEvent.click(yes);
+    const answer = (name: string) =>
+      within(screen.getByRole("radiogroup", { name: text("daily-goal") })).getByRole("radio", {
+        name,
+      });
+    fireEvent.click(answer("Partly"));
+    fireEvent.click(screen.getByRole("button", { name: "Save the audit" }));
+    expect(audits()).toHaveLength(1);
+    act(() => lastUndo().revert());
+    expect(audits()).toEqual([]);
+    await screen.findByRole("button", { name: "Save the audit" });
+    expect(answer("Partly")).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Save the audit" }));
+    expect(audits()[0].lines.find((l) => l.itemId === "daily-goal")!.answer).toBe("partly");
+    // A new audit starts blank all the same.
+    fireEvent.click(screen.getByRole("button", { name: "Answer the audit again" }));
+    expect(answer("Partly")).not.toBeChecked();
+    // Undone with that blank form open, the answers go in it.
+    act(() => lastUndo().revert());
+    expect(audits()).toEqual([]);
+    expect(answer("Partly")).toBeChecked();
   });
 
   it("saves Not sure as an answer, shows bars and Needs work, and shows Not sure again", async () => {

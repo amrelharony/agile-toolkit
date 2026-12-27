@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { SectionCard } from "@/components/shared/section-card";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { nextSprintName } from "@/components/sprints/sprint-picker";
@@ -67,9 +68,16 @@ import {
   windowSize,
   type TrendWindow,
 } from "./view";
+import { pText } from "@/lib/analytics/p-text";
 
-const SayDoChart = dynamic(() => import("./charts").then((m) => m.SayDoChart), { ssr: false });
-const ChurnChart = dynamic(() => import("./charts").then((m) => m.ChurnChart), { ssr: false });
+const SayDoChart = dynamic(
+  part(() => import("./charts").then((m) => m.SayDoChart)),
+  { ssr: false }
+);
+const ChurnChart = dynamic(
+  part(() => import("./charts").then((m) => m.ChurnChart)),
+  { ssr: false }
+);
 
 const TOOL_ID = "sprint-metrics";
 const NO_SERIES: SprintSeries[] = [];
@@ -83,6 +91,14 @@ const CHECKED_CAP = 200;
 
 const isOpen = (s: Sprint) => s.status === "planned" || s.status === "active";
 
+/**
+ * A name longer than its column breaks, so the table keeps its other columns
+ * in view. The cap is a width: free to break anywhere, the column shrank and
+ * split everyday words ("Personali-sation").
+ */
+const NAME_CLASS =
+  "inline-block max-w-full break-words font-medium text-text md:max-w-[8rem] lg:max-w-[16rem]";
+
 /** The trend table; in the example preview the names are plain text (its sprints aren't the team's). */
 const columnsFor = (preview: boolean): DataTableColumn<SprintTrendRow>[] => [
   {
@@ -91,12 +107,12 @@ const columnsFor = (preview: boolean): DataTableColumn<SprintTrendRow>[] => [
     primary: true,
     cell: (r) =>
       preview ? (
-        <span className="font-medium text-text">{r.sprint.name}</span>
+        <span className={NAME_CLASS}>{r.sprint.name}</span>
       ) : (
         <Link
           href={sprintHref("/sprint", r.sprint.id)}
           aria-label={`${r.sprint.name} (open in the cockpit)`}
-          className="font-medium text-text underline-offset-2 hover:text-accent hover:underline"
+          className={`${NAME_CLASS} underline-offset-2 hover:text-accent hover:underline`}
         >
           {r.sprint.name}
         </Link>
@@ -518,8 +534,8 @@ export function SprintMetricsClient() {
             <p className="text-sm text-text">
               Say/do:{" "}
               {tests.sayDo.significant
-                ? `trending ${tests.sayDo.trend} (Mann-Kendall, p = ${tests.sayDo.pValue.toFixed(2)}).`
-                : `no significant trend (Mann-Kendall, p = ${tests.sayDo.pValue.toFixed(2)}).`}
+                ? `trending ${tests.sayDo.trend} (Mann-Kendall, ${pText(tests.sayDo.pValue)}).`
+                : `no significant trend (Mann-Kendall, ${pText(tests.sayDo.pValue)}).`}
             </p>
           ) : (
             <NotEnoughData
@@ -534,8 +550,8 @@ export function SprintMetricsClient() {
             <p className="text-sm text-text">
               Scope churn:{" "}
               {tests.churn.significant
-                ? `trending ${tests.churn.trend} (Mann-Kendall, p = ${tests.churn.pValue.toFixed(2)}).`
-                : `no significant trend (Mann-Kendall, p = ${tests.churn.pValue.toFixed(2)}).`}
+                ? `trending ${tests.churn.trend} (Mann-Kendall, ${pText(tests.churn.pValue)}).`
+                : `no significant trend (Mann-Kendall, ${pText(tests.churn.pValue)}).`}
             </p>
           ) : (
             <NotEnoughData

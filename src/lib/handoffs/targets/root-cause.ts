@@ -20,6 +20,7 @@
 import { nanoid } from "nanoid";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HandoffRef, RootCauseAnalysis } from "@/lib/stores/workspace-types";
+import { shortText } from "@/lib/utils/cut-text";
 import { undoable } from "@/lib/utils/undoable";
 import { ROOT_CAUSE_ID_PREFIX, blankAnalysis, readAnalyses } from "@/lib/root-cause/model";
 import type { HandoffRoute, HandoffSource } from "../types";
@@ -114,7 +115,7 @@ export function openRootCause(src: HandoffSource): { id: string; created: boolea
   let id = "";
   undoable({
     label: rootCauseRoute.doneLabel,
-    description: `“${src.title.trim().slice(0, 40)}”`,
+    description: `“${shortText(src.title, 40)}”`,
     // Opening an analysis makes something new and destroys nothing.
     kind: "success",
     id: `handoff:root-cause:${nanoid(6)}`,

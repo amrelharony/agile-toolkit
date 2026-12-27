@@ -16,6 +16,7 @@ import {
   LoadExampleButton,
   isExampleId,
 } from "@/components/tool-frame/example-data";
+import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { generateSprintReviewPrompts } from "@/lib/ai-prompts/sprint-review";
@@ -42,6 +43,7 @@ import {
   withOldDemo,
 } from "./doc";
 import { buildExample, type ReviewExample } from "./example";
+import { focusVerdict } from "./focus";
 import { toMarkdown } from "./markdown";
 import { backlogProgress, reviewNumbers } from "./numbers";
 import type { ReviewSource } from "./types";
@@ -113,13 +115,19 @@ export function SprintReviewClient() {
           example={example}
           tab={tab}
           onTabChange={setTab}
-          onExit={() => setExample(null)}
+          onExit={() => {
+            setExample(null);
+            focusAfterClearingExample();
+          }}
         />
       ) : (
         <LiveReview
           tab={tab}
           onTabChange={setTab}
-          onLoadExample={() => setExample(buildExample())}
+          onLoadExample={() => {
+            setExample(buildExample());
+            focusVerdict();
+          }}
         />
       )}
     </ToolPageWrapper>
@@ -184,6 +192,7 @@ function LiveReview({
         else removeReview(next.id);
       },
     });
+    focusVerdict();
   }
 
   // The row Reset removes, held by this render's pair of callbacks so the
@@ -234,8 +243,14 @@ function LiveReview({
           draft={draft}
           sprintHasContent={sprintHasContent}
           onSelect={chooseSprint}
-          onOpenDraft={() => setInDraft(true)}
-          onCloseDraft={() => setInDraft(false)}
+          onOpenDraft={() => {
+            setInDraft(true);
+            focusVerdict();
+          }}
+          onCloseDraft={() => {
+            setInDraft(false);
+            focusVerdict();
+          }}
           onStartFromDraft={startSprintFromDraft}
         />
       }
@@ -348,7 +363,13 @@ function ReviewScreen({
       {scope}
 
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="min-w-0 flex-1 basis-64 text-sm font-medium text-text">{verdict}</p>
+        <p
+          data-review-verdict
+          tabIndex={-1}
+          className="min-w-0 flex-1 basis-64 text-sm font-medium text-text focus:outline-none"
+        >
+          {verdict}
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           <AiPromptGenerator config={promptConfig} />
           <ExportButton

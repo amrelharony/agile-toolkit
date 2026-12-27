@@ -2,15 +2,19 @@
 
 import { useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { MonitorPlay, X } from "lucide-react";
 import { create } from "zustand";
 import { Button } from "@/components/ui/button";
 
 // Facilitator Timers' soundboard dock: loaded the first time someone
 // presents, and shown only when it was turned on there.
-const SoundboardDock = dynamic(() => import("./soundboard-dock").then((m) => m.SoundboardDock), {
-  ssr: false,
-});
+const SoundboardDock = dynamic(
+  part(() => import("./soundboard-dock").then((m) => m.SoundboardDock), { quiet: true }),
+  {
+    ssr: false,
+  }
+);
 
 /**
  * Presentation mode, for running a ceremony on a shared screen.

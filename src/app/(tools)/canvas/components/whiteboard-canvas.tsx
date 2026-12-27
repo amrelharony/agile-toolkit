@@ -282,6 +282,8 @@ const TOGGLE_CORNER: { avoid: readonly ResizeHandle[]; over: readonly ResizeHand
   over: ["ne"],
 };
 
+/** Presenting, Tab picks nothing on the board. */
+const NOTHING_TO_TAB: readonly WhiteboardObject[] = [];
 /** Presenting shows no comment pins. */
 const NO_THREADS: ComponentProps<typeof CommentPins>["threads"] = [];
 
@@ -1360,9 +1362,10 @@ export function WhiteboardCanvas({
   useEffect(() => () => throttledSetCamera.cancel?.(), [throttledSetCamera]);
 
   // Tab goes through the objects in z order: the memoised sortedObjects,
-  // not a sort of its own on every press.
+  // not a sort of its own on every press. Presenting, Tab goes to the
+  // slides' own bar: picking an object panned the board off the slide.
   useTabNavigation({
-    objects: sortedObjects,
+    objects: presentationFrameIndex === null ? sortedObjects : NOTHING_TO_TAB,
     selection,
     size,
     camera,

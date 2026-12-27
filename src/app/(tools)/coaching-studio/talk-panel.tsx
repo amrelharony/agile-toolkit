@@ -140,15 +140,20 @@ export function TalkPanel({ handle }: TalkPanelProps) {
   const mapRef = useRef<NameMap>({});
   const answerRef = useRef<HTMLTextAreaElement>(null);
   const buttonsRef = useRef<HTMLDivElement>(null);
+  const sumRef = useRef<HTMLDivElement>(null);
   const focusNext = useRef<"answer" | "ask" | null>(null);
   const ask = useToolAi(coachNextQuestionTask);
+
+  /** The first button to ask with, or the first to sum up with once the talk asks no more. */
+  const firstButton = () =>
+    (buttonsRef.current ?? sumRef.current)?.querySelector<HTMLButtonElement>("button") ?? null;
 
   useEffect(() => {
     const want = focusNext.current;
     if (!want) return;
     focusNext.current = null;
     if (want === "answer" && answerRef.current) answerRef.current.focus();
-    else buttonsRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    else firstButton()?.focus();
   });
 
   const format = COACH_FORMATS[s.model];
@@ -509,7 +514,10 @@ export function TalkPanel({ handle }: TalkPanelProps) {
             </div>
           )}
 
-          <div className="flex flex-wrap items-start gap-2 border-t border-border pt-3">
+          <div
+            ref={sumRef}
+            className="flex flex-wrap items-start gap-2 border-t border-border pt-3"
+          >
             {sends ? (
               <AiButton
                 task={coachSumUpTask}
@@ -587,9 +595,7 @@ export function TalkPanel({ handle }: TalkPanelProps) {
               onAccept={(l) => accept([l]).length === 0}
               onAcceptAll={(items) => accept(items)}
               onDismiss={() => setOffer(null)}
-              returnFocus={() =>
-                buttonsRef.current?.querySelector<HTMLButtonElement>("button") ?? null
-              }
+              returnFocus={firstButton}
             />
           )}
           {offer && offer.tools.length > 0 && (

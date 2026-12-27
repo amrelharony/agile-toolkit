@@ -73,7 +73,7 @@ import { cfdVerdict } from "@/app/(tools)/cumulative-flow/verdict";
 import { cfdToMarkdown } from "@/app/(tools)/cumulative-flow/markdown";
 import { buildExample } from "@/app/(tools)/cumulative-flow/example";
 import { analyseWip } from "@/app/(tools)/cumulative-flow/analysis";
-import { emptySnapshot, validateSnapshot } from "@/app/(tools)/cumulative-flow/form";
+import { emptySnapshot, validateSnapshot, wipLimitError } from "@/app/(tools)/cumulative-flow/form";
 import { stageColors } from "@/app/(tools)/cumulative-flow/stage-colors";
 
 const TODAY = todayIso();
@@ -721,6 +721,29 @@ describe("typed snapshots", () => {
     undoLast();
     expect(useCFDStore.getState().entries).toHaveLength(1);
     expect(useCFDStore.getState().wipLimit).toBe(4);
+  });
+
+  it("refuses a WIP limit the store would drop, instead of saying it is set", () => {
+    // The store keeps a limit up to 100,000: past it the page said "set" and showed none.
+    expect(wipLimitError("100000")).toBeNull();
+    expect(wipLimitError("100001")).toBe("The limit can't be more than 100,000.");
+    expect(wipLimitError("0")).toMatch(/whole number from 1/);
+    expect(wipLimitError("2.5")).toMatch(/whole number from 1/);
+    expect(wipLimitError("")).toMatch(/whole number from 1/);
+  });
+
+  it("words one snapshot and a limit of 1 as one", () => {
+    useCFDStore.setState({
+      source: "typed",
+      entries: [entry("a", "2026-10-01", [5, 2, 1, 3])],
+      wipLimit: 1,
+    });
+    renderPage();
+    expect(screen.getByText(/^WIP limit set at 1 item —/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear snapshots" }));
+    expect(
+      within(screen.getByRole("dialog")).getByText(/^The one snapshot and the WIP limit go;/)
+    ).toBeInTheDocument();
   });
 
   it("keeps a snapshot and a column name typed since when the clear is undone", () => {

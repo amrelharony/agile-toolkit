@@ -29,8 +29,9 @@ export function isTypingKey(e: KeyboardEvent): boolean {
  * its first typed letters used to be read as single-key shortcuts, so
  * "Review" armed the Rectangle, then the Triangle, and wrote nothing.
  *
- * Only for what was just placed: once the selection moves, or anything is
- * pressed, letters are shortcuts again, on a selected shape too.
+ * Only for what was just placed: once the selection moves, anything is
+ * pressed, or it's been edited (Enter), letters are shortcuts again, on a
+ * selected shape too.
  *
  * Returns the call that says `id` was just placed.
  */
@@ -46,6 +47,13 @@ export function useTypeAfterPlacing(params: {
   const latest = useRef(params);
   latest.current = params;
   const placedRef = useRef<string | null>(null);
+
+  // Opened by Enter, its words are written: a letter after Esc would open
+  // it again with them all selected, and type over them.
+  const { editingObjectId } = params;
+  useEffect(() => {
+    if (editingObjectId !== null) placedRef.current = null;
+  }, [editingObjectId]);
 
   useEffect(() => {
     const onPress = () => {

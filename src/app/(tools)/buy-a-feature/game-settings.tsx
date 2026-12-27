@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { parseNumber } from "@/lib/utils/form";
 import type { BuyAFeatureGame } from "@/lib/stores/workspace-types";
 import { allocationAmount } from "@/lib/realtime/vote-room/allocation";
@@ -44,12 +45,9 @@ function SettingNumber({
   onCommit: (next: number | undefined) => void;
 }) {
   const shown = value === undefined ? "" : String(value);
-  const [draft, setDraft] = useState(shown);
+  const [draft, setDraft] = useTypedDraft(shown);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setDraft(shown);
-    setError(null);
-  }, [shown]);
+  useEffect(() => setError(null), [shown]);
 
   const commit = () => {
     const n = parseNumber(draft);
@@ -129,8 +127,7 @@ export function GameSettings({
   onChange: (patch: Partial<Pick<BuyAFeatureGame, "players" | "budgetPerPlayer" | "unit">>) => void;
 }) {
   const money = (n: number) => allocationAmount(n, unit);
-  const [unitDraft, setUnitDraft] = useState(game?.unit ?? "");
-  useEffect(() => setUnitDraft(game?.unit ?? ""), [game?.unit]);
+  const [unitDraft, setUnitDraft] = useTypedDraft(game?.unit ?? "");
   const problem = check ? budgetProblem(check, unit) : null;
   const suggested = suggestedBudget;
 

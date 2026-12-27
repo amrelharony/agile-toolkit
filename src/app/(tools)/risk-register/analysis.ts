@@ -25,6 +25,7 @@ import { closedOn, isActiveRisk, isClosedUndated, residualScore, toScale } from 
 import { isIsoDate } from "@/lib/sprints/calendar";
 import type { Risk } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
+import { pText } from "@/lib/analytics/p-text";
 
 /** The weeks the chart and the statistics read: the latest half year. */
 export const WEEK_CAP = 26;
@@ -214,13 +215,13 @@ export interface RiskAnalysis {
 /** "More risks are being raised each week (Mann-Kendall p = 0.01)." */
 export function trendSentence(raised: number[]): string {
   const t = mannKendall(raised);
-  const p = t.pValue.toFixed(2);
+  const p = pText(t.pValue);
   if (!t.significant || t.trend === "none") {
-    return `No clear trend in how many risks are raised each week (Mann-Kendall p = ${p}).`;
+    return `No clear trend in how many risks are raised each week (Mann-Kendall ${p}).`;
   }
   return t.trend === "up"
-    ? `More risks are being raised each week (Mann-Kendall p = ${p}).`
-    : `Fewer risks are being raised each week (Mann-Kendall p = ${p}).`;
+    ? `More risks are being raised each week (Mann-Kendall ${p}).`
+    : `Fewer risks are being raised each week (Mann-Kendall ${p}).`;
 }
 
 /**

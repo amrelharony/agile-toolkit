@@ -69,6 +69,7 @@ import {
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { LoopDiagram, MOVES_LABEL } from "./loop-diagram";
+import { markRootFrom } from "./mark-root";
 
 /** A native select the size of the other fields: 44 px and 16 px text on a phone (no iOS zoom). */
 const SELECT_CLASS =
@@ -103,7 +104,7 @@ export interface LoopLinkDraft {
 /** What the page says when an arrow is refused. */
 export function linkRefusalText(reason: keyof typeof LOOP_REFUSAL_TEXT): string {
   return reason === "duplicate"
-    ? "That arrow is drawn already: flip its sign below instead."
+    ? "That arrow is drawn already: flip its sign in the list instead."
     : LOOP_REFUSAL_TEXT[reason];
 }
 
@@ -247,7 +248,11 @@ function NodeRow({
           <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
         </Button>
         {isRoot ? (
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
+          <span
+            data-root-mark=""
+            tabIndex={-1}
+            className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             <Target className="h-3.5 w-3.5" aria-hidden="true" />
             Root cause
           </span>
@@ -257,7 +262,7 @@ function NodeRow({
             size="sm"
             variant="ghost"
             className="h-7 gap-1 px-2 text-xs"
-            onClick={onMarkRoot}
+            onClick={(e) => markRootFrom(e.currentTarget, onMarkRoot)}
             aria-label={`Mark “${node.text}” as the root cause`}
           >
             <Target className="h-3.5 w-3.5" aria-hidden="true" />
@@ -754,7 +759,7 @@ export function CausalLoop({
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-auto min-h-8 max-w-full gap-1 whitespace-normal px-2 py-1 text-left text-xs [overflow-wrap:anywhere]"
+                    className="h-auto md-fine:h-auto min-h-8 max-w-full gap-1 whitespace-normal px-2 py-1 text-left text-xs [overflow-wrap:anywhere]"
                     aria-label={`Add “${c.text}” to the loop`}
                     onClick={() => {
                       addNode(c.text, c.from);
@@ -804,8 +809,10 @@ export function CausalLoop({
                 >
                   {l.polarity === "same" ? "+" : "−"}
                 </span>
-                <span className="min-w-0 flex-1 break-words text-sm text-text">
-                  {linkLabel(l)}
+                {/* Its own row on a phone, with the buttons under it. */}
+                <span className="min-w-0 flex-1 basis-[calc(100%-2.5rem)] break-words text-sm text-text sm:basis-0">
+                  {/* Each end on its own, so two Arabic ones don't swap sides around the arrow. */}
+                  <bdi>{text.get(l.from) ?? "?"}</bdi> → <bdi>{text.get(l.to) ?? "?"}</bdi>
                   <span className="block text-xs text-sub">
                     {MOVES_LABEL[l.polarity]}
                     {l.delay ? " · takes time" : ""}
@@ -1005,7 +1012,11 @@ export function CausalLoop({
         {found.truncated && <p className="text-xs text-sub">{LOOPS_TRUNCATED_NOTE}</p>}
         {busiest && (
           <p className="flex flex-wrap items-center gap-2 text-xs text-text">
-            <span className="min-w-0">
+            <span
+              data-root-mark=""
+              tabIndex={-1}
+              className="min-w-0 rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [overflow-wrap:anywhere]"
+            >
               “{busiest.text}” sits in the most loops: acting there may change the most.
             </span>
             {!busiestIsRoot && (
@@ -1014,7 +1025,7 @@ export function CausalLoop({
                 size="sm"
                 variant="outline"
                 className="h-7 gap-1 px-2 text-xs"
-                onClick={() => onMarkRoot(busiest.text)}
+                onClick={(e) => markRootFrom(e.currentTarget, () => onMarkRoot(busiest.text))}
                 aria-label={`Mark the thing in the most loops, “${busiest.text}”, as the root cause`}
               >
                 <Target className="h-3.5 w-3.5" aria-hidden="true" />

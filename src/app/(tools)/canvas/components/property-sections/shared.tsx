@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type {
@@ -107,6 +107,20 @@ export function sharedValue<T>(
     if ((read(items[i]) ?? null) !== first) return null;
   }
   return first;
+}
+
+/**
+ * The key of a field that saves into the selected objects: another once an
+ * object comes in that wasn't there, so what was typed for one is never saved
+ * into the one that takes its place. While one of several goes (a teammate
+ * deletes it), the field stays, with the cursor and what's typed for the rest.
+ */
+export function useFieldKey(objects: readonly { id: string }[]): number {
+  const ids = objects.map((o) => o.id);
+  const held = useRef({ ids, key: 0 });
+  const joined = ids.some((id) => !held.current.ids.includes(id));
+  held.current = { ids, key: held.current.key + (joined ? 1 : 0) };
+  return held.current.key;
 }
 
 /** A picked swatch's check mark: dark on a light colour, light on a dark one. */

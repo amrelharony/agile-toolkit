@@ -8,15 +8,15 @@ import {
   CartesianGrid,
   Line,
   LineChart,
-  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { LIMIT_LABEL_MARGIN, PctLimitLines } from "@/components/charts/pct-limit-lines";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
-import type { AdherenceControl, AdherencePoint } from "./adherence";
+import { axisSprint, type AdherenceControl, type AdherencePoint } from "./adherence";
 
 const axis = { fill: chartTheme.axisColor, fontSize: 12 };
 
@@ -33,7 +33,13 @@ export function DodAdherenceChart({ data }: { data: AdherencePoint[] }) {
         accessibilityLayer={false}
       >
         <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
-        <XAxis dataKey="name" tick={axis} axisLine={false} tickLine={false} />
+        <XAxis
+          dataKey="name"
+          tick={axis}
+          tickFormatter={axisSprint}
+          axisLine={false}
+          tickLine={false}
+        />
         <YAxis
           domain={[0, 100]}
           tick={axis}
@@ -72,11 +78,17 @@ export function DodControlChart({
     <ResponsiveContainer width="100%" height={200}>
       <LineChart
         data={data}
-        margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
+        margin={{ top: 8, right: LIMIT_LABEL_MARGIN, left: -12, bottom: 0 }}
         accessibilityLayer={false}
       >
         <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
-        <XAxis dataKey="name" tick={axis} axisLine={false} tickLine={false} />
+        <XAxis
+          dataKey="name"
+          tick={axis}
+          tickFormatter={axisSprint}
+          axisLine={false}
+          tickLine={false}
+        />
         <YAxis
           domain={[0, 100]}
           tick={axis}
@@ -88,24 +100,7 @@ export function DodControlChart({
           contentStyle={chartTheme.tooltipStyle}
           formatter={(v) => [`${Number(v).toFixed(0)}%`, "Adherence"]}
         />
-        <ReferenceLine
-          y={control.centerLinePct}
-          stroke={chartTheme.colors.cyan}
-          strokeDasharray="2 4"
-          ifOverflow="extendDomain"
-        />
-        <ReferenceLine
-          y={control.uclPct}
-          stroke={chartTheme.colors.green}
-          strokeDasharray="2 4"
-          ifOverflow="extendDomain"
-        />
-        <ReferenceLine
-          y={control.lclPct}
-          stroke={chartTheme.colors.red}
-          strokeDasharray="2 4"
-          ifOverflow="extendDomain"
-        />
+        <PctLimitLines control={control} />
         <Line
           type="monotone"
           dataKey="pct"

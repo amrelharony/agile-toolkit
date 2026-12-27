@@ -47,10 +47,23 @@ const sounds = vi.hoisted(() => [] as string[]);
 vi.mock("@/lib/sonification/emit", () => ({
   emit: (tool: string, event: string) => sounds.push(`${tool}:${event}`),
 }));
-const exported = vi.hoisted(() => ({ markdown: "", shareState: undefined as unknown }));
+const exported = vi.hoisted(() => ({
+  markdown: "",
+  shareState: undefined as unknown,
+  rows: [] as (string | number)[][],
+}));
 vi.mock("@/components/shared/export-button", () => ({
-  ExportButton: ({ markdown, shareState }: { markdown?: string; shareState?: unknown }) => {
+  ExportButton: ({
+    markdown,
+    shareState,
+    csvData,
+  }: {
+    markdown?: string;
+    shareState?: unknown;
+    csvData?: { rows: (string | number)[][] };
+  }) => {
     exported.markdown = markdown ?? "";
+    exported.rows = csvData?.rows ?? [];
     exported.shareState = shareState;
     return null;
   },
@@ -910,6 +923,21 @@ describe("the objective card", () => {
 });
 
 describe("the quarter filter", () => {
+  it("doesn't move the quarter of an objective being added", () => {
+    useWorkspaceStore.setState({
+      okrs: [okr("a"), okr("b", { objective: "Last quarter", quarter: "2026 Q3" })],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "New objective" }));
+    const quarter = () => screen.getByLabelText(/^Quarter/, { selector: "select" });
+    expect(quarter()).toHaveValue("2026 Q4");
+    const chips = within(screen.getByRole("group", { name: "Quarter" }));
+    fireEvent.click(chips.getByRole("button", { name: /2026 Q3/ }));
+    expect(quarter()).toHaveValue("2026 Q4");
+    fireEvent.click(chips.getByRole("button", { name: /^All/ }));
+    expect(quarter()).toHaveValue("2026 Q4");
+  });
+
   it("opens on today's quarter, with chips for the others and All", () => {
     useWorkspaceStore.setState({
       okrs: [
@@ -1343,5 +1371,120 @@ describe("a page left open past midnight", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     expect(screen.getByLabelText(/^Day/)).toHaveAttribute("max", "2026-10-28");
+  });
+});
+
+describe("a form open while another tab saves", () => {
+  it("writes only what the objective's form changed", () => {
+    useWorkspaceStore.setState({ okrs: [okr("o1", { owner: "Dana", description: "Why" })] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit objective: Objective o1" }));
+    act(() =>
+      useWorkspaceStore.setState({
+        okrs: [okr("o1", { owner: "Omar", description: "Why" })],
+      })
+    );
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "Why now" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save objective" }));
+    expect(stored()[0]).toMatchObject({ owner: "Omar", description: "Why now" });
+  });
+
+  it("saves an objective's field set back or cleared after another tab changed it", () => {
+    const start = okr("o1", { owner: "Dana" });
+    const elsewhere = { ...start, owner: "Omar", description: "Why" };
+    useWorkspaceStore.setState({ okrs: [start] });
+    renderPage();
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit objective: Objective o1" }));
+      act(() => useWorkspaceStore.setState({ okrs: [elsewhere] }));
+      expect(screen.getByLabelText("Owner")).toHaveValue("Omar");
+      expect(screen.getByLabelText(/^Description/)).toHaveValue("Why");
+    };
+    open();
+    fireEvent.change(screen.getByLabelText("Owner"), { target: { value: "Dana" } });
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save objective" }));
+    expect(stored()).toEqual([start]);
+    expect(logs[0].payload).toMatchObject({ fields: ["owner", "description"] });
+    expect(screen.getByRole("button", { name: "Edit objective: Objective o1" })).toHaveFocus();
+    // Left alone, the other tab's values stay.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save objective" }));
+    expect(stored()).toEqual([elsewhere]);
+  });
+
+  it("saves a key result's target set back after another tab changed it", () => {
+    const start = kr("k1", {
+      title: "Churn",
+      direction: "increase",
+      baseline: 0,
+      target: 100,
+      current: 0,
+    });
+    const withKr = (k: KeyResult) => ({ okrs: [okr("o1", { keyResults: [k] })] });
+    const elsewhere = { ...start, target: 80, unit: "points" };
+    useWorkspaceStore.setState(withKr(start));
+    renderPage();
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit key result: Churn" }));
+      act(() => useWorkspaceStore.setState(withKr(elsewhere)));
+      expect(screen.getByLabelText(/^Target/)).toHaveValue(80);
+    };
+    open();
+    fireEvent.change(screen.getByLabelText(/^Target/), { target: { value: "100" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save key result" }));
+    expect(storedKr("o1", "k1")).toMatchObject({ target: 100, unit: "points" });
+    expect(logs[0].payload).toMatchObject({ fields: ["target"] });
+    // Left alone, the other tab's target stays.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save key result" }));
+    expect(storedKr("o1", "k1")).toMatchObject({ target: 80, unit: "points" });
+  });
+
+  it("writes only what the key result's form changed, and keeps a check-in made since", () => {
+    const start = kr("k1", { title: "Churn", unit: "%", baseline: 0, target: 100, current: 0 });
+    useWorkspaceStore.setState({ okrs: [okr("o1", { keyResults: [start] })] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit key result: Churn" }));
+    act(() =>
+      useWorkspaceStore.setState({
+        okrs: [
+          okr("o1", {
+            keyResults: [
+              {
+                ...start,
+                unit: "points",
+                target: 80,
+                current: 40,
+                checkIns: [ci("c1", TODAY, 40)],
+              },
+            ],
+          }),
+        ],
+      })
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: /^Key result/ }), {
+      target: { value: "Monthly churn" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save key result" }));
+    expect(storedKr("o1", "k1")).toMatchObject({
+      title: "Monthly churn",
+      unit: "points",
+      target: 80,
+      current: 40,
+      checkIns: [{ id: "c1" }],
+    });
+  });
+});
+
+describe("the CSV", () => {
+  it("has a row for an objective with no key results yet", () => {
+    useWorkspaceStore.setState({
+      okrs: [okr("o1", { keyResults: [kr("k1")] }), okr("o2", { owner: "Dana" })],
+    });
+    renderPage();
+    expect(exported.rows.map((r) => r[1])).toEqual(["Objective o1", "Objective o2"]);
+    expect(exported.rows[1]).toHaveLength(exported.rows[0].length);
+    expect(exported.rows[1].slice(2)).toEqual(["Dana", ...Array(11).fill("")]);
   });
 });

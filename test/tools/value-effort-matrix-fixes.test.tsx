@@ -83,3 +83,24 @@ describe("Value vs Effort: both scores or neither", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("Value vs Effort: focus after a delete", () => {
+  it("goes to a neighbour's Edit button, else the form", () => {
+    const row = (id: string, title: string, effort: number) => ({
+      id,
+      framework: "value-effort" as const,
+      title,
+      fields: { businessValue: 8, effort },
+      status: "scored" as const,
+      updatedAt: "2026-10-20T09:00:00.000Z",
+    });
+    useWorkspaceStore.setState({
+      prioritizations: [row("a", "Dark mode", 2), row("b", "Exports", 4)],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Dark mode" }));
+    expect(screen.getByRole("button", { name: "Edit Exports" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Exports" }));
+    expect(screen.getByLabelText(/Item title/)).toHaveFocus();
+  });
+});

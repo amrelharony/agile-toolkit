@@ -20,6 +20,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
 import { useToday } from "@/hooks/use-today";
@@ -70,12 +71,18 @@ import { dodMarkdown } from "./markdown";
 import { COMMON_CRITERIA } from "./starter";
 
 // Recharts loads with the charts, not the page.
-const DodAdherenceChart = dynamic(() => import("./charts").then((m) => m.DodAdherenceChart), {
-  ssr: false,
-});
-const DodControlChart = dynamic(() => import("./charts").then((m) => m.DodControlChart), {
-  ssr: false,
-});
+const DodAdherenceChart = dynamic(
+  part(() => import("./charts").then((m) => m.DodAdherenceChart)),
+  {
+    ssr: false,
+  }
+);
+const DodControlChart = dynamic(
+  part(() => import("./charts").then((m) => m.DodControlChart)),
+  {
+    ssr: false,
+  }
+);
 
 export const TOOL_ID = "dod-builder";
 
@@ -218,6 +225,8 @@ export function DodBuilderClient() {
       revert: () => write((d) => ({ ...d, items: d.items.filter((c) => !ids.has(c.id)) })),
     });
     announce(`Added ${added.length} common criteria`);
+    // The button goes with the empty state.
+    focusSoon(() => criterionControl("data-criterion-edit", added[0].id));
   };
 
   const editText = (c: DodCriterion, label: string, description: string | undefined) => {

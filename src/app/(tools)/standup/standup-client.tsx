@@ -40,6 +40,7 @@ import type {
 import { nameKey } from "@/lib/team/names";
 import { standupPlaces } from "@/lib/team-time/sun";
 import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
+import { editedOver } from "@/lib/utils/edited-over";
 import { copyToClipboard } from "@/lib/utils/export";
 import { sameStored } from "@/lib/utils/put-back";
 import { toast } from "@/lib/utils/toast";
@@ -62,6 +63,7 @@ import {
   csvRows,
   editedEntry,
   emptyDraft,
+  entryValues,
   longDay,
   personKey,
   postedEntry,
@@ -394,9 +396,13 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
   const saveEdit = (entry: StandupEntry, values: EntryValues) => {
     setEditingId(null);
     if (sameEntryText(entry, values)) return;
-    // Re-read: a blocker resolved or sent since the editor opened is kept.
+    // Re-read: a blocker resolved or sent since the editor opened is kept, and
+    // so is a part of the update changed since in another tab, unless it was
+    // edited here too.
     const fresh = currentEntries().find((e) => e.id === entry.id) ?? entry;
-    upsertStandupEntry(editedEntry(fresh, values));
+    upsertStandupEntry(
+      editedEntry(fresh, editedOver(entryValues(fresh), entryValues(entry), values))
+    );
     announce(`Saved ${entry.member}'s update`);
   };
 
@@ -848,7 +854,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
             <HistoryView
               entries={entries}
               today={today}
-              teamSize={expected.length}
+              teamSize={rosterNames.length}
               editingId={editingId}
               actions={actions}
               places={places}

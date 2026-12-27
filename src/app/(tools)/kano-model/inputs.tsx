@@ -181,7 +181,8 @@ export function KanoRowEditor({
   const form = useItemForm<MethodDraft, MethodDraft, string>({
     initial: kanoDraftFrom(ranked),
     validate: validateKanoDraft,
-    // Every input goes to the save, a blanked one as a clear.
+    // Every input goes to the save, a blanked one as a clear: one nobody
+    // typed in reads as the row does now.
     onSave: (values) => onSave(withClears(KANO, values)),
     resetOnSave: false,
   });

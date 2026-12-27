@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -94,5 +94,55 @@ describe("On-call roster: a delete can be undone", () => {
         .pages.map((p) => p.id)
         .sort()
     ).toEqual(["p1", "p2", "p3"]);
+  });
+});
+
+describe("On-call roster: a delete hands the focus on", () => {
+  const press = (button: HTMLElement) => {
+    button.focus();
+    fireEvent.click(button);
+  };
+  it("to the next shift, and to the person box after the last", async () => {
+    render(<OncallRosterClient />);
+    const shift = (person: string) =>
+      screen.getByRole("button", { name: `Remove shift for ${person}` });
+    press(shift("Ana"));
+    await waitFor(() => expect(shift("Ben")).toHaveFocus());
+    press(shift("Omar"));
+    await waitFor(() => expect(shift("Ben")).toHaveFocus());
+    press(shift("Ben"));
+    await waitFor(() => expect(screen.getByLabelText(/^Person/)).toHaveFocus());
+  });
+
+  it("to the next page in the list", async () => {
+    render(<OncallRosterClient />);
+    press(screen.getAllByRole("button", { name: "Remove page" })[0]);
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Remove page" })[0]).toHaveFocus()
+    );
+    expect(doc().pages).toHaveLength(2);
+  });
+});
+
+describe("On-call roster: the expected pages a week", () => {
+  const box = () => screen.getByLabelText<HTMLInputElement>("Expected pages per week");
+  /** Leaves the box holding `value`, unreadable when `bad` ("5-" gives ""). */
+  const leave = (value: string, bad: boolean) => {
+    Object.defineProperty(box(), "validity", { configurable: true, value: { badInput: bad } });
+    fireEvent.change(box(), { target: { value } });
+    fireEvent.blur(box());
+  };
+
+  it("keeps the saved number over one it can't read, or one below 0", () => {
+    render(<OncallRosterClient />);
+    leave("", true);
+    expect(doc().expectedPagesPerWeek).toBe(7);
+    expect(box().value).toBe("7");
+    leave("-3", false);
+    expect(doc().expectedPagesPerWeek).toBe(7);
+    expect(box().value).toBe("7");
+    // Emptied on purpose, it is cleared.
+    leave("", false);
+    expect(doc().expectedPagesPerWeek).toBeUndefined();
   });
 });

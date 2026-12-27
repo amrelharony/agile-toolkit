@@ -451,27 +451,25 @@ function startedVerdict(people: readonly Onboardee[], today: string): string {
       ? `${people[0].name} has reached every milestone.`
       : `All ${people.length} new joiners have reached every milestone.`;
   }
-  const late = active
-    .map((p) => {
-      const elapsed = dayOf(p, today) ?? 0;
-      return {
-        name: p.name,
-        n: p.milestones.filter((m) => milestoneStatus(elapsed, m) === "overdue").length,
-      };
-    })
-    .filter((x) => x.n > 0)
-    .sort((a, b) => b.n - a.n);
-  const onTrack = active.filter((p) => !late.some((l) => l.name === p.name)).map((p) => p.name);
+  const counted = active.map((p) => {
+    const elapsed = dayOf(p, today) ?? 0;
+    const count = (status: MilestoneStatus) =>
+      p.milestones.filter((m) => milestoneStatus(elapsed, m) === status).length;
+    return { name: p.name, n: count("overdue"), risky: count("at-risk") > 0 };
+  });
+  const late = counted.filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
+  const others = counted.filter((x) => x.n === 0);
   if (late.length > 0) {
     const head =
       late.length === 1
         ? `${late[0].name} has ${late[0].n} ${plural(late[0].n, "milestone", "milestones")} overdue`
         : `${names(late.map((l) => `${l.name} (${l.n})`))} have milestones overdue`;
-    const tail =
-      onTrack.length > 0
-        ? `; ${names(onTrack)} ${plural(onTrack.length, "is", "are")} on track`
-        : "";
-    return `${head}${tail}.`;
+    if (others.length === 0) return `${head}.`;
+    // The page counts a milestone at risk apart from one on track, so this does too.
+    const tail = others.some((x) => x.risky)
+      ? `${plural(others.length, "has", "have")} nothing overdue`
+      : `${plural(others.length, "is", "are")} on track`;
+    return `${head}; ${names(others.map((x) => x.name))} ${tail}.`;
   }
   const stats = onboardingStats(active, today);
   if (stats.atRisk > 0) {

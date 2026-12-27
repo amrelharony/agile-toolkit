@@ -24,6 +24,7 @@ import {
 } from "@/lib/flow-games/penny";
 import { FLOW_GAMES_LIMITS, type PennyReal, type RunOf } from "@/lib/flow-games/state";
 import { formatClock } from "@/lib/timer/dock-timer";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { RunChartView } from "./run-chart";
 
 export interface PennyActions {
@@ -71,8 +72,12 @@ export function PennyView({
   const saveSettings = (settings: PennySettings) => {
     const why = timing ? STOPWATCH_RUNNING : actions.saveSettings(settings);
     setSettingsSaved(why === null);
+    // The form starts afresh, its button with it.
+    if (why === null)
+      focusSoon(() => settingsRef.current?.querySelector<HTMLElement>('button[type="submit"]'));
     return why;
   };
+  const settingsRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   // Simulate goes once pressed: focus the timeline's batch size, where the results begin.
   const simulate = () => {
@@ -96,7 +101,9 @@ export function PennyView({
         </p>
       ) : (
         <>
-          <SettingsForm key={settingsKey} run={run} onSave={saveSettings} />
+          <div ref={settingsRef}>
+            <SettingsForm key={settingsKey} run={run} onSave={saveSettings} />
+          </div>
           {settingsSaved && (
             <p role="status" className="text-sm text-sub">
               Settings saved.
@@ -383,6 +390,7 @@ function RealCoins({
   useVisibilityTick(watch !== null, 250, () => setNow(Date.now()));
   const firstRef = useRef<HTMLButtonElement>(null);
   const startRef = useRef<HTMLButtonElement>(null);
+  const doneRef = useRef<HTMLButtonElement>(null);
   const elapsed = (t: number) => Math.round((t - (watch?.startedAt ?? t)) / 100) / 10;
   const existing = results.find((r) => r.batch === shown)?.real;
   useEffect(() => onTimingChange(watch !== null), [watch, onTimingChange]);
@@ -402,6 +410,8 @@ function RealCoins({
   const firstOut = () => {
     if (!watch || watch.firstOut !== undefined) return;
     setWatch({ ...watch, firstOut: elapsed(Date.now()) });
+    // The button goes grey: on to the next press.
+    focusSoon(() => doneRef.current);
   };
   const allDone = () => {
     if (!watch) return;
@@ -459,7 +469,7 @@ function RealCoins({
         >
           First coins out
         </Button>
-        <Button type="button" variant="outline" onClick={allDone} disabled={!watch}>
+        <Button ref={doneRef} type="button" variant="outline" onClick={allDone} disabled={!watch}>
           All done
         </Button>
         {watch && (
@@ -485,7 +495,8 @@ function RealCoins({
       )}
       {existing && !watch && (
         <StationTimes
-          key={`${shown}-${existing.stationSeconds?.join(",") ?? ""}`}
+          // Timed again, the boxes start afresh; its own save leaves them open.
+          key={`${shown}-${existing.firstOutSeconds ?? ""}-${existing.allDoneSeconds ?? ""}`}
           run={run}
           real={existing}
           onRecord={onRecord}

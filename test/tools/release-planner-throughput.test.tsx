@@ -638,6 +638,12 @@ describe("the pure parts", () => {
       ok: true,
       values: { name: "Wallets", epicId: "e1" },
     });
+    // An epic's title longer than a feature's name is cut, not refused.
+    const long = [{ id: "e1", title: "y".repeat(150) }];
+    expect(validateFeatureDraft({ name: "", items: "", epicId: "e1" }, long, 0)).toEqual({
+      ok: true,
+      values: { name: "y".repeat(120), epicId: "e1" },
+    });
     const full = validateFeatureDraft({ name: "X", items: "1", epicId: "" }, epics, 30);
     expect(full).toEqual({ ok: false, errors: { name: "The cut line holds up to 30 features." } });
   });

@@ -51,6 +51,24 @@ describe("DayInput", () => {
     expect(onCommit).toHaveBeenCalledWith("2026-04-20");
   });
 
+  it("shows the stored day again, with no message, once the field is closed", () => {
+    const { rerender, day } = setup();
+    fireEvent.change(day, { target: { value: "2027-01-01" } });
+    fireEvent.blur(day);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    rerender(
+      <DayInput
+        label="Taken on"
+        value="2026-03-01"
+        onCommit={() => {}}
+        validate={notAfter2026}
+        disabled
+      />
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(day).toHaveValue("2026-03-01");
+  });
+
   it("an emptied field reaches validate as an empty day", () => {
     const { onCommit, day } = setup();
     fireEvent.change(day, { target: { value: "" } });
@@ -76,5 +94,24 @@ describe("DayInput", () => {
       <DayInput label="Taken on" value="2026-02-02" onCommit={onCommit} validate={notAfter2026} />
     );
     expect(day.value).toBe("2026-02-02");
+  });
+
+  it("never saves a half-typed day as a cleared one", () => {
+    const onCommit = vi.fn();
+    render(<DayInput label="Due" value="2026-12-24" onCommit={onCommit} validate={() => null} />);
+    const day = screen.getByLabelText("Due") as HTMLInputElement;
+    const half = (bad: boolean) =>
+      Object.defineProperty(day, "validity", { value: { badInput: bad }, configurable: true });
+    // The month deleted: the browser gives "" and says it can't read the rest.
+    half(true);
+    fireEvent.change(day, { target: { value: "" } });
+    fireEvent.blur(day);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Finish the date, or clear it.");
+
+    // Really cleared, it is saved as none.
+    half(false);
+    fireEvent.blur(day);
+    expect(onCommit).toHaveBeenCalledWith("");
   });
 });

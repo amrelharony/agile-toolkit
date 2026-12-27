@@ -49,7 +49,9 @@ import { QualityCostClient } from "@/app/(tools)/quality-cost/quality-cost-clien
 import {
   amountLeftBehind,
   draftFromPeriod,
+  PeriodForm,
   emptyPeriodDraft,
+  followPeriod,
   keptHoursCost,
   validatePeriod,
 } from "@/app/(tools)/quality-cost/period-form";
@@ -200,6 +202,50 @@ describe("an amount switched to hours with none typed", () => {
     draft.byHours.detection = true;
     expect(amountLeftBehind(draft, "detection", PRICED)).toBeUndefined();
     expect(validatePeriod(draft, [PRICED], 80, PRICED.id, PRICED).ok).toBe(true);
+  });
+});
+
+describe("a quarter changed elsewhere while its form is open", () => {
+  const PERIOD: QualityCostPeriod = {
+    id: "qcp_a",
+    period: q(1),
+    costs: { prevention: 300, detection: 100 },
+  };
+  const elsewhere: QualityCostPeriod = {
+    ...PERIOD,
+    costs: { prevention: 500, detection: 200 },
+    hours: { prevention: 10, detection: 4 },
+  };
+
+  it("keeps a typed amount in its box, and follows the costs nobody edited", () => {
+    const onSave = vi.fn();
+    const form = (p: QualityCostPeriod) => (
+      <PeriodForm periods={[p]} editing={p} hourlyRate={50} onSave={onSave} />
+    );
+    const { rerender } = render(form(PERIOD));
+    fireEvent.change(screen.getByLabelText(/^Prevention/), { target: { value: "700" } });
+    rerender(form(elsewhere));
+    expect(screen.getByRole("textbox", { name: /^Prevention/ })).toHaveValue("700");
+    // Detection was left alone here: its hours show.
+    expect(screen.getByRole("textbox", { name: /^Detection .*hours/ })).toHaveValue("4");
+    fireEvent.click(screen.getByRole("button", { name: `Save ${q(1)}` }));
+    expect(onSave).toHaveBeenCalledWith({
+      period: q(1),
+      costs: { prevention: 700, detection: 200 },
+      hours: { detection: 4 },
+    });
+  });
+
+  it("keeps hours typed here when an amount is entered elsewhere", () => {
+    const was = draftFromPeriod(elsewhere);
+    const typed = { ...was, hours: { ...was.hours, prevention: "12" } };
+    const next = followPeriod(typed, was, draftFromPeriod({ ...PERIOD, note: "Checked" }));
+    expect(next.hours.prevention).toBe("12");
+    expect(next.byHours.prevention).toBe(true);
+    expect(next.amounts.prevention).toBe("500");
+    expect(next.byHours.detection).toBe(false);
+    expect(next.amounts.detection).toBe("100");
+    expect(next.note).toBe("Checked");
   });
 });
 

@@ -2,6 +2,7 @@
 
 import { BookOpen, CircleHelp, Compass, Keyboard, Star } from "lucide-react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,11 +19,15 @@ import { CanvasSheet } from "./canvas-sheet";
 
 // Client-only, as in ToolPageWrapper: they import most tools' stores.
 const InsightsEngine = dynamic(
-  () => import("@/components/shared/insights-engine").then((m) => m.InsightsEngine),
+  part(() => import("@/components/shared/insights-engine").then((m) => m.InsightsEngine), {
+    quiet: true,
+  }),
   { ssr: false }
 );
 const NextStepCard = dynamic(
-  () => import("@/components/tool-frame/next-step").then((m) => m.NextStepCard),
+  part(() => import("@/components/tool-frame/next-step").then((m) => m.NextStepCard), {
+    quiet: true,
+  }),
   { ssr: false }
 );
 

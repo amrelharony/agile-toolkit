@@ -47,7 +47,9 @@ function pointsCell(t: SliceTotals): string {
 /** " (5 points)" or " (XL, custom)" after a story's title; nothing when unsized. */
 function estimateNote(card: StoryMapCard): string {
   const kind = estimateKind(card.estimate);
-  if (kind === "points") return ` (${plural(estimatePoints(card.estimate) as number, "point")})`;
+  // As the card shows it: 0.25 isn't rounded.
+  const points = estimatePoints(card.estimate);
+  if (points !== undefined) return ` (${points} ${points === 1 ? "point" : "points"})`;
   if (kind === "custom") return ` (${oneLine(card.estimate)}, custom)`;
   return "";
 }
@@ -124,6 +126,34 @@ export function toMarkdown(
   });
 
   return `${lines.join("\n")}\n`;
+}
+
+/** The map as plain text for the clipboard: each slice's stories under their step, with their estimates. */
+export function toPlainText({
+  steps,
+  slices,
+}: {
+  steps: StoryMapStep[];
+  slices: StoryMapSlice[];
+}): string {
+  const lines: string[] = ["User Story Map", ""];
+  const stepNames = steps.map((s) => s.name).join(" | ");
+  lines.push(`Journey: ${stepNames}`);
+  lines.push("=".repeat(60));
+  for (const sl of slices) {
+    lines.push(`\n[${sl.name}]`);
+    for (const st of steps) {
+      const cards = sl.cards[st.id] ?? [];
+      if (cards.length === 0) continue;
+      lines.push(`  ${st.name}:`);
+      for (const c of cards) {
+        lines.push(
+          `    - ${c.title}${estimateNote(c)}${c.description ? ` (${c.description})` : ""}`
+        );
+      }
+    }
+  }
+  return lines.join("\n");
 }
 
 /**

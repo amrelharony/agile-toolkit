@@ -735,6 +735,37 @@ describe("Patterns", () => {
     expect(markOf("kaizen-pulse")!.note).toBe("Change one thing a sprint");
   });
 
+  it("keeps a note being typed when the saved one changes in another tab", async () => {
+    const m = { ...mark(), note: "First" };
+    seed(m);
+    renderPage();
+    await openPatterns();
+    const field = screen.getByLabelText("Note on Kaizen Pulse");
+    // Not being typed: the other tab's note shows.
+    act(() => seed({ ...m, note: "Second" }));
+    expect(field).toHaveValue("Second");
+    fireEvent.change(field, { target: { value: "Half a thought" } });
+    act(() => seed({ ...m, note: "Third" }));
+    expect(field).toHaveValue("Half a thought");
+  });
+
+  it("takes a note saved with a space at its end as saved, and keeps the keyboard's place", async () => {
+    seed(mark());
+    renderPage();
+    await openPatterns();
+    const field = screen.getByLabelText("Note on Kaizen Pulse");
+    fireEvent.change(field, { target: { value: "Mine " } });
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save note: Kaizen Pulse" });
+    save.focus();
+    // What Enter does: a click would count as the mouse's here, and leave the focus.
+    fireEvent.keyDown(save, { key: "Enter" });
+    act(() => save.form!.requestSubmit(save));
+    expect(field).toHaveValue("Mine");
+    expect(field).toHaveFocus();
+    act(() => seed({ ...markOf("kaizen-pulse")!, note: "Theirs" }));
+    expect(field).toHaveValue("Theirs");
+  });
+
   it("sends a mark to Retro Actions with its sourceRef, and logs it", async () => {
     seed(mark());
     renderPage();

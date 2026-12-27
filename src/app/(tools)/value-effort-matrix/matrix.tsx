@@ -32,20 +32,30 @@ export const QUADRANT_DOT: Record<ValueEffortQuadrant, string> = {
 };
 const UNPLACED_DOT = "bg-card border-2 border-sub";
 
-/** Panes, top row high value: Quick Wins (low effort), Big Bets (high effort). */
+/** The upper names sit under the row of dots at value 20, not behind it. */
+const UNDER_TOP_ROW = "pt-6 sm:pt-9";
+
+/**
+ * Panes, top row high value: Quick Wins (low effort), Big Bets (high effort).
+ * pl-7, pr-7: room beside the name for a corner dot on a phone too.
+ */
 const PANES: readonly [DragMatrixPane, DragMatrixPane, DragMatrixPane, DragMatrixPane] = [
-  { id: "quick_wins", label: VE_LABEL.quick_wins, className: "bg-success/5 text-success" },
+  {
+    id: "quick_wins",
+    label: VE_LABEL.quick_wins,
+    className: cn("bg-success/5 pl-7 text-success", UNDER_TOP_ROW),
+  },
   {
     id: "big_bets",
     label: VE_LABEL.big_bets,
-    className: "bg-accent/10 text-accent",
+    className: cn("bg-accent/10 pr-7 text-accent", UNDER_TOP_ROW),
     align: "right",
   },
-  { id: "fill_ins", label: VE_LABEL.fill_ins, className: "bg-bg text-sub" },
+  { id: "fill_ins", label: VE_LABEL.fill_ins, className: "bg-bg pl-7 text-sub" },
   {
     id: "time_wasters",
     label: VE_LABEL.time_wasters,
-    className: "bg-danger/5 text-danger",
+    className: "bg-danger/5 pr-7 text-danger",
     align: "right",
   },
 ];

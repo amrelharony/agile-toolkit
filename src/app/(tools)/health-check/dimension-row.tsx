@@ -43,7 +43,7 @@ export function TrafficDot({ light }: { light: HealthTrafficLight | null }) {
   if (!light) return <span className="text-sub">—</span>;
   return (
     <span
-      className={cn("inline-block h-4 w-4 rounded-full shadow-sm", LIGHT_BG[light])}
+      className={cn("inline-block h-4 w-4 shrink-0 rounded-full shadow-sm", LIGHT_BG[light])}
       title={LIGHT_LABEL[light]}
       role="img"
       aria-label={LIGHT_LABEL[light]}
@@ -217,11 +217,13 @@ export function DimensionRow({
           className="h-8 flex-1 text-xs"
         />
         {dim.custom && onArchive && (
-          <IconButton
-            label={`Archive ${dim.name}`}
-            icon={<Archive className="h-4 w-4" aria-hidden="true" />}
-            onClick={onArchive}
-          />
+          <span data-focus-key={`archive:${dim.key}`}>
+            <IconButton
+              label={`Archive ${dim.name}`}
+              icon={<Archive className="h-4 w-4" aria-hidden="true" />}
+              onClick={onArchive}
+            />
+          </span>
         )}
       </div>
     </li>

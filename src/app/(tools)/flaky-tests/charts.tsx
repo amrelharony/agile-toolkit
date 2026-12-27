@@ -25,7 +25,24 @@ interface SizeProps {
   height?: number;
 }
 
-const shortName = (name: string) => (name.length > 24 ? `${name.slice(0, 23)}…` : name);
+/** A word too long for one line of the axis, cut to what the line holds. */
+const cutWord = (word: string) => (word.length < 18 ? word : `${word.slice(0, 16)}…`);
+
+/**
+ * A test's name on the axis: 24 characters over two lines. A word one line
+ * can't hold goes on to the second after a ".", "/" or "_" ("LoginService."
+ * "signsTheU…"), or the chart's edge cuts off its start.
+ */
+export const shortName = (name: string) => {
+  const s = name.replace(/\S{18,}/g, (word) => {
+    const head = /^.{0,15}[./_]/.exec(word)?.[0];
+    return head ? `${head} ${cutWord(word.slice(head.length))}` : cutWord(word);
+  });
+  return s.length > 24 ? `${s.slice(0, 23).replace(/…$/, "")}…` : s;
+};
+
+/** A tooltip no wider than a phone's chart, whatever the name in it. */
+const WRAPPED = { maxWidth: 190, whiteSpace: "normal", overflowWrap: "anywhere" } as const;
 
 /** The worst offenders as horizontal bars, so long test names fit a phone. */
 export function FlakiestTestsChart({
@@ -38,6 +55,7 @@ export function FlakiestTestsChart({
   const chartMotion = useChartMotion();
   return (
     <BarChart
+      accessibilityLayer={false}
       width={width}
       height={height}
       data={data.map((d) => ({ ...d, label: shortName(d.name) }))}
@@ -61,7 +79,12 @@ export function FlakiestTestsChart({
         axisLine={false}
         tickLine={false}
       />
-      <Tooltip contentStyle={chartTheme.tooltipStyle} formatter={(v) => `${v}%`} />
+      {/* The name in full: two on the axis can be cut to the same letters. */}
+      <Tooltip
+        contentStyle={{ ...chartTheme.tooltipStyle, ...WRAPPED }}
+        labelFormatter={(label, items) => items[0]?.payload?.name ?? label}
+        formatter={(v) => `${v}%`}
+      />
       <Bar {...chartMotion} dataKey="failureRatePct" name="Failure rate" radius={[0, 4, 4, 0]}>
         {data.map((d, i) => (
           <Cell
@@ -83,6 +106,7 @@ export function WeeklyNewChart({
   const chartMotion = useChartMotion();
   return (
     <BarChart
+      accessibilityLayer={false}
       width={width}
       height={height}
       data={data}
@@ -124,7 +148,12 @@ export function WeeklyControlChart({
   const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={data} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+      {/* Right: room for the limits' names beside the plot. */}
+      <LineChart
+        accessibilityLayer={false}
+        data={data}
+        margin={{ top: 8, right: 32, left: -12, bottom: 0 }}
+      >
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
         <XAxis
           dataKey="week"

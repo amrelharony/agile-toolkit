@@ -146,7 +146,7 @@ If any of those steps fails, check:
      }
    }
    ```
-   For production, swap `AGILE_TOOLKIT_URL` to your Vercel domain.
+   For production, swap `AGILE_TOOLKIT_URL` to the live address.
 5. Restart Claude Desktop. The toolkit's actions appear as `workspace_sprint_create`, `tool_canvas_add_sticky`, `intent_start_retro_for_sprint`, etc.
 6. Try in Claude Desktop: _"List my sprints from the agile toolkit"_ → it calls `workspace_sprint_list` and shows the result.
 
@@ -170,7 +170,50 @@ If any of those steps fails, check:
 
 ---
 
-## Deploying to Vercel (optional)
+## On your own server
+
+Since late December 2026 the site runs on Amr's VPS, behind nginx. The server
+builds and publishes every push to `master` by itself, in about 14 minutes:
+
+- It does not look at GitHub's checks. Merge only when they are green.
+- It keeps the version before as the way back. Merge the next change only once
+  the last one is live, or that way back is used up.
+- `https://agile.amrelharony.com/api/health` names the commit that is live.
+
+By hand, `npm ci`, `npm run build`, then `npm start` (Node 20 or 22) serve the
+site on a local port, with the variables of `.env.example` in place **before the
+build**: every `NEXT_PUBLIC_` one is written into the code then, so changing it
+later needs a new build.
+
+What nginx has to pass on, and why:
+
+```nginx
+proxy_set_header Host              $host;         # else the forms refuse every visitor as another site
+proxy_set_header X-Real-IP         $remote_addr;  # the limits per visitor count on this address
+proxy_set_header X-Forwarded-For   $remote_addr;  # overwritten: a visitor can send their own
+proxy_set_header X-Forwarded-Proto $scheme;
+```
+
+The site's own redirects name a path, so they need no `proxy_redirect` line.
+
+Without `X-Real-IP`, every visitor shares one limit, or picks their own by
+sending the header. If the site sits behind another proxy (Cloudflare, say),
+`$remote_addr` is that proxy's address until nginx's `real_ip` module is set up.
+
+`/api/health` reads the commit from the build. A build from a copy without its
+`.git` can be told it: `BUILD_COMMIT=<sha> npm run build`.
+
+Amr's weather needs the visitor's rough place, which Vercel worked out from the
+address and a plain server doesn't. Without it `/api/mascot/weather` answers 204
+and Amr has no weather. Nothing else depends on it.
+
+The parts below about Vercel are history. Where a step says to set a variable in
+Vercel and redeploy, set it in the server's own environment, then build and
+release again.
+
+---
+
+## Deploying to Vercel (history)
 
 1. `vercel link` → connect to your Vercel project.
 2. Add the same env vars from `.env.local` in **Vercel Project Settings → Environment Variables**.
@@ -544,7 +587,7 @@ The gateway must pass `node scripts/probe-openclaw.mjs` (streaming, a tool-call 
 
 - The gateway key has been rotated since it was published as the widget token.
 
-### Variables (Vercel; you set them, nobody pastes values into chat)
+### Variables (on the server; you set them, nobody pastes values into chat)
 
 | Variable                    | What it does                                                                                                                                         |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |

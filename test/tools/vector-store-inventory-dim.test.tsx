@@ -68,4 +68,15 @@ describe("Vector Store Inventory: the dimension is a whole number above 0", () =
     expect(toasts.errors).toEqual([]);
     expect(stored()).toMatchObject([{ name: "faq", dim: 1536, docCount: 0 }]);
   });
+
+  it("doesn't save a doc count the browser can't read as 0", () => {
+    render(<VectorStoreInventoryClient />);
+    const box = screen.getByLabelText("Doc count");
+    // A browser reports "5-" in a number box as "" with validity.badInput.
+    Object.defineProperty(box, "validity", { configurable: true, value: { badInput: true } });
+    add("1536", "");
+    expect(toasts.errors).toEqual(["Doc count: enter a number, or clear it."]);
+    expect(stored()).toEqual([]);
+    expect(box).toHaveFocus();
+  });
 });

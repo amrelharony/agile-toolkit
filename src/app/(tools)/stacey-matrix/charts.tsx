@@ -26,7 +26,9 @@ export function StaceyScatterChart({ data }: { data: StaceyPoint[] }) {
   const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <ScatterChart>
+      {/* Room under the axis: its label hangs below it and was cut in half. No tab
+          stop without a name: the lists below give every item's place in text. */}
+      <ScatterChart margin={{ top: 5, right: 5, bottom: 12, left: 5 }} accessibilityLayer={false}>
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
         <XAxis
           type="number"

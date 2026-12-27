@@ -232,7 +232,7 @@ export function TimerFace({
                     </span>
                   ) : null}
                   {multi && segment && (
-                    <span className="line-clamp-2 text-sm font-medium text-text">
+                    <span className="line-clamp-2 max-w-full text-sm font-medium text-text [overflow-wrap:anywhere]">
                       {segment.label}
                     </span>
                   )}
@@ -243,13 +243,14 @@ export function TimerFace({
         </div>
 
         {!view.finished && turnTaking && (
-          <p className="text-center text-sm">
+          <p className="max-w-full text-center text-sm [overflow-wrap:anywhere]">
             {current ? (
               <>
                 <span className="text-sub">
                   {!view.started ? "Up first: " : paused ? "Paused: " : "Speaking: "}
                 </span>
-                <span className="font-medium text-accent">{current.name}</span>
+                {/* bdi: after an Arabic name the time left would read before it. */}
+                <bdi className="font-medium text-accent">{current.name}</bdi>
                 <span className="text-sub"> · </span>
                 {turnLeft < 0 ? (
                   <span className="font-medium text-warning">+{shortClock(-turnLeft)} over</span>

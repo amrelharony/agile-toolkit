@@ -291,7 +291,7 @@ export function DragMatrix<T extends DragMatrixItem>({
             {unplaced.map((s) => (
               <li
                 key={s.id}
-                className="flex min-w-0 items-center gap-1.5 rounded-full border border-border bg-card py-1 pl-1 pr-2"
+                className="flex min-w-0 items-center gap-1.5 rounded-[1.75rem] border border-border bg-card py-1 pl-1 pr-2"
               >
                 <button
                   type="button"
@@ -365,7 +365,14 @@ export function DragMatrix<T extends DragMatrixItem>({
           {panes.map((pane) => (
             <div key={pane.id} className="bg-bg">
               <div
-                className={cn("h-full p-2", pane.className, pane.align === "right" && "text-right")}
+                // Room beside the name: a dot at an axis end stands in the corner.
+                // On a phone a long name needs that room to stay on one line, so
+                // a map whose names are short asks for it (className pl-7, pr-7).
+                className={cn(
+                  "h-full p-2",
+                  pane.align === "right" ? "text-right sm:pr-10" : "sm:pl-10",
+                  pane.className
+                )}
               >
                 <div className="text-xs uppercase tracking-wider opacity-80">{pane.label}</div>
               </div>

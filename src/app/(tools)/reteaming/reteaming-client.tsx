@@ -61,6 +61,7 @@ import { reteamingToMarkdown } from "./markdown";
 import type { ReteamingHandle, ReteamingWrite } from "./reteaming-handle";
 import { ReteamingView } from "./reteaming-view";
 import { StartReteaming, type StartDraft, type StartValues } from "./start-form";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TOOL_ID = "reteaming";
 const NONE: readonly never[] = [];
@@ -225,7 +226,7 @@ export function ReteamingClient() {
         ws().upsertReteaming(r);
       }
       setSelectedId(null);
-    });
+    }, cantLoad("the example"));
   const clearExample = () => {
     let removed: Reteaming[] = [];
     undoable({

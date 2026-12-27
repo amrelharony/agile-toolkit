@@ -12,11 +12,12 @@
  * the other bets in the cycle; a refusal shows inline.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { undoNote } from "@/lib/utils/undo-note";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import type { useReturnFocus } from "@/hooks/use-return-focus";
 import { useDayPick, useToday } from "@/hooks/use-today";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import {
@@ -41,6 +42,7 @@ import {
   type ProductBetStatus,
   type ProductCanvas,
 } from "@/lib/stores/workspace-types";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { putBack } from "@/lib/utils/put-back";
 import { undoable } from "@/lib/utils/undoable";
 import { shortText } from "../boxes";
@@ -127,6 +129,8 @@ export function betSummary(pitch: ProductCanvas): string {
 }
 
 const NEW = "new";
+/** The next control can be a column away: a tap stays by the one pressed. */
+const KEEP = { keepPlace: true };
 
 /** Place in a cycle: a known one (its dates come with it) or a new one. */
 function CycleForm({
@@ -163,7 +167,7 @@ function CycleForm({
   };
 
   return (
-    <div className="space-y-2 rounded-md border border-border p-3">
+    <div className="space-y-2 rounded-md border border-border p-3" data-cycle-form="">
       <Field label="Cycle">
         {(props) => (
           <select
@@ -240,17 +244,37 @@ function CycleForm({
   );
 }
 
-export function BetControls({ pitch, writer }: { pitch: ProductCanvas; writer: BetWriter }) {
+export function BetControls({
+  pitch,
+  writer,
+  focus,
+}: {
+  pitch: ProductCanvas;
+  writer: BetWriter;
+  /** Held by what lists the pitches: a move can draw the pitch anew in another column. */
+  focus: ReturnType<typeof useReturnFocus>;
+}) {
   const [placing, setPlacing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const status = betStatusOf(pitch);
   const breaker = circuitBreaker(pitch, useToday());
   const name = shortText(pitch.title, 40);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const statusKey = `status:${pitch.id}`;
+  const placeKey = `place:${pitch.id}`;
 
   const move = (input: BetInput, undo?: string) => {
     const refused = placePitch(writer, pitch.id, input, undo ? { undo } : {});
     setProblem(refused);
+    if (!refused) focus.returnTo(statusKey, KEEP);
     return refused;
+  };
+  /** "Place in a cycle" and its form take each other's place, and focus with it. */
+  const showForm = (on: boolean) => {
+    setPlacing(on);
+    focusSoon(() =>
+      boxRef.current?.querySelector<HTMLElement>(on ? "[data-cycle-form] select" : "[data-place]")
+    );
   };
 
   const onStatus = (next: ProductBetStatus) => {
@@ -267,7 +291,7 @@ export function BetControls({ pitch, writer }: { pitch: ProductCanvas; writer: B
   };
 
   return (
-    <div className="space-y-2">
+    <div ref={boxRef} className="space-y-2">
       <p className="text-sm text-text" data-field="bet-summary">
         {betSummary(pitch)}
       </p>
@@ -310,6 +334,7 @@ export function BetControls({ pitch, writer }: { pitch: ProductCanvas; writer: B
           {(props) => (
             <select
               {...props}
+              ref={focus.refFor(statusKey)}
               className={SELECT_CLASS}
               value={status}
               onChange={(e) => onStatus(e.target.value as ProductBetStatus)}
@@ -323,7 +348,14 @@ export function BetControls({ pitch, writer }: { pitch: ProductCanvas; writer: B
           )}
         </Field>
         {!placing && (
-          <Button type="button" size="sm" variant="outline" onClick={() => setPlacing(true)}>
+          <Button
+            ref={focus.refFor(placeKey)}
+            type="button"
+            size="sm"
+            variant="outline"
+            data-place=""
+            onClick={() => showForm(true)}
+          >
             {status === "bet" ? "Move to another cycle" : "Place in a cycle"}
           </Button>
         )}
@@ -334,10 +366,13 @@ export function BetControls({ pitch, writer }: { pitch: ProductCanvas; writer: B
           world={writer.world}
           onPlace={(input) => {
             const refused = move(input);
-            if (!refused) setPlacing(false);
+            if (!refused) {
+              setPlacing(false);
+              focus.returnTo(placeKey, KEEP);
+            }
             return refused;
           }}
-          onCancel={() => setPlacing(false)}
+          onCancel={() => showForm(false)}
         />
       )}
       {problem && !placing && (

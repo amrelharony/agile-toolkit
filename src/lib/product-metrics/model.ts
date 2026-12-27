@@ -619,8 +619,8 @@ export function validateMetric(d: MetricDraft): Validation<MetricValues, MetricF
   if (unit.length > METRIC_UNIT_MAX) errors.unit = tooLong("The unit", METRIC_UNIT_MAX);
   const owner = d.owner.trim();
   if (owner.length > METRIC_OWNER_MAX) errors.owner = tooLong("The owner", METRIC_OWNER_MAX);
-  const baseline = parseNumber(d.baseline);
-  const target = parseNumber(d.target);
+  const baseline = parseNumber(numberText(d.baseline));
+  const target = parseNumber(numberText(d.target));
   if (baseline !== undefined && !Number.isFinite(baseline)) errors.baseline = "Enter a number.";
   if (target !== undefined && !Number.isFinite(target)) errors.target = "Enter a number.";
   if (
@@ -888,7 +888,10 @@ export interface FunnelView {
   stages: FunnelStage[];
   /** False when a share over 100% says the counts don't nest. */
   nested: boolean;
-  /** The lower "of the stage before" of Activation and Retention; null when not nested or not read. */
+  /**
+   * The lower "of the stage before" of Activation and Retention; null when not nested, not
+   * read, or at 100%: a stage that keeps everyone has no leak.
+   */
   leakiest: AarrrStage | null;
 }
 
@@ -981,7 +984,9 @@ export function funnelView(metrics: readonly ProductMetric[] | undefined): Funne
       (s) => (s.stage === "activation" || s.stage === "retention") && s.ofBefore !== null
     );
     candidates.sort((a, b) => (a.ofBefore as number) - (b.ofBefore as number));
-    leakiest = candidates[0]?.stage ?? null;
+    const lowest = candidates[0];
+    // As the page rounds it: "the leakiest stage, at 100%" would send people to fix nothing.
+    if (lowest && Math.round((lowest.ofBefore as number) * 100) < 100) leakiest = lowest.stage;
   }
   return { date, previousDate, stages, nested, leakiest };
 }
@@ -1012,6 +1017,18 @@ export function leakWords(funnel: FunnelView): LeakWords | null {
     share: shareOf(leak),
     against: other ? `${AARRR_LABEL[other.stage]} is at ${shareOf(other)}` : null,
   };
+}
+
+/** Why a funnel whose counts nest names no leakiest stage. */
+export function noLeakText(funnel: FunnelView): string {
+  const read = funnel.stages.filter(
+    (s) => (s.stage === "activation" || s.stage === "retention") && s.ofBefore !== null
+  );
+  if (read.length === 0) {
+    return "Add counts for Activation and Retention to find the leakiest stage.";
+  }
+  const names = read.map((s) => AARRR_LABEL[s.stage]).join(" and ");
+  return `No leak: ${names} ${read.length === 1 ? "is" : "are"} at 100% of the stage before.`;
 }
 
 /** A share as a whole percentage: "35%", or "—". */
@@ -1104,7 +1121,7 @@ export function validateFunnelPeriod(
   else if (date > latest) errors.date = "A period can't be for a day after today.";
   const counts: Partial<Record<AarrrStage, number>> = {};
   for (const stage of AARRR_STAGES) {
-    const n = parseNumber(d[stage]);
+    const n = parseNumber(numberText(d[stage]));
     if (n === undefined) continue;
     if (!Number.isInteger(n) || n < 0) errors[stage] = "Enter a whole number, 0 or more.";
     else if (!hasMetric[stage]) {

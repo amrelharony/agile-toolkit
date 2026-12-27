@@ -348,6 +348,7 @@ export function PersonaForm({
                 }
                 label="Ask Amr to draft from these interviews"
                 fallbackLabel="Draft from the interviews without AI"
+                className="max-w-full whitespace-normal"
                 disabledReason={
                   picked.length === 0
                     ? "Tick the interviews to draft from first."

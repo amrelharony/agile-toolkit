@@ -392,6 +392,18 @@ describe("the vision and Ask Amr", () => {
     expect(screen.getByText(/It shares no words with the vision/)).toBeInTheDocument();
   });
 
+  it("keeps a vision being typed when another tab saves one", async () => {
+    seed([goal()]);
+    renderPage();
+    const vision = await screen.findByLabelText("Product vision");
+    act(() => vision.focus());
+    fireEvent.change(vision, { target: { value: "Shop owners take payments anywhere" } });
+    act(() => useProductGoalPrefs.setState({ vision: "Written elsewhere" }));
+    expect(vision).toHaveValue("Shop owners take payments anywhere");
+    act(() => vision.blur());
+    expect(useProductGoalPrefs.getState().vision).toBe("Shop owners take payments anywhere");
+  });
+
   it("drafts goals without AI and fills the form, saving nothing", async () => {
     useProductGoalPrefs.setState({ vision: "Shop owners take payments anywhere." });
     renderPage();

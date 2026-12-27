@@ -804,6 +804,81 @@ describe("after review", () => {
     );
   });
 
+  it("keeps a status another tab set while the editor was open, and writes what was edited", () => {
+    seed(hyp("two", { believe: "two tabs", raisedAt: ago(5) }));
+    renderPage();
+    fireEvent.click(within(card("two tabs")).getByRole("button", { name: "Edit two tabs" }));
+    act(() => seed({ ...one("two")!, status: "running", toLearn: "learned there" }));
+    fireEvent.change(screen.getByDisplayValue("do a thing"), {
+      target: { value: "do another thing" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(one("two")).toMatchObject({
+      status: "running",
+      toLearn: "learned there",
+      willDo: "do another thing",
+    });
+  });
+
+  it("saves a status set back to what it was before another tab changed it", () => {
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const edit = () =>
+      fireEvent.click(within(card("two tabs")).getByRole("button", { name: "Edit two tabs" }));
+    const drafted = hyp("two", { believe: "two tabs", status: "drafted", raisedAt: ago(5) });
+    seed(drafted);
+    renderPage();
+    edit();
+    act(() => seed({ ...drafted, status: "running", toLearn: "learned there" }));
+    expect(screen.getByLabelText("Status")).toHaveValue("running");
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "drafted" } });
+    save();
+    expect(one("two")).toMatchObject({ status: "drafted", toLearn: "learned there" });
+    // Saved with nothing typed, the other tab's change stays.
+    edit();
+    act(() => seed({ ...drafted, status: "running" }));
+    save();
+    expect(one("two")).toMatchObject({ status: "running" });
+  });
+
+  it("keeps a day with a result and a measured number with a target, whichever tab set them", () => {
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    seed(hyp("two", { believe: "two tabs", status: "validated", resolvedAt: ago(3) }));
+    renderPage();
+    const edit = () =>
+      fireEvent.click(within(card("two tabs")).getByRole("button", { name: "Edit two tabs" }));
+    // Reopened in the other tab, so its day went; the open form shows that, and
+    // marked again here it closes today.
+    edit();
+    act(() => seed(hyp("two", { believe: "two tabs", status: "running" })));
+    expect(screen.getByLabelText("Status")).toHaveValue("running");
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "invalidated" } });
+    save();
+    expect(one("two")).toMatchObject({ status: "invalidated", resolvedAt: ago(0) });
+    // Measured in the other tab, while the target is taken out here.
+    const target = { direction: "increase" as const, value: 5, unit: "%" };
+    act(() => seed(hyp("two", { believe: "two tabs", status: "running", target })));
+    edit();
+    act(() => seed({ ...one("two")!, actual: 7 }));
+    fireEvent.change(screen.getByLabelText("The number should"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText(/^Target/), { target: { value: "" } });
+    // The number measured there shows here: it isn't dropped without a word.
+    expect(screen.getByLabelText(/^Measured result/)).toHaveValue("7");
+    save();
+    expect(one("two")).toMatchObject({ target, actual: 7 });
+    fireEvent.change(screen.getByLabelText(/^Measured result/), { target: { value: "" } });
+    save();
+    expect(one("two")).not.toHaveProperty("target");
+    expect(one("two")).not.toHaveProperty("actual");
+  });
+
+  it("moves focus to the filter once Show all is pressed and goes", () => {
+    seed(hyp("a", { believe: "an a" }), hyp("b", { believe: "a b" }));
+    renderPage();
+    fireEvent.click(screen.getByRole("radio", { name: "Validated (0)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(document.activeElement).toBe(screen.getByRole("radio", { name: "All (2)" }));
+  });
+
   it("says the Open count leaves the example out while it sits next to the team's rows", () => {
     seed(...buildExample(TODAY), hyp("mine", { status: "running" }));
     const { unmount } = renderPage();
@@ -1043,6 +1118,68 @@ describe("value checks, the A/B line and the kind filter", () => {
     });
   });
 
+  it("keeps focus by the measure once a reading or an A/B result is used and its button goes", () => {
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame"] });
+    try {
+      useWorkspaceStore.setState({ productMetrics: [metric()], abTests: [abTest()] });
+      seed(
+        hyp("v", {
+          believe: "from a metric",
+          status: "running",
+          shipped,
+          checkOn: ago(10),
+          measuredBy: { kind: "metric", metricId: "m1" },
+          target: { direction: "increase", value: 25, unit: "%", baseline: 21 },
+        }),
+        hyp("h-ab", {
+          believe: "from a test",
+          status: "running",
+          target: { direction: "increase", value: 11.5, unit: "%", baseline: 10 },
+        })
+      );
+      renderPage();
+      const press = (title: string, name: RegExp) => {
+        const b = within(card(title)).getByRole("button", { name });
+        b.focus();
+        fireEvent.click(b);
+        act(() => vi.runAllTimers());
+        expect(document.activeElement).toBe(
+          within(card(title)).getByRole("button", { name: /is measured$/ })
+        );
+      };
+      press("from a metric", /^Read the metric/);
+      press("from a test", /^Use the A\/B result/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps focus on the card when a reading is taken while its measure is being changed", () => {
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame"] });
+    try {
+      useWorkspaceStore.setState({ productMetrics: [metric()] });
+      seed(
+        hyp("v", {
+          believe: "from a metric",
+          status: "running",
+          shipped,
+          checkOn: ago(10),
+          measuredBy: { kind: "metric", metricId: "m1" },
+          target: { direction: "increase", value: 25, unit: "%", baseline: 21 },
+        })
+      );
+      renderPage();
+      const on = within(card("from a metric"));
+      fireEvent.click(on.getByRole("button", { name: /is measured$/ }));
+      act(() => vi.runAllTimers());
+      fireEvent.click(on.getByRole("button", { name: /^Read the metric/ }));
+      act(() => vi.runAllTimers());
+      expect(document.activeElement).toBe(on.getByRole("button", { name: "Edit from a metric" }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("marks a check Due past its day, and reads the metric into the result with Undo", () => {
     useWorkspaceStore.setState({ productMetrics: [metric()] });
     seed(
@@ -1145,6 +1282,34 @@ describe("value checks, the A/B line and the kind filter", () => {
     renderPage();
     await screen.findByText("Measured by Activated teams.");
     expect(screen.getByLabelText(/^Target/)).toHaveValue("30");
+  });
+
+  it("shows a measure set in another tab in an open Measured by editor, unless one is picked here", () => {
+    useWorkspaceStore.setState({ productMetrics: [metric()] });
+    const measured = (measuredBy: Hypothesis["measuredBy"]) =>
+      hyp("e", { believe: "an experiment", measuredBy });
+    seed(measured({ kind: "words", note: "fewer calls" }));
+    renderPage();
+    const c = card("an experiment");
+    const open = () =>
+      fireEvent.click(within(c).getByRole("button", { name: /how “an experiment” is measured/ }));
+    const save = () => fireEvent.click(within(c).getByRole("button", { name: "Save measure" }));
+    open();
+    act(() => seed(measured({ kind: "metric", metricId: "m1" })));
+    expect(within(c).getByLabelText("Product metric")).toHaveValue("m1");
+    save();
+    // An untouched Save puts nothing old back.
+    expect(one("e")?.measuredBy).toEqual({ kind: "metric", metricId: "m1" });
+
+    act(() => seed(measured({ kind: "words", note: "fewer calls" })));
+    open();
+    fireEvent.change(within(c).getByLabelText("How you'll tell"), {
+      target: { value: "fewer refunds" },
+    });
+    act(() => seed(measured({ kind: "metric", metricId: "m1" })));
+    expect(within(c).getByLabelText("How you'll tell")).toHaveValue("fewer refunds");
+    save();
+    expect(one("e")?.measuredBy).toEqual({ kind: "words", note: "fewer refunds" });
   });
 
   it("sets how any hypothesis is measured, from its card", () => {

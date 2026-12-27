@@ -37,6 +37,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { nameKey } from "@/lib/team/names";
 import { addToRoster, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { focusBeside, focusSoon } from "@/lib/utils/focus-soon";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import { putBackDoc, withOldIds } from "@/lib/utils/put-back-doc";
@@ -168,6 +169,7 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
   // Not a ref: a clear made after this one would write over what its Undo needs.
   let resetBefore: SkillsMatrix | undefined = undefined;
   const gridRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLDivElement>(null);
 
   /** From the Ratings missing count to the first cell it counts, in the grid's order. */
   const goToUnrated = () => {
@@ -232,8 +234,12 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
     );
   };
 
-  const removeSkill = (skillId: string) => {
+  /** The box a new skill is typed in: where the keyboard goes when a pressed control leaves with nothing beside it. */
+  const skillBox = () => addRef.current?.querySelector<HTMLElement>("input");
+
+  const removeSkill = (skillId: string, row: Element | null) => {
     const name = skillName(skillId);
+    focusBeside(row, skillBox);
     let removed: RemovedSkill | null = null;
     undoable({
       label: `Deleted “${name}”`,
@@ -482,13 +488,19 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => addListedSkills(missingSkills)}
+              onClick={(e) => {
+                addListedSkills(missingSkills);
+                // The button goes with its line. Not after a tap: the box would open the phone's keys.
+                if (e.detail === 0) focusSoon(skillBox);
+              }}
             >
               {missingSkills.length === 1 ? "Add it" : `Add all ${missingSkills.length}`}
             </Button>
           </div>
         )}
-        <SkillForm doc={doc} teamSize={columns.length} onAdd={addSkill} />
+        <div ref={addRef}>
+          <SkillForm doc={doc} teamSize={columns.length} onAdd={addSkill} />
+        </div>
       </SectionCard>
 
       {doc.skills.length === 0 ? (

@@ -141,7 +141,9 @@ export function StatCard({
               <Icon className="w-5 h-5" style={{ color: accent }} />
             </div>
           )}
-          <span className="text-xs sm:text-sm text-sub truncate">{label}</span>
+          <span className="min-w-0 line-clamp-2 break-words text-xs sm:text-sm text-sub">
+            {label}
+          </span>
         </div>
         <div className="flex items-baseline gap-1.5 flex-wrap">
           <span

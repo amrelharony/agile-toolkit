@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { CheckCircle2, LayoutTemplate } from "lucide-react";
 import type { CharterTemplateId, WorkingAgreement } from "@/lib/stores/workspace-types";
 import {
@@ -17,10 +18,13 @@ import type { TeamTimeSource } from "./template-form";
 // template opens: the page only lists them until then. A pointer or focus on
 // a template's button starts the load, so it is usually in by the click.
 const loadTemplateForm = () => import("./template-form");
-const TemplateForm = dynamic(() => loadTemplateForm().then((m) => m.TemplateForm), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Loading the template…</p>,
-});
+const TemplateForm = dynamic(
+  part(() => loadTemplateForm().then((m) => m.TemplateForm)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Loading the template…</p>,
+  }
+);
 const preloadTemplateForm = () => {
   loadTemplateForm().catch(() => {
     /* the open itself tries again, and its loading line stays */

@@ -38,7 +38,7 @@
  * never gets `teams`: team tags stay on the host's board.
  */
 
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { motion } from "framer-motion";
 import { Heart, Trash2, CheckSquare, Square, Pencil, Undo2 } from "lucide-react";
 import { SourceLink } from "@/components/handoff/source-link";
@@ -58,6 +58,8 @@ import { RETRO_ACTION_ROUTES } from "@/lib/retro/actions";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
 import { ALL_TEAMS, ALL_TEAMS_LABEL, teamIn } from "@/lib/retro/overall-format";
 import type { BoardPhase, RetroCard } from "../types";
+import { focusSoon } from "../../sprint-goal/focus";
+import { deleteCardFrom, focusGroupedCard } from "../focus";
 import { shortText } from "../helpers";
 import { OwnerField } from "./owner-field";
 
@@ -162,6 +164,8 @@ export function RetroCardItem({
   onTeamChange?: (id: string, team: string | null) => void;
 }) {
   const edit = useInlineEdit();
+  const voteRef = useRef<HTMLButtonElement>(null);
+  const unvoteRef = useRef<HTMLButtonElement>(null);
   const teamId = useId();
   const showTeam = canModerate && Boolean(teams && teams.length > 0 && onTeamChange);
   const team = teams ? (teamIn(card, teams) ?? NO_TEAM) : NO_TEAM;
@@ -198,6 +202,7 @@ export function RetroCardItem({
         highlighted && !isDiscussing ? " ring-2 ring-accent/70" : ""
       }`}
       data-highlighted={highlighted || undefined}
+      data-card-id={card.id}
     >
       {highlighted && highlightWord && (
         <span className="sr-only">Ringed for “{highlightWord}”.</span>
@@ -303,8 +308,13 @@ export function RetroCardItem({
           {/* Vote button */}
           {(phase === "vote" || (canModerate && (phase === "discuss" || phase === "actions"))) && (
             <button
+              ref={voteRef}
               type="button"
-              onClick={() => onVote(card.id)}
+              onClick={() => {
+                onVote(card.id);
+                // The last vote turns every heart off: focus goes to taking it back.
+                focusSoon(() => (voteRef.current?.disabled ? unvoteRef.current : null));
+              }}
               disabled={!canVote && phase === "vote"}
               aria-label={`${votesLabel}, vote for this card`}
               className={`relative z-10 ${CARD_ICON_TOUCH} gap-1 px-1.5 py-0.5 rounded text-xs transition-all ${
@@ -328,8 +338,13 @@ export function RetroCardItem({
           {/* Take a vote back: one of the current voter's, off this card */}
           {canUnvote && onUnvote && (
             <button
+              ref={unvoteRef}
               type="button"
-              onClick={() => onUnvote(card.id)}
+              onClick={() => {
+                onUnvote(card.id);
+                // With none left to take back this button goes: focus goes to the heart.
+                focusSoon(() => (unvoteRef.current ? null : voteRef.current));
+              }}
               aria-label={unvoteLabel}
               title={unvoteLabel}
               className={`relative z-10 ${CARD_ICON_TOUCH} p-1 rounded text-sub hover:text-accent-magenta pointer-fine:hover:bg-accent-magenta/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
@@ -342,7 +357,10 @@ export function RetroCardItem({
           {canDelete && (
             <button
               type="button"
-              onClick={() => onDelete(card.id)}
+              data-card-delete=""
+              onClick={(e) =>
+                deleteCardFrom(e.currentTarget, card.groupedWith === null, () => onDelete(card.id))
+              }
               aria-label={canModerate ? "Delete card" : "Delete my card"}
               className={`${CARD_ICON_TOUCH} opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100 p-1 text-sub hover:text-status-red transition-all`}
             >
@@ -385,10 +403,15 @@ export function RetroCardItem({
         <div className="mt-2 pt-2 border-t border-border">
           <Select
             value={card.groupedWith ?? "__none__"}
-            onValueChange={(val) => onGroup(card.id, val === "__none__" ? null : val)}
+            onValueChange={(val) => {
+              const parentId = val === "__none__" ? null : val;
+              onGroup(card.id, parentId);
+              focusGroupedCard(card.id, parentId);
+            }}
           >
             <SelectTrigger
               aria-label="Group with another card"
+              data-group-select=""
               className="min-touch-coarse h-6 text-xs bg-cardH border-border text-sub"
             >
               <SelectValue placeholder="Group with…" />

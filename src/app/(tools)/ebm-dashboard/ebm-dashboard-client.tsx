@@ -15,7 +15,7 @@
  * example" removes them. History is logged for the team's own rows only.
  */
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { nanoid } from "nanoid";
 import { Radar } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -51,6 +51,7 @@ import { putBack } from "@/lib/utils/put-back";
 import { keptNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
+import { focusInView } from "@/lib/utils/form";
 import { jsonBytes } from "@/lib/utils/json-bytes";
 import { formatMetric } from "@/lib/hypotheses/model";
 import { generateEbmDashboardPrompts } from "@/lib/ai-prompts/ebm-dashboard";
@@ -105,7 +106,7 @@ import { ideaNamed } from "@/lib/ebm/ideas";
 import { AMR_NORTH_STAR } from "@/lib/mascot/pictures/north-star";
 import { MetricForm } from "@/app/(tools)/product-metrics/metric-form";
 import { ReadingPanel } from "@/app/(tools)/product-metrics/reading-panel";
-import { AreaPanel } from "./area-panel";
+import { AreaPanel, editButtonId, readingButtonId } from "./area-panel";
 import { EbmRadar } from "./radar";
 import { LadderCard } from "./ladder";
 import { ReviewPanel } from "./reviews";
@@ -160,6 +161,29 @@ export function EbmDashboardClient() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [problem, setProblem] = useState("");
+  const editorRef = useRef<HTMLDivElement>(null);
+  /**
+   * Edit a measure, or add its readings. The editor opens above the areas, off
+   * a phone's screen: go to its first box.
+   */
+  const openEditor = (what: "edit" | "reading", id: string) => {
+    setEditingId(what === "edit" ? id : null);
+    setReadingFor(what === "reading" ? id : null);
+    requestAnimationFrame(() => {
+      const box = editorRef.current?.querySelector<HTMLElement>("input");
+      if (box) focusInView(box);
+    });
+  };
+  /** Close it, back to the measure's button that opens it. */
+  const closeEditor = () => {
+    const back = editingId ? editButtonId(editingId) : readingFor && readingButtonId(readingFor);
+    setEditingId(null);
+    setReadingFor(null);
+    requestAnimationFrame(() => {
+      const button = back ? document.getElementById(back) : null;
+      if (button) focusInView(button);
+    });
+  };
 
   const metrics = useMemo(() => usableMetrics(stored), [stored]);
   const board = useMemo(() => readBoard(boards), [boards]);
@@ -215,7 +239,7 @@ export function EbmDashboardClient() {
       area,
       ...(source ? { source } : {}),
     });
-    setReadingFor(row.id);
+    openEditor("reading", row.id);
     done(`Added “${row.name}” to ${AREA_LABEL[area]}. Add its first reading.`);
     return null;
   };
@@ -329,7 +353,7 @@ export function EbmDashboardClient() {
     if (why) return setProblem(why);
     putMetrics([merged]);
     record(EBM_DASHBOARD_ACTIONS.MEASURE_UPDATED, base.id, { metricId: base.id });
-    setEditingId(null);
+    closeEditor();
     done(`Saved “${merged.name}”.`);
   };
 
@@ -595,35 +619,37 @@ export function EbmDashboardClient() {
 
       <EbmRadar scores={scores} />
 
-      {editingMetric && (
-        <SectionCard title={`Edit “${editingMetric.name}”`}>
-          <MetricForm
-            key={editingMetric.id}
-            initial={metricDraftFor(editingMetric)}
-            id={editingMetric.id}
-            all={currentMetrics()}
-            views={false}
-            directionLockedBy={
-              editingMetric.source ? SOURCE_INFO[editingMetric.source]?.label : undefined
-            }
-            submitLabel="Save the measure"
-            onSave={saveEdit}
-            onCancel={() => setEditingId(null)}
-          />
-        </SectionCard>
-      )}
+      <div ref={editorRef} className="empty:hidden">
+        {editingMetric && (
+          <SectionCard title={`Edit “${editingMetric.name}”`}>
+            <MetricForm
+              key={editingMetric.id}
+              initial={metricDraftFor(editingMetric)}
+              id={editingMetric.id}
+              all={currentMetrics()}
+              views={false}
+              directionLockedBy={
+                editingMetric.source ? SOURCE_INFO[editingMetric.source]?.label : undefined
+              }
+              submitLabel="Save the measure"
+              onSave={saveEdit}
+              onCancel={closeEditor}
+            />
+          </SectionCard>
+        )}
 
-      {readingMetric && (
-        <ReadingPanel
-          key={readingMetric.id}
-          metric={readingMetric}
-          today={today}
-          onAdd={(v) => addReading(readingMetric, v)}
-          onImport={(rs) => importReadings(readingMetric, rs)}
-          onRemove={(r) => removeReading(readingMetric, r)}
-          onClose={() => setReadingFor(null)}
-        />
-      )}
+        {readingMetric && (
+          <ReadingPanel
+            key={readingMetric.id}
+            metric={readingMetric}
+            today={today}
+            onAdd={(v) => addReading(readingMetric, v)}
+            onImport={(rs) => importReadings(readingMetric, rs)}
+            onRemove={(r) => removeReading(readingMetric, r)}
+            onClose={closeEditor}
+          />
+        )}
+      </div>
 
       <section aria-label="Key value areas" className="space-y-3">
         <Field
@@ -651,14 +677,8 @@ export function EbmDashboardClient() {
               aiInput={aiInput}
               onAdd={(values, source) => addMeasure(area, values, source)}
               onAddIdeas={(ideas) => addIdeas(area, ideas)}
-              onReading={(m) => {
-                setEditingId(null);
-                setReadingFor(m.id);
-              }}
-              onEdit={(m) => {
-                setReadingFor(null);
-                setEditingId(m.id);
-              }}
+              onReading={(m) => openEditor("reading", m.id)}
+              onEdit={(m) => openEditor("edit", m.id)}
               onRemove={removeMeasure}
               removeWarning={removeWarning}
               onAcceptSource={(m, reading) =>

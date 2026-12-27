@@ -182,7 +182,7 @@ export default function InsightsPage() {
               icon={<Sparkles className="w-4 h-4" />}
               label="Busiest tool"
               value={stats.busiestTool}
-              titleAttr={stats.busiestTool}
+              isName
             />
           </div>
 
@@ -200,6 +200,7 @@ export default function InsightsPage() {
                 tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
                 tickLine={false}
                 axisLine={false}
+                minTickGap={16}
               />
               <YAxis
                 tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
@@ -235,7 +236,8 @@ export default function InsightsPage() {
                 <YAxis
                   type="category"
                   dataKey="name"
-                  width={90}
+                  // Holds the widest name cut to 14 letters at this size.
+                  width={104}
                   tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
                   tickLine={false}
                   axisLine={false}
@@ -274,7 +276,7 @@ export default function InsightsPage() {
                       style={{
                         backgroundColor: `color-mix(in srgb, ${ACCENT} ${Math.round(opacity * 100)}%, transparent)`,
                       }}
-                      title={`${cell.day}: ${cell.count} events`}
+                      title={`${cell.day}: ${cell.count} ${cell.count === 1 ? "event" : "events"}`}
                     >
                       <span className="sr-only">
                         {cell.day}: {cell.count} {cell.count === 1 ? "event" : "events"}
@@ -314,6 +316,7 @@ export default function InsightsPage() {
                 tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
                 tickLine={false}
                 axisLine={false}
+                minTickGap={16}
               />
               <YAxis
                 tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
@@ -347,12 +350,13 @@ function KpiCard({
   icon,
   label,
   value,
-  titleAttr,
+  isName = false,
 }: {
   icon: React.ReactNode;
   label: string;
   value: string;
-  titleAttr?: string;
+  /** The value is a tool's name: smaller, and on as many lines as it needs. */
+  isName?: boolean;
 }) {
   // @container makes this card a query parent. The label/value layout
   // adapts to the card's own width — useful when sidebar collapse changes
@@ -366,8 +370,10 @@ function KpiCard({
         <span className="truncate">{label}</span>
       </div>
       <div
-        className="mt-1 text-xl @sm:text-2xl @md:text-3xl font-data font-bold text-text truncate"
-        title={titleAttr}
+        className={cn(
+          "mt-1 @sm:text-2xl @md:text-3xl font-data font-bold text-text",
+          isName ? "text-base leading-snug break-words" : "text-xl truncate"
+        )}
       >
         {value}
       </div>

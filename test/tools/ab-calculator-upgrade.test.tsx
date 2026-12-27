@@ -642,6 +642,22 @@ describe("a saved test", () => {
     expect(find("t1")?.guardrails?.map((g) => g.name)).toEqual(["One", "Two", "Three"]);
   });
 
+  it("moves to the next guardrail as one is removed, and to Suggest checks after the last", async () => {
+    seed([saved({ guardrails: [{ name: "One" }, { name: "Two" }] })]);
+    renderPage();
+    const removeButton = (name: string) =>
+      screen.findByRole("button", { name: `Remove the guardrail ${name}` });
+    const one = await removeButton("One");
+    act(() => one.focus());
+    fireEvent.click(one);
+    const two = await removeButton("Two");
+    await waitFor(() => expect(two).toHaveFocus());
+    fireEvent.click(two);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Suggest checks" })).toHaveFocus()
+    );
+  });
+
   it("Undo of a guardrail or a check leaves the decision and the note made since", async () => {
     const [one, two, three] = ["One", "Two", "Three"].map((name) => ({ name, why: "w" }));
     seed([saved({ guardrails: [one, two] })]);
@@ -808,6 +824,38 @@ describe("first run, example and export", () => {
     expect(tests().map((t) => t.id)).toEqual(["mine"]);
     undoLast();
     expect(tests()).toHaveLength(3);
+  });
+
+  it("says 1 day, and marks thousands, on the card and in the export", () => {
+    const one = saved({ id: "one", name: "One day" });
+    const busy = { ...one, plan: { ...one.plan, dailyTraffic: 100_000 } };
+    seed([busy]);
+    renderPage();
+    expect(within(card("One day")).getByText(/; 1 day at 100,000 a day\.$/)).toBeInTheDocument();
+    expect(testsToMarkdown([busy])).toContain("1 day at 100,000 visitors a day (1 week)");
+    const slow = { ...one, plan: { ...one.plan, dailyTraffic: 1 } };
+    expect(testsToMarkdown([slow])).toMatch(/ \d,\d{3} days at 1 visitor a day \(\d,\d{3} weeks\)/);
+  });
+
+  it("exports the product metric and the hypothesis picked for a test", () => {
+    const t = saved({ id: "t", name: "Linked", metricId: "m1", hypothesisId: "h1" });
+    const metric: ProductMetric = {
+      id: "m1",
+      name: "Sign-up rate",
+      direction: "increase",
+      readings: [],
+      createdAt: "2026-10-01T00:00:00.000Z",
+      updatedAt: "2026-10-01T00:00:00.000Z",
+    };
+    const links = {
+      metrics: [metric],
+      hypotheses: [hyp("h1", { believe: "short forms convert" })],
+    };
+    const md = testsToMarkdown([t], links);
+    expect(md).toContain("- **Product metric:** Sign-up rate");
+    expect(md).toMatch(/- \*\*Hypothesis:\*\* Tests “short forms convert” · \w+/);
+    // Gone since: the export says so, as the card does.
+    expect(testsToMarkdown([t])).toContain("- **Hypothesis:** Hypothesis removed");
   });
 
   it("the example's numbers are the published ones", () => {

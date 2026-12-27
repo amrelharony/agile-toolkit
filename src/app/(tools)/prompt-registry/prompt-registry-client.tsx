@@ -16,6 +16,8 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { LongText } from "@/components/shared/long-text";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -28,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useRequiredBoxes } from "@/hooks/use-required-boxes";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { PromptVersion, Workspace } from "@/lib/stores/workspace-types";
 import { generatePromptRegistryPrompts } from "@/lib/ai-prompts/prompt-registry";
@@ -35,6 +38,8 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PROMPT_REGISTRY_ACTIONS } from "@/lib/history/event-actions";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { toast } from "@/lib/utils/toast";
+import { focusPastDisabled } from "@/lib/utils/focus-soon";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { themed, tint } from "@/lib/utils/theme-color";
 import {
   compareVersionsDesc,
@@ -45,10 +50,13 @@ import {
 
 // Lazy-load the run panel so prompt-registry stays out of the BYOK adapter
 // chunk for users who never use the Test feature.
-const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
-  ssr: false,
-  loading: () => <div className="text-xs text-sub p-2">Loading run panel…</div>,
-});
+const AiRunPanel = dynamic(
+  part(() => import("@/components/shared/ai-run-panel")),
+  {
+    ssr: false,
+    loading: () => <div className="text-xs text-sub p-2">Loading run panel…</div>,
+  }
+);
 
 const STATUSES: PromptVersion["status"][] = ["draft", "review", "production", "deprecated"];
 const STATUS_COLORS: Record<PromptVersion["status"], string> = {
@@ -165,8 +173,12 @@ export function PromptRegistryClient() {
     if (s === "deprecated") log(PROMPT_REGISTRY_ACTIONS.PROMPT_DEPRECATED, { name: p.name });
   }
 
-  function remove(id: string) {
-    removeOne(id);
+  function remove({ id, name, version }: PromptVersion) {
+    removeRowWithUndo({
+      name: `${name}@${version}`,
+      lists: ["prompts"],
+      remove: () => removeOne(id),
+    });
     log(PROMPT_REGISTRY_ACTIONS.PROMPT_REMOVED, { id });
   }
 
@@ -434,7 +446,10 @@ export function PromptRegistryClient() {
                           </Select>
                           {p.status !== "production" && (
                             <button
-                              onClick={() => publish(p)}
+                              onClick={(e) => {
+                                focusPastDisabled(e.currentTarget);
+                                publish(p);
+                              }}
                               className="text-success hover:text-success min-touch-coarse inline-flex items-center justify-center"
                               aria-label={`Publish ${label}`}
                             >
@@ -442,7 +457,14 @@ export function PromptRegistryClient() {
                             </button>
                           )}
                           <button
-                            onClick={() => remove(p.id)}
+                            data-remove-row
+                            onClick={(e) =>
+                              removeFocusedRow(
+                                e.currentTarget,
+                                () => remove(p),
+                                () => exportRef.current?.querySelector<HTMLElement>("input")
+                              )
+                            }
                             className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
                             aria-label={`Remove ${label}`}
                           >
@@ -454,8 +476,7 @@ export function PromptRegistryClient() {
                         <p className="text-xs text-sub italic mb-1">{p.changeNote}</p>
                       )}
                       <pre className="text-xs text-sub bg-surface rounded p-2 overflow-x-auto whitespace-pre-wrap">
-                        {p.body.slice(0, 400)}
-                        {p.body.length > 400 ? "…" : ""}
+                        <LongText text={p.body} max={400} of={`the body of ${label}`} />
                       </pre>
                       {/* Inline test panel — uses the user's active BYOK provider
                       to run the *full* prompt body (we don't truncate the

@@ -12,7 +12,14 @@ import { InkMoment } from "@/components/ink/ink-moment";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
-import type { KeyResultCheckIn, Okr, Sprint, SprintGoal } from "@/lib/stores/workspace-types";
+import { part } from "@/components/shared/page-part";
+import type {
+  KeyResult,
+  KeyResultCheckIn,
+  Okr,
+  Sprint,
+  SprintGoal,
+} from "@/lib/stores/workspace-types";
 import {
   confidenceTrend,
   objectiveConfidence,
@@ -38,17 +45,24 @@ import { KeyResultForm } from "./key-result-form";
 import { ConfidenceBadge, KR_DELETE_SELECTOR, KeyResultRow } from "./key-result-row";
 import { ObjectiveForm } from "./objective-form";
 import { quarterKey } from "./view";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the chart, not the page; the fixed-height box
 // reserves the space while it does.
-const ConfidenceTrendChart = dynamic(() => import("./charts").then((m) => m.ConfidenceTrendChart), {
-  ssr: false,
-  loading: () => <div className="h-[200px]" aria-hidden="true" />,
-});
-const ProgressTrendChart = dynamic(() => import("./charts").then((m) => m.ProgressTrendChart), {
-  ssr: false,
-  loading: () => <div className="h-[200px]" aria-hidden="true" />,
-});
+const ConfidenceTrendChart = dynamic(
+  part(() => import("./charts").then((m) => m.ConfidenceTrendChart)),
+  {
+    ssr: false,
+    loading: () => <div className="h-[200px]" aria-hidden="true" />,
+  }
+);
+const ProgressTrendChart = dynamic(
+  part(() => import("./charts").then((m) => m.ProgressTrendChart)),
+  {
+    ssr: false,
+    loading: () => <div className="h-[200px]" aria-hidden="true" />,
+  }
+);
 
 const OUTCOME_TONE = {
   met: "border-success/40 text-success",
@@ -57,10 +71,12 @@ const OUTCOME_TONE = {
 } as const;
 
 export interface ObjectiveHandlers {
-  onEdit: (values: ObjectiveValues) => void;
+  /** `was` is the objective as its form last read it: what the values are held against. */
+  onEdit: (was: Okr, values: ObjectiveValues) => void;
   onDelete: () => void;
   onAddKr: (values: KeyResultValues) => void;
-  onEditKr: (krId: string, values: KeyResultValues) => void;
+  /** `was` is the key result as its form last read it. */
+  onEditKr: (was: KeyResult, values: KeyResultValues) => void;
   onDeleteKr: (krId: string) => void;
   onCheckIn: (krId: string, values: Omit<KeyResultCheckIn, "id">) => void;
   onRemoveCheckIn: (krId: string, checkIn: KeyResultCheckIn) => void;
@@ -150,7 +166,7 @@ export function ObjectiveCard({
           autoFocus
           submitLabel="Save objective"
           onSave={(values) => {
-            handlers.onEdit(values);
+            handlers.onEdit(okr, values);
             returnTo.current = "edit";
             setEditing(false);
           }}
@@ -239,7 +255,7 @@ export function ObjectiveCard({
                 key={kr.id}
                 kr={kr}
                 today={today}
-                onEdit={(values) => handlers.onEditKr(kr.id, values)}
+                onEdit={(was, values) => handlers.onEditKr(was, values)}
                 onDelete={() => deleteKr(kr.id)}
                 onCheckIn={(values) => handlers.onCheckIn(kr.id, values)}
                 onRemoveCheckIn={(c) => handlers.onRemoveCheckIn(kr.id, c)}
@@ -335,8 +351,8 @@ export function ObjectiveCard({
             <AdvancedAnalysis summary="Advanced analysis: is confidence trending?">
               <p className="text-sm text-text">
                 {mk.significant && mk.trend !== "none"
-                  ? `Confidence is trending ${mk.trend === "up" ? "up" : "down"} across ${trend.length} check-in days (Mann-Kendall, p = ${mk.pValue.toFixed(3)}).`
-                  : `No clear trend across ${trend.length} check-in days (Mann-Kendall, p = ${mk.pValue.toFixed(3)}): the moves so far could be noise.`}
+                  ? `Confidence is trending ${mk.trend === "up" ? "up" : "down"} across ${trend.length} check-in days (Mann-Kendall, ${pText(mk.pValue, 3)}).`
+                  : `No clear trend across ${trend.length} check-in days (Mann-Kendall, ${pText(mk.pValue, 3)}): the moves so far could be noise.`}
               </p>
               <p className="text-xs text-sub">
                 Run from {MIN_SAMPLE.trend} check-in days; a rank test on the mean confidence per

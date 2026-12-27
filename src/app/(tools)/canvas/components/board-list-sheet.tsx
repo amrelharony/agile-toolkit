@@ -57,6 +57,7 @@ import { useCompactBoard } from "@/hooks/use-compact-board";
 import { normalizedRect } from "@/lib/geometry/bbox";
 import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { shownFor } from "@/lib/whiteboard/mind-map-layout";
 import { objectWords } from "@/lib/whiteboard/object-words";
 import { isHiddenFrom } from "@/lib/whiteboard/private-writing";
 import { kindLabel, objectText } from "@/lib/whiteboard/search";
@@ -235,14 +236,49 @@ export default function BoardListSheet({
   };
   const go = useCallback(
     (id: string) => {
-      const o = objects.find((x) => x.id === id);
-      if (!o) return;
+      const found = objects.find((x) => x.id === id);
+      if (!found) return;
+      const o = shownFor(found, objects);
       if (compact) onClose();
-      setSelection([id]);
+      setSelection([o.id]);
       view?.fitRect(normalizedRect(o), 0.5, 1);
     },
     [objects, compact, onClose, setSelection, view]
   );
+
+  // The bar and the new frame's name go once their work is done, and focus
+  // with them: it goes to a row, again when that row moves to its new
+  // section (the list follows the board a moment later). With no row left,
+  // to the section's + (searching, to the search).
+  const returnTo = useRef<{ id: string | undefined; until: number } | null>(null);
+  useEffect(() => {
+    const row = returnTo.current;
+    if (!row) return;
+    if (Date.now() > row.until) returnTo.current = null;
+    else if (!document.activeElement || document.activeElement === document.body) {
+      const list = bodyRef.current;
+      const to = row.id
+        ? list?.querySelector<HTMLElement>(`[data-list-row="${CSS.escape(row.id)}"] button`)
+        : (list?.querySelector<HTMLElement>("section button") ?? list?.querySelector("input"));
+      to?.focus({ preventScroll: true });
+    }
+  });
+  /** Call as the bar goes: focus to the first row ticked, or the one after what's deleted. */
+  const leaveBar = (deleted = false) => {
+    const rows = Array.from(
+      bodyRef.current?.querySelectorAll<HTMLElement>("[data-list-row]") ?? [],
+      (el) => el.dataset.listRow ?? ""
+    );
+    const first = Math.max(
+      0,
+      rows.findIndex((id) => selected.has(id))
+    );
+    const stays = (id: string) => !selected.has(id);
+    const id = deleted
+      ? (rows.slice(first).find(stays) ?? rows.slice(0, first).reverse().find(stays))
+      : rows[first];
+    returnTo.current = { id, until: Date.now() + 1500 };
+  };
 
   const addHere = (g: ListGroup) => {
     setPlaceAt(g.key);
@@ -293,6 +329,7 @@ export default function BoardListSheet({
                 <NameFrame
                   count={ticked.length}
                   onDone={(name) => {
+                    leaveBar();
                     setNaming(false);
                     if (!name) return;
                     edit.moveToNewFrame(name, ticked);
@@ -304,14 +341,19 @@ export default function BoardListSheet({
                   ids={ticked}
                   objects={objects}
                   places={places}
-                  onClear={() => setSelection([])}
+                  onClear={() => {
+                    leaveBar();
+                    setSelection([]);
+                  }}
                   // Moved, and the ticks go: the next lot is ticked from clean.
                   onMove={(place, name) => {
+                    leaveBar();
                     edit.moveTo(place, name, ticked);
                     setSelection([]);
                   }}
                   onNewFrame={() => setNaming(true)}
                   onSort={(by) => {
+                    leaveBar();
                     edit.groupBy(by);
                     setSelection([]);
                   }}
@@ -321,7 +363,10 @@ export default function BoardListSheet({
                     if (o) view?.fitRect(normalizedRect(o), 0.5, 1);
                     edit.editObject(id);
                   }}
-                  onDelete={() => edit.deleteSelected()}
+                  onDelete={() => {
+                    leaveBar(true);
+                    edit.deleteSelected();
+                  }}
                 />
               )
             ) : (

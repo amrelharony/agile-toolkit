@@ -65,7 +65,8 @@ export function ResponseRow({
 }: {
   response: NpsResponse;
   today: string;
-  onEdit: (values: ResponseValues) => void;
+  /** `was` is the response as its form last read it: what the values are held against. */
+  onEdit: (was: NpsResponse, values: ResponseValues) => void;
   onDelete: () => void;
   /** Filter the page by a tag. */
   onTag: (tag: string) => void;
@@ -100,7 +101,7 @@ export function ResponseRow({
           autoFocus
           submitLabel="Save response"
           onSave={(values) => {
-            onEdit(values);
+            onEdit(r, values);
             close();
           }}
           onCancel={close}

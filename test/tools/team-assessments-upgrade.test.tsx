@@ -764,6 +764,27 @@ describe("Team Assessments: results", () => {
     expect(screen.getByText("Name the round.")).toBeInTheDocument();
   });
 
+  it("keeps another device's change to a round being edited, on Save and on Undo", async () => {
+    seed(five("asmt_c", "2026-10-01", mid));
+    renderPage();
+    const editor = await screen.findByRole("region", { name: "This round" });
+    const note = within(editor).getByLabelText("Note");
+    const name = within(editor).getByLabelText("This round's name");
+    fireEvent.change(note, { target: { value: "After the reorganisation" } });
+    act(() => ws().upsertAssessmentRound({ ...rows()[0], name: "Autumn check" }));
+    expect(name).toHaveValue("Autumn check");
+    expect(note).toHaveValue("After the reorganisation");
+    fireEvent.click(within(editor).getByRole("button", { name: "Save changes" }));
+    expect(rows()[0]).toMatchObject({ name: "Autumn check", note: "After the reorganisation" });
+    // Renamed there after the save: the Undo takes only the note back.
+    const edit = lastUndo();
+    act(() => ws().upsertAssessmentRound({ ...rows()[0], name: "Late autumn" }));
+    act(() => edit.revert());
+    expect(rows()[0].name).toBe("Late autumn");
+    expect(rows()[0].note).toBeUndefined();
+    expect(note).toHaveValue("");
+  });
+
   it("undoes an edit without undoing a send made after it", async () => {
     seed(five("asmt_c", "2026-10-01", mid));
     renderPage();
@@ -1229,8 +1250,12 @@ describe("Team Assessments: Levels of conflict, just you (P3.1b)", () => {
     });
     expect(level2).toHaveLength(3);
     for (const g of level2) fireEvent.click(within(g).getByRole("radio", { name: "Often" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save my answers" }));
+    const save = screen.getByRole("button", { name: "Save my answers" });
+    act(() => save.focus());
+    fireEvent.click(save);
     await waitFor(() => expect(rows()).toHaveLength(1));
+    // Save greys out with the situation's name gone: the keyboard goes on to the view.
+    await waitFor(() => expect(screen.getByText("Just you")).toHaveFocus());
     const row = rows()[0];
     expect(row).toMatchObject({
       instrumentId: "conflict-level",

@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import type { Story, StoryGwt } from "@/lib/stores/workspace-types";
 import { storyPoints } from "@/lib/sprints/plan";
 import type { GwtWrite, StoryDetails } from "@/lib/stories/fields";
@@ -120,13 +121,10 @@ function PointsField({
   className?: string;
 }) {
   const shown = storyPoints(story) > 0 ? String(story.points) : "";
-  const [draft, setDraft] = useState(shown);
+  const [draft, setDraft] = useTypedDraft(shown);
   const [error, setError] = useState<string | undefined>();
   const errorId = useId();
-  useEffect(() => {
-    setDraft(shown);
-    setError(undefined);
-  }, [shown]);
+  useEffect(() => setError(undefined), [shown]);
   const commit = () => {
     const v = validatePoints(draft);
     if (!v.ok) {
@@ -134,6 +132,8 @@ function PointsField({
       return;
     }
     setError(undefined);
+    // Enter keeps the cursor here: "2.54" reads as the 2.5 saved.
+    setDraft(v.values ? String(v.values) : "");
     if (
       (v.values ?? 0) !== storyPoints(story) ||
       (v.values === undefined && story.points !== undefined)

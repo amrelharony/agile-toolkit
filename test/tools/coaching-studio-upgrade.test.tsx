@@ -478,9 +478,9 @@ describe("a session's steps", () => {
     clock.today = "2026-12-01";
     renderPage();
     expect(screen.getAllByText("Past its date")).toHaveLength(1);
-    fireEvent.change(screen.getByLabelText("Due day for “Ask the team”"), {
-      target: { value: "2026-12-03" },
-    });
+    const due = screen.getByLabelText("Due day for “Ask the team”");
+    fireEvent.change(due, { target: { value: "2026-12-03" } });
+    fireEvent.blur(due);
     expect(byId("csession_1").sections.will[0].due).toBe("2026-12-03");
     expect(screen.getByText("by 3 Dec 2026")).toBeInTheDocument();
     expect(screen.getByText(/1 action past its date/)).toBeInTheDocument();
@@ -491,6 +491,27 @@ describe("a session's steps", () => {
     expect(screen.queryByText(/past its date/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Open again" }));
     expect(screen.getAllByText("Past its date")).toHaveLength(1);
+  });
+
+  it("keeps a saved due day while a day is half typed, and clears it only when emptied", () => {
+    useWorkspaceStore.setState({
+      coachingSessions: [
+        session({ sections: { will: [item("w1", "Ask the team", { due: "2026-12-10" })] } }),
+      ],
+    });
+    renderPage();
+    const due = screen.getByLabelText("Due day for “Ask the team”");
+    // A browser reports a day with a part missing as "" with validity.badInput.
+    const half = (bad: boolean) =>
+      Object.defineProperty(due, "validity", { configurable: true, value: { badInput: bad } });
+    half(true);
+    fireEvent.change(due, { target: { value: "" } });
+    fireEvent.blur(due);
+    expect(byId("csession_1").sections.will[0].due).toBe("2026-12-10");
+    expect(screen.getByRole("alert")).toHaveTextContent("Finish the date, or clear it.");
+    half(false);
+    fireEvent.blur(due);
+    expect(byId("csession_1").sections.will[0]).not.toHaveProperty("due");
   });
 
   it("marks a session done (logged, with Amr's cheer), reads only, then opens again", () => {
@@ -698,6 +719,22 @@ describe("opening something saved keeps a half-filled new form", () => {
     expect(sessions()).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     expect(title()).toHaveValue("");
+  });
+});
+
+describe("Cancel on a new form", () => {
+  it("goes back to the button that opened it", async () => {
+    useWorkspaceStore.setState({
+      coachingSessions: [session()],
+      coachingAgreements: [agreement()],
+    });
+    renderPage();
+    for (const name of ["New session", "New agreement"]) {
+      if (name === "New agreement") openTab("Agreements");
+      fireEvent.click(screen.getByRole("button", { name }));
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.getByRole("button", { name })).toHaveFocus());
+    }
   });
 });
 
@@ -982,9 +1019,48 @@ describe("agreements", () => {
     expect(day).toHaveFocus();
     expect(day).toHaveAccessibleDescription("Set the next review day.");
     fireEvent.change(day, { target: { value: "2027-01-15" } });
+    fireEvent.blur(day);
     expect(agreementById("cagree_1").reviewOn).toBe("2027-01-15");
     expect(screen.queryByText("Set the next review day.")).toBeNull();
     expect(screen.getByText(/Next review 15 Jan 2027/)).toBeInTheDocument();
+  });
+
+  it("keeps the review day while a day is half typed", () => {
+    useWorkspaceStore.setState({ coachingAgreements: [agreement({ reviewOn: "2026-12-10" })] });
+    renderPage();
+    openTab("Agreements");
+    const day = screen.getByLabelText("Next review");
+    Object.defineProperty(day, "validity", { configurable: true, value: { badInput: true } });
+    fireEvent.change(day, { target: { value: "" } });
+    fireEvent.blur(day);
+    expect(agreementById("cagree_1").reviewOn).toBe("2026-12-10");
+    expect(screen.getByRole("alert")).toHaveTextContent("Finish the date, or clear it.");
+  });
+
+  it("keeps a keyboard's place as an agreement's status changes", async () => {
+    useWorkspaceStore.setState({
+      coachingAgreements: [
+        agreement({
+          parties: [
+            { role: "coach", name: "Me", agreedAt: AT },
+            { role: "coachee", name: "Sam", agreedAt: AT },
+          ],
+        }),
+      ],
+    });
+    renderPage();
+    openTab("Agreements");
+    for (const [name, line] of [
+      ["Mark agreed", /^Agreed/],
+      ["End agreement", /^Ended/],
+      ["Reopen", /^Agreed/],
+      ["Back to draft", /^A draft/],
+    ] as const) {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+      await waitFor(() => expect(document.activeElement).toHaveTextContent(line));
+    }
   });
 
   it("keeps the review day when a review is logged before it", () => {

@@ -21,6 +21,7 @@ import { CloseSprintDialog, type CarryOverPlan } from "@/components/sprints/clos
 import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 import { nextSprintName } from "@/components/sprints/sprint-picker";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -48,7 +49,7 @@ import { changepointMarkers as buildChangepointMarkers } from "./changepoints";
 import { forecastChartText, velocityChartText } from "./chart-text";
 import type { VelocityChartRow } from "./charts";
 import { buildExample, type VelocityExample } from "./example";
-import { SprintRow, validatePoints } from "./sprint-row";
+import { POINTS_ERROR, SprintRow, validatePoints } from "./sprint-row";
 import { velocityVerdict } from "./verdict";
 import {
   completedPointsPatch,
@@ -60,15 +61,22 @@ import {
   toVelocityRows,
   velocitySummary,
 } from "./view";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the chart, not the page; the chart boxes reserve the
 // space while it does.
-const VelocityChart = dynamic(() => import("./charts").then((m) => m.VelocityChart), {
-  ssr: false,
-});
-const ForecastChart = dynamic(() => import("./charts").then((m) => m.ForecastChart), {
-  ssr: false,
-});
+const VelocityChart = dynamic(
+  part(() => import("./charts").then((m) => m.VelocityChart)),
+  {
+    ssr: false,
+  }
+);
+const ForecastChart = dynamic(
+  part(() => import("./charts").then((m) => m.ForecastChart)),
+  {
+    ssr: false,
+  }
+);
 
 const NO_PLANS: CapacityPlan[] = [];
 const NO_STORIES: Story[] = [];
@@ -386,7 +394,10 @@ export function VelocityClient() {
   const planInput = useRef<HTMLInputElement>(null);
   const planNext = (e: React.FormEvent) => {
     e.preventDefault();
-    const check = validatePoints(planDraft, true);
+    // Text a number box can't read ("5-") comes as blank, which here means the velocity.
+    const check = planInput.current?.validity?.badInput
+      ? { ok: false as const, error: POINTS_ERROR }
+      : validatePoints(planDraft, true);
     if (!check.ok) {
       setPlanError(check.error);
       // Submitted with the button: take the user to the field that's wrong.
@@ -680,8 +691,8 @@ export function VelocityClient() {
         {trendTest ? (
           <p className="text-sm text-text">
             {trendTest.significant
-              ? `Mann-Kendall: velocity is trending ${trendTest.trend} (p = ${trendTest.pValue.toFixed(2)}). The forecast is an average of recent sprints, so expect the next one nearer its ${trendTest.trend === "up" ? "upper" : "lower"} end.`
-              : `Mann-Kendall: no significant trend over ${plural(n, "finished sprint")} (p = ${trendTest.pValue.toFixed(2)}).`}
+              ? `Mann-Kendall: velocity is trending ${trendTest.trend} (${pText(trendTest.pValue)}). The forecast is an average of recent sprints, so expect the next one nearer its ${trendTest.trend === "up" ? "upper" : "lower"} end.`
+              : `Mann-Kendall: no significant trend over ${plural(n, "finished sprint")} (${pText(trendTest.pValue)}).`}
           </p>
         ) : (
           <NotEnoughData

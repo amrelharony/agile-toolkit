@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -460,6 +460,71 @@ describe("Premortem: vote", () => {
     expect(
       screen.getByText(/^“Charlie” and “Delta” tie at the cut-off\. Add a vote/)
     ).toBeInTheDocument();
+  });
+
+  it("keeps the dots per person when the box holds text that isn't a number", () => {
+    seed(pm({ phase: "vote", dotsPerPerson: 3, causes: [cause("a", "Alpha")] }));
+    renderPremortem();
+    const dots = screen.getByLabelText("Dots per person");
+    // "5-": the browser gives "" and says it can't read the box.
+    Object.defineProperty(dots, "validity", { value: { badInput: true }, configurable: true });
+    fireEvent.change(dots, { target: { value: "" } });
+    fireEvent.blur(dots);
+    expect(screen.getByText("Use a whole number from 1 to 99.")).toBeInTheDocument();
+    expect(stored().premortems[0].dotsPerPerson).toBe(3);
+  });
+
+  it("never writes old dots per person back over the ones another tab set", () => {
+    const vote = (dotsPerPerson: number) =>
+      seed(pm({ phase: "vote", dotsPerPerson, causes: [cause("a", "Alpha")] }));
+    vote(3);
+    renderPremortem();
+    const dots = screen.getByLabelText("Dots per person");
+    vote(5);
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: KEY, newValue: localStorage.getItem(KEY) })
+      );
+    });
+    expect(dots).toHaveValue(5);
+    act(() => dots.focus());
+    act(() => dots.blur());
+    expect(stored().premortems[0].dotsPerPerson).toBe(5);
+  });
+
+  it("moves focus on when the control just pressed goes or is disabled", async () => {
+    const rated = { likelihood: 3, impact: 3 };
+    seed(
+      pm({
+        phase: "vote",
+        causes: [
+          cause("a", "Alpha", { votes: 1, ...rated }),
+          cause("b", "Bravo", { votes: 1, ...rated }),
+        ],
+      }),
+      pm({ id: "p2", title: "Second" })
+    );
+    renderPremortem();
+    fireEvent.click(screen.getByRole("button", { name: "Take a vote from “Alpha”" }));
+    expect(screen.getByRole("button", { name: "Add a vote to “Alpha”" })).toHaveFocus();
+
+    fireEvent.click(screen.getByRole("button", { name: "Step 4 of 4: Act" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send the top 2 to the Risk Register" }));
+    await waitFor(() =>
+      expect(screen.getByText("All of the top 2 are in the Risk Register.")).toHaveFocus()
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete “Bravo”" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Delete “Alpha”" })).toHaveFocus()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete “Alpha”" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Step 4 of 4: Act" })).toHaveFocus()
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete the premortem “Checkout launch”" }));
+    expect(screen.getByRole("combobox", { name: "Premortem" })).toHaveFocus();
   });
 
   it("clears every vote only after asking, and Undo puts them back", () => {

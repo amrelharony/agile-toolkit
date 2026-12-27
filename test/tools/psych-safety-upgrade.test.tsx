@@ -21,6 +21,7 @@ import {
   compareRounds,
   countsFromAnswers,
   countsFromVoteResult,
+  defaultRoundName,
   psychSafetyQuestionnaire,
   roundResult,
   roundsOf,
@@ -234,6 +235,14 @@ describe("the instrument", () => {
     expect(withoutRound(log, "r1")?.responses).toHaveLength(2);
     expect(withoutRound(log, LEGACY_ROUND_ID)?.responses).toEqual([]);
     expect(withoutRound(log, "nope")).toBeNull();
+    // Two rounds so far, one of them already "Round 3": the next is not a second one.
+    expect(defaultRoundName(log)).toBe("Round 3");
+    expect(
+      defaultRoundName({
+        ...log,
+        rounds: [round("r1", "2026-10-01", flat(5), 5, { name: "Round 3" })],
+      })
+    ).toBe("Round 4");
   });
 
   it("checks typed counts like the count entry: whole numbers, 5 people, no more answers than people", () => {

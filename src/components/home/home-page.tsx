@@ -11,6 +11,7 @@ import { HomeSearch } from "@/components/home/home-search";
 import { JobLauncher } from "@/components/home/job-launcher";
 import { ContinueSection } from "@/components/home/continue-section";
 import { ToolSections } from "@/components/home/tool-sections";
+import { part } from "@/components/shared/page-part";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { LoadingSprints } from "@/components/sprints/start";
 import { AMR_SHELF } from "@/lib/mascot/pictures/shelf";
@@ -30,11 +31,13 @@ import { cn } from "@/lib/utils";
 // cockpit (the sprint tools' code) and the insight rules (most tools' stores)
 // load in chunks of their own once the page is up, off home's first download.
 const SprintCockpit = dynamic(
-  () => import("@/app/(tools)/sprint/cockpit").then((m) => m.SprintCockpit),
+  part(() => import("@/app/(tools)/sprint/cockpit").then((m) => m.SprintCockpit)),
   { ssr: false, loading: () => <LoadingSprints tall /> }
 );
 const InsightsEngine = dynamic(
-  () => import("@/components/shared/insights-engine").then((m) => m.InsightsEngine),
+  part(() => import("@/components/shared/insights-engine").then((m) => m.InsightsEngine), {
+    quiet: true,
+  }),
   { ssr: false }
 );
 
@@ -151,7 +154,7 @@ export function HomePage({
         id="all-tools"
         aria-labelledby="all-tools-heading"
         tabIndex={-1}
-        className="scroll-mt-20 space-y-4"
+        className="scroll-mt-6 space-y-4"
       >
         <h2 id="all-tools-heading" className="font-display text-lg font-semibold text-text">
           All {toolCount} tools, by job

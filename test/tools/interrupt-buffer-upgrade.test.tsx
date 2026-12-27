@@ -183,6 +183,39 @@ describe("the buffer", () => {
     expect(ws().sprints[0].interruptBuffer).toBeUndefined();
   });
 
+  it("keeps a number being typed when another tab saves the buffer, with its unit", async () => {
+    seed([sprint({ interruptBuffer: { pct: 20 } })]);
+    renderPage();
+    // Untouched, the form shows what another tab saved, the unit with the number.
+    const mode = await screen.findByLabelText("Keep for interrupts");
+    act(() => seed([sprint({ interruptBuffer: { pct: 15 } })]));
+    expect(screen.getByLabelText("Buffer share (%)")).toHaveValue(15);
+    type("Buffer share (%)", "25");
+    act(() => seed([sprint({ interruptBuffer: { points: 4 } })]));
+    expect(mode).toHaveValue("pct");
+    expect(screen.getByLabelText("Buffer share (%)")).toHaveValue(25);
+    fireEvent.click(screen.getByRole("button", { name: "Save the buffer" }));
+    expect(ws().sprints[0].interruptBuffer).toEqual({ pct: 25 });
+    // Saved, it follows again.
+    act(() => seed([sprint({ interruptBuffer: { points: 4 } })]));
+    expect(mode).toHaveValue("points");
+    expect(screen.getByLabelText("Buffer points")).toHaveValue(4);
+  });
+
+  it("shows the number as it was kept, and starts again for another sprint", async () => {
+    seed([sprint({ interruptBuffer: { pct: 20 } })]);
+    renderPage();
+    await screen.findByLabelText("Keep for interrupts");
+    type("Buffer share (%)", "12.345");
+    fireEvent.click(screen.getByRole("button", { name: "Save the buffer" }));
+    expect(screen.getByLabelText("Buffer share (%)")).toHaveValue(12.3);
+    type("Buffer share (%)", "40");
+    // The next sprint starts elsewhere: the page moves on to it.
+    const next = sprint({ id: "s2", name: "Sprint 8", interruptBuffer: { points: 3 } });
+    act(() => seed([sprint({ status: "completed", interruptBuffer: { pct: 12.3 } }), next]));
+    expect(screen.getByLabelText("Buffer points")).toHaveValue(3);
+  });
+
   it("reads the same as the buffer field in Sprint Planning", () => {
     // The select, its choices and the number box, as a person reads them.
     const words = (root: HTMLElement) => {

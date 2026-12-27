@@ -11,6 +11,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -55,13 +56,18 @@ import { AMR_A11Y } from "@/lib/mascot/pictures/a11y";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
 import { tint } from "@/lib/utils/theme-color";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
+import { focusAfterRemoval } from "../sprint-goal/focus";
 import { CriterionInput, FoundOnField, IssueEditor, foundError } from "./issue-editor";
 
 // Recharts loads with the chart, not the page. ChartCard reserves the
 // chart's height while the chunk loads.
-const A11yOpenIssuesChart = dynamic(() => import("./charts").then((m) => m.A11yOpenIssuesChart), {
-  ssr: false,
-});
+const A11yOpenIssuesChart = dynamic(
+  part(() => import("./charts").then((m) => m.A11yOpenIssuesChart)),
+  {
+    ssr: false,
+  }
+);
 
 /* ── Types ──────────────────────────────────────────────────────────────── */
 
@@ -127,6 +133,8 @@ export function A11yTrackerClient() {
   const [state, setState] = useA11yTracker();
   const { log } = useHistoryLogger("a11y-tracker");
   const chartRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
   // "" in the first HTML, built on another day: a date box's latest day
   // would stay stuck on it.
   const day = useClientToday();
@@ -141,8 +149,14 @@ export function A11yTrackerClient() {
   const [foundOn, setFoundOn] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
 
+  const needs = useRequiredBoxes(
+    formRef,
+    { component, wcagCriterion },
+    { component: "Name the component.", wcagCriterion: "Enter a criterion." }
+  );
+
   const addIssue = () => {
-    if (!component.trim() || !wcagCriterion.trim() || foundError(foundOn || today, today)) return;
+    if (!needs.filled() || foundError(foundOn || today, today)) return;
     const issue: A11yIssue = {
       id: crypto.randomUUID(),
       component: component.trim(),
@@ -355,7 +369,8 @@ export function A11yTrackerClient() {
               i.severity,
               i.status,
               i.openedAt,
-              i.resolvedAt ?? "",
+              // Opened again it isn't fixed, though it keeps the day of the last fix.
+              i.status === "resolved" ? (i.resolvedAt ?? "") : "",
               ageDays(i, today),
               i.description ?? "",
             ]),
@@ -411,7 +426,7 @@ export function A11yTrackerClient() {
       <SectionCard title="Log a11y issue" icon={Eye} className="mb-6 bg-surface border-border">
         {/* Disabled until hydration: text typed earlier would be lost. */}
         <ReadyFieldset>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div ref={formRef} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="space-y-1">
               <Label htmlFor="a11y-component" className="text-xs text-sub">
                 Component
@@ -422,13 +437,25 @@ export function A11yTrackerClient() {
                 onChange={(e) => setComponent(e.target.value)}
                 placeholder="Header, ProductCard, Modal..."
                 className="bg-bg border-border"
+                aria-invalid={needs.missing.component ? true : undefined}
+                aria-describedby={needs.missing.component ? "a11y-component-error" : undefined}
               />
+              {needs.missing.component && (
+                <p id="a11y-component-error" role="alert" className="text-xs text-danger">
+                  {needs.missing.component}
+                </p>
+              )}
             </div>
             <div className="space-y-1">
               <Label htmlFor="a11y-wcag" className="text-xs text-sub">
                 WCAG criterion
               </Label>
-              <CriterionInput id="a11y-wcag" value={wcagCriterion} onChange={setWcagCriterion} />
+              <CriterionInput
+                id="a11y-wcag"
+                value={wcagCriterion}
+                onChange={setWcagCriterion}
+                error={needs.missing.wcagCriterion}
+              />
             </div>
             <div className="space-y-1">
               <Label htmlFor="a11y-severity" className="text-xs text-sub">
@@ -464,8 +491,7 @@ export function A11yTrackerClient() {
             <div className="flex items-end sm:col-span-2 lg:col-span-1">
               <Button
                 onClick={addIssue}
-                disabled={!component.trim() || !wcagCriterion.trim()}
-                className="gap-2 w-full bg-accent text-bg hover:bg-accent/90 disabled:opacity-40"
+                className="gap-2 w-full bg-accent text-bg hover:bg-accent/90"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 Add issue
@@ -515,7 +541,10 @@ export function A11yTrackerClient() {
         >
           <ul className="divide-y divide-border">
             {componentRollup.map((c) => (
-              <li key={c.component} className="flex items-center justify-between py-2 text-xs">
+              <li
+                key={c.component}
+                className="flex items-center justify-between gap-3 py-2 text-xs"
+              >
                 <span className="text-text font-medium truncate">{c.component}</span>
                 <span className="flex items-center gap-2 shrink-0">
                   <span className="font-data text-sub">{c.count} open</span>
@@ -536,11 +565,11 @@ export function A11yTrackerClient() {
         </SectionCard>
       )}
 
-      <div className="space-y-2">
+      <div ref={listRef} className="space-y-2">
         {state.issues
           .slice()
           .sort(byUrgency(today))
-          .map((i) => (
+          .map((i, at) => (
             <Card key={i.id} className="bg-surface border-border">
               <CardContent className="p-3 space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -559,7 +588,7 @@ export function A11yTrackerClient() {
                     {findCriterion(i.wcagCriterion) &&
                       ` (${findCriterion(i.wcagCriterion)?.level})`}
                   </span>
-                  <span className="text-text font-medium text-sm flex-1 min-w-0 truncate">
+                  <span className="text-text font-medium text-sm flex-1 basis-40 min-w-0 [overflow-wrap:anywhere]">
                     {i.component}
                   </span>
                   <span className="text-xs text-sub font-data">{ageDays(i, today)}d</span>
@@ -592,7 +621,13 @@ export function A11yTrackerClient() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => remove(i)}
+                    data-remove-issue
+                    onClick={() => {
+                      remove(i);
+                      focusAfterRemoval(listRef, "[data-remove-issue]", at, () =>
+                        document.getElementById("a11y-component")
+                      );
+                    }}
                     className="text-sub hover:text-danger min-touch-coarse"
                     aria-label={`Remove issue ${issueLabel(i)}`}
                   >

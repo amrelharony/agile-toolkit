@@ -1127,6 +1127,68 @@ describe("velocity and dates on the page", () => {
       "30 pts to commit to (P85) · 30 on a coin flip (P50)"
     );
   });
+
+  it("doesn't forecast to a year that is a typo: the last good date stays", () => {
+    useReleasePlannerStore.setState({
+      config: {
+        ...EMPTY_CONFIG,
+        backlogSize: 40,
+        velocityInput: "10, 10, 10, 10",
+        startDate: "2027-01-04",
+        targetDate: "2027-02-15",
+      },
+    });
+    renderPlanner();
+    const target = screen.getByLabelText("Target date (optional)");
+    // What a date box gives for "02/15/2", on the way to 2028 or left there.
+    fireEvent.change(target, { target: { value: "0002-02-15" } });
+    expect(target).toHaveValue("0002-02-15");
+    fireEvent.blur(target);
+    expect(screen.getByText("Check the year.")).toBeInTheDocument();
+    expect(config().targetDate).toBe("2027-02-15");
+    expect(screen.queryByText(/1902/)).toBeNull();
+    // One digit too many.
+    fireEvent.change(target, { target: { value: "20270-02-15" } });
+    expect(config().targetDate).toBe("2027-02-15");
+
+    fireEvent.change(target, { target: { value: "2028-02-15" } });
+    expect(config().targetDate).toBe("2028-02-15");
+    expect(screen.queryByText("Check the year.")).toBeNull();
+  });
+
+  it("doesn't read a date with a part missing as cleared", () => {
+    useReleasePlannerStore.setState({
+      config: {
+        ...EMPTY_CONFIG,
+        backlogSize: 40,
+        velocityInput: "10, 10, 10, 10",
+        startDate: "2027-01-04",
+      },
+    });
+    renderPlanner();
+    const start = screen.getByLabelText("Start");
+    // What a date box gives at the first "0" of a month typed over: blank, with badInput set.
+    const type = (value: string, badInput: boolean) => {
+      Object.defineProperty(start, "validity", { configurable: true, value: { badInput } });
+      fireEvent.change(start, { target: { value } });
+    };
+    type("", true);
+    expect(config().startDate).toBe("2027-01-04");
+    expect(start).toHaveValue("");
+    fireEvent.blur(start);
+    expect(screen.getByText("Finish the date, or clear it.")).toBeInTheDocument();
+    expect(config().startDate).toBe("2027-01-04");
+
+    type("2027-03-01", false);
+    expect(config().startDate).toBe("2027-03-01");
+    expect(screen.queryByText("Finish the date, or clear it.")).toBeNull();
+
+    // Every part cleared, one at a time: blank all along, saved on leaving.
+    type("", true);
+    Object.defineProperty(start, "validity", { configurable: true, value: { badInput: false } });
+    fireEvent.blur(start);
+    expect(config().startDate).toBe("");
+  });
 });
 
 describe("reset", () => {

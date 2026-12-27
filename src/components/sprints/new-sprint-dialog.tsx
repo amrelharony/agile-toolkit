@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -31,6 +31,8 @@ export interface NewSprintDialogProps {
   defaultLengthDays?: number;
   /** Suggested planned points, e.g. the recent velocity; empty when absent. */
   defaultPoints?: number;
+  /** Where focus goes on closing when the button that opened it went with the page's empty state. */
+  fallbackFocus?: () => readonly HTMLElement[];
 }
 
 interface Errors {
@@ -53,6 +55,7 @@ export function NewSprintDialog({
   defaultStart,
   defaultLengthDays,
   defaultPoints,
+  fallbackFocus,
 }: NewSprintDialogProps) {
   const [cadence] = useCeremonyCadence();
   const lengthDays = defaultLengthDays ?? cadence.sprintLengthDays;
@@ -60,6 +63,7 @@ export function NewSprintDialog({
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [points, setPoints] = useState("");
+  const pointsInput = useRef<HTMLInputElement>(null);
   const [errors, setErrors] = useState<Errors>({});
 
   // Fresh suggestions each time it opens.
@@ -89,7 +93,10 @@ export function NewSprintDialog({
     if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) next.end = "Pick the last day of the sprint.";
     else if (!next.start) next.end = lastDayProblem(start, end) ?? undefined;
     const planned = points.trim() === "" ? 0 : Number(points);
-    if (!Number.isFinite(planned) || planned < 0) next.points = "Enter 0 or more points.";
+    // A number box gives text it can't read ("5-", "1e") as blank: not a plan of 0.
+    if (pointsInput.current?.validity?.badInput || !Number.isFinite(planned) || planned < 0) {
+      next.points = "Enter 0 or more points.";
+    }
     setErrors(next);
     if (Object.values(next).some(Boolean)) return;
 
@@ -107,7 +114,7 @@ export function NewSprintDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md" fallbackFocus={fallbackFocus}>
         <form onSubmit={submit} noValidate className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>New sprint</DialogTitle>
@@ -157,6 +164,7 @@ export function NewSprintDialog({
             {(control) => (
               <Input
                 {...control}
+                ref={pointsInput}
                 type="number"
                 inputMode="decimal"
                 min={0}

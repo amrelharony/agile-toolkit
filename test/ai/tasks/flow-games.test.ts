@@ -175,6 +175,33 @@ describe("the fallback, for each game", () => {
     expect(valid(out)).toBe(true);
   });
 
+  it("asks what follows from the numbers, one of a thing in the singular", () => {
+    const one = fallbackFlowDebrief({
+      game: "ball-point",
+      rounds: [row("Round 1", { estimate: 1, actual: 1, dropped: 1 })],
+    }).questions;
+    expect(one[0]).toBe("Our estimates were right every round. What made them easy to get right?");
+    expect(one[1]).toBe("1 ball fell. What did going faster cost us?");
+    const limits = fallbackFlowDebrief({
+      game: "featureban",
+      rounds: [
+        row("Round 1: no limits", { lead_days: 18.6, unfinished: 1 }),
+        row("Round 2: no limits", { lead_days: 2.2, unfinished: 0 }),
+      ],
+    }).questions;
+    expect(limits[0]).toMatch(/2\.2 in round 2: no limits\. What made the difference\?$/);
+    expect(limits.join(" ")).toContain("left 1 card unfinished.");
+    const debt = (total_value: number) =>
+      fallbackFlowDebrief({
+        game: "dice-of-debt",
+        rounds: [row("Team 1", { total_value, baseline_value: 84 })],
+      }).questions[0];
+    expect(debt(82)).toBe(
+      "Team 1 delivered 82 against 84 without investing. What kept us from doing better?"
+    );
+    expect(debt(84)).toMatch(/What would investing have changed\?$/);
+  });
+
   it("answers a single row with no comparison, still valid", () => {
     for (const game of ["penny", "dots", "ball-point", "featureban", "dice-of-debt"] as const) {
       const out = fallbackFlowDebrief({ game, rounds: [row("Round 1", {})] });

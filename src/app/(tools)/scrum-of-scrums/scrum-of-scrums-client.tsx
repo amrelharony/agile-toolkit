@@ -42,6 +42,7 @@ import type { DependencyEdge, SosEntry, Workspace } from "@/lib/stores/workspace
 import { edgeStatus, isOverdue } from "@/lib/dependencies/edges";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import { sendHandoff } from "@/lib/handoffs/send";
+import { editedOver } from "@/lib/utils/edited-over";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -76,6 +77,7 @@ import {
   entriesOn,
   isTracked,
   meetingDates,
+  isLikelyYear,
   meetingDay,
   staleBlockers,
   statusOf,
@@ -119,6 +121,7 @@ export function ScrumOfScrumsClient() {
   const [picked, setPicked] = useState<string | null>(null);
   const [started, setStarted] = useState<string[]>([]);
   const [startDate, setStartDate] = useDayPick(today);
+  const [startError, setStartError] = useState<string>();
   const [editing, setEditing] = useState<string | null>(null);
   const { refFor, returnTo } = useReturnFocus();
 
@@ -126,6 +129,14 @@ export function ScrumOfScrumsClient() {
   const closeEditor = (id: string) => {
     setEditing(null);
     returnTo(`edit:${id}`);
+  };
+  /** `id` leaves the agenda, and its buttons with it: focus the next entry's Edit, or the form. */
+  const focusBeside = (id: string) => {
+    // An entry open for editing has no Edit button to focus.
+    const shown = agenda.filter((e) => e.id === id || e.id !== editing);
+    const at = shown.findIndex((e) => e.id === id);
+    const next = shown[at + 1] ?? shown[at - 1];
+    returnTo(next ? `edit:${next.id}` : "log");
   };
 
   const edgeOf = useMemo(
@@ -142,6 +153,8 @@ export function ScrumOfScrumsClient() {
   const selected = picked ?? meetings[0] ?? today;
   const carried = carriedForward(entries, selected, status);
   const groups = entriesOn(entries, selected);
+  /** The agenda as it stands on the page, top to bottom. */
+  const agenda = [...carried, ...groups.flatMap((g) => g.entries)];
   const stale = staleBlockers(entries, today, status);
   const openBlockers = entries.filter((e) => e.kind === "blocker" && status(e) === "open");
   const openDeps = entries.filter((e) => e.kind === "dependency" && status(e) === "open");
@@ -183,17 +196,24 @@ export function ScrumOfScrumsClient() {
     if (entry.meetingDate !== selected) setPicked(entry.meetingDate);
   };
 
-  const save = (entry: SosEntry, v: EntryValues) => {
-    closeEditor(entry.id);
-    const next: SosEntry = {
-      ...entry,
+  /**
+   * `opened` is the entry as it was when the editor opened: only what was
+   * changed there is written, so a field changed since in another tab stays.
+   */
+  const save = (opened: SosEntry, v: EntryValues) => {
+    closeEditor(opened.id);
+    const edited: SosEntry = {
+      ...opened,
       meetingDate: v.meetingDate,
       team: v.team,
       kind: v.kind,
       text: v.text,
     };
-    if (v.blockedBy) next.blockedBy = v.blockedBy;
-    else delete next.blockedBy;
+    if (v.blockedBy) edited.blockedBy = v.blockedBy;
+    else delete edited.blockedBy;
+    const entry =
+      (useWorkspaceStore.getState().sosEntries ?? []).find((e) => e.id === opened.id) ?? opened;
+    const next = editedOver(entry, opened, edited);
     syncEntryEdge(entry, next, heirFor(entry.id));
     upsertSosEntry(next);
   };
@@ -205,6 +225,7 @@ export function ScrumOfScrumsClient() {
    */
   const remove = (entry: SosEntry) => {
     let released: ReleasedEdges = { taken: [], handed: [] };
+    focusBeside(entry.id);
     undoable({
       label: `Deleted ${KIND_LABEL[entry.kind].one.toLowerCase()} “${short(entry.text)}”`,
       apply: () => {
@@ -231,6 +252,8 @@ export function ScrumOfScrumsClient() {
     const next: SosEntry = { ...entry, status: resolved ? "resolved" : "open" };
     if (resolved) next.resolvedAt = todayLocalISO();
     else delete next.resolvedAt;
+    // Resolved, an entry carried forward leaves this meeting's agenda.
+    if (resolved && carried.some((e) => e.id === entry.id)) focusBeside(entry.id);
     upsertSosEntry(next);
     const edge = edgeForEntry(currentDependencyMap() ?? map, entry, { asOpen: true });
     if (edge) setEdgeStatus(edge.id, resolved ? "resolved" : "open");
@@ -243,6 +266,8 @@ export function ScrumOfScrumsClient() {
 
   const raiseImpediment = (entry: SosEntry) => {
     const waits = entry.blockedBy ? `; blocked by ${entry.blockedBy}` : "";
+    // The button gives way to a link there, which takes the focus.
+    returnTo(`sent:${entry.id}`);
     sendHandoff(
       "impediment",
       {
@@ -262,6 +287,7 @@ export function ScrumOfScrumsClient() {
 
   const addToMap = (entry: SosEntry) => {
     if (!entry.blockedBy?.trim()) return;
+    returnTo(`sent:${entry.id}`);
     let result: LinkResult | null = null;
     undoable({
       label: "Added to the Dependency Map",
@@ -289,6 +315,10 @@ export function ScrumOfScrumsClient() {
 
   const startMeeting = () => {
     if (!parseDay(startDate)) return;
+    if (!isLikelyYear(startDate)) {
+      setStartError("Check the year.");
+      return;
+    }
     setStarted((s) => (s.includes(startDate) ? s : [...s, startDate]));
     setPicked(startDate);
   };
@@ -451,14 +481,21 @@ export function ScrumOfScrumsClient() {
                   onChange={setPicked}
                 />
               )}
-              <Field label="New meeting on" hint="Open items carry forward to it.">
+              <Field
+                label="New meeting on"
+                hint="Open items carry forward to it."
+                error={startError}
+              >
                 {(props) => (
                   <Input
                     {...props}
                     type="date"
                     className="w-full sm:w-44"
                     value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
+                    onChange={(e) => {
+                      setStartDate(e.target.value);
+                      setStartError(undefined);
+                    }}
                   />
                 )}
               </Field>
@@ -476,9 +513,15 @@ export function ScrumOfScrumsClient() {
           </ReadyFieldset>
         </SectionCard>
 
-        <SectionCard title="Log an entry" icon={GitBranch}>
-          <EntryAddForm meetingDate={selected} picked={picked} teams={teams} onAdd={add} />
-        </SectionCard>
+        <div
+          ref={refFor("log")}
+          tabIndex={-1}
+          className="rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <SectionCard title="Log an entry" icon={GitBranch}>
+            <EntryAddForm meetingDate={selected} picked={picked} teams={teams} onAdd={add} />
+          </SectionCard>
+        </div>
 
         {entries.length === 0 ? (
           <EmptyState
@@ -536,7 +579,7 @@ interface RowProps {
   setEditing: (id: string | null) => void;
   refFor: RefFor;
   closeEditor: (id: string) => void;
-  onSave: (entry: SosEntry, v: EntryValues) => void;
+  onSave: (opened: SosEntry, v: EntryValues) => void;
   onRemove: (entry: SosEntry) => void;
   onResolved: (entry: SosEntry, resolved: boolean) => void;
   onRaise: (entry: SosEntry) => void;
@@ -567,7 +610,7 @@ function EntryGroup({
                 <EntryEditor
                   entry={e}
                   teams={row.teams}
-                  onSave={(v) => row.onSave(e, v)}
+                  onSave={row.onSave}
                   onCancel={() => row.closeEditor(e.id)}
                 />
               </div>
@@ -681,6 +724,7 @@ function EntryRow({
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {impediment ? (
             <Link
+              ref={refFor(`sent:${entry.id}`)}
               href={getHandoffRoute("impediment").targetHref(impediment.targetId)}
               className="text-sub underline-offset-2 hover:text-accent hover:underline"
             >
@@ -707,8 +751,13 @@ function EntryRow({
           {edge ? (
             <>
               <DependencyStatusChip status={edgeStatus(edge)} overdue={isOverdue(edge, today)} />
-              {edge.due && <span className="text-sub">due {dayLabel(edge.due)}</span>}
+              {edge.due && (
+                <span className="text-sub">
+                  due {dayLabel(edge.due, edge.due.slice(0, 4) !== today.slice(0, 4))}
+                </span>
+              )}
               <Link
+                ref={refFor(`sent:${entry.id}`)}
                 href="/dependency-map"
                 className="text-sub underline-offset-2 hover:text-accent hover:underline"
               >

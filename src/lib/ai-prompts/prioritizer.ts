@@ -12,6 +12,7 @@ import { evaluateItem, method } from "../prioritization/methods";
 import { readBacklogItem } from "../prioritization/defaults";
 import { decidedOrder } from "../prioritization/rank";
 import { HUB_METHODS, methodPlaces, methodText } from "@/app/(tools)/prioritizer/method-text";
+import { orderPlaces } from "@/app/(tools)/prioritizer/order";
 
 /**
  * The backlog as the Prioritizer shows it: the items (in any order; the
@@ -36,6 +37,7 @@ export function generatePrioritizerPrompts(
 
   const ordered = decidedOrder(data.items);
   const { data: shown, truncated, totalCount } = truncateData([...ordered]);
+  const order = orderPlaces(data.items);
   // The places over the whole backlog, not just the rows shown, as on screen.
   const places = methodPlaces(ordered.map((item) => evaluateItem(item, rows)));
 
@@ -51,7 +53,7 @@ export function generatePrioritizerPrompts(
       const s = evaluateItem(item, rows);
       const effort = readBacklogItem(item).effort;
       return [
-        typeof item.rank === "number" ? item.rank : "Not ordered yet",
+        order.get(item.id) ?? "Not ordered yet",
         item.name,
         ...HUB_METHODS.map((id) => methodText(id, s[id], places.get(id))),
         effort === undefined ? "—" : effort,

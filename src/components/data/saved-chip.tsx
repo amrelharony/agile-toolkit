@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { AlertTriangle, HardDrive } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
@@ -12,7 +13,7 @@ import { useStorageHealth } from "@/lib/stores/storage-health";
 // The dialog (backup, restore, storage estimate) loads on first open; the
 // chip itself is on every tool page.
 export const YourDataDialog = dynamic(
-  () => import("@/components/data/your-data-dialog").then((m) => m.YourDataDialog),
+  part(() => import("@/components/data/your-data-dialog").then((m) => m.YourDataDialog)),
   { ssr: false }
 );
 

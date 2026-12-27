@@ -24,6 +24,7 @@ import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Field } from "@/components/ui/field";
@@ -74,7 +75,9 @@ import { fillReplyMarkdown } from "./markdown";
 
 // The word picker and the export load when they're first shown.
 const ChoiceAnswerForm = dynamic(
-  () => import("@/components/collab/vote-room/choice-answer-form").then((m) => m.ChoiceAnswerForm),
+  part(() =>
+    import("@/components/collab/vote-room/choice-answer-form").then((m) => m.ChoiceAnswerForm)
+  ),
   {
     ssr: false,
     loading: () => (
@@ -85,7 +88,7 @@ const ChoiceAnswerForm = dynamic(
   }
 );
 const ExportButton = dynamic(
-  () => import("@/components/shared/export-button").then((m) => m.ExportButton),
+  part(() => import("@/components/shared/export-button").then((m) => m.ExportButton)),
   { ssr: false }
 );
 

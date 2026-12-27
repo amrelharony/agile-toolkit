@@ -4,7 +4,7 @@
  * reopened one is stamped anew, and edits and status changes can be undone.
  */
 
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -295,5 +295,48 @@ describe("a fix that came after its deadline", () => {
     expect(screen.getByText("Overdue now").closest("div")!.parentElement).toHaveTextContent(
       "Overdue now1"
     );
+  });
+});
+
+describe("two tabs, and the focus", () => {
+  const save = (id: string, patch: Partial<Vulnerability>) =>
+    act(() => seed(...stored().map((v) => (v.id === id ? { ...v, ...patch } : v))));
+
+  it("an edit keeps what another tab changed while the form was open", () => {
+    seed(vuln("CVE-1", { owner: "Omar" }));
+    render(<VulnBurndownClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit CVE-1" }));
+    const form = within(screen.getByRole("form", { name: "Edit CVE-1" }));
+    fireEvent.change(form.getByLabelText("Owner"), { target: { value: "Sara" } });
+    save(stored()[0].id, { slaTargetDays: 99, owner: "Ben", exploited: true });
+    expect(form.getByLabelText("SLA target (days)")).toHaveValue("99");
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(stored()[0]).toMatchObject({ slaTargetDays: 99, owner: "Sara", exploited: true });
+  });
+
+  it("removing one hands the focus to the next, then to the add form", async () => {
+    seed(vuln("CVE-1"), vuln("CVE-2"));
+    render(<VulnBurndownClient />);
+    const press = (button: HTMLElement) => {
+      button.focus();
+      fireEvent.click(button);
+    };
+    press(screen.getAllByRole("button", { name: /^Remove CVE/ })[0]);
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Remove CVE/ })).toHaveFocus());
+    press(screen.getByRole("button", { name: /^Remove CVE/ }));
+    await waitFor(() => expect(screen.getByLabelText("CVE (optional)")).toHaveFocus());
+  });
+
+  it("the CSV gives no resolved day for one opened again", () => {
+    seed(
+      vuln("again", { status: "in_progress", resolvedAt: ago(3) }),
+      vuln("fixed", { status: "resolved", resolvedAt: ago(2) })
+    );
+    render(<VulnBurndownClient />);
+    const at = out.csv.headers.indexOf("Resolved");
+    expect(Object.fromEntries(out.csv.rows.map((r) => [r[0], r[at]]))).toEqual({
+      again: "",
+      fixed: ago(2),
+    });
   });
 });

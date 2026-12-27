@@ -74,7 +74,11 @@ export function AgeingTable({
       cell: (a) => (
         <span className="flex flex-wrap items-center gap-2">
           <span
-            className={cn("min-w-0 text-sm", a.overP85 ? "font-medium text-warning" : "text-text")}
+            // A long link breaks, so the other columns stay in view beside it.
+            className={cn(
+              "min-w-[10rem] text-sm [overflow-wrap:anywhere]",
+              a.overP85 ? "font-medium text-warning" : "text-text"
+            )}
           >
             {a.title}
           </span>
@@ -89,7 +93,16 @@ export function AgeingTable({
     },
     { key: "stage", header: "Stage", cell: (a) => STAGE_LABEL[a.stage] ?? a.stage },
     { key: "board", header: "Board", hiddenBelow: "lg", cell: (a) => KIND_LABEL[a.kind] },
-    { key: "owner", header: "Owner", cell: (a) => a.owner ?? <span className="text-sub">—</span> },
+    {
+      key: "owner",
+      header: "Owner",
+      cell: (a) =>
+        a.owner ? (
+          <span className="block min-w-[6rem] [overflow-wrap:anywhere]">{a.owner}</span>
+        ) : (
+          <span className="text-sub">—</span>
+        ),
+    },
     {
       key: "age",
       header: "Age",

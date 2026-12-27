@@ -42,14 +42,15 @@ import { FRAMEWORKS, scoreWithHref } from "@/lib/prioritization/frameworks";
 import { method, type MethodId } from "@/lib/prioritization/methods";
 import { decidedOrder } from "@/lib/prioritization/rank";
 import { cn } from "@/lib/utils";
+import { NAME_MAX } from "../hub-form";
 import { HUB_EDITED, countText, itemName, listText } from "../method-text";
 import {
   consensusPlaces,
   consensusScore,
   moveTo,
+  orderPlaces,
   placeText,
   placeWord,
-  rankOf,
   sameOrder,
   savedOrder,
   type ConsensusPlace,
@@ -112,11 +113,15 @@ export function DecideOrder({
     [items, rows, picked, all]
   );
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
-  const nameOf = (id: string) => itemName(byId.get(id)?.name);
+  // Whole in the lists: two stories that share their first words ("As a
+  // customer I want to…") read the same once cut. Short in a sentence.
+  const nameOf = (id: string) => itemName(byId.get(id)?.name, NAME_MAX);
+  const shortNameOf = (id: string) => itemName(byId.get(id)?.name);
   const places = useMemo(() => consensusPlaces(analysis.consensus), [analysis]);
   const placeOf = new Map(places.map((p) => [p.row.itemId, p]));
 
   const saved = useMemo(() => savedOrder(items), [items]);
+  const savedPlaces = useMemo(() => orderPlaces(items), [items]);
   // The draft keeps only items that still exist.
   const order = (draft ?? saved).filter((id) => byId.has(id));
   const dirty = draft !== null && !sameOrder(order, saved);
@@ -124,7 +129,7 @@ export function DecideOrder({
   const notOrdered = decidedOrder(items).filter((i) => !inOrder.has(i.id));
   const suggested = places.filter((p) => p.place !== null).map((p) => p.row.itemId);
 
-  const verdict = orderVerdict(analysis, nameOf, { picked: picked !== null });
+  const verdict = orderVerdict(analysis, shortNameOf, { picked: picked !== null });
 
   const toggle = (id: MethodId) => {
     const cur = picked ?? all.used.map((r) => r.method);
@@ -156,7 +161,7 @@ export function DecideOrder({
   const append = (id: string) => {
     setDraft([...order, id]);
     setFocusGrip(id);
-    announce(`Added “${nameOf(id)}” to the order at ${order.length + 1}.`);
+    announce(`Added “${shortNameOf(id)}” to the order at ${order.length + 1}.`);
   };
   const takeOut = (id: string) => {
     const at = order.indexOf(id);
@@ -165,7 +170,7 @@ export function DecideOrder({
     // The row that takes its place, or the one above it at the end.
     if (next.length > 0) setFocusGrip(next[Math.min(at, next.length - 1)]);
     else focusAfter.current = "not-ordered";
-    announce(`Took “${nameOf(id)}” out of the order.`);
+    announce(`Took “${shortNameOf(id)}” out of the order.`);
   };
 
   const columns: DataTableColumn<ConsensusPlace>[] = [
@@ -189,7 +194,9 @@ export function DecideOrder({
       key: "item",
       header: "Item",
       primary: true,
-      cell: (p) => nameOf(p.row.itemId),
+      cell: (p) => (
+        <span className="block min-w-40 [overflow-wrap:anywhere]">{nameOf(p.row.itemId)}</span>
+      ),
       sortValue: (p) => nameOf(p.row.itemId).toLowerCase(),
     },
     ...analysis.used.map(
@@ -263,16 +270,16 @@ export function DecideOrder({
       header: "Saved order",
       align: "center",
       cell: (p) => {
-        const rank = rankOf(byId.get(p.row.itemId) ?? {});
-        return rank === undefined ? (
+        const place = savedPlaces.get(p.row.itemId);
+        return place === undefined ? (
           <span className="text-xs text-sub">Not ordered yet</span>
         ) : (
-          rank
+          place
         );
       },
       sortValue: (p) => {
-        const rank = rankOf(byId.get(p.row.itemId) ?? {});
-        return rank === undefined ? null : -rank;
+        const place = savedPlaces.get(p.row.itemId);
+        return place === undefined ? null : -place;
       },
     },
   ];

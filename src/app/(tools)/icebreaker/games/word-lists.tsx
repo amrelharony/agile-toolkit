@@ -514,7 +514,7 @@ export function BingoLists() {
             onChange={(e) => setTargetId(e.target.value)}
           >
             {bingoLists.map((l) => (
-              <option key={l.id} value={l.id}>
+              <option key={l.id} value={l.id} dir="auto">
                 {l.name}
               </option>
             ))}

@@ -12,6 +12,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -84,12 +85,16 @@ import { LS_FILTER_NAME, lsVerdict } from "./verdict";
 import type { RunReport } from "./run-panel";
 import { roomHolds, type RunRoomState } from "./run-handle";
 import { RunsList } from "./runs-list";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 /** A workshop run open on the page: loaded with the capture formats when a run opens. */
-const RunPanel = dynamic(() => import("./run-panel").then((m) => m.RunPanel), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Loading the run…</p>,
-});
+const RunPanel = dynamic(
+  part(() => import("./run-panel").then((m) => m.RunPanel)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Loading the run…</p>,
+  }
+);
 
 const NO_FAVORITES: LsFavorite[] = [];
 const NO_RUNS: WorkshopRun[] = [];
@@ -300,6 +305,14 @@ export function LiberatingStructuresClient() {
     });
   };
 
+  /** From its chip, which goes with it: focus to the next one's button, or the strip's heading. */
+  const removeFavoriteChip = (s: LsStructure) => {
+    const at = shownFavorites.findIndex((f) => f.structure.id === s.id);
+    const next = shownFavorites[at + 1] ?? shownFavorites[at - 1];
+    removeFavorite(s);
+    returnTo(next ? `fav-remove:${next.structure.id}` : "favorites-heading");
+  };
+
   const toggleFavorite = (s: LsStructure) => {
     if (favSet.has(s.id)) {
       removeFavorite(s);
@@ -421,7 +434,7 @@ export function LiberatingStructuresClient() {
         log(LIBERATING_STRUCTURES_ACTIONS.RUN_STARTED, { structureId: s.id });
         announce(`Started a ${s.name} run.`);
         showRun(run.id);
-      });
+      }, cantLoad("the run sheet"));
     }, "start");
 
   const closeRun = () =>
@@ -467,7 +480,7 @@ export function LiberatingStructuresClient() {
         if (!(workshopRuns ?? []).some((r) => r.id === run.id)) upsertWorkshopRun(run);
       }
       setCeremony(ex.ceremony);
-    });
+    }, cantLoad("the example"));
   const clearExample = () => {
     const go = () => {
       let favs: LsFavorite[] = [];
@@ -715,7 +728,7 @@ export function LiberatingStructuresClient() {
       )}
 
       {openRunId && (
-        <div className="mb-6 scroll-mt-24">
+        <div className="mb-6 scroll-mt-10">
           <RunPanel
             key={openRunId}
             runId={openRunId}
@@ -729,7 +742,7 @@ export function LiberatingStructuresClient() {
       )}
 
       {liveRun ? (
-        <div className="mb-6 scroll-mt-24" ref={panelRef}>
+        <div className="mb-6 scroll-mt-10" ref={panelRef}>
           <StepTimerPanel
             run={liveRun}
             timer={ownTimer}
@@ -827,7 +840,12 @@ export function LiberatingStructuresClient() {
         <div className="flex items-center gap-2 mb-2">
           {/* The Heart the cards' Save button uses, so one feature has one icon. */}
           <Heart className="w-4 h-4 text-accent" aria-hidden="true" />
-          <h2 id="ls-favorites-heading" className="text-sm font-semibold text-text">
+          <h2
+            id="ls-favorites-heading"
+            ref={refFor("favorites-heading") as (el: HTMLHeadingElement | null) => void}
+            tabIndex={-1}
+            className="rounded-sm text-sm font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             Your favorites ({shownFavorites.length})
           </h2>
         </div>
@@ -857,10 +875,11 @@ export function LiberatingStructuresClient() {
                   {s.name}
                 </button>
                 <IconButton
+                  ref={refFor(`fav-remove:${s.id}`) as (el: HTMLButtonElement | null) => void}
                   label={`Remove ${s.name} from favorites`}
                   icon={<X className="h-3.5 w-3.5" />}
                   className="text-accent hover:text-text"
-                  onClick={() => removeFavorite(s)}
+                  onClick={() => removeFavoriteChip(s)}
                 />
               </li>
             ))}

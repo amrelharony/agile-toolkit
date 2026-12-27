@@ -404,7 +404,9 @@ export function rootCauseVerdict(
   if (started > 0) {
     return `${started} ${started === 1 ? "analysis is" : "analyses are"} still looking for the root cause.`;
   }
-  return `All ${sent} ${sent === 1 ? "countermeasure is" : "countermeasures are"} in Retro Actions.`;
+  return sent === 1
+    ? "The countermeasure is in Retro Actions."
+    : `All ${sent} countermeasures are in Retro Actions.`;
 }
 
 /**

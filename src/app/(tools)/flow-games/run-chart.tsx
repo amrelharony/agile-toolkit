@@ -29,6 +29,19 @@ export function wrapLabel(text: string, max: number): string[] {
   return lines;
 }
 
+/**
+ * A group's name, as much as its width holds in three lines: all of it, else
+ * "Round 2" of "Round 2: one at a time", else its number. A phone gives each
+ * of ten rounds some 25 px, and whole names ran into each other and the legend.
+ */
+export function groupLabel(text: string, max: number): string[] {
+  for (const t of [text, text.split(":")[0]]) {
+    const lines = wrapLabel(t, max);
+    if (lines.length <= 3 && lines.every((l) => l.length <= max)) return lines;
+  }
+  return [/\d+/.exec(text)?.[0] ?? text];
+}
+
 interface TickProps {
   x?: number | string;
   y?: number | string;
@@ -47,10 +60,10 @@ function WrapTick({ x = 0, y = 0, width = 0, visibleTicksCount = 1, payload }: T
   const cx = Number(x);
   const band = Number(width) / Math.max(1, visibleTicksCount);
   const max =
-    band > 0 ? Math.max(4, Math.floor((band - LABEL_GAP_PX) / CHAR_PX)) : Number.POSITIVE_INFINITY;
+    band > 0 ? Math.max(1, Math.floor((band - LABEL_GAP_PX) / CHAR_PX)) : Number.POSITIVE_INFINITY;
   return (
     <text x={cx} y={Number(y)} textAnchor="middle" fill={axis.fill} fontSize={axis.fontSize}>
-      {wrapLabel(String(payload?.value ?? ""), max).map((line, i) => (
+      {groupLabel(String(payload?.value ?? ""), max).map((line, i) => (
         <tspan key={i} x={cx} dy={i === 0 ? "0.71em" : "1.2em"}>
           {line}
         </tspan>

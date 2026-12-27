@@ -168,7 +168,10 @@ export function PracticeRun({
             <tbody>
               {rows.map((r) => (
                 <tr key={r.topic} className="border-b border-border">
-                  <th scope="row" className="break-words py-1.5 pr-3 font-normal text-text">
+                  <th
+                    scope="row"
+                    className="py-1.5 pr-3 font-normal text-text [overflow-wrap:anywhere]"
+                  >
                     {r.topic}
                   </th>
                   <td className="py-1.5 pr-3 font-data text-text">

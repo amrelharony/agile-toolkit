@@ -44,6 +44,7 @@ import {
 } from "@/lib/sprints/capacity";
 import { hasExampleItems, isExampleId } from "@/components/tool-frame/example-data";
 import { isExampleOnly } from "@/app/(tools)/capacity-planner/model";
+import { orderPlaces } from "@/app/(tools)/prioritizer/order";
 import { listAnd } from "@/lib/charts/chart-text";
 import { storyNotes } from "@/lib/stories/fields";
 import { parseNumber, type Validation } from "@/lib/utils/form";
@@ -106,6 +107,27 @@ export function backlogStories(
   ).sort(compareBacklogOrder);
 }
 
+/**
+ * The place each backlog story shows, by its id: its item's place in the
+ * decided order as the Prioritizer counts it (`orderPlaces`), not the stored
+ * rank the list is sorted by. A story whose item was deleted shows none, as
+ * its number may be another row's now. With no backlog items to read, each
+ * shows the rank it holds.
+ */
+export function backlogPlaces(
+  stories: readonly Story[],
+  backlogItems: readonly BacklogItem[]
+): ReadonlyMap<string, number> {
+  const places = orderPlaces(backlogItems);
+  const out = new Map<string, number>();
+  for (const s of stories) {
+    const itemId = s.sourceRef?.tool === BACKLOG_SOURCE_TOOL ? s.sourceRef.id : undefined;
+    const place = backlogItems.length === 0 ? s.backlogRank : itemId && places.get(itemId);
+    if (typeof place === "number" && Number.isFinite(place)) out.set(s.id, place);
+  }
+  return out;
+}
+
 /* ── Left over from a closed sprint ──────────────────────────────────── */
 
 /** A sprint that is over: its unfinished stories wait to be carried over. */
@@ -161,6 +183,16 @@ export function leftoverGroups(
 /** The group's heading: "Left over from Sprint 4", or "In no sprint". */
 export function leftoverTitle(group: Pick<LeftoverGroup, "sprint">): string {
   return group.sprint ? `Left over from ${group.sprint.name}` : "In no sprint";
+}
+
+/** Why its stories are left over: "Not done when Sprint 4 closed, so they are". */
+export function leftoverReason(group: Pick<LeftoverGroup, "sprint" | "stories">): string {
+  const one = group.stories.length === 1;
+  const soItIs = one ? "so it is" : "so they are";
+  if (group.sprint) return `Not done when ${group.sprint.name} closed, ${soItIs}`;
+  return one
+    ? `Planned or started, but its sprint was removed or it never had one, ${soItIs}`
+    : `Planned or started, but their sprint was removed or they never had one, ${soItIs}`;
 }
 
 /** "Carry over 2 stories (8 points)" */
@@ -474,9 +506,11 @@ export interface StoryDraft {
   title: string;
   /** As typed: blank means "not sized yet". */
   points: string;
+  /** The number field holds text it can't read ("5-"), which it gives as blank. */
+  pointsBad?: boolean;
 }
 
-export type StoryField = keyof StoryDraft;
+export type StoryField = "title" | "points";
 export interface StoryValues {
   title: string;
   points?: number;
@@ -490,7 +524,7 @@ export function validateStory(d: StoryDraft): Validation<StoryValues, StoryField
   const title = d.title.trim().replace(/\s+/g, " ").slice(0, 200);
   if (!title) errors.title = "Enter the story's title.";
   const points = parseNumber(d.points);
-  if (points !== undefined && (!Number.isFinite(points) || points < 0)) {
+  if (d.pointsBad || (points !== undefined && (!Number.isFinite(points) || points < 0))) {
     errors.points = "Points are a number, 0 or more. Leave it blank if it isn't sized yet.";
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors };

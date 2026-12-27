@@ -10,6 +10,7 @@ import {
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useToday } from "@/hooks/use-today";
@@ -23,6 +24,7 @@ import { COD_URGENCY_LABEL, type CodUrgency } from "@/lib/prioritization/methods
 import type { RankedRow } from "@/lib/prioritization/rank";
 import { leadSentence, leaders } from "@/lib/prioritization/ties";
 import { todayIso } from "@/lib/sprints/series";
+import { cutText } from "@/lib/utils/cut-text";
 import { CodInputs, CodRowValues } from "./cod-inputs";
 import { buildExample } from "./example";
 import { codGroups, fixedDateStart, laneOf, waitingPerWeek } from "./lanes";
@@ -31,10 +33,13 @@ import { codVerdict } from "./verdict";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
 // chart's fixed-height box while it does.
-const CostOfDelayChart = dynamic(() => import("./charts").then((m) => m.CostOfDelayChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const CostOfDelayChart = dynamic(
+  part(() => import("./charts").then((m) => m.CostOfDelayChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 /** The chart shows this many initiatives, highest CD3 first. */
 const CHART_TOP = 10;
@@ -107,7 +112,7 @@ function CodPanels({ rows }: { rows: readonly RankedRow[] }) {
           >
             <CostOfDelayChart
               data={top.map((r) => {
-                const t = r.row.title.length > 18 ? `${r.row.title.slice(0, 18)}…` : r.row.title;
+                const t = r.row.title.length > 18 ? `${cutText(r.row.title, 18)}…` : r.row.title;
                 const cd3 = Number((r.result.score as number).toFixed(2 + r.extraPlaces));
                 return { title: t, cd3 };
               })}
@@ -117,7 +122,7 @@ function CodPanels({ rows }: { rows: readonly RankedRow[] }) {
           <NotEnoughData
             have={scored.length}
             need={2}
-            unit={["scored initiative", "scored initiatives"]}
+            unit={["initiative", "initiatives"]}
             action="Score"
             what="them side by side"
             amr

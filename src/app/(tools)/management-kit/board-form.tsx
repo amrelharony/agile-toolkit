@@ -23,13 +23,14 @@ export function BoardForm({
 }: {
   initial: BoardDraft;
   submitLabel: string;
-  onSave: (values: BoardDraft) => void;
+  /** `was` is the board as the form last read it: what the values are held against. */
+  onSave: (values: BoardDraft, was: BoardDraft) => void;
   onCancel: () => void;
 }) {
   const form = useItemForm<BoardDraft, BoardDraft, BoardField>({
     initial,
     validate: validateBoard,
-    onSave: (values) => onSave(values),
+    onSave: (values) => onSave(values, initial),
     resetOnSave: false,
   });
   useEffect(() => {

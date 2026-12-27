@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
@@ -17,6 +17,7 @@ import {
   versionConsentWords,
   type VersionDiff,
 } from "@/lib/working-agreement/model";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { CATEGORY_LABEL } from "./catalog";
 
 const DRAFT = "draft";
@@ -101,6 +102,7 @@ export function VersionsPanel({
   // The pair being compared; null until picked: the version before the
   // latest against the latest, or the one version against the draft.
   const [picked, setPicked] = useState<{ from: string; to: string } | null>(null);
+  const versionsRef = useRef<HTMLHeadingElement>(null);
   const fromId = useId();
   const toId = useId();
   const rulesOf = (key: string): CharterVersionRule[] | undefined =>
@@ -118,7 +120,7 @@ export function VersionsPanel({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] md:items-start">
         <div className="space-y-2">
           <BlurInput
             value={doc.meta.teamName ?? ""}
@@ -138,11 +140,20 @@ export function VersionsPanel({
           />
         </div>
         <div className="flex flex-col gap-1 md:items-end">
-          <Button type="button" onClick={onPublish} disabled={reason !== null} className="gap-2">
+          <Button
+            type="button"
+            onClick={(e) => {
+              onPublish();
+              // The button is off until something changes, and would take the keyboard's place with it.
+              if (e.detail === 0) focusSoon(() => versionsRef.current);
+            }}
+            disabled={reason !== null}
+            className="gap-2"
+          >
             <Send className="h-4 w-4" aria-hidden="true" />
             Publish v{next}
           </Button>
-          <p className="text-xs text-sub">
+          <p className="text-xs text-sub md:text-right">
             {reason ??
               (latest
                 ? `Snapshots the rules as v${next}; v${latest.version} stays to compare with.`
@@ -163,7 +174,13 @@ export function VersionsPanel({
 
       {versions.length > 0 && (
         <div className="space-y-3 rounded-md border border-border bg-card p-3">
-          <h3 className="text-sm font-semibold text-text">Published versions</h3>
+          <h3
+            ref={versionsRef}
+            tabIndex={-1}
+            className="text-sm font-semibold text-text outline-none"
+          >
+            Published versions
+          </h3>
           <ul className="space-y-1 text-sm text-text" aria-label="Published versions">
             {[...versions].reverse().map((v) => {
               // A version published before consent was kept with it says nothing about it.

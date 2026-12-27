@@ -29,6 +29,7 @@ import {
   type HiringPlan,
   type HiringPlanStatus,
 } from "@/lib/stores/workspace-types";
+import { editedOver } from "@/lib/utils/edited-over";
 import { AddQuestions, type AddQuestionsHandle } from "./add-questions";
 import { CompetenciesSection } from "./competencies";
 import { CloseOffer } from "./candidates/close-offer";
@@ -178,8 +179,10 @@ export const PlanTab = forwardRef<
         {editing && (
           <RoleForm
             plan={plan}
-            onSave={(values) => {
+            onSave={(edited) => {
               const out = handle.write(plan.id, (p) => {
+                // Only what was changed here: the form follows `plan`, so it is compared with that.
+                const values = editedOver(roleValues(p), roleValues(plan), roleValues(edited));
                 const { summary: _s, ...rest } = p;
                 void _s;
                 return {
@@ -230,6 +233,12 @@ export const PlanTab = forwardRef<
       <p className="border-t border-border pt-4 text-xs text-sub">{HIRING_FAIRNESS_NOTE}</p>
     </div>
   );
+});
+
+/** What the role's form holds. */
+const roleValues = (p: Pick<PlanValues, "role" | "summary">) => ({
+  role: p.role,
+  summary: p.summary ?? "",
 });
 
 function RoleForm({

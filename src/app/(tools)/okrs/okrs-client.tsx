@@ -43,6 +43,7 @@ import type {
   Sprint,
   SprintGoal,
 } from "@/lib/stores/workspace-types";
+import { cutText } from "@/lib/utils/cut-text";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
@@ -54,8 +55,8 @@ import {
   newCheckIn,
   newKeyResult,
   newObjective,
-  withKeyResultValues,
-  withObjectiveValues,
+  withKeyResultEdits,
+  withObjectiveEdits,
   type KeyResultValues,
   type ObjectiveValues,
 } from "./forms";
@@ -80,7 +81,7 @@ const NO_SPRINTS: Sprint[] = [];
 /** A name short enough for a one-line toast. */
 function shortName(name: string, max = 40): string {
   const t = name.trim();
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+  return t.length > max ? `${cutText(t, max - 1).trimEnd()}…` : t;
 }
 
 const sameIds = (a: readonly KeyResultCheckIn[] = [], b: readonly KeyResultCheckIn[] = []) =>
@@ -214,9 +215,11 @@ function OkrTracker() {
     focusSoon(() => newRef.current);
   };
 
-  const editObjective = (okrId: string, values: ObjectiveValues) => {
+  const editObjective = (was: Okr, values: ObjectiveValues) => {
+    const okrId = was.id;
     const before = okrs.find((o) => o.id === okrId);
-    const next = write(okrId, (o) => withObjectiveValues(o, values));
+    // Only what the form changed is written: a field changed since in another tab stays.
+    const next = write(okrId, (o) => withObjectiveEdits(o, was, values));
     if (!before || !next) return;
     const fields = changed(before, next, ["objective", "quarter", "owner", "description"]);
     if (fields.length > 0) record(okrId, OKR_ACTIONS.OBJECTIVE_UPDATED, { okrId, fields });
@@ -274,10 +277,11 @@ function OkrTracker() {
     announce(`Added key result “${shortName(kr.title)}”`);
   };
 
-  const editKr = (okrId: string, krId: string, values: KeyResultValues) => {
+  const editKr = (okrId: string, was: KeyResult, values: KeyResultValues) => {
+    const krId = was.id;
     const before = findKr(okrId, krId);
     if (!before) return;
-    const after = withKeyResultValues(before, values);
+    const after = withKeyResultEdits(before, was, values);
     writeKr(okrId, krId, () => after);
     const fields = changed(before, after, [
       "title",
@@ -452,12 +456,12 @@ function OkrTracker() {
               "Confidence",
               "Last check-in",
             ],
-            rows: shown.flatMap((o) =>
-              o.keyResults.map((kr) => [
-                quarterKey(o.quarter),
-                o.objective,
-                o.owner ?? "",
-                o.description ?? "",
+            rows: shown.flatMap((o) => {
+              const own = [quarterKey(o.quarter), o.objective, o.owner ?? "", o.description ?? ""];
+              // One with no key results yet still has its row, its other cells blank.
+              if (o.keyResults.length === 0) return [[...own, ...Array<string>(10).fill("")]];
+              return o.keyResults.map((kr) => [
+                ...own,
                 kr.title,
                 kr.description ?? "",
                 krDirection(kr),
@@ -468,8 +472,8 @@ function OkrTracker() {
                 krPercent(kr),
                 isConfidence(kr.confidence) ? kr.confidence : "",
                 lastCheckIn(kr)?.date ?? "",
-              ])
-            ),
+              ]);
+            }),
           }}
           jsonData={okrs}
           markdown={markdown}
@@ -493,6 +497,7 @@ function OkrTracker() {
             <ObjectiveForm
               initial={emptyObjective(filter === ALL_QUARTERS ? "" : normalizeQuarter(filter))}
               quarters={quarters}
+              follow={false}
               autoFocus
               submitLabel="Add objective"
               onSave={addObjective}
@@ -558,10 +563,10 @@ function OkrTracker() {
                   sprints={sprints}
                   example={isExampleId(o.id)}
                   handlers={{
-                    onEdit: (v) => editObjective(o.id, v),
+                    onEdit: editObjective,
                     onDelete: () => deleteObjective(o.id),
                     onAddKr: (v) => addKr(o.id, v),
-                    onEditKr: (krId, v) => editKr(o.id, krId, v),
+                    onEditKr: (was, v) => editKr(o.id, was, v),
                     onDeleteKr: (krId) => deleteKr(o.id, krId),
                     onCheckIn: (krId, v) => checkIn(o.id, krId, v),
                     onRemoveCheckIn: (krId, c) => removeCheckIn(o.id, krId, c),

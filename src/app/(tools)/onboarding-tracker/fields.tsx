@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { type KeyboardEvent } from "react";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { cn } from "@/lib/utils";
 import { TARGET_MAX, isTarget } from "./model";
 
@@ -26,8 +27,7 @@ export function NameField({
   className?: string;
   maxLength?: number;
 }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [draft, setDraft] = useTypedDraft(value);
   return (
     <Input
       value={draft}
@@ -58,8 +58,7 @@ export function TargetField({
   onCommit: (next: number) => void;
   label: string;
 }) {
-  const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
+  const [draft, setDraft] = useTypedDraft(String(value));
   return (
     <span className="inline-flex items-center gap-1 text-xs text-sub">
       <Input

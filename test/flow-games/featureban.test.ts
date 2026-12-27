@@ -333,6 +333,14 @@ describe("the results", () => {
     expect(fbTakeaway([limited, free].map((r, i) => ({ ...r, n: i + 1 })))).toBe(
       "Round 1 (limits 3 and 2) still had the shortest lead time: about 6.3 days."
     );
+    // Two rounds that tie are both named.
+    const again = (r: FbRound, n: number) => ({ ...r, n });
+    expect(fbTakeaway([limited, limited, free].map((r, i) => again(r, i + 1)))).toBe(
+      "Rounds 1 and 2 had the shortest lead time: about 6.3 days each."
+    );
+    expect(fbTakeaway([free, again(limited, 2), again(limited, 3)])).toBe(
+      "Rounds 2 and 3 had the shortest lead time: about 6.3 days each, against 25.5 in round 1."
+    );
     expect(fbTakeaway([free])).toBe(paceLine(m1));
     expect(fbTakeaway([])).toBe("");
   });

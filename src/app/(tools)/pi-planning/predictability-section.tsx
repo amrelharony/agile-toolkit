@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { nanoid } from "nanoid";
 import { Flag, Trash2 } from "lucide-react";
 import { ChartFigure } from "@/components/shared/chart-card";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { useReturnFocus } from "@/hooks/use-return-focus";
 import { cheer } from "@/lib/celebrate/cheer";
 import { NO_VALUE, listAnd } from "@/lib/charts/chart-text";
 import { PI_PLANNING_ACTIONS } from "@/lib/history/event-actions";
@@ -107,7 +108,7 @@ const draftOf = (name: string | undefined, band: PiBand): SettingsDraft => ({
  * The PI's name and band. The form stays mounted when it saves, so focus
  * stays on the field or button the user was on, and a status line says it
  * saved; when the saved values change from elsewhere (another tab, an
- * Undo), the fields follow them.
+ * Undo), the fields nobody has typed in follow them.
  */
 function SettingsForm({ state, onSave }: { state: PiState; onSave: (v: SettingsValues) => void }) {
   const band = bandOf(state);
@@ -123,18 +124,11 @@ function SettingsForm({ state, onSave }: { state: PiState; onSave: (v: SettingsV
     },
     resetOnSave: false,
   });
-  const { draft, errors, reset } = form;
+  const { draft, errors } = form;
   const update = (patch: Partial<SettingsDraft>) => {
     setStatus("");
     form.update(patch);
   };
-  const saved = `${state.name ?? ""}|${band.low}|${band.high}`;
-  const seen = useRef(saved);
-  useEffect(() => {
-    if (seen.current === saved) return;
-    seen.current = saved;
-    reset();
-  }, [saved, reset]);
   return (
     <ItemForm
       form={form}
@@ -256,11 +250,14 @@ function PredictabilityBars({ state }: { state: PiState }) {
           <li
             key={key}
             className={cn(
-              "grid grid-cols-[minmax(0,7rem)_1fr] items-center gap-x-2 gap-y-0.5 text-xs sm:grid-cols-[minmax(0,8rem)_1fr_auto]",
+              // The words have a set width, so every bar has the same length and scale.
+              "grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] items-center gap-x-2 gap-y-0.5 text-xs sm:grid-cols-[minmax(0,8rem)_minmax(0,1fr)_15rem]",
               key === "train" && "border-t border-border pt-2 font-medium"
             )}
           >
-            <span className="truncate text-text">{name}</span>
+            <span className="line-clamp-2 min-w-0 text-text [overflow-wrap:anywhere]" title={name}>
+              {name}
+            </span>
             <span className="relative h-3 overflow-hidden rounded-full bg-sub/15">
               <span
                 aria-hidden="true"
@@ -306,8 +303,10 @@ function PredictabilityBars({ state }: { state: PiState }) {
  */
 export function ClosedPis({ history, update }: { history: PiRecord[]; update: Update }) {
   const average = historyAverage(history);
+  const { refFor, returnTo } = useReturnFocus();
 
   const removeRecord = (record: PiRecord) => {
+    returnTo("closed", { keepPlace: true });
     let index = -1;
     undoable({
       label: `Deleted ${record.name || "the closed PI"} from the history`,
@@ -329,7 +328,10 @@ export function ClosedPis({ history, update }: { history: PiRecord[]; update: Up
 
   return (
     <>
-      <h3 className="text-sm font-semibold text-text">Closed PIs</h3>
+      {/* Focus comes here when a row is deleted, its button gone with it. */}
+      <h3 ref={refFor("closed")} tabIndex={-1} className="text-sm font-semibold text-text">
+        Closed PIs
+      </h3>
       {history.length === 0 ? (
         <p className="text-sm text-sub">
           None yet. Close a PI once its objectives are scored, and it stays here when the board

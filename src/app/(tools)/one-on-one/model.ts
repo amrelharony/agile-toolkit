@@ -202,6 +202,21 @@ export function carriedAgenda(prior: Meeting, newId: () => string): AgendaItem[]
     );
 }
 
+/**
+ * The follow-up under an item of a past 1:1: "Draft the plan (Raj) · due
+ * 2026-12-01 · done 2026-12-03". Each part shows on its own too: an Action
+ * often has only an owner and a day, its topic saying what to do.
+ */
+export function followUpText(a: AgendaItem): string {
+  return [
+    a.action && a.owner ? `${a.action} (${a.owner})` : a.action || a.owner,
+    a.dueDate ? `due ${a.dueDate}` : "",
+    a.status === "done" && a.doneAt ? `done ${a.doneAt}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** Calendar days from `from` to `to` ("YYYY-MM-DD"); null when either isn't a day. */
 export function daysBetween(from: string, to: string): number | null {
   const a = isoDayNumber(from);

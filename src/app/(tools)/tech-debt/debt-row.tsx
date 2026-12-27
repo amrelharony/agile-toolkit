@@ -11,6 +11,7 @@ import { DayInput } from "@/components/shared/day-input";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { SmartInput } from "@/components/shared/smart-input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
 import { toScale } from "@/lib/risks/model";
 import type { TechDebtItem } from "@/lib/stores/workspace-types";
@@ -153,17 +154,10 @@ function InterestRateInput({
   suggest: boolean;
 }) {
   const shown = typeof value === "number" && Number.isFinite(value) ? String(value) : "";
-  const [draft, setDraft] = useState(shown);
+  const [draft, setDraft] = useTypedDraft(shown);
   const [error, setError] = useState<string | null>(null);
   const errorId = useId();
-  const lastShown = useRef(shown);
-  // A change from elsewhere (an agent, Undo, another device) replaces the draft.
-  useEffect(() => {
-    if (lastShown.current === shown) return;
-    lastShown.current = shown;
-    setDraft(shown);
-    setError(null);
-  }, [shown]);
+  useEffect(() => setError(null), [shown]);
   // The hook runs either way (hooks keep their order); with `suggest` off
   // its value isn't offered. lib/predictions/bootstrap's interestRate
   // predictor doesn't leave example ids out yet, so the page holds it back
@@ -178,7 +172,10 @@ function InterestRateInput({
     }
     const parsed = parseInterest(draft);
     setError(parsed.error ?? null);
-    if (!parsed.error) commit(parsed.value);
+    if (parsed.error) return;
+    // Enter keeps the cursor here: "0,5" reads as the 0.5 saved.
+    setDraft(parsed.value === undefined ? "" : String(parsed.value));
+    commit(parsed.value);
   };
 
   return (
@@ -189,7 +186,7 @@ function InterestRateInput({
         setError(null);
         commit(v);
       }}
-      render={({ ghost, accept, chip }) => (
+      render={({ ghost, onTab, chip }) => (
         <div className="flex flex-col gap-1">
           <Input
             type="text"
@@ -205,16 +202,7 @@ function InterestRateInput({
               if (e.key === "Enter") {
                 e.preventDefault();
                 save();
-              } else if (
-                e.key === "Tab" &&
-                draft === "" &&
-                ghost &&
-                pred.confidence !== "low" &&
-                pred.confidence !== "none"
-              ) {
-                e.preventDefault();
-                accept();
-              }
+              } else onTab(e);
             }}
             placeholder={ghost ?? "Not estimated"}
             className="h-9 font-data"

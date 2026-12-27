@@ -22,6 +22,8 @@ import type { Story, StoryGwt } from "@/lib/stores/workspace-types";
 import type { GwtWrite, StoryDetails } from "@/lib/stories/fields";
 import type { StoryRemoval } from "@/lib/stories/removal";
 import { cn } from "@/lib/utils";
+import { focusSoon } from "@/lib/utils/focus-soon";
+import { followList, itself } from "@/lib/utils/follow-list";
 import {
   isUnsized,
   metCriteria,
@@ -66,7 +68,7 @@ export function PointsBadge({ story }: { story: Story }) {
   }
   return (
     <Badge variant="outline" className="font-mono text-xs">
-      {story.points} pts
+      {story.points} {story.points === 1 ? "pt" : "pts"}
     </Badge>
   );
 }
@@ -186,6 +188,10 @@ export function StoryCheckPanel({
     validate: (d) => validateReady(d, criteria, story),
     onSave: (v) => onMarkReady(v.checked),
     resetOnSave: false,
+    // Tick by tick: a save here must not take out what another device ticked.
+    follow: (d, was, now) => ({
+      checked: followList(d.checked, was.checked, now.checked, itself),
+    }),
   });
 
   useEffect(() => {
@@ -467,6 +473,7 @@ function QueueButton({
   describedBy?: string;
   onQueue: () => void;
 }) {
+  const queuedRef = useRef<HTMLSpanElement>(null);
   if (example) {
     return (
       <span className="text-xs text-sub">
@@ -476,7 +483,7 @@ function QueueButton({
   }
   if (queued) {
     return (
-      <span className="inline-flex flex-wrap items-center gap-2 text-sm text-sub">
+      <span ref={queuedRef} className="inline-flex flex-wrap items-center gap-2 text-sm text-sub">
         <Check className="h-4 w-4 text-success" aria-hidden="true" />
         Queued for Poker
         <Link href="/planning-poker" className="text-accent underline-offset-2 hover:underline">
@@ -491,7 +498,11 @@ function QueueButton({
       variant="outline"
       className="gap-1.5"
       aria-describedby={describedBy}
-      onClick={onQueue}
+      onClick={() => {
+        onQueue();
+        // The link takes this button's place, and its focus.
+        focusSoon(() => queuedRef.current?.querySelector("a"));
+      }}
     >
       <Dices className="h-4 w-4" aria-hidden="true" />
       Queue for Poker
@@ -588,7 +599,11 @@ export function ReadyList({
         const at = s.readiness ? new Date(s.readiness.updatedAt) : null;
         const when =
           at && !Number.isNaN(at.getTime())
-            ? at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+            ? at.toLocaleDateString("en-GB", {
+                day: "numeric",
+                month: "short",
+                ...(at.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }),
+              })
             : null;
         return (
           <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">

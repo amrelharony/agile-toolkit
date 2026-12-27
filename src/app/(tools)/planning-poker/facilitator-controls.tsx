@@ -201,7 +201,8 @@ export function PlayerDeck({
           variant="outline"
           size="sm"
           onClick={onSkip}
-          className="self-center h-8 text-xs"
+          // A long name wraps inside the button, rather than run off a phone's edge.
+          className="h-auto max-w-full self-center whitespace-normal py-1.5 text-xs [overflow-wrap:anywhere] md-fine:h-auto"
         >
           Skip {player.name}
         </Button>
@@ -241,14 +242,14 @@ export function PassScreen({
     >
       <AmrStill picture={next ? AMR_PASS_IT_ON : AMR_HIDDEN_UNTIL_REVEAL} decorative />
       {last && (
-        <p className="flex items-center gap-1.5 text-sm text-text">
-          <span className="min-w-0 font-medium">{last.name}</span>
+        <p className="flex max-w-full items-center gap-1.5 text-sm text-text">
+          <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{last.name}</span>
           {last.voted ? <VotedMark /> : <span className="text-xs text-sub">skipped</span>}
         </p>
       )}
       {next ? (
         <>
-          <p className="text-sm text-sub">
+          <p className="max-w-full text-sm text-sub [overflow-wrap:anywhere]">
             Up next: <span className="font-medium text-text">{next.name}</span>
           </p>
           <div className="flex flex-wrap justify-center gap-2">

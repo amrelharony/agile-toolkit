@@ -73,6 +73,7 @@ vi.mock("@/components/shared/export-button", () => ({
 }));
 
 import { TeamTimeClient } from "@/app/(tools)/team-time/team-time-client";
+import { peopleCsv } from "@/app/(tools)/team-time/markdown";
 
 // The shared-hours lines name the clock they're on, and say "your time" when
 // that clock is this browser's own. The example and these fixtures show UTC,
@@ -347,6 +348,23 @@ describe("People", () => {
     });
   });
 
+  it("saves a day ticked here together with the ones another tab ticked meanwhile", async () => {
+    useWorkspaceStore.setState({ teamTimePeople: [{ ...london, officeDays: [1] }] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Lou" }));
+    const form = screen.getByRole("form", { name: "Person" });
+    const day = (name: string) =>
+      within(within(form).getByRole("group", { name: "Office days" })).getByRole("checkbox", {
+        name,
+      });
+    fireEvent.click(day("Thu"));
+    act(() => useWorkspaceStore.setState({ teamTimePeople: [{ ...london, officeDays: [1, 2] }] }));
+    expect(day("Tue")).toBeChecked();
+    expect(day("Thu")).toBeChecked();
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(ws().teamTimePeople?.[0].officeDays).toEqual([1, 2, 4]);
+  });
+
   it("removes a person with Undo", async () => {
     useWorkspaceStore.setState({ teamTimePeople: [london, newYork] });
     await renderPage();
@@ -512,6 +530,20 @@ describe("Find a time", () => {
     await waitFor(() =>
       expect(screen.getByTestId("live-polite")).toHaveTextContent(
         "Created the poll “Review” with 2 times"
+      )
+    );
+  });
+
+  it("says one time, not times, for a poll with a single time", async () => {
+    await renderPage("find");
+    fireEvent.click(screen.getByRole("button", { name: "New poll" }));
+    const form = screen.getByRole("form", { name: "New poll" });
+    fireEvent.change(within(form).getByLabelText(/What it's for/), { target: { value: "Review" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Add time" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Create poll with 1 time" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite").textContent).toMatch(
+        /Created the poll “Review” with 1 time$/
       )
     );
   });
@@ -899,6 +931,32 @@ describe("Rotate", () => {
     expect(ws().teamTimeRotations![0].held).toEqual([skipped]);
   });
 
+  it("saves a time relabelled here together with one another tab added, and its meetings", async () => {
+    useWorkspaceStore.setState({
+      teamTimePeople: [london, newYork],
+      teamTimeRotations: [rotation()],
+    });
+    await renderPage("rotate");
+    fireEvent.click(screen.getByRole("button", { name: "Edit the rotation for Retro" }));
+    const form = screen.getByRole("form", { name: "Edit the rotation for Retro" });
+    fireEvent.change(within(form).getByLabelText("Time 1: label"), {
+      target: { value: "Early" },
+    });
+    const [a, b] = rotation().options;
+    const added = { id: "C", label: "Friday", weekday: 5, time: "12:00", timeZone: "UTC" };
+    const held = [{ date: "2026-11-20", optionId: "C" }];
+    act(() =>
+      useWorkspaceStore.setState({
+        teamTimeRotations: [rotation({ options: [a, b, added], held })],
+      })
+    );
+    expect(within(form).getByLabelText("Time 3: label")).toHaveValue("Friday");
+    expect(within(form).getByLabelText("Time 1: label")).toHaveValue("Early");
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(ws().teamTimeRotations?.[0].options).toEqual([{ ...a, label: "Early" }, b, added]);
+    expect(ws().teamTimeRotations?.[0].held).toEqual(held);
+  });
+
   it("says who carries the late and night points", async () => {
     useWorkspaceStore.setState({
       teamTimePeople: [london, newYork],
@@ -966,6 +1024,11 @@ describe("export and clear", () => {
     expect(md).toContain("- Everyone: 14:00–17:30 (UTC), Mon–Fri");
     expect(md).toContain("### Review (1 h, open)");
     expect(md).toContain("### Retro (every week, in turn)");
+  });
+
+  it("names a zone in the CSV as the page and the Markdown do", () => {
+    const zone = canonicalZone("Asia/Kolkata") ?? "";
+    expect(peopleCsv([{ ...london, timeZone: zone }], []).rows[0][1]).toBe("Asia/Kolkata");
   });
 
   it("clears Team Time with Undo, logging the counts", async () => {

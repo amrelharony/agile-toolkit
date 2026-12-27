@@ -1309,10 +1309,11 @@ const RULES: Record<string, NextStepRule<object>> = {
       const steps: NextStep[] = [];
       const red = kpis.find((k) => k.status === "red");
       if (red) {
+        const reading = kpiReading(red);
         steps.push({
           id: "health-dashboard-red",
           label: `Look into ${red.name.toLowerCase()}`,
-          detail: kpiReading(red),
+          detail: `${reading.charAt(0).toUpperCase()}${reading.slice(1)}.`,
           href: red.source.href,
         });
       }
@@ -3710,7 +3711,7 @@ const RULES: Record<string, NextStepRule<object>> = {
       return [
         {
           id: "dod-missing",
-          label: `Check the ${plural(adherence.missing.length, "done story", "done stories")} that miss the DoD`,
+          label: `Check the ${plural(adherence.missing.length, "done story", "done stories")} that ${more === 0 ? "misses" : "miss"} the DoD`,
           detail: `In ${sprint.name}, “${first.title.trim() || "an untitled story"}” still needs ${listNames(first.open)}${
             more > 0
               ? `, and ${plural(more, "other story", "other stories")} need${more === 1 ? "s" : ""} ticks too`
