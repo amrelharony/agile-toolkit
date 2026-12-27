@@ -66,6 +66,11 @@ next-env.d.ts
 /public/mascot/*
 !/public/mascot/amr.*.webp
 !/public/mascot/amr-*.webp
+# His screen pictures (<name>.<sha256-prefix>.webp, by scripts/build-mascot-ux.py).
+# The drawn sheets they are cut from stay out.
+!/public/mascot/pics/
+/public/mascot/pics/*
+!/public/mascot/pics/*.*.webp
 
 # The cast puppets' atlases, built only from approved sources and named after
 # their content (aaw-NN[@2x].<sha256-prefix>.webp, by scripts/build-cast-rigs.py).
