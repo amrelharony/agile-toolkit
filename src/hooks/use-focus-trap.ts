@@ -81,6 +81,9 @@ export function useFocusTrap(
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Tab") return;
+      // In a toast (Alt+T goes there), Tab walks on to its Undo: a delete
+      // made in the dialog can be taken back from the keyboard too.
+      if (document.activeElement?.closest(TOASTS)) return;
       const focusables = getFocusableElements(container);
       if (focusables.length === 0) {
         // Nothing focusable inside — pin focus to the container.
@@ -160,6 +163,9 @@ export function useFocusTrap(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 }
+
+/** The open toasts (sonner's list). */
+export const TOASTS = "[data-sonner-toaster]";
 
 /** Tabbable selector list. Keeps the trap aligned with the browser's
  *  notion of "focusable" — buttons/inputs/links/etc with non-negative
