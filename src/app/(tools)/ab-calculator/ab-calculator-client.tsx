@@ -221,11 +221,12 @@ export function AbCalculatorClient() {
 
   const form: TypedForm<HeldForms> = {
     read: () => ({ ...now.current, base: base.current, start: start.current }),
-    unsaved: () =>
-      !sameStored(
-        now.current.forms,
-        now.current.id && base.current ? base.current.typed : start.current
-      ),
+    unsaved: () => {
+      const { forms, id } = now.current;
+      // The numbers of a test that was deleted are an unsaved plan again.
+      const saved = id !== null && findTest(id) ? base.current?.typed : undefined;
+      return !sameStored(forms, saved ?? start.current);
+    },
     show: (held) => {
       base.current = held.base;
       start.current = held.start;
@@ -242,7 +243,7 @@ export function AbCalculatorClient() {
 
   function open(t: AbTest) {
     const forms = formsFrom(t);
-    const held = { ...newForms(forms), id: t.id, base: { stored: forms, typed: forms } };
+    const held = { ...newForms(), forms, id: t.id, base: { stored: forms, typed: forms } };
     replaceTyped(form, held, `Opened “${t.name}”`);
     announce(`Opened “${t.name}” in the calculator`);
   }
@@ -498,6 +499,7 @@ export function AbCalculatorClient() {
     const neighbour = tests[at + 1] ?? tests[at - 1];
     let snapshot: AbTest | null = null;
     const label = `Deleted “${t.name}”`;
+    const opened = editingId === t.id ? start.current : null;
     undoable({
       label,
       apply: () => {
@@ -506,6 +508,8 @@ export function AbCalculatorClient() {
       },
       revert: () => {
         if (snapshot) saveTest(snapshot);
+        // Still in the calculator: a save goes to it again, not to a second test.
+        if (opened && opened === start.current && now.current.id === null) setEditingId(t.id);
         focusTest(t.id);
       },
     });

@@ -504,6 +504,37 @@ describe("a typed plan that was never saved", () => {
     expect(tests()).toHaveLength(1);
   });
 
+  it("offers Undo for the numbers a deleted test left behind", () => {
+    seed([saved()]);
+    renderPage();
+    openTest();
+    press("Delete Shorter form");
+    expect(box(/^Test name/)).toHaveValue("Shorter form");
+    toastSpy.mockClear();
+    press("New test");
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Started a new test");
+    undoLast();
+    expect(box(/^Test name/)).toHaveValue("Shorter form");
+  });
+
+  it("saves to the test again once its delete is undone, not to a second one", () => {
+    seed([saved()]);
+    renderPage();
+    openTest();
+    type(/^Test name/, "Shorter form, take two");
+    press("Delete Shorter form");
+    undoLast();
+    press("Save changes");
+    expect(tests().map((t) => [t.id, t.name])).toEqual([["t1", "Shorter form, take two"]]);
+    // Not when the calculator has moved on to a new plan meanwhile.
+    press("Delete Shorter form, take two");
+    const undoDelete = toastSpy.mock.calls.length;
+    press("New test");
+    act(() => toastSpy.mock.calls[undoDelete - 1][1].action.onClick());
+    expect(tests()).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Save test" })).toBeInTheDocument();
+  });
+
   it("brings what was typed on an example back when its clearing is undone", () => {
     seed(buildExample(TODAY));
     renderPage();
