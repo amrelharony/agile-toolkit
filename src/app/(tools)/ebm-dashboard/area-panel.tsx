@@ -68,13 +68,15 @@ export interface AreaPanelProps {
   experiments: readonly { hypothesis: Hypothesis; metricId: string }[];
   aiInput: Omit<EbmMeasuresInput, "area" | "existing">;
   onAdd: (values: MetricValues, source?: MetricSourceId) => string | null;
-  onAddIdeas: (ideas: (MeasureIdea | Suggested)[]) => number;
+  /** Says which of them didn't go in, by index, and why ("" when all did). */
+  onAddIdeas: (ideas: (MeasureIdea | Suggested)[]) => { left: number[]; why: string };
   onReading: (m: ProductMetric) => void;
   onEdit: (m: ProductMetric) => void;
   onRemove: (m: ProductMetric) => void;
   /** What removing `m` would break (hypotheses or A/B tests linked to it), or null. */
   removeWarning: (m: ProductMetric) => string | null;
-  onAcceptSource: (m: ProductMetric, reading: SourceReading) => void;
+  /** Returns why it wasn't saved, or null. */
+  onAcceptSource: (m: ProductMetric, reading: SourceReading) => string | null;
 }
 
 export function AreaPanel({
@@ -116,9 +118,17 @@ export function AreaPanel({
     focusSoon(() => (on ? addRef.current?.querySelector("input") : addButton()));
   };
 
+  /** Add ideas or suggestions, saying why some were refused; those stay in their list. */
+  const addIdeas = (items: (MeasureIdea | Suggested)[]) => {
+    const { left, why } = onAddIdeas(items);
+    setProblem(why);
+    return left;
+  };
+
   /** Remove `m`; its row goes, so focus moves to the area's heading. */
   const remove = (m: ProductMetric) => {
     setConfirming(null);
+    setProblem("");
     onRemove(m);
     requestAnimationFrame(() => headingRef.current?.focus());
   };
@@ -216,7 +226,7 @@ export function AreaPanel({
                         size="sm"
                         variant="ghost"
                         onClick={() => {
-                          onAcceptSource(m, reading);
+                          setProblem(onAcceptSource(m, reading) ?? "");
                           focusSoon(() => document.getElementById(readingButtonId(m.id)));
                         }}
                       >
@@ -341,8 +351,8 @@ export function AreaPanel({
           title={`Measures for ${AREA_LABEL[area]}`}
           render={(s) => ({ title: s.name, detail: s.definition || undefined })}
           itemKey={(s) => s.name}
-          onAccept={(s) => onAddIdeas([s])}
-          onAcceptAll={(items) => onAddIdeas(items)}
+          onAccept={(s) => addIdeas([s]).length === 0}
+          onAcceptAll={addIdeas}
           onDismiss={() => setAnswer(null)}
           returnFocus={addButton}
         />
@@ -359,9 +369,7 @@ export function AreaPanel({
                   size="sm"
                   variant="ghost"
                   data-remove-row
-                  onClick={(e) =>
-                    removeFocusedRow(e.currentTarget, () => onAddIdeas([i]), addButton)
-                  }
+                  onClick={(e) => removeFocusedRow(e.currentTarget, () => addIdeas([i]), addButton)}
                 >
                   <Plus aria-hidden="true" />
                   {i.name}

@@ -245,11 +245,9 @@ export function ProductMetricsClient() {
     setStatus(message);
     setProblem("");
   };
-  /** Say why nothing was saved; false keeps what was typed in its form. */
-  const refuse = (message: string): false => {
+  const refuse = (message: string) => {
     setProblem(message);
     setStatus("");
-    return false;
   };
 
   /* ── Writes ─────────────────────────────────────────────────────── */
@@ -268,7 +266,7 @@ export function ProductMetricsClient() {
         row.heart = editedOver(base.heart, opened.heart, edited.heart);
       }
       const why = writeProblem([row]);
-      if (why) return void refuse(why);
+      if (why) return refuse(why);
       put([row]);
       record(PRODUCT_METRICS_ACTIONS.METRIC_UPDATED, row.id);
       closeEditor();
@@ -277,7 +275,7 @@ export function ProductMetricsClient() {
     }
     const row = metricFromValues(values, { id: newMetricId(), now });
     const why = writeProblem([row]);
-    if (why) return void refuse(why);
+    if (why) return refuse(why);
     put([row]);
     record(PRODUCT_METRICS_ACTIONS.METRIC_ADDED, row.id, {
       ...(row.role ? { role: row.role } : {}),
@@ -307,9 +305,10 @@ export function ProductMetricsClient() {
     return ok.length;
   };
 
-  const addReading = (metric: ProductMetric, values: ReadingValues): boolean => {
+  /** Returns why it wasn't saved, or null, as the next two do: their forms say it. */
+  const addReading = (metric: ProductMetric, values: ReadingValues): string | null => {
     const base = current().find((m) => m.id === metric.id);
-    if (!base) return false;
+    if (!base) return null;
     const {
       metric: next,
       replaced,
@@ -319,19 +318,19 @@ export function ProductMetricsClient() {
       { id: `${READING_ID_PREFIX}${nanoid(8)}`, ...values, origin: "typed" },
       new Date().toISOString()
     );
-    if (!kept) return refuse(READING_TOO_OLD);
-    if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) return refuse(TOO_BIG);
+    if (!kept) return READING_TOO_OLD;
+    if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) return TOO_BIG;
     put([next]);
     record(PRODUCT_METRICS_ACTIONS.READING_ADDED, next.id, { date: values.date });
     done(
       `${replaced ? "Replaced" : "Added"} the reading of ${values.date}: ${formatMetric(values.value, next.unit)}.`
     );
-    return true;
+    return null;
   };
 
-  const importReadings = (metric: ProductMetric, readings: ReadingValues[]): boolean => {
+  const importReadings = (metric: ProductMetric, readings: ReadingValues[]): string | null => {
     const before = current().find((m) => m.id === metric.id);
-    if (!before) return false;
+    if (!before) return null;
     const {
       metric: next,
       kept,
@@ -345,8 +344,8 @@ export function ProductMetricsClient() {
       })),
       new Date().toISOString()
     );
-    if (kept === 0) return refuse(READING_TOO_OLD);
-    if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) return refuse(TOO_BIG);
+    if (kept === 0) return READING_TOO_OLD;
+    if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) return TOO_BIG;
     undoable({
       label: `Added ${kept} ${kept === 1 ? "reading" : "readings"} to “${metric.name}”`,
       apply: () => put([next]),
@@ -355,7 +354,7 @@ export function ProductMetricsClient() {
     record(PRODUCT_METRICS_ACTIONS.READINGS_IMPORTED, metric.id, { readings: kept, metrics: 1 });
     done(`Added ${kept} ${kept === 1 ? "reading" : "readings"}.`);
     if (left > 0) setProblem(readingsLeftOutText(left));
-    return true;
+    return null;
   };
 
   const removeReading = (metric: ProductMetric, reading: MetricReading) => {
@@ -375,7 +374,7 @@ export function ProductMetricsClient() {
     const writes = northStarWrites(all, metric.id, new Date().toISOString());
     if (writes.length === 0) return;
     const why = writeProblem(writes);
-    if (why) return void refuse(why);
+    if (why) return refuse(why);
     const before = writes
       .map((w) => all.find((m) => m.id === w.id))
       .filter(Boolean) as ProductMetric[];
@@ -446,13 +445,13 @@ export function ProductMetricsClient() {
     } else deleteMetric(metric);
   };
 
-  const addFunnelPeriod = (values: FunnelValues): boolean => {
+  const addFunnelPeriod = (values: FunnelValues): string | null => {
     // Only the team's own stage metrics take a period: never the example's.
     const own = teamStages(current());
     const now = new Date().toISOString();
     const stages = AARRR_STAGES.filter((s) => values.counts[s] !== undefined);
     if (stages.some((s) => !own[s])) {
-      return refuse("A stage counted here has no metric of your own yet: set up the funnel first.");
+      return "A stage counted here has no metric of your own yet: set up the funnel first.";
     }
     const before = stages.map((s) => own[s] as ProductMetric);
     const results = stages.map((s) =>
@@ -469,9 +468,7 @@ export function ProductMetricsClient() {
     );
     const dropped = stages.find((_, i) => !results[i].kept);
     if (dropped) {
-      return refuse(
-        `Only the newest ${READINGS_MAX} readings are kept, and this period is older than all of ${AARRR_LABEL[dropped]}'s. Nothing was saved.`
-      );
+      return `Only the newest ${READINGS_MAX} readings are kept, and this period is older than all of ${AARRR_LABEL[dropped]}'s. Nothing was saved.`;
     }
     const writes = results.map((r) => r.metric);
     undoable({
@@ -481,7 +478,7 @@ export function ProductMetricsClient() {
     });
     log(PRODUCT_METRICS_ACTIONS.FUNNEL_PERIOD_ADDED, { date: values.date, stages: stages.length });
     done(`Added the period of ${values.date}.`);
-    return true;
+    return null;
   };
 
   const setUpFunnel = () => {
@@ -828,14 +825,17 @@ function FunnelPeriodForm({
   boxRef: RefObject<HTMLElement>;
   today: string;
   hasMetric: Record<AarrrStage, boolean>;
-  /** Whether it was saved: a refused period stays in its form. */
-  onSave: (values: FunnelValues) => boolean;
+  /** Why it wasn't saved, or null: a refused period stays in its form, under the reason. */
+  onSave: (values: FunnelValues) => string | null;
 }) {
+  const [refused, setRefused] = useState<string | null>(null);
   const form = useItemForm<FunnelDraft, FunnelValues, FunnelField>({
     initial: () => emptyFunnelDraft(today),
     validate: (d) => validateFunnelPeriod(d, today, hasMetric),
     onSave: (values) => {
-      if (onSave(values)) form.reset();
+      const why = onSave(values);
+      setRefused(why);
+      if (!why) form.reset();
     },
     resetOnSave: false,
     follow: false,
@@ -871,6 +871,11 @@ function FunnelPeriodForm({
             </Field>
           ))}
         </div>
+        {refused && (
+          <p role="alert" className="text-sm text-danger">
+            {refused}
+          </p>
+        )}
       </ItemForm>
     </section>
   );

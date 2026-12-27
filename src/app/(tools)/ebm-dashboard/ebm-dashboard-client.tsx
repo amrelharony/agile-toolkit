@@ -210,11 +210,6 @@ export function EbmDashboardClient() {
     setStatus(message);
     setProblem("");
   };
-  /** Say why nothing was saved; false keeps what was typed in its form. */
-  const refuse = (message: string): false => {
-    setProblem(message);
-    return false;
-  };
 
   /* ── Measures ───────────────────────────────────────────────────── */
 
@@ -249,6 +244,7 @@ export function EbmDashboardClient() {
     return null;
   };
 
+  /** Add these; returns the indexes of those that didn't go in, and why. */
   const addIdeas = (area: EbmValueArea, ideas: readonly IdeaLike[]) => {
     const now = new Date().toISOString();
     const taken = new Set(byArea[area].map((m) => nameKey(m.name)));
@@ -276,20 +272,20 @@ export function EbmDashboardClient() {
     // Each row is checked beside the ones before it, so "Add all" keeps the 60-metric cap.
     let all: readonly ProductMetric[] = currentMetrics();
     const rows: ProductMetric[] = [];
+    const refused = new Set<string>();
     let why = "";
     for (const r of candidates) {
-      const refused = writeProblem(r, all);
-      if (refused !== null) {
-        why ||= refused;
+      const problem = writeProblem(r, all);
+      if (problem !== null) {
+        why ||= problem;
+        refused.add(r.name);
         continue;
       }
       rows.push(r);
       all = [...all, r];
     }
-    if (rows.length === 0) {
-      setProblem(why);
-      return 0;
-    }
+    const left = ideas.flatMap((idea, i) => (refused.has(idea.name) ? [i] : []));
+    if (rows.length === 0) return { left, why };
     undoable({
       label: rows.length === 1 ? `Added “${rows[0].name}”` : `Added ${rows.length} measures`,
       apply: () => putMetrics(rows),
@@ -305,8 +301,7 @@ export function EbmDashboardClient() {
     done(
       `Added ${rows.length} ${rows.length === 1 ? "measure" : "measures"} to ${AREA_LABEL[area]}.`
     );
-    setProblem(why);
-    return rows.length;
+    return { left, why };
   };
 
   const storedRow = (m: ProductMetric) => currentMetrics().find((x) => x.id === m.id) ?? m;
@@ -371,21 +366,24 @@ export function EbmDashboardClient() {
     done(`Saved “${merged.name}”.`);
   };
 
-  /** Add a reading: typed, or with `source` the toolkit's, which the reading keeps as its origin. */
+  /**
+   * Add a reading: typed, or with `source` the toolkit's, which the reading keeps as its origin.
+   * Returns why it wasn't saved, or null.
+   */
   const addReading = (
     m: ProductMetric,
     values: ReadingValues,
     source?: MetricSourceId
-  ): boolean => {
+  ): string | null => {
     const base = currentMetrics().find((x) => x.id === m.id);
-    if (!base) return false;
+    if (!base) return null;
     const { metric, replaced, kept } = withReading(
       base,
       { id: `${READING_ID_PREFIX}${nanoid(8)}`, ...values, origin: source ?? "typed" },
       new Date().toISOString()
     );
-    if (!kept) return refuse(READING_TOO_OLD);
-    if (jsonBytes(metric) > ENTITY_ROW_MAX_BYTES) return refuse(TOO_BIG);
+    if (!kept) return READING_TOO_OLD;
+    if (jsonBytes(metric) > ENTITY_ROW_MAX_BYTES) return TOO_BIG;
     putMetrics([metric]);
     record(EBM_DASHBOARD_ACTIONS.READING_ADDED, m.id, {
       metricId: m.id,
@@ -395,12 +393,12 @@ export function EbmDashboardClient() {
     done(
       `${replaced ? "Replaced" : "Added"} the reading of ${values.date}: ${formatMetric(values.value, m.unit)}.`
     );
-    return true;
+    return null;
   };
 
-  const importReadings = (m: ProductMetric, rs: ReadingValues[]): boolean => {
+  const importReadings = (m: ProductMetric, rs: ReadingValues[]): string | null => {
     const before = currentMetrics().find((x) => x.id === m.id);
-    if (!before) return false;
+    if (!before) return null;
     const {
       metric: next,
       kept,
@@ -410,8 +408,8 @@ export function EbmDashboardClient() {
       rs.map((r) => ({ id: `${READING_ID_PREFIX}${nanoid(8)}`, ...r, origin: "typed" as const })),
       new Date().toISOString()
     );
-    if (kept === 0) return refuse(READING_TOO_OLD);
-    if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) return refuse(TOO_BIG);
+    if (kept === 0) return READING_TOO_OLD;
+    if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) return TOO_BIG;
     undoable({
       label: `Added ${kept} ${kept === 1 ? "reading" : "readings"} to “${m.name}”`,
       apply: () => putMetrics([next]),
@@ -420,7 +418,7 @@ export function EbmDashboardClient() {
     record(EBM_DASHBOARD_ACTIONS.READING_ADDED, m.id, { metricId: m.id, readings: kept });
     done(`Added ${kept} ${kept === 1 ? "reading" : "readings"}.`);
     if (left > 0) setProblem(readingsLeftOutText(left));
-    return true;
+    return null;
   };
 
   const removeReading = (m: ProductMetric, r: MetricReading) => {
@@ -436,31 +434,32 @@ export function EbmDashboardClient() {
 
   /* ── The board ──────────────────────────────────────────────────── */
 
-  const putBoard = (next: EbmBoard): boolean => {
-    if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) return refuse(TOO_BIG);
+  /** Write the board; returns why it wasn't saved, or null. */
+  const putBoard = (next: EbmBoard): string | null => {
+    if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) return TOO_BIG;
     store().upsertEbmBoard(next);
-    return true;
+    return null;
   };
 
-  const saveGoal = (values: { goal?: string; why?: string }): boolean => {
-    if (!putBoard(withStrategicGoal(currentBoard(), values, new Date().toISOString()))) {
-      return false;
-    }
+  const saveGoal = (values: { goal?: string; why?: string }): string | null => {
+    const refused = putBoard(withStrategicGoal(currentBoard(), values, new Date().toISOString()));
+    if (refused) return refused;
     log(EBM_DASHBOARD_ACTIONS.STRATEGIC_GOAL_SET, {
       goal: Boolean(values.goal),
       why: Boolean(values.why),
     });
     done(values.goal ? "The strategic goal is saved." : "The strategic goal is cleared.");
-    return true;
+    return null;
   };
 
-  const recordReview = (values: ReviewValues): boolean => {
+  const recordReview = (values: ReviewValues): string | null => {
     const pool = reviewPool(currentMetrics());
     const id = `${pool.exampleOnly ? "example-ebm-" : ""}${REVIEW_ID_PREFIX}${nanoid(8)}`;
     const review = newReview(id, values, pool.byArea);
     const next = withReview(currentBoard(), review, new Date().toISOString());
-    if (!holdsReview(next, review.id)) return refuse(REVIEW_TOO_OLD);
-    if (!putBoard(next)) return false;
+    if (!holdsReview(next, review.id)) return REVIEW_TOO_OLD;
+    const refused = putBoard(next);
+    if (refused) return refused;
     if (!pool.exampleOnly) {
       log(EBM_DASHBOARD_ACTIONS.REVIEW_RECORDED, {
         reviewId: review.id,
@@ -470,7 +469,7 @@ export function EbmDashboardClient() {
       cheer(TOOL_ID, "milestone");
     }
     done(`Review recorded: focus on ${AREA_LABEL[review.focus]}.`);
-    return true;
+    return null;
   };
 
   /* ── Example ────────────────────────────────────────────────────── */

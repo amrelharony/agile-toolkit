@@ -304,7 +304,9 @@ describe("the goal ladder", () => {
     fireEvent.change(screen.getByLabelText("Strategic goal"), { target: { value: "Go on" } });
     fireEvent.change(screen.getByLabelText("Why it matters"), { target: { value: why } });
     fireEvent.click(screen.getByRole("button", { name: "Save the goal" }));
-    expect(screen.getByRole("alert")).toHaveTextContent(/^This is too big to save\./);
+    // Beside the form's own buttons: the top of the page may be out of view.
+    const form = screen.getByLabelText("Strategic goal").closest("form") as HTMLElement;
+    expect(within(form).getByRole("alert")).toHaveTextContent(/^This is too big to save\./);
     expect(board()).toEqual(full);
     expect(logs).toEqual([]);
     expect(screen.getByLabelText("Why it matters")).toHaveValue(why);
@@ -583,6 +585,9 @@ describe("the kept window", () => {
     ).toHaveAttribute("role", "alert");
     expect(board()?.reviews).toHaveLength(24);
     expect(logs).toEqual([]);
+    expect(screen.getByRole("alert").closest("form")).toContainElement(
+      screen.getByLabelText(/^Note/)
+    );
     expect(screen.getByLabelText(/^Note/)).toHaveValue("Support calls fell");
     fireEvent.change(screen.getByLabelText(/^Day/), { target: { value: "2025-06-01" } });
     fireEvent.click(screen.getByRole("button", { name: "Record the review" }));
@@ -591,6 +596,7 @@ describe("the kept window", () => {
       note: "Support calls fell",
     });
     // Saved, the form is empty for the next one.
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByLabelText(/^Note/)).toHaveValue("");
     expect(screen.getByLabelText(/^Day/)).toHaveValue(todayIso());
   });
@@ -886,9 +892,21 @@ describe("more of the contract", () => {
     fireEvent.click(within(list).getByRole("button", { name: /^Add all/ }));
     expect(metrics()).toHaveLength(60);
     expect(metrics().filter((m) => m.kva === "unrealized-value")).toHaveLength(2);
-    expect(screen.getByRole("alert")).toHaveTextContent(
+    expect(within(uv).getByRole("alert")).toHaveTextContent(
       "There are already 60 metrics, the most the tool keeps. Remove one first."
     );
+    // What had no room stays in the list, to add once there is some.
+    const left = () => within(list).getAllByRole("button", { name: /^Add: / });
+    const n = left().length;
+    expect(n).toBeGreaterThan(0);
+    fireEvent.click(left()[0]);
+    expect(left()).toHaveLength(n);
+    act(() =>
+      useWorkspaceStore.setState({ productMetrics: metrics().filter((m) => m.id !== "metric_0") })
+    );
+    fireEvent.click(left()[0]);
+    expect(metrics()).toHaveLength(60);
+    expect(within(uv).queryByRole("alert")).toBeNull();
   });
 });
 

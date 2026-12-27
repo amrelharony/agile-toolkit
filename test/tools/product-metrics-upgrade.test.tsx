@@ -298,6 +298,9 @@ describe("readings", () => {
     expect(metrics()[0].readings).toEqual(full);
     expect(logs).toEqual([]);
     // Refused, the reading stays in its boxes, and a paste in its own.
+    expect(screen.getByRole("alert").closest("form")).toContainElement(
+      screen.getByLabelText(/^Day/)
+    );
     expect(screen.getByLabelText(/^Day/)).toHaveValue("2024-12-31");
     expect(screen.getByLabelText(/^Value/)).toHaveValue("3");
     fireEvent.click(screen.getByRole("button", { name: "Paste readings" }));
@@ -305,6 +308,9 @@ describe("readings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add these readings" }));
     expect(metrics()[0].readings).toEqual(full);
     expect(screen.getByLabelText(/^Paste readings/)).toHaveValue("2024-12-30, 4");
+    expect(screen.getByLabelText(/^Paste readings/)).toHaveAccessibleDescription(
+      /Nothing was saved\.$/
+    );
     type(/^Day/, "2025-03-01");
     fireEvent.click(screen.getByRole("button", { name: "Add the reading" }));
     expect(metrics()[0].readings.at(-1)).toMatchObject({ date: "2025-03-01", value: 3 });
@@ -558,7 +564,7 @@ describe("the funnel", () => {
     fireEvent.change(within(form).getByLabelText(/^Acquisition/), { target: { value: "100" } });
     fireEvent.change(within(form).getByLabelText(/^Activation/), { target: { value: "40" } });
     fireEvent.click(within(form).getByRole("button", { name: "Add the period" }));
-    expect(screen.getByRole("alert")).toHaveTextContent(/Nothing was saved\.$/);
+    expect(within(form).getByRole("alert")).toHaveTextContent(/Nothing was saved\.$/);
     expect(metrics()[0].readings).toEqual(full);
     expect(within(form).getByLabelText(/^Acquisition/)).toHaveValue("100");
     expect(within(form).getByLabelText(/^Activation/)).toHaveValue("40");

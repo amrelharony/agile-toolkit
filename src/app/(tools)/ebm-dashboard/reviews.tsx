@@ -7,6 +7,7 @@
  * the newest first, each with its areas' scores then.
  */
 
+import { useState } from "react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -37,14 +38,17 @@ export function ReviewPanel({
   reviews: readonly EbmReview[];
   today: string;
   suggest: () => RuleReview;
-  /** Whether it was saved: a refused review stays in its form. */
-  onRecord: (values: ReviewValues) => boolean;
+  /** Why it wasn't saved, or null: a refused review stays in its form, under the reason. */
+  onRecord: (values: ReviewValues) => string | null;
 }) {
+  const [refused, setRefused] = useState<string | null>(null);
   const form = useItemForm<ReviewDraft, ReviewValues, ReviewField>({
     initial: { date: today, focus: "", note: "" },
     validate: (d) => validateReview(d, today),
     onSave: (values) => {
-      if (onRecord(values)) form.reset();
+      const why = onRecord(values);
+      setRefused(why);
+      if (!why) form.reset();
     },
     resetOnSave: false,
     follow: false,
@@ -109,6 +113,11 @@ export function ReviewPanel({
               />
             )}
           </Field>
+          {refused && (
+            <p role="alert" className="text-sm text-danger">
+              {refused}
+            </p>
+          )}
         </ItemForm>
       </div>
       {reviews.length > 0 ? (
