@@ -464,7 +464,7 @@ describe("the whole read", () => {
       today: "2026-02-10",
       now: Date.parse("2026-02-10T12:00:00Z"),
     });
-    expect(one.verdict).toBe("1 item finished over the last 1 sprint, 1 of 1 repeat work (100%).");
+    expect(one.verdict).toBe("1 item finished over the last sprint, 1 of 1 repeat work (100%).");
   });
 
   it("says when nothing has finished", () => {
