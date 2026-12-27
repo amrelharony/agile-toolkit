@@ -40,6 +40,7 @@ import { lastOf } from "@/lib/charts/chart-text";
 import { isoFromDayNumber } from "@/lib/sprints/calendar";
 import { storyKind } from "@/lib/stories/kind";
 import { isExampleId } from "@/lib/utils/example-id";
+import { ownDirection } from "@/lib/utils/own-direction";
 import { WORK_TYPE_LABEL, targetSplitOf, type TargetSplit } from "./work-types";
 import { blockedInCycle } from "./blocks";
 import { cycleSummary, finishedItems } from "./cycle";
@@ -653,7 +654,7 @@ export function flowVerdict(x: Omit<FlowInsights, "verdict">): string {
     ]
       .filter(Boolean)
       .join(", ");
-    out += ` The team changed in ${change.name} (${who}).`;
+    out += ` The team changed in ${ownDirection(change.name)} (${who}).`;
   }
   return out;
 }
