@@ -330,6 +330,10 @@ describe("a book episode", () => {
       const { unmount } = render(await ComicStoryPage(params(episode.ep)));
       expect(screen.getByText(episode.title, { selector: "h1" })).toBeTruthy();
       expect(screen.getByText(episode.lesson)).toBeTruthy();
+      expect(screen.getByText("Back to Volume 1 contents")).toHaveAttribute(
+        "href",
+        `/book#story-${episode.ep}`
+      );
       expect(screen.getByText(episode.question)).toBeTruthy();
       expect(
         screen.getByText(`Read the full story: book page ${episode.bookPage}`, { selector: "h2" })
@@ -937,7 +941,7 @@ describe("the story reader", () => {
     );
     expect(exercise.getByRole("link", { name: /Decision Log/ })).toHaveAttribute(
       "href",
-      "/decision-log"
+      "/decision-log?exercise=weekly&ep=30&theme=T08"
     );
     expect(exercise.queryByRole("button")).toBeNull();
   });
@@ -951,7 +955,9 @@ describe("the story reader", () => {
       const exercise = within(screen.getByRole("region", { name: "15-minute team exercise" }));
       questions.add(exercise.getAllByRole("definition")[1].textContent);
       examples.add(exercise.getByText("Example decision").nextElementSibling?.textContent);
-      expect(container.querySelectorAll('a[href="/decision-log"]')).toHaveLength(1);
+      const links = container.querySelectorAll('a[href^="/decision-log"]');
+      expect(links).toHaveLength(1);
+      expect(links[0]).toHaveAttribute("href", `/decision-log?exercise=weekly&ep=30&theme=${code}`);
       unmount();
     }
     expect(questions.size).toBe(Object.keys(THEME_LABELS).length);

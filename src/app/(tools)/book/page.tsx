@@ -14,7 +14,7 @@ import {
 } from "@/lib/book/art";
 import { BOOK, BOOK_PATH, KINDLE_ISBN, KINDLE_URL, bookJsonLd } from "@/lib/book/book";
 import { BOOK_EPISODES } from "@/lib/comics/book-episodes";
-import { COMICS_ROUTE } from "@/lib/comics/entry";
+import { COMICS_ROUTE, comicHref } from "@/lib/comics/entry";
 import { SITE_URL, jsonLdScript } from "@/lib/comics/rights";
 import {
   AGILE_SERIES_URL,
@@ -37,13 +37,6 @@ export const metadata: Metadata = comicMetadata({
   image: `${SITE_URL}${BOOK_SHARE_URL}`,
 });
 
-/**
- * /book: the printed book, in the words of its cover, with the 26 episodes and
- * the page each starts on. The episodes aren't links here: the gallery
- * (/comics, behind "Read the comics") lists all 26, each linked to its
- * episode's page. Static, with nothing to read but this file, so it's the
- * same for every visitor.
- */
 export default function BookPage() {
   return (
     <ToolPageWrapper
@@ -74,7 +67,7 @@ export default function BookPage() {
             <div className="grid gap-3 px-4 pt-4 md:pb-4">
               <BookPreview />
               <Button asChild className="min-h-11 whitespace-normal text-center md-fine:h-auto">
-                <a href={KINDLE_URL}>
+                <a href={KINDLE_URL} data-ae-action="purchase" data-ae-content="book-1">
                   View on Amazon · Kindle
                   <ArrowUpRight aria-hidden="true" />
                 </a>
@@ -126,18 +119,32 @@ export default function BookPage() {
           >
             Inside the book
           </h2>
+          <p className="text-sm text-sub">
+            Choose a story to preview it. Page numbers are for the print edition.
+          </p>
           <Card>
             <CardContent className="p-4 sm:p-6">
               <ol className="grid list-none gap-x-8 gap-y-2 md:grid-cols-2">
                 {BOOK_EPISODES.map((episode) => (
-                  <li key={episode.ep} className="flex items-baseline gap-3">
-                    <span className="w-6 shrink-0 text-right text-sm tabular-nums text-sub">
-                      {episode.ep}
-                    </span>
-                    <span className="min-w-0 flex-1 text-text">{episode.title}</span>
-                    <span className="shrink-0 text-sm tabular-nums text-sub">
-                      page {episode.bookPage}
-                    </span>
+                  <li key={episode.ep}>
+                    <Link
+                      id={`story-${episode.ep}`}
+                      href={comicHref(episode.ep)}
+                      prefetch={false}
+                      data-ae-action="opened"
+                      data-ae-content="agile-preview"
+                      className="flex min-h-11 scroll-mt-24 items-center gap-3 rounded-md px-1 py-2 hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+                    >
+                      <span className="w-6 shrink-0 text-right text-sm tabular-nums text-sub">
+                        {episode.ep}
+                      </span>
+                      <span className="min-w-0 flex-1 text-accent underline underline-offset-4">
+                        {episode.title}
+                      </span>
+                      <span className="shrink-0 text-sm tabular-nums text-sub">
+                        page {episode.bookPage}
+                      </span>
+                    </Link>
                   </li>
                 ))}
               </ol>
@@ -147,7 +154,11 @@ export default function BookPage() {
 
         <section aria-labelledby="next-volume" className="space-y-3">
           <Eyebrow>Agile at Work · Volume 2</Eyebrow>
-          <h2 id="next-volume" className="font-display text-xl font-semibold text-text">
+          <h2
+            id="next-volume"
+            tabIndex={-1}
+            className="scroll-mt-24 font-display text-xl font-semibold text-text"
+          >
             Who Invited AI to the Standup?
           </h2>
           <p className="max-w-3xl text-sub">
@@ -170,7 +181,7 @@ export default function BookPage() {
             </a>
             <Link
               className="inline-flex min-h-11 items-center underline underline-offset-4"
-              href="/decision-log"
+              href="/decision-log?exercise=standup&from=volume"
               prefetch={false}
             >
               Open the Decision Log

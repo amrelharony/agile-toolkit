@@ -12,6 +12,7 @@ import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
+import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { StatCard } from "@/components/shared/stat-card";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import {
@@ -54,6 +55,8 @@ import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { ConflictNotice, withOldText } from "./conflict-notice";
 import { DecisionCard, type ChangeHow } from "./decision-card";
+import { readExercise, type Exercise } from "@/lib/decisions/exercises";
+import { ExerciseDraft } from "./exercise-draft";
 import { DecisionForm, type NewDecision } from "./decision-form";
 import { buildExample } from "./example";
 import { decisionsToMarkdown } from "./markdown";
@@ -102,6 +105,7 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
   const today = useToday();
   const [filter, setFilter] = useState<TemplateFilter>("all");
   const [open, setOpen] = useState<ReadonlySet<string>>(NOTHING_OPEN);
+  const [exercise, setExercise] = useState<Exercise | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   // The record to scroll to once it is on screen (from ?id= or a "Supersedes" link).
   const [jumpTo, setJumpTo] = useState<string | null>(null);
@@ -115,6 +119,7 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
   // pressed before the link would hide a record of another form, and the jump would wait.
   const openFromUrl = useCallback((search: URLSearchParams) => {
     const id = readRecordParam(`?${search}`);
+    setExercise(id ? null : readExercise(search));
     if (!id) return;
     setFilter("all");
     setOpen((s) => new Set(s).add(id));
@@ -217,6 +222,11 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
     setOpen((s) => new Set(s).add(id));
     setJumpTo(id);
     const saved = created as Decision | null;
+    if (saved && values.template === "adr") {
+      document.dispatchEvent(
+        new CustomEvent("ae:outcome", { detail: { action: "completed", content: "decision-log" } })
+      );
+    }
     announce(`Added ${saved ? decisionLabel(saved) : "the record"}: ${values.title}`);
   };
 
@@ -320,14 +330,18 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
     >
       <OnSearchParams onChange={openFromUrl} />
       {!hydrated ? (
-        <p
-          role="status"
-          className="rounded-lg border border-border bg-card px-4 py-10 text-center text-sm text-sub"
-        >
-          Loading decisions…
-        </p>
+        <WorkspaceLoading>Loading decisions…</WorkspaceLoading>
       ) : (
         <div className="space-y-4">
+          {template === "adr" && exercise && (
+            <ExerciseDraft
+              key={exercise.href + exercise.example}
+              exercise={exercise}
+              today={today}
+              disabled={formOpen}
+              onSave={(values) => create(newDecisionId(), values)}
+            />
+          )}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <TemplateSwitch template={template} />
             <div className="flex flex-wrap items-center gap-2">

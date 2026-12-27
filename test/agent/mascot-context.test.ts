@@ -13,6 +13,7 @@ import {
 import { fetchVisitorWeather, type WeatherNow } from "@/lib/agent/mascot/context/weather";
 import { sceneForAction } from "@/lib/agent/mascot/use-tool-reactions";
 import { SCENES } from "@/components/agent/mascot/engine/scenes";
+import { VISITOR_FRAMES } from "@/components/agent/mascot/visitor-data";
 import { PACKS } from "@/components/agent/mascot/mascot-packs";
 import { clip, clipFrames, s as step, type FrameRef } from "@/components/agent/mascot/engine/clips";
 import {
@@ -37,6 +38,7 @@ const expansionFrames = new Set(expansion.sheets.flatMap((s) => s.slots.map((slo
 /** Sheets drawn and built into packs so far; the tool sheets (S65 on) arrive in batches. */
 const builtSheets = spec.sheets.filter((s) => s.pack in PACKS);
 const builtFrames = new Set([
+  ...Object.keys(VISITOR_FRAMES),
   ...builtSheets.flatMap((s) => s.slots.map((slot) => slot.id)),
   ...companion.sheets.filter((s) => s.pack in PACKS).flatMap((s) => s.slots.map((x) => x.id)),
   ...expansion.sheets.filter((s) => s.pack in PACKS).flatMap((s) => s.slots.map((x) => x.id)),
@@ -44,11 +46,15 @@ const builtFrames = new Set([
 const sheetNumber = (s: { sheet: string }) => Number(s.sheet.slice(1));
 
 describe("the scenes and their sheets", () => {
-  it("draws every scene from frames the context, companion or expansion sheets ask for", () => {
+  it("draws every scene from frames the context, companion, visitor or expansion sheets ask for", () => {
     for (const [name, c] of Object.entries(SCENES)) {
       for (const f of clipFrames(c)) {
         if (f.startsWith("base:")) continue;
-        const known = specFrames.has(f) || companionFrames.has(f) || expansionFrames.has(f);
+        const known =
+          specFrames.has(f) ||
+          companionFrames.has(f) ||
+          expansionFrames.has(f) ||
+          f in VISITOR_FRAMES;
         expect(known, `${name}: ${f}`).toBe(true);
       }
     }
