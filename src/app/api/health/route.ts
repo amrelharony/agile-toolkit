@@ -26,12 +26,13 @@
 export const dynamic = "force-dynamic";
 
 /**
- * The build's own commit first: next.config.mjs writes it in at build time, on
- * any host. The rest are Vercel's, absent elsewhere, hence the null fallbacks.
+ * Vercel's system variables, which another host may set or leave out, hence the
+ * null fallbacks. Where nobody names the commit, it is the one next.config.mjs
+ * wrote in at build time.
  */
 function deployment() {
   return {
-    commit: (process.env.BUILD_COMMIT || process.env.VERCEL_GIT_COMMIT_SHA)?.slice(0, 7) ?? null,
+    commit: (process.env.VERCEL_GIT_COMMIT_SHA || process.env.BUILD_COMMIT)?.slice(0, 7) || null,
     env: process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? null,
     region: process.env.VERCEL_REGION ?? null,
   };

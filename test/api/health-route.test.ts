@@ -75,6 +75,9 @@ describe("GET /api/health", () => {
   it("names the commit the build was made from, on any host", async () => {
     process.env.BUILD_COMMIT = "6f4adbdb0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f";
     await expect((await GET()).json()).resolves.toMatchObject({ commit: "6f4adbd" });
+    // A host that names the running commit itself knows best.
+    process.env.VERCEL_GIT_COMMIT_SHA = "8a095fa1bd3854ea97ea8625ebf6a2714f0cfdc5";
+    await expect((await GET()).json()).resolves.toMatchObject({ commit: "8a095fa" });
   });
 
   it("the build writes its commit in", async () => {
