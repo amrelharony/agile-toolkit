@@ -43,7 +43,7 @@ import { useSonificationStore } from "@/lib/stores/sonification-store";
 import { createBalance, paintBalance } from "./engine/balance";
 import { drawWeather, weatherPack, weatherPosture } from "./engine/weather-balance";
 import { MASCOT_SPRITE_URL } from "./mascot-asset";
-import { FRAMES, PACK_CELL, PACK_COLUMNS, type FrameId, type PackId } from "./mascot-packs";
+import { FRAMES, PACK_CELL, PACK_COLUMNS, PACKS, type FrameId, type PackId } from "./mascot-packs";
 import { createMascotDrone } from "./engine/audio/mascot-drone";
 import { playMascotSound } from "./engine/audio/mascot-audio";
 import {
@@ -59,6 +59,7 @@ import { createAttention, scrollLook } from "./engine/attention";
 import { createGestureTracker } from "./engine/interactions/gestures";
 import { restingFrame } from "./engine/interactions/sensors";
 import { MOOD_DRONE, MOOD_SPEED, moodFor, type MoodName } from "./engine/mood";
+import { mountVisitorMotion, visitorArt } from "./engine/visitor-motion";
 import { createPackLoader, wantsSharp } from "./engine/packs";
 import { createProceduralAnim, springAdvance, type Spring } from "./engine/procedural-anim";
 import { createReactionFx, type ActiveMicro, type MicroName } from "./engine/reactions";
@@ -214,6 +215,15 @@ export default function MascotSprite({
 
   const [{ shot, take }, setPlaying] = useState({ shot: IDLE_SHOT, take: 0 });
   const [loaded, setLoaded] = useState(false);
+  // The launcher already waits for page load. On untouched pages, show the
+  // first smiling frame from the small face pack before fetching animations.
+  const [stageArt] = useState(
+    () =>
+      typeof navigator !== "undefined" &&
+      navigator.userActivation?.hasBeenActive === false &&
+      src === MASCOT_SPRITE_URL &&
+      !slowConnection()
+  );
   const reducedMotion = usePrefersReducedMotion();
   const auraColor = useMascotStore((s) => s.auraColor);
   // The air around him for a weather or fireworks scene; it clears after the scene.
@@ -409,7 +419,10 @@ export default function MascotSprite({
     };
     /** Fetch the drawn reactions of a moment that's coming, where that costs nobody anything. */
     const loadAhead = (moment: AheadMoment) => {
-      if (!reducedMotion && !frugalConnection()) loader.ensure(ahead(moment));
+      if (reducedMotion || frugalConnection()) return;
+      loader.ensure(ahead(moment));
+      if (moment === "hello") loader.ensure(["v001"]);
+      if (moment === "near") loader.ensure(["v006"]);
     };
     const heldClip = (h: PoseHold): Clip | undefined => {
       const held = heldVersions.get(h);
@@ -493,11 +506,23 @@ export default function MascotSprite({
       }, ms);
     };
 
+    const unmountVisitorMotion = mountVisitorMotion((id, hook) => {
+      if (reducedMotion || frugalConnection()) return false;
+      // A gesture has a native answer. Never interrupt it with a late download.
+      // Tool and comic scenes use the existing queue, including its late-start timer.
+      if (hook.startsWith("act:") && !loader.isReady(id)) {
+        loader.ensure([id]);
+        return false;
+      }
+      return !loader.hasFailed(id);
+    });
+
     const startReaction = (r: MascotReaction) => {
       reaction = r;
       reactionClipShown = false;
       reactionWaited = false;
-      act = choose((input) => actVersion(r, input));
+      const artReaction = visitorArt(r);
+      act = choose((input) => actVersion(artReaction, input));
       if (r === "land" && !reducedMotion) procedural.triggerSquashStretch("land");
       playMascotSound(standIn(r) ?? r); // reaction sound (no-op if not in the palette / muted)
       armReaction(reactionSeconds(r, speed, act) * 1000);
@@ -524,7 +549,9 @@ export default function MascotSprite({
       pumping = false;
     };
 
+    let waitingForSheet = stageArt;
     const unsub = useMascotStore.subscribe((s) => {
+      if (waitingForSheet) return;
       const mood = moodFor(s.mood.valence, s.mood.energy);
       if (mood !== currentMood) {
         currentMood = mood;
@@ -786,6 +813,7 @@ export default function MascotSprite({
     const sheet = new Image();
     sheet.onload = () => {
       if (disposed) return;
+      waitingForSheet = false;
       setLoaded(true);
       useMascotStore.getState().setReady(true);
       playMascotSound("open"); // entrance chime (source plays 'open')
@@ -821,10 +849,38 @@ export default function MascotSprite({
       // Leave the launcher up; the panel still works.
       if (!disposed) latestRef.current.onLoadError?.();
     };
-    sheet.src = src;
+    // An anchor or history restoration can scroll the page without user input.
+    const events = ["pointerdown", "pointermove", "keydown", "touchstart", "wheel"] as const;
+    let wait: number | undefined;
+    let starter: HTMLImageElement | undefined;
+    let started = false;
+    const cancelWarmup = () => {
+      events.forEach((event) => window.removeEventListener(event, startSheet));
+      window.clearTimeout(wait);
+    };
+    function startSheet() {
+      if (disposed || started) return;
+      started = true;
+      cancelWarmup();
+      sheet.src = src;
+    }
+    if (stageArt && navigator.userActivation?.hasBeenActive === false) {
+      starter = new Image();
+      starter.onload = () => {
+        if (!disposed && waitingForSheet) useMascotStore.getState().setReady(true);
+      };
+      starter.onerror = startSheet;
+      starter.src = PACKS.faces.src;
+      events.forEach((event) =>
+        window.addEventListener(event, startSheet, { once: true, passive: true })
+      );
+      wait = window.setTimeout(() => whenIdle(startSheet), 8000);
+    } else startSheet();
 
     return () => {
       disposed = true;
+      cancelWarmup();
+      if (starter) starter.onload = starter.onerror = null;
       cancelAnimationFrame(raf);
       clearTimeout(reactionTimer);
       clearTimeout(laterTimer);
@@ -843,6 +899,7 @@ export default function MascotSprite({
         delete rig.dataset.amrWeather;
         rig.height = 416;
       }
+      unmountVisitorMotion();
       loader.dispose();
       movedX = 0;
       place();
@@ -851,7 +908,7 @@ export default function MascotSprite({
       useMascotStore.getState().setActing(null);
       useMascotStore.getState().setReady(false);
     };
-  }, [reducedMotion, src]);
+  }, [reducedMotion, src, stageArt]);
 
   const isClip = shot.anim === "clip";
   const dozing = shot.clip?.name === "hold.dozing";
@@ -866,12 +923,17 @@ export default function MascotSprite({
     const t = setTimeout(() => setFx(null), FX_FADE_MS);
     return () => clearTimeout(t);
   }, [fxNow]);
+  const still = stageArt && !loaded;
   const sheetStyle = {
     width,
     height,
-    backgroundImage: `url(${src})`,
-    backgroundSize: `${width * SHEET.columns}px ${height * SHEET.rows}px`,
-    backgroundPosition: `${-shot.col * width}px ${-shot.row * height}px`,
+    backgroundImage: `url(${still ? PACKS.faces.src : src})`,
+    backgroundSize: still
+      ? `${width * PACK_COLUMNS}px ${(height * PACK_CELL.h) / SHEET.cellH}px`
+      : `${width * SHEET.columns}px ${height * SHEET.rows}px`,
+    backgroundPosition: still
+      ? `0px ${(-height * PACK_CELL.headroom) / SHEET.cellH}px`
+      : `${-shot.col * width}px ${-shot.row * height}px`,
     visibility: isClip ? "hidden" : undefined,
     "--cell-w": `${width}px`,
     "--cell-h": `${height}px`,
@@ -882,7 +944,7 @@ export default function MascotSprite({
   return (
     <div
       ref={containerRef}
-      className={cn(loaded && styles.enter, className)}
+      className={cn(loaded && !stageArt && styles.enter, className)}
       style={{ width, height, position: "relative" }}
       aria-hidden="true"
       data-amr-shot={shot.key}
@@ -905,7 +967,7 @@ export default function MascotSprite({
           }}
         >
           <div ref={bodyRef} className={styles.body}>
-            <div className={cn(styles.sheet, animClass(shot, take))} style={sheetStyle} />
+            <div className={cn(styles.sheet, !still && animClass(shot, take))} style={sheetStyle} />
             <canvas ref={rigRef} hidden width={384} height={416} className={styles.rig} />
             <div
               ref={clipRef}

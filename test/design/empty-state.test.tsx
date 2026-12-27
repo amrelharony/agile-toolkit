@@ -4,8 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
-import { POSES, SHEET } from "@/components/agent/mascot/engine/sprite-poses";
-import { MASCOT_SPRITE_URL } from "@/components/agent/mascot/mascot-asset";
+import { ExampleNotice } from "@/components/tool-frame/example-data";
+import { MASCOT_SPRITE_URL, MASCOT_WAITING_URL } from "@/components/agent/mascot/mascot-asset";
+import { SHEET } from "@/components/agent/mascot/engine/figure-metrics";
 import { AMR_NO_SPRINT } from "@/lib/mascot/pictures/no-sprint";
 import { AMR_PICTURE_H } from "@/lib/mascot/pictures/picture";
 
@@ -35,16 +36,17 @@ describe("EmptyState", () => {
     expect(screen.getByRole("img", { name: "Amr, waiting" })).toBeInTheDocument();
   });
 
-  it("without one, shows Amr waiting: a named, lazy, still crop of the existing sheet", () => {
+  it("without one, shows the lazy waiting frame without fetching the full animation sheet", () => {
     render(<EmptyState>Nothing here.</EmptyState>);
     const amr = screen.getByRole<HTMLImageElement>("img", { name: "Amr, waiting" });
+    // Phones leave this one out: the corner Amr already says as much (editorial.css).
     expect(amr.closest("[data-picture]")).toBeNull();
-    expect(amr.getAttribute("src")).toBe(MASCOT_SPRITE_URL);
+    expect(amr.getAttribute("src")).toBe(MASCOT_WAITING_URL);
+    expect(amr.getAttribute("src")).not.toBe(MASCOT_SPRITE_URL);
     expect(amr).toHaveAttribute("loading", "lazy");
-    const cellH = parseFloat(amr.style.height) / SHEET.rows;
-    expect(parseFloat(amr.style.top)).toBeCloseTo(-POSES.waiting.row * cellH, 1);
-    // A crop: the sheet is wider than the window it shows through.
-    expect(parseFloat(amr.style.width)).toBeGreaterThan(amr.parentElement!.offsetWidth);
+    expect(amr).toHaveAttribute("width", "72");
+    expect(amr).toHaveAttribute("height", String(Math.round((72 * SHEET.cellH) / SHEET.cellW)));
+    expect(amr).toHaveAttribute("decoding", "async");
   });
 
   it("keeps the action inside the balloon", () => {
@@ -74,6 +76,30 @@ describe("AmrBeside", () => {
     );
     expect(container.querySelector("img")).toHaveAttribute("alt", "");
     expect(screen.getByRole("status").textContent).toBe("Nothing matches these filters.");
+  });
+
+  it("leaves the message to its words when the picture can't load", () => {
+    const { container } = render(<AmrBeside picture={AMR_NO_SPRINT}>Words</AmrBeside>);
+    fireEvent.error(container.querySelector("img")!);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container).toHaveTextContent("Words");
+  });
+
+  it("says when he stands in a bar many pages carry, so another picture can take over", () => {
+    const { container } = render(
+      <>
+        <AmrBeside picture={AMR_NO_SPRINT}>A message</AmrBeside>
+        <ExampleNotice onClear={() => {}} />
+      </>
+    );
+    expect([...container.querySelectorAll("img")].map((img) => img.dataset.amrPicture)).toEqual([
+      "message",
+      "aside",
+    ]);
+    const css = readFileSync(path.join(process.cwd(), "src/app/editorial.css"), "utf8");
+    expect(css).toMatch(
+      /:has\(\[data-amr-picture="message"\]\) \[data-amr-picture="aside"\] \{\s*display: none;/
+    );
   });
 
   it("steps aside for a visitor who asked to save data", () => {

@@ -46,8 +46,7 @@ function BackupLine({ age }: { age: string | null }) {
   if (age === null) return <>No backup yet</>;
   return (
     <>
-      <span className="max-lg:hidden">Last backup: </span>
-      <span className="lg:hidden">Backup: </span>
+      <span className="max-lg:hidden">Last</span> <span className="max-lg:capitalize">backup:</span>{" "}
       {age}
     </>
   );
@@ -73,7 +72,7 @@ const WIDTH_HOLDER = "invisible col-start-1 h-0 overflow-hidden";
 function ChipText({ label, age }: { label: string; age: string | null }) {
   return (
     <span className="grid min-w-0 justify-items-start text-left leading-tight">
-      <span className="col-start-1 row-start-1">{label}</span>
+      <span className="col-start-1 row-start-1">{label}</span>{" "}
       <span className="col-start-1 row-start-2" data-saved-chip-backup="">
         <BackupLine age={age} />
       </span>
@@ -161,7 +160,11 @@ export function SavedChip({
           setOpen(true);
         }}
         aria-haspopup="dialog"
-        aria-label={`${label}. ${lastBackupText(lastBackup)}. Back up or restore your data`}
+        aria-label={
+          plain
+            ? `${label}. ${lastBackupText(lastBackup)}. Back up or restore your data`
+            : undefined
+        }
         title={plain ? `${label}. ${lastBackupText(lastBackup)}.` : undefined}
         className={cn(
           plain ? PLAIN_BOX : CHIP_BOX,
@@ -183,7 +186,11 @@ export function SavedChip({
         {plain ? (
           <span className={PLAIN_LABEL}>{label}</span>
         ) : (
-          <ChipText label={label} age={lastBackupAge(lastBackup)} />
+          <>
+            {/* Use the two visible lines for voice control at every width. */}
+            <ChipText label={label} age={lastBackupAge(lastBackup)} />{" "}
+            <span className="sr-only">Back up or restore your data</span>
+          </>
         )}
       </button>
       {opened && <YourDataDialog open={open} onOpenChange={setOpen} />}

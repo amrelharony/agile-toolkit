@@ -1,9 +1,10 @@
 // @vitest-environment node
+import { VISITOR_PACKS, VISITOR_MOTION } from "@/components/agent/mascot/visitor-data";
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { MASCOT_SPRITE_URL } from "@/components/agent/mascot/mascot-asset";
+import { MASCOT_SPRITE_URL, MASCOT_WAITING_URL } from "@/components/agent/mascot/mascot-asset";
 import {
   FRAMES,
   PACKS,
@@ -42,6 +43,16 @@ const hashOf = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex
 
 describe("Amr's sprite sheet", () => {
   const file = onDisk(MASCOT_SPRITE_URL);
+
+  it("packs the waiting cell losslessly at its original resolution under 20 KiB", () => {
+    const bytes = readFileSync(onDisk(MASCOT_WAITING_URL));
+    expect(MASCOT_WAITING_URL).toContain(`amr-waiting.${hashOf(bytes)}.webp`);
+    expect(bytes.length).toBeLessThan(20 * 1024);
+    expect(bytes.subarray(12, 16).toString("ascii")).toBe("VP8L");
+    const dimensions = bytes.readUInt32LE(21);
+    expect((dimensions & 0x3fff) + 1).toBe(SHEET.cellW);
+    expect(((dimensions >>> 14) & 0x3fff) + 1).toBe(SHEET.cellH);
+  });
 
   it("is committed under public/ at the URL the sprite loads", () => {
     expect(MASCOT_SPRITE_URL).toMatch(/^\/mascot\/amr\.[0-9a-f]{8}\.webp$/);
@@ -96,6 +107,7 @@ describe("Amr's lazy packs", () => {
   it("stays small: the ten core packs together weigh about what the live sheet does", () => {
     const core = packs.filter(
       ([id]) =>
+        !(id in VISITOR_PACKS) &&
         !CONTEXT_PACKS.has(id) &&
         !COMPANION_PACKS.has(id) &&
         !EXPANSION_PACKS.has(id) &&
@@ -140,6 +152,19 @@ describe("Amr's lazy packs", () => {
     }
   });
 
+  it("ships the visitor clips as eight timed cells with a reduced-motion still", () => {
+    expect(VISITOR_MOTION).toHaveLength(Object.keys(VISITOR_PACKS).length);
+    for (const { id, ms, still } of VISITOR_MOTION) {
+      expect(PACKS[id].frames).toBe(8);
+      expect(PACKS[id].bytes).toBeLessThan(100 * 1024);
+      expect(SCENES[id].steps.map((s) => s.ms)).toEqual(ms);
+      expect(SCENES[id].still).toBe(id + "." + (still + 1));
+      SCENES[id].steps.forEach((s, i) =>
+        expect(FRAMES[s.f as keyof typeof FRAMES]).toEqual([id, i])
+      );
+    }
+  });
+
   it("places every frame in a cell its pack has", () => {
     for (const [id, [pack, index]] of Object.entries(FRAMES)) {
       expect(index, id).toBeLessThan(PACKS[pack].frames);
@@ -177,9 +202,10 @@ describe("the Scenes tab's thumbnails", () => {
 });
 
 describe("public/mascot", () => {
-  it("holds the sheet, the packs and the thumbnails, nothing else: the art sources never ship", () => {
+  it("holds the sheet, the waiting frame, the packs and the thumbnails, nothing else: the art sources never ship", () => {
     const expected = [
       MASCOT_SPRITE_URL,
+      MASCOT_WAITING_URL,
       ...Object.values(PACKS).flatMap((p) => [p.src, p.src2x]),
       SCENE_THUMBS.src,
     ].map((u) => path.basename(u));

@@ -12,6 +12,7 @@
  * looks concerned when a visitor's Ask Amr uses up the day's allowance.
  */
 
+import { visitorVariant } from "@/components/agent/mascot/engine/visitor-motion";
 import { useEffect } from "react";
 import { useAgentStore } from "@/lib/agent/store";
 import { useHistoryStore } from "@/lib/history/history-store";
@@ -174,7 +175,7 @@ export function installToolReactions(
   random: () => number = Math.random
 ): () => void {
   let lastAt = -Infinity;
-  let pending: { reaction: MascotReaction; rank: number } | null = null;
+  let pending: { reaction: MascotReaction; rank: number; hook?: string } | null = null;
   let lately: MascotReaction[] = [];
   let finishes: number[] = [];
 
@@ -214,30 +215,33 @@ export function installToolReactions(
     if (!mascot.ready) return;
     lastAt = now;
     noteToolReaction(now);
-    mascot.queueReaction(p.rank === RANK.pose ? vary(p.reaction) : p.reaction);
+    const variant = p.hook && visitorVariant(p.hook);
+    if (variant && shipped(variant)) mascot.queueReaction(`scene:${variant}`);
+    else mascot.queueReaction(p.rank === RANK.pose ? vary(p.reaction) : p.reaction);
   };
   // A check-in that also achieves its OKR logs and announces in the same tick:
   // wait for the tick to end and play the most telling of them.
-  const offer = (reaction: MascotReaction, rank: number) => {
+  const offer = (reaction: MascotReaction, rank: number, hook?: string) => {
     if (pending) {
-      if (rank > pending.rank) pending = { reaction, rank };
+      if (rank > pending.rank) pending = { reaction, rank, hook };
       return;
     }
-    pending = { reaction, rank };
+    pending = { reaction, rank, hook };
     queueMicrotask(flush);
   };
 
   const onAction = (toolId: string, action: string) => {
     if (reactionForAction(action) === "downcast") noteTrouble(); // whatever answers it
     const scene = sceneForEvent(toolId, action, shipped, random);
-    if (scene) return offer(`scene:${scene}`, RANK.scene);
+    if (scene) return offer(`scene:${scene}`, RANK.scene, "tool:" + toolId + "/" + action);
     const pose = reactionForAction(action);
     if (pose === "clap") feel("finished");
     if (pose) offer(pose, RANK.pose);
   };
   const onMoment = (toolId: string, name: string) => {
     const scene = sceneForMoment(toolId, name, shipped, random);
-    if (scene) return offer(`scene:${scene}`, RANK.moment);
+    if (scene)
+      return offer(`scene:${scene}`, RANK.moment, "tool:" + toolId + "/" + momentName(name));
     // A tool asked him to celebrate (lib/celebrate/cheer.ts) and its table
     // names no scene for it: his own cheer, or a dance for a milestone.
     const pose = cheerPose(momentName(name));

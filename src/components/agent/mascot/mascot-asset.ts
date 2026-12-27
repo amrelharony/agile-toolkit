@@ -12,3 +12,10 @@
  * the pack's photo boards, decoded rows or QA files to public/.
  */
 export const MASCOT_SPRITE_URL = "/mascot/amr.91fc1db8.webp";
+
+/**
+ * The unchanged waiting frame for empty states. Repack the POSES.waiting
+ * cell (column 3, row 6, zero-based, 192 × 208) as lossless WebP when the
+ * source sheet changes. Keep its content hash in the filename.
+ */
+export const MASCOT_WAITING_URL = "/mascot/amr-waiting.73a5179b.webp";

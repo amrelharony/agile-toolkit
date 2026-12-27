@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MASCOT_SPRITE_URL } from "@/components/agent/mascot/mascot-asset";
-import { POSES, SHEET } from "@/components/agent/mascot/engine/sprite-poses";
+import { MASCOT_WAITING_URL } from "@/components/agent/mascot/mascot-asset";
 import { AMR_PICTURE_H, type AmrPicture } from "@/lib/mascot/pictures/picture";
 import { cn } from "@/lib/utils";
 
-/** How wide Amr stands beside a balloon; the height follows the sheet's cell. */
+/**
+ * How big he waits beside a balloon: the sheet cell's shape, written out because
+ * the app shell shows pictures too, and his geometry stays out of every page.
+ */
 const WIDTH = 72;
-const HEIGHT = Math.round((WIDTH * SHEET.cellH) / SHEET.cellW);
+const HEIGHT = 78;
 
 /** How tall a picture stands: beside a balloon, beside a few lines, or in a one-line notice. */
 const SIZE = {
@@ -33,11 +35,12 @@ interface AmrStillProps {
 
 /**
  * Amr, standing still in the page beside a message: a picture that shows what the
- * message is about, or, without one, a frame of him waiting, cut from the sheet the
- * corner figure uses. No animation, and `loading="lazy"` so he never competes with
- * the page. A visitor who asked to save data gets the message without him, the same
- * rule the corner figure follows. If a picture can't load (offline, say) he waits
- * instead.
+ * message is about, or, without one, his waiting frame. Each is a file of its own:
+ * the browser can fetch a lazy image that is below the fold, so using the animation
+ * sheet here would load it even before the first interaction. No animation. A
+ * visitor who asked to save data gets the message without him, the same rule the
+ * corner figure follows. If a picture can't load (offline, say) he waits beside a
+ * balloon instead, and leaves any other message to its words.
  */
 export function AmrStill({ picture, size = "md", decorative, aside, className }: AmrStillProps) {
   const [saveData, setSaveData] = useState(false);
@@ -66,28 +69,20 @@ export function AmrStill({ picture, size = "md", decorative, aside, className }:
     );
   }
 
-  const { row, still } = POSES.waiting;
+  if (picture && decorative) return null;
   return (
     <span
       className={cn("relative block shrink-0 overflow-hidden", className)}
       style={{ width: WIDTH, height: HEIGHT }}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- a crop of a sprite sheet, sized by hand */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- already packed at source resolution */}
       <img
-        src={MASCOT_SPRITE_URL}
+        src={MASCOT_WAITING_URL}
         alt={decorative ? "" : "Amr, waiting"}
         loading="lazy"
         decoding="async"
-        width={WIDTH * SHEET.columns}
-        height={HEIGHT * SHEET.rows}
-        style={{
-          position: "absolute",
-          left: -still * WIDTH,
-          top: -row * HEIGHT,
-          width: WIDTH * SHEET.columns,
-          height: HEIGHT * SHEET.rows,
-          maxWidth: "none",
-        }}
+        width={WIDTH}
+        height={HEIGHT}
       />
     </span>
   );

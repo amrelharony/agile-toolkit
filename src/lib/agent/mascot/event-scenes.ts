@@ -8,7 +8,8 @@
  */
 
 import { useCallback, useEffect } from "react";
-import { sceneReaction } from "@/components/agent/mascot/engine/scenes";
+import { visitorVariant } from "@/components/agent/mascot/engine/visitor-motion";
+import { EVENT_SCENES, sceneReaction } from "@/components/agent/mascot/engine/scenes";
 import { shippedScene } from "@/components/agent/mascot/engine/sprite-poses";
 import { useMascotStore, type MascotReaction } from "./store";
 
@@ -20,6 +21,8 @@ import { useMascotStore, type MascotReaction } from "./store";
 export function playEventScene(scene: string, fallback?: MascotReaction): boolean {
   const mascot = useMascotStore.getState();
   if (!mascot.ready) return false;
+  const event = Object.entries(EVENT_SCENES).find(([, name]) => name === scene);
+  if (event && shippedScene(scene)) scene = visitorVariant("event:" + event[0]) ?? scene;
   const reaction = shippedScene(scene) ? sceneReaction(scene) : fallback;
   if (!reaction) return false;
   mascot.queueReaction(reaction);

@@ -137,6 +137,13 @@ function BookEpisodePage({
         <VisitRecorder path="/comics" />
         <div className="space-y-4">
           <p className="text-sm text-sub">
+            <Link
+              href={`/book#story-${ep}`}
+              prefetch={false}
+              className="mr-4 inline-flex min-h-11 items-center font-medium text-accent underline underline-offset-4"
+            >
+              Back to Volume 1 contents
+            </Link>
             <span className="sr-only">Habit: </span>
             <PrintThemeChip theme={episode.theme} />
           </p>
