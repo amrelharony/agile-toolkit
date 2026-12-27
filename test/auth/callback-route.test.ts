@@ -45,12 +45,16 @@ function exchangeReturns(result: { user?: Record<string, unknown>; error?: strin
   );
 }
 
-function callback(query: string, headers: Record<string, string> = {}) {
-  return GET(new NextRequest(`https://agile.test/auth/callback?${query}`, { headers }));
+function callback(
+  query: string,
+  headers: Record<string, string> = {},
+  origin = "https://agile.test"
+) {
+  return GET(new NextRequest(`${origin}/auth/callback?${query}`, { headers }));
 }
 
 function location(res: Response): string {
-  const loc = new URL(res.headers.get("location")!);
+  const loc = new URL(res.headers.get("location")!, "https://agile.test");
   expect(loc.origin).toBe("https://agile.test");
   return loc.pathname + loc.search;
 }
@@ -204,6 +208,42 @@ describe("after a successful exchange", () => {
     const res = await callback("code=abc");
     expect(location(res)).toBe("/not-authorized?reason=denied");
   });
+});
+
+// Behind nginx, `next start` gives request.url the address it listens on. The
+// redirects were built on that, so the owner's sign-in ended on
+// https://localhost:3000, which is nowhere on their own phone.
+describe("behind a reverse proxy", () => {
+  const behind = (query: string) => callback(query, {}, "https://localhost:3000");
+
+  it.each([
+    ["signed in", "code=abc&next=%2Fretro%3Fboard%3D1", "/retro?board=1"],
+    ["cancelled", "error=access_denied&next=%2Fretro", /^\/auth\/sign-in\?/],
+    ["no such account", "error_code=signup_disabled", "/not-authorized?reason=denied"],
+    ["no code", "next=%2Fretro", /^\/auth\/sign-in\?/],
+  ])("%s: stays on the site the browser asked", async (_label, query, where) => {
+    const loc = (await behind(query)).headers.get("location")!;
+    expect(loc).not.toContain("localhost");
+    if (typeof where === "string") expect(loc).toBe(where);
+    else expect(loc).toMatch(where);
+  });
+
+  it("the wrong account, too", async () => {
+    exchangeReturns({ user: { ...OWNER, email: "eve@example.com" } });
+    expect((await behind("code=abc")).headers.get("location")).toBe(
+      "/not-authorized?reason=denied"
+    );
+  });
+
+  // A path that starts with two slashes names another site, so a `next` that
+  // only becomes one once parsed has to be refused like one that starts so.
+  it.each(["/.//evil.com", "/..//evil.com/x", "/./\\evil.com", "/a/..//evil.com"])(
+    "next=%s goes home, never to another site",
+    async (next) => {
+      const res = await behind(`code=abc&next=${encodeURIComponent(next)}`);
+      expect(res.headers.get("location")).toBe("/");
+    }
+  );
 });
 
 it("refuses a cross-site, non-document fetch (BUG-A8)", async () => {
