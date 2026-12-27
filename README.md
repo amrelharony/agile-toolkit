@@ -132,7 +132,19 @@ npx supabase db push
 
 ## Deployment
 
-Vercel-native. Auto-deploys from `master` to production.
+Since late December 2026 the site runs on Amr's own server (a VPS, behind
+nginx), not on Vercel. **A merge to `master` puts nothing live by itself**: a
+release is a step of its own on that server, and is live only once the change
+shows on https://agile.amrelharony.com. `/api/health` names the commit the
+running build was made from. What the server has to pass on to the app is in
+[RUNBOOK.md, "On your own server"](RUNBOOK.md#on-your-own-server).
+
+The rest of this section is how it was deployed on Vercel, kept as history. The
+environment variables are the same on any host.
+
+### On Vercel (until December 2026)
+
+Auto-deployed from `master` to production.
 
 Environment variables for production (set in the Vercel dashboard):
 
