@@ -594,6 +594,57 @@ describe("the page", () => {
     expect(open().getByRole("textbox", { name: /^Note/ })).toHaveValue(THREE[0].body);
   });
 
+  it("keeps what is being typed when the note is deleted in another tab, to save as a new one", () => {
+    seed(THREE);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit note: Quiet standup" }));
+    type(
+      "Note",
+      "Rewritten at length.",
+      within(screen.getByRole("group", { name: "Edit note: Quiet standup" }))
+    );
+    act(() => ws().removeNotebookEntry("a"));
+    const lost = () => screen.queryByRole("region", { name: /note you were editing was deleted/ });
+    const text = () => within(lost()!).getByRole("textbox", { name: /^Note/ });
+    expect(text()).toHaveValue("Rewritten at length.");
+    expect(text()).toHaveFocus();
+    fireEvent.click(within(lost()!).getByRole("button", { name: "Save as a new note" }));
+    expect(lost()).toBeNull();
+    expect(stored()).toHaveLength(3);
+    expect(stored().find((n) => n.body === "Rewritten at length.")).toMatchObject({
+      title: "Quiet standup",
+      date: THREE[0].date,
+      tags: ["participation"],
+    });
+    expect(one("a")).toBeUndefined();
+  });
+
+  it("gives the words back to the note when its delete is undone in the other tab", () => {
+    seed([THREE[0]]);
+    renderPage();
+    const edit = () => within(screen.getByRole("group", { name: "Edit note: Quiet standup" }));
+    const lost = () => screen.queryByRole("region", { name: /note you were editing was deleted/ });
+    fireEvent.click(screen.getByRole("button", { name: "Edit note: Quiet standup" }));
+    type("Note", "Rewritten at length.", edit());
+    // The only note: the words stay on the empty page too.
+    act(() => ws().removeNotebookEntry("a"));
+    type("Note", "Rewritten at length, twice.", within(lost()!));
+    act(() => ws().upsertNotebookEntry(THREE[0]));
+    expect(lost()).toBeNull();
+    expect(edit().getByRole("textbox", { name: /^Note/ })).toHaveValue(
+      "Rewritten at length, twice."
+    );
+    // Cancelled, the kept words go. An edit with nothing typed leaves none.
+    act(() => ws().removeNotebookEntry("a"));
+    fireEvent.click(within(lost()!).getByRole("button", { name: "Cancel" }));
+    expect(lost()).toBeNull();
+    act(() => ws().upsertNotebookEntry(THREE[0]));
+    fireEvent.click(screen.getByRole("button", { name: "Edit note: Quiet standup" }));
+    act(() => ws().removeNotebookEntry("a"));
+    expect(lost()).toBeNull();
+    expect(stored()).toEqual([]);
+  });
+
   it("deletes a note with Undo", () => {
     seed(THREE);
     renderPage();
