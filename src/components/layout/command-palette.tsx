@@ -12,7 +12,9 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { getToolById, type ToolDefinition } from "@/lib/constants/tools";
+import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
 import { isShelved, isVipHidden } from "@/lib/tools/catalog";
 import { useVipHint } from "@/lib/vip/use-vip-hint";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
@@ -150,8 +152,11 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       <CommandList>
         {trimmed ? (
           <>
-            <CommandEmpty>
-              No tools match “{trimmed}”. Try a method name (WSJF, OKR) or a task (estimate, retro).
+            <CommandEmpty className="px-4 py-5 text-sm">
+              <AmrBeside picture={AMR_NO_MATCH_SEARCH}>
+                No tools match “{trimmed}”. Try a method name (WSJF, OKR) or a task (estimate,
+                retro).
+              </AmrBeside>
             </CommandEmpty>
             {bestMatches.length > 0 && (
               <CommandGroup heading="Best matches">

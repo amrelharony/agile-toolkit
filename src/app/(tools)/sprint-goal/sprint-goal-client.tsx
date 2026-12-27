@@ -36,6 +36,7 @@ import {
   BarChart3,
 } from "lucide-react";
 import { listAnd } from "@/lib/charts/chart-text";
+import { AMR_NO_GOAL } from "@/lib/mascot/pictures/no-goal";
 import { EXAMPLE_OKR_ID, buildExample, buildExampleOkr, withoutExample } from "./example";
 import { toMarkdown } from "./markdown";
 import { GOAL_LABELS, goalSmart, smartMissing, validateSmart } from "./smart";
@@ -991,6 +992,7 @@ export function SprintGoalClient() {
 
             {isEmpty ? (
               <EmptyState
+                picture={AMR_NO_GOAL}
                 icon={Target}
                 padding="md"
                 action={<LoadExampleButton onLoad={loadExample} />}

@@ -13,6 +13,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { ChartCard, ChartFigure } from "@/components/shared/chart-card";
 import { DayInput } from "@/components/shared/day-input";
@@ -31,6 +32,8 @@ import { generateMaturityPrompts } from "@/lib/ai-prompts/maturity";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MATURITY_ACTIONS } from "@/lib/history/event-actions";
 import { MATURITY_DIMENSIONS, type MaturityTone } from "@/lib/constants/maturity-model";
+import { AMR_BURNUP } from "@/lib/mascot/pictures/burnup";
+import { AMR_SURVEY } from "@/lib/mascot/pictures/survey";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   HandoffLink,
@@ -436,7 +439,11 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
       )}
 
       {nothingYet && !preview && (
-        <EmptyState icon={ClipboardList} action={<LoadExampleButton onLoad={loadExample} />}>
+        <EmptyState
+          picture={AMR_SURVEY}
+          icon={ClipboardList}
+          action={<LoadExampleButton onLoad={loadExample} />}
+        >
           Not assessed yet. Score the eight dimensions together below, then save the assessment with
           the day you took it. Each saved assessment adds a point to the trend.
         </EmptyState>
@@ -465,6 +472,8 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
               </ChartFigure>
             ) : (
               <NotEnoughData
+                // One of him on the page: the roadmap below has him once it's done.
+                amr={roadmap.length > 0}
                 have={saved.length}
                 need={TREND_MIN_ASSESSMENTS}
                 unit={["assessment", "assessments"]}
@@ -521,9 +530,11 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
           }
         >
           {roadmap.length === 0 ? (
-            <p className="py-4 text-center text-sm text-sub">
-              Every dimension is at level {target} or above. Raise the target to keep improving.
-            </p>
+            <AmrBeside picture={AMR_BURNUP}>
+              <p className="text-sm text-sub">
+                Every dimension is at level {target} or above. Raise the target to keep improving.
+              </p>
+            </AmrBeside>
           ) : (
             <ul className="space-y-3">
               {roadmap.map((step) => {

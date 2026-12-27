@@ -11,6 +11,8 @@
  */
 
 import { CheckCircle2, CircleDot } from "lucide-react";
+import { AmrBeside } from "@/components/shared/amr-still";
+import { AMR_KEPT_PRIVATE } from "@/lib/mascot/pictures/kept-private";
 import { cn } from "@/lib/utils";
 import { answerSentence, optionLetter } from "@/lib/quiz/game";
 import { QUIZ_POLL_MIN_ANSWERS } from "@/lib/quiz/limits";
@@ -73,6 +75,13 @@ export function QuizRevealBars({
   const top = Math.max(1, ...(counts ?? [0]));
   const right = new Set(isOrder ? [] : reveal.correct);
   const mine = new Set(isOrder ? [] : (picked ?? []));
+  const countLine = (
+    <p className={cn("text-sub", lg ? "text-lg" : "text-sm")}>
+      {question.kind === "poll"
+        ? revealCountLine(question, reveal)
+        : `${revealAnswerSentence(question, reveal.correct)} ${revealCountLine(question, reveal)}`}
+    </p>
+  );
   return (
     <div className={cn("min-w-0 space-y-3", className)}>
       {showPrompt && <QuizPrompt question={question} size={size} headingLevel={headingLevel} />}
@@ -149,11 +158,11 @@ export function QuizRevealBars({
           );
         })}
       </ol>
-      <p className={cn("text-sub", lg ? "text-lg" : "text-sm")}>
-        {question.kind === "poll"
-          ? revealCountLine(question, reveal)
-          : `${revealAnswerSentence(question, reveal.correct)} ${revealCountLine(question, reveal)}`}
-      </p>
+      {question.kind === "poll" && !counts ? (
+        <AmrBeside picture={AMR_KEPT_PRIVATE}>{countLine}</AmrBeside>
+      ) : (
+        countLine
+      )}
       {isOrder && picked && picked.length > 0 && (
         <p className={cn("break-words text-sub", lg ? "text-lg" : "text-sm")}>
           Your order: {picked.map(optionLetter).join(", ")}.

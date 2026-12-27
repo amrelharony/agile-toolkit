@@ -16,6 +16,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ActionRow } from "@/components/shared/action-row";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
@@ -38,6 +39,8 @@ import { designSprintToday, shownDesignSprintDay } from "@/lib/design-sprint/day
 import { DESIGN_SPRINT_DAY_NAMES, newDesignSprintPlan } from "@/lib/design-sprint/plan";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { DESIGN_SPRINT_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_DESIGN_SPRINT } from "@/lib/mascot/pictures/design-sprint";
+import { AMR_SPRINT_CLOSED } from "@/lib/mascot/pictures/sprint-closed";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   DesignSprintDayNumber,
@@ -178,6 +181,7 @@ export function DesignSprintClient() {
             </div>
           </SectionCard>
           <EmptyState
+            picture={AMR_DESIGN_SPRINT}
             icon={Lightbulb}
             action={<LoadExampleButton onLoad={loadExample} />}
             className="max-w-3xl"
@@ -515,23 +519,25 @@ function SprintView({
       </div>
 
       {plan.completedAt ? (
-        <CalloutAlert tone="success">
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>
-              <strong>Sprint completed</strong> on{" "}
-              {shortDay(todayLocalISO(new Date(plan.completedAt))) || plan.completedAt}.
+        <CalloutAlert tone="success" icon={null}>
+          <AmrBeside picture={AMR_SPRINT_CLOSED}>
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>
+                <strong>Sprint completed</strong> on{" "}
+                {shortDay(todayLocalISO(new Date(plan.completedAt))) || plan.completedAt}.
+              </span>
+              <Button
+                ref={refFor("reopen")}
+                type="button"
+                variant="link"
+                size="sm"
+                className="h-auto md-fine:h-auto p-0"
+                onClick={reopen}
+              >
+                Reopen
+              </Button>
             </span>
-            <Button
-              ref={refFor("reopen")}
-              type="button"
-              variant="link"
-              size="sm"
-              className="h-auto md-fine:h-auto p-0"
-              onClick={reopen}
-            >
-              Reopen
-            </Button>
-          </span>
+          </AmrBeside>
         </CalloutAlert>
       ) : (
         <SectionCard title="Wrap up" icon={Trophy} titleSize="sm">

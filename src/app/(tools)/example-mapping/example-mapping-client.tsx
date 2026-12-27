@@ -15,6 +15,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
@@ -94,6 +95,8 @@ import { findLink, getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import { sendHandoff, sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import { EXAMPLE_MAPPING_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_READY_TO_GO } from "@/lib/mascot/pictures/ready-to-go";
+import { AMR_STICKY_NOTE } from "@/lib/mascot/pictures/sticky-note";
 import { withRefinedPutBack } from "@/lib/sprints/story-status";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -682,7 +685,11 @@ export function ExampleMappingClient() {
       {maps.length === 0 ? (
         <>
           {newForm}
-          <EmptyState icon={StickyNote} action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            picture={AMR_STICKY_NOTE}
+            icon={StickyNote}
+            action={<LoadExampleButton onLoad={loadExample} />}
+          >
             No maps yet. Pick a story above, or type one, then write its rules, an example for each,
             and the questions nobody can answer yet. 25 minutes is usually enough.
           </EmptyState>
@@ -1351,7 +1358,7 @@ function MapBoard({
             <li
               key={s.id}
               className={cn(
-                "rounded-md border px-3 py-2 text-sm",
+                "flex items-center gap-3 rounded-md border px-3 py-2 text-sm",
                 s.tone === "ready"
                   ? "border-success/40 bg-success/10 text-text"
                   : s.tone === "warn"
@@ -1359,7 +1366,9 @@ function MapBoard({
                     : "border-border bg-card text-text"
               )}
             >
-              {s.text}
+              {/* Said once at most, when the whole map is ready. */}
+              {s.tone === "ready" && <AmrStill picture={AMR_READY_TO_GO} size="xs" decorative />}
+              <span className="min-w-0">{s.text}</span>
             </li>
           ))}
         </ul>

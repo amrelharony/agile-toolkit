@@ -365,7 +365,7 @@ export function HostVoteRoom({
         reactions={extras.reactions}
       >
         {phase === "revealed" && result ? (
-          <LiveRoundResults room={room} />
+          <LiveRoundResults room={room} amr />
         ) : (
           // A pin round's picture with its grid above the count (RoundBoard
           // draws nothing for any other round), so phones told to look at
@@ -481,7 +481,7 @@ export function HostVoteRoom({
 
       {phase === "revealed" && result && (
         <div className="space-y-3">
-          <LiveRoundResults room={room} focusHeading />
+          <LiveRoundResults room={room} focusHeading amr />
           {renderResults?.(result)}
           <div className="flex flex-wrap gap-2">
             <Button

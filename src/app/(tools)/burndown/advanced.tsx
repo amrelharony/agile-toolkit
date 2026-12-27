@@ -69,6 +69,7 @@ export function BurnAdvanced({ burn, pick }: { burn: BurnSeries; pick: BurnPick 
             unit={WORKING_DAYS}
             action={action}
             what="a forecast"
+            amr
           />
         )}
       </section>

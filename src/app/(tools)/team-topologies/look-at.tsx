@@ -12,8 +12,10 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { part } from "@/components/shared/page-part";
 import { Trash2 } from "lucide-react";
+import { AmrStill } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
 import type { OrgTeam, OrgTeamWatch } from "@/lib/stores/workspace-types";
 import type { TeamMap, TopologyGap } from "@/lib/team-topologies/model";
 import type { ReviewPanelProps } from "./review-panel";
@@ -73,9 +75,12 @@ export function LookAt({
   return (
     <div ref={rootRef} className="min-w-0 space-y-4">
       {gaps.length === 0 ? (
-        <p className="text-sm text-sub">
-          {today ? "Nothing to look at from the map's own checks." : "Reading the map…"}
-        </p>
+        <div className="flex items-center gap-3">
+          {today && <AmrStill picture={AMR_CLEAR_ROAD} size="sm" decorative />}
+          <p className="min-w-0 text-sm text-sub">
+            {today ? "Nothing to look at from the map's own checks." : "Reading the map…"}
+          </p>
+        </div>
       ) : (
         <ul className="min-w-0 space-y-2" data-testid="tt-gaps">
           {gaps.map((g) => (

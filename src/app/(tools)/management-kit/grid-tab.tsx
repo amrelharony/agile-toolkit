@@ -24,6 +24,7 @@ import { getToolById } from "@/lib/constants/tools";
 import { CELEBRATION_GRID_CREDIT, PRACTICE_NAMES } from "@/lib/management-kit/credit";
 import { gridHistory, type GridRetro } from "@/lib/management-kit/grid";
 import { dayLabel } from "@/lib/management-kit/model";
+import { AMR_STICKY_NOTE } from "@/lib/mascot/pictures/sticky-note";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
 const NONE: readonly unknown[] = [];
@@ -62,7 +63,7 @@ export function GridTab() {
         )}
         {!newest ? (
           <>
-            <EmptyState icon={Grid2X2} padding="md">
+            <EmptyState picture={AMR_STICKY_NOTE} icon={Grid2X2} padding="md">
               No {PRACTICE_NAMES.grid} retro yet. Start one in the {retroName}.
             </EmptyState>
             <SectionCreditLine credit={CELEBRATION_GRID_CREDIT} />

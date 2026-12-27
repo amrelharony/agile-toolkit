@@ -32,9 +32,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ListOrdered, Scale } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { SectionCard } from "@/components/shared/section-card";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { AMR_NEED_MORE } from "@/lib/mascot/pictures/need-more";
 import type { BacklogItem, PrioritizationItem } from "@/lib/stores/workspace-types";
 import { FRAMEWORKS, scoreWithHref } from "@/lib/prioritization/frameworks";
 import { method, type MethodId } from "@/lib/prioritization/methods";
@@ -300,10 +302,12 @@ export function DecideOrder({
 
       <SectionCard title="1. What the methods say" icon={Scale}>
         {all.used.length === 0 ? (
-          <p className="text-sm text-sub">
-            No method has 2 or more items scored yet. Score items in the table above, or with a
-            method&apos;s tool, and each method&apos;s order shows here.
-          </p>
+          <AmrBeside picture={AMR_NEED_MORE}>
+            <p className="text-sm text-sub">
+              No method has 2 or more items scored yet. Score items in the table above, or with a
+              method&apos;s tool, and each method&apos;s order shows here.
+            </p>
+          </AmrBeside>
         ) : (
           <>
             <div

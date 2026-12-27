@@ -29,6 +29,7 @@ import { generateMeetingAuditPrompts } from "@/lib/ai-prompts/meeting-audit";
 import { cheer } from "@/lib/celebrate/cheer";
 import { MEETING_AUDIT_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_PLAN_AHEAD } from "@/lib/mascot/pictures/plan-ahead";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { MeetingAudit, MeetingVerdict } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -440,7 +441,11 @@ export function MeetingAuditClient() {
 
           {audits.length === 0 ? (
             !formOpen && (
-              <EmptyState icon={CalendarCheck} action={<LoadExampleButton onLoad={loadExample} />}>
+              <EmptyState
+                picture={AMR_PLAN_AHEAD}
+                icon={CalendarCheck}
+                action={<LoadExampleButton onLoad={loadExample} />}
+              >
                 No meetings audited yet. Use &ldquo;Add meeting&rdquo; for each recurring meeting
                 the team has: the audit works out what it costs, and the team rates whether it earns
                 its place.

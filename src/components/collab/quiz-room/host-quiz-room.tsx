@@ -871,6 +871,7 @@ export function HostQuizRoom({
         onOpenChange={setConfirmFinish}
         title="End the game now?"
         description="The questions not played yet are left out, and a question still open counts as skipped."
+        picture={null}
         confirmLabel="End game"
         onConfirm={() => room.finish()}
       />
@@ -891,6 +892,7 @@ export function HostQuizRoom({
             ? "Everyone in the room is disconnected. The results aren't saved yet: they stay here until you save or close them."
             : "Everyone in the room is disconnected, and this browser forgets who answered what."
         }
+        picture={null}
         confirmLabel="End room"
         onConfirm={() => room.end()}
       />

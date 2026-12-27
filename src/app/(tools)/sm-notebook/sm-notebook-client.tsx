@@ -22,6 +22,7 @@ import { useIsOwner } from "@/lib/auth/use-is-owner";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { SM_NOTEBOOK_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_WRITE } from "@/lib/mascot/pictures/write";
 import {
   KIND_TAGS,
   NOTE_BODY_MAX,
@@ -340,7 +341,11 @@ export function SmNotebookClient() {
 
         {notes.length === 0 ? (
           hydrated && (
-            <EmptyState icon={NotebookPen} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_WRITE}
+              icon={NotebookPen}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No notes yet. Write one after the next Daily Scrum, retro or 1:1, or load an example
               to see a fortnight of notes, the week&apos;s counts and the patterns across them.
             </EmptyState>

@@ -8,6 +8,7 @@ import { AiButton, AiSuggestions } from "@/components/ai";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
@@ -35,6 +36,10 @@ import { sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { NOTES_TO_ACTIONS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
+import { AMR_NOTEPAD } from "@/lib/mascot/pictures/notepad";
+import { AMR_NOTES_IN } from "@/lib/mascot/pictures/notes-in";
 import { groundedItems, type FoundItem } from "@/lib/notes-to-actions/extract";
 import { isDay } from "@/lib/notes-to-actions/due";
 import {
@@ -555,7 +560,11 @@ export function NotesToActionsClient() {
         </section>
 
         {notes.length === 0 ? (
-          <EmptyState icon={ListTodo} action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            picture={AMR_NOTEPAD}
+            icon={ListTodo}
+            action={<LoadExampleButton onLoad={loadExample} />}
+          >
             No meeting notes yet. Paste the notes from a meeting above, then find the actions,
             decisions, blockers and bugs in them and send each to the tool that tracks it.
           </EmptyState>
@@ -734,10 +743,13 @@ function NoteView({
         }
       >
         <div className="space-y-3">
-          <p className="text-sm text-text">
-            {plural(counts.total, "item")} kept: {counts.open} open, {counts.sent} sent,{" "}
-            {counts.answered} answered, {counts.dropped} dropped.
-          </p>
+          <div className="flex items-center gap-3">
+            {isNoteDone(note) && !found && <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />}
+            <p className="min-w-0 text-sm text-text">
+              {plural(counts.total, "item")} kept: {counts.open} open, {counts.sent} sent,{" "}
+              {counts.answered} answered, {counts.dropped} dropped.
+            </p>
+          </div>
           {forgotten ? (
             <p className="text-sm text-sub">
               The pasted notes were forgotten. The items kept from them stay below.
@@ -790,15 +802,20 @@ function NoteView({
                 returnFocus={askButton}
               />
             ) : (
-              <p className="text-sm text-sub">Nothing new to follow up in these notes.</p>
+              <AmrBeside picture={AMR_NO_MATCH_SEARCH}>
+                <p className="text-sm text-sub">Nothing new to follow up in these notes.</p>
+              </AmrBeside>
             ))}
         </div>
       </SectionCard>
 
       {note.items.length === 0 ? (
-        <p className="text-sm text-sub">
-          No items kept yet. Find the actions above, then keep the ones that are real.
-        </p>
+        <div className="flex items-center gap-3">
+          {!found && <AmrStill picture={AMR_NOTES_IN} size="sm" decorative />}
+          <p className="min-w-0 text-sm text-sub">
+            No items kept yet. Find the actions above, then keep the ones that are real.
+          </p>
+        </div>
       ) : (
         MEETING_NOTE_ITEM_KINDS.map((kind) => {
           const items = note.items.filter((i) => i.kind === kind);

@@ -12,6 +12,7 @@ import {
 } from "@/lib/vip/which-colleague-questions";
 import { WhichColleagueLoader } from "./loader";
 import { balloonArt } from "@/lib/ink/drawings/pages/balloon";
+import { AMR_COMING_SOON } from "@/lib/mascot/pictures/coming-soon";
 
 // Reads the access cookie, so it can never be prerendered or cached.
 export const dynamic = "force-dynamic";
@@ -35,7 +36,7 @@ export default async function WhichColleaguePage() {
         title="Coming soon"
         description="For readers of the printed book."
       >
-        <EmptyState icon={Smile} padding="xl">
+        <EmptyState picture={AMR_COMING_SOON} icon={Smile} padding="xl">
           <p className="font-semibold text-text">This one is coming soon</p>
         </EmptyState>
       </ToolPageWrapper>

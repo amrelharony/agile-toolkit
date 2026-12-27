@@ -5,6 +5,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { Chart } from "@/components/charts/lazy-chart";
 import { chartTheme } from "@/components/charts/chart-theme";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
@@ -37,6 +38,8 @@ import {
 } from "@/lib/comics/insights";
 import { THEME_LABELS } from "@/lib/comics/themes";
 import { WEEKLY_RESET_AT } from "@/lib/comics/weekly-reset";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { exportToCSV } from "@/lib/utils/export";
 import { cn } from "@/lib/utils";
 import { errorMessage, portalApi } from "./portal-api";
@@ -595,11 +598,13 @@ export function InsightsView({
             </p>
           ))}
         {rows.length === 0 ? (
-          <p className="text-sm text-sub">
-            {live.length === 0
-              ? "No counts yet. They start with the first readers."
-              : "No stories match these filters."}
-          </p>
+          <AmrBeside picture={live.length === 0 ? AMR_NOTHING_YET : AMR_NO_MATCH_FILTER}>
+            <p className="text-sm text-sub">
+              {live.length === 0
+                ? "No counts yet. They start with the first readers."
+                : "No stories match these filters."}
+            </p>
+          </AmrBeside>
         ) : (
           <div data-scroll-box className="overflow-x-auto rounded-lg border border-border">
             <span id="insights-new-tab" hidden>

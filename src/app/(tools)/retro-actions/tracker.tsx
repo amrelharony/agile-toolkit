@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, ListChecks, Plus, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ExportButton } from "@/components/shared/export-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionCard } from "@/components/shared/section-card";
@@ -32,6 +33,9 @@ import type { RetroBoard, Sprint } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RETRO_ACTIONS_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_CHECK_LAST_TIME } from "@/lib/mascot/pictures/check-last-time";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import {
@@ -241,6 +245,8 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
   const target = quickAddBoard(boards);
   const { settled, pending } = settleRetros(followThrough, target);
   const verdict = retroActionsVerdict(summary, settled);
+  // Amr shows one thing: all done, else nothing matching, else what the chart needs.
+  const allDone = actions.length > 0 && summary.open === 0;
 
   const sprintName: SprintNameOf = (id) =>
     id ? (example?.sprintNames[id] ?? sprints.find((s) => s.id === id)?.name) : undefined;
@@ -480,6 +486,7 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
 
       {actions.length === 0 ? (
         <EmptyState
+          picture={AMR_CHECK_LAST_TIME}
           icon={ListChecks}
           action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
         >
@@ -493,7 +500,10 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
         </EmptyState>
       ) : (
         <>
-          <p className="text-sm font-medium text-text">{verdict}</p>
+          <div className="flex items-center gap-3">
+            {allDone && <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />}
+            <p className="min-w-0 flex-1 text-sm font-medium text-text">{verdict}</p>
+          </div>
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex min-w-0 flex-wrap items-end gap-4">
               <div>
@@ -560,9 +570,10 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
           </div>
 
           {groups.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-border bg-card px-4 py-8 text-center text-sm text-sub">
-              Nothing matches. Try another filter.
-            </p>
+            <div className="flex items-center justify-center gap-3 rounded-lg border border-dashed border-border bg-card px-4 py-8">
+              {!allDone && <AmrStill picture={AMR_NO_MATCH_FILTER} size="sm" decorative />}
+              <p className="min-w-0 text-sm text-sub">Nothing matches. Try another filter.</p>
+            </div>
           ) : (
             groups.map((group) => {
               const sprint = sprintOfBoard.get(group.boardId);
@@ -615,6 +626,7 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
                 unit={["retro with actions", "retros with actions"]}
                 action="Hold"
                 what="the follow-through per retro"
+                amr={!allDone && groups.length > 0}
               />
             )}
             {inProgress > 0 ? (

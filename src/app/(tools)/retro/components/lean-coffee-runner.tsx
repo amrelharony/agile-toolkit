@@ -38,9 +38,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Coffee, Play, SkipForward, ThumbsDown, ThumbsUp, TimerReset } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { AmrStill } from "@/components/shared/amr-still";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { groupTopicsTask } from "@/lib/ai/tasks/retro.lite";
 import type { AiSource } from "@/lib/ai/task-types";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import {
   LEAN_COFFEE_EXTEND_CHOICES,
   LEAN_COFFEE_TIMEBOX_CHOICES,
@@ -656,11 +658,14 @@ export function LeanCoffeeRunner({
           </Button>
         </div>
       ) : (
-        <p ref={nowRef} tabIndex={-1} className={cn(totalsClass, "text-sub")}>
-          {done.length > 0
-            ? "Every topic has been discussed. Move on to Actions to agree what you'll do."
-            : "No topics in To Discuss yet. Go back to Write to add some."}
-        </p>
+        <div className="flex items-center gap-3">
+          {done.length > 0 && <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />}
+          <p ref={nowRef} tabIndex={-1} className={cn("min-w-0 flex-1", totalsClass, "text-sub")}>
+            {done.length > 0
+              ? "Every topic has been discussed. Move on to Actions to agree what you'll do."
+              : "No topics in To Discuss yet. Go back to Write to add some."}
+          </p>
+        </div>
       )}
 
       {queue.filter((t) => t.id !== current?.id).length > 0 && (

@@ -47,6 +47,7 @@ import type { Workspace } from "@/lib/stores/workspace-types";
 import { toast } from "@/lib/utils/toast";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { decisionLabel } from "@/lib/decisions/model";
+import { AMR_RFC } from "@/lib/mascot/pictures/rfc";
 import { isIsoDate } from "@/lib/sprints/calendar";
 import { focusBeside } from "@/lib/utils/focus-soon";
 import { focusAfterRemoval } from "../sprint-goal/focus";
@@ -505,7 +506,7 @@ export function RfcTrackerClient() {
       </Card>
 
       {rfcs.length === 0 ? (
-        <EmptyState icon={FileText}>
+        <EmptyState picture={AMR_RFC} icon={FileText}>
           No RFCs yet. Open your first one above to start the discussion.
         </EmptyState>
       ) : (

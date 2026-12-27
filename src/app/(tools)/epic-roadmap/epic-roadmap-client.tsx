@@ -6,6 +6,7 @@ import { ChartGantt, ListTree, Milestone, Pencil, Plus, Trash2 } from "lucide-re
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { ResortChip } from "@/components/shared/resort-chip";
@@ -40,6 +41,9 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { EPIC_ROADMAP_ACTIONS } from "@/lib/history/event-actions";
 import { selectEvents } from "@/lib/history/selectors";
 import { useHistoryStore } from "@/lib/history/history-store";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_ROAD_MAP } from "@/lib/mascot/pictures/road-map";
+import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
 import { undoable } from "@/lib/utils/undoable";
 import { stillSaved } from "@/lib/utils/still-saved";
 import { cn } from "@/lib/utils";
@@ -429,6 +433,7 @@ export function EpicRoadmapClient() {
   const { outside, unplaced: unscheduled } = placementCounts(views, from, viewEnd);
 
   const verdict = roadmapVerdict(views);
+  const anyOverdue = views.some((v) => v.schedule === "overdue");
 
   const promptConfig = useMemo(
     () => ({
@@ -501,7 +506,11 @@ export function EpicRoadmapClient() {
         )}
 
         {epics.length === 0 ? (
-          <EmptyState icon={Milestone} action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            picture={AMR_ROAD_MAP}
+            icon={Milestone}
+            action={<LoadExampleButton onLoad={loadExample} />}
+          >
             No epics yet. Add one below (it starts in this quarter), or load an example roadmap.
           </EmptyState>
         ) : (
@@ -522,7 +531,16 @@ export function EpicRoadmapClient() {
                 </>
               }
             >
-              <p className="mb-3 text-sm font-medium text-text">{verdict}</p>
+              <div className="mb-3 flex items-center gap-3">
+                {anyOverdue ? (
+                  <AmrStill picture={AMR_WAITING_TOO_LONG} size="sm" decorative />
+                ) : (
+                  views.every((v) => v.schedule === "done") && (
+                    <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />
+                  )
+                )}
+                <p className="min-w-0 text-sm font-medium text-text">{verdict}</p>
+              </div>
               <ToggleGroup<RoadmapView>
                 label="Roadmap view"
                 size="sm"

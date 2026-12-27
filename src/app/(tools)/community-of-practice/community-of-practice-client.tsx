@@ -66,6 +66,7 @@ import { withPulse, withoutPulse } from "@/lib/community/pulse";
 import { findTopic, readCommunities } from "@/lib/community/read";
 import { COMMUNITY_OF_PRACTICE_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_COMMUNITY } from "@/lib/mascot/pictures/community";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   TOOL_LIST_MAX,
@@ -521,6 +522,7 @@ export function CommunityOfPracticeClient() {
           {communities.length === 0 ? (
             <>
               <EmptyState
+                picture={AMR_COMMUNITY}
                 icon={FlameKindling}
                 action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
               >
@@ -653,6 +655,7 @@ export function CommunityOfPracticeClient() {
             }}
             title={ask.title}
             description={ask.description}
+            picture={live?.unsaved ? undefined : null}
             confirmLabel={ask.confirm}
             cancelLabel={ask.cancel}
             onConfirm={() => {

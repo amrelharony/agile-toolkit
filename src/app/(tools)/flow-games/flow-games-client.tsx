@@ -72,6 +72,7 @@ import {
 } from "@/lib/flow-games/store";
 import { FLOW_GAMES_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_FLOW_GAMES } from "@/lib/mascot/pictures/flow-games";
 import type { HandoffLink } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { undoable } from "@/lib/utils/undoable";
@@ -671,7 +672,11 @@ export function FlowGamesClient() {
       {run ? <RunView key={run.id} run={run} actions={actionsFor(run)} /> : picker}
 
       {state.runs.length === 0 ? (
-        <EmptyState icon={Dices} action={<LoadExampleButton onLoad={loadExample} />}>
+        <EmptyState
+          picture={AMR_FLOW_GAMES}
+          icon={Dices}
+          action={<LoadExampleButton onLoad={loadExample} />}
+        >
           No games yet. Click a game above, add the players and press Start game, or load an example
           to see three finished games.
         </EmptyState>

@@ -10,6 +10,7 @@ import Link from "@/components/motion/transition-link";
 import { Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import {
   HEART_CATEGORIES,
@@ -17,6 +18,7 @@ import {
   type ProductMetric,
 } from "@/lib/stores/workspace-types";
 import { formatMetric } from "@/lib/hypotheses/model";
+import { AMR_NORTH_STAR } from "@/lib/mascot/pictures/north-star";
 import { testFixHref } from "@/lib/product-metrics/next-steps";
 import {
   AARRR_LABEL,
@@ -236,13 +238,15 @@ export function NorthStarPanel({
         </section>
       ) : (
         <div className="rounded-lg border border-dashed border-border p-3 text-sm text-sub">
-          <p>No North Star yet: the one number that counts the value people get.</p>
-          {!readOnly && onNew && (
-            <Button type="button" size="sm" className="mt-2" onClick={() => onNew("north-star")}>
-              <Plus aria-hidden="true" />
-              Add the North Star
-            </Button>
-          )}
+          <AmrBeside picture={AMR_NORTH_STAR}>
+            <p>No North Star yet: the one number that counts the value people get.</p>
+            {!readOnly && onNew && (
+              <Button type="button" size="sm" className="mt-2" onClick={() => onNew("north-star")}>
+                <Plus aria-hidden="true" />
+                Add the North Star
+              </Button>
+            )}
+          </AmrBeside>
         </div>
       )}
       <section aria-label="Inputs" className="space-y-2">

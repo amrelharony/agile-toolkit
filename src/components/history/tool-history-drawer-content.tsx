@@ -5,10 +5,12 @@ import { SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/compo
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { History, Sparkles, RotateCcw } from "lucide-react";
+import { History, RotateCcw } from "lucide-react";
+import { AmrStill } from "@/components/shared/amr-still";
 import { useHistory } from "@/lib/history/use-history";
 import { formatActionLabel } from "@/lib/history/event-actions";
 import { payloadText } from "@/lib/history/payload-text";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { useTimeTravel } from "@/lib/stores/use-time-travel";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { toast } from "@/lib/utils/toast";
@@ -168,7 +170,7 @@ export default function ToolHistoryDrawerContent({ toolId, onClose }: Props) {
       <ScrollArea className="flex-1">
         {events.length === 0 ? (
           <div className="p-8 text-center text-sub text-sm">
-            <Sparkles className="w-8 h-8 mx-auto mb-3 text-accent/40" aria-hidden="true" />
+            <AmrStill picture={AMR_NOTHING_YET} decorative className="mx-auto mb-3" />
             <p>Your actions will be tracked here.</p>
             {settled && !isOwner && (
               <p className="text-xs mt-1">History is saved in this browser only.</p>

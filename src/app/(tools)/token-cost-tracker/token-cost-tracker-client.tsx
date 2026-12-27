@@ -3,9 +3,10 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import dynamic from "next/dynamic";
-import { CircleDollarSign, Plus, Trash2, AlertTriangle, Sparkles } from "lucide-react";
+import { CircleDollarSign, Plus, Trash2, Sparkles } from "lucide-react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
@@ -32,6 +33,7 @@ import { otherTabsFollower } from "@/lib/stores/follow-other-tabs";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
 import { MODELS_BY_PROVIDER, estimateCostUsd, formatSignedCostUsd } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
+import { AMR_OVER_CAPACITY } from "@/lib/mascot/pictures/over-capacity";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
 // chart's fixed-height box while it does.
@@ -422,8 +424,8 @@ export function TokenCostTrackerClient() {
         </div>
 
         {overBudget && (
-          <div className="rounded border border-danger/30 bg-danger/5 p-3 text-sm text-danger flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
+          <div className="rounded border border-danger/30 bg-danger/5 p-3 text-sm text-danger flex items-center gap-3">
+            <AmrStill picture={AMR_OVER_CAPACITY} size="sm" decorative />
             <span className="min-w-0">
               Projected spend {formatSignedCostUsd(projected)} exceeds monthly budget{" "}
               {formatSignedCostUsd(cfg.monthlyBudgetUsd)}.

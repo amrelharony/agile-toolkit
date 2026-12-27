@@ -26,6 +26,7 @@ import {
   type PairSheet,
   type RevealedPair,
 } from "@/lib/realtime/vote-room/pair";
+import { ResultsIntro } from "./results-intro";
 
 export interface PairResultsProps {
   sheet: PairSheet;
@@ -34,6 +35,8 @@ export interface PairResultsProps {
   ballots: number;
   /** Move focus to the "Results" heading on mount: Reveal just replaced the control that had it. */
   focusHeading?: boolean;
+  /** Amr beside the heading: a round just revealed. */
+  amr?: boolean;
 }
 
 /**
@@ -88,6 +91,7 @@ export function PairResults({
   minN,
   ballots,
   focusHeading = false,
+  amr = false,
 }: PairResultsProps) {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -105,7 +109,7 @@ export function PairResults({
 
   return (
     <section aria-labelledby={headingId} className="space-y-4">
-      <div className="space-y-1">
+      <ResultsIntro amr={amr} withheld={shown.length === 0}>
         <h2
           ref={headingRef}
           id={headingId}
@@ -118,7 +122,7 @@ export function PairResults({
         <p className="text-xs text-sub">
           Rows: {sheet.prompts.first} Columns: {sheet.prompts.second}
         </p>
-      </div>
+      </ResultsIntro>
 
       <ol className="space-y-3">
         {rows.map(({ item, r }, i) => (

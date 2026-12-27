@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -18,6 +19,7 @@ import {
   type OwnerStorySummary,
   type StoredPanel,
 } from "@/lib/comics/story-input";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import { CORNER_LABELS, PickImages } from "./panel-editor";
 import {
   createArtUploader,
@@ -539,13 +541,15 @@ export function ReviewView({
           <p className="text-sm text-sub">Loading episode {item.ep}…</p>
         )
       ) : (
-        <p className="text-sm text-sub">
-          Nothing to review. Panels from an{" "}
-          <Link className="underline" href="/settings/comics/import">
-            import
-          </Link>{" "}
-          show up here.
-        </p>
+        <AmrBeside picture={AMR_ALL_DONE}>
+          <p className="text-sm text-sub">
+            Nothing to review. Panels from an{" "}
+            <Link className="underline" href="/settings/comics/import">
+              import
+            </Link>{" "}
+            show up here.
+          </p>
+        </AmrBeside>
       )}
     </div>
   );

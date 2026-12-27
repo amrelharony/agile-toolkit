@@ -38,6 +38,7 @@ import { PostMortemEditor, type LinkedAnalysis } from "./components/post-mortem-
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RootCauseAnalysis } from "@/lib/stores/workspace-types";
 import { analysisFrom, openRootCause, rootCauseHref } from "@/lib/handoffs/targets/root-cause";
+import { AMR_POST_MORTEM } from "@/lib/mascot/pictures/post-mortem";
 import {
   STAGE_LABEL,
   analysisStage,
@@ -635,7 +636,7 @@ export function PostMortemClient() {
       </SectionCard>
 
       {state.postmortems.length === 0 ? (
-        <EmptyState icon={ScrollText}>
+        <EmptyState picture={AMR_POST_MORTEM} icon={ScrollText}>
           No post-mortems yet. Create one above to capture the incident summary, contributing
           factors, and follow-up actions.
         </EmptyState>

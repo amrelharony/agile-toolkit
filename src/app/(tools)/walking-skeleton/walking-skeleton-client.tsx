@@ -21,6 +21,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ResetButton } from "@/components/shared/reset-button";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
@@ -37,6 +38,8 @@ import { generateWalkingSkeletonPrompts } from "@/lib/ai-prompts/walking-skeleto
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { WALKING_SKELETON_ACTIONS } from "@/lib/history/event-actions";
 import { plural } from "@/lib/charts/chart-text";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_SKELETON } from "@/lib/mascot/pictures/skeleton";
 import { cn } from "@/lib/utils";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
@@ -246,6 +249,7 @@ export function WalkingSkeletonClient() {
 
         {steps.length === 0 ? (
           <EmptyState
+            picture={AMR_SKELETON}
             icon={Boxes}
             action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
           >
@@ -295,7 +299,12 @@ export function WalkingSkeletonClient() {
               </>
             }
           >
-            <p className="text-sm font-medium text-text">{skeletonVerdict(steps)}</p>
+            <div className="flex items-center gap-3">
+              {done === steps.length && coverage.missing.length === 0 && (
+                <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />
+              )}
+              <p className="min-w-0 text-sm font-medium text-text">{skeletonVerdict(steps)}</p>
+            </div>
             <div
               className="mt-3 h-2 w-full overflow-hidden rounded bg-surface-deep"
               aria-hidden="true"

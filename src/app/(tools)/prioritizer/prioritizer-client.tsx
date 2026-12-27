@@ -36,6 +36,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { PrioritizationItem, Workspace } from "@/lib/stores/workspace-types";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PRIORITIZER_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_BRICK_TOWER } from "@/lib/mascot/pictures/brick-tower";
 import {
   evaluateItem,
   evaluateItemIn,
@@ -272,6 +273,7 @@ export function PrioritizerClient() {
             onFocused={focused}
             emptyState={
               <EmptyState
+                picture={AMR_BRICK_TOWER}
                 icon={ArrowUpDown}
                 action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
               >

@@ -39,6 +39,7 @@ import { cusum } from "@/lib/analytics/changepoint";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { NPS_CSAT_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_SCORE_CARD } from "@/lib/mascot/pictures/score-card";
 import {
   csatCategory,
   hasTag,
@@ -541,6 +542,7 @@ function NpsCsatTracker() {
 
         {responses.length === 0 ? (
           <EmptyState
+            picture={AMR_SCORE_CARD}
             icon={MessageSquareQuote}
             action={
               <div className="flex flex-wrap justify-center gap-2">
@@ -601,6 +603,7 @@ function NpsCsatTracker() {
                 </>
               ) : (
                 <NotEnoughData
+                  amr
                   have={series.points.length}
                   need={CHART_MIN_PERIODS}
                   unit={

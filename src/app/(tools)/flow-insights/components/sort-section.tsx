@@ -12,11 +12,13 @@
 import { useRef, useState } from "react";
 import { ListChecks, Wand2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { WORK_TYPES, type WorkType } from "@/lib/stores/workspace-types";
 import { WORK_TYPE_LABEL } from "@/lib/flow/work-types";
 import { TYPE_BY_LABEL, type MixItem } from "@/lib/flow/distribution";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import type { AiSource } from "@/lib/ai/task-types";
 import {
   cleanClassified,
@@ -170,9 +172,11 @@ export function SortSection({
       </p>
       {items.length === 0 ? (
         // Focus lands here once the last item to sort has gone.
-        <p ref={doneRef} tabIndex={-1} className="text-sm text-sub outline-none">
-          Every finished item in the window has a type. New ones show here to sort.
-        </p>
+        <AmrBeside picture={AMR_ALL_DONE}>
+          <p ref={doneRef} tabIndex={-1} className="text-sm text-sub outline-none">
+            Every finished item in the window has a type. New ones show here to sort.
+          </p>
+        </AmrBeside>
       ) : (
         <>
           <p className="text-xs text-sub">

@@ -33,6 +33,7 @@ import { blankPlan, type PracticeValues } from "@/lib/coaching/practice";
 import { readPracticePlans } from "@/lib/coaching/rows";
 import { PRACTICE_STANCE_INFO, sceneName } from "@/lib/coaching/scenes";
 import { COACHING_STUDIO_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_TWO_CUPS } from "@/lib/mascot/pictures/two-cups";
 import { COACHING_SUPPORT_LINE } from "@/lib/site/coaching-disclosure";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { PracticePlan } from "@/lib/stores/workspace-types";
@@ -175,7 +176,7 @@ export function PractiseTab({ openId, onOpened, log }: PractiseTabProps) {
   if (plans.length === 0) {
     return (
       <div className="space-y-4">
-        <EmptyState icon={Drama}>
+        <EmptyState picture={AMR_TWO_CUPS} icon={Drama}>
           No practice yet. Practise a hard conversation here before you have it: set one up below.
         </EmptyState>
         {setupCard}

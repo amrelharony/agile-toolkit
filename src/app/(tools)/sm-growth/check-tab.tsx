@@ -37,6 +37,7 @@ import { scoreRound } from "@/lib/assessments/score";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
 import { getToolById } from "@/lib/constants/tools";
 import { SM_GROWTH_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_SURVEY } from "@/lib/mascot/pictures/survey";
 import {
   GROWTH_PLAN_FULL,
   SM_GROWTH_TOOL,
@@ -327,7 +328,11 @@ export function CheckTab({
     <div className="min-w-0 space-y-6">
       {checks.length === 0 && (
         <div ref={emptyRef} tabIndex={-1} className="outline-none">
-          <EmptyState icon={ScanHeart} action={<LoadExampleButton onLoad={onLoadExample} />}>
+          <EmptyState
+            picture={AMR_SURVEY}
+            icon={ScanHeart}
+            action={<LoadExampleButton onLoad={onLoadExample} />}
+          >
             {NO_CHECK_YET}
           </EmptyState>
         </div>

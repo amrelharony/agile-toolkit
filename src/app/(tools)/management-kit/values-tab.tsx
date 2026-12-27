@@ -106,6 +106,7 @@ import {
   type ValueSetDraft,
   type ValueSetField,
 } from "@/lib/management-kit/sorts";
+import { AMR_HEART } from "@/lib/mascot/pictures/heart";
 import {
   BEHAVIOURS_AI_LINE,
   TEAM_VALUES_KICKOFF_NOTE,
@@ -218,6 +219,7 @@ export function ValuesTab({
     <div ref={tabRef} className="space-y-5">
       {sorts.length === 0 && sets.length === 0 && (
         <EmptyState
+          picture={AMR_HEART}
           icon={Gem}
           padding="md"
           action={

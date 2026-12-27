@@ -69,7 +69,12 @@ import { SECTION_ART, SECTION_TONE } from "@/lib/ink/drawings/sections";
 import { PAGE_ART } from "@/lib/ink/drawings/pages";
 import { getSectionForTool } from "@/lib/constants/sections";
 import { TONE_VAR, type InkTone } from "@/lib/ink/types";
+import { AMR_BROKEN_LINK } from "@/lib/mascot/pictures/broken-link";
+import { AMR_OWNER_ONLY } from "@/lib/mascot/pictures/owner-only";
+import { AMR_WAITING_FOR_HOST } from "@/lib/mascot/pictures/waiting-for-host";
+import { AMR_WELCOME_IN } from "@/lib/mascot/pictures/welcome-in";
 import { JOBS } from "@/lib/constants/jobs";
+import type { AmrPicture } from "@/lib/mascot/pictures/picture";
 
 /** The inked drawing named `name` in `root`: present, decorative, never focusable. */
 function expectInk(root: ParentNode, name: string) {
@@ -78,6 +83,14 @@ function expectInk(root: ParentNode, name: string) {
   expect(svg!.getAttribute("aria-hidden")).toBe("true");
   expect(svg!.getAttribute("focusable")).toBe("false");
   return svg!;
+}
+
+/** A picture of Amr that took a drawing's place: shown once, silent for a screen reader. */
+function expectAmr(root: ParentNode, picture: AmrPicture) {
+  const amr = root.querySelectorAll("img[src^='/mascot/pics/']");
+  expect(amr).toHaveLength(1);
+  expect(amr[0].getAttribute("src")).toBe(picture.src);
+  expect(amr[0].getAttribute("alt")).toBe("");
 }
 
 /** A ToneIcon box: hidden from assistive tech, coloured by its tone, with its wash. */
@@ -203,12 +216,13 @@ describe("/s snapshot", () => {
     expect(html).toContain('data-ink="scribble"');
   });
 
-  it("draws the broken link for a link with no snapshot", async () => {
+  it("shows Amr with half a ticket, not the drawing, for a link with no snapshot", async () => {
     await act(async () => {
       render(<SnapshotClient />);
     });
     expect(screen.getByRole("heading", { name: "No snapshot in this link" })).toBeInTheDocument();
-    expectInk(document.body, "broken-link");
+    expectAmr(document.body, AMR_BROKEN_LINK);
+    expect(document.querySelector('svg[data-ink="broken-link"]')).toBeNull();
   });
 
   it("adds the broken link to PAGE_ART, so the drawing budgets cover it", () => {
@@ -217,15 +231,16 @@ describe("/s snapshot", () => {
 });
 
 describe("guest pages", () => {
-  it("/guest/join shows the squad over its heading", () => {
+  it("/guest/join welcomes the guest in over its heading", () => {
     const { container } = render(<JoinClient initialCode="" nextUrl="/guest" />);
-    const svg = expectInk(container, "squad");
-    expect(svg.closest("header")).toContainElement(
-      screen.getByRole("heading", { name: "Join as a guest" })
+    expectAmr(container, AMR_WELCOME_IN);
+    expect(screen.getByRole("heading", { name: "Join as a guest" }).closest("header")).toBe(
+      container.querySelector("img")!.closest("header")
     );
+    expect(container.querySelector('svg[data-ink="squad"]')).toBeNull();
   });
 
-  it("the empty guest home waits with the hourglass", async () => {
+  it("the empty guest home waits beside Amr, not the hourglass", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ sessions: [] }), { status: 200 }))
@@ -238,7 +253,8 @@ describe("guest pages", () => {
       );
     });
     const empty = (await screen.findByText("No sessions yet")).closest("section")!;
-    expectInk(empty, "hourglass");
+    expectAmr(empty, AMR_WAITING_FOR_HOST);
+    expect(empty.querySelector('svg[data-ink="hourglass"]')).toBeNull();
   });
 
   it("the tool placeholder carries the toolbox beside its title", () => {
@@ -256,10 +272,12 @@ describe("guest pages", () => {
 });
 
 describe("/not-authorized", () => {
-  it("draws the owner's key in place of the ⊘ badge", () => {
+  it("shows Amr by the locked door in place of the ⊘ badge", () => {
     const html = renderToStaticMarkup(<NotAuthorizedPage />);
-    expect(html).toContain('data-ink="key"');
-    expect(html).toContain('aria-hidden="true"');
+    const page = document.createElement("div");
+    page.innerHTML = html;
+    expectAmr(page, AMR_OWNER_ONLY);
+    expect(html).not.toContain('data-ink="key"');
     expect(html).not.toContain("⊘");
   });
 });

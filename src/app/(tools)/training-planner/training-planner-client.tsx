@@ -56,6 +56,7 @@ import { findTopic, readCommunities, realCommunities } from "@/lib/community/rea
 import { getToolById } from "@/lib/constants/tools";
 import { TRAINING_PLANNER_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_BOOKS } from "@/lib/mascot/pictures/books";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -707,6 +708,7 @@ export function TrainingPlannerClient() {
           {plans.length === 0 ? (
             <>
               <EmptyState
+                picture={AMR_BOOKS}
                 icon={GraduationCap}
                 action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
               >
@@ -874,6 +876,7 @@ export function TrainingPlannerClient() {
             }}
             title={ask.title}
             description={ask.description}
+            picture={liveRoom?.unsaved ? undefined : null}
             confirmLabel={ask.confirm}
             cancelLabel={ask.cancel}
             onConfirm={() => {

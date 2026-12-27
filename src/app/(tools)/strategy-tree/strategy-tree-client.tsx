@@ -45,6 +45,7 @@ import type { HandoffLink } from "@/lib/handoffs/types";
 import { STRATEGY_TREE_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HYPOTHESIS_TRACKER_ID, linkedTest, type LinkedTest } from "@/lib/hypotheses/model";
+import { AMR_SMALL_TREE } from "@/lib/mascot/pictures/small-tree";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   Hypothesis,
@@ -645,7 +646,11 @@ export function StrategyTreeClient() {
           <WorkspaceLoading>Loading the trees…</WorkspaceLoading>
         ) : trees.length === 0 ? (
           !creating && (
-            <EmptyState icon={TreeDeciduous} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_SMALL_TREE}
+              icon={TreeDeciduous}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No strategy trees yet. Pick a shape, DIBB, a Lean Value Tree or Hoshin Kanri, write
               its root, then add each level under the one above. Or load an example of each.
             </EmptyState>

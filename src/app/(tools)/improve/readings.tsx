@@ -145,6 +145,7 @@ export function Readings({ item, actions }: { item: Improvement; actions: ItemAc
       </h3>
       {rows.length < READINGS_MIN ? (
         <NotEnoughData
+          amr
           have={rows.length}
           need={READINGS_MIN}
           unit={["reading", "readings"]}

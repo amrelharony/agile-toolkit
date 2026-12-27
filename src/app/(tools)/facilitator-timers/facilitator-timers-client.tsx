@@ -68,6 +68,7 @@ import {
 import { FACILITATOR_TIMERS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
+import { AMR_HOURGLASS } from "@/lib/mascot/pictures/hourglass";
 import { useTeamRoster } from "@/lib/team/use-team-roster";
 import {
   timerRemaining,
@@ -635,6 +636,7 @@ export function FacilitatorTimersClient() {
           {timer ??
             (!stage && (
               <EmptyState
+                picture={AMR_HOURGLASS}
                 icon={Hourglass}
                 action={untouched ? <LoadExampleButton onLoad={loadExample} /> : undefined}
               >

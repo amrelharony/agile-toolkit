@@ -277,6 +277,7 @@ export function KanoModelClient() {
 
         {ranked.length === 0 ? (
           <EmptyState
+            picture={KANO_CONFIG.picture}
             icon={Heart}
             action={
               <LoadExampleButton

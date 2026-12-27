@@ -11,6 +11,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { AmrStill } from "@/components/shared/amr-still";
+import { AMR_OFFLINE } from "@/lib/mascot/pictures/offline";
 import {
   discardVisitorData,
   mergeVisitorData,
@@ -47,13 +49,17 @@ export function VisitorDataMergeDialog() {
   return (
     <Dialog open={(pending && promptOpen) || discarding} onOpenChange={setVisitorDataPromptOpen}>
       <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>Work created while signed out</DialogTitle>
-          <DialogDescription>
-            This browser has tools data that was created while signed out — by you, or by someone
-            else using this browser. Cloud sync is paused until you choose what to do with it.
-          </DialogDescription>
-        </DialogHeader>
+        <div className="flex items-center gap-3">
+          {/* The two ends apart: sync is paused. */}
+          <AmrStill picture={AMR_OFFLINE} size="sm" decorative />
+          <DialogHeader className="min-w-0 flex-1 text-left">
+            <DialogTitle>Work created while signed out</DialogTitle>
+            <DialogDescription>
+              This browser has tools data that was created while signed out — by you, or by someone
+              else using this browser. Cloud sync is paused until you choose what to do with it.
+            </DialogDescription>
+          </DialogHeader>
+        </div>
         <ul className="text-sm text-sub space-y-1.5 list-disc pl-5">
           <li>
             <span className="text-text font-medium">Merge</span> adds it to your cloud workspace.

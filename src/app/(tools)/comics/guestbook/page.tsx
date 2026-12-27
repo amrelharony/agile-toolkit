@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { FormPrivacyNote } from "@/components/data/form-privacy-note";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Card, CardContent } from "@/components/ui/card";
 import { COMMUNITY_URL, GUESTBOOK_ROUTE } from "@/lib/comics/guestbook";
 import { listApprovedNotes } from "@/lib/comics/guestbook-store";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { GUESTBOOK_FORM_NOTE } from "@/lib/site/disclosures";
 import { comicMetadata } from "../comic-metadata";
 import { GuestbookForm } from "./guestbook-form";
@@ -64,7 +66,9 @@ export default async function GuestbookPage() {
             From readers
           </h2>
           {notes.length === 0 ? (
-            <p className="text-sub">No notes yet.</p>
+            <AmrBeside picture={AMR_NOTHING_YET}>
+              <p className="text-sub">No notes yet.</p>
+            </AmrBeside>
           ) : (
             <ul className="list-none space-y-3">
               {notes.map((note) => (

@@ -201,6 +201,7 @@ export function BetterWorsePlot({ rows }: { rows: readonly RankedRow[] }) {
     const most = answered.reduce((m, f) => Math.max(m, f.said), 0);
     return (
       <NotEnoughData
+        amr
         have={most}
         need={KANO_MIN_RESPONSES}
         unit={["answer", "answers"]}

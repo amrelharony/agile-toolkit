@@ -196,6 +196,7 @@ export function HostShowRoom({
         onOpenChange={setConfirmEnd}
         title="End the live room?"
         description="Everyone in the room is disconnected. Nothing from the room is kept."
+        picture={null}
         confirmLabel="End room"
         onConfirm={() => room.end()}
       />

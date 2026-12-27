@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowRight, Keyboard, Layers } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionCard } from "@/components/shared/section-card";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
@@ -24,6 +25,9 @@ import { enoughData } from "@/lib/analytics/min-sample";
 import { fmt, plural } from "@/lib/charts/chart-text";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CFD_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_NEED_MORE } from "@/lib/mascot/pictures/need-more";
+import { AMR_NO_SPRINT } from "@/lib/mascot/pictures/no-sprint";
+import { AMR_WIP_OVER } from "@/lib/mascot/pictures/wip-over";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { KANBAN_BOARD_ID, type Story } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -363,6 +367,7 @@ export function CFDClient() {
 
         {nothing ? (
           <EmptyState
+            picture={AMR_NEED_MORE}
             icon={Layers}
             action={
               <div className="flex flex-wrap justify-center gap-2">
@@ -439,13 +444,15 @@ export function CFDClient() {
             </div>
 
             {source === "sprint" && !preview && sprints.length === 0 && (
-              <p className="text-sm text-sub">
-                No sprints yet.{" "}
-                <Link href="/sprint-planning" className="font-medium text-accent hover:underline">
-                  Plan one in Sprint Planning
-                </Link>{" "}
-                and its stories chart here as they move.
-              </p>
+              <AmrBeside picture={AMR_NO_SPRINT}>
+                <p className="text-sm text-sub">
+                  No sprints yet.{" "}
+                  <Link href="/sprint-planning" className="font-medium text-accent hover:underline">
+                    Plan one in Sprint Planning
+                  </Link>{" "}
+                  and its stories chart here as they move.
+                </p>
+              </AmrBeside>
             )}
 
             {view && metrics && (
@@ -517,14 +524,16 @@ export function CFDClient() {
                     unit={unit}
                     action={view.source === "typed" ? "Log" : "Wait"}
                     what="throughput and a Little's Law lead time"
+                    amr={!overLimit}
                   />
                 )}
                 {overLimit && (
-                  <p className="flex items-start gap-2 text-sm text-warning">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                    {latest?.wip} in progress, over the limit of {limit}: finish something before
-                    pulling more in.
-                  </p>
+                  <AmrBeside picture={AMR_WIP_OVER}>
+                    <p className="text-sm text-warning">
+                      {latest?.wip} in progress, over the limit of {limit}: finish something before
+                      pulling more in.
+                    </p>
+                  </AmrBeside>
                 )}
 
                 <SectionCard

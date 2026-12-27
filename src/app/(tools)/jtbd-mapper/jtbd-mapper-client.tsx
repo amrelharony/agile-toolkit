@@ -33,6 +33,7 @@ import { getHandoffRoute } from "@/lib/handoffs/registry";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { JTBD_ACTIONS } from "@/lib/history/event-actions";
 import { generateJtbdPrompts } from "@/lib/ai-prompts/jtbd-mapper";
+import { AMR_JOB_STORIES } from "@/lib/mascot/pictures/job-stories";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { JobStory, Story, Workspace } from "@/lib/stores/workspace-types";
 import { JobAddForm, JobRowEditor, sameJob, useJobAddForm, withJobValues } from "./job-form";
@@ -442,7 +443,11 @@ export function JtbdMapperClient() {
         </SectionCard>
 
         {jobs.length === 0 ? (
-          <EmptyState icon={User} action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            picture={AMR_JOB_STORIES}
+            icon={User}
+            action={<LoadExampleButton onLoad={loadExample} />}
+          >
             No job stories yet. Write the first one above: when it happens, what they want to do,
             and what that lets them do. Or load an example to see a job map.
           </EmptyState>

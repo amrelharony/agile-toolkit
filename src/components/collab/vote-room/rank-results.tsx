@@ -17,6 +17,7 @@ import {
   type RankSheet,
   type RevealedRank,
 } from "@/lib/realtime/vote-room/rank";
+import { ResultsIntro } from "./results-intro";
 
 export interface RankResultsProps {
   sheet: RankSheet;
@@ -24,6 +25,8 @@ export interface RankResultsProps {
   ballots: number;
   /** Move focus to the "Results" heading on mount: Reveal just replaced the control that had it. */
   focusHeading?: boolean;
+  /** Amr beside the heading: a round just revealed. */
+  amr?: boolean;
 }
 
 interface Row {
@@ -44,7 +47,13 @@ export function rankSummary(rows: readonly Row[], ballots: number, n: number): s
   return `Top: ${leaders[0]} (${top} points, average place ${avg === null ? NO_VALUE : fmt(avg, 1)}).`;
 }
 
-export function RankResults({ sheet, revealed, ballots, focusHeading = false }: RankResultsProps) {
+export function RankResults({
+  sheet,
+  revealed,
+  ballots,
+  focusHeading = false,
+  amr = false,
+}: RankResultsProps) {
   const headingId = useId();
   const chartId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -69,7 +78,7 @@ export function RankResults({ sheet, revealed, ballots, focusHeading = false }: 
 
   return (
     <section aria-labelledby={headingId} className="space-y-3">
-      <div className="space-y-1">
+      <ResultsIntro amr={amr}>
         <h2
           ref={headingRef}
           id={headingId}
@@ -82,7 +91,7 @@ export function RankResults({ sheet, revealed, ballots, focusHeading = false }: 
           {ballots} {ballots === 1 ? "person" : "people"} ranked {n} options. Points: {n - 1} for
           each first place, down to 0 for each last.
         </p>
-      </div>
+      </ResultsIntro>
       <div className="rounded-lg border border-border bg-card p-3">
         <h3 id={chartId} className="mb-2 text-sm font-medium text-text">
           {sheet.title}

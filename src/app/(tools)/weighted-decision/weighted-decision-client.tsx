@@ -21,6 +21,7 @@ import { WEIGHTED_DECISION_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import type { HandoffLink } from "@/lib/handoffs/types";
+import { AMR_SCALES } from "@/lib/mascot/pictures/scales";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   WeightedCriterion,
@@ -449,6 +450,7 @@ export function WeightedDecisionClient() {
 
           {!selected || !result ? (
             <EmptyState
+              picture={AMR_SCALES}
               icon={ListChecks}
               action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
             >

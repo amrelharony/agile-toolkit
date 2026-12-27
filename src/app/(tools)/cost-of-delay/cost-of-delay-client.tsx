@@ -17,6 +17,7 @@ import { useToday } from "@/hooks/use-today";
 import { generateCostOfDelayPrompts } from "@/lib/ai-prompts/cost-of-delay";
 import type { ChartText } from "@/lib/charts/chart-text";
 import { COD_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_TIME_COSTS } from "@/lib/mascot/pictures/time-costs";
 import { COST_OF_DELAY } from "@/lib/prioritization/methods";
 import { formatNumber } from "@/lib/prioritization/methods/fields";
 import { COD_URGENCY_LABEL, type CodUrgency } from "@/lib/prioritization/methods/cost-of-delay";
@@ -124,6 +125,7 @@ function CodPanels({ rows }: { rows: readonly RankedRow[] }) {
             unit={["initiative", "initiatives"]}
             action="Score"
             what="them side by side"
+            amr
           />
         )}
       </div>
@@ -145,6 +147,7 @@ export const COD_TOOL: MethodToolConfig = {
   description:
     "CD3 = cost of delay per week ÷ duration in weeks, ordered by urgency profile: expedite now, fixed dates by latest start, then standard and intangible work by CD3.",
   icon: Clock,
+  picture: AMR_TIME_COSTS,
   noun: { one: "initiative", many: "initiatives" },
   titleLabel: "Initiative title",
   titlePlaceholder: "e.g. One-tap wallet checkout",

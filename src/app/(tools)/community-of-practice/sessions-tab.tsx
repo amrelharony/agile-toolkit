@@ -15,6 +15,7 @@ import Link from "@/components/motion/transition-link";
 import { CalendarCheck, Plus, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PersonPicker } from "@/components/team/person-picker";
 import { Button } from "@/components/ui/button";
@@ -46,6 +47,7 @@ import {
   type SessionValues,
 } from "@/lib/community/model";
 import { COMMUNITY_OF_PRACTICE_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   COMMUNITY_SESSION_FORMATS,
@@ -612,7 +614,9 @@ export function SessionsTab({
           Sessions
         </h3>
         {sessions.length === 0 ? (
-          <p className="text-sm text-sub">No sessions logged yet.</p>
+          <AmrBeside picture={AMR_NOTHING_YET}>
+            <p className="text-sm text-sub">No sessions logged yet.</p>
+          </AmrBeside>
         ) : (
           sessions.map((s, i) => (
             <SessionCard

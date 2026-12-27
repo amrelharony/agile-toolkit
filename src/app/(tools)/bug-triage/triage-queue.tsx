@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Copy } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { SourceLink } from "@/components/handoff/source-link";
 import type { AiSource } from "@/lib/ai/task-types";
@@ -12,6 +13,7 @@ import {
   type SeverityOutput,
   type SeveritySuggestion,
 } from "@/lib/ai/tasks/bug-triage.lite";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import type { BugReport } from "@/lib/stores/workspace-types";
 import { PRIORITY_LABEL, SEVERITY_LABEL, ageDays } from "@/lib/bug-triage/model";
 import { TriageForm, type Placement } from "./triage-form";
@@ -140,14 +142,16 @@ export function TriageQueue({
 
   if (queue.length === 0) {
     return (
-      <p
-        ref={emptyRef}
-        className="text-sm text-sub focus:outline-none"
-        data-field="queue-empty"
-        tabIndex={-1}
-      >
-        Nothing waiting: every open bug is on the grid.
-      </p>
+      <AmrBeside picture={AMR_ALL_DONE}>
+        <p
+          ref={emptyRef}
+          className="text-sm text-sub focus:outline-none"
+          data-field="queue-empty"
+          tabIndex={-1}
+        >
+          Nothing waiting: every open bug is on the grid.
+        </p>
+      </AmrBeside>
     );
   }
 

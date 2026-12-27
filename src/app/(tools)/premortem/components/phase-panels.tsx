@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Minus, Plus, ShieldAlert, Split } from "lucide-react";
+import { AmrStill } from "@/components/shared/amr-still";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { ResetButton } from "@/components/shared/reset-button";
 import { ResortChip } from "@/components/shared/resort-chip";
@@ -25,6 +26,7 @@ import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { listAnd, plural } from "@/lib/charts/chart-text";
 import { liveLink } from "@/lib/handoffs/registry";
 import type { HandoffLinkStore } from "@/lib/handoffs/send";
+import { AMR_HIDDEN_UNTIL_REVEAL } from "@/lib/mascot/pictures/hidden-until-reveal";
 import { useTeamRoster } from "@/lib/team/use-team-roster";
 import { parseNumber } from "@/lib/utils/form";
 import { focusSoon } from "../../sprint-goal/focus";
@@ -108,11 +110,14 @@ export function WritePanel({
       <SilentTimer />
       <CauseAddForm onAdd={onAdd} inputRef={addRef} />
       <div className="flex flex-wrap items-center gap-2">
-        <p role="status" className="text-sm text-sub">
-          {n === 0
-            ? "No causes yet."
-            : `${plural(n, "cause")} written${shown ? "" : ", hidden so nobody anchors on another's idea"}.`}
-        </p>
+        <div className="flex min-w-0 items-center gap-3">
+          {n > 0 && !shown && <AmrStill picture={AMR_HIDDEN_UNTIL_REVEAL} size="sm" decorative />}
+          <p role="status" className="min-w-0 text-sm text-sub">
+            {n === 0
+              ? "No causes yet."
+              : `${plural(n, "cause")} written${shown ? "" : ", hidden so nobody anchors on another's idea"}.`}
+          </p>
+        </div>
         {n === 0 && exampleAction}
         {n > 0 && (
           <Button

@@ -43,6 +43,7 @@ import {
   typedLine,
   type AsyncRoundInput,
 } from "@/lib/estimation/async-pack";
+import { AMR_CARD_FAN } from "@/lib/mascot/pictures/card-fan";
 import { latinCommas } from "@/lib/utils/typed-list";
 import { SCALE_LABELS, type ScaleType } from "../types";
 import { useCardReferences } from "../use-card-references";
@@ -139,7 +140,7 @@ export function AsyncRoundsPanel({
         </p>
       ) : rounds.length === 0 ? (
         !creating && (
-          <EmptyState>
+          <EmptyState picture={AMR_CARD_FAN}>
             No rounds yet. Start one when the team can&apos;t meet, or for stories they can size on
             their own time.
           </EmptyState>

@@ -48,6 +48,7 @@ export function PassRateAdvanced({ records }: { records: readonly PassRecord[] }
           unit={STORIES}
           action="Check"
           what="the pass-rate trend"
+          amr
         />
       ) : (
         <>

@@ -33,6 +33,7 @@ import { mannKendall } from "@/lib/analytics/trend-test";
 import { plural } from "@/lib/charts/chart-text";
 import { CODE_REVIEW_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_CODE_REVIEW } from "@/lib/mascot/pictures/code-review";
 import {
   CODE_REVIEW_LOG_ID,
   formatReviewHours,
@@ -602,6 +603,7 @@ export function CodeReviewMetricsClient() {
 
         {samples.length === 0 ? (
           <EmptyState
+            picture={AMR_CODE_REVIEW}
             icon={GitPullRequest}
             action={<LoadExampleButton onLoad={() => setExample(buildExample(today))} />}
           >
@@ -709,6 +711,7 @@ export function CodeReviewMetricsClient() {
                   unit={["week with three merges", "weeks with three merges"]}
                   action="Log"
                   what="the weekly median"
+                  amr
                 />
               )}
             </SectionCard>

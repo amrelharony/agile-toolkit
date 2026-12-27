@@ -40,6 +40,7 @@ import type { BoardCard } from "@/lib/boards/model";
 import { cheer } from "@/lib/celebrate/cheer";
 import { TEAM_TOPOLOGIES_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_TEAM_TYPES } from "@/lib/mascot/pictures/team-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   TEAM_TOPOLOGY_MAX,
@@ -752,7 +753,11 @@ export function TeamTopologiesClient() {
 
         {map.teams.length === 0 ? (
           <div id="tt-empty" tabIndex={-1} className="outline-none">
-            <EmptyState icon={Blocks} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_TEAM_TYPES}
+              icon={Blocks}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No teams on the map yet. Press Add a team or Add teams from other tools, or load an
               example.
             </EmptyState>

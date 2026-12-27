@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "@/components/motion/transition-link";
-import { CheckCircle2, Send, UserMinus, UserPlus, Users } from "lucide-react";
+import { Send, UserMinus, UserPlus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_NO_TEAM } from "@/lib/mascot/pictures/no-team";
 import { byFocusKey, focusSoon } from "./focus";
 import { personKey } from "./model";
 
@@ -107,6 +110,7 @@ export function NotPostedPanel({
   rosterSize,
   notYet,
   away,
+  posted,
   onPostFor,
   onAway,
   onBack,
@@ -114,6 +118,8 @@ export function NotPostedPanel({
   rosterSize: number;
   notYet: readonly string[];
   away: readonly string[];
+  /** Someone has posted today. Until then the empty list below has Amr's picture. */
+  posted: boolean;
   onPostFor: (name: string) => void;
   onAway: (name: string) => void;
   onBack: (name: string) => void;
@@ -129,18 +135,22 @@ export function NotPostedPanel({
   return (
     <SectionCard title="Who hasn't posted" icon={Users} contentClassName="space-y-4">
       {rosterSize === 0 ? (
-        <p className="text-sm text-sub">
-          Add your team on the{" "}
-          <Link href="/team" className="text-accent underline-offset-2 hover:underline">
-            Team page
-          </Link>{" "}
-          to see who hasn&apos;t posted yet.
-        </p>
+        <div className="flex items-center gap-3">
+          {posted && <AmrStill picture={AMR_NO_TEAM} size="sm" decorative />}
+          <p className="min-w-0 flex-1 text-sm text-sub">
+            Add your team on the{" "}
+            <Link href="/team" className="text-accent underline-offset-2 hover:underline">
+              Team page
+            </Link>{" "}
+            to see who hasn&apos;t posted yet.
+          </p>
+        </div>
       ) : notYet.length === 0 ? (
-        <p className="flex items-center gap-2 text-sm text-success" role="status">
-          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Everyone in today&apos;s standup has posted.
-        </p>
+        <AmrBeside picture={AMR_ALL_DONE}>
+          <p className="text-sm text-success" role="status">
+            Everyone in today&apos;s standup has posted.
+          </p>
+        </AmrBeside>
       ) : (
         <ul className="space-y-1.5" aria-label="Not posted yet">
           {notYet.map((name) => (

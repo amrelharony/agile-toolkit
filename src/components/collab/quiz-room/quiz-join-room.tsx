@@ -21,12 +21,14 @@
  */
 
 import { useEffect, useRef, useState, type JSX } from "react";
-import { Lock, ShieldAlert } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { VisitorRoomChip } from "@/components/collab/visitor-room-chip";
 import { RoomClosedPanel, signedRoomClosedCopy } from "@/components/collab/room-closed-panel";
 import { RoomReactions } from "@/components/collab/room-reactions";
+import { RoomWaitingLine } from "@/components/collab/room-waiting-line";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { useTimerNow } from "@/components/collab/room-countdown";
 import { QuizAnswerForm } from "@/components/quiz/quiz-answer-form";
 import { QuizPrompt } from "@/components/quiz/quiz-question-view";
@@ -49,6 +51,10 @@ import {
   type QuizScreen,
   type QuizSendResult,
 } from "@/lib/realtime/quiz-room/use-quiz-room";
+import { AMR_ANSWER_LOCKED } from "@/lib/mascot/pictures/answer-locked";
+import { AMR_QUIZ_LOBBY } from "@/lib/mascot/pictures/quiz-lobby";
+import { AMR_RESULTS_ARE_IN } from "@/lib/mascot/pictures/results-are-in";
+import { AMR_WELL_PLAYED } from "@/lib/mascot/pictures/well-played";
 import { QuizBoard, pointsText } from "./quiz-board";
 import { QuizRevealBars, revealAnswerSentence } from "./quiz-reveal";
 import { QuizTimer } from "./quiz-timer";
@@ -286,6 +292,16 @@ function ParticipantQuizRoom({
   const board = screen?.board ?? null;
   const myRow = board?.find((r) => r.id === room.selfId) ?? null;
 
+  const revealHeading = (
+    <h2
+      ref={resultRef}
+      tabIndex={-1}
+      className="break-words text-lg font-semibold text-text outline-none"
+    >
+      {revealLine}
+    </h2>
+  );
+
   return (
     <main className="mx-auto min-h-screen-dvh w-full max-w-3xl space-y-5 px-4 py-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -319,11 +335,11 @@ function ParticipantQuizRoom({
         />
       ) : status !== "live" || !screen ? (
         <div className="space-y-3">
-          <p role="status" className="text-sm text-sub">
+          <RoomWaitingLine waiting={status === "waiting" || status === "live"}>
             {status === "waiting" || status === "live"
               ? "Waiting for the host…"
               : "Connecting to the room…"}
-          </p>
+          </RoomWaitingLine>
           <Button type="button" variant="outline" onClick={handleLeave}>
             Leave
           </Button>
@@ -343,10 +359,12 @@ function ParticipantQuizRoom({
           {!screen.game && (
             // Not a live region: the count changes with every join, and
             // joining was already said ("You joined the live quiz…").
-            <p className="text-sm text-sub">
-              Waiting for the host to start the quiz. {screen.here}{" "}
-              {screen.here === 1 ? "player" : "players"} here.
-            </p>
+            <AmrBeside picture={AMR_QUIZ_LOBBY} size="md">
+              <p className="text-sm text-sub">
+                Waiting for the host to start the quiz. {screen.here}{" "}
+                {screen.here === 1 ? "player" : "players"} here.
+              </p>
+            </AmrBeside>
           )}
 
           {(phase === "question" || phase === "closed") && question && (
@@ -400,13 +418,12 @@ function ParticipantQuizRoom({
 
           {phase === "reveal" && question && screen.reveal && (
             <section className="min-w-0 space-y-3" aria-label={`Answer to question ${question.n}`}>
-              <h2
-                ref={resultRef}
-                tabIndex={-1}
-                className="break-words text-lg font-semibold text-text outline-none"
-              >
-                {revealLine}
-              </h2>
+              {/* A poll's picks only: right or wrong, a graded answer gets no picture. */}
+              {question.kind === "poll" && screen.reveal.counts ? (
+                <AmrBeside picture={AMR_RESULTS_ARE_IN}>{revealHeading}</AmrBeside>
+              ) : (
+                revealHeading
+              )}
               <QuizRevealBars
                 question={question}
                 reveal={screen.reveal}
@@ -418,7 +435,7 @@ function ParticipantQuizRoom({
 
           {phase === "board" && board && (
             <div ref={boardRef} tabIndex={-1} className="outline-none">
-              <QuizBoard rows={board} top={10} selfId={room.selfId} />
+              <QuizBoard rows={board} top={10} selfId={room.selfId} amr />
               {myRow && myRow.rank > 10 && (
                 <p className="mt-2 text-sm text-sub">
                   You&apos;re number {myRow.rank}, with {pointsText(myRow.points)}.
@@ -429,13 +446,15 @@ function ParticipantQuizRoom({
 
           {phase === "done" && (
             <section className="min-w-0 space-y-3">
-              <h2
-                ref={endRef}
-                tabIndex={-1}
-                className="text-lg font-semibold text-text outline-none"
-              >
-                The quiz is over
-              </h2>
+              <AmrBeside picture={AMR_WELL_PLAYED}>
+                <h2
+                  ref={endRef}
+                  tabIndex={-1}
+                  className="text-lg font-semibold text-text outline-none"
+                >
+                  The quiz is over
+                </h2>
+              </AmrBeside>
               {board ? (
                 <>
                   <QuizBoard
@@ -513,21 +532,24 @@ function LockedNote({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
-    <section className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3">
-      <h2
-        ref={headingRef}
-        tabIndex={-1}
-        className="flex items-center gap-2 text-base font-semibold text-text outline-none"
-      >
-        <Lock className="h-4 w-4 text-accent" aria-hidden="true" />
-        Locked in
-      </h2>
-      <p className="break-words text-sm text-text">{lockedPickText(question, pick)}</p>
-      <p className="text-xs text-sub">
-        {locked
-          ? "The host has your answer. It shows once the host reveals the answer."
-          : "Sending your answer to the host's browser…"}
-      </p>
+    <section className="min-w-0 rounded-lg border border-border bg-card p-3">
+      <AmrBeside picture={AMR_ANSWER_LOCKED} size="md">
+        <div className="space-y-3">
+          <h2
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-base font-semibold text-text outline-none"
+          >
+            Locked in
+          </h2>
+          <p className="break-words text-sm text-text">{lockedPickText(question, pick)}</p>
+          <p className="text-xs text-sub">
+            {locked
+              ? "The host has your answer. It shows once the host reveals the answer."
+              : "Sending your answer to the host's browser…"}
+          </p>
+        </div>
+      </AmrBeside>
     </section>
   );
 }

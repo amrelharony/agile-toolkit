@@ -9,6 +9,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
@@ -74,6 +75,8 @@ import {
   withMeasuredBy,
   type ValueCheckValues,
 } from "@/lib/hypotheses/value";
+import { AMR_HYPOTHESIS } from "@/lib/mascot/pictures/hypothesis";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { buildExample } from "./example";
 import {
   HypothesisCard,
@@ -542,7 +545,11 @@ export function HypothesisTrackerClient() {
 
         {list.length === 0 ? (
           hydrated && (
-            <EmptyState icon={Lightbulb} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_HYPOTHESIS}
+              icon={Lightbulb}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No hypotheses yet. Use “New hypothesis” to frame a bet you can test, or load an
               example to see the tracker filled in. Assumptions, experiments and complex problems
               sent from Riskiest Assumption, the Opportunity Tree and Cynefin land here too.
@@ -659,7 +666,9 @@ export function HypothesisTrackerClient() {
               </div>
 
               {shown.length === 0 ? (
-                <p className="text-sm text-sub">No hypotheses match this filter.</p>
+                <AmrBeside picture={AMR_NO_MATCH_FILTER}>
+                  <p className="text-sm text-sub">No hypotheses match this filter.</p>
+                </AmrBeside>
               ) : (
                 // Stored order, newest first: an edit never moves a card.
                 <ul className="space-y-3" aria-label="Hypotheses, newest first">

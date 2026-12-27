@@ -9,9 +9,11 @@
 
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
 import {
   eventCounts,
   filterNotes,
@@ -164,9 +166,12 @@ export function NotesView({
       </div>
 
       {weeks.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border p-4 text-sm text-sub">
-          No note matches. Try fewer words, or clear the filters.
-        </p>
+        <AmrBeside
+          picture={AMR_NO_MATCH_SEARCH}
+          className="rounded-lg border border-dashed border-border p-4 text-sm text-sub"
+        >
+          <p>No note matches. Try fewer words, or clear the filters.</p>
+        </AmrBeside>
       ) : (
         weeks.map((w) => (
           <WeekGroup

@@ -31,6 +31,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CONTROL_MAP_ACTIONS } from "@/lib/history/event-actions";
 import { putBackList } from "@/lib/utils/put-back-list";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { AMR_CONTROL_MAP } from "@/lib/mascot/pictures/control-map";
 import { toast } from "@/lib/utils/toast";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { useRequiredBoxes } from "@/hooks/use-required-boxes";
@@ -764,7 +765,7 @@ export function ControlMapClient() {
           />
         ))}
         {state.controls.length === 0 && (
-          <EmptyState icon={ShieldCheck}>
+          <EmptyState picture={AMR_CONTROL_MAP} icon={ShieldCheck}>
             No controls yet. Add a control above to begin mapping coverage.
           </EmptyState>
         )}

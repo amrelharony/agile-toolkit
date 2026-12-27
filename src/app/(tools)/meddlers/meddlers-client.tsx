@@ -48,6 +48,7 @@ import { Field } from "@/components/ui/field";
 import { useClientToday } from "@/hooks/use-client-today";
 import { MEDDLERS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_STRUCTURE_GAME } from "@/lib/mascot/pictures/structure-game";
 import { cardKey } from "@/lib/meddlers/deck";
 import {
   MEDDLERS_TOO_BIG,
@@ -518,6 +519,7 @@ export function MeddlersClient() {
           {games.length === 0 ? (
             <>
               <EmptyState
+                picture={AMR_STRUCTURE_GAME}
                 icon={Group}
                 action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
               >
@@ -757,6 +759,7 @@ export function MeddlersClient() {
             }}
             title={ask.title}
             description={ask.description}
+            picture={live?.unsaved ? undefined : null}
             confirmLabel={ask.confirm}
             cancelLabel={ask.cancel}
             onConfirm={() => {

@@ -31,6 +31,7 @@ import {
 import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CYCLE_TIME_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_CYCLE_TIME } from "@/lib/mascot/pictures/cycle-time";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { KANBAN_BOARD_ID, type KanbanCard, type Story } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -458,6 +459,7 @@ export function CycleTimeClient() {
 
         {empty ? (
           <EmptyState
+            picture={AMR_CYCLE_TIME}
             icon={Clock}
             action={<LoadExampleButton onLoad={() => showExample(buildExample(today))} />}
           >
@@ -613,6 +615,7 @@ export function CycleTimeClient() {
                 unit={FINISHED}
                 action="Finish"
                 what="the spread, the percentiles and a service-level expectation"
+                amr
               />
             )}
 

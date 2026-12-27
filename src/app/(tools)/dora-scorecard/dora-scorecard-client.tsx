@@ -71,6 +71,7 @@ import {
 } from "@/lib/dora/samples";
 import { INCIDENT_DOC_ID, deriveDoraSample } from "@/lib/dora/derive";
 import { doraVerdict } from "@/lib/dora/verdict";
+import { AMR_DORA } from "@/lib/mascot/pictures/dora";
 import { metricTrendText, type DoraTrendRow } from "./chart-text";
 import { CultureLine } from "./culture-line";
 import { analyseDora } from "./analysis";
@@ -441,6 +442,7 @@ export function DoraScorecardClient() {
         </section>
       ) : (
         <EmptyState
+          picture={AMR_DORA}
           icon={Gauge}
           action={!preview ? <LoadExampleButton onLoad={loadExample} /> : undefined}
         >
@@ -490,6 +492,7 @@ export function DoraScorecardClient() {
               unit={["quarter", "quarters"]}
               action="Log"
               what="each metric's trend"
+              amr={rows.length > 0}
             />
           )}
         </SectionCard>

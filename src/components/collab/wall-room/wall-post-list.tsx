@@ -21,7 +21,9 @@
 import { useId, useState } from "react";
 import { ArrowBigUp, Check, Combine, Eye, EyeOff, MessageSquarePlus, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { cn } from "@/lib/utils";
+import type { AmrPicture } from "@/lib/mascot/pictures/picture";
 import type { WallPost } from "@/lib/realtime/wall-room/protocol";
 import { scoreText } from "@/lib/realtime/wall-room/score";
 
@@ -53,6 +55,8 @@ export interface WallPostListProps {
   onAnswer?: (id: string, answered: boolean) => void;
   /** Shown when there are no posts. */
   emptyText?: string;
+  /** What Amr shows beside it (a participant's wall, open for posts). */
+  emptyPicture?: AmrPicture;
 }
 
 function votesText(n: number): string {
@@ -133,8 +137,12 @@ export function WallPostList({
   onMerge,
   onAnswer,
   emptyText = "No posts yet.",
+  emptyPicture,
 }: WallPostListProps) {
-  if (posts.length === 0) return <p className="text-sm text-sub">{emptyText}</p>;
+  if (posts.length === 0) {
+    const nothing = <p className="text-sm text-sub">{emptyText}</p>;
+    return emptyPicture ? <AmrBeside picture={emptyPicture}>{nothing}</AmrBeside> : nothing;
+  }
   const host = Boolean(onHide || onMerge || onAnswer);
 
   // "Yes, and…" posts go under the post they build on, in the list's order.

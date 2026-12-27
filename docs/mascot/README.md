@@ -58,9 +58,12 @@ Amr stands in the corner of every page. The live sheet (`public/mascot/amr.*.web
 | `src/components/agent/mascot/scenes-tab.tsx`                                            | The Scenes tab in his panel: every story he can act out, played when it's tapped                |
 | `src/lib/agent/mascot/event-scenes.ts`, `use-mute-scene.ts`                             | An expansion scene played on a real event (EVENT_SCENES): the guards, once a visit              |
 | `docs/mascot/reaction-sheets.json`, `AMR-REACTIONS-CHATGPT.md`                          | The reaction sheets R01–R20: each beat, and the ChatGPT brief written from it                   |
+| `docs/mascot/ux-sheets.json`, `AMR-UX-CHATGPT.md`                                       | The screen pictures U01–U13: what each shows, where it goes, and the brief                      |
 | `docs/mascot/reference/amr-{1-look,2-sheet,3-heads}.png`                                | That brief's reference images, drawn from the packs as they ship                                |
 | `scripts/build-mascot-reaction-brief.py`                                                | Writes the brief and its images, and the private zip to work from                               |
 | `scripts/build-mascot-reactions.py`                                                     | Takes returned reaction sheets in and builds their packs                                        |
+| `scripts/build-mascot-ux-brief.py`                                                      | Writes the screen pictures' brief and props image, and the private zip                          |
+| `scripts/build-mascot-ux.py`                                                            | Takes the returned screen pictures in: one small file and one module each                       |
 | `src/components/agent/mascot/engine/reaction-clips.ts`                                  | The drawn version of each reaction, held pose and idle quirk, beat by beat                      |
 | `src/lib/agent/mascot/drawn-moments.ts`                                                 | A goodbye when his panel is shut by hand: a moment only the new sheets can show                 |
 
@@ -282,6 +285,32 @@ Each file needs its sheet's code in its name (`R07.png`). Two files with one cod
 Nine reactions are new. Five replace a borrowed gesture and play that gesture, drawn if its sheet is in, until their own is (`STAND_INS`): going offline, coming back online, someone back after days away, a second thanks, and a rare unlock. One plays nothing until then (`lib/agent/mascot/drawn-moments.ts`): a goodbye when his panel is shut by hand, at most once a minute, which never queues up behind another reaction. The other three were for waiting on an answer in his AI chat, removed in December 2026: the gathered-fingertips "one moment", passing the time, and the idea landing. Nothing starts them now, though the idea landing still plays inside some scenes.
 
 His pen marks (`mascot-ink.tsx`) are placed by hand for each cell, so the drawn versions have their own, under the clip's name (`drawn:wink`). The idea landing has one too. The lid painted over today's wink isn't needed: the drawn wink closes his own eye.
+
+## Screen pictures
+
+Thirteen sheets, U01–U13 (`ux-sheets.json`), hold 104 single stills of Amr that stand beside a screen's message: an empty tool, a search with no match, a live room waiting for its host. They are not animations and no pack is built from them. Each slot says what the picture means, what to draw and which screens it is for (`where`). The sheets came back on 25 December 2026, and every slot is in use.
+
+A tool that none of the 104 covers takes a pose he already ships with: the spec's `frames` name the pack frame and its words.
+
+Each picture is a file of its own, `public/mascot/pics/<name>.<hash>.webp`, 288 px tall on one floor line, with a module beside the code, `src/lib/mascot/pictures/<name>.ts`, so a page loads only what it shows. `AmrStill` draws one, `EmptyState` takes one as `picture`, and `AmrBeside` puts one beside any other message. The rules for where he may stand are in `design-system/DNA-SPEC.md`, section 6.
+
+`build-mascot-ux.py` takes the sheets in. It moves his skin and clothes to the live Amr's colours, sheet by sheet, and paints the watch straps silver where the drawing left them black (`retouch`, an outline in slot pixels). His size in the slot stays as drawn. Every module, file and hash in the spec is checked by `--check` and by `test/design/amr-pictures.test.ts`.
+
+```bash
+python -I scripts/build-mascot-ux.py <folder with U01-U13> --record --preview <scratch folder>
+python -I scripts/build-mascot-ux.py --frames
+python -I scripts/build-mascot-ux.py --check
+```
+
+The brief they were drawn from, for a redraw or more slots:
+
+```bash
+python -I scripts/build-mascot-ux-brief.py
+python -I scripts/build-mascot-ux-brief.py --check
+python -I scripts/build-mascot-ux-brief.py --package <folder outside the repo> --faces <his-face.png>
+```
+
+The zip holds `his-face.png`, made from Amr's photos, so it stays out of the repo.
 
 ## How the frames line up
 

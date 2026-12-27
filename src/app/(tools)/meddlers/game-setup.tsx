@@ -10,6 +10,7 @@
 import { useRef, useState } from "react";
 import { Layers, Plus, Swords, Trash2, Users } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ import {
   type MeddlersChallengesOutput,
 } from "@/lib/ai/tasks/meddlers.lite";
 import { MEDDLERS_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_STRUCTURE_GAME } from "@/lib/mascot/pictures/structure-game";
 import { CHALLENGE_DECK, cardKey, drawChallenge } from "@/lib/meddlers/deck";
 import {
   NAME_MAX,
@@ -419,10 +421,12 @@ export function GameSetup({
               ))}
             </Tabs>
           ) : (
-            <p className="text-sm text-sub">
-              No structures yet. Add the way the teams are set up today first, then the ways they
-              could be.
-            </p>
+            <AmrBeside picture={AMR_STRUCTURE_GAME}>
+              <p className="text-sm text-sub">
+                No structures yet. Add the way the teams are set up today first, then the ways they
+                could be.
+              </p>
+            </AmrBeside>
           )}
           {newStructure ? (
             <div

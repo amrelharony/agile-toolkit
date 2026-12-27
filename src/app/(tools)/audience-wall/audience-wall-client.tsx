@@ -37,6 +37,7 @@ import { hydrateAudienceWall, updateWalls, useAudienceWallStore } from "@/lib/au
 import { plural } from "@/lib/charts/chart-text";
 import { AUDIENCE_WALL_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_AUDIENCE_WALL } from "@/lib/mascot/pictures/audience-wall";
 import { useVoteRoomsAvailable } from "@/lib/realtime/vote-room/use-vote-room";
 import type { WallRoundResult } from "@/lib/realtime/wall-room/protocol";
 import { hasExampleItems, isExampleId } from "@/lib/utils/example-id";
@@ -201,6 +202,7 @@ export function AudienceWallClient() {
         <div ref={savedRef}>
           {ready && sessions.length === 0 ? (
             <EmptyState
+              picture={AMR_AUDIENCE_WALL}
               icon={MessagesSquare}
               action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
             >

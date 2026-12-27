@@ -25,11 +25,13 @@ import {
   Wrench,
 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { SectionCard } from "@/components/shared/section-card";
 import { countermeasureTask } from "@/lib/ai/tasks/root-cause.lite";
 import { a3CountermeasureInput } from "@/lib/improve/ai-input";
 import { STEP_REFUSAL_TEXT, a3Gaps, type StepDone } from "@/lib/improve/model";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import {
   TOOL_LIST_MAX,
   TOOL_TEXT_MAX,
@@ -229,7 +231,9 @@ export function A3View({
           Before you call it done
         </h3>
         {gaps.length === 0 ? (
-          <p className="text-sm text-success">Nothing is missing: every check is met.</p>
+          <AmrBeside picture={AMR_ALL_DONE}>
+            <p className="text-sm text-success">Nothing is missing: every check is met.</p>
+          </AmrBeside>
         ) : (
           <ul className="space-y-1" aria-label="What's still missing">
             {gaps.map((g) => (

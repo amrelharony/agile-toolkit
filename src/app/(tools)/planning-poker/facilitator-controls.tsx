@@ -13,7 +13,10 @@ import { Check, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
+import { AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
+import { AMR_HIDDEN_UNTIL_REVEAL } from "@/lib/mascot/pictures/hidden-until-reveal";
+import { AMR_PASS_IT_ON } from "@/lib/mascot/pictures/pass-it-on";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { MAX_NAME_LENGTH, MAX_PARTICIPANTS, cleanPlayerName, playerKey } from "./players";
 import type { Participant } from "./types";
@@ -237,6 +240,7 @@ export function PassScreen({
       className="border-accent/30 bg-surface"
       contentClassName="flex flex-col items-center gap-3 pb-6 text-center"
     >
+      <AmrStill picture={next ? AMR_PASS_IT_ON : AMR_HIDDEN_UNTIL_REVEAL} decorative />
       {last && (
         <p className="flex max-w-full items-center gap-1.5 text-sm text-text">
           <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{last.name}</span>

@@ -16,10 +16,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
+import { AMR_THAT_IS_A_WRAP } from "@/lib/mascot/pictures/that-is-a-wrap";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { sprintHref, useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { entryFor, previousEntry } from "@/lib/standup/entries";
@@ -475,10 +477,11 @@ export function BoardWalk({
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/30 bg-success/5 p-3">
-          <p className="flex items-center gap-2 text-sm text-text" role="status">
-            <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
-            Everyone has had a turn.
-          </p>
+          <AmrBeside picture={AMR_THAT_IS_A_WRAP}>
+            <p className="text-sm text-text" role="status">
+              Everyone has had a turn.
+            </p>
+          </AmrBeside>
           <Button type="button" variant="outline" size="sm" onClick={end} data-focus-key="walk:end">
             End standup
           </Button>

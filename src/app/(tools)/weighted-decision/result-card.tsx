@@ -3,14 +3,16 @@
 import dynamic from "next/dynamic";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import Link from "@/components/motion/transition-link";
-import { AlertTriangle, BookCheck, Scale } from "lucide-react";
+import { AlertTriangle, BookCheck } from "lucide-react";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { part } from "@/components/shared/page-part";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import type { HandoffLink } from "@/lib/handoffs/types";
+import { AMR_TWO_CUPS } from "@/lib/mascot/pictures/two-cups";
 import type { WeightedMatrix } from "@/lib/stores/workspace-types";
 import {
   SENSITIVITY_LIMIT,
@@ -74,9 +76,9 @@ export function ResultCard({
       {result.tie && (
         <p
           role="status"
-          className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-sm text-text"
+          className="flex items-center gap-3 rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-sm text-text"
         >
-          <Scale className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+          <AmrStill picture={AMR_TWO_CUPS} size="sm" decorative />
           Too close to call: the top totals are within {Math.round(TIE_MARGIN * 100)}% of each other
           ({formatTotal(result.tie.gap)} apart). Treat it as a tie and talk it through.
         </p>

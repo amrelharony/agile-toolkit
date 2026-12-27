@@ -44,6 +44,7 @@ import { sourceHref, sourceLabel } from "@/lib/handoffs/registry";
 import { newRootCauseId } from "@/lib/handoffs/targets/root-cause";
 import { ROOT_CAUSE_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_MAGNIFIER } from "@/lib/mascot/pictures/magnifier";
 import {
   ROOT_CAUSE_METHOD_LABEL,
   ROOT_CAUSE_TOOL,
@@ -667,6 +668,7 @@ export function RootCauseClient() {
           {analyses.length === 0 ? (
             <>
               <EmptyState
+                picture={AMR_MAGNIFIER}
                 icon={Search}
                 action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
               >

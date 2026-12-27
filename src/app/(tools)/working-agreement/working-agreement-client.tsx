@@ -55,6 +55,7 @@ import {
   type TemplateValuesById,
 } from "@/lib/working-agreement/templates";
 import { plural } from "@/lib/charts/chart-text";
+import { AMR_CHARTER } from "@/lib/mascot/pictures/charter";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import { withOldIds } from "@/lib/utils/put-back-doc";
@@ -658,6 +659,7 @@ export function WorkingAgreementClient() {
 
       {!hasRules && !preview && (
         <EmptyState
+          picture={AMR_CHARTER}
           icon={Handshake}
           className="mb-4"
           action={<LoadExampleButton onLoad={loadExample} />}

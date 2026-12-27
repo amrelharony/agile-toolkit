@@ -17,6 +17,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
+import { AmrStill } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -36,6 +37,8 @@ import { generatePiPlanningPrompts } from "@/lib/ai-prompts/pi-planning";
 import { plural } from "@/lib/charts/chart-text";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PI_PLANNING_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_BOARD } from "@/lib/mascot/pictures/board";
+import { AMR_OVER_CAPACITY } from "@/lib/mascot/pictures/over-capacity";
 import { CONFIDENCE_MAX, HISTORY_MAX } from "@/lib/pi-planning/model";
 import type { DependencyStatus } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
@@ -742,7 +745,11 @@ export function PiPlanningClient() {
 
         {state.teams.length === 0 ? (
           <>
-            <EmptyState icon={CalendarRange} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_BOARD}
+              icon={CalendarRange}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No teams on the board yet. Add the teams in the release train above, or load an
               example to see a planned PI.
             </EmptyState>
@@ -769,7 +776,12 @@ export function PiPlanningClient() {
           <>
             <SectionCard title="Board" icon={CalendarRange}>
               <div className="space-y-3">
-                <p className="text-sm font-medium text-text">{piVerdict(state, map, today)}</p>
+                <div className="flex items-center gap-3">
+                  {over.length > 0 && <AmrStill picture={AMR_OVER_CAPACITY} size="sm" decorative />}
+                  <p className="min-w-0 flex-1 text-sm font-medium text-text">
+                    {piVerdict(state, map, today)}
+                  </p>
+                </div>
                 <SelectField
                   label="Iterations in the PI"
                   className="max-w-48"

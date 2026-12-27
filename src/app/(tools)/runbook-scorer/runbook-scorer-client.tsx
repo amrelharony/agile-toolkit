@@ -34,6 +34,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RUNBOOK_SCORER_ACTIONS } from "@/lib/history/event-actions";
 import { generateRunbookScorerPrompts } from "@/lib/ai-prompts/runbook-scorer";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { AMR_OPEN_BOOK } from "@/lib/mascot/pictures/open-book";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useToday } from "@/hooks/use-today";
@@ -454,7 +455,7 @@ export function RunbookScorerClient() {
       </SectionCard>
 
       {state.runbooks.length === 0 ? (
-        <EmptyState icon={BookOpen}>
+        <EmptyState picture={AMR_OPEN_BOOK} icon={BookOpen}>
           No runbooks yet. Add one above to start scoring hygiene.
         </EmptyState>
       ) : (

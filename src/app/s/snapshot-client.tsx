@@ -3,15 +3,16 @@
 import { useEffect, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { useRouter } from "next/navigation";
-import { Download, Eye, FileInput } from "lucide-react";
+import { Download, FileInput } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { InkArt } from "@/components/ink/ink-art";
 import { InkScribble } from "@/components/ink/ink-scribble";
-import { brokenLinkArt } from "@/lib/ink/drawings/pages/broken-link";
+import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ESCAPING_TOOLS, MarkdownView } from "@/components/share/markdown-view";
 import type { SnapshotData } from "@/components/share/share-link-button";
 import { getToolById } from "@/lib/constants/tools";
+import { AMR_BROKEN_LINK } from "@/lib/mascot/pictures/broken-link";
+import { AMR_READ_ONLY } from "@/lib/mascot/pictures/read-only";
 import {
   SnapshotError,
   decodeSnapshot,
@@ -101,8 +102,8 @@ export function SnapshotClient() {
 
   if (view.status === "empty" || view.status === "error") {
     return (
-      <div className="ink-host container-tool max-w-xl py-10">
-        <InkArt drawing={brokenLinkArt} boil rich className="mb-3 h-24 w-24" />
+      <div className="container-tool max-w-xl py-10">
+        <AmrStill picture={AMR_BROKEN_LINK} decorative className="mb-3" />
         <h1 className="font-display text-fluid-h2 font-bold text-text">
           {view.status === "empty" ? "No snapshot in this link" : "Can't open this snapshot"}
         </h1>
@@ -154,16 +155,17 @@ export function SnapshotClient() {
   return (
     <div className="container-tool max-w-3xl py-8">
       <div className="mb-6 rounded-lg border border-border bg-card px-4 py-3 text-sm">
-        <p className="flex items-center gap-2 font-medium text-text">
-          <Eye className="h-4 w-4 text-accent" aria-hidden="true" />
-          Read-only snapshot{tool ? ` from ${tool.name}` : ""}
-        </p>
-        <p className="mt-1 text-sub">
-          {shared && !Number.isNaN(shared.getTime())
-            ? `Shared ${shared.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}. `
-            : ""}
-          The content travels inside this link and isn&apos;t stored on any server.
-        </p>
+        <AmrBeside picture={AMR_READ_ONLY}>
+          <p className="font-medium text-text">
+            Read-only snapshot{tool ? ` from ${tool.name}` : ""}
+          </p>
+          <p className="mt-1 text-sub">
+            {shared && !Number.isNaN(shared.getTime())
+              ? `Shared ${shared.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}. `
+              : ""}
+            The content travels inside this link and isn&apos;t stored on any server.
+          </p>
+        </AmrBeside>
         <div className="mt-3 flex flex-wrap gap-2">
           {canImport && (
             <Button

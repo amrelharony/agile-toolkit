@@ -6,6 +6,7 @@ import { AlertTriangle, ListChecks, Trash2, TrendingUp, X } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -47,6 +48,8 @@ import {
   withImpedimentStatus,
   type ImpedimentStatus,
 } from "@/lib/impediments/model";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { KANBAN_BOARD_ID } from "@/lib/stores/workspace-types";
@@ -440,6 +443,8 @@ export function ImpedimentsClient() {
   ).map(([value, label]) => ({ value, label: `${label} (${counts[value]})` }));
 
   const filtered = isFiltered(filters);
+  // Then Amr stands beside the verdict, and not again beside an empty filter.
+  const allResolved = list.length > 0 && summary.open + summary.escalated === 0;
 
   return (
     <ToolPageWrapper
@@ -467,7 +472,11 @@ export function ImpedimentsClient() {
         {list.length === 0 ? (
           <>
             {!legacyPending && (
-              <EmptyState icon={AlertTriangle} action={<LoadExampleButton onLoad={loadExample} />}>
+              <EmptyState
+                picture={AMR_CLEAR_ROAD}
+                icon={AlertTriangle}
+                action={<LoadExampleButton onLoad={loadExample} />}
+              >
                 No impediments logged. Use “Log impediment” for anything in the team’s way, or load
                 an example to see the tracker filled in. Blockers sent from other tools land here
                 too.
@@ -556,7 +565,12 @@ export function ImpedimentsClient() {
               contentClassName="space-y-4"
             >
               <div className="space-y-1">
-                <p className="text-sm font-medium text-text">{impedimentVerdict(list, today)}</p>
+                <div className="flex items-center gap-3">
+                  {allResolved && <AmrStill picture={AMR_CLEAR_ROAD} size="sm" decorative />}
+                  <p className="min-w-0 flex-1 text-sm font-medium text-text">
+                    {impedimentVerdict(list, today)}
+                  </p>
+                </div>
                 {byCategory.length > 0 && (
                   <p className="text-xs text-sub">
                     Unresolved by category:{" "}
@@ -632,7 +646,12 @@ export function ImpedimentsClient() {
 
               <ResortChip isStale={isStale} onResort={resort} what="Statuses or dates" />
               {ordered.length === 0 ? (
-                <p className="text-sm text-sub">No impediments match these filters.</p>
+                <div className="flex items-center gap-3">
+                  {!allResolved && <AmrStill picture={AMR_NO_MATCH_FILTER} size="sm" decorative />}
+                  <p className="min-w-0 flex-1 text-sm text-sub">
+                    No impediments match these filters.
+                  </p>
+                </div>
               ) : (
                 <ul
                   className="grid grid-cols-1 gap-3 lg:grid-cols-2"

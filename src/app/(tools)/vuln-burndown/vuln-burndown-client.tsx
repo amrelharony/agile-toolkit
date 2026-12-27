@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ActionRow } from "@/components/shared/action-row";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
@@ -60,6 +61,9 @@ import {
 } from "@/lib/vulns/burndown";
 import { fmt, plural } from "@/lib/charts/chart-text";
 import { focusAfterRemoval } from "../sprint-goal/focus";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
+import { AMR_VULN_BURNDOWN } from "@/lib/mascot/pictures/vuln-burndown";
+import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
 import { RiskFields, VulnEditor, foundError, vulnLabel } from "./vuln-fields";
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
@@ -378,9 +382,18 @@ export function VulnBurndownClient() {
       </ActionRow>
 
       {state.vulns.length > 0 && (
-        <p className="mb-4 text-sm font-medium text-text" data-testid="vuln-verdict">
-          {vulnVerdict(summary)}
-        </p>
+        <div className="mb-4 flex items-center gap-3">
+          {(summary.active === 0 || summary.overdue > 0) && (
+            <AmrStill
+              picture={summary.active === 0 ? AMR_CLEAR_ROAD : AMR_WAITING_TOO_LONG}
+              size="sm"
+              decorative
+            />
+          )}
+          <p className="min-w-0 text-sm font-medium text-text" data-testid="vuln-verdict">
+            {vulnVerdict(summary)}
+          </p>
+        </div>
       )}
 
       <KpiGrid cols={4}>
@@ -706,7 +719,7 @@ export function VulnBurndownClient() {
             );
           })}
         {state.vulns.length === 0 && (
-          <EmptyState icon={Bug}>
+          <EmptyState picture={AMR_VULN_BURNDOWN} icon={Bug}>
             No vulnerabilities tracked. Log one above to start the burn-down.
           </EmptyState>
         )}

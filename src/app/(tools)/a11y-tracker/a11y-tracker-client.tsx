@@ -52,6 +52,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { A11Y_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_A11Y } from "@/lib/mascot/pictures/a11y";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
 import { tint } from "@/lib/utils/theme-color";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -650,7 +651,7 @@ export function A11yTrackerClient() {
             </Card>
           ))}
         {state.issues.length === 0 && (
-          <EmptyState icon={Eye}>
+          <EmptyState picture={AMR_A11Y} icon={Eye}>
             No accessibility issues logged. Add a component + WCAG criterion above to start tracking
             remediation.
           </EmptyState>

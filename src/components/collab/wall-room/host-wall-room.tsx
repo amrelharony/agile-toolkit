@@ -15,6 +15,7 @@ import { Check, Eye, Hand, Lock, MessagesSquare, RefreshCw, Unlock } from "lucid
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { VisitorRoomChip } from "@/components/collab/visitor-room-chip";
@@ -33,6 +34,8 @@ import {
   type WallRoundResult,
 } from "@/lib/realtime/wall-room/protocol";
 import { useWallRoom, type WallRoundScreen } from "@/lib/realtime/wall-room/use-wall-room";
+import { AMR_AUDIENCE_WALL } from "@/lib/mascot/pictures/audience-wall";
+import { AMR_HIDDEN_UNTIL_REVEAL } from "@/lib/mascot/pictures/hidden-until-reveal";
 import { cn } from "@/lib/utils";
 import { focusPastDisabled } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
@@ -710,12 +713,18 @@ export function WallBigScreenRound({ round }: { round: WallRoundScreen | null })
     <div className="space-y-3">
       <h2 className="break-words text-2xl font-semibold">{round.prompt}</h2>
       {round.posts === null ? (
-        <p className="text-lg text-sub">
-          {round.count} {round.count === 1 ? "post" : "posts"} so far, hidden until the host reveals
-          them.
-        </p>
+        <AmrBeside picture={AMR_HIDDEN_UNTIL_REVEAL} size="md">
+          <p className="text-lg text-sub">
+            {round.count} {round.count === 1 ? "post" : "posts"} so far, hidden until the host
+            reveals them.
+          </p>
+        </AmrBeside>
       ) : (
-        <WallPostList posts={round.posts.filter((p) => !p.hidden)} emptyText="No posts yet." />
+        <WallPostList
+          posts={round.posts.filter((p) => !p.hidden)}
+          emptyText="No posts yet."
+          emptyPicture={round.open ? AMR_AUDIENCE_WALL : undefined}
+        />
       )}
     </div>
   );

@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Search, Download, Filter, Sparkles, Calendar } from "lucide-react";
+import { Search, Download, Sparkles, Calendar } from "lucide-react";
 import { InkArt } from "@/components/ink/ink-art";
+import { AmrStill } from "@/components/shared/amr-still";
 import { useHistory } from "@/lib/history/use-history";
 import { useHistoryStore } from "@/lib/history/history-store";
 import { useAuth } from "@/lib/auth/auth-provider";
@@ -36,6 +37,8 @@ import { cn } from "@/lib/utils";
 import { savedTime } from "@/lib/utils/formatters";
 import type { HistoryEvent } from "@/lib/history/types";
 import { hourglassArt } from "@/lib/ink/drawings/pages/hourglass";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 
 const RANGE_PRESETS = [
@@ -343,7 +346,11 @@ export default function HistoryPage() {
 function EmptyState({ hasAnyEvents }: { hasAnyEvents: boolean }) {
   return (
     <div className="p-12 text-center text-sub">
-      <Filter className="w-10 h-10 mx-auto mb-3 text-accent/30" aria-hidden="true" />
+      <AmrStill
+        picture={hasAnyEvents ? AMR_NO_MATCH_FILTER : AMR_NOTHING_YET}
+        decorative
+        className="mx-auto mb-3"
+      />
       {hasAnyEvents ? (
         <>
           <p className="text-sm font-medium text-text">No matches</p>

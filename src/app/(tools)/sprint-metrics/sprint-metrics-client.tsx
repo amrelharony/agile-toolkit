@@ -28,6 +28,7 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPRINT_METRICS_ACTIONS } from "@/lib/history/event-actions";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
+import { AMR_SPRINT_METRICS } from "@/lib/mascot/pictures/sprint-metrics";
 import { SAY_DO_GRADE_LABEL } from "@/lib/sprints/metrics";
 import { points, sprintDayLine, sprintNudges } from "@/lib/sprints/hub-view";
 import { sprintTrends, trendTests, type SprintTrendRow } from "@/lib/sprints/trends";
@@ -336,6 +337,7 @@ export function SprintMetricsClient() {
     return wrap(
       <div className="space-y-6">
         <EmptyState
+          picture={AMR_SPRINT_METRICS}
           icon={BarChart3}
           action={
             <div className="flex flex-wrap justify-center gap-2">
@@ -431,6 +433,7 @@ export function SprintMetricsClient() {
           unit={["sprint with its points", "sprints with their points"]}
           action="Close"
           what="the trend"
+          amr
         />
       )}
 

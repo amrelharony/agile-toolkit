@@ -56,6 +56,7 @@ import {
 import { MethodInputControl, MethodInputs } from "@/components/prioritization/method-inputs";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
+import { AMR_BIG_AND_SMALL } from "@/lib/mascot/pictures/big-and-small";
 import { saveBacklogItem } from "@/lib/prioritization/backlog-links";
 import { RICE, WSJF } from "@/lib/prioritization/methods";
 import { MOSCOW_BUCKETS, MOSCOW_LABEL } from "@/lib/prioritization/methods/moscow";
@@ -68,6 +69,7 @@ const CONFIG: MethodToolConfig = {
   title: "WSJF Calculator",
   description: "Weighted Shortest Job First.",
   icon: Scale,
+  picture: AMR_BIG_AND_SMALL,
   noun: { one: "feature", many: "features" },
   titleLabel: "Feature title",
   listLabel: "Features, highest WSJF first",

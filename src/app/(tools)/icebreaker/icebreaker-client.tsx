@@ -23,6 +23,7 @@ import {
   playsLive,
   type IcebreakerGame,
 } from "@/lib/icebreaker/games";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useDockTimer } from "@/lib/timer/dock-timer";
 import { toast } from "@/lib/utils/toast";
@@ -613,6 +614,7 @@ export function IceBreakerClient() {
           <h2 className="text-lg font-display font-bold text-text">Browse All</h2>
           {matches.length === 0 ? (
             <EmptyState
+              picture={AMR_NO_MATCH_FILTER}
               icon={Sparkles}
               action={
                 hiddenRecent.length > 0 ? (

@@ -48,6 +48,7 @@ import { useClientToday } from "@/hooks/use-client-today";
 import { generateOpenSpacePrompts } from "@/lib/ai-prompts/open-space";
 import { OPEN_SPACE_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_BOARD } from "@/lib/mascot/pictures/board";
 import {
   OPEN_SPACE_TOO_BIG,
   blankOpenSpace,
@@ -378,6 +379,7 @@ export function OpenSpaceClient() {
           {events.length === 0 && !boardGone ? (
             <>
               <EmptyState
+                picture={AMR_BOARD}
                 icon={LayoutGrid}
                 action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
               >

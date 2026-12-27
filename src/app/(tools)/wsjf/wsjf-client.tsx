@@ -22,6 +22,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { generateWsjfPrompts } from "@/lib/ai-prompts/wsjf";
 import type { ChartText } from "@/lib/charts/chart-text";
 import { WSJF_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_BIG_AND_SMALL } from "@/lib/mascot/pictures/big-and-small";
 import { WSJF, type Values } from "@/lib/prioritization/methods";
 import { WSJF_KEYS, WSJF_LABEL, type WsjfKey } from "@/lib/prioritization/methods/wsjf";
 import type { RankedRow } from "@/lib/prioritization/rank";
@@ -243,6 +244,7 @@ function WsjfPanels({ rows }: { rows: readonly RankedRow[] }) {
         </ChartFigure>
       ) : (
         <NotEnoughData
+          amr
           have={scored.length}
           need={2}
           unit={["feature", "features"]}
@@ -268,6 +270,7 @@ export const WSJF_TOOL: MethodToolConfig = {
   description:
     "Weighted Shortest Job First: (Business Value + Time Criticality + Risk Reduction/Opportunity Enablement) ÷ Job Size, each part sized against the others on 1, 2, 3, 5, 8, 13, 20.",
   icon: PiSquare,
+  picture: AMR_BIG_AND_SMALL,
   noun: { one: "feature", many: "features" },
   titleLabel: "Feature title",
   titlePlaceholder: "e.g. Single sign-on",

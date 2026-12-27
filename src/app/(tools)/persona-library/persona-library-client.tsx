@@ -7,6 +7,7 @@ import { Contact, Plus } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { useItemForm } from "@/components/shared/item-form";
@@ -29,6 +30,8 @@ import type { AiSource } from "@/lib/ai/task-types";
 import { PERSONA_LIBRARY_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { UI_ID } from "@/lib/interviews/model";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
+import { AMR_PERSONAS } from "@/lib/mascot/pictures/personas";
 import { nameAwayFromParticipants } from "@/lib/personas/interviews";
 import {
   EVIDENCE_LABEL,
@@ -495,7 +498,11 @@ export function PersonaLibraryClient() {
           {hasExampleItems(personas) && <ExampleNotice onClear={clearExample} />}
 
           {personas.length === 0 ? (
-            <EmptyState icon={Contact} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_PERSONAS}
+              icon={Contact}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No personas yet. Add the people you build for below, draft one from your interview
               notes, or load an example library.
             </EmptyState>
@@ -524,7 +531,9 @@ export function PersonaLibraryClient() {
                   total={personas.length}
                 />
                 {visible.length === 0 ? (
-                  <p className="text-sm text-sub">No persona matches these filters.</p>
+                  <AmrBeside picture={AMR_NO_MATCH_FILTER}>
+                    <p className="text-sm text-sub">No persona matches these filters.</p>
+                  </AmrBeside>
                 ) : (
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     {visible.map((p) => (

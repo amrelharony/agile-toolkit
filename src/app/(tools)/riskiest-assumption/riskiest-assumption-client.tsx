@@ -12,6 +12,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
+import { AmrStill } from "@/components/shared/amr-still";
 import { StatCard } from "@/components/shared/stat-card";
 import {
   ExampleNotice,
@@ -34,6 +35,8 @@ import type { HandoffLink } from "@/lib/handoffs/types";
 import { RISKIEST_ASSUMPTION_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HYPOTHESIS_TRACKER_ID, linkedTest } from "@/lib/hypotheses/model";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_TRY_IT_OUT } from "@/lib/mascot/pictures/try-it-out";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   Assumption,
@@ -442,17 +445,26 @@ export function RiskiestAssumptionClient() {
 
         {list.length === 0 ? (
           hydrated && (
-            <EmptyState icon={ListOrdered} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_TRY_IT_OUT}
+              icon={ListOrdered}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No assumptions yet. Add the beliefs your plan rests on and rate how risky and how
               proven each is, or load an example to see the ranking and the matrix.
             </EmptyState>
           )
         ) : (
           <>
-            <p className="text-sm font-medium text-text">
-              {verdict}
-              {counted.example && <span className="text-sub"> (the example)</span>}
-            </p>
+            <div className="flex items-center gap-3">
+              {view.tested.length > 0 && view.ranked.length + view.unrated.length === 0 && (
+                <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />
+              )}
+              <p className="min-w-0 text-sm font-medium text-text">
+                {verdict}
+                {counted.example && <span className="text-sub"> (the example)</span>}
+              </p>
+            </div>
             <KpiGrid cols={4}>
               <StatCard
                 variant="compact"

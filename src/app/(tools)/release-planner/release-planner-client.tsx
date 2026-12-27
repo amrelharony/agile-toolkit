@@ -31,6 +31,7 @@ import { RELEASE_PLANNER_ACTIONS } from "@/lib/history/event-actions";
 import { STORY_MAP_ID } from "@/lib/handoffs/poker-writeback";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { fmt, plural } from "@/lib/charts/chart-text";
+import { AMR_PLAN_AHEAD } from "@/lib/mascot/pictures/plan-ahead";
 import { formatDay } from "@/lib/sprints/release-forecast";
 import { RECORD_HISTORY_WEEKS } from "@/lib/sprints/forecast-record";
 import { createForecastCache, weeklyThroughput } from "@/lib/sprints/throughput-forecast";
@@ -632,7 +633,11 @@ export function ReleasePlannerClient() {
         </Fragment>
 
         {nothingYet ? (
-          <EmptyState icon={Rocket} action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            picture={AMR_PLAN_AHEAD}
+            icon={Rocket}
+            action={<LoadExampleButton onLoad={loadExample} />}
+          >
             {mode === "items"
               ? "Nothing to forecast yet. Set the items left and the weekly throughput above, or load an example to see a forecast."
               : "Nothing to forecast yet. Choose the scope and the velocity above, or load an example to see a forecast."}

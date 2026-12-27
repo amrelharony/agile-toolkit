@@ -40,6 +40,7 @@ import type { BookEpisode } from "@/lib/comics/book-episodes";
 import { liveLink } from "@/lib/handoffs/registry";
 import { sendHandoffBatch } from "@/lib/handoffs/send";
 import type { HandoffLink, HandoffSource } from "@/lib/handoffs/types";
+import { AMR_OPEN_BOOK } from "@/lib/mascot/pictures/open-book";
 import { useDockTimer } from "@/lib/timer/dock-timer";
 import { currentStep, runSeconds } from "@/lib/timer/step-timer";
 import { editedOver } from "@/lib/utils/edited-over";
@@ -311,6 +312,7 @@ export function SquadSessionClient({
 
         {!episode ? (
           <EmptyState
+            picture={AMR_OPEN_BOOK}
             icon={BookOpenText}
             padding="xl"
             action={<LoadExampleButton onLoad={loadExample} label="Load an example session" />}

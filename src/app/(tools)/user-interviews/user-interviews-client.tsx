@@ -34,6 +34,7 @@ import {
   themeCounts,
   type RenameChoice,
 } from "@/lib/interviews/model";
+import { AMR_INTERVIEW } from "@/lib/mascot/pictures/interview";
 import { treeNodes } from "@/lib/opportunity-tree/model";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -455,7 +456,11 @@ export function UserInterviewsClient() {
 
         {interviews.length === 0 ? (
           hydrated && (
-            <EmptyState icon={Quote} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_INTERVIEW}
+              icon={Quote}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No interviews yet. Use “New interview” after each conversation, add the quotes that
               stood out and tag their themes, or load an example to see the themes counted.
             </EmptyState>

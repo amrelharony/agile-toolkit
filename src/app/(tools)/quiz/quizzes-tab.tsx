@@ -17,6 +17,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { QUIZ_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_QUIZ_LOBBY } from "@/lib/mascot/pictures/quiz-lobby";
 import { plural } from "@/lib/quiz-tool/format";
 import type { QuizValues } from "@/lib/quiz-tool/form";
 import { readyLine, toCheckCount } from "@/lib/quiz-tool/pick";
@@ -183,6 +184,7 @@ export function QuizzesTab({
     return (
       <div className="min-w-0 space-y-4">
         <EmptyState
+          picture={AMR_QUIZ_LOBBY}
           icon={ListChecks}
           action={
             <div className="mt-4 flex flex-wrap justify-center gap-2">

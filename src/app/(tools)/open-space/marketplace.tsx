@@ -13,6 +13,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import dynamic from "next/dynamic";
 import { Combine, MessagesSquare, Pencil, Plus, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
@@ -22,6 +23,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { OPEN_SPACE_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_STICKY_NOTE } from "@/lib/mascot/pictures/sticky-note";
 import {
   OPEN_SPACE_MAX,
   goingOf,
@@ -479,10 +481,12 @@ export function Marketplace({
           Marketplace ({e.sessions.length} of {OPEN_SPACE_MAX.sessions})
         </h3>
         {shown.length === 0 ? (
-          <p className="text-sm text-sub">
-            No sessions yet. Add the first one above, or open a live board so people propose their
-            own.
-          </p>
+          <AmrBeside picture={AMR_STICKY_NOTE}>
+            <p className="text-sm text-sub">
+              No sessions yet. Add the first one above, or open a live board so people propose their
+              own.
+            </p>
+          </AmrBeside>
         ) : (
           <ul ref={listRef} className="space-y-2">
             {shown.map((s) => {

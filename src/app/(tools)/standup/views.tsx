@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useFlash } from "@/hooks/use-flash";
 import { useDayPick } from "@/hooks/use-today";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { part } from "@/components/shared/page-part";
@@ -23,6 +24,9 @@ import { LoadExampleButton } from "@/components/tool-frame/example-data";
 import { standupDigest, type StandupPlaces } from "@/lib/standup/entries";
 import type { StandupEntry, StandupMode } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
+import { AMR_STANDUP } from "@/lib/mascot/pictures/standup";
 import type { SummarySource } from "./digest-summary";
 import {
   AGE_BOX,
@@ -202,6 +206,7 @@ export function TodayView({
 
       {todays.length === 0 ? (
         <EmptyState
+          picture={AMR_STANDUP}
           icon={isAsync ? Mail : Mic}
           action={entries.length === 0 ? <LoadExampleButton onLoad={onLoadExample} /> : undefined}
         >
@@ -335,10 +340,13 @@ export function HistoryView({
       {shown.length > 0 ? (
         <EntryGrid entries={shown} today={today} editingId={editingId} actions={actions} />
       ) : (
-        <p className="py-8 text-center text-sm text-sub">
-          No updates for {shortDay(day)}
-          {person !== "all" ? ` from ${person}` : ""}.
-        </p>
+        <div className="flex items-center justify-center gap-3 py-8">
+          <AmrStill picture={AMR_NO_MATCH_FILTER} size="sm" decorative />
+          <p className="min-w-0 text-sm text-sub">
+            No updates for {shortDay(day)}
+            {person !== "all" ? ` from ${person}` : ""}.
+          </p>
+        </div>
       )}
 
       <ParticipationChart entries={entries} today={today} teamSize={teamSize} />
@@ -388,10 +396,7 @@ export function BlockersView({
         </div>
         {open.length === 0 ? (
           <div className="rounded-lg border border-border bg-surface py-8 text-center text-sm text-sub">
-            <CheckCircle2
-              className="mx-auto mb-2 h-8 w-8 text-success opacity-60"
-              aria-hidden="true"
-            />
+            <AmrStill picture={AMR_CLEAR_ROAD} size="sm" decorative className="mx-auto mb-2" />
             No open blockers. All clear!
           </div>
         ) : (

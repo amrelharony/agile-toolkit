@@ -262,6 +262,7 @@ export function EisenhowerClient() {
 
         {ranked.length === 0 ? (
           <EmptyState
+            picture={EIS_CONFIG.picture}
             icon={Square}
             action={
               <LoadExampleButton

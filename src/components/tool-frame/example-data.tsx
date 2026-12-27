@@ -1,8 +1,10 @@
 "use client";
 
-import { FlaskConical, Sparkles, X } from "lucide-react";
+import { Sparkles, X } from "lucide-react";
+import { AmrStill } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { keepFocusAfterClearing, keepFocusAfterLoading } from "./after-clear-example";
+import { AMR_EXAMPLE_DATA } from "@/lib/mascot/pictures/example-data";
 
 /**
  * Example data for empty tools.
@@ -65,9 +67,10 @@ export function ExampleNotice({
       tabIndex={-1}
       className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-info/30 bg-info/10 px-4 py-2.5 text-sm text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
-      <FlaskConical className="h-4 w-4 shrink-0 text-info" aria-hidden="true" />
+      {/* Amr with a toy: this one is for playing with. */}
+      <AmrStill picture={AMR_EXAMPLE_DATA} size="xs" aside decorative className="-my-1" />
       {/* A real basis: in a narrow card, Clear example wraps under the text rather than squeeze it. */}
-      <p className="min-w-0 flex-1 basis-56">
+      <p className="min-w-0 flex-1 basis-48">
         <span className="font-medium">Example data.</span>{" "}
         {readOnly
           ? "Explore it, or clear it and start with your own."

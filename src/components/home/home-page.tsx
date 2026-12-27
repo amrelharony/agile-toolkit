@@ -12,7 +12,9 @@ import { JobLauncher } from "@/components/home/job-launcher";
 import { ContinueSection } from "@/components/home/continue-section";
 import { ToolSections } from "@/components/home/tool-sections";
 import { part } from "@/components/shared/page-part";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { LoadingSprints } from "@/components/sprints/start";
+import { AMR_SHELF } from "@/lib/mascot/pictures/shelf";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import {
@@ -159,12 +161,14 @@ export function HomePage({
         </h2>
         <ToolSections sectionArt={sectionArt} />
         {!showAll && shelfCount > 0 && (
-          <p className="text-sm text-sub">
-            <Link href="/more-tools" className="font-medium text-text hover:text-accent">
-              {shelfCount} more tools
-            </Link>{" "}
-            sit on the shelf, off the home page and the sidebar.
-          </p>
+          <AmrBeside picture={AMR_SHELF}>
+            <p className="text-sm text-sub">
+              <Link href="/more-tools" className="font-medium text-text hover:text-accent">
+                {shelfCount} more tools
+              </Link>{" "}
+              sit on the shelf, off the home page and the sidebar.
+            </p>
+          </AmrBeside>
         )}
       </section>
       <section

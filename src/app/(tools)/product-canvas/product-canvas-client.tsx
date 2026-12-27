@@ -58,6 +58,7 @@ import { generateProductCanvasPrompts } from "@/lib/ai-prompts/product-canvas";
 import { HYPOTHESIS_TRACKER_ID } from "@/lib/hypotheses/model";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_DRAWING_BOARD } from "@/lib/mascot/pictures/drawing-board";
 import { BUILT_FORMATS, PRODUCT_FORMATS, productFormat } from "@/lib/product-canvas/formats";
 import { ideasOf, inboxView } from "@/lib/product-canvas/intake";
 import { pitchesOf } from "@/lib/product-canvas/bets";
@@ -525,6 +526,7 @@ export function ProductCanvasClient() {
           {canvases.length === 0 && !inbox ? (
             <>
               <EmptyState
+                picture={AMR_DRAWING_BOARD}
                 icon={LayoutTemplate}
                 action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
               >

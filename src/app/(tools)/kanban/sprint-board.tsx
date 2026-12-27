@@ -11,6 +11,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { AmrStill } from "@/components/shared/amr-still";
 import { StatCard } from "@/components/shared/stat-card";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { CalloutAlert } from "@/components/shared/callout-alert";
@@ -37,6 +38,9 @@ import { cn } from "@/lib/utils";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { KANBAN_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_BOARD } from "@/lib/mascot/pictures/board";
+import { AMR_READ_ONLY } from "@/lib/mascot/pictures/read-only";
+import { AMR_WIP_OVER } from "@/lib/mascot/pictures/wip-over";
 import { undoable } from "@/lib/utils/undoable";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import {
@@ -233,7 +237,15 @@ export function SprintBoard({
   const header = (
     <div className="mb-4 space-y-3">
       {picker}
-      {closed && <CalloutAlert tone="info">{closedBoardNote(sprint)}</CalloutAlert>}
+      {closed && (
+        // An empty board has its own Amr below, so there the note keeps its icon.
+        <CalloutAlert tone="info" icon={progress.count > 0 ? null : undefined}>
+          <div className="flex items-center gap-3">
+            {progress.count > 0 && <AmrStill picture={AMR_READ_ONLY} size="sm" decorative />}
+            <span className="min-w-0 flex-1">{closedBoardNote(sprint)}</span>
+          </div>
+        </CalloutAlert>
+      )}
       <p className="text-sm font-medium text-text">
         {verdict}
         <span className="ml-2 font-normal text-sub">{sprintDayLine(sprint, todayIso(now))}</span>
@@ -255,6 +267,7 @@ export function SprintBoard({
       <>
         {header}
         <EmptyState
+          picture={AMR_BOARD}
           icon={ListTodo}
           action={
             <div className="flex flex-wrap justify-center gap-2">
@@ -320,11 +333,23 @@ export function SprintBoard({
         />
       </KpiGrid>
 
-      {breaches.map((b) => (
-        <CalloutAlert key={b.column} tone="warning" className="mb-4">
-          {wipNudge(b)}
-        </CalloutAlert>
-      ))}
+      {breaches.map((b, i) => {
+        // One Amr to a board: beside the first column over its limit.
+        const amr = i === 0 && !closed;
+        return (
+          <CalloutAlert
+            key={b.column}
+            tone="warning"
+            icon={amr ? null : undefined}
+            className="mb-4"
+          >
+            <div className="flex items-center gap-3">
+              {amr && <AmrStill picture={AMR_WIP_OVER} size="sm" decorative />}
+              <span className="min-w-0 flex-1">{wipNudge(b)}</span>
+            </div>
+          </CalloutAlert>
+        );
+      })}
 
       <BoardDnd
         titleOf={titleOf}

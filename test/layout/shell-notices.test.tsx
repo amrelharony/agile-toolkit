@@ -363,8 +363,8 @@ describe("the notices on a phone", () => {
       expect(words.parentElement).toBe(row);
       expect(row).toHaveClass("flex-wrap");
       expect(words).toHaveClass("min-w-0", "flex-1", "basis-72");
-      // The icon stays beside the words.
-      expect(words.querySelector("svg")).not.toBeNull();
+      // The icon, or Amr in its place, stays beside the words.
+      expect(words.querySelectorAll("svg, img")).toHaveLength(1);
       // The buttons go under them together: one by one, the X stood alone.
       const buttons = words.nextElementSibling!;
       expect(buttons).toBe(row.lastElementChild);

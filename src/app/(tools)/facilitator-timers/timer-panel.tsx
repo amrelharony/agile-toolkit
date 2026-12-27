@@ -3,6 +3,7 @@
 import type { RefObject } from "react";
 import { Check, Coffee, MonitorPlay, Pause, Play, SkipForward, Square, Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import {
   clockTime,
@@ -11,6 +12,7 @@ import {
   stepsSeconds,
   type TimerRun,
 } from "@/lib/facilitator-timers/model";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import { formatClock, type DockedTimer } from "@/lib/timer/dock-timer";
 import { cn } from "@/lib/utils";
 
@@ -177,10 +179,13 @@ export function TimerPanel({
       <div className="flex flex-col items-center gap-3 py-2 text-center">
         {run.finished || !step ? (
           // The page says it aloud as the run ends, so this isn't a live region too.
-          <p className="text-base text-text">
-            {run.title} done{run.steps.length > 1 && `: all ${run.steps.length} steps`} (
-            {lengthText(stepsSeconds(run.steps))}).
-          </p>
+          <>
+            <AmrStill picture={AMR_ALL_DONE} decorative />
+            <p className="text-base text-text">
+              {run.title} done{run.steps.length > 1 && `: all ${run.steps.length} steps`} (
+              {lengthText(stepsSeconds(run.steps))}).
+            </p>
+          </>
         ) : (
           <>
             <p className="text-xs font-semibold uppercase tracking-wider text-sub">

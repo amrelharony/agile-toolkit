@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { ROSTER_TOOLS } from "./roster-tools";
 import { TeamCharter } from "./charter";
 import { teamArt } from "@/lib/ink/drawings/sections/team";
+import { AMR_NO_TEAM } from "@/lib/mascot/pictures/no-team";
 
 /* -------------------------------------------------------------------------- */
 /*  Helpers                                                                   */
@@ -441,6 +442,7 @@ export function TeamClient() {
           </WorkspaceLoading>
         ) : showEmpty ? (
           <EmptyState
+            picture={AMR_NO_TEAM}
             icon={Users}
             padding="xl"
             action={

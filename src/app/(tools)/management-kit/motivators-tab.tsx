@@ -63,6 +63,7 @@ import {
   splitSorts,
   teamOrder,
 } from "@/lib/management-kit/sorts";
+import { AMR_ROLE_CARDS } from "@/lib/mascot/pictures/role-cards";
 import { PERSON_SORT_NOTE } from "@/lib/site/management-kit-disclosure";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -285,6 +286,7 @@ export function MotivatorsTab({
       >
         {personal.length === 0 && team.length === 0 && (
           <EmptyState
+            picture={AMR_ROLE_CARDS}
             icon={Users}
             padding="md"
             action={

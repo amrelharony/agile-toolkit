@@ -1,9 +1,10 @@
 /**
  * Ink moments at the places something gets finished (DNA-SPEC §9): each
  * site draws its mark only in the finished state, beside the text that says
- * so, hidden from assistive tech. The poker circle, the retro flourish and
- * the kudos heart are checked with the rest of those screens
- * (test/poker/session-screen, test/retro/retro-board, test/kudos/kudos-sent).
+ * so, hidden from assistive tech. The poker circle and the retro flourish are
+ * checked with the rest of those screens (test/poker/session-screen,
+ * test/retro/retro-board). A finished meeting and a sent kudos show Amr
+ * instead of ink (test/kudos/kudos-sent).
  */
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -14,6 +15,7 @@ import { StartFlow } from "@/app/(tools)/sprint/components/start-flow";
 import { RunSummary } from "@/app/(tools)/ceremony-timer/run-summary";
 import type { RunReport } from "@/app/(tools)/ceremony-timer/run";
 import { ObjectiveCard } from "@/app/(tools)/okrs/objective-card";
+import { AMR_THAT_IS_A_WRAP } from "@/lib/mascot/pictures/that-is-a-wrap";
 import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { KeyResult, Okr, Sprint } from "@/lib/stores/workspace-types";
@@ -111,22 +113,24 @@ const REPORT: RunReport = {
   ],
 };
 
-describe("ceremony timer finished: a tick and a flourish", () => {
-  it("draws a tick by the verdict and a flourish under it", () => {
+describe("ceremony timer finished: Amr puts the chairs away", () => {
+  const amr = (c: ParentNode) => c.querySelector("img[src*='/mascot/pics/']");
+
+  it("shows him beside the verdict, in place of the tick and the flourish", () => {
     const { container } = render(<RunSummary report={REPORT} />);
     const verdict = screen.getByRole("status");
-    const tick = ink(container, "tick")!;
-    const flourish = ink(container, "flourish")!;
-    expect(tick).not.toBeNull();
-    expect(flourish).not.toBeNull();
-    // Outside the status line, so the announcement is the verdict alone.
-    expect(verdict.contains(tick)).toBe(false);
-    expect(verdict.contains(flourish)).toBe(false);
-    expect(verdict.nextElementSibling).toBe(flourish);
+    const picture = amr(container)!;
+    expect(picture).toHaveAttribute("src", AMR_THAT_IS_A_WRAP.src);
+    // Outside the status line and without a name: the announcement is the verdict alone.
+    expect(verdict.previousElementSibling).toBe(picture);
+    expect(picture).toHaveAttribute("alt", "");
+    expect(ink(container, "tick")).toBeNull();
+    expect(ink(container, "flourish")).toBeNull();
   });
 
-  it("draws neither for a meeting that isn't finished", () => {
+  it("shows nothing for a meeting that isn't finished", () => {
     const { container } = render(<RunSummary report={{ ...REPORT, finished: false }} />);
+    expect(amr(container)).toBeNull();
     expect(ink(container, "tick")).toBeNull();
     expect(ink(container, "flourish")).toBeNull();
   });

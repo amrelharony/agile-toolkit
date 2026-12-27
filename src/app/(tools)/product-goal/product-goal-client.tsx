@@ -19,6 +19,7 @@ import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { CalendarClock, Goal, History, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -43,6 +44,7 @@ import { keptNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
 import { backlogForHealth } from "@/lib/backlog/health";
+import { AMR_NO_GOAL } from "@/lib/mascot/pictures/no-goal";
 import {
   EMPTY_GOAL_DRAFT,
   GOAL_STATUS_LABEL,
@@ -403,6 +405,7 @@ export function GoalBoard({
 
       {empty && editing?.kind !== "new" ? (
         <EmptyState
+          picture={AMR_NO_GOAL}
           icon={Goal}
           action={
             <div className="flex flex-wrap justify-center gap-2">
@@ -456,9 +459,12 @@ export function GoalBoard({
         />
       ) : (
         <SectionCard title="Set the next goal" icon={Goal}>
-          <p className="text-sm text-sub">
-            The last goal is closed. Write the next one when the team and stakeholders agree on it.
-          </p>
+          <AmrBeside picture={AMR_NO_GOAL}>
+            <p className="text-sm text-sub">
+              The last goal is closed. Write the next one when the team and stakeholders agree on
+              it.
+            </p>
+          </AmrBeside>
           <Button type="button" className="mt-3" onClick={() => setEditing({ kind: "new" })}>
             <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
             Write the next goal

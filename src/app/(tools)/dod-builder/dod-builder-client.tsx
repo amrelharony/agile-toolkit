@@ -10,6 +10,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { KpiGrid } from "@/components/shared/kpi-grid";
@@ -50,6 +51,8 @@ import {
   requiredCriteria,
 } from "@/lib/dod/model";
 import { useDefinitionOfDone } from "@/lib/dod/use-definition-of-done";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_CLIPBOARD } from "@/lib/mascot/pictures/clipboard";
 import { savedDay } from "@/lib/utils/formatters";
 import {
   CHART_MIN_SPRINTS,
@@ -346,6 +349,7 @@ export function DodBuilderClient() {
 
       {!hasCriteria && !preview && (
         <EmptyState
+          picture={AMR_CLIPBOARD}
           icon={ShieldCheck}
           className="mb-4"
           action={
@@ -492,7 +496,9 @@ export function DodBuilderClient() {
             {adherence.done === 0 ? (
               <p className="text-sm text-sub">No story is done yet.</p>
             ) : adherence.missing.length === 0 ? (
-              <p className="text-sm text-success">Every done story meets the DoD.</p>
+              <AmrBeside picture={AMR_ALL_DONE}>
+                <p className="text-sm text-success">Every done story meets the DoD.</p>
+              </AmrBeside>
             ) : (
               <ul className="divide-y divide-border" aria-label="Done stories missing the DoD">
                 {adherence.missing.map((m) => (
@@ -538,6 +544,8 @@ export function DodBuilderClient() {
                 unit={["sprint with done stories", "sprints with done stories"]}
                 action="Finish"
                 what="adherence by sprint"
+                // One picture at a time: the card above has it when every story passes.
+                amr={adherence.done === 0 || adherence.missing.length > 0}
               />
             )}
             <p className="mt-2 text-xs text-sub">

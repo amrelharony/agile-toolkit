@@ -19,6 +19,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionCard } from "@/components/shared/section-card";
 import { ResetButton } from "@/components/shared/reset-button";
@@ -40,6 +41,8 @@ import { removeWithUndo } from "@/lib/utils/undoable";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { ONE_ON_ONE_ACTIONS } from "@/lib/history/event-actions";
 import { generateOneOnOnePrompts } from "@/lib/ai-prompts/one-on-one";
+import { AMR_TWO_CUPS } from "@/lib/mascot/pictures/two-cups";
+import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
 import { findRosterMember, nameKey, useTeamRoster } from "@/lib/team/use-team-roster";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -516,7 +519,12 @@ export function OneOnOneClient() {
         />
       </KpiGrid>
 
-      {meetings.length > 0 && <p className="mb-4 text-sm font-medium text-text">{verdict}</p>}
+      {meetings.length > 0 && (
+        <div className="mb-4 flex items-center gap-3">
+          {pastCadence > 0 && <AmrStill picture={AMR_WAITING_TOO_LONG} size="sm" decorative />}
+          <p className="min-w-0 text-sm font-medium text-text">{verdict}</p>
+        </div>
+      )}
 
       <SectionCard title="Start a new 1:1" icon={Plus} className="mb-4">
         <StartForm today={today} onStart={startMeeting} offerAddToRoster={!preview} />
@@ -636,7 +644,11 @@ export function OneOnOneClient() {
       </div>
 
       {meetings.length === 0 ? (
-        <EmptyState icon={Coffee} action={<LoadExampleButton onLoad={loadExample} />}>
+        <EmptyState
+          picture={AMR_TWO_CUPS}
+          icon={Coffee}
+          action={<LoadExampleButton onLoad={loadExample} />}
+        >
           No 1:1s yet. Start one above to begin tracking your rolling agenda.
         </EmptyState>
       ) : (
