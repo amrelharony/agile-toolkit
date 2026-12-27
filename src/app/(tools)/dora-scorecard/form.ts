@@ -182,6 +182,7 @@ export function storedFields(s: DoraSample): Partial<DoraDraft> {
   return out;
 }
 
+/** A typed number: "2.5", or "2,5" from a keyboard whose decimal key is a comma. */
 const typed = (raw: string): number | undefined => {
   const t = raw.trim().replace(/%$/, "").trim();
   return t === "" ? undefined : Number(numberText(t));

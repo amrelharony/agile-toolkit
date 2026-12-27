@@ -40,6 +40,7 @@ import { buildExample } from "./example";
 import {
   activeAside,
   markStatText,
+  onboardingCsvRows,
   onboardingToMarkdown,
   rampText,
   stillWaitingText,
@@ -397,9 +398,16 @@ export function OnboardingTrackerClient() {
 
       {/* Due soon is no reason for a check-in: it comes round for everyone on plan. */}
       {stats.overdue > 0 && (
-        <CalloutAlert tone="danger" className="mb-4">
-          <strong>{stats.overdue}</strong> {plural(stats.overdue, "milestone is", "milestones are")}{" "}
-          overdue: past the target day without completion. Consider a check-in.
+        // Amr stands where the warning sign was.
+        <CalloutAlert tone="danger" icon={null} className="mb-4">
+          <div className="flex items-center gap-3">
+            <AmrStill picture={AMR_WAITING_TOO_LONG} size="sm" decorative />
+            <div className="min-w-0">
+              <strong>{stats.overdue}</strong>{" "}
+              {plural(stats.overdue, "milestone is", "milestones are")} overdue: past the target day
+              without completion. Consider a check-in.
+            </div>
+          </div>
         </CalloutAlert>
       )}
 

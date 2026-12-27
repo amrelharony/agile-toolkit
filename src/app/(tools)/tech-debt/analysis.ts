@@ -10,7 +10,7 @@
 
 import { bootstrapCI } from "@/lib/analytics/bootstrap";
 import { enoughData } from "@/lib/analytics/min-sample";
-import { kaplanMeier } from "@/lib/analytics/survival";
+import { kaplanMeier, medianSurvivalTime } from "@/lib/analytics/survival";
 import type { ChartText } from "@/lib/charts/chart-text";
 import type { TechDebtItem } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";

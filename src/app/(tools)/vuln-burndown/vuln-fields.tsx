@@ -6,7 +6,7 @@
  * internet-facing) and the deadline those suggest, and the Edit form itself.
  */
 
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { useStoredBox } from "@/hooks/use-stored-box";
 import { plural } from "@/lib/charts/chart-text";
 import { dayNumber } from "@/lib/flow/days";
 import type { Vulnerability, VulnSeverity } from "@/lib/stores/workspace-types";
@@ -170,17 +171,18 @@ export function VulnEditor({
   onSave: (patch: Partial<Vulnerability>) => void;
   onCancel: () => void;
 }) {
-  const [foundOn, setFoundOn] = useState(vuln.openedAt.slice(0, 10));
-  const [fixedOn, setFixedOn] = useState((vuln.resolvedAt ?? "").slice(0, 10));
-  const [owner, setOwner] = useState(vuln.owner ?? "");
-  const [severity, setSeverity] = useState(vuln.severity);
-  const [exploited, setExploited] = useState(vuln.exploited ?? false);
-  const [exposed, setExposed] = useState(vuln.exposed ?? false);
+  // Save writes them all: a box nobody typed in has to follow another tab.
+  const [foundOn, setFoundOn] = useStoredBox(vuln.openedAt.slice(0, 10));
+  const [fixedOn, setFixedOn] = useStoredBox((vuln.resolvedAt ?? "").slice(0, 10));
+  const [owner, setOwner] = useStoredBox(vuln.owner ?? "");
+  const [severity, setSeverity] = useStoredBox<VulnSeverity>(vuln.severity);
+  const [exploited, setExploited] = useStoredBox<boolean>(vuln.exploited ?? false);
+  const [exposed, setExposed] = useStoredBox<boolean>(vuln.exposed ?? false);
   // Null while the deadline is the suggested one: it then moves with the risk,
   // so one that turns out to be exploited doesn't keep its 30 days. A typed
   // deadline stays, and so does that of one already resolved or accepted.
   const active = isActive(vuln);
-  const [typedSla, setTypedSla] = useState<string | null>(() =>
+  const [typedSla, setTypedSla] = useStoredBox<string | null>(
     active && vuln.slaTargetDays === suggestedSla(vuln.severity, vuln)
       ? null
       : String(vuln.slaTargetDays)

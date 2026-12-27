@@ -2,7 +2,7 @@
 
 /**
  * Card for one active/mitigated incident: elapsed-time clock, its severity,
- * commander/scribe assignment (synced on blur, focus-guarded), copyable Slack
+ * commander/scribe assignment (saved on blur, once typed in), copyable Slack
  * + email comms templates, the timeline log, and mitigate/resolve/delete
  * controls.
  */
@@ -21,6 +21,8 @@ import { SEVERITY_BADGE_CLASS, SEVERITY_LABEL, STATUS_BADGE_CLASS } from "../con
 import { formatDuration, nextUpdateLine, toLocalInput } from "../helpers";
 import { recoveredAt, startError } from "@/lib/incidents/recovery";
 import { SeveritySelect } from "./severity-select";
+import { focusPastDisabled } from "@/lib/utils/focus-soon";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 
 export function ActiveIncidentCard({
   incident,

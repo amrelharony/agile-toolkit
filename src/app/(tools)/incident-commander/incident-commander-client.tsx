@@ -56,6 +56,7 @@ import {
   weeklyStarts,
 } from "@/lib/incidents/recovery";
 import { withSeverity } from "@/lib/incidents/severity";
+import { AMR_NO_INCIDENT } from "@/lib/mascot/pictures/no-incident";
 import type { Incident, IncidentStatus, Severity, TimelineEntry } from "./types";
 import {
   SEVERITY_BADGE_CLASS,
@@ -67,6 +68,8 @@ import { mttrHours, nowIso, statusEntryText, toLocalInput } from "./helpers";
 import { useIncidentCommander } from "./use-incident-commander";
 import { ActiveIncidentCard } from "./components/active-incident-card";
 import { SeveritySelect } from "./components/severity-select";
+import { focusAfterRemoval } from "../sprint-goal/focus";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the survival chart, not the page.
 const RecoveryChart = dynamic(
@@ -156,18 +159,18 @@ export function IncidentCommanderClient() {
     setDraft(emptyDraft());
   };
 
-  const change = (id: string, edit: (i: Incident) => Incident) =>
-    setState((s) => ({ incidents: s.incidents.map((i) => (i.id === id ? edit(i) : i)) }));
+  const patchIncident = (id: string, fn: (i: Incident) => Incident) =>
+    setState((s) => ({ incidents: s.incidents.map((i) => (i.id === id ? fn(i) : i)) }));
 
   // Each change below takes back only its own fields and line on Undo: the
-  // incident goes on meanwhile, and what others set or wrote since stays. Two
-  // changes of one kind in a row share a toast, whose Undo takes both back.
+  // incident goes on meanwhile, and what others set or wrote since stays.
   const markStatus = (id: string, status: IncidentStatus) => {
     const prev = state.incidents.find((i) => i.id === id);
     if (!prev || prev.status === status) return;
     // Stamps when it was mitigated and resolved. A slip would stop the clock
     // at the wrong time, so it can be undone.
     const at = nowIso();
+    const patch = statusPatch(prev, status, at);
     // A change goes on the timeline, under the commander who declares it.
     const entry: TimelineEntry = {
       id: crypto.randomUUID(),
@@ -178,21 +181,23 @@ export function IncidentCommanderClient() {
     undoable({
       label: `“${shortTitle(prev)}” is now ${status}`,
       kind: "success",
-      id: `incident-status:${id}`,
-      apply: () =>
-        change(id, (i) =>
-          i.status === status
-            ? i
-            : { ...i, ...statusPatch(i, status, at), timeline: [...i.timeline, entry] }
-        ),
+      apply: () => patchIncident(id, (i) => ({ ...i, ...patch, timeline: [...i.timeline, entry] })),
+      // Only this change: its own line, its status and its times. What was
+      // logged since stays, and so does a status set since.
       revert: () =>
-        change(id, (i) => ({
-          ...i,
-          status: prev.status,
-          mitigatedAt: prev.mitigatedAt,
-          resolvedAt: prev.resolvedAt,
+        patchIncident(id, (i) => ({
+          ...putBack(
+            i,
+            prev,
+            { ...prev, ...patch },
+            i.status === status ? ["status", "mitigatedAt", "resolvedAt"] : ["mitigatedAt"]
+          ),
           timeline: i.timeline.filter((e) => e.id !== entry.id),
         })),
+      // Its latest status is the one that can be taken back: the first one
+      // undone before it would leave a mitigated incident with no time.
+      id: `incident-status:${id}`,
+      chain: false,
     });
     if (status === "resolved") {
       // Its card goes. It can be reopened from the list, when it is on it.
@@ -212,12 +217,12 @@ export function IncidentCommanderClient() {
     undoable({
       label: `“${shortTitle(prev)}” is now ${SEVERITY_LABEL[severity]}`,
       kind: "success",
+      // Changed twice, one Undo goes back to the first level.
       id: `incident-severity:${id}`,
-      apply: () => change(id, (i) => withSeverity(i, severity, note) ?? i),
+      apply: () => patchIncident(id, (i) => withSeverity(i, severity, note) ?? i),
       revert: () =>
-        change(id, (i) => ({
-          ...i,
-          severity: prev.severity,
+        patchIncident(id, (i) => ({
+          ...putBack(i, prev, { ...prev, severity }),
           timeline: i.timeline.filter((e) => e.id !== note.id),
         })),
     });
@@ -231,9 +236,10 @@ export function IncidentCommanderClient() {
     undoable({
       label: `Moved the start of “${shortTitle(prev)}”`,
       kind: "success",
+      apply: () => patchIncident(id, (i) => ({ ...i, openedAt })),
+      revert: () => patchIncident(id, (i) => putBack(i, prev, { ...prev, openedAt })),
+      // Moved twice, one Undo goes back to the first start.
       id: `incident-start:${id}`,
-      apply: () => change(id, (i) => ({ ...i, openedAt })),
-      revert: () => change(id, (i) => ({ ...i, openedAt: prev.openedAt })),
     });
     log(INCIDENT_ACTIONS.INCIDENT_UPDATED, { incidentId: id, fields: ["openedAt"] });
   };

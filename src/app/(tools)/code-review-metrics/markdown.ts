@@ -45,7 +45,7 @@ export function reviewMarkdown(
   // "3.5 h working (65 h elapsed · 22 PRs)", or why there is none.
   const working = (v: number | null, why: string) =>
     v === null ? `${NO_VALUE} (${why})` : `${hoursText(v)} working (${why})`;
-  const waiting = waitingText(summary);
+  const waiting = waitingText(summary, now.slice(0, 10));
   lines.push(
     `Working hours: ${workingBasisLabel(calendar, log?.workingWindow)}`,
     ...(waiting ? ["", waiting] : []),

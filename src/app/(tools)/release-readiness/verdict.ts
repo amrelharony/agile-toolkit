@@ -128,7 +128,7 @@ export function firstDateText(
         ? `, ${by}`
         : `; the other ${late === 1 ? "one was" : `${late} were`} ${by}`;
   const which = stats.moved === n ? (n === 1 ? "it" : `all ${n}`) : `${stats.moved} of them`;
-  return `The date moved on ${which}: by the first one planned, ${stats.onTimeFirst} of ${n} were on time${tail}.`;
+  return `The date moved on ${which}: by the first one planned, ${stats.onTimeFirst} of ${n} ${stats.onTimeFirst === 1 ? "was" : "were"} on time${tail}.`;
 }
 
 /**
@@ -166,9 +166,17 @@ export function overallVerdict({
         ? "1 was rolled back"
         : `${stats.rolledBack} were rolled back`;
   const hotfixes = stats.fixed > 0 ? ` and ${stats.fixed} needed a hotfix` : "";
-  const top = stats.skippedByGate.find((g) => g.skipped > 0);
-  const skipped = top ? `${labelOf(top.gateId)} is skipped most` : "no gate was skipped";
-  return `${onTime}; ${rolledBack}${hotfixes}; ${skipped}. ${firstDateText(stats)}`.trim();
+  return `${onTime}; ${rolledBack}${hotfixes}; ${skippedMost(stats, labelOf)}. ${firstDateText(stats)}`.trim();
+}
+
+/** The gate skipped most, or every one that ties for it: naming the first of them singled it out. */
+function skippedMost(stats: ReleaseStats, labelOf: (gateId: string) => string): string {
+  const most = stats.skippedByGate.filter(
+    (g) => g.skipped > 0 && g.skipped === stats.skippedByGate[0].skipped
+  );
+  if (most.length === 0) return "no gate was skipped";
+  if (most.length > 3) return `${most.length} gates tie as the most skipped`;
+  return `${listAnd(most.map((g) => labelOf(g.gateId)))} ${most.length === 1 ? "is" : "are"} skipped most`;
 }
 
 /** Shown with the % on time while it's hidden. */

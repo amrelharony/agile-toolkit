@@ -256,6 +256,15 @@ export function poolCents(text: string): number | null {
 }
 
 /**
+ * The number a pool was read as, for one typed with marks: "1,234" could be
+ * meant either way, so the page says "Read as 1,234.00." Null for plain digits.
+ */
+export function poolReadAs(text: string): string | null {
+  const cents = poolCents(text);
+  return cents === null || text.trim() === numberText(text) ? null : `Read as ${centsText(cents)}.`;
+}
+
+/**
  * A pool split by the points (or the shares' weights), in cents, with
  * largest remainders: each part is its exact share rounded down, and the
  * cents left over go one each to the largest remainders (a tie to the

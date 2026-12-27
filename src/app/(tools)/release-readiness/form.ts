@@ -84,6 +84,20 @@ export function draftFrom(r: Release): ReleaseDraft {
   };
 }
 
+/**
+ * What the editor saves: its values over the release as it is now (`now`),
+ * only where they differ from what it opened with. Saving every box put back
+ * a date that another tab had changed since.
+ */
+export function editedRelease(now: Release, opened: ReleaseDraft, v: ReleaseValues): ReleaseValues {
+  const { description, fixes, ...rest } = editedOver<ReleaseDraft>(draftFrom(now), opened, {
+    ...v,
+    description: v.description ?? "",
+    fixes: v.fixes ?? "",
+  });
+  return { ...rest, ...(description ? { description } : {}), ...(fixes ? { fixes } : {}) };
+}
+
 /** A new release in planning, every gate open, its first plan dated `today`. */
 export function newRelease(v: ReleaseValues, id: string, today: string): Release {
   return {

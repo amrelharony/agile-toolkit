@@ -68,7 +68,7 @@ export function generateIncidentCommanderPrompts(data: {
           "Incident Commander",
           "Severity ratings drive paging, comms cadence, and post-mortem requirements. Mis-calibration causes alert fatigue or under-reaction."
         ) +
-        `## What each level means here\n\n${levels}\n\n## Recent incidents\n\n${recentTable}\n\n## Severity counts (last 30d)\n\n${sevTable}\n\n## Questions\n\n1. Looking at the titles and descriptions, do the severity assignments look defensible?\n2. Are sev1/sev2 incidents over- or under-represented vs. industry norms?\n3. Draft a one-paragraph severity matrix for the team to align on.\n4. What proxy signals (customer impact, revenue, MTTD) should be added to the rubric?`,
+        `## What each level means here\n\n${levels}\n\n## Recent incidents\n\n${recentTable}${recentNote}\n\n## Severity counts (last 30d)\n\n${sevTable}\n\n## Questions\n\n1. Looking at the titles and descriptions, do the severity assignments look defensible?\n2. Are sev1/sev2 incidents over- or under-represented vs. industry norms?\n3. Draft a one-paragraph severity matrix for the team to align on.\n4. What proxy signals (customer impact, revenue, MTTD) should be added to the rubric?`,
     },
   ];
 }

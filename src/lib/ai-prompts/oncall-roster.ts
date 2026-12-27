@@ -7,7 +7,6 @@ import {
   type RecentLoad,
   type TeamWeeks,
 } from "@/lib/oncall/load";
-import { plural } from "@/lib/charts/chart-text";
 import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable } from "./prompt-utils";
 
@@ -19,29 +18,6 @@ interface ShiftLite {
   /** False for a shift still to come: it has no pages to judge yet. */
   started: boolean;
   description?: string;
-}
-
-/** The most shifts the prompt lists. */
-const SHIFT_ROWS = 20;
-
-/**
- * The latest shifts that have started, then the next planned ones while
- * there is room, and what that leaves out. It used to list the first 20:
- * after a year, the oldest ones.
- */
-function latestShifts(shifts: readonly ShiftLite[]): { rows: ShiftLite[]; leftOut: string } {
-  const byStart = [...shifts].sort((a, b) => a.startDate.localeCompare(b.startDate));
-  const started = byStart.filter((s) => s.started);
-  const planned = byStart.filter((s) => !s.started);
-  const latest = started.slice(-SHIFT_ROWS);
-  const next = planned.slice(0, SHIFT_ROWS - latest.length);
-  const older = started.length - latest.length;
-  const later = planned.length - next.length;
-  const leftOut = [
-    older > 0 ? plural(older, "older shift") : "",
-    later > 0 ? plural(later, "later planned shift") : "",
-  ].filter(Boolean);
-  return { rows: [...latest, ...next], leftOut: leftOut.join(" and ") };
 }
 
 /** A person's rate as the page shows it, or why there is none. */
@@ -82,6 +58,8 @@ function shiftsAround(shifts: readonly ShiftLite[], today: string): ShiftLite[] 
 
 export function generateOncallRosterPrompts(data: {
   shifts: ShiftLite[];
+  /** "YYYY-MM-DD": the page's today. */
+  today: string;
   /** By person, most pages first; planned shifts are in no rate. */
   people: PersonLoad[];
   /** What a person on call gets on average, and what the team got a week lately. */
@@ -93,19 +71,21 @@ export function generateOncallRosterPrompts(data: {
 }): PromptDefinition[] {
   if (data.shifts.length === 0) return [];
 
-  const { rows, leftOut } = latestShifts(data.shifts);
-  const shiftTable =
-    (leftOut ? `Not listed: ${leftOut}.\n\n` : "") +
-    formatTable(
-      ["Person", "Start", "End", "Pages", "Description"],
-      rows.map((s) => [
-        s.person,
-        s.startDate,
-        s.endDate,
-        s.started ? s.pageCount : "planned",
-        (s.description ?? "—").slice(0, 60),
-      ])
-    );
+  const listed = shiftsAround(data.shifts, data.today);
+  const shiftNote =
+    data.shifts.length > listed.length
+      ? `\n(Showing ${listed.length} of ${data.shifts.length} shifts: the latest ones and the next few)`
+      : "";
+  const shiftTable = `${formatTable(
+    ["Person", "Start", "End", "Pages", "Description"],
+    listed.map((s) => [
+      s.person,
+      s.startDate,
+      s.endDate,
+      s.started ? s.pageCount : "planned",
+      (s.description ?? "—").slice(0, 60),
+    ])
+  )}${shiftNote}`;
 
   const personTable = formatTable(
     [

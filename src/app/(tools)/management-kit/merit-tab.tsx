@@ -50,6 +50,7 @@ import {
   meritWriters,
   poolCents,
   poolProblem,
+  poolReadAs,
   shareText,
   slipsText,
   validateMeritRound,
@@ -290,6 +291,12 @@ function Results({
   const note = meritSlipNote(round, slips, state.writers);
   const waiting = meritWriters(round, slips, state.writers) === null;
   const split = meritPool(round, results, slips, cents, state.writers);
+  const poolHint = [
+    poolReadAs(state.pool),
+    waiting ? "The pool is split once you've ticked who handed in a slip." : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
   const markdown = meritMarkdown(
     round,
     results,
@@ -397,7 +404,7 @@ function Results({
       <div className="min-w-0 max-w-sm space-y-1">
         <Field
           label="Split a pool (optional)"
-          hint={waiting ? "The pool is split once you've ticked who handed in a slip." : undefined}
+          hint={poolHint || undefined}
           error={problem ?? undefined}
           className="min-w-0"
         >

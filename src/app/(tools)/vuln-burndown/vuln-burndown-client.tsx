@@ -61,6 +61,10 @@ import {
   vulnVerdict,
 } from "@/lib/vulns/burndown";
 import { fmt, plural } from "@/lib/charts/chart-text";
+import { focusAfterRemoval } from "../sprint-goal/focus";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
+import { AMR_VULN_BURNDOWN } from "@/lib/mascot/pictures/vuln-burndown";
+import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
 import {
   RiskFields,
   SeveritySelect,
@@ -212,17 +216,20 @@ export function VulnBurndownClient() {
       label: `Updated “${vulnLabel(before)}”`,
       kind: "success",
       apply: () => update(before.id, patch),
-      revert: () => putBack(before, patch),
+      revert: () =>
+        undoOn(before.id, (v) =>
+          putBack(v, before, { ...before, ...patch }, undefined, keptNote(`“${vulnLabel(before)}”`))
+        ),
+      // Edited twice, one Undo takes back both.
+      id: `vuln-edit:${before.id}`,
     });
     closeEdit(before.id);
     log(VULN_ACTIONS.VULN_UPDATED, { vulnId: before.id, fields: Object.keys(patch) });
   };
 
-  /** Takes one change back, and leaves what was changed since as it is. */
-  const putBack = (before: Vuln, patch: Partial<Vuln>) => {
-    const changed = (Object.keys(patch) as (keyof Vuln)[]).filter((k) => patch[k] !== before[k]);
-    update(before.id, Object.fromEntries(changed.map((k) => [k, before[k]])));
-  };
+  /** An Undo on one item, given as it is by then; nothing when it has been removed since. */
+  const undoOn = (id: string, fn: (now: Vuln) => Vuln) =>
+    setState((s) => ({ vulns: s.vulns.map((v) => (v.id === id ? fn(v) : v)) }));
 
   // Resolved is stamped with today, also the second time: a vulnerability
   // fixed, found open again and fixed for good took until now, and keeping
@@ -237,7 +244,14 @@ export function VulnBurndownClient() {
       label: `“${vulnLabel(prev)}” is now ${STATUS_OPTIONS.find((o) => o.value === status)?.label.toLowerCase()}`,
       kind: "success",
       apply: () => update(id, patch),
-      revert: () => putBack(prev, patch),
+      // The status and its day; what was edited since stays.
+      revert: () =>
+        undoOn(id, (v) =>
+          v.status === status ? putBack(v, prev, v, ["status", "resolvedAt"]) : v
+        ),
+      // Its latest status is the one that can be taken back.
+      id: `vuln-status:${id}`,
+      chain: false,
     });
     if (status === "resolved") {
       log(VULN_ACTIONS.VULN_RESOLVED, {
@@ -655,7 +669,7 @@ export function VulnBurndownClient() {
                         Suggested: {plural(suggested, "day")}
                       </span>
                     )}
-                    {v.owner && <span className="text-xs text-sub">@{v.owner}</span>}
+                    {v.owner && <span className="min-w-0 text-xs text-sub">@{v.owner}</span>}
                     <div className="ml-auto flex items-center gap-2">
                       <Select value={v.status} onValueChange={(s) => setStatus(v.id, s as Status)}>
                         <SelectTrigger

@@ -476,27 +476,25 @@ function startedVerdict(people: readonly Onboardee[], today: string): string {
       ? `${people[0].name} has reached every milestone.`
       : `All ${people.length} new joiners have reached every milestone.`;
   }
-  const late = active
-    .map((p) => {
-      const elapsed = dayOf(p, today) ?? 0;
-      return {
-        name: p.name,
-        n: p.milestones.filter((m) => milestoneStatus(elapsed, m, p.milestones) === "overdue")
-          .length,
-      };
-    })
-    .filter((x) => x.n > 0)
-    .sort((a, b) => b.n - a.n);
-  const onTrack = active.filter((p) => !late.some((l) => l.name === p.name)).map((p) => p.name);
+  const counted = active.map((p) => {
+    const elapsed = dayOf(p, today) ?? 0;
+    const n = p.milestones.filter(
+      (m) => milestoneStatus(elapsed, m, p.milestones) === "overdue"
+    ).length;
+    return { name: p.name, n };
+  });
+  const late = counted.filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
+  const others = counted.filter((x) => x.n === 0);
   const { dueSoon } = onboardingStats(active, today);
   if (late.length > 0) {
     const head =
       late.length === 1
         ? `${late[0].name} has ${late[0].n} ${plural(late[0].n, "milestone", "milestones")} overdue`
         : `${names(late.map((l) => `${l.name} (${l.n})`))} have milestones overdue`;
+    // Due soon is on plan, so nobody is less on track for it.
     const tail =
-      onTrack.length > 0
-        ? `; ${names(onTrack)} ${plural(onTrack.length, "is", "are")} on track`
+      others.length > 0
+        ? `; ${names(others.map((x) => x.name))} ${plural(others.length, "is", "are")} on track`
         : "";
     const soon =
       dueSoon > 0

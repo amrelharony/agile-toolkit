@@ -96,11 +96,11 @@ export function p85Hint(w: ReviewWait): string {
  * none is and every merged one has its first review. "Open PRs count up to
  * when each was last saved, 23 Dec, 14:05 at the latest."
  */
-export function waitingText(s: ReviewSummary): string | null {
+export function waitingText(s: ReviewSummary, today: string): string | null {
   const parts: string[] = [];
   if (s.asOf !== null) {
     parts.push(
-      `Open PRs count up to when each was last saved, ${whenText(s.asOf)} at the latest: edit one, or import a fresh export from GitHub or GitLab, to bring it up to date.`
+      `Open PRs count up to when each was last saved, ${whenText(s.asOf, today)} at the latest: edit one, or import a fresh export from GitHub or GitLab, to bring it up to date.`
     );
   }
   const { untimed } = s.toMerge;
@@ -117,8 +117,11 @@ export function waitingText(s: ReviewSummary): string | null {
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
-/** A stored wall-clock time as people read it: "16 Oct, 16:30". */
-export function whenText(value: string | undefined): string {
+/**
+ * A stored wall-clock time as people read it: "16 Oct, 16:30", with the year
+ * when it isn't `today`'s ("16 Oct 2025, 16:30").
+ */
+export function whenText(value: string | undefined, today: string): string {
   if (!value) return NO_VALUE;
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(value);
   if (!m) return value;

@@ -52,8 +52,10 @@ import {
 } from "@/lib/releases/notes";
 import { EPIC_ROADMAP_ID } from "@/lib/roadmap/epic-source";
 import type { AiSource } from "@/lib/ai/task-types";
+import { AMR_DORA } from "@/lib/mascot/pictures/dora";
+import { AMR_READY_TO_GO } from "@/lib/mascot/pictures/ready-to-go";
 import { releaseStats, shipEvents, wentOut } from "@/lib/releases/model";
-import { planMoves } from "@/lib/releases/plans";
+import { movePlan, planMoves } from "@/lib/releases/plans";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -159,6 +161,8 @@ const SHIP_FIELDS: readonly (keyof Release)[] = [
   "gates",
   "gatesOpenAtShip",
   "previousShips",
+  "fixes",
+  "plans",
 ];
 
 /** Focus what `find` returns once React has re-rendered (a deleted card took focus with it). */
@@ -287,7 +291,11 @@ export function ReleaseReadinessClient() {
   });
   // The verdict leads with the next release until enough have shipped: is it ready?
   const nextGates = quotable ? [] : (rows.find((x) => x.release.id === next?.id)?.results ?? []);
-  const nextReady = nextGates.length > 0 && nextGates.every((g) => g.passed);
+  const nextReady =
+    next !== undefined &&
+    nextGates.length > 0 &&
+    nextGates.every((g) => g.passed) &&
+    unfinishedText(withStories(next), notesStories) === null;
   const gates = storedGates(doc);
   const markdown = toMarkdown({
     today,
@@ -349,7 +357,14 @@ export function ReleaseReadinessClient() {
       after,
       label,
       onApply,
-      (now) => (now.status === after.status ? putBack(now, before, now, SHIP_FIELDS) : now),
+      (now) => {
+        if (now.status !== after.status) return now;
+        const back = putBack(now, before, now, SHIP_FIELDS);
+        // A date planned since stays, as a move from the ones before it.
+        return now.plannedDate === before.plannedDate
+          ? back
+          : { ...back, plans: movePlan(before, now.plannedDate, today) };
+      },
       `release-status:${before.id}`
     );
 

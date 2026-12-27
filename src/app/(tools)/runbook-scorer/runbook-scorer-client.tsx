@@ -35,7 +35,12 @@ import { RUNBOOK_SCORER_ACTIONS } from "@/lib/history/event-actions";
 import { generateRunbookScorerPrompts } from "@/lib/ai-prompts/runbook-scorer";
 import { plural } from "@/lib/charts/chart-text";
 import { daysSince, freshnessAfter, withFreshness } from "@/lib/runbooks/freshness";
-import { todayIso } from "@/lib/sprints/series";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { AMR_OPEN_BOOK } from "@/lib/mascot/pictures/open-book";
+import { removeWithUndo } from "@/lib/utils/undoable";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
+import { useToday } from "@/hooks/use-today";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 
 interface RunbookState {
   runbooks: Runbook[];
@@ -79,6 +84,13 @@ function clampScore(v: number): ScoreValue {
 
 /** "today", "1 day ago", "94 days ago" */
 const agoText = (days: number) => (days === 0 ? "today" : `${plural(days, "day")} ago`);
+
+/** Why a day can't be the last review, or null. None is fine: not reviewed yet. */
+function reviewDayError(day: string, today: string): string | null {
+  if (!day) return null;
+  if (day > today) return "That day hasn't happened yet.";
+  return day < "2000" ? "Check the year." : null;
+}
 
 /**
  * Hygiene once Freshness, Completeness and Tested are all answered; null
@@ -140,7 +152,7 @@ function emptyDraft(): RunbookDraft {
 
 export function RunbookScorerClient() {
   const [stored, setState] = useRunbookScorer();
-  const today = todayIso();
+  const today = useToday();
   // Every number on the page reads the freshness of today, not the stored one.
   const state = useMemo(
     () => ({ runbooks: stored.runbooks.map((r) => withFreshness(r, today)) }),
@@ -622,11 +634,8 @@ function RunbookEditor({
     runbook.completeness !== undefined,
     runbook.testedRecently !== undefined,
   ].filter(Boolean).length;
-  const [descriptionDraft, setDescriptionDraft] = useState(runbook.description ?? "");
-  const [reviewedDraft, setReviewedDraft] = useState(runbook.lastReviewedAt ?? "");
-  useEffect(() => setDescriptionDraft(runbook.description ?? ""), [runbook.description]);
-  useEffect(() => setReviewedDraft(runbook.lastReviewedAt ?? ""), [runbook.lastReviewedAt]);
-  const today = todayIso();
+  const [descriptionDraft, setDescriptionDraft] = useTypedDraft(runbook.description ?? "");
+  const today = useToday();
   const reviewAgeDays = daysSince(runbook.lastReviewedAt, today);
   const setDaysAgo = daysSince(runbook.freshnessSetAt, today);
 
@@ -721,28 +730,26 @@ function RunbookEditor({
             {/* The box carries the same name; this is the visible label. */}
             <span className="block text-xs text-sub" aria-hidden="true">
               Last reviewed
-            </Label>
-            <Input
-              id={`${uid}-reviewed`}
-              type="date"
-              value={reviewedDraft}
-              onChange={(e) => setReviewedDraft(e.target.value)}
-              onBlur={() => {
-                if (reviewedDraft !== (runbook.lastReviewedAt ?? "")) {
-                  // A new review date takes over from a level set by hand;
-                  // picking one still overrides afterwards. Without a date the
-                  // freshness stays what it is today, not what it once was.
-                  const days = daysSince(reviewedDraft, today);
-                  onUpdate(
-                    days === null
-                      ? { lastReviewedAt: undefined, freshness: runbook.freshness }
-                      : {
-                          lastReviewedAt: reviewedDraft,
-                          freshness: freshnessAfter(days),
-                          freshnessSetAt: undefined,
-                        }
-                  );
-                }
+            </span>
+            <DayInput
+              label="Last reviewed"
+              value={runbook.lastReviewedAt ?? ""}
+              max={today}
+              validate={(day) => reviewDayError(day, today)}
+              onCommit={(day) => {
+                // A new review date takes over from a level set by hand;
+                // picking one still overrides afterwards. Without a date the
+                // freshness stays what it is today, not what it once was.
+                const days = daysSince(day, today);
+                onUpdate(
+                  days === null
+                    ? { lastReviewedAt: undefined, freshness: runbook.freshness }
+                    : {
+                        lastReviewedAt: day,
+                        freshness: freshnessAfter(days),
+                        freshnessSetAt: undefined,
+                      }
+                );
               }}
               inputClassName="bg-surface border-border font-data"
             />

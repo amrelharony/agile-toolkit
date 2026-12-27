@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Incident } from "@/lib/stores/workspace-types";
@@ -274,5 +274,174 @@ describe("Incident severity", () => {
       const words = m.effect[0].toUpperCase() + m.effect.slice(1);
       expect(screen.getByText(words)).toBeInTheDocument();
     });
+  });
+});
+
+describe("Incident commander: Undo takes back only its own change", () => {
+  const logEntry = (text: string) => {
+    const box = screen.getAllByLabelText("Timeline entry text")[0];
+    fireEvent.change(box, { target: { value: text } });
+    fireEvent.keyDown(box, { key: "Enter" });
+  };
+  const setCommander = (name: string) => {
+    // The first one is in the form that declares an incident.
+    const box = screen.getAllByLabelText("Commander")[1];
+    fireEvent.change(box, { target: { value: name } });
+    fireEvent.blur(box);
+  };
+  const lines = () => first().timeline.map((t) => t.text);
+
+  it("a slip of the status keeps the note and the commander added after it", () => {
+    render(<IncidentCommanderClient />);
+    act(() => screen.getAllByRole("button", { name: "Mark mitigated" })[0].click());
+    const undoMitigated = undo.last!;
+    logEntry("Rolled back the 14:02 deploy");
+    setCommander("Mona");
+    expect(lines()).toEqual(["Paged", "Status set to mitigated.", "Rolled back the 14:02 deploy"]);
+
+    act(() => undoMitigated.revert());
+    expect(first()).toMatchObject({ status: "active", commander: "Mona" });
+    expect(first().mitigatedAt).toBeUndefined();
+    expect(lines()).toEqual(["Paged", "Rolled back the 14:02 deploy"]);
+  });
+
+  it("undoing an earlier status keeps the later one", () => {
+    render(<IncidentCommanderClient />);
+    act(() => screen.getAllByRole("button", { name: "Mark mitigated" })[0].click());
+    const undoMitigated = undo.last!;
+    act(() => screen.getAllByRole("button", { name: "Mark resolved" })[0].click());
+
+    act(() => undoMitigated.revert());
+    expect(first()).toMatchObject({ status: "resolved", resolvedAt: expect.any(String) });
+    expect(first().mitigatedAt).toBeUndefined();
+    expect(lines()).toEqual(["Paged", "Status set to resolved."]);
+  });
+
+  it("a second status takes over the first one's Undo, so no order loses the time", () => {
+    render(<IncidentCommanderClient />);
+    act(() => screen.getAllByRole("button", { name: "Mark mitigated" })[0].click());
+    const { mitigatedAt } = first();
+    expect(undo.last).toMatchObject({ id: "incident-status:i1", chain: false });
+    act(() => screen.getAllByRole("button", { name: "Mark resolved" })[0].click());
+    expect(undo.last).toMatchObject({ id: "incident-status:i1", chain: false });
+
+    act(() => undo.last!.revert());
+    expect(first()).toMatchObject({ status: "mitigated", mitigatedAt });
+    expect(first().resolvedAt).toBeUndefined();
+    expect(lines()).toEqual(["Paged", "Status set to mitigated."]);
+  });
+
+  it("undoing a moved start keeps the status and the notes since", () => {
+    render(<IncidentCommanderClient />);
+    const start = screen.getAllByLabelText("Started")[0];
+    fireEvent.change(start, { target: { value: "2026-10-18T08:00" } });
+    fireEvent.blur(start);
+    const undoStart = undo.last!;
+    expect(undoStart.label).toBe("Moved the start of “Checkout down”");
+    logEntry("Paged the DB team");
+    act(() => screen.getAllByRole("button", { name: "Mark mitigated" })[0].click());
+
+    act(() => undoStart.revert());
+    expect(first()).toMatchObject({
+      openedAt: "2026-10-18T10:00:00.000Z",
+      status: "mitigated",
+      mitigatedAt: expect.any(String),
+    });
+    expect(lines()).toEqual(["Paged", "Paged the DB team", "Status set to mitigated."]);
+  });
+});
+
+describe("Incident commander: a button never does nothing without a word", () => {
+  it("asks for a title, and for what happened, and goes to the box", () => {
+    render(<IncidentCommanderClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Declare incident" }));
+    expect(ids()).toHaveLength(2);
+    expect(screen.getByText("Name the incident.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Title")).toHaveFocus();
+    expect(screen.getByLabelText("Title")).toHaveAttribute("aria-invalid", "true");
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "x" } });
+    expect(screen.queryByText("Name the incident.")).toBeNull();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Entry" })[0]);
+    expect(screen.getByText("Say what happened.")).toBeInTheDocument();
+    expect(screen.getAllByLabelText("Timeline entry text")[0]).toHaveFocus();
+    expect(first().timeline).toHaveLength(1);
+  });
+
+  it("doesn't declare it as started now when the start is half typed", () => {
+    render(<IncidentCommanderClient />);
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Payments slow" } });
+    const start = screen.getByLabelText("Started (blank for now)");
+    // What the browser says of a date box with a part missing; its value is "".
+    Object.defineProperty(start, "validity", { configurable: true, value: { badInput: true } });
+    fireEvent.click(screen.getByRole("button", { name: "Declare incident" }));
+    expect(ids()).toHaveLength(2);
+    expect(screen.getByText("Finish the date, or clear it.")).toBeInTheDocument();
+    expect(start).toHaveFocus();
+    Object.defineProperty(start, "validity", { configurable: true, value: { badInput: false } });
+    fireEvent.click(screen.getByRole("button", { name: "Declare incident" }));
+    expect(ids()).toHaveLength(3);
+  });
+});
+
+describe("Incident commander roles in two tabs", () => {
+  /** What the other tab saves, while this one has the box focused. */
+  const elsewhere = (commander: string) =>
+    act(() =>
+      useWorkspaceStore.setState({
+        incidentCommanders: [
+          {
+            id: "incidentCommander:current",
+            incidents: [{ ...incident("i1", "Checkout down"), commander }],
+          },
+        ] as never,
+      })
+    );
+
+  it("leaving a box nothing was typed in keeps the name set elsewhere, and shows it", () => {
+    elsewhere("Ann");
+    render(<IncidentCommanderClient />);
+    const box = screen.getByDisplayValue("Ann");
+    act(() => box.focus());
+    elsewhere("Bob");
+    act(() => box.blur());
+    expect(first().commander).toBe("Bob");
+    expect(box).toHaveValue("Bob");
+    // Typed, it is saved on leaving, as before.
+    act(() => box.focus());
+    fireEvent.change(box, { target: { value: "Cy " } });
+    act(() => box.blur());
+    expect(first().commander).toBe("Cy");
+  });
+});
+
+describe("Incident commander: the focus follows the incident", () => {
+  const press = (name: string, at = 0) => {
+    const button = screen.getAllByRole("button", { name })[at];
+    act(() => button.focus());
+    fireEvent.keyDown(button, { key: "Enter" });
+    fireEvent.click(button);
+  };
+  const focused = (name: string) =>
+    waitFor(() => expect(document.activeElement).toBe(screen.getAllByRole("button", { name })[0]));
+
+  it("through its statuses", async () => {
+    render(<IncidentCommanderClient />);
+    press("Mark mitigated");
+    await focused("Back to active");
+    press("Back to active");
+    await focused("Mark mitigated");
+    press("Mark resolved");
+    await focused("Reopen Checkout down");
+    press("Reopen Checkout down");
+    await focused("Mark resolved");
+  });
+
+  it("to the next one, or the title box, when one is deleted", async () => {
+    render(<IncidentCommanderClient />);
+    press("Delete Checkout down");
+    await focused("Delete Search slow");
+    press("Remove Search slow");
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveFocus());
   });
 });

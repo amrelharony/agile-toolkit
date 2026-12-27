@@ -81,7 +81,8 @@ export function generateCodeReviewPrompts(data: ReviewData): PromptDefinition[] 
   if (samples.length === 0) return [];
   const calendar = data.calendar ?? DEFAULT_CALENDAR;
   const window = windowMinutes(data.workingWindow);
-  const summary = reviewSummary(samples, calendar, window, data.now ?? nowWallClock());
+  const now = data.now ?? nowWallClock();
+  const summary = reviewSummary(samples, calendar, window, now);
   const h = summary.headline;
   const basis = workingBasisLabel(calendar, data.workingWindow);
   const verdict = reviewVerdict(summary);
@@ -113,7 +114,7 @@ export function generateCodeReviewPrompts(data: ReviewData): PromptDefinition[] 
     "merge",
     `${MIN_SAMPLE.average} merged PRs`
   )}. P85 cycle: ${p85}.`;
-  const waiting = waitingText(summary);
+  const waiting = waitingText(summary, now.slice(0, 10));
   const context = `Working hours count ${basis}. ${counts} ${medians}${waiting ? ` ${waiting}` : ""}`;
 
   const bands = bandChartText(summary.bySize);

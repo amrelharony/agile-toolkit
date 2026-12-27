@@ -44,6 +44,7 @@ import { OnboardingTrackerClient } from "@/app/(tools)/onboarding-tracker/onboar
 import { buildExample } from "@/app/(tools)/onboarding-tracker/example";
 import {
   markStatText,
+  onboardingCsvRows,
   onboardingToMarkdown,
   rampText,
 } from "@/app/(tools)/onboarding-tracker/markdown";
@@ -414,18 +415,19 @@ describe("KPIs and the ramp", () => {
     expect(milestoneStatus(1, { targetDays: 1 }, [])).toBe("due-soon");
   });
 
-  it("tells two people of one name apart, and never says at risk is on track", () => {
+  it("tells two people of one name apart, and says on track beside what is due soon", () => {
     const late = person("Ana 1", 10, [{ targetDays: 3 }], { name: "Ana" });
     const fine = person("Ana 2", 1, [{ targetDays: 30 }], { name: "Ana" });
     expect(onboardingVerdict([late, fine], TODAY)).toBe(
       "Ana has 1 milestone overdue; Ana is on track."
     );
-    const risky = person("Dev", 6, [{ targetDays: 10 }]);
-    expect(onboardingVerdict([late, risky], TODAY)).toBe(
-      "Ana has 1 milestone overdue; Dev has nothing overdue."
+    // Day 9 of 10: due soon, which is on plan.
+    const soon = person("Dev", 9, [{ targetDays: 10 }]);
+    expect(onboardingVerdict([late, soon], TODAY)).toBe(
+      "Ana has 1 milestone overdue; Dev is on track; 1 more milestone is due soon."
     );
-    expect(onboardingVerdict([late, fine, risky], TODAY)).toBe(
-      "Ana has 1 milestone overdue; Ana and Dev have nothing overdue."
+    expect(onboardingVerdict([late, fine, soon], TODAY)).toBe(
+      "Ana has 1 milestone overdue; Ana and Dev are on track; 1 more milestone is due soon."
     );
   });
 

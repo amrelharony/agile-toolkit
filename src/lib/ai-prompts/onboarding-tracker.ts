@@ -117,7 +117,7 @@ export function generateOnboardingTrackerPrompts(
           "Onboarding Speed Tracker",
           `${people}. Time to first PR: ${markStatText(stats.firstPr)}. Time to productivity: ${markStatText(stats.productive)}. Overdue / due-soon milestones: ${stats.overdue} / ${stats.dueSoon}.`
         ) +
-        `## Where things stand\n\n${onboardingVerdict(onboardees, today)}\n\n## People\n\n${personTable}\n\n## Overdue (past the target day) and due-soon (in the last fifth of the time from the target before it, still on plan) milestones\n\n${lateTable}${wsContext}\n\n## Questions\n\n1. Which milestone is the most common bottleneck across the cohort?\n2. Are environment-setup milestones (first commit) lagging more than independence milestones?\n3. What 3 changes to the onboarding playbook would compress the ramp?`,
+        `## Where things stand\n\n${onboardingVerdict(onboardees, today)}\n\n## People\n\n${personTable}${personNote}\n\n## Overdue (past the target day) and due-soon (in the last fifth of the time from the target before it, still on plan) milestones\n\n${lateTable}${lateNote}${wsContext}\n\n## Questions\n\n1. Which milestone is the most common bottleneck across the cohort?\n2. Are environment-setup milestones (first commit) lagging more than independence milestones?\n3. What 3 changes to the onboarding playbook would compress the ramp?`,
     },
     {
       id: "onboarding-mentorship",

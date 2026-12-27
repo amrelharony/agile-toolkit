@@ -179,8 +179,16 @@ function neighbourPr(id: string): string | null {
 const finite = (xs: readonly (number | null)[]) =>
   xs.filter((x): x is number => typeof x === "number" && Number.isFinite(x));
 
-const prName = (s: PrSample) =>
-  s.prNumber ? `PR ${s.prNumber}` : `the PR opened ${whenText(s.openedAt)}`;
+const prName = (s: PrSample, today: string) =>
+  s.prNumber ? `PR ${s.prNumber}` : `the PR opened ${whenText(s.openedAt, today)}`;
+
+/**
+ * A link or an email typed as a PR or an author wraps, or it pushes the
+ * dates and Edit off the table. Only those: a name that may break anywhere
+ * is broken in the middle ("Moham/med") as soon as the table is tight.
+ */
+const longText = (text: string) =>
+  /[^\s-]{20,}/.test(text) ? "[overflow-wrap:anywhere]" : undefined;
 
 interface Row {
   sample: PrSample;
@@ -279,7 +287,7 @@ export function CodeReviewMetricsClient() {
     write((d) => ({ ...d, samples: d.samples.map((x) => (x.id === s.id ? next : x)) }));
     const typed = fields.filter((f) => f !== "openAsOf");
     if (typed.length > 0) log(CODE_REVIEW_ACTIONS.PR_UPDATED, { sampleId: s.id, fields: typed });
-    announce(`Saved ${prName(next)}`);
+    announce(`Saved ${prName(next, today)}`);
   }
 
   function closeEditor(id: string) {
@@ -615,7 +623,7 @@ export function CodeReviewMetricsClient() {
     },
   ];
 
-  const waiting = waitingText(summary);
+  const waiting = waitingText(summary, today);
 
   return (
     <ToolPageWrapper
