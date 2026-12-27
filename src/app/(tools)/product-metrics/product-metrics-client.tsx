@@ -245,9 +245,11 @@ export function ProductMetricsClient() {
     setStatus(message);
     setProblem("");
   };
-  const refuse = (message: string) => {
+  /** Say why nothing was saved; false keeps what was typed in its form. */
+  const refuse = (message: string): false => {
     setProblem(message);
     setStatus("");
+    return false;
   };
 
   /* ── Writes ─────────────────────────────────────────────────────── */
@@ -266,7 +268,7 @@ export function ProductMetricsClient() {
         row.heart = editedOver(base.heart, opened.heart, edited.heart);
       }
       const why = writeProblem([row]);
-      if (why) return refuse(why);
+      if (why) return void refuse(why);
       put([row]);
       record(PRODUCT_METRICS_ACTIONS.METRIC_UPDATED, row.id);
       closeEditor();
@@ -275,7 +277,7 @@ export function ProductMetricsClient() {
     }
     const row = metricFromValues(values, { id: newMetricId(), now });
     const why = writeProblem([row]);
-    if (why) return refuse(why);
+    if (why) return void refuse(why);
     put([row]);
     record(PRODUCT_METRICS_ACTIONS.METRIC_ADDED, row.id, {
       ...(row.role ? { role: row.role } : {}),
@@ -305,9 +307,9 @@ export function ProductMetricsClient() {
     return ok.length;
   };
 
-  const addReading = (metric: ProductMetric, values: ReadingValues) => {
+  const addReading = (metric: ProductMetric, values: ReadingValues): boolean => {
     const base = current().find((m) => m.id === metric.id);
-    if (!base) return;
+    if (!base) return false;
     const {
       metric: next,
       replaced,
@@ -324,11 +326,12 @@ export function ProductMetricsClient() {
     done(
       `${replaced ? "Replaced" : "Added"} the reading of ${values.date}: ${formatMetric(values.value, next.unit)}.`
     );
+    return true;
   };
 
-  const importReadings = (metric: ProductMetric, readings: ReadingValues[]) => {
+  const importReadings = (metric: ProductMetric, readings: ReadingValues[]): boolean => {
     const before = current().find((m) => m.id === metric.id);
-    if (!before) return;
+    if (!before) return false;
     const {
       metric: next,
       kept,
@@ -352,6 +355,7 @@ export function ProductMetricsClient() {
     record(PRODUCT_METRICS_ACTIONS.READINGS_IMPORTED, metric.id, { readings: kept, metrics: 1 });
     done(`Added ${kept} ${kept === 1 ? "reading" : "readings"}.`);
     if (left > 0) setProblem(readingsLeftOutText(left));
+    return true;
   };
 
   const removeReading = (metric: ProductMetric, reading: MetricReading) => {
@@ -371,7 +375,7 @@ export function ProductMetricsClient() {
     const writes = northStarWrites(all, metric.id, new Date().toISOString());
     if (writes.length === 0) return;
     const why = writeProblem(writes);
-    if (why) return refuse(why);
+    if (why) return void refuse(why);
     const before = writes
       .map((w) => all.find((m) => m.id === w.id))
       .filter(Boolean) as ProductMetric[];
@@ -442,7 +446,7 @@ export function ProductMetricsClient() {
     } else deleteMetric(metric);
   };
 
-  const addFunnelPeriod = (values: FunnelValues) => {
+  const addFunnelPeriod = (values: FunnelValues): boolean => {
     // Only the team's own stage metrics take a period: never the example's.
     const own = teamStages(current());
     const now = new Date().toISOString();
@@ -477,6 +481,7 @@ export function ProductMetricsClient() {
     });
     log(PRODUCT_METRICS_ACTIONS.FUNNEL_PERIOD_ADDED, { date: values.date, stages: stages.length });
     done(`Added the period of ${values.date}.`);
+    return true;
   };
 
   const setUpFunnel = () => {
@@ -817,12 +822,17 @@ function FunnelPeriodForm({
   boxRef: RefObject<HTMLElement>;
   today: string;
   hasMetric: Record<AarrrStage, boolean>;
-  onSave: (values: FunnelValues) => void;
+  /** Whether it was saved: a refused period stays in its form. */
+  onSave: (values: FunnelValues) => boolean;
 }) {
   const form = useItemForm<FunnelDraft, FunnelValues, FunnelField>({
     initial: () => emptyFunnelDraft(today),
     validate: (d) => validateFunnelPeriod(d, today, hasMetric),
-    onSave,
+    onSave: (values) => {
+      if (onSave(values)) form.reset();
+    },
+    resetOnSave: false,
+    follow: false,
   });
   const { draft, update, errors } = form;
   useDraftDay(form, "date", today);

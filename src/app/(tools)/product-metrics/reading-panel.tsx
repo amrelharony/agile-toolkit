@@ -52,8 +52,9 @@ export function ReadingPanel({
 }: {
   metric: ProductMetric;
   today: string;
-  onAdd: (values: ReadingValues) => void;
-  onImport: (readings: ReadingValues[]) => void;
+  /** Both say whether anything was saved: what was refused stays in its box. */
+  onAdd: (values: ReadingValues) => boolean;
+  onImport: (readings: ReadingValues[]) => boolean;
   onRemove: (reading: MetricReading) => void;
   onClose: () => void;
 }) {
@@ -64,7 +65,11 @@ export function ReadingPanel({
   const form = useItemForm<ReadingDraft, ReadingValues, ReadingField>({
     initial: { date: today, value: "", note: "" },
     validate: (d) => validateReading(d, today),
-    onSave: (values) => onAdd(values),
+    onSave: (values) => {
+      if (onAdd(values)) form.reset();
+    },
+    resetOnSave: false,
+    follow: false,
   });
   const { draft, update, errors } = form;
   useDraftDay(form, "date", today);
@@ -105,8 +110,8 @@ export function ReadingPanel({
       return;
     }
     setPasteError(undefined);
-    onImport(parsed.readings);
-    if (parsed.problems.length === 0) {
+    const saved = onImport(parsed.readings);
+    if (saved && parsed.problems.length === 0) {
       setPaste("");
       showPaste(false);
     }

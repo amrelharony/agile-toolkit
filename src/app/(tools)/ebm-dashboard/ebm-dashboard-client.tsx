@@ -210,6 +210,11 @@ export function EbmDashboardClient() {
     setStatus(message);
     setProblem("");
   };
+  /** Say why nothing was saved; false keeps what was typed in its form. */
+  const refuse = (message: string): false => {
+    setProblem(message);
+    return false;
+  };
 
   /* ── Measures ───────────────────────────────────────────────────── */
 
@@ -358,16 +363,20 @@ export function EbmDashboardClient() {
   };
 
   /** Add a reading: typed, or with `source` the toolkit's, which the reading keeps as its origin. */
-  const addReading = (m: ProductMetric, values: ReadingValues, source?: MetricSourceId) => {
+  const addReading = (
+    m: ProductMetric,
+    values: ReadingValues,
+    source?: MetricSourceId
+  ): boolean => {
     const base = currentMetrics().find((x) => x.id === m.id);
-    if (!base) return;
+    if (!base) return false;
     const { metric, replaced, kept } = withReading(
       base,
       { id: `${READING_ID_PREFIX}${nanoid(8)}`, ...values, origin: source ?? "typed" },
       new Date().toISOString()
     );
-    if (!kept) return setProblem(READING_TOO_OLD);
-    if (jsonBytes(metric) > ENTITY_ROW_MAX_BYTES) return setProblem(TOO_BIG);
+    if (!kept) return refuse(READING_TOO_OLD);
+    if (jsonBytes(metric) > ENTITY_ROW_MAX_BYTES) return refuse(TOO_BIG);
     putMetrics([metric]);
     record(EBM_DASHBOARD_ACTIONS.READING_ADDED, m.id, {
       metricId: m.id,
@@ -377,11 +386,12 @@ export function EbmDashboardClient() {
     done(
       `${replaced ? "Replaced" : "Added"} the reading of ${values.date}: ${formatMetric(values.value, m.unit)}.`
     );
+    return true;
   };
 
-  const importReadings = (m: ProductMetric, rs: ReadingValues[]) => {
+  const importReadings = (m: ProductMetric, rs: ReadingValues[]): boolean => {
     const before = currentMetrics().find((x) => x.id === m.id);
-    if (!before) return;
+    if (!before) return false;
     const {
       metric: next,
       kept,
@@ -391,8 +401,8 @@ export function EbmDashboardClient() {
       rs.map((r) => ({ id: `${READING_ID_PREFIX}${nanoid(8)}`, ...r, origin: "typed" as const })),
       new Date().toISOString()
     );
-    if (kept === 0) return setProblem(READING_TOO_OLD);
-    if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) return setProblem(TOO_BIG);
+    if (kept === 0) return refuse(READING_TOO_OLD);
+    if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) return refuse(TOO_BIG);
     undoable({
       label: `Added ${kept} ${kept === 1 ? "reading" : "readings"} to “${m.name}”`,
       apply: () => putMetrics([next]),
@@ -401,6 +411,7 @@ export function EbmDashboardClient() {
     record(EBM_DASHBOARD_ACTIONS.READING_ADDED, m.id, { metricId: m.id, readings: kept });
     done(`Added ${kept} ${kept === 1 ? "reading" : "readings"}.`);
     if (left > 0) setProblem(readingsLeftOutText(left));
+    return true;
   };
 
   const removeReading = (m: ProductMetric, r: MetricReading) => {
@@ -417,30 +428,30 @@ export function EbmDashboardClient() {
   /* ── The board ──────────────────────────────────────────────────── */
 
   const putBoard = (next: EbmBoard): boolean => {
-    if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) {
-      setProblem(TOO_BIG);
-      return false;
-    }
+    if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) return refuse(TOO_BIG);
     store().upsertEbmBoard(next);
     return true;
   };
 
-  const saveGoal = (values: { goal?: string; why?: string }) => {
-    if (!putBoard(withStrategicGoal(currentBoard(), values, new Date().toISOString()))) return;
+  const saveGoal = (values: { goal?: string; why?: string }): boolean => {
+    if (!putBoard(withStrategicGoal(currentBoard(), values, new Date().toISOString()))) {
+      return false;
+    }
     log(EBM_DASHBOARD_ACTIONS.STRATEGIC_GOAL_SET, {
       goal: Boolean(values.goal),
       why: Boolean(values.why),
     });
     done(values.goal ? "The strategic goal is saved." : "The strategic goal is cleared.");
+    return true;
   };
 
-  const recordReview = (values: ReviewValues) => {
+  const recordReview = (values: ReviewValues): boolean => {
     const pool = reviewPool(currentMetrics());
     const id = `${pool.exampleOnly ? "example-ebm-" : ""}${REVIEW_ID_PREFIX}${nanoid(8)}`;
     const review = newReview(id, values, pool.byArea);
     const next = withReview(currentBoard(), review, new Date().toISOString());
-    if (!holdsReview(next, review.id)) return setProblem(REVIEW_TOO_OLD);
-    if (!putBoard(next)) return;
+    if (!holdsReview(next, review.id)) return refuse(REVIEW_TOO_OLD);
+    if (!putBoard(next)) return false;
     if (!pool.exampleOnly) {
       log(EBM_DASHBOARD_ACTIONS.REVIEW_RECORDED, {
         reviewId: review.id,
@@ -450,6 +461,7 @@ export function EbmDashboardClient() {
       cheer(TOOL_ID, "milestone");
     }
     done(`Review recorded: focus on ${AREA_LABEL[review.focus]}.`);
+    return true;
   };
 
   /* ── Example ────────────────────────────────────────────────────── */

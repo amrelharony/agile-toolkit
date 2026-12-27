@@ -26,7 +26,8 @@ export function LadderCard({
   onSave,
 }: {
   ladder: GoalLadder;
-  onSave: (values: { goal?: string; why?: string }) => void;
+  /** Whether it was saved: a refused goal stays in its form. */
+  onSave: (values: { goal?: string; why?: string }) => boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const goalRef = useRef<HTMLDivElement>(null);
@@ -43,8 +44,7 @@ export function LadderCard({
           <StrategicForm
             initial={{ goal: ladder.strategic?.goal ?? "", why: ladder.strategic?.why ?? "" }}
             onSave={(v) => {
-              onSave(v);
-              show(false);
+              if (onSave(v)) show(false);
             }}
             onCancel={() => show(false)}
           />

@@ -37,12 +37,17 @@ export function ReviewPanel({
   reviews: readonly EbmReview[];
   today: string;
   suggest: () => RuleReview;
-  onRecord: (values: ReviewValues) => void;
+  /** Whether it was saved: a refused review stays in its form. */
+  onRecord: (values: ReviewValues) => boolean;
 }) {
   const form = useItemForm<ReviewDraft, ReviewValues, ReviewField>({
     initial: { date: today, focus: "", note: "" },
     validate: (d) => validateReview(d, today),
-    onSave: onRecord,
+    onSave: (values) => {
+      if (onRecord(values)) form.reset();
+    },
+    resetOnSave: false,
+    follow: false,
   });
   const { draft, update, errors } = form;
   useDraftDay(form, "date", today);
