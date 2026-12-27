@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
+import { AmrBeside } from "@/components/shared/amr-still";
+import { AMR_NEXT_STEP } from "@/lib/mascot/pictures/next-step";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { getNextStepRule, type NextStep, type NextStepRule } from "@/lib/tools/next-steps";
@@ -66,7 +68,7 @@ export function NextStepCard({ toolId, page }: { toolId: string; page?: NextStep
       aria-labelledby={`next-step-${step.id}`}
       className="mt-8 flex flex-col gap-3 rounded-lg border border-accent/30 bg-accent/5 p-4 sm:flex-row sm:items-center"
     >
-      <div className="min-w-0 flex-1">
+      <AmrBeside picture={AMR_NEXT_STEP} aside className="min-w-0 flex-1">
         <p className="text-xs font-semibold uppercase tracking-wide text-accent">
           {preview ? "Next step for your own data" : "Next step"}
         </p>
@@ -79,7 +81,7 @@ export function NextStepCard({ toolId, page }: { toolId: string; page?: NextStep
             This step reads what you&apos;ve saved, not the example.
           </p>
         )}
-      </div>
+      </AmrBeside>
       <Link
         href={step.href}
         className="inline-flex min-h-9 shrink-0 items-center pointer-coarse:min-h-11 gap-1.5 self-start rounded-md border border-accent/40 bg-card px-3 text-sm font-medium text-accent transition-colors hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:self-center"

@@ -66,6 +66,8 @@ import {
 import { readPracticePlans, readStanceReadings } from "@/lib/coaching/rows";
 import { COACHING_STUDIO_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_CHARTER } from "@/lib/mascot/pictures/charter";
+import { AMR_LOW_MOOD } from "@/lib/mascot/pictures/low-mood";
 import { COACHING_RECORDS_NOTICE } from "@/lib/site/coaching-disclosure";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -533,6 +535,7 @@ export function CoachingStudioClient() {
               {sessions.length === 0 ? (
                 <>
                   <EmptyState
+                    picture={AMR_LOW_MOOD}
                     icon={Sprout}
                     action={
                       hasExample ? undefined : (
@@ -638,6 +641,7 @@ export function CoachingStudioClient() {
               {agreements.length === 0 ? (
                 <>
                   <EmptyState
+                    picture={AMR_CHARTER}
                     icon={Handshake}
                     action={
                       hasExample ? undefined : (

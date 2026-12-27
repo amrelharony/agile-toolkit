@@ -29,6 +29,7 @@ import { Input } from "@/components/ui/input";
 import { generateQualityCostPrompts } from "@/lib/ai-prompts/quality-cost";
 import { QUALITY_COST_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_QUALITY_COST } from "@/lib/mascot/pictures/quality-cost";
 import {
   COST_CATEGORIES,
   COST_CATEGORY_LABEL,
@@ -447,6 +448,7 @@ export function QualityCostClient() {
 
         {periods.length === 0 ? (
           <EmptyState
+            picture={AMR_QUALITY_COST}
             icon={DollarSign}
             action={<LoadExampleButton onLoad={() => setExample(buildExample())} />}
           >
@@ -627,6 +629,7 @@ export function QualityCostClient() {
                 </ChartFigure>
               ) : (
                 <NotEnoughData
+                  amr
                   have={scored}
                   need={CHART_MIN_POINTS}
                   unit={["quarter with a failure share", "quarters with a failure share"]}

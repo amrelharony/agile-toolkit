@@ -10,6 +10,7 @@ import { ActionRow } from "@/components/shared/action-row";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
@@ -47,6 +48,8 @@ import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { cusum } from "@/lib/analytics/changepoint";
+import { AMR_NEEDS_AN_OWNER } from "@/lib/mascot/pictures/needs-an-owner";
+import { AMR_PLAN_AHEAD } from "@/lib/mascot/pictures/plan-ahead";
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation";
 import { useDraftDay, useToday } from "@/hooks/use-today";
 // Which shift a page is credited to: shared with the agent's log_page.
@@ -824,9 +827,15 @@ export function OncallRosterClient() {
 
         <SectionCard title="Log a page" icon={Phone} titleSize="lg">
           {!active ? (
-            <p className="text-xs text-sub italic">
-              No active shift covers right now. Add a shift covering today before logging pages.
-            </p>
+            <div className="flex items-center gap-3">
+              {/* With no shift at all, the empty state below has him. */}
+              {state.shifts.length > 0 && (
+                <AmrStill picture={AMR_NEEDS_AN_OWNER} size="sm" decorative />
+              )}
+              <p className="min-w-0 text-xs text-sub italic">
+                No active shift covers right now. Add a shift covering today before logging pages.
+              </p>
+            </div>
           ) : (
             <div className="space-y-3">
               {onCall.length === 1 ? (
@@ -900,7 +909,7 @@ export function OncallRosterClient() {
       </div>
 
       {state.shifts.length === 0 ? (
-        <EmptyState icon={Calendar}>
+        <EmptyState picture={AMR_PLAN_AHEAD} icon={Calendar}>
           No shifts yet. Add an oncall shift above to start tracking pages and burnout signals.
         </EmptyState>
       ) : (

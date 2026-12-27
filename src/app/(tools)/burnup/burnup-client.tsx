@@ -24,6 +24,7 @@ import { useChartHeight } from "@/hooks/use-chart-height";
 import { generateBurnupPrompts } from "@/lib/ai-prompts/burnup";
 import { BURNUP_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger, type HistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_BURNUP } from "@/lib/mascot/pictures/burnup";
 import { useToolSonification } from "@/lib/sonification/use-sonification";
 import {
   burnSeries,
@@ -640,6 +641,7 @@ export function BurnupClient() {
         example={exampleBurnup}
         renderEmpty={({ onCreate, onLoadExample }) => (
           <EmptyState
+            picture={AMR_BURNUP}
             icon={TrendingUp}
             padding="xl"
             action={

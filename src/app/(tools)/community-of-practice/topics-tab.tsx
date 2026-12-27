@@ -17,6 +17,7 @@ import Link from "@/components/motion/transition-link";
 import { Minus, Plus, Trash2, Vote } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { SourceLink } from "@/components/handoff/source-link";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ResortChip } from "@/components/shared/resort-chip";
@@ -47,6 +48,7 @@ import {
   withTopicStatus,
 } from "@/lib/community/model";
 import { COMMUNITY_OF_PRACTICE_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { COMMUNITY_TOPICS_AI_LINE } from "@/lib/site/community-disclosure";
 import {
   COMMUNITY_TOPIC_STATUSES,
@@ -510,10 +512,12 @@ export function TopicsTab({
         Topic backlog
       </h3>
       {topics.length === 0 ? (
-        <p className="text-sm text-sub">
-          No topics yet. Use Add topic or {ai.available ? IDEAS_LABEL : IDEAS_FALLBACK_LABEL} above.
-          Open questions sent from Training Planner land here too.
-        </p>
+        <AmrBeside picture={AMR_NOTHING_YET}>
+          <p className="text-sm text-sub">
+            No topics yet. Use Add topic or {ai.available ? IDEAS_LABEL : IDEAS_FALLBACK_LABEL}{" "}
+            above. Open questions sent from Training Planner land here too.
+          </p>
+        </AmrBeside>
       ) : (
         <ul
           aria-label={`Topics of ${c.name}`}

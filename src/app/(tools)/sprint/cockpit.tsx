@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ExportButton } from "@/components/shared/export-button";
 import { ExampleNotice } from "@/components/tool-frame/example-data";
 import {
@@ -46,6 +47,8 @@ import { updateSeries, updateSprint } from "@/lib/sprints/store";
 import { cadenceCalendar, nextCeremonies, type CeremonyCadence } from "@/lib/sprints/cadence";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_CLOSE_THE_SPRINT } from "@/lib/mascot/pictures/close-the-sprint";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import {
@@ -428,6 +431,21 @@ function CockpitBody({
   const day = dayForDate(sprint, today);
   const ended = day !== null && day > sprintLengthDays(sprint);
   const boardHref = readOnly ? "/kanban" : sprintHref("/kanban", sprint.id);
+  // Amr shows one thing at a time: the goal at risk (its own card), else the
+  // sprint's end or its last story done, else a clear road under Blockers.
+  const flagged = data.risk.applies && data.risk.level !== "none";
+  const allDone =
+    data.risk.applies &&
+    data.burndown.source === "stories" &&
+    data.progress.remaining <= 0 &&
+    data.burndown.unpointedOpen === 0;
+  const verdictPicture = flagged
+    ? undefined
+    : data.risk.notApplicable === "over"
+      ? AMR_CLOSE_THE_SPRINT
+      : allDone
+        ? AMR_ALL_DONE
+        : undefined;
 
   // The report's rating row is the tile's.
   const report = useMemo(
@@ -486,9 +504,14 @@ function CockpitBody({
         onReopen={(s) => commands?.reopen(s)}
       />
 
-      <p className="text-sm font-medium text-text" data-cockpit-verdict>
-        {verdict}
-      </p>
+      <div className="flex items-center gap-3">
+        {verdictPicture && (
+          <AmrStill picture={verdictPicture} size={compact ? "xs" : "sm"} decorative />
+        )}
+        <p className="min-w-0 flex-1 text-sm font-medium text-text" data-cockpit-verdict>
+          {verdict}
+        </p>
+      </div>
 
       <CockpitRisk
         risk={data.risk}
@@ -541,6 +564,7 @@ function CockpitBody({
             blockedStories={data.blockedStories}
             today={today}
             boardHref={boardHref}
+            amr={!flagged && !verdictPicture}
           />
         </div>
       )}

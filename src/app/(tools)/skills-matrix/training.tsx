@@ -5,9 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { AmrStill } from "@/components/shared/amr-still";
 import { DayInput } from "@/components/shared/day-input";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PersonPicker } from "@/components/team/person-picker";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
 import { findRosterMember } from "@/lib/team/names";
 import { isIsoDate } from "@/lib/sprints/calendar";
 import type { Validation } from "@/lib/utils/form";
@@ -298,11 +300,17 @@ export function TrainingPlan({
           </ul>
         </div>
       ) : (
-        <p className="text-sm text-sub">
-          {atRisk === 0
-            ? "No skill is at risk, so there's nothing to suggest."
-            : "No more pairs to suggest: rate the people still Not rated, or the plan already covers the skills at risk."}
-        </p>
+        <div className="flex items-center gap-3">
+          {/* A skill nobody has rated yet isn't known to be safe. */}
+          {atRisk === 0 && !coverage.some((c) => c.notRatedYet) && (
+            <AmrStill picture={AMR_CLEAR_ROAD} size="sm" decorative />
+          )}
+          <p className="min-w-0 text-sm text-sub">
+            {atRisk === 0
+              ? "No skill is at risk, so there's nothing to suggest."
+              : "No more pairs to suggest: rate the people still Not rated, or the plan already covers the skills at risk."}
+          </p>
+        </div>
       )}
 
       <div className="space-y-2">

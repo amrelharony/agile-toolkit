@@ -202,8 +202,10 @@ describe("the Scenes tab's thumbnails", () => {
 });
 
 describe("public/mascot", () => {
-  it("holds the sheet, the waiting frame, the packs and the thumbnails, nothing else: the art sources never ship", () => {
+  it("holds the sheet, the waiting frame, the packs, the thumbnails and the screen pictures, nothing else: the art sources never ship", () => {
     const expected = [
+      // The screen pictures' folder: test/design/amr-pictures.test.ts names every file in it.
+      "pics",
       MASCOT_SPRITE_URL,
       MASCOT_WAITING_URL,
       ...Object.values(PACKS).flatMap((p) => [p.src, p.src2x]),

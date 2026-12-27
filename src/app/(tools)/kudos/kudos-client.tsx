@@ -50,6 +50,7 @@ import {
 } from "@/lib/kudos/llm";
 import { dispatch as dispatchGamification } from "@/lib/gamification/engine";
 import { recordOutcome } from "@/lib/gamification/ledger";
+import { AMR_WELL_PLAYED } from "@/lib/mascot/pictures/well-played";
 import { useKudosSettingsStore } from "@/lib/stores/kudos-settings-store";
 import type { Kudos, Workspace } from "@/lib/stores/workspace-types";
 import { KudosForm, type RecipientOption } from "./components/kudos-form";
@@ -848,7 +849,11 @@ export function KudosClient() {
         <div className="flex min-w-0 flex-col gap-2">
           <h2 className="text-sm font-semibold text-text">Recent kudos</h2>
           {room.kudos.length === 0 ? (
-            <EmptyState icon={Sparkles} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_WELL_PLAYED}
+              icon={Sparkles}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No kudos yet. Send the first one with the form;{" "}
               {isOwner
                 ? "it appears here for everyone in the session."

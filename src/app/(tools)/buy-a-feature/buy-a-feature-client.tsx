@@ -86,6 +86,7 @@ import {
   withRaised,
   type FeatureLedger,
 } from "@/lib/buy-a-feature/game";
+import { AMR_PLAY_MONEY } from "@/lib/mascot/pictures/play-money";
 import { DayField } from "../health-check/day-field";
 import { buildExample, type BuyAFeatureExample } from "./example";
 import { AddFeatureForm, type FeatureValues } from "./feature-form";
@@ -809,6 +810,7 @@ export function BuyAFeatureClient({
 
           {features.length === 0 ? (
             <EmptyState
+              picture={AMR_PLAY_MONEY}
               icon={CircleDollarSign}
               action={<LoadExampleButton onLoad={() => setExample(buildExample())} />}
             >

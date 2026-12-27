@@ -6,6 +6,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { ActionRow } from "@/components/shared/action-row";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
@@ -52,6 +53,8 @@ import {
   type TeamCheckId,
 } from "@/lib/team-assessments/checks";
 import { TEAM_ASSESSMENTS_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_KEPT_PRIVATE } from "@/lib/mascot/pictures/kept-private";
+import { AMR_TRAFFIC_LIGHT } from "@/lib/mascot/pictures/traffic-light";
 import {
   defaultPartner,
   isConflictView,
@@ -565,6 +568,7 @@ export function TeamAssessmentsClient() {
         {rounds.length === 0 && (
           <div ref={emptyRef} tabIndex={-1} className="outline-none">
             <EmptyState
+              picture={AMR_TRAFFIC_LIGHT}
               icon={ScanHeart}
               action={
                 busy ? (
@@ -730,9 +734,11 @@ export function TeamAssessmentsClient() {
         {views.length > 0 &&
           (presenting ? (
             viewId !== null && (
-              <p role="status" className="text-sm text-sub">
-                {HIDDEN_WHILE_PRESENTING}
-              </p>
+              <AmrBeside picture={AMR_KEPT_PRIVATE}>
+                <p role="status" className="text-sm text-sub">
+                  {HIDDEN_WHILE_PRESENTING}
+                </p>
+              </AmrBeside>
             )
           ) : (
             <JustYou

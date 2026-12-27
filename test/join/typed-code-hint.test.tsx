@@ -41,6 +41,6 @@ describe("TypedCodeHint", () => {
     ["Retro", "src/app/(tools)/retro/room/visitor-retro-room.tsx"],
   ])("the %s room shows it while it waits for a host", (name, file) => {
     const src = readFileSync(join(ROOT, file), "utf8");
-    expect(src).toMatch(new RegExp(`<TypedCodeHint code=\\{code\\} toolName="${name}"`));
+    expect(src).toMatch(new RegExp(`<TypedCodeHint\\s+code=\\{code\\}\\s+toolName="${name}"`));
   });
 });

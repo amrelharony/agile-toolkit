@@ -21,6 +21,7 @@ import { nextSprintName, sprintLabel } from "@/components/sprints/sprint-picker"
 import { generateSprintComparePrompts } from "@/lib/ai-prompts/sprint-compare";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPRINT_COMPARE_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_NO_SPRINT } from "@/lib/mascot/pictures/no-sprint";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Sprint, Story } from "@/lib/stores/workspace-types";
 import {
@@ -560,6 +561,7 @@ export function SprintCompareClient() {
   if (!example && sprints.length === 0) {
     return wrap(
       <EmptyState
+        picture={AMR_NO_SPRINT}
         icon={GitCompare}
         action={
           <div className="flex flex-wrap justify-center gap-2">

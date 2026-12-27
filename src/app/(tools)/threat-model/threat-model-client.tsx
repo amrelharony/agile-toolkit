@@ -28,6 +28,7 @@ import { Plus, Trash2, Shield, AlertTriangle } from "lucide-react";
 import { generateThreatModelPrompts } from "@/lib/ai-prompts/threat-model";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { THREAT_MODEL_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_THREAT_MODEL } from "@/lib/mascot/pictures/threat-model";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { useShallow } from "zustand/react/shallow";
@@ -684,7 +685,7 @@ export function ThreatModelClient() {
             <ThreatRow key={t.id} t={t} update={update} logUpdate={logUpdate} remove={remove} />
           ))}
         {state.threats.length === 0 && (
-          <EmptyState icon={Shield}>
+          <EmptyState picture={AMR_THREAT_MODEL} icon={Shield}>
             No threats logged yet. Add a service + STRIDE category above to start building the
             registry.
           </EmptyState>

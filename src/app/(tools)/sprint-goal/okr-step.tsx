@@ -11,6 +11,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { isExampleId } from "@/components/tool-frame/example-data";
 import type { Okr } from "@/lib/stores/workspace-types";
 import { normalizeQuarter } from "@/lib/roadmap/quarters";
+import { AMR_TARGET } from "@/lib/mascot/pictures/target";
 import { krProgressText, okrProgressLabel, resolveLinkedOkrs } from "./okr-links";
 import { focusAfterRemoval } from "./focus";
 
@@ -74,6 +75,7 @@ export function OkrStep({
 
       {okrs.length === 0 ? (
         <EmptyState
+          picture={AMR_TARGET}
           icon={BarChart3}
           padding="md"
           action={

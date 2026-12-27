@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -62,6 +63,7 @@ import { isExampleId } from "@/lib/utils/example-id";
 import { savedDay } from "@/lib/utils/formatters";
 import type { AiSource } from "@/lib/ai/task-types";
 import { CLASSIFY_MAX, interruptClassifyTask } from "@/lib/ai/tasks/interrupt-buffer.lite";
+import { AMR_INTERRUPT_BUFFER } from "@/lib/mascot/pictures/interrupt-buffer";
 import {
   EMPTY_INTERRUPT_DRAFT,
   INTERRUPT_KIND_LABEL,
@@ -174,6 +176,7 @@ export function InterruptBufferClient() {
   } else if (!selected) {
     content = (
       <EmptyState
+        picture={AMR_INTERRUPT_BUFFER}
         icon={Zap}
         action={
           <div className="flex flex-wrap items-end justify-center gap-2">
@@ -596,13 +599,15 @@ export function BufferBoard({
             />
           )}
           {mine.length === 0 ? (
-            <p
-              className="text-sm text-sub focus:outline-none"
-              tabIndex={-1}
-              data-field="no-interrupts"
-            >
-              Nothing logged in {sprint.name} yet. Log each piece of unplanned work as it lands.
-            </p>
+            <AmrBeside picture={AMR_INTERRUPT_BUFFER}>
+              <p
+                className="text-sm text-sub focus:outline-none"
+                tabIndex={-1}
+                data-field="no-interrupts"
+              >
+                Nothing logged in {sprint.name} yet. Log each piece of unplanned work as it lands.
+              </p>
+            </AmrBeside>
           ) : (
             <ul
               className="divide-y divide-border rounded-lg border border-border"

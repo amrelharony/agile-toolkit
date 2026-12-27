@@ -61,6 +61,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BacklogItem, PrioritizationItem, Workspace } from "@/lib/stores/workspace-types";
 import type { PromptDefinition } from "@/lib/ai-prompts/types";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import type { AmrPicture } from "@/lib/mascot/pictures/picture";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { undoable } from "@/lib/utils/undoable";
 import { hasExampleItems, isExampleId } from "@/lib/utils/example-id";
@@ -132,6 +133,8 @@ export interface MethodToolConfig {
   title: string;
   description: string;
   icon: LucideIcon;
+  /** What Amr shows beside the empty state's text. */
+  picture: AmrPicture;
   /** "idea" / "ideas", for counts and copy. */
   noun: { one: string; many: string };
   /** The title field's label ("Idea or experiment"). */
@@ -1009,6 +1012,7 @@ export function MethodTool({ config }: { config: MethodToolConfig }) {
 
         {ranked.length === 0 ? (
           <EmptyState
+            picture={config.picture}
             icon={config.icon}
             action={
               config.buildExample ? (

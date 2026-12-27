@@ -35,6 +35,7 @@ import { forwardRef, useCallback, useEffect, useId, useMemo, useRef, useState } 
 import { Dices, Eye, Lock, Play, RotateCcw, Square } from "lucide-react";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
 import { SectionItemsCard } from "@/components/sectioned/section-items-card";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -64,6 +65,7 @@ import {
 } from "@/lib/know-each-other/game";
 import type { KnowSettings } from "@/lib/know-each-other/state";
 import { plural } from "@/lib/know-each-other/words";
+import { AMR_WELL_PLAYED } from "@/lib/mascot/pictures/well-played";
 import { QUIZ_CAPS } from "@/lib/quiz/limits";
 import { liveQuiz } from "@/lib/quiz/live";
 import type { PracticeState, PracticeSummary } from "@/lib/quiz/practice";
@@ -641,21 +643,25 @@ const GameOver = forwardRef<
   const { deck, cards, score } = stage;
   return (
     <section aria-labelledby={headingId} className="min-w-0 space-y-2">
-      <h3
-        ref={ref}
-        id={headingId}
-        tabIndex={-1}
-        className="text-lg font-semibold text-text outline-none"
-      >
-        Game over
-      </h3>
-      <p className="text-sm text-text">
-        {score
-          ? score.of > 0
-            ? `The room got ${score.right} of ${score.of} right.`
-            : "Nothing was scored this time."
-          : `${plural(cards.length, "fact")} played.`}
-      </p>
+      <AmrBeside picture={AMR_WELL_PLAYED}>
+        <div className="space-y-2">
+          <h3
+            ref={ref}
+            id={headingId}
+            tabIndex={-1}
+            className="text-lg font-semibold text-text outline-none"
+          >
+            Game over
+          </h3>
+          <p className="text-sm text-text">
+            {score
+              ? score.of > 0
+                ? `The room got ${score.right} of ${score.of} right.`
+                : "Nothing was scored this time."
+              : `${plural(cards.length, "fact")} played.`}
+          </p>
+        </div>
+      </AmrBeside>
       {deck.example ? (
         <>
           <p className="text-sm text-sub">

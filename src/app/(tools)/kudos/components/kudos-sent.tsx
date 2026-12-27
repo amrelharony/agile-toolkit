@@ -10,7 +10,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Download, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { InkMoment } from "@/components/ink/ink-moment";
+import { AmrBeside } from "@/components/shared/amr-still";
+import { AMR_SEND_IT_YOURSELF } from "@/lib/mascot/pictures/send-it-yourself";
 import type { Kudos } from "@/lib/stores/workspace-types";
 import { cardLink } from "@/lib/kudos/card-link";
 import {
@@ -101,23 +102,23 @@ export function KudosSent({ kudos, kept, onDone }: Props) {
       aria-labelledby="kudos-sent-title"
       className="flex flex-col gap-4 rounded-lg border border-accent/40 bg-surface p-4"
     >
-      {/* An ink moment: a heart drawn once by the heading, which says it's sent. */}
-      <div className="flex items-start gap-2">
-        <InkMoment mark="heart" className="mt-0.5" />
-        <h2
-          id="kudos-sent-title"
-          ref={headingRef}
-          tabIndex={-1}
-          className="min-w-0 text-base font-semibold text-text focus:outline-none"
-        >
-          Your kudos for {kudos.toName} is ready
-        </h2>
-      </div>
-      <p role="status" className="text-sm text-text">
-        {kept
-          ? "A copy is kept in this browser. Send the link or the image to pass it on."
-          : "Nothing was saved. Send the link or the image to pass it on."}
-      </p>
+      <AmrBeside picture={AMR_SEND_IT_YOURSELF} size="md">
+        <div className="flex flex-col gap-2">
+          <h2
+            id="kudos-sent-title"
+            ref={headingRef}
+            tabIndex={-1}
+            className="min-w-0 break-words text-base font-semibold text-text focus:outline-none"
+          >
+            Your kudos for {kudos.toName} is ready
+          </h2>
+          <p role="status" className="text-sm text-text">
+            {kept
+              ? "A copy is kept in this browser. Send the link or the image to pass it on."
+              : "Nothing was saved. Send the link or the image to pass it on."}
+          </p>
+        </div>
+      </AmrBeside>
       {/* On a touch screen the link and Copy link / Share come first, right
           under the heading: the card is at least a face tall (423 px) and both
           faces stack below 640 px of panel, so they sat a screen or more below

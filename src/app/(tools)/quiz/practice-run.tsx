@@ -16,7 +16,9 @@ import { useEffect, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { RotateCcw, Target } from "lucide-react";
 import { PracticeRunner } from "@/components/quiz/practice-runner";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
+import { AMR_WELL_PLAYED } from "@/lib/mascot/pictures/well-played";
 import type { QuizGame } from "@/lib/quiz/game";
 import type { PracticeState, PracticeSummary } from "@/lib/quiz/practice";
 import { builtInLink } from "@/lib/quiz-tool/links";
@@ -127,22 +129,27 @@ export function PracticeRun({
 
   return (
     <section aria-labelledby="quiz-practice-end" className="min-w-0 space-y-4">
-      <h3
-        ref={endRef}
-        id="quiz-practice-end"
-        tabIndex={-1}
-        className="text-lg font-semibold text-text outline-none"
-      >
-        {summary.of > 0
-          ? `${summary.right} of ${summary.of} right`
-          : "Nothing was scored this time"}
-      </h3>
-      {summary.left > 0 && (
-        <p className="text-sm text-sub">
-          You finished with {summary.left} {summary.left === 1 ? "question" : "questions"} to go.
-        </p>
-      )}
-      {saveLine && <p className="text-sm text-sub">{saveLine}</p>}
+      <AmrBeside picture={AMR_WELL_PLAYED} size="md">
+        <div className="space-y-2">
+          <h3
+            ref={endRef}
+            id="quiz-practice-end"
+            tabIndex={-1}
+            className="text-lg font-semibold text-text outline-none"
+          >
+            {summary.of > 0
+              ? `${summary.right} of ${summary.of} right`
+              : "Nothing was scored this time"}
+          </h3>
+          {summary.left > 0 && (
+            <p className="text-sm text-sub">
+              You finished with {summary.left} {summary.left === 1 ? "question" : "questions"} to
+              go.
+            </p>
+          )}
+          {saveLine && <p className="text-sm text-sub">{saveLine}</p>}
+        </div>
+      </AmrBeside>
 
       {rows.length > 0 && (
         <div className="min-w-0 overflow-x-auto">

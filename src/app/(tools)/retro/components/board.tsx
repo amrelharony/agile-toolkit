@@ -61,6 +61,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { InkMoment } from "@/components/ink/ink-moment";
 import { Button } from "@/components/ui/button";
+import { AmrStill } from "@/components/shared/amr-still";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ExportButton } from "@/components/shared/export-button";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
@@ -68,6 +69,7 @@ import { ExampleNotice, hasExampleItems, isExampleId } from "@/components/tool-f
 import { generateRetroPrompts } from "@/lib/ai-prompts/retro";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { retroColumnFor } from "@/lib/handoffs/targets/retro-board";
+import { AMR_NEEDS_AN_OWNER } from "@/lib/mascot/pictures/needs-an-owner";
 import { retroVotes, type RetroVotes } from "@/lib/retro/board";
 import {
   boardTimerLeft,
@@ -1097,6 +1099,8 @@ export function Board({
   const actionCount = drawn.filter((c) => c.isActionItem).length;
   const gridClass = columnGridClass(state.format.columns.length);
   const verdict = retroVerdict({ ...state, cards: drawn }, facts);
+  const unowned =
+    state.phase === "actions" && drawn.some((c) => c.isActionItem && !(c.assignee ?? "").trim());
 
   return (
     <ToolPageWrapper
@@ -1189,24 +1193,27 @@ export function Board({
         )}
 
         {/* ── Verdict and phase hint ───────────────────────── */}
-        <div className="space-y-1 px-1">
-          <p className="text-sm font-medium text-text">{verdict}</p>
-          <p className="text-xs text-sub">
-            {phaseDescription(state.phase, budget)}
-            {state.phase === "discuss" && (
-              <span className="ml-2 text-accent">
-                Cards sorted by votes — click a card to mark it as discussing.
-              </span>
-            )}
-            {state.phase === "write" && hasVotes && (
-              <span className="ml-2 text-accent">Votes cast so far are kept.</span>
-            )}
-            {roomHidden && (
-              <span className="ml-2 text-accent">
-                Everyone&apos;s cards stay hidden until you move to Vote, on this screen too.
-              </span>
-            )}
-          </p>
+        <div className="flex items-center gap-3 px-1">
+          {unowned && <AmrStill picture={AMR_NEEDS_AN_OWNER} size="sm" decorative />}
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="text-sm font-medium text-text">{verdict}</p>
+            <p className="text-xs text-sub">
+              {phaseDescription(state.phase, budget)}
+              {state.phase === "discuss" && (
+                <span className="ml-2 text-accent">
+                  Cards sorted by votes — click a card to mark it as discussing.
+                </span>
+              )}
+              {state.phase === "write" && hasVotes && (
+                <span className="ml-2 text-accent">Votes cast so far are kept.</span>
+              )}
+              {roomHidden && (
+                <span className="ml-2 text-accent">
+                  Everyone&apos;s cards stay hidden until you move to Vote, on this screen too.
+                </span>
+              )}
+            </p>
+          </div>
         </div>
 
         {/* ── The Surprise plan's opening or closing ──────── */}

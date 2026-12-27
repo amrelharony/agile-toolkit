@@ -65,6 +65,7 @@ import {
 } from "@/lib/feedback-studio/state";
 import { feedbackStudioState, updateFeedbackStudio } from "@/lib/feedback-studio/store";
 import { FEEDBACK_STUDIO_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_RFC } from "@/lib/mascot/pictures/rfc";
 import type { VoteCrypto } from "@/lib/realtime/vote-room/crypto";
 import {
   FEEDBACK_ANSWER_TOO_LINE,
@@ -526,7 +527,11 @@ export function AskTab({
           </div>
         )}
         {asks.length === 0 ? (
-          <EmptyState icon={Users} action={<LoadExampleButton onLoad={onLoadExample} />}>
+          <EmptyState
+            picture={AMR_RFC}
+            icon={Users}
+            action={<LoadExampleButton onLoad={onLoadExample} />}
+          >
             No rounds yet. Set one up above, or load an example.
           </EmptyState>
         ) : (

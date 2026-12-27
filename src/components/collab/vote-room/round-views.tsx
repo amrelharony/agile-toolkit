@@ -204,9 +204,12 @@ export function RoundAnswerForm({
 export function LiveRoundResults({
   room,
   focusHeading = false,
+  amr = false,
 }: {
   room: VoteRoom;
   focusHeading?: boolean;
+  /** Amr beside "Results", where they were just revealed. */
+  amr?: boolean;
 }) {
   const spec = room.spec;
   const revealed = room.revealedRound;
@@ -219,6 +222,7 @@ export function LiveRoundResults({
         minN={room.minN}
         ballots={room.ballots}
         focusHeading={focusHeading}
+        amr={amr}
       />
     );
   }
@@ -230,6 +234,7 @@ export function LiveRoundResults({
         minN={room.minN}
         ballots={room.ballots}
         focusHeading={focusHeading}
+        amr={amr}
       />
     );
   }
@@ -241,6 +246,7 @@ export function LiveRoundResults({
         minN={room.minN}
         ballots={room.ballots}
         focusHeading={focusHeading}
+        amr={amr}
       />
     );
   }
@@ -252,6 +258,7 @@ export function LiveRoundResults({
         minN={room.minN}
         ballots={room.ballots}
         focusHeading={focusHeading}
+        amr={amr}
       />
     );
   }
@@ -262,6 +269,7 @@ export function LiveRoundResults({
         revealed={revealed.rows}
         ballots={room.ballots}
         focusHeading={focusHeading}
+        amr={amr}
       />
     );
   }
@@ -272,6 +280,7 @@ export function LiveRoundResults({
         revealed={revealed.value}
         minN={room.minN}
         focusHeading={focusHeading}
+        amr={amr}
       />
     );
   }

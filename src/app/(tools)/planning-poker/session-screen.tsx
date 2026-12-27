@@ -31,6 +31,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { SectionCard } from "@/components/shared/section-card";
+import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { IconButton } from "@/components/ui/icon-button";
@@ -56,6 +57,9 @@ import {
   type Consensus,
   type ConsensusLevel,
 } from "@/lib/estimation/consensus";
+import { AMR_CARD_FAN } from "@/lib/mascot/pictures/card-fan";
+import { AMR_FAR_APART } from "@/lib/mascot/pictures/far-apart";
+import { AMR_WAITING_FOR_HOST } from "@/lib/mascot/pictures/waiting-for-host";
 import { AcceptEstimate } from "./accept-estimate";
 import { AddStoryForm } from "./add-story-form";
 import { CardReferencePanel } from "./card-reference";
@@ -736,6 +740,7 @@ export function SessionScreen({
         onOpenChange={setConfirmLeaveOpen}
         title="Leave this session?"
         description={leaveDescription}
+        picture={leaveClearsSession ? undefined : null}
         confirmLabel="Leave session"
         tone={leaveClearsSession || isHost ? "danger" : "default"}
         onConfirm={onLeave}
@@ -749,6 +754,7 @@ export function SessionScreen({
           }}
           title={removeTarget ? `Remove ${removeTarget.name} from the room?` : "Remove?"}
           description="They leave the room and their vote is dropped. Anyone with the link can still come back under another name; to keep someone out, end the room and share a new link."
+          picture={null}
           confirmLabel="Remove"
           onConfirm={() => {
             const target = removeTarget;
@@ -860,7 +866,12 @@ export function SessionScreen({
               </CardContent>
             </Card>
           ) : (
-            <EmptyState icon={ListPlus} padding="md" className="border-border">
+            <EmptyState
+              picture={isHost ? AMR_CARD_FAN : AMR_WAITING_FOR_HOST}
+              icon={ListPlus}
+              padding="md"
+              className="border-border"
+            >
               {isHost
                 ? "Add a story to begin estimating: type it in the queue, or paste a list."
                 : "Waiting for the host to add a story."}
@@ -941,12 +952,16 @@ export function SessionScreen({
                           tone ? CONSENSUS_TONES[tone].box : "border-border bg-surface-deep"
                         }`}
                       >
-                        <span
-                          aria-hidden="true"
-                          className={`mt-1.5 h-3 w-3 rounded-full shrink-0 ${
-                            tone ? CONSENSUS_TONES[tone].dot : "bg-sub"
-                          }`}
-                        />
+                        {tone === "spread" ? (
+                          <AmrStill picture={AMR_FAR_APART} size="sm" decorative />
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className={`mt-1.5 h-3 w-3 rounded-full shrink-0 ${
+                              tone ? CONSENSUS_TONES[tone].dot : "bg-sub"
+                            }`}
+                          />
+                        )}
                         <div className="flex min-w-0 flex-col gap-0.5">
                           {consensusTag && (
                             <span

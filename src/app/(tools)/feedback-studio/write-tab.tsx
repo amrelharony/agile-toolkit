@@ -59,6 +59,7 @@ import { undoable } from "@/lib/utils/undoable";
 import { Chip, Panel } from "./fields";
 import { dayLabel } from "./markdown";
 import type { RewriteSuggestion } from "@/lib/feedback-studio/rewrite";
+import { AMR_NOTES_IN } from "@/lib/mascot/pictures/notes-in";
 
 const RewritePanel = dynamic(() => import("./rewrite-panel").then((m) => m.RewritePanel), {
   loading: () => <p className="text-sm text-sub">Loading Ask Amr…</p>,
@@ -666,7 +667,11 @@ export function WriteTab({
 
       <Panel id={`${uid}-notes`} title="Your notes" headingRef={listHeading}>
         {notes.length === 0 ? (
-          <EmptyState icon={Pencil} action={<LoadExampleButton onLoad={onLoadExample} />}>
+          <EmptyState
+            picture={AMR_NOTES_IN}
+            icon={Pencil}
+            action={<LoadExampleButton onLoad={onLoadExample} />}
+          >
             No feedback notes yet. Pick a model above, or load an example.
           </EmptyState>
         ) : (

@@ -40,6 +40,9 @@ import {
 import { LS_DOC_ID } from "@/lib/liberating-structures/doc";
 import { onRunStarted } from "@/lib/liberating-structures/run-events";
 import { readRunHeads, type WorkshopRunHead } from "@/lib/liberating-structures/run-head";
+import { AMR_FAVOURITES } from "@/lib/mascot/pictures/favourites";
+import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import type { CeremonyKind } from "@/lib/sprints/cadence";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { LsFavorite, Workspace, WorkshopRun } from "@/lib/stores/workspace-types";
@@ -830,6 +833,8 @@ export function LiberatingStructuresClient() {
         </div>
         {shownFavorites.length === 0 ? (
           <EmptyState
+            // With no match below as well, that one has him.
+            picture={matches.length > 0 ? AMR_FAVOURITES : undefined}
             icon={Heart}
             padding="md"
             action={<LoadExampleButton onLoad={loadExample} label="Load an example retro plan" />}
@@ -884,7 +889,7 @@ export function LiberatingStructuresClient() {
             >
               Runs (0)
             </h2>
-            <EmptyState icon={ClipboardList} padding="md">
+            <EmptyState picture={AMR_NOTHING_YET} icon={ClipboardList} padding="md">
               No runs left. Open a card that keeps results and press Start a run.
             </EmptyState>
           </section>
@@ -894,6 +899,7 @@ export function LiberatingStructuresClient() {
       {/* Card grid */}
       {matches.length === 0 ? (
         <EmptyState
+          picture={AMR_NO_MATCH_FILTER}
           action={
             <div className="flex flex-wrap justify-center gap-2">
               {relax && (

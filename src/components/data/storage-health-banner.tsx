@@ -1,7 +1,9 @@
 "use client";
 
 import { AlertTriangle, Download, RotateCw, X } from "lucide-react";
+import { AmrStill } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
+import { AMR_BACKUP } from "@/lib/mascot/pictures/backup";
 import { useStorageHealth } from "@/lib/stores/storage-health";
 import { downloadBackup } from "@/lib/data/download-backup";
 import { PAGE_SYNC_HELD, RESTORE_HELD } from "@/lib/sync/restore-account";
@@ -74,7 +76,7 @@ export function StorageHealthBanner() {
       {notSaving && (
         <div role="alert" className={ROW}>
           <div className={WORDS}>
-            <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+            <AmrStill picture={AMR_BACKUP} size="xs" decorative className="-my-1" />
             <p className="min-w-0 flex-1">
               <span className="font-semibold">This browser stopped saving your work.</span> Its
               storage is full or blocked, so changes will be lost when you close or reload the page.

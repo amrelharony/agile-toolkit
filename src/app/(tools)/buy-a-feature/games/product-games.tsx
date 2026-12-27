@@ -64,6 +64,9 @@ import {
 import { cheer } from "@/lib/celebrate/cheer";
 import { BUY_FEATURE_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_CRYSTAL_BALL } from "@/lib/mascot/pictures/crystal-ball";
+import { AMR_DRAWING_BOARD } from "@/lib/mascot/pictures/drawing-board";
+import { AMR_SMALL_TREE } from "@/lib/mascot/pictures/small-tree";
 import type { VoteCrypto } from "@/lib/realtime/vote-room/crypto";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -102,6 +105,12 @@ const LIST_TITLE: Readonly<Record<ProductGameKind, string>> = {
 };
 
 const ICON = { tree: TreeDeciduous, box: Package, future: Telescope } as const;
+
+const PICTURE = {
+  tree: AMR_SMALL_TREE,
+  box: AMR_DRAWING_BOARD,
+  future: AMR_CRYSTAL_BALL,
+} as const;
 
 const EMPTY_TEXT: Readonly<Record<ProductGameKind, string>> = {
   tree: "No feature trees yet. Start one for your product, then place ideas on its rings from Roots to Someday, or load an example to see one grown.",
@@ -396,7 +405,11 @@ export function ProductGames({
         )}
         {games.length === 0 ? (
           !creating && (
-            <EmptyState icon={Icon} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={PICTURE[kind]}
+              icon={Icon}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               {EMPTY_TEXT[kind]}
             </EmptyState>
           )

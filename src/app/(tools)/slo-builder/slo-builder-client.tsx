@@ -8,6 +8,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,6 +39,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { SloDefinition, SloBurn } from "@/lib/stores/workspace-types";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SLO_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_RISK_SIGN } from "@/lib/mascot/pictures/risk-sign";
 import { formatDate, todayLocalISO } from "@/lib/utils/formatters";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { budgetChartText } from "./chart-text";
@@ -459,17 +461,19 @@ export function SloBuilderClient() {
       </ActionRow>
 
       {atRiskSlos.length > 0 && (
-        <CalloutAlert tone="danger" className="mb-4">
-          <strong>Error budget alert:</strong>{" "}
-          {atRiskSlos
-            .map(({ slo, remainingPct, burned, noBudget }) =>
-              burned
-                ? `${slo.name} (BURNED)`
-                : noBudget
-                  ? `${slo.name} (no error budget)`
-                  : `${slo.name} (${remainingPct.toFixed(0)}% remaining)`
-            )
-            .join(", ")}
+        <CalloutAlert tone="danger" icon={null} className="mb-4">
+          <AmrBeside picture={AMR_RISK_SIGN} size="xs">
+            <strong>Error budget alert:</strong>{" "}
+            {atRiskSlos
+              .map(({ slo, remainingPct, burned, noBudget }) =>
+                burned
+                  ? `${slo.name} (BURNED)`
+                  : noBudget
+                    ? `${slo.name} (no error budget)`
+                    : `${slo.name} (${remainingPct.toFixed(0)}% remaining)`
+              )
+              .join(", ")}
+          </AmrBeside>
         </CalloutAlert>
       )}
 

@@ -62,6 +62,7 @@ export function Pareto({ causes }: { causes: readonly RootCauseCause[] }) {
   if (rows.length < PARETO_MIN_CAUSES) {
     return (
       <NotEnoughData
+        amr
         have={rows.length}
         need={PARETO_MIN_CAUSES}
         unit={["cause with a count", "causes with a count"]}

@@ -59,6 +59,7 @@ import type { HandoffLink } from "@/lib/handoffs/types";
 import { IMPACT_MAP_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HYPOTHESIS_TRACKER_ID, linkedTest, type LinkedTest } from "@/lib/hypotheses/model";
+import { AMR_TARGET } from "@/lib/mascot/pictures/target";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   Hypothesis,
@@ -805,7 +806,11 @@ export function ImpactMapClient() {
           <WorkspaceLoading>Loading the impact maps…</WorkspaceLoading>
         ) : maps.length === 0 ? (
           !creating && (
-            <EmptyState icon={Waypoints} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_TARGET}
+              icon={Waypoints}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No impact maps yet. Start from a goal, or from your Product Goal, then add who can
               move it, how they would act differently, and what you could build. Or load an example.
             </EmptyState>

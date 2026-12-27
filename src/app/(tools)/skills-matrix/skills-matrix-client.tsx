@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { ResetButton } from "@/components/shared/reset-button";
 import { SectionCard } from "@/components/shared/section-card";
+import { AmrStill } from "@/components/shared/amr-still";
 import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
@@ -24,6 +25,8 @@ import { useToday } from "@/hooks/use-today";
 import { generateSkillsMatrixPrompts } from "@/lib/ai-prompts/skills-matrix";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SKILLS_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_NO_TEAM } from "@/lib/mascot/pictures/no-team";
+import { AMR_TOOLBOX } from "@/lib/mascot/pictures/toolbox";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   emptySkillsMatrix,
@@ -447,10 +450,15 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
       {!preview && roster.length === 0 && (
         <p
           role="status"
-          className="flex items-start gap-2 rounded-lg border border-info/30 bg-info/10 px-4 py-2.5 text-sm text-text"
+          className="flex items-center gap-3 rounded-lg border border-info/30 bg-info/10 px-4 py-2.5 text-sm text-text"
         >
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-info" aria-hidden="true" />
-          <span>
+          {/* With no skills either, the empty state below has him. */}
+          {doc.skills.length > 0 ? (
+            <AmrStill picture={AMR_NO_TEAM} size="sm" decorative />
+          ) : (
+            <Info className="mt-0.5 h-4 w-4 shrink-0 self-start text-info" aria-hidden="true" />
+          )}
+          <span className="min-w-0">
             The matrix rates the people on your team.{" "}
             <Link href="/team" className="font-medium text-accent hover:underline">
               Add your team on the Team page
@@ -485,6 +493,7 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
 
       {doc.skills.length === 0 ? (
         <EmptyState
+          picture={AMR_TOOLBOX}
           icon={Users}
           action={!preview ? <LoadExampleButton onLoad={loadExample} /> : undefined}
         >

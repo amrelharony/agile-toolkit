@@ -2,12 +2,14 @@
 
 import { useMemo, useState, type ChangeEvent } from "react";
 import { Upload } from "lucide-react";
+import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { NpsResponse } from "@/lib/stores/workspace-types";
+import { AMR_WRONG_FIT } from "@/lib/mascot/pictures/wrong-fit";
 import type { SurveyKind } from "@/lib/nps/score";
 import { IMPORT_CAP, previewImport, type ImportRow } from "./import";
 
@@ -98,6 +100,8 @@ export function ImportPanel({
             />
           )}
         </Field>
+        {/* One of him: a problem with the rows, said below, has him instead. */}
+        {fileError && !preview.problem && <AmrStill picture={AMR_WRONG_FIT} size="sm" decorative />}
       </div>
       <Field label="Or paste rows" hint="From a spreadsheet or a CSV, header row first.">
         {(props) => (
@@ -142,7 +146,9 @@ export function ImportPanel({
       {text.trim() && (
         <div role="status" className="space-y-2 rounded-md border border-border bg-bg p-3 text-sm">
           {preview.problem ? (
-            <p className="text-danger">{preview.problem}</p>
+            <AmrBeside picture={AMR_WRONG_FIT}>
+              <p className="text-danger">{preview.problem}</p>
+            </AmrBeside>
           ) : kindMissing ? (
             <p className="text-sub">
               {rowsText(preview.rows)} read. Pick the survey to check them.

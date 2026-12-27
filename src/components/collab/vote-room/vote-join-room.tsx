@@ -25,8 +25,14 @@ import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { VisitorRoomChip } from "@/components/collab/visitor-room-chip";
 import { RoomCountdownCard } from "@/components/collab/room-countdown";
-import { ROOM_REFUSED_COPY } from "@/components/collab/room-closed-panel";
+import {
+  ROOM_REFUSED_COPY,
+  RoomClosedWords,
+  type RoomClosedCopy,
+} from "@/components/collab/room-closed-panel";
 import { RoomReactions } from "@/components/collab/room-reactions";
+import { RoomWaitingLine } from "@/components/collab/room-waiting-line";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { useRoomExtras } from "@/lib/realtime/use-room-extras";
 import {
   VISITOR_LIMITS,
@@ -40,6 +46,11 @@ import {
   type VoteEndReason,
   type VoteRoomStatus,
 } from "@/lib/realtime/vote-room/use-vote-room";
+import { AMR_BROKEN_LINK } from "@/lib/mascot/pictures/broken-link";
+import { AMR_HIDDEN_UNTIL_REVEAL } from "@/lib/mascot/pictures/hidden-until-reveal";
+import { AMR_LEFT_ROOM } from "@/lib/mascot/pictures/left-room";
+import { AMR_NOBODY_HOSTING } from "@/lib/mascot/pictures/nobody-hosting";
+import { AMR_THAT_IS_A_WRAP } from "@/lib/mascot/pictures/that-is-a-wrap";
 import { exportToMarkdown } from "@/lib/utils/export";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { useFlash } from "@/hooks/use-flash";
@@ -68,6 +79,7 @@ export function IncompleteLinkPanel({ onLeave }: { onLeave?: () => void }) {
     <ClosedPanel
       title="This link is incomplete"
       body="The link is missing the part that proves the questions come from the host, so it can't connect. Ask the host to send it again with Copy link."
+      picture={AMR_BROKEN_LINK}
       onLeave={onLeave}
       headingLevel={1}
     />
@@ -116,13 +128,17 @@ function closedCopy(
   status: VoteRoomStatus,
   reason: VoteEndReason | null,
   revealed: boolean
-): { title: string; body: string } {
+): RoomClosedCopy {
   const keep = revealed
     ? "Download the results if you want to keep them."
     : "Nothing from the round was kept.";
   switch (status) {
     case "expired":
-      return { title: "The room has closed", body: `Live rooms close after 3 hours. ${keep}` };
+      return {
+        title: "The room has closed",
+        body: `Live rooms close after 3 hours. ${keep}`,
+        picture: AMR_LEFT_ROOM,
+      };
     case "kicked":
       return { title: "The host removed you from the room", body: keep };
     case "full":
@@ -134,16 +150,19 @@ function closedCopy(
       return {
         title: "The host left",
         body: `The round can't go on without them: only their browser could count the answers. ${keep}`,
+        picture: AMR_NOBODY_HOSTING,
       };
     case "no-host":
       return {
         title: "Nobody is hosting this round",
         body: "No host answered for a minute and a half, so the link may be from a round that has ended. Ask the host for a new link.",
+        picture: AMR_NOBODY_HOSTING,
       };
     case "bad-link":
       return {
         title: "This link is incomplete",
         body: "Ask the host to send it again with Copy link.",
+        picture: AMR_BROKEN_LINK,
       };
     case "unavailable":
       // The server turned the room away: no browser would do better.
@@ -159,6 +178,7 @@ function closedCopy(
             ? "The room ended after 30 minutes without activity"
             : "The host ended the room",
         body: keep,
+        picture: reason === "idle" ? AMR_LEFT_ROOM : AMR_THAT_IS_A_WRAP,
       };
   }
 }
@@ -250,6 +270,7 @@ function ParticipantVoteRoom({
         <ClosedPanel
           title={copy.title}
           body={copy.body}
+          picture={copy.picture}
           onLeave={onLeave}
           onDownload={result ? download : undefined}
         />
@@ -257,9 +278,9 @@ function ParticipantVoteRoom({
 
       {active && status !== "live" && (
         <div className="space-y-3">
-          <p role="status" className="text-sm text-sub">
+          <RoomWaitingLine waiting={status === "waiting"}>
             {status === "waiting" ? "Waiting for the host's questions…" : "Connecting to the room…"}
-          </p>
+          </RoomWaitingLine>
           <Button type="button" variant="outline" onClick={handleLeave}>
             Leave
           </Button>
@@ -321,7 +342,8 @@ function ParticipantVoteRoom({
 
       {phase === "revealed" && hasRound && (
         <div className="space-y-3">
-          <LiveRoundResults room={room} />
+          {/* Once the room is over, the notice above has the picture. */}
+          <LiveRoundResults room={room} amr={active} />
           {active && <DownloadButton onDownload={result ? download : undefined} />}
         </div>
       )}
@@ -348,15 +370,19 @@ function SentPanel({ counted, children }: { counted: boolean; children: ReactNod
   }, [title, announce]);
   return (
     <section className="space-y-2 rounded-lg border border-border bg-card p-4">
-      <h2
-        ref={headingRef}
-        tabIndex={-1}
-        className="flex items-center gap-2 text-base font-semibold text-text outline-none"
-      >
-        <CheckCircle2 className="h-5 w-5 text-accent-green" aria-hidden="true" />
-        {title}
-      </h2>
-      {children}
+      <AmrBeside picture={AMR_HIDDEN_UNTIL_REVEAL}>
+        <div className="space-y-2">
+          <h2
+            ref={headingRef}
+            tabIndex={-1}
+            className="flex items-center gap-2 text-base font-semibold text-text outline-none"
+          >
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-accent-green" aria-hidden="true" />
+            {title}
+          </h2>
+          {children}
+        </div>
+      </AmrBeside>
       <p className="text-xs text-sub">
         {counted
           ? "The results show here when the host reveals them."
@@ -401,12 +427,11 @@ function DownloadButton({ onDownload }: { onDownload?: () => void }) {
 function ClosedPanel({
   title,
   body,
+  picture,
   onLeave,
   onDownload,
   headingLevel = 2,
-}: {
-  title: string;
-  body: string;
+}: RoomClosedCopy & {
   onLeave?: () => void;
   onDownload?: () => void;
   /** 1 when the panel is the whole page. */
@@ -422,14 +447,16 @@ function ClosedPanel({
   }, [title, announce]);
   return (
     <section className="space-y-3 rounded-lg border border-border bg-card p-4">
-      <Heading
-        ref={headingRef}
-        tabIndex={-1}
-        className="text-base font-semibold text-text outline-none"
-      >
-        {title}
-      </Heading>
-      <p className="text-sm text-sub">{body}</p>
+      <RoomClosedWords picture={picture}>
+        <Heading
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-base font-semibold text-text outline-none"
+        >
+          {title}
+        </Heading>
+        <p className="text-sm text-sub">{body}</p>
+      </RoomClosedWords>
       <div className="flex flex-wrap gap-2">
         {onDownload && <DownloadButton onDownload={onDownload} />}
         {onLeave && (

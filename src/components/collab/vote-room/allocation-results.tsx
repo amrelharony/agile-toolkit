@@ -33,6 +33,7 @@ import {
   type RevealedAllocation,
 } from "@/lib/realtime/vote-room/allocation";
 import { effectiveMinN } from "@/lib/realtime/vote-room/aggregate";
+import { ResultsIntro } from "./results-intro";
 
 export interface AllocationResultsProps {
   sheet: AllocationSheet;
@@ -48,6 +49,8 @@ export interface AllocationResultsProps {
   spreadKnown?: boolean;
   /** Move focus to the "Results" heading on mount: Reveal just replaced the control that had it. */
   focusHeading?: boolean;
+  /** Amr beside the heading: a round just revealed. */
+  amr?: boolean;
 }
 
 function people(n: number): string {
@@ -118,6 +121,7 @@ export function AllocationResults({
   ballots,
   spreadKnown = true,
   focusHeading = false,
+  amr = false,
 }: AllocationResultsProps) {
   const headingId = useId();
   const chartTitleId = useId();
@@ -157,7 +161,7 @@ export function AllocationResults({
 
   return (
     <section aria-labelledby={headingId} className="space-y-4">
-      <div className="space-y-1">
+      <ResultsIntro amr={amr}>
         <h2
           ref={headingRef}
           id={headingId}
@@ -167,7 +171,7 @@ export function AllocationResults({
           Results
         </h2>
         <p className="text-sm text-sub">{allocationVerdict(sheet, revealed, ballots)}</p>
-      </div>
+      </ResultsIntro>
 
       <div className="space-y-2 rounded-lg border border-border bg-card p-3">
         <h3 id={chartTitleId} className="text-sm font-medium text-text">

@@ -22,6 +22,7 @@ import {
   type ChoiceSheet,
   type RevealedChoice,
 } from "@/lib/realtime/vote-room/choice";
+import { ResultsIntro } from "./results-intro";
 
 export interface ChoiceResultsProps {
   sheet: ChoiceSheet;
@@ -30,6 +31,8 @@ export interface ChoiceResultsProps {
   ballots: number;
   /** Move focus to the "Results" heading on mount: Reveal just replaced the control that had it. */
   focusHeading?: boolean;
+  /** Amr beside the heading: a round just revealed. */
+  amr?: boolean;
 }
 
 function people(n: number): string {
@@ -76,6 +79,7 @@ export function ChoiceResults({
   minN,
   ballots,
   focusHeading = false,
+  amr = false,
 }: ChoiceResultsProps) {
   const headingId = useId();
   const chartId = useId();
@@ -114,7 +118,7 @@ export function ChoiceResults({
 
   return (
     <section aria-labelledby={headingId} className="space-y-3">
-      <div className="space-y-1">
+      <ResultsIntro amr={amr}>
         <h2
           ref={headingRef}
           id={headingId}
@@ -127,7 +131,7 @@ export function ChoiceResults({
           {people(ballots)} answered
           {dots ? `, placing ${base} ${base === 1 ? "dot" : "dots"}` : ""}.
         </p>
-      </div>
+      </ResultsIntro>
       <div className="rounded-lg border border-border bg-card p-3">
         <h3 id={chartId} className="mb-2 text-sm font-medium text-text">
           {sheet.title}

@@ -29,6 +29,7 @@ import { generateControlMapPrompts } from "@/lib/ai-prompts/control-map";
 import { evidenceLink } from "@/lib/control-map/evidence-link";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CONTROL_MAP_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_CONTROL_MAP } from "@/lib/mascot/pictures/control-map";
 import { toast } from "@/lib/utils/toast";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { useShallow } from "zustand/react/shallow";
@@ -711,7 +712,7 @@ export function ControlMapClient() {
           />
         ))}
         {state.controls.length === 0 && (
-          <EmptyState icon={ShieldCheck}>
+          <EmptyState picture={AMR_CONTROL_MAP} icon={ShieldCheck}>
             No controls yet. Add a control above to begin mapping coverage.
           </EmptyState>
         )}

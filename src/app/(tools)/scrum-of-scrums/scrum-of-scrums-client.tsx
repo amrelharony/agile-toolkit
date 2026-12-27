@@ -19,6 +19,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { EmptyState } from "@/components/shared/empty-state";
 import { KpiGrid } from "@/components/shared/kpi-grid";
@@ -45,6 +46,8 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SCRUM_OF_SCRUMS_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_SCRUM_OF_SCRUMS } from "@/lib/mascot/pictures/scrum-of-scrums";
+import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
 import { cn } from "@/lib/utils";
 import { SelectField, uniqueTeams } from "../dependency-map/fields";
 import { dayLabel, parseDay } from "../dependency-map/format";
@@ -415,15 +418,17 @@ export function ScrumOfScrumsClient() {
         </KpiGrid>
 
         {stale.length > 0 && (
-          <CalloutAlert tone="danger">
-            <strong>
-              {stale.length} {stale.length === 1 ? "blocker has" : "blockers have"} been open 3 days
-              or more:
-            </strong>{" "}
-            {stale
-              .slice(0, 3)
-              .map((e) => `${e.team}: ${short(e.text)}`)
-              .join(" · ")}
+          <CalloutAlert tone="danger" icon={null}>
+            <AmrBeside picture={AMR_WAITING_TOO_LONG}>
+              <strong>
+                {stale.length} {stale.length === 1 ? "blocker has" : "blockers have"} been open 3
+                days or more:
+              </strong>{" "}
+              {stale
+                .slice(0, 3)
+                .map((e) => `${e.team}: ${short(e.text)}`)
+                .join(" · ")}
+            </AmrBeside>
           </CalloutAlert>
         )}
 
@@ -476,7 +481,11 @@ export function ScrumOfScrumsClient() {
         </SectionCard>
 
         {entries.length === 0 ? (
-          <EmptyState icon={ListChecks} action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            picture={AMR_SCRUM_OF_SCRUMS}
+            icon={ListChecks}
+            action={<LoadExampleButton onLoad={loadExample} />}
+          >
             No meetings logged yet. Log what each team brings above, or load an example to see an
             agenda with open items carried forward.
           </EmptyState>

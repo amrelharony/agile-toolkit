@@ -9,6 +9,7 @@
  */
 
 import { AlertTriangle } from "lucide-react";
+import { AmrStill } from "@/components/shared/amr-still";
 import {
   analysisPText,
   liftDigits,
@@ -21,6 +22,7 @@ import {
   type ConversionAnalysis,
 } from "@/lib/experiments/ab";
 import { countText, type ResultReading } from "@/lib/experiments/model";
+import { AMR_NEED_MORE } from "@/lib/mascot/pictures/need-more";
 import { cn } from "@/lib/utils";
 
 /** A result's colour by which way it went: B won, B lost, or no clear difference. */
@@ -53,15 +55,19 @@ export function ResultView({
   const lift = (fraction: number) => liftText(fraction, liftDigits(r.lift));
   return (
     <div className={cn("space-y-3", className)}>
-      <p
-        className={cn(
-          "break-words text-sm font-medium",
-          tooEarly ? "text-warning" : verdictTone(r)
-        )}
-        {...(live ? { role: "status" } : {})}
-      >
-        {reading.verdict}
-      </p>
+      <div className="flex items-center gap-3">
+        {/* The calculator only: a saved test is a card in a list. */}
+        {live && tooEarly && <AmrStill picture={AMR_NEED_MORE} size="sm" decorative />}
+        <p
+          className={cn(
+            "min-w-0 break-words text-sm font-medium",
+            tooEarly ? "text-warning" : verdictTone(r)
+          )}
+          {...(live ? { role: "status" } : {})}
+        >
+          {reading.verdict}
+        </p>
+      </div>
       {tooEarly && <p className="text-xs text-sub">So far: {reading.sentence}</p>}
       {reading.note && <p className="text-xs text-sub">{reading.note}</p>}
       {reading.splitWarning && (

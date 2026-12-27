@@ -14,11 +14,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ClipboardCheck, ListChecks, Trash2 } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { getToolById } from "@/lib/constants/tools";
 import { SM_GROWTH_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import { guideHref, guideSection } from "@/lib/scrum-guide/ids";
 import {
   EXAMPLE_LINES_NOT_SENT,
@@ -317,7 +319,11 @@ function AuditResults({
       <section aria-label="Needs work" className="min-w-0 space-y-2">
         <h3 className="text-sm font-semibold text-text">Needs work</h3>
         {scored.open.length === 0 ? (
-          <p className="text-sm text-sub">Nothing was answered No or Partly.</p>
+          <div className="flex items-center gap-3">
+            {/* Lines still Not sure aren't done. */}
+            {scored.notSure === 0 && <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />}
+            <p className="min-w-0 text-sm text-sub">Nothing was answered No or Partly.</p>
+          </div>
         ) : (
           <ul className="min-w-0 space-y-3">
             {scored.open.map(({ item, line }, i) => (

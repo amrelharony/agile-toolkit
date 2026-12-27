@@ -3,6 +3,8 @@
 import { useId } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, CheckCircle2, CircleHelp, MinusCircle, XCircle } from "lucide-react";
+import { AmrStill } from "@/components/shared/amr-still";
+import { AMR_NO_GOAL } from "@/lib/mascot/pictures/no-goal";
 import { GOAL_OUTCOME_LABEL } from "@/lib/sprints/goal-doc";
 import type { ReviewFacts } from "@/lib/sprints/review-doc";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
@@ -27,10 +29,13 @@ export function GoalCard({
   sprint,
   facts,
   example,
+  amr = true,
 }: {
   sprint: Sprint;
   facts: ReviewFacts;
   example: boolean;
+  /** Amr with no flag when there is no goal; not while the page's empty state has him. */
+  amr?: boolean;
 }) {
   const headingId = useId();
   const outcome = facts.goalOutcome;
@@ -47,7 +52,10 @@ export function GoalCard({
       {facts.goal ? (
         <p className="mt-1 break-words text-base text-text">{facts.goal}</p>
       ) : (
-        <p className="mt-1 text-sub">{sprint.name} has no sprint goal.</p>
+        <div className="mt-1 flex items-center gap-3">
+          {amr && <AmrStill picture={AMR_NO_GOAL} size="sm" decorative />}
+          <p className="min-w-0 flex-1 text-sub">{sprint.name} has no sprint goal.</p>
+        </div>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="font-medium text-text">Did we meet the sprint goal?</span>

@@ -483,6 +483,7 @@ describe("the page", () => {
       "true"
     );
     expect(screen.getByText("Checks: all clear")).toBeInTheDocument();
+    expect(document.querySelector('img[src*="clear-road"]')).toHaveAttribute("alt", "");
     fireEvent.click(within(cell()).getByRole("button", { name: "Consulted" }));
     expect(stored().cells).toEqual({ x: { a: ["C"] } });
     expect(screen.getByText("Checks: 2 to look at")).toBeInTheDocument();
@@ -494,7 +495,8 @@ describe("the page", () => {
     renderPage();
     expect(screen.queryByText("Checks: all clear")).toBeNull();
     const title = screen.getByText("Checks: 1 activity not assigned yet");
-    // Not the all-clear tick while rows are blank (T030 review).
+    // Nor Amr's clear road, nor the all-clear tick, while rows are blank (T030 review).
+    expect(document.querySelector('img[src*="clear-road"]')).toBeNull();
     expect(title.parentElement?.querySelector("svg")?.getAttribute("class")).toMatch(
       /lucide-circle-dashed/
     );

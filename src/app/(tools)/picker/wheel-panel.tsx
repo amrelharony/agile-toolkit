@@ -10,6 +10,7 @@
 import Link from "@/components/motion/transition-link";
 import { Disc3, Minus, MonitorUp, Plus, RotateCcw, Undo2, Users } from "lucide-react";
 import { PickerWheel, wheelLabel } from "@/components/picker/picker-wheel";
+import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,10 @@ import {
   type PickerState,
   type WheelView,
 } from "@/lib/picker/model";
+import { AMR_NO_TEAM } from "@/lib/mascot/pictures/no-team";
+import { AMR_PICKER } from "@/lib/mascot/pictures/picker";
+import { AMR_ROUND_AGAIN } from "@/lib/mascot/pictures/round-again";
+import { cn } from "@/lib/utils";
 import { SPIN_BUTTON_ID, byId, focusSoon } from "./focus";
 import type { WheelSpin } from "./use-wheel-spin";
 
@@ -85,6 +90,7 @@ export function WheelPanel({
     ...state.lists.map((l) => ({ value: l.id, label: l.name })),
   ];
 
+  const roundOver = state.everyoneOnce && view.roundOver;
   const status = empty
     ? ""
     : state.everyoneOnce
@@ -126,6 +132,7 @@ export function WheelPanel({
       {empty && view.removed.length === 0 ? (
         rosterReady || !team ? (
           <EmptyState
+            picture={team ? AMR_NO_TEAM : AMR_PICKER}
             icon={Users}
             action={
               <div className="flex flex-wrap gap-2">
@@ -150,7 +157,9 @@ export function WheelPanel({
       ) : (
         <div className="space-y-3">
           {empty ? (
-            <p className="text-sm text-text">Everyone has been picked and taken off the wheel.</p>
+            <AmrBeside picture={AMR_ROUND_AGAIN} size="md">
+              <p className="text-sm text-text">Everyone has been picked and taken off the wheel.</p>
+            </AmrBeside>
           ) : (
             <PickerWheel
               names={picture.names}
@@ -168,7 +177,14 @@ export function WheelPanel({
           >
             {spin.spinning ? "…" : (result ?? "")}
           </p>
-          {status && <p className="text-center text-sm text-sub">{status}</p>}
+          {status && (
+            <div className="flex items-center justify-center gap-3">
+              {roundOver && <AmrStill picture={AMR_ROUND_AGAIN} size="xs" decorative />}
+              <p className={cn("min-w-0 text-sm text-sub", !roundOver && "text-center")}>
+                {status}
+              </p>
+            </div>
+          )}
           {hadTurn.length > 0 && (
             <p className="text-center text-sm text-sub">Had a turn: {hadTurn.join(", ")}.</p>
           )}

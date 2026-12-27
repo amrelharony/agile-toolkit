@@ -77,6 +77,7 @@ import {
 import { templateCompetencies } from "@/lib/hiring/templates";
 import { HIRING_KIT_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_NO_TEAM } from "@/lib/mascot/pictures/no-team";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HiringPlan } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -535,6 +536,7 @@ export function HiringKitClient() {
               ) : (
                 !starting && (
                   <EmptyState
+                    picture={AMR_NO_TEAM}
                     icon={UserSearch}
                     action={
                       <div className="mt-4 flex flex-wrap justify-center gap-2">

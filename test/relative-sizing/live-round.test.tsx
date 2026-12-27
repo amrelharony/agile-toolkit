@@ -195,6 +195,8 @@ describe("Relative Sizing's live round", () => {
     expect(screen.getByRole("region", { name: "Live Relative Sizing round" })).toBeInTheDocument();
     expect(screen.getByText(/Every story is placed\./)).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: /Stories to ask about/ })).not.toBeInTheDocument();
+    // Still live: not the moment for Amr with his feet up.
+    expect(document.querySelector('img[src*="all-done"]')).toBeNull();
   });
 
   it("makes each story row and the skip toggle a 44 px target on touch screens", () => {
@@ -220,6 +222,7 @@ describe("Relative Sizing's live round", () => {
       </LiveAnnouncerProvider>
     );
     expect(screen.getByText(/Every story is placed\./)).toBeInTheDocument();
+    expect(document.querySelector('img[src*="all-done"]')).toHaveAttribute("alt", "");
     expect(screen.queryByRole("button", { name: "Run a live round" })).not.toBeInTheDocument();
   });
 });

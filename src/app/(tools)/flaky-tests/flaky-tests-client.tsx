@@ -9,6 +9,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { ChartCard, ChartFigure } from "@/components/shared/chart-card";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -31,6 +32,9 @@ import { mannKendall } from "@/lib/analytics/trend-test";
 import { plural } from "@/lib/charts/chart-text";
 import { FLAKY_TEST_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_FLAKY_TESTS } from "@/lib/mascot/pictures/flaky-tests";
+import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
 import {
   FLAKY_BOARD_ID,
   FLAKY_HIGH_RATE,
@@ -344,6 +348,7 @@ export function FlakyTestsClient() {
 
         {tests.length === 0 ? (
           <EmptyState
+            picture={AMR_FLAKY_TESTS}
             icon={AlertOctagon}
             action={<LoadExampleButton onLoad={() => setExample(buildExample(today))} />}
           >
@@ -352,15 +357,22 @@ export function FlakyTestsClient() {
           </EmptyState>
         ) : (
           <>
-            <p className="text-sm font-medium text-text">{verdict}</p>
+            <div className="flex items-center gap-3">
+              {summary.byStatus.active + summary.byStatus.quarantined === 0 && (
+                <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />
+              )}
+              <p className="min-w-0 text-sm font-medium text-text">{verdict}</p>
+            </div>
 
             {summary.longQuarantined.length > 0 && (
-              <CalloutAlert tone="warning">
-                <strong>Quarantined {QUARANTINE_ALERT_DAYS} days or more:</strong>{" "}
-                {summary.longQuarantined
-                  .map((q) => `${q.name} (${plural(q.days, "day")})`)
-                  .join(", ")}
-                . A quarantined test still hides a bug: plan the fix, or delete the test.
+              <CalloutAlert tone="warning" icon={null}>
+                <AmrBeside picture={AMR_WAITING_TOO_LONG}>
+                  <strong>Quarantined {QUARANTINE_ALERT_DAYS} days or more:</strong>{" "}
+                  {summary.longQuarantined
+                    .map((q) => `${q.name} (${plural(q.days, "day")})`)
+                    .join(", ")}
+                  . A quarantined test still hides a bug: plan the fix, or delete the test.
+                </AmrBeside>
               </CalloutAlert>
             )}
 

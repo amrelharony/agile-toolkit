@@ -17,6 +17,7 @@ import { VisitorRoomChip } from "@/components/collab/visitor-room-chip";
 import { RoomClosedPanel, signedRoomClosedCopy } from "@/components/collab/room-closed-panel";
 import { RoomCountdownCard } from "@/components/collab/room-countdown";
 import { RoomReactions } from "@/components/collab/room-reactions";
+import { RoomWaitingLine } from "@/components/collab/room-waiting-line";
 import { useRoomExtras } from "@/lib/realtime/use-room-extras";
 import { visitorRoomsEnabled, type VisitorIdentity } from "@/lib/realtime/visitor-rooms";
 import { readVoteLinkFragment, type VoteCrypto } from "@/lib/realtime/vote-room/crypto";
@@ -129,9 +130,9 @@ function ParticipantShowRoom({
         <RoomClosedPanel {...signedRoomClosedCopy(status, room.endReason)} onLeave={onLeave} />
       ) : status !== "live" ? (
         <div className="space-y-3">
-          <p role="status" className="text-sm text-sub">
+          <RoomWaitingLine waiting={status === "waiting"}>
             {status === "waiting" ? "Waiting for the host…" : "Connecting to the room…"}
-          </p>
+          </RoomWaitingLine>
           <Button type="button" variant="outline" onClick={handleLeave}>
             Leave
           </Button>

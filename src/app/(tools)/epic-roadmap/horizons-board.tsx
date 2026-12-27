@@ -3,6 +3,8 @@
 import { useId } from "react";
 import { SourceLink } from "@/components/handoff/source-link";
 import { Field } from "@/components/ui/field";
+import { AmrStill } from "@/components/shared/amr-still";
+import { AMR_WIP_OVER } from "@/lib/mascot/pictures/wip-over";
 import { colorVar } from "@/lib/roadmap/palette";
 import { normalizeQuarter } from "@/lib/roadmap/quarters";
 import { rollupLabel } from "@/lib/roadmap/rollup";
@@ -56,9 +58,13 @@ export function HorizonsBoard({
   return (
     <div className="space-y-3">
       {columns.now.length >= NOW_CROWDED && (
-        <p className="rounded-md border border-warning/40 px-3 py-2 text-sm text-text">
-          {crowdedNote(columns.now.length)}
-        </p>
+        <div className="flex items-center gap-3 rounded-md border border-warning/40 px-3 py-2">
+          {/* With an epic overdue, the verdict above has the picture already. */}
+          {!views.some((v) => v.schedule === "overdue") && (
+            <AmrStill picture={AMR_WIP_OVER} size="xs" decorative />
+          )}
+          <p className="min-w-0 text-sm text-text">{crowdedNote(columns.now.length)}</p>
+        </div>
       )}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         {EPIC_HORIZONS.map((h) => (

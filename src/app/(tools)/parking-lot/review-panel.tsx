@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { Check, CircleSlash, ListChecks } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { AmrStill } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import type { AiSource } from "@/lib/ai/task-types";
 import {
@@ -12,6 +13,7 @@ import {
   parkingRouteTask,
   type ParkingRouteInput,
 } from "@/lib/ai/tasks/parking-lot.lite";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import type { ParkingLotItem } from "@/lib/stores/workspace-types";
 import {
   DESTINATION_LABEL,
@@ -204,9 +206,9 @@ export function ReviewPanel({
       {open.length === 0 ? (
         <p
           role="status"
-          className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-3 text-sm text-text"
+          className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-3 text-sm text-text"
         >
-          <Check className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+          <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />
           Every point here is decided. {decidedText}
         </p>
       ) : (

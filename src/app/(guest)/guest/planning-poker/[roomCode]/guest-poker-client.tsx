@@ -20,7 +20,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Loader2, AlertTriangle } from "lucide-react";
+import { ArrowLeft, AlertTriangle } from "lucide-react";
+import { AmrStill } from "@/components/shared/amr-still";
+import { AMR_WAITING_FOR_HOST } from "@/lib/mascot/pictures/waiting-for-host";
 import { SessionScreen } from "@/app/(tools)/planning-poker/session-screen";
 import { usePokerSession } from "@/app/(tools)/planning-poker/use-poker-session";
 import { useAutoSeat } from "@/app/(tools)/planning-poker/use-auto-seat";
@@ -59,8 +61,8 @@ function GuestPokerInner({ roomCode, role, profile }: Props) {
   if (!session) {
     return (
       <main className="min-h-screen-dvh flex flex-col items-center justify-center gap-4">
-        <div className="flex items-center gap-2 text-sub text-sm">
-          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+        <AmrStill picture={AMR_WAITING_FOR_HOST} decorative />
+        <div className="text-center text-sub text-sm">
           Waiting for the host to start the session…
         </div>
         {isLocalOnly && (

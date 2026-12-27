@@ -20,6 +20,7 @@ import { Switch } from "@/components/ui/switch";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Trophy, Lock, Crown, Flag, Users, Activity, SlidersHorizontal, X } from "lucide-react";
 import { whatOpensActivity } from "@/components/notify/activity-panel";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { PHONE_MEDIA_QUERY } from "@/lib/layout/breakpoints";
 import {
@@ -27,6 +28,7 @@ import {
   achievementsByCategory,
   retiredAchievements,
 } from "@/lib/gamification/achievements";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { useVDnaStore } from "@/lib/stores/vdna-store";
 import { computeLevel } from "@/lib/gamification/xp-curve";
 import { prestige } from "@/lib/gamification/engine";
@@ -422,9 +424,9 @@ export function TrophyCase({ open, onOpenChange }: TrophyCaseProps) {
                 <ChallengeCard key={c.id} c={c} def={findDaily(c.id)} />
               ))}
               {dailyChallenges.length === 0 && (
-                <div className="text-sm text-sub">
+                <AmrBeside picture={AMR_NOTHING_YET} className="text-sm text-sub">
                   No challenges yet. Interact with any tool to generate today&apos;s set.
-                </div>
+                </AmrBeside>
               )}
             </div>
           </div>
@@ -452,7 +454,9 @@ export function TrophyCase({ open, onOpenChange }: TrophyCaseProps) {
           <div className="space-y-1">
             <div className="text-xs uppercase tracking-wider text-sub mb-2">Recent XP events</div>
             {dna.recentEvents.length === 0 && (
-              <div className="text-sm text-sub">No events logged yet.</div>
+              <AmrBeside picture={AMR_NOTHING_YET} className="text-sm text-sub">
+                No events logged yet.
+              </AmrBeside>
             )}
             {dna.recentEvents.slice(0, 25).map((e, i) => (
               <div

@@ -2,11 +2,13 @@
 
 import dynamic from "next/dynamic";
 import { Flag, RotateCcw, X } from "lucide-react";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { Button } from "@/components/ui/button";
 import { FLOW_GAME_CARDS } from "@/lib/flow-games/games";
 import { debriefInputFor, hasRound } from "@/lib/flow-games/model";
 import type { FlowGameRun } from "@/lib/flow-games/state";
+import { AMR_WELL_PLAYED } from "@/lib/mascot/pictures/well-played";
 import { isExampleId } from "@/lib/utils/example-id";
 import type { BallActions } from "./ball-view";
 import type { DebriefActions } from "./debrief-panel";
@@ -71,7 +73,9 @@ export function RunView({ run, actions }: { run: FlowGameRun; actions: RunAction
             </p>
           )}
           {run.finishedAt && !example && (
-            <p className="mt-1 text-sm text-sub">Finished. Only the debrief changes now.</p>
+            <AmrBeside picture={AMR_WELL_PLAYED} className="mt-2">
+              <p className="text-sm text-sub">Finished. Only the debrief changes now.</p>
+            </AmrBeside>
           )}
           {example && (
             <p className="mt-1 text-sm text-sub">

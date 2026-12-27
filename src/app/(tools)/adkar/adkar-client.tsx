@@ -16,6 +16,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
 import { StatCard } from "@/components/shared/stat-card";
 import { KpiGrid } from "@/components/shared/kpi-grid";
+import { AmrStill } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionCard } from "@/components/shared/section-card";
@@ -74,6 +75,7 @@ import {
   normalizeAdkarDoc,
   stageCounts,
   stepBack,
+  stuckInitiatives,
   unknownBarriers,
   withDetails,
   withGroupPatch,
@@ -82,6 +84,8 @@ import {
   withStartDate,
   type NewInitiative,
 } from "@/lib/adkar/model";
+import { AMR_ADKAR } from "@/lib/mascot/pictures/adkar";
+import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
 import { buildExample, type AdkarExample } from "./example";
 import { InitiativeCard } from "./initiative-card";
 import { InitiativeForm } from "./initiative-form";
@@ -709,7 +713,15 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
         )}
       </ActionRow>
 
-      <p className="text-sm font-medium text-text">{verdict}</p>
+      <div className="flex items-center gap-3">
+        {scoredAny &&
+          held === 0 &&
+          unknown === 0 &&
+          stuckInitiatives(initiatives, today).length === 0 && (
+            <AmrStill picture={AMR_CLEAR_ROAD} size="sm" decorative />
+          )}
+        <p className="min-w-0 text-sm font-medium text-text">{verdict}</p>
+      </div>
 
       <KpiGrid cols={4} gap="lg">
         <StatCard
@@ -810,6 +822,7 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
           </p>
         ) : (
           <EmptyState
+            picture={AMR_ADKAR}
             icon={Sparkles}
             action={!preview ? <LoadExampleButton onLoad={loadExample} /> : undefined}
           >
@@ -864,6 +877,7 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
         }}
         title={ask.title}
         description={ask.description}
+        picture={roomEnded && !unsaved ? null : undefined}
         confirmLabel={ask.confirm}
         cancelLabel={ask.cancel}
         onConfirm={() => {

@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Pause, Play, SkipForward, Square, Timer } from "lucide-react";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { ChimeToggle } from "@/components/timer/chime-toggle";
 import type { RefFor } from "@/hooks/use-return-focus";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
+import { AMR_THAT_IS_A_WRAP } from "@/lib/mascot/pictures/that-is-a-wrap";
 import { overtimeText, timesUp } from "@/lib/celebrate/chime";
 import {
   dockOvertime,
@@ -78,9 +80,11 @@ export function StepTimerPanel({
     <SectionCard title={`Step timer: ${run.title}`} icon={Timer}>
       {run.finished || !step ? (
         <div className="flex flex-wrap items-center gap-3">
-          <p className="min-w-0 flex-1 text-sm text-text" role="status">
-            All {run.steps.length} steps done ({durationText(runSeconds(run))} planned).
-          </p>
+          <AmrBeside picture={AMR_THAT_IS_A_WRAP} className="min-w-0 flex-1 basis-48">
+            <p className="text-sm text-text" role="status">
+              All {run.steps.length} steps done ({durationText(runSeconds(run))} planned).
+            </p>
+          </AmrBeside>
           <Button
             ref={refFor("timer:close")}
             type="button"

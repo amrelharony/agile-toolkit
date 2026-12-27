@@ -51,6 +51,7 @@ import { ensureCardDecksHydrated, updateCardDecks, useCardDecks } from "@/lib/ca
 import { cheer } from "@/lib/celebrate/cheer";
 import { CARD_DECKS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_CARD_FAN } from "@/lib/mascot/pictures/card-fan";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { MoodPick, ThemeDeck, type AcceptedCards } from "./components/ask-amr";
@@ -741,7 +742,11 @@ export function CardDecksClient() {
 
         {state.decks.length === 0 ? (
           editing === null && (
-            <EmptyState icon={WalletCards} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_CARD_FAN}
+              icon={WalletCards}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No decks of your own yet. Write one with New deck, ask Amr for one above, or load an
               example.
             </EmptyState>

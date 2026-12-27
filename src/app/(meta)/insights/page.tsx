@@ -7,8 +7,9 @@ import { chartTheme } from "@/components/charts/chart-theme";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { ChartCard } from "@/components/shared/chart-card";
 import { SectionCard } from "@/components/shared/section-card";
-import { Activity, Sparkles, Trophy, Flame, Target, Calendar } from "lucide-react";
+import { Sparkles, Trophy, Flame, Target, Calendar } from "lucide-react";
 import { InkArt } from "@/components/ink/ink-art";
+import { AmrStill } from "@/components/shared/amr-still";
 import { useHistory } from "@/lib/history/use-history";
 import { tools as ALL_TOOLS } from "@/lib/constants/tools";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -19,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { lightbulbArt } from "@/lib/ink/drawings/pages/lightbulb";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { addDays } from "@/lib/flow/days";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 
 const HEATMAP_DAYS = 35;
 const ACCENT = "var(--chart-1)";
@@ -378,7 +380,7 @@ function EmptyState({ visitor }: { visitor: boolean }) {
     <div
       className={cn("border border-dashed border-border rounded-lg p-12 text-center", "text-sub")}
     >
-      <Activity className="w-10 h-10 mx-auto mb-3 text-accent/30" aria-hidden="true" />
+      <AmrStill picture={AMR_NOTHING_YET} decorative className="mx-auto mb-3" />
       <p className="text-sm font-medium text-text">Insights unlock as you use the toolkit</p>
       <p className="text-xs mt-1 max-w-md mx-auto">
         Open any tool — record retros, log impediments, run a planning poker session. Insights

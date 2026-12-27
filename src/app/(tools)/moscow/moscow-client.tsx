@@ -6,6 +6,7 @@ import { MethodTool, type MethodToolConfig } from "@/components/prioritization/m
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { generateMoscowPrompts } from "@/lib/ai-prompts/moscow";
 import { MOSCOW_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_BINS } from "@/lib/mascot/pictures/bins";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BacklogItem } from "@/lib/stores/workspace-types";
 import { MOSCOW_BUCKETS, MOSCOW_LABEL } from "@/lib/prioritization/methods/moscow";
@@ -58,6 +59,7 @@ export const MOSCOW_TOOL: MethodToolConfig = {
   description:
     "Bucket scope into Must / Should / Could / Won't to align cross-functional teams on what's in vs out, with Musts kept to about 60% of the planned effort.",
   icon: ListChecks,
+  picture: AMR_BINS,
   noun: { one: "scope item", many: "scope items" },
   titleLabel: "Scope item",
   titlePlaceholder: "e.g. Guest checkout",

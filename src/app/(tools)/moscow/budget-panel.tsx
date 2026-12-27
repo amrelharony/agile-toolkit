@@ -3,8 +3,10 @@
 import Link from "@/components/motion/transition-link";
 import { Gauge } from "lucide-react";
 import { shortName } from "@/components/prioritization/method-tool";
+import { AmrStill } from "@/components/shared/amr-still";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { SectionCard } from "@/components/shared/section-card";
+import { AMR_OVER_CAPACITY } from "@/lib/mascot/pictures/over-capacity";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BacklogItem } from "@/lib/stores/workspace-types";
 import {
@@ -97,6 +99,7 @@ export function MustBudgetPanel({ rows }: { rows: readonly RankedRow[] }) {
       <div className="space-y-3">
         {share === null ? (
           <NotEnoughData
+            amr
             have={budget.sized}
             need={MUST_BUDGET_MIN_SIZED}
             unit={["planned item with an effort", "planned items with an effort"]}
@@ -110,9 +113,12 @@ export function MustBudgetPanel({ rows }: { rows: readonly RankedRow[] }) {
           </p>
         ) : (
           <>
-            <p className={cn("text-sm", over ? "text-danger" : "text-text")}>
-              {budgetLine(budget, musts)}
-            </p>
+            <div className="flex items-center gap-3">
+              {over && <AmrStill picture={AMR_OVER_CAPACITY} size="sm" decorative />}
+              <p className={cn("min-w-0 text-sm", over ? "text-danger" : "text-text")}>
+                {budgetLine(budget, musts)}
+              </p>
+            </div>
             <div className="relative h-3 rounded-full bg-muted/40">
               <div
                 role="meter"

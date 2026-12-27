@@ -23,6 +23,7 @@ import { CalendarClock, CheckCircle2, ScanEye, Timer } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
@@ -41,6 +42,8 @@ import { cheer } from "@/lib/celebrate/cheer";
 import { sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import { TEST_SESSIONS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_MAGNIFIER } from "@/lib/mascot/pictures/magnifier";
+import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -500,20 +503,25 @@ export function TestSessionsClient() {
       ) : (
         <div className="space-y-4">
           {focusMissing && (
-            <p role="status" className="rounded-lg border border-border px-4 py-3 text-sm text-sub">
-              That session isn&apos;t here any more.{" "}
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setFocusId(null);
-                  planRef.current?.focus();
-                }}
-              >
-                Dismiss
-              </Button>
-            </p>
+            <AmrBeside
+              picture={AMR_NO_MATCH_SEARCH}
+              className="rounded-lg border border-border px-4 py-3"
+            >
+              <p role="status" className="text-sm text-sub">
+                That session isn&apos;t here any more.{" "}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setFocusId(null);
+                    planRef.current?.focus();
+                  }}
+                >
+                  Dismiss
+                </Button>
+              </p>
+            </AmrBeside>
           )}
 
           {hasExample && (
@@ -559,7 +567,11 @@ export function TestSessionsClient() {
           </SectionCard>
 
           {sessions.length === 0 ? (
-            <EmptyState icon={ScanEye} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_MAGNIFIER}
+              icon={ScanEye}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No sessions yet. Plan one above from a charter: what to look at, using what, and what
               you want to learn. Then start it and note what you find.
             </EmptyState>

@@ -21,6 +21,7 @@ import { useDayClock } from "@/hooks/use-today";
 import { generateOkrsPrompts } from "@/lib/ai-prompts/okrs";
 import { OKR_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_TARGET } from "@/lib/mascot/pictures/target";
 import {
   isConfidence,
   krBaseline,
@@ -502,7 +503,11 @@ function OkrTracker() {
 
         {okrs.length === 0 ? (
           !creating && (
-            <EmptyState icon={Flag} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_TARGET}
+              icon={Flag}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               No objectives yet. Press &ldquo;New objective&rdquo; to set one for a quarter, then
               give it key results measured from where they start.
             </EmptyState>

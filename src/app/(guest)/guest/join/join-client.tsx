@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { AlertTriangle } from "lucide-react";
 import { SQUAD_COLORS } from "@/lib/squads/colors";
-import { InkArt } from "@/components/ink/ink-art";
-import { squadArt } from "@/lib/ink/drawings/pages/squad";
+import { AmrStill } from "@/components/shared/amr-still";
+import { AMR_WELCOME_IN } from "@/lib/mascot/pictures/welcome-in";
+import { AMR_WRONG_FIT } from "@/lib/mascot/pictures/wrong-fit";
 
 interface Props {
   initialCode: string;
@@ -28,10 +29,13 @@ export function JoinClient({ initialCode, nextUrl }: Props) {
   const [color, setColor] = useState<string>(SQUAD_COLORS[0]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The server didn't know the code: Amr shows that it doesn't fit. */
+  const [wrongCode, setWrongCode] = useState(false);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setWrongCode(false);
     // Codes are base64url, so any whitespace came from a paste that wrapped
     // or picked up a space; the server compares the exact 32 characters.
     const trimmedCode = code.replace(/\s+/g, "");
@@ -56,6 +60,7 @@ export function JoinClient({ initialCode, nextUrl }: Props) {
         const code = j.error ?? `failed_${res.status}`;
         if (code === "squad_not_found") {
           setError("That code isn't valid. Double-check with whoever shared it.");
+          setWrongCode(true);
         } else if (code === "invalid_input") {
           setError("Display name or color is invalid.");
         } else if (code === "service_unavailable") {
@@ -85,9 +90,12 @@ export function JoinClient({ initialCode, nextUrl }: Props) {
   return (
     <main className="min-h-screen-dvh flex items-center justify-center px-6 py-12">
       <div className="w-full max-w-lg space-y-6">
-        {/* A bare page, with no Amr: the squad, inked, says who's inviting. */}
-        <header className="ink-host text-center space-y-2">
-          <InkArt drawing={squadArt} boil rich className="mx-auto h-24 w-24" />
+        <header className="text-center space-y-2">
+          <AmrStill
+            picture={wrongCode ? AMR_WRONG_FIT : AMR_WELCOME_IN}
+            decorative
+            className="mx-auto"
+          />
           <h1 className="text-2xl font-semibold text-text">Join as a guest</h1>
           <p className="text-sub text-sm">
             Enter the squad code you were given, then pick a display name.

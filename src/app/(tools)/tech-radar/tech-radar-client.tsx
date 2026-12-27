@@ -24,6 +24,7 @@ import { usePersisted } from "@/lib/utils/use-persisted";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { TECH_RADAR_ACTIONS } from "@/lib/history/event-actions";
 import { generateTechRadarPrompts } from "@/lib/ai-prompts/tech-radar";
+import { AMR_TECH_RADAR } from "@/lib/mascot/pictures/tech-radar";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
@@ -437,7 +438,7 @@ export function TechRadarClient() {
       </div>
 
       {blips.length === 0 ? (
-        <EmptyState icon={Compass}>
+        <EmptyState picture={AMR_TECH_RADAR} icon={Compass}>
           No blips yet. Add the first technology, language, or technique above.
         </EmptyState>
       ) : (

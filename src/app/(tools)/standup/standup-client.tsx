@@ -766,6 +766,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
               rosterSize={roster.length}
               notYet={notYet}
               away={away}
+              posted={entries.some((e) => e.date === today)}
               onPostFor={postFor}
               onAway={markAway}
               onBack={markBack}

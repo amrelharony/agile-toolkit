@@ -16,6 +16,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { generateRicePrompts } from "@/lib/ai-prompts/rice-scoring";
 import type { ChartText } from "@/lib/charts/chart-text";
 import { RICE_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_BRICK_TOWER } from "@/lib/mascot/pictures/brick-tower";
 import { RICE } from "@/lib/prioritization/methods";
 import { toChoice, toNumber } from "@/lib/prioritization/methods/fields";
 import {
@@ -102,6 +103,7 @@ function RicePanels({ rows }: { rows: readonly RankedRow[] }) {
           </ChartFigure>
         ) : (
           <NotEnoughData
+            amr
             have={scored.length}
             need={2}
             unit={["scored initiative", "scored initiatives"]}
@@ -179,6 +181,7 @@ export const RICE_TOOL: MethodToolConfig = {
   description:
     "Score initiatives by Reach × Impact × Confidence ÷ Effort. Reach counts per week, month, quarter or year and is compared per quarter.",
   icon: Calculator,
+  picture: AMR_BRICK_TOWER,
   noun: { one: "initiative", many: "initiatives" },
   titleLabel: "Initiative title",
   titlePlaceholder: "e.g. Saved searches",

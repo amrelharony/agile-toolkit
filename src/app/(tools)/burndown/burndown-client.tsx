@@ -17,6 +17,7 @@ import { useChartHeight } from "@/hooks/use-chart-height";
 import { generateBurndownPrompts } from "@/lib/ai-prompts/burndown";
 import { BURNDOWN_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger, type HistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_NO_SPRINT } from "@/lib/mascot/pictures/no-sprint";
 import { useToolSonification } from "@/lib/sonification/use-sonification";
 import {
   burnSeries,
@@ -644,6 +645,7 @@ export function BurndownClient() {
         example={exampleBurndown}
         renderEmpty={({ onCreate, onLoadExample }) => (
           <EmptyState
+            picture={AMR_NO_SPRINT}
             icon={TrendingDown}
             padding="xl"
             action={

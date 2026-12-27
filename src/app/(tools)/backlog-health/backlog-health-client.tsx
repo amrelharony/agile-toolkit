@@ -66,6 +66,7 @@ import {
   holdsScenario,
   type HealthVerdict,
 } from "@/lib/backlog/health";
+import { AMR_BACKLOG_HEALTH } from "@/lib/mascot/pictures/backlog-health";
 import { buildExample } from "./example";
 import { healthCsv, toMarkdown } from "./markdown";
 import { CheckCard, SettingsForm, StoryRow } from "./parts";
@@ -599,6 +600,7 @@ export function HealthBoard({
   if (health.total === 0) {
     return (
       <EmptyState
+        picture={AMR_BACKLOG_HEALTH}
         icon={Stethoscope}
         action={
           <div className="flex flex-wrap justify-center gap-2">

@@ -20,6 +20,7 @@ import { CadenceForm } from "@/components/sprints/cadence-form";
 import { TOUCH_LINK } from "@/components/ui/touch-target";
 import { InkTick } from "@/components/ink/ink-tick";
 import { cn } from "@/lib/utils";
+import { AMR_START_HERE } from "@/lib/mascot/pictures/start-here";
 
 function Step({
   n,
@@ -201,6 +202,7 @@ export function StartFlow({
   return (
     <section aria-labelledby={headingId} className="space-y-4" data-chrome="start-flow">
       <EmptyState
+        picture={AMR_START_HERE}
         icon={CalendarRange}
         padding="md"
         action={<LoadExampleButton label="See an example first" onLoad={onExample} />}

@@ -117,6 +117,7 @@ export function PokerRoomBar({
               ? "Everyone else leaves the room and can save a copy. Your session carries on here, on this device."
               : "Everyone leaves the room and can save a copy of the session."
           }
+          picture={null}
           confirmLabel="End room"
           onConfirm={onEnd}
         />

@@ -39,6 +39,7 @@ import {
   hypothesisStateOf,
   planOf,
 } from "@/lib/cynefin/model";
+import { AMR_COMPASS } from "@/lib/mascot/pictures/compass";
 import { buildExample } from "./example";
 import { ItemCard, itemControlId } from "./item-card";
 import { cynefinToMarkdown } from "./markdown";
@@ -261,6 +262,7 @@ export function CynefinClient() {
 
           {items.length === 0 ? (
             <EmptyState
+              picture={AMR_COMPASS}
               icon={Compass}
               action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
             >

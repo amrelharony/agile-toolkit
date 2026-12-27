@@ -38,6 +38,7 @@ import { Button } from "@/components/ui/button";
 import { useClientToday } from "@/hooks/use-client-today";
 import { RETEAMING_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_RETEAMING } from "@/lib/mascot/pictures/reteaming";
 import { knownTeamNames } from "@/lib/org/team-names";
 import { readOrgTeams } from "@/lib/org/teams";
 import {
@@ -274,6 +275,7 @@ export function ReteamingClient() {
           {reteamings.length === 0 ? (
             <>
               <EmptyState
+                picture={AMR_RETEAMING}
                 icon={Split}
                 action={<LoadExampleButton onLoad={loadExample} className="mt-4" />}
               >

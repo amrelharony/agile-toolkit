@@ -30,6 +30,7 @@ import { findLink } from "@/lib/handoffs/registry";
 import { sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import { RELATIVE_SIZING_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_RELATIVE_SIZING } from "@/lib/mascot/pictures/relative-sizing";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import { placementsFromRound, withoutRoundPlacements } from "@/lib/relative-sizing/live";
 import {
@@ -697,7 +698,11 @@ export function RelativeSizingClient() {
       {state.boards.length === 0 ? (
         <>
           {newForm(creating ?? (unsized.length > 0 ? "unsized" : "paste"))}
-          <EmptyState icon={Columns3} action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            picture={AMR_RELATIVE_SIZING}
+            icon={Columns3}
+            action={<LoadExampleButton onLoad={loadExample} />}
+          >
             No boards yet. Start one from the backlog&apos;s unsized stories or pasted titles, then
             sort them into buckets without talking. About 30 seconds a story is enough.
           </EmptyState>

@@ -4,8 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Button } from "@/components/ui/button";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
+import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
+import { AMR_OWNER_ONLY } from "@/lib/mascot/pictures/owner-only";
 import { formatDate } from "@/lib/utils/formatters";
 import { KeyRound, Lock, Trash2, Copy, Check, Eye, EyeOff } from "lucide-react";
 
@@ -145,6 +148,7 @@ export function AccessTokensClient() {
     return (
       <div className="max-w-3xl">
         <EmptyState
+          picture={AMR_OWNER_ONLY}
           icon={Lock}
           action={
             <Button asChild variant="outline" size="sm">
@@ -296,7 +300,9 @@ export function AccessTokensClient() {
         {loading ? (
           <p className="text-sm text-sub">Loading…</p>
         ) : tokens.length === 0 ? (
-          <p className="text-sm text-sub">No tokens yet. Create one above.</p>
+          <AmrBeside picture={AMR_NOTHING_YET}>
+            <p className="text-sm text-sub">No tokens yet. Create one above.</p>
+          </AmrBeside>
         ) : (
           <ul className="divide-y divide-border">
             {tokens.map((t) => (

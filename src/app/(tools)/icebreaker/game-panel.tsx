@@ -371,6 +371,7 @@ export function GamePanel({
                   room?.unsaved ? ", and the result not saved yet is lost." : "."
                 }`
           }
+          picture={ended && !room?.unsaved ? null : undefined}
           confirmLabel={(ended ? ENDED_CONFIRM : ENDER_CONFIRM)[pending?.ends ?? "end"]}
           cancelLabel={ended && room?.unsaved ? "Keep the result" : "Keep the room"}
           onConfirm={() => {

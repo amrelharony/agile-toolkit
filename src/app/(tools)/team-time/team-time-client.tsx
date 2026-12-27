@@ -22,6 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { generateTeamTimePrompts } from "@/lib/ai-prompts/team-time";
 import { TEAM_TIME_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_GLOBE } from "@/lib/mascot/pictures/globe";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   CeremonyCadenceDoc,
@@ -336,7 +337,11 @@ export function TeamTimeClient() {
         </ActionRow>
 
         {!hasRows && !preview && (
-          <EmptyState icon={Earth} action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            picture={AMR_GLOBE}
+            icon={Earth}
+            action={<LoadExampleButton onLoad={loadExample} />}
+          >
             No one&apos;s time zone yet. Start on People: set each person&apos;s zone, hours and
             office days. Then see the hours you share, poll for a meeting time and rotate the late
             calls fairly.

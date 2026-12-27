@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { ExportButton } from "@/components/shared/export-button";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
@@ -38,6 +39,12 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { SPRINT_PLANNING_ACTIONS } from "@/lib/history/event-actions";
+import { AMR_LEFTOVERS } from "@/lib/mascot/pictures/leftovers";
+import { AMR_NO_ESTIMATES } from "@/lib/mascot/pictures/no-estimates";
+import { AMR_NO_GOAL } from "@/lib/mascot/pictures/no-goal";
+import { AMR_OVER_CAPACITY } from "@/lib/mascot/pictures/over-capacity";
+import { AMR_READ_ONLY } from "@/lib/mascot/pictures/read-only";
+import type { AmrPicture } from "@/lib/mascot/pictures/picture";
 import type { CeremonyCadence } from "@/lib/sprints/cadence";
 import { forecastContext } from "@/lib/sprints/capacity";
 import { averageVelocity, completedSprints } from "@/lib/sprints/hub-view";
@@ -93,6 +100,7 @@ import {
   validateStory,
   addMode,
   type LeftoverGroup,
+  type PlanWarning,
   type PasteValues,
   type PlannedAction,
   type PlannedImpediment,
@@ -110,6 +118,13 @@ import { placeStory, undoOfMove, type PlanningWriter } from "./writer";
 import { PlanningBuffer } from "./buffer-field";
 import { ProductGoalLine, useActiveProductGoal } from "@/components/product-goal/product-goal-line";
 import { useToday } from "@/hooks/use-today";
+
+/** What Amr shows beside the plan's notices: the first of them that has a picture. */
+const PLAN_PICTURE: Partial<Record<PlanWarning["id"], AmrPicture>> = {
+  "no-goal": AMR_NO_GOAL,
+  "over-capacity": AMR_OVER_CAPACITY,
+  unestimated: AMR_NO_ESTIMATES,
+};
 
 export interface PlanningData {
   /** Every sprint, newest first. */
@@ -246,6 +261,11 @@ export function PlanningBoard({
   const unsized = useMemo(() => inSprint.filter((s) => storyPoints(s) <= 0), [inSprint]);
   const planned = totalStoryPoints(inSprint);
   const closed = isClosed(sprint);
+  // Stories left over come first: Amr stands beside those until they are settled.
+  const planPicture =
+    closed || leftovers.length > 0
+      ? undefined
+      : warnings.map((w) => PLAN_PICTURE[w.id]).find(Boolean);
 
   const markdown = useMemo(
     () =>
@@ -963,13 +983,11 @@ export function PlanningBoard({
       <SectionCard title="3. Stories" icon={ListChecks}>
         <div className="space-y-5">
           {closedNote && (
-            <p
-              className="flex items-start gap-2 text-sm text-text [overflow-wrap:anywhere]"
-              data-field="closed"
-            >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-              {closedNote}
-            </p>
+            <AmrBeside picture={AMR_READ_ONLY}>
+              <p className="text-sm text-text [overflow-wrap:anywhere]" data-field="closed">
+                {closedNote}
+              </p>
+            </AmrBeside>
           )}
           {/* In the body, not the card's header: three buttons in a row don't fit a phone. */}
           <div className="flex flex-wrap gap-2">
@@ -1123,10 +1141,11 @@ export function PlanningBoard({
             )}
           </div>
 
-          {leftovers.map((group) => (
+          {leftovers.map((group, i) => (
             <LeftoverSection
               key={group.sprint?.id ?? "none"}
               group={group}
+              amr={i === 0 && !closed}
               canCarry={!closed}
               planning={sprint}
               onCarry={() => carryGroup(group)}
@@ -1214,27 +1233,30 @@ export function PlanningBoard({
           )}
         </p>
         {warnings.length > 0 && (
-          <ul className="mt-3 space-y-1.5" aria-label="Things to check">
-            {warnings.map((w) => (
-              <li key={w.id} className="flex items-start gap-2 text-sm text-text">
-                <AlertTriangle
-                  className="mt-0.5 h-4 w-4 shrink-0 text-warning"
-                  aria-hidden="true"
-                />
-                <span className="min-w-0">
-                  {w.text}
-                  {w.id === "not-ready" && (
-                    <>
-                      {" "}
-                      <Link href="/refinement" className="text-accent hover:underline">
-                        Refinement
-                      </Link>
-                    </>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <div className="mt-3 flex items-center gap-3">
+            {planPicture && <AmrStill picture={planPicture} size="sm" decorative />}
+            <ul className="min-w-0 flex-1 space-y-1.5" aria-label="Things to check">
+              {warnings.map((w) => (
+                <li key={w.id} className="flex items-start gap-2 text-sm text-text">
+                  <AlertTriangle
+                    className="mt-0.5 h-4 w-4 shrink-0 text-warning"
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0">
+                    {w.text}
+                    {w.id === "not-ready" && (
+                      <>
+                        {" "}
+                        <Link href="/refinement" className="text-accent hover:underline">
+                          Refinement
+                        </Link>
+                      </>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         <div className="mt-4 flex flex-wrap items-center gap-3">
           {example ? (
@@ -1273,6 +1295,7 @@ function LeftoverSection({
   group,
   planning,
   canCarry,
+  amr,
   onCarry,
   onSendBack,
   children,
@@ -1281,6 +1304,8 @@ function LeftoverSection({
   planning: Sprint;
   /** False when the sprint being planned is itself closed. */
   canCarry: boolean;
+  /** Amr beside the group: the first one only. */
+  amr: boolean;
   onCarry: () => void;
   onSendBack: () => void;
   children: ReactNode;
@@ -1290,21 +1315,26 @@ function LeftoverSection({
       aria-label={leftoverTitle(group)}
       className="rounded-lg border border-warning/40 bg-warning/5 p-3"
     >
-      <h3 className="flex items-center gap-1.5 text-sm font-semibold text-text">
-        <History className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-        <span className="min-w-0">
-          {leftoverTitle(group)}{" "}
-          <span className="font-normal text-sub">
-            · {storiesCount(group.stories.length)}, {pointsCount(group.points)}
-          </span>
-        </span>
-      </h3>
-      <p className="mt-1 text-xs text-sub">
-        {group.sprint
-          ? `Not done when ${group.sprint.name} closed, so they are`
-          : "Planned or started, but their sprint was removed or they never had one, so they are"}{" "}
-        in neither {planning.name} nor the backlog until you move them.
-      </p>
+      <div className="flex items-center gap-3">
+        {amr && <AmrStill picture={AMR_LEFTOVERS} size="sm" decorative />}
+        <div className="min-w-0 flex-1">
+          <h3 className="flex items-center gap-1.5 text-sm font-semibold text-text">
+            {!amr && <History className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />}
+            <span className="min-w-0">
+              {leftoverTitle(group)}{" "}
+              <span className="font-normal text-sub">
+                · {storiesCount(group.stories.length)}, {pointsCount(group.points)}
+              </span>
+            </span>
+          </h3>
+          <p className="mt-1 text-xs text-sub">
+            {group.sprint
+              ? `Not done when ${group.sprint.name} closed, so they are`
+              : "Planned or started, but their sprint was removed or they never had one, so they are"}{" "}
+            in neither {planning.name} nor the backlog until you move them.
+          </p>
+        </div>
+      </div>
       <div className="mt-2 flex flex-wrap gap-2">
         {canCarry && (
           <Button type="button" size="sm" onClick={onCarry}>

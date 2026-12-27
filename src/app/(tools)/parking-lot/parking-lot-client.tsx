@@ -6,6 +6,7 @@ import { SquareParking } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { AmrBeside } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
@@ -26,6 +27,8 @@ import { findLink, getHandoffRoute } from "@/lib/handoffs/registry";
 import { sendHandoff, sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import { PARKING_LOT_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { AMR_PARKING_LOT } from "@/lib/mascot/pictures/parking-lot";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HandoffLink, ParkingLotItem, ParkingLotStatus } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -557,7 +560,11 @@ export function ParkingLotClient() {
           </SectionCard>
 
           {items.length === 0 ? (
-            <EmptyState icon={SquareParking} action={<LoadExampleButton onLoad={loadExample} />}>
+            <EmptyState
+              picture={AMR_PARKING_LOT}
+              icon={SquareParking}
+              action={<LoadExampleButton onLoad={loadExample} />}
+            >
               Nothing parked yet. When a point comes up off topic, type it above and press Enter:
               the meeting stays on track, and the point waits here for the end of the meeting.
             </EmptyState>
@@ -629,10 +636,12 @@ export function ParkingLotClient() {
                       Open ({open.length})
                     </h2>
                     {open.length === 0 ? (
-                      <p className="text-sm text-sub">
-                        No open points{filterName ? ` from ${filterName}` : ""}. Everything parked
-                        is decided.
-                      </p>
+                      <AmrBeside picture={AMR_ALL_DONE}>
+                        <p className="text-sm text-sub">
+                          No open points{filterName ? ` from ${filterName}` : ""}. Everything parked
+                          is decided.
+                        </p>
+                      </AmrBeside>
                     ) : (
                       <ul className="space-y-2" aria-label="Open points, in the order parked">
                         {open.map((item) => (
