@@ -19,6 +19,7 @@ export function NotEnoughData({
   action = "Add",
   what,
   instead,
+  amr = false,
   className,
 }: {
   have: number;
@@ -32,6 +33,8 @@ export function NotEnoughData({
   what: string;
   /** The whole sentence, when more of the same isn't what brings it. */
   instead?: string;
+  /** The tool's main chart: Amr says it, in place of the small drawing. One to a page. */
+  amr?: boolean;
   className?: string;
 }) {
   const more = needMore(have, need);

@@ -83,6 +83,7 @@ import { toMarkdown } from "./markdown";
 import { moodPromptData } from "./prompt-data";
 import { PulseList, pulseOrder } from "./pulses";
 import { moodTrend, moodVerdict, shortDay, streakSpan } from "./verdict";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the daily-average chart, not the page. The placeholder
 // matches the chart's fixed 220px height so the card doesn't jump.
@@ -204,6 +205,7 @@ export function MoodTrackerClient() {
   // On the daily averages themselves. A 7-day average shares six days with the
   // next one, so testing it finds a trend in 4 of 10 steady months instead of 1 in 20.
   const mk = enoughData(values.length, "trend") ? mannKendall(values) : null;
+  // The tile, the sentence and the test under the chart give the one answer.
   const trend = moodTrend(mk);
   const dailyText = useMemo(() => dailyMoodText(series), [series]);
   const verdict = moodVerdict(summary, streak, { days: MOOD_WINDOW_DAYS, trend, mode });

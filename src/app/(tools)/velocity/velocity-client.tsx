@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ImportHistoryButton } from "@/components/work-history/import-history-button";
+import { useToday } from "@/hooks/use-today";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VELOCITY_ACTIONS } from "@/lib/history/event-actions";
 import { undoable } from "@/lib/utils/undoable";
@@ -41,10 +42,12 @@ import {
   type NextSprint,
 } from "@/lib/sprints/next-sprint";
 import { mannKendall } from "@/lib/analytics/trend-test";
+import { AMR_VELOCITY } from "@/lib/mascot/pictures/velocity";
 import { DEFAULT_VELOCITY_WINDOW, fitLine, noVelocityReason } from "@/lib/sprints/metrics";
 import { fmt, points } from "@/lib/sprints/hub-view";
 import { useSprintMigrationStatus } from "@/lib/sprints/migration-status";
-import { endDateFor, seriesFor, todayIso } from "@/lib/sprints/series";
+import { endDateFor, seriesFor } from "@/lib/sprints/series";
+import { carryOver } from "@/lib/sprints/progress";
 import { removeSprintWithSeries, updateSprint } from "@/lib/sprints/store";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
@@ -748,8 +751,8 @@ export function VelocityClient() {
         {trendTest ? (
           <p className="text-sm text-text">
             {trendTest.significant
-              ? `Mann-Kendall: velocity is trending ${trendTest.trend} (p = ${trendTest.pValue.toFixed(2)}). The forecast is an average of recent sprints, so expect the next one nearer its ${trendTest.trend === "up" ? "upper" : "lower"} end.`
-              : `Mann-Kendall: no significant trend over ${plural(n, "finished sprint")} (p = ${trendTest.pValue.toFixed(2)}).`}
+              ? `Mann-Kendall: velocity is trending ${trendTest.trend} (${pText(trendTest.pValue)}). The forecast is an average of recent sprints, so expect the next one nearer its ${trendTest.trend === "up" ? "upper" : "lower"} end.`
+              : `Mann-Kendall: no significant trend over ${plural(n, "finished sprint")} (${pText(trendTest.pValue)}).`}
             {comparable.perDay &&
               " The sprints differ in length, so this goes by points a working day."}
           </p>

@@ -61,7 +61,8 @@ export function buildWorkspaceContext(w: Workspace | undefined | null): string {
   // Decision activity across the one decision record (ADR, DACI, RAPID).
   // The old DACI and RAPID rows stay behind as backups once their record
   // is saved, so they're read through allDecisions (a record with the same
-  // id wins) rather than added on top, which counted them twice.
+  // id wins) rather than added on top, which counted them twice. The Decision
+  // Log's example isn't the team's.
   const records = allDecisions(w.decisions, w.daciDecisions, w.rapidDecisions).filter(
     (d) => !isExampleId(d.id)
   );

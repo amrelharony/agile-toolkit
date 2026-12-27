@@ -50,9 +50,10 @@ function unusualSprint(
   const usual = (before[Math.ceil(mid) - 1] + before[Math.floor(mid)]) / 2;
   if (!(usual > 0) || (done >= usual / 2 && done <= usual * 2)) return null;
   const last = recent[recent.length - 1];
+  const name = last.name?.trim() || `Sprint ${finished.length}`;
   return {
     id: last.id,
-    title: `${last.name} finished ${points(done)}${perDay ? " a working day" : ""}, ${
+    title: `${name} finished ${points(done)}${perDay ? " a working day" : ""}, ${
       done < usual ? "less than half" : "more than twice"
     } the usual ${fmt(usual)}`,
   };

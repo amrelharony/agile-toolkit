@@ -26,6 +26,7 @@ import {
   isExampleId,
 } from "@/components/tool-frame/example-data";
 import { ImportHistoryButton } from "@/components/work-history/import-history-button";
+import { useToday } from "@/hooks/use-today";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RELEASE_PLANNER_ACTIONS } from "@/lib/history/event-actions";
 import { STORY_MAP_ID } from "@/lib/handoffs/poker-writeback";
@@ -210,7 +211,8 @@ export function ReleasePlannerClient() {
   const lengthDays = config.sprintLengthDays ?? teamLength;
   const target = resolveTargetDate(config, start.date, lengthDays, calendar);
   // The forecast starts once the running sprint is over: that sprint's open
-  // stories are its own work, not the release's (see backlogScope).
+  // stories are its own work, not the release's (see backlogScope). One that
+  // is past its last day has no days left for them, so they count.
   const runningBefore = sprintEndingBefore(activeSprint, start.date, today);
 
   /* -- Scope ---------------------------------------------------------------- */
@@ -695,6 +697,7 @@ export function ReleasePlannerClient() {
 
         {nothingYet ? (
           <EmptyState
+            picture={AMR_PLAN_AHEAD}
             icon={Rocket}
             action={
               <div className="flex flex-wrap justify-center gap-2">

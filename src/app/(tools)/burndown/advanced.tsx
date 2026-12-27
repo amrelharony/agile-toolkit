@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { offDayRanges, type BurnSeries, type BurnStatus } from "@/lib/sprints/burn";
 import { burnAnalysis, forecastText, paceSentence, type BurnPick } from "./analysis";
 

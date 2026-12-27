@@ -128,6 +128,12 @@ export function closeSprint(
     setStorySprint(s.id, undefined, { carriedOver: true });
     placeStory(liveWriter, s.id, undefined, "backlog");
   }
+  // As the store holds them now, for the Undo to tell what was changed since.
+  const stored = (sprintId: string | undefined) =>
+    useWorkspaceStore.getState().sprints.find((s) => s.id === sprintId);
+  const savedSprint = stored(id) ?? sprint;
+  const savedNext = stored(created?.id);
+  const undoMove = undoOfMove(liveWriter, [...(moved > 0 ? stories : []), ...undone]);
 
   let reverted = false;
   // The answer the goal held before this close recorded one (usually none),
@@ -161,8 +167,13 @@ export function closeSprint(
     },
     revert: () => {
       reverted = true;
-      if (moved > 0) restoreStories(liveWriter, stories);
-      restoreStories(liveWriter, undone);
+      // Removed since: its stories have nowhere to go back to.
+      const open = stored(id);
+      if (!open) {
+        undoNote(`Not undone: ${before.name} was removed since.`);
+        return;
+      }
+      undoMove();
       const now = useWorkspaceStore.getState();
       if (answered) {
         const docId = goalDocId(id);

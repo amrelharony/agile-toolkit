@@ -64,17 +64,17 @@ function roomIn(
 ) {
   if (sprint.status === "completed" || sprint.status === "cancelled") {
     throw new Error(
-      `${sprint.name} is ${sprint.status === "completed" ? "finished" : "cancelled"}: plan the next sprint instead.`
+      `${sprint.name} is ${sprint.status}, so no stories can be planned into it. Choose a planned or active sprint.`
     );
   }
-  const plannedPoints = totalStoryPoints(stories.filter((s) => s.sprintId === sprint.id));
+  const alreadyPlanned = totalStoryPoints(stories.filter((s) => s.sprintId === sprint.id));
   // What recent sprints handled beside their stories, as the page counts it.
   const recent = velocity(sprints.filter((s) => s.id !== sprint.id)).sprintIds;
   const logged = loggedPerSprint(interruptItems ?? [], recent);
   const beside = storyRoom(capacityPoints, sprint, fromVelocity ? logged : 0);
-  const left = (beside?.room ?? capacityPoints) - plannedPoints;
+  const left = (beside?.room ?? capacityPoints) - alreadyPlanned;
   return {
-    plannedPoints,
+    alreadyPlanned,
     keptForInterrupts: beside?.kept ?? 0,
     pointsLeft: Math.round(Math.max(0, left) * 10) / 10,
     ...(beside && logged > 0 && fromVelocity === undefined
@@ -85,30 +85,14 @@ function roomIn(
   };
 }
 
-/**
- * The pick, ordered by the live decided rank, as the stored stories: into the
- * room the sprint's own stories (done ones too) leave, as the page's Fill to
- * capacity does. A closed sprint takes no more stories, there or here.
- */
-function pick(
-  sprint: Sprint,
-  stories: readonly Story[],
-  items: readonly BacklogItem[] | undefined,
-  capacityPoints: number
-) {
-  if (sprint.status === "completed" || sprint.status === "cancelled") {
-    throw new Error(
-      `${sprint.name} is ${sprint.status}, so no stories can be planned into it. Choose a planned or active sprint.`
-    );
-  }
-  const alreadyPlanned = totalStoryPoints(stories.filter((s) => s.sprintId === sprint.id));
-  const room = Math.max(0, Math.round((capacityPoints - alreadyPlanned) * 10) / 10);
+/** The pick into `room` points, ordered by the live decided rank, as the stored stories. */
+function pick(stories: readonly Story[], items: readonly BacklogItem[] | undefined, room: number) {
   const { selected, totalPoints } = selectStoriesForCapacity(
     withLiveBacklogRank(stories, items),
     room
   );
   const stored = new Map(stories.map((s) => [s.id, s]));
-  return { selected: selected.map((s) => stored.get(s.id) ?? s), totalPoints, alreadyPlanned };
+  return { selected: selected.map((s) => stored.get(s.id) ?? s), totalPoints };
 }
 
 /**
@@ -131,7 +115,7 @@ registry.register({
   category: "intent",
   confirmLabel: "Plan the sprint",
   description:
-    "Propose a sprint plan: select backlog stories that fit in what is left of the sprint's capacity, in the Sprint Planning page's order (the decided rank each story's backlog item holds now, then the priority score), refined or not. Pass the sprint's whole capacity: the points of the stories already in the sprint are taken off here. A completed or cancelled sprint is refused. Returns the proposed selection, alreadyPlanned (the points the sprint already held; with totalPointsSelected they make the sprint's total), plus notRefined {id, title}[]: the selected stories that aren't ready by their last Refinement check, as the page's toast names them (empty when no story has been through Refinement). Pass commit=true to assign them to the sprint.",
+    "Propose a sprint plan: select backlog stories that fit in what is left of the sprint's capacity, in the Sprint Planning page's order (the decided rank each story's backlog item holds now, then the priority score), refined or not. Pass the sprint's whole capacity: the points of the stories already in the sprint and its interrupt buffer are taken off here. A completed or cancelled sprint is refused. Returns the proposed selection, alreadyPlanned (the points the sprint already held; with totalPointsSelected they make the sprint's total), keptForInterrupts (what the buffer keeps free), pointsLeft (the room the selection had to fit in), plus notRefined {id, title}[]: the selected stories that aren't ready by their last Refinement check, as the page's toast names them (empty when no story has been through Refinement). Pass commit=true to assign them to the sprint.",
   paramsSchema: z.object({
     sprintId: z.string(),
     capacityPoints: z

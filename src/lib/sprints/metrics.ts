@@ -480,8 +480,11 @@ export const SHORT_OF_PLAN = 0.85;
  * for the Team Dashboard's Predictability light, which was green beside it.
  */
 export function threeShortSprints(sprints: readonly Sprint[]): Sprint[] | null {
-  const last3 = sprintsByEndDate(sprints.filter(isPointedSprint)).slice(-3);
+  const finished = sprintsByEndDate(sprints.filter((s) => s.status === "completed"));
+  const last3 = finished.filter(isPointedSprint).slice(-3);
   return last3.length === 3 &&
+    // A team that no longer commits to points isn't warned about old sprints.
+    last3[2] === finished[finished.length - 1] &&
     last3.every((s) => (s.pointsCompleted as number) / s.pointsPlanned < SHORT_OF_PLAN)
     ? last3
     : null;

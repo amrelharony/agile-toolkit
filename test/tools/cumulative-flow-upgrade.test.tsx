@@ -78,7 +78,7 @@ import { cfdToMarkdown } from "@/app/(tools)/cumulative-flow/markdown";
 import { buildExample } from "@/app/(tools)/cumulative-flow/example";
 import { analyseWip, countsToCome } from "@/app/(tools)/cumulative-flow/analysis";
 import { readingGap } from "@/lib/flow/weekly-readings";
-import { emptySnapshot, validateSnapshot } from "@/app/(tools)/cumulative-flow/form";
+import { emptySnapshot, validateSnapshot, wipLimitError } from "@/app/(tools)/cumulative-flow/form";
 import { stageColors } from "@/app/(tools)/cumulative-flow/stage-colors";
 
 const TODAY = todayIso();

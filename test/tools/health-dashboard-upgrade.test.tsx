@@ -415,6 +415,25 @@ describe("predictability", () => {
     expect(k).toMatchObject({ value: 50, status: "green" });
     expect(k.heldBack).toBeUndefined();
   });
+
+  it("asks for a longer window, not more sprints, when the window reads too few", () => {
+    const sprints = [1, 2, 3, 4].map((n) => sprint(`s${n}`, 10, 10, 60 - n * 14));
+    const short = kpiOf(
+      { sprints, config: { id: HEALTH_DASHBOARD_ID, sprintWindow: 1 } },
+      "predictability"
+    );
+    expect(short.value).toBeNull();
+    expect(short.need).toBeUndefined();
+    expect(short.detail).toBe(
+      "It needs 3 sprints and the window reads 1: raise it under Thresholds and windows."
+    );
+    // Too few sprints for any window: it still asks for more of them.
+    const few = kpiOf(
+      { sprints: sprints.slice(0, 2), config: { id: HEALTH_DASHBOARD_ID, sprintWindow: 1 } },
+      "predictability"
+    );
+    expect(few.need).toMatchObject({ have: 2, need: "average" });
+  });
 });
 
 describe("team health", () => {

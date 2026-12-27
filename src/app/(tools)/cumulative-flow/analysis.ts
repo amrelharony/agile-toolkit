@@ -20,6 +20,7 @@ import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import { readingGap, weeklyReadings } from "@/lib/flow/weekly-readings";
 import { FLOW_RANGES, flowRangeLabel } from "./constants";
 import type { CfdSource, WipLimits, WipSeriesPoint, WipSignal } from "./types";
+import { pText } from "@/lib/analytics/p-text";
 
 export interface WipAnalysis {
   /** The counts everything below is read from. */

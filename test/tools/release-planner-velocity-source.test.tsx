@@ -207,11 +207,13 @@ describe("velocity source rules", () => {
 });
 
 describe("Release Planner with shared sprints", () => {
-  // Sprint 9 is running.
-  beforeAll(() => {
+  // Sprint 9 is running: on a later day it would have overrun, and the
+  // forecast would start today.
+  beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(2026, 9, 19, 9));
+    vi.setSystemTime(new Date(2026, 9, 19, 12));
   });
+  afterEach(() => vi.useRealTimers());
   afterAll(() => {
     vi.useRealTimers();
     useWorkspaceStore.setState({ sprints: [] });

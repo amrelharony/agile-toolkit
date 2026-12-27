@@ -43,8 +43,10 @@ import { fmt, hubTiles, velocityFor, type Tile, type TileId } from "@/lib/sprint
 import {
   CEREMONY_HREF,
   CEREMONY_LABEL,
+  nextCeremonies,
   type CeremonyCadence,
   type CeremonyKind,
+  type CeremonyOccurrence,
 } from "@/lib/sprints/cadence";
 import { dayForDate, hasSyntheticDates, sprintLengthDays, todayIso } from "@/lib/sprints/series";
 import {

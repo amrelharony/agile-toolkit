@@ -597,8 +597,9 @@ describe("Dependency Map page", () => {
     expect(
       screen.getByText(
         new RegExp(
-          `^4 open dependencies \\(1 at risk\\), 1 overdue: Payments API → Checkout, due ${dayLabel(
-            dayFrom(new Date(), -3)
+          `^4 open dependencies \\(1 at risk\\), 1 overdue: Payments API → Checkout, due ${dayNear(
+            dayFrom(new Date(), -3),
+            dayFrom(new Date(), 0)
           )}\\. Check 1 date: Payments API → Checkout is due .+ but waits on Fraud scoring → Payments API, due .+\\.$`
         )
       )

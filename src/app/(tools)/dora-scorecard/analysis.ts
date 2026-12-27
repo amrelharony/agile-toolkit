@@ -20,6 +20,7 @@ import {
   type DoraMetric,
 } from "@/lib/dora/bands";
 import { comparedRows, plotted, type DoraTrendRow } from "./chart-text";
+import { pText } from "@/lib/analytics/p-text";
 
 export interface DoraAnalysis {
   quarters: number;

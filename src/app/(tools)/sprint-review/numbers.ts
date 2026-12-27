@@ -46,8 +46,10 @@ export function sourceNote(n: ReviewNumbers, sprintName: string | undefined): st
           : `Typed here, because ${sprintName} has no pointed stories.`
       }${n.fromSprint ? ` The ${n.fromSprint} points are ${sprintName}'s own.` : ""}`;
     case "sprint":
-      // A closed sprint keeps the numbers recorded on it, pointed stories or not.
-      return `${sprintName}'s own numbers (typed in Velocity or by an agent, or recorded when it closed). Type numbers below to use others.`;
+      if (n.closed) {
+        return `${sprintName} is closed, so these are the numbers recorded on it. Type numbers below to use others.`;
+      }
+      return `${sprintName}'s own numbers (typed in Velocity or by an agent), because it has no pointed stories. Type numbers below to use others.`;
     default:
       if (n.closed) {
         return `${sprintName} is closed with no commitment recorded on it. Type the points below.`;

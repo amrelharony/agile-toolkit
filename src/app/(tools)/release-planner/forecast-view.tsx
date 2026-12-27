@@ -11,6 +11,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
+import { part } from "@/components/shared/page-part";
 import { changeText } from "@/lib/analytics/changepoint";
 import { coverageText, enoughData } from "@/lib/analytics/min-sample";
 import { fmt, plural } from "@/lib/charts/chart-text";

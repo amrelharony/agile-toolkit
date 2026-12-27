@@ -21,6 +21,7 @@ import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 import { CloseSprintDialog } from "@/components/sprints/close-sprint-dialog";
 import { LoadingSprints } from "@/components/sprints/start";
 import { ImportHistoryButton } from "@/components/work-history/import-history-button";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroBoard, Sprint, SprintSeries, Story } from "@/lib/stores/workspace-types";
 import { targetDoneIn } from "@/lib/retro/actions";
@@ -38,7 +39,7 @@ import {
   useSelectedSprint,
 } from "@/lib/sprints/use-selected-sprint";
 import { useSprintMigrationStatus } from "@/lib/sprints/migration-status";
-import { seriesFor, todayIso } from "@/lib/sprints/series";
+import { seriesFor } from "@/lib/sprints/series";
 import { updateSprint } from "@/lib/sprints/store";
 import { usePersistedLocal } from "@/lib/utils/use-persisted";
 import { putBack } from "@/lib/utils/put-back";

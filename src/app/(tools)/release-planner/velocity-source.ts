@@ -292,8 +292,8 @@ export function effectiveStartDate(
  * The running sprint, when the forecast starts once it is over (the default
  * start, or a later date): its open stories are its own work, so the
  * backlog scope leaves them out. Undefined when the forecast starts during
- * it, when its dates can't say when it ends, and once its last day has
- * passed: what is still open then is left to do.
+ * it, when its dates can't say when it ends, or when its last day has passed
+ * and nobody closed it: what is open in it then is work still left to do.
  */
 export function sprintEndingBefore(
   activeSprint: Sprint | undefined,

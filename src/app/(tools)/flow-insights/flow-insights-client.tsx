@@ -30,6 +30,7 @@ import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/exampl
 import { Field } from "@/components/ui/field";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ImportHistoryButton } from "@/components/work-history/import-history-button";
+import { useDayClock, useToday } from "@/hooks/use-today";
 import { generateFlowInsightsPrompts } from "@/lib/ai-prompts/flow-insights";
 import type { AiSource } from "@/lib/ai/task-types";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";

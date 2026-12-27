@@ -17,18 +17,17 @@ export function trendVerdict(summary: SprintTrendSummary): string | null {
   const over = `Over the last ${n} sprints`;
   const { sayDo, carryOver, churn } = summary;
   const parts: string[] = [];
-  // Finishing more than the plan isn't a miss: it has its own count.
-  const outcomes = [
-    ...(sayDo.met > 0 ? [`met its commitment ${times(sayDo.met)}`] : []),
-    ...(sayDo.over > 0
-      ? [`beat ${sayDo.met > 0 ? "it" : "its commitment"} ${times(sayDo.over)}`]
-      : []),
-  ];
-  if (sayDo.considered > 0) {
-    if (outcomes.length === 0) outcomes.push("never met its commitment");
-    outcomes[outcomes.length - 1] +=
-      sayDo.considered < n ? ` (of ${sayDo.considered} with one)` : "";
-    parts.push(...outcomes);
+  const ofThese = sayDo.considered < n ? ` (of ${sayDo.considered} with one)` : "";
+  // Above the 90–110% band is a grade of its own, not a commitment missed.
+  if (sayDo.met > 0) {
+    parts.push(`met its commitment ${times(sayDo.met)}${ofThese}`);
+    if (sayDo.over > 0) parts.push(`did more than it committed ${times(sayDo.over)}`);
+  } else if (sayDo.over > 0) {
+    parts.push(`did more than it committed ${times(sayDo.over)}${ofThese}`);
+    const short = sayDo.close + sayDo.missed;
+    if (short > 0) parts.push(`fell short ${times(short)}`);
+  } else if (sayDo.considered > 0) {
+    parts.push(`never met its commitment${ofThese}`);
   }
   const carried = carryOverMeanText(carryOver);
   if (carried !== null) parts.push(`carried over ${carried}`);

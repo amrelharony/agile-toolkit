@@ -57,17 +57,25 @@ import {
   type RotaLoad,
 } from "@/lib/oncall/load";
 import { todayIso as localDate } from "@/lib/sprints/series";
-import { plural } from "@/lib/charts/chart-text";
+import { listAnd, plural } from "@/lib/charts/chart-text";
 import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { changeConfidence, changePoints, changeText } from "@/lib/analytics/changepoint";
+import { AMR_NEEDS_AN_OWNER } from "@/lib/mascot/pictures/needs-an-owner";
+import { AMR_PLAN_AHEAD } from "@/lib/mascot/pictures/plan-ahead";
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation";
 import { part } from "@/components/shared/page-part";
 import { useDraftDay, useToday } from "@/hooks/use-today";
 import { useTypedDraft } from "@/hooks/use-typed-draft";
 // Which shift a page is credited to: shared with the agent's log_page.
 import { rankedOnCall, shiftsOnCallAt } from "@/lib/oncall/shifts";
+import { focusBeside } from "@/lib/utils/focus-soon";
+import { hasErrors, requiredErrors, type Validation } from "@/lib/utils/form";
+import { todayLocalISO } from "@/lib/utils/formatters";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { undoable } from "@/lib/utils/undoable";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the paging chart, not the page.
 const PagingFrequencyChart = dynamic(
@@ -371,13 +379,33 @@ export function OncallRosterClient() {
   }, []);
 
   const removeShift = (id: string) => {
-    const shift = state.shifts.find((s) => s.id === id);
-    setState((s) => ({
-      ...s,
-      shifts: s.shifts.filter((x) => x.id !== id),
-      // Cascade remove pages tied to this shift to keep counts honest.
-      pages: s.pages.filter((p) => p.shiftId !== id),
-    }));
+    const at = state.shifts.findIndex((s) => s.id === id);
+    const shift = state.shifts[at];
+    if (!shift) return;
+    // Its pages go with it, to keep the counts honest.
+    const pages = state.pages.filter((p) => p.shiftId === id);
+    const andPages =
+      pages.length === 0
+        ? ""
+        : pages.length === 1
+          ? " and its page"
+          : ` and its ${pages.length} pages`;
+    undoable({
+      label: `Removed ${shift.person}'s shift${andPages}`,
+      apply: () =>
+        setState((s) => ({
+          ...s,
+          shifts: s.shifts.filter((x) => x.id !== id),
+          pages: s.pages.filter((p) => p.shiftId !== id),
+        })),
+      revert: () =>
+        setState((s) => {
+          if (s.shifts.some((x) => x.id === id)) return s;
+          const shifts = [...s.shifts];
+          shifts.splice(Math.min(at, shifts.length), 0, shift);
+          return { ...s, shifts, pages: [...s.pages, ...pages] };
+        }),
+    });
     log(ONCALL_ACTIONS.SHIFT_REMOVED, {
       shiftId: id,
       person: shift.person,
@@ -453,8 +481,16 @@ export function OncallRosterClient() {
     [load.people]
   );
 
-  const topPaged = personStats[0]?.totalPages > 0 ? personStats[0] : null;
-  const topPagedPerson = topPaged?.person ?? null;
+  // Nobody is top-paged until someone has been paged (audit T060: with every
+  // count at 0, the first person in the roster was named). A tie names them all.
+  const topPages = personStats[0]?.totalPages ?? 0;
+  const topPaged = personStats.filter((p) => topPages > 0 && p.totalPages === topPages);
+  const topPagedPerson =
+    topPaged.length === 0
+      ? null
+      : topPaged.length > 3
+        ? `${topPaged.length} people`
+        : listAnd(topPaged.map((p) => p.person));
 
   // ── Tier-2: weekly paging trend + lasting changes ─────────────────
   // Bucket pages into the most recent 26 calendar weeks: 25 full weeks
@@ -582,6 +618,7 @@ export function OncallRosterClient() {
           started: load.byShift[s.id].started,
           description: s.description,
         })),
+        today: promptDay,
         people: load.people,
         team,
         expectedPagesPerWeek: state.expectedPagesPerWeek,
@@ -590,7 +627,15 @@ export function OncallRosterClient() {
         topPagedPerson,
       }),
     }),
-    [state.shifts, state.expectedPagesPerWeek, load, team, pagesThisMonth, topPagedPerson]
+    [
+      state.shifts,
+      state.expectedPagesPerWeek,
+      load,
+      team,
+      promptDay,
+      pagesThisMonth,
+      topPagedPerson,
+    ]
   );
 
   return (
@@ -647,7 +692,11 @@ export function OncallRosterClient() {
           icon={Flame}
           label="Top-paged person"
           value={topPagedPerson ?? "—"}
-          hint={topPaged ? plural(topPaged.totalPages, "page") : "no pages logged"}
+          hint={
+            topPagedPerson
+              ? `${plural(topPages, "page")}${topPaged.length > 1 ? " each" : ""}`
+              : "no pages logged"
+          }
         />
       </KpiGrid>
 
@@ -916,7 +965,9 @@ export function OncallRosterClient() {
                     {(own.started || own.pages > 0) && (
                       <>
                         <div className="font-data text-lg leading-tight">{own.pages}</div>
-                        <div className="text-xs uppercase tracking-wider opacity-70">pages</div>
+                        <div className="text-xs uppercase tracking-wider opacity-70">
+                          {own.pages === 1 ? "page" : "pages"}
+                        </div>
                       </>
                     )}
                     {!own.started ? (

@@ -443,6 +443,7 @@ export function EpicRoadmapClient() {
     [views, stories, now, cadence]
   );
   const verdict = roadmapVerdict(views, outlook);
+  const anyOverdue = views.some((v) => v.schedule === "overdue");
 
   const promptConfig = useMemo(
     () => ({

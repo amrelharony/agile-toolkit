@@ -14,7 +14,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Sprint } from "@/lib/stores/workspace-types";
-import { cadenceOf } from "@/lib/sprints/cadence";
+import { cadenceOf, lastDayProblem } from "@/lib/sprints/cadence";
 import { isExampleSprintId } from "@/lib/sprints/example";
 import { nextSprintDates } from "@/lib/sprints/next-sprint";
 import { endDateFor, statusFromDates } from "@/lib/sprints/series";
@@ -81,7 +81,10 @@ export function NewSprintDialog({
         : ""
     );
     setErrors({});
-  }, [open, defaultName, defaultPoints]);
+    // On opening only: a suggestion that moves on (the day after midnight)
+    // never takes back what was typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();

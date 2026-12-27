@@ -41,10 +41,12 @@ export function generateSprintReviewPrompts(data: SprintReviewData): PromptDefin
     ])
   );
 
-  const { data: shownFeedback } = truncateData(data.feedbackItems, 15);
+  // Feedback is added at the end as the review goes on.
+  const shownFeedback = data.feedbackItems.slice(-15);
   const feedbackText =
     shownFeedback.length > 0
-      ? shownFeedback.map((f) => `- [${f.category}] ${f.stakeholder}: ${f.feedback}`).join("\n")
+      ? shownFeedback.map((f) => `- [${f.category}] ${f.stakeholder}: ${f.feedback}`).join("\n") +
+        latestNote(shownFeedback.length, data.feedbackItems.length, "comments")
       : "(no feedback recorded)";
 
   const checklistDone = data.checklistItems.filter((c) => c.checked).length;

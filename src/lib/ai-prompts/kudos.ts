@@ -134,43 +134,42 @@ export function generateKudosPrompts(
   const flagged = underRecognized.slice(0, 3).map((name) => sanitizePromptCell(name, 64));
   const fairnessRefs = section("Under-recognized teammates", flagged);
 
-  const recentImpedimentsResolved = workspace
-    ? workspace.impediments
-        .filter((i) => {
-          if (!i.resolvedAt) return false;
-          const t = Date.parse(i.resolvedAt);
-          if (!Number.isFinite(t)) return false;
-          return Date.now() - t <= 7 * 86_400_000;
-        })
-        .slice(0, 5)
-    : [];
-  const recentSprintsCompleted = workspace
-    ? workspace.sprints.filter((s) => s.status === "completed").slice(-3)
-    : [];
-  const winsRefs = (() => {
-    if (!workspace) return "";
-    if (recentImpedimentsResolved.length === 0 && recentSprintsCompleted.length === 0) {
-      return "";
-    }
-    const lines: string[] = [];
-    if (recentImpedimentsResolved.length > 0) {
-      lines.push("## Recent impediments resolved (last 7 days)");
-      for (const i of recentImpedimentsResolved) {
-        lines.push(`- ${sanitizePromptCell(i.title, 120)}`);
-      }
-    }
-    if (recentSprintsCompleted.length > 0) {
-      lines.push("## Recently completed sprints");
-      for (const s of recentSprintsCompleted) {
-        // A sprint without a commitment (brought in from a tracker) didn't promise 0.
-        const of = s.pointsPlanned > 0 ? `/${s.pointsPlanned}` : "";
-        lines.push(
-          `- Sprint ${sanitizePromptCell(s.name ?? s.id, 60)} — ${s.pointsCompleted ?? 0}${of} pts`
-        );
-      }
-    }
-    return "\n" + lines.join("\n");
-  })();
+  const winsRefs = workspace
+    ? [
+        section("Impediments resolved (last 7 days)", resolvedImpediments(workspace, today, 7)),
+        section(
+          "Sprints completed (last 7 days)",
+          // By the sprint's last day, the only date it has. One completed early ends ahead of today.
+          workspace.sprints
+            .filter((s) => s.status === "completed" && daysAgo(s.endDate, today) <= 7)
+            .slice(-3)
+            .map((s) => {
+              // A sprint without a commitment (brought in from a tracker) didn't promise 0.
+              const of = s.pointsPlanned > 0 ? ` of ${s.pointsPlanned}` : "";
+              return `${sanitizePromptCell(s.name || "Unnamed sprint", 60)}: ${s.pointsCompleted ?? 0}${of} pts`;
+            })
+        ),
+        section(
+          "Decisions accepted (last 7 days)",
+          newestFirst(
+            allDecisions(
+              workspace.decisions,
+              workspace.daciDecisions,
+              workspace.rapidDecisions
+            ).filter(
+              (d) =>
+                d.status === "accepted" &&
+                !isExampleId(d.id) &&
+                daysAgo(d.decidedAt ?? d.date, today) <= 7
+            ),
+            (d) => d.decidedAt ?? d.date
+          )
+            .slice(0, 5)
+            .map((d) => sanitizePromptCell(d.title, 120))
+        ),
+      ].join("")
+    : "";
+  const hasWins = winsRefs !== "";
 
   const intelligence: PromptDefinition[] = [
     {

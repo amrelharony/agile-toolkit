@@ -241,7 +241,9 @@ function predictabilityKpi(sprints: readonly Sprint[], settings: HealthSettings)
     ? `each of the last 3 finished under ${SHORT_OF_PLAN * 100}% of what it committed`
     : undefined;
   const off = mostlyNear ? (totalOff ?? shortRun) : undefined;
-  const detail = [
+  // More sprints won't help when the window itself reads too few of them.
+  const windowShort = !enough && enoughData(history.length, "average");
+  const read = [
     off ? `${off.charAt(0).toUpperCase()}${off.slice(1)}.` : null,
     total !== null && (!off || off !== totalOff)
       ? `Together they delivered ${total}% of what they committed.`
@@ -252,6 +254,9 @@ function predictabilityKpi(sprints: readonly Sprint[], settings: HealthSettings)
   ]
     .filter((d): d is string => d !== null)
     .join(" ");
+  const detail = windowShort
+    ? `It needs ${MIN_SAMPLE.average} sprints and the window reads ${settings.windows.sprintWindow}: raise it under Thresholds and windows.`
+    : read;
   return kpi("predictability", settings, {
     value: enough ? p.nearPct : null,
     ...(off ? { heldBack: off } : {}),

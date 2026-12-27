@@ -742,40 +742,41 @@ export function FlowBoard({
                   {/* On a phone the columns sit side by side in a row as tall as
                     the tallest, so each pile is capped and scrolls: the one
                     in view never sits over a screen of blank page. */}
-                <DropColumn
-                  id={col.id}
-                  className="space-y-2 min-h-[100px] max-sm:max-h-[60svh] max-sm:overflow-y-auto sm:min-h-[140px] md:min-h-[200px]"
-                >
-                  {cards.map((c) => (
-                    <FlowCard
-                      key={c.id}
-                      card={c}
-                      now={now}
-                      mark={mark}
-                      moveRef={refFor(`move:${c.id}`)}
-                      onEdit={(next) => editCard(c.id, next)}
-                      onMove={(to) => moveCard(c.id, to)}
-                      onClass={(cls) => setClass(c.id, cls)}
-                      onWorkType={(type) => setWorkType(c.id, type)}
-                      blockWhy={
-                        <BlockWhy
-                          item={c}
-                          idKey="cardId"
-                          fresh={() => storedBoard()?.cards.find((x) => x.id === c.id)}
-                          writeNote={(note) => writeNote(c.id, note)}
-                          restoreLog={(blockLog) => restoreLog(c.id, blockLog)}
-                          log={log}
-                        />
-                      }
-                      onAssignee={(name) => setAssignee(c.id, name)}
-                      onToggleBlocked={() => toggleBlocked(c)}
-                      onRemove={() => removeCard(c.id)}
-                    />
-                  ))}
-                </DropColumn>
-              </section>
-            );
-          })}
+                  <DropColumn
+                    id={col.id}
+                    className="space-y-2 min-h-[100px] max-sm:max-h-[60svh] max-sm:overflow-y-auto sm:min-h-[140px] md:min-h-[200px]"
+                  >
+                    {cards.map((c) => (
+                      <FlowCard
+                        key={c.id}
+                        card={c}
+                        now={now}
+                        mark={mark}
+                        moveRef={refFor(`move:${c.id}`)}
+                        onEdit={(next) => editCard(c.id, next)}
+                        onMove={(to) => moveCard(c.id, to)}
+                        onClass={(cls) => setClass(c.id, cls)}
+                        onWorkType={(type) => setWorkType(c.id, type)}
+                        blockWhy={
+                          <BlockWhy
+                            item={c}
+                            idKey="cardId"
+                            fresh={() => storedBoard()?.cards.find((x) => x.id === c.id)}
+                            writeNote={(note) => writeNote(c.id, note)}
+                            restoreLog={(blockLog) => restoreLog(c.id, blockLog)}
+                            log={log}
+                          />
+                        }
+                        onAssignee={(name) => setAssignee(c.id, name)}
+                        onToggleBlocked={() => toggleBlocked(c)}
+                        onRemove={() => removeCard(c.id)}
+                      />
+                    ))}
+                  </DropColumn>
+                </section>
+              );
+            })}
+          </div>
         </div>
       </BoardDnd>
     </>

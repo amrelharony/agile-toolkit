@@ -31,7 +31,9 @@ import { SPRINT_REVIEW_ACTIONS } from "@/lib/history/event-actions";
 import { storyPoints } from "@/lib/sprints/plan";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
 import { fmt, listAnd } from "@/lib/charts/chart-text";
-import { removeWithUndo } from "@/lib/utils/undoable";
+import { cn } from "@/lib/utils";
+import { undoNote } from "@/lib/utils/undo-note";
+import { undoable } from "@/lib/utils/undoable";
 import type { Story } from "@/lib/stores/workspace-types";
 import {
   demoCandidates,

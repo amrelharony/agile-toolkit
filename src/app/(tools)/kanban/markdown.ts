@@ -24,6 +24,7 @@ import { storyItems } from "@/lib/flow/items";
 import { WORK_TYPE_LABEL } from "@/lib/flow/work-types";
 import { lateClause, lateMark, lateWork } from "@/lib/kanban/late";
 import { todayIso } from "@/lib/sprints/series";
+import { plural } from "@/lib/charts/chart-text";
 import { cycleTimeDays, FLOW_COLUMNS, isLimited } from "./flow-view";
 import {
   SPRINT_COLUMNS,

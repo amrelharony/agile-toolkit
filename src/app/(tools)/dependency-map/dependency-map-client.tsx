@@ -86,6 +86,7 @@ import {
 import { toMarkdown } from "./markdown";
 import { DependencyStatusChip } from "./status-chip";
 import { useReturnFocus, type RefFor } from "@/hooks/use-return-focus";
+import { useToday } from "@/hooks/use-today";
 import { clashText, dependencyVerdict, flowText, lastDueText } from "./verdict";
 
 type StatusFilter = "all" | DependencyStatus;
@@ -500,7 +501,12 @@ export function DependencyMapClient() {
         )}
 
         {cycles.length === 0 && edges.length > 0 && (
-          <LongestChainCard path={path} last={lastDueText(map, edges, today)} label={label} />
+          <LongestChainCard
+            path={path}
+            last={lastDueText(map, edges, today)}
+            label={label}
+            late={overdue.length > 0}
+          />
         )}
 
         <SectionCard title={`Nodes (${map.nodes.length})`} icon={Network}>
@@ -815,16 +821,24 @@ function LongestChainCard({
   path,
   last,
   label,
+  late,
 }: {
   path: LongestChain;
   /** What the map says about its last due date (lastDueText). */
   last: string;
   label: (id: string) => string;
+  /** Something is overdue: the map's own line has the picture then. */
+  late: boolean;
 }) {
   if (path.steps.length === 0) {
     return (
       <SectionCard title="Longest chain" icon={Route}>
-        <p className="text-sm text-sub">Nothing is blocking: no open blocks or needs links.</p>
+        <div className="flex items-center gap-3">
+          {!late && <AmrStill picture={AMR_CLEAR_ROAD} size="sm" decorative />}
+          <p className="min-w-0 text-sm text-sub">
+            Nothing is blocking: no open blocks or needs links.
+          </p>
+        </div>
       </SectionCard>
     );
   }

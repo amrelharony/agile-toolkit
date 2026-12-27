@@ -95,6 +95,10 @@ export function cockpitVerdict(data: VerdictData, today: string): string {
   if (status.done === null || status.gap === null) {
     return `${lead}: no progress recorded yet (move stories on the sprint board or log the points left), and ${inTheWay}.`;
   }
+  // 0 logged on a sprint with nothing committed: "0 of 0 points done" says nothing.
+  if (!(status.scopeNow > 0)) {
+    return `${lead}: no points are committed or left in the log yet, and ${inTheWay}.`;
+  }
   // The log's last number, named by its day when that isn't today, as Burndown does.
   const last = burndown.burn.lastDay;
   const readOn = last !== null && last < day ? ` (last logged day ${last})` : "";

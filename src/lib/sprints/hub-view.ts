@@ -199,7 +199,7 @@ export function hubTiles(
 ): Tile[] {
   const logged = status.lastDay !== null;
   const committed = status.committed > 0;
-  // Without a commitment the scope is known only from a scope the log recorded.
+  // Without a commitment the scope is what the log recorded, or started with (scopeAt).
   const scoped = committed || status.scopeNow > 0;
   const tiles: Tile[] = [
     committed

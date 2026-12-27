@@ -44,6 +44,7 @@ import {
 import { carryOver, storyProgress } from "@/lib/sprints/progress";
 import { storyPoints } from "@/lib/sprints/plan";
 import { isExampleSprintId } from "@/lib/sprints/example";
+import { AMR_SPRINT_CLOSED } from "@/lib/mascot/pictures/sprint-closed";
 import { DEFAULT_CADENCE, type CeremonyCadence } from "@/lib/sprints/cadence";
 import { sprintAfter, teamCycleDays } from "@/lib/sprints/next-sprint";
 import { endDateFor, hasSyntheticDates, todayIso } from "@/lib/sprints/series";
@@ -217,18 +218,20 @@ function ClosedStep({
         finish();
       }}
     >
-      <DialogHeader>
-        <DialogTitle ref={title} tabIndex={-1} className="outline-none">
-          {sprint.name} is closed
-        </DialogTitle>
-        <DialogDescription>
-          {pointsText(sprint.pointsCompleted ?? 0)} done
-          {sprint.pointsPlanned > 0
-            ? ` of ${fmt(sprint.pointsPlanned)} committed. `
-            : "; no commitment was recorded. "}
-          Velocity, Release Planner and the dashboard now count it.
-        </DialogDescription>
-      </DialogHeader>
+      <AmrBeside picture={AMR_SPRINT_CLOSED}>
+        <DialogHeader className="text-left">
+          <DialogTitle ref={title} tabIndex={-1} className="outline-none">
+            {sprint.name} is closed
+          </DialogTitle>
+          <DialogDescription>
+            {pointsText(sprint.pointsCompleted ?? 0)} done
+            {sprint.pointsPlanned > 0
+              ? ` of ${fmt(sprint.pointsPlanned)} committed. `
+              : "; no commitment was recorded. "}
+            Velocity, Release Planner and the dashboard now count it.
+          </DialogDescription>
+        </DialogHeader>
+      </AmrBeside>
 
       {goal !== null && (
         <section aria-labelledby={questionId} className="space-y-2">

@@ -1,7 +1,7 @@
 import { fmt } from "@/lib/charts/chart-text";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import type { MannKendallResult } from "@/lib/analytics/trend-test";
-import type { LowMoodStreak, MoodSummary } from "@/lib/team/mood";
+import type { LowMoodStreak, MoodMode, MoodSummary } from "@/lib/team/mood";
 
 /** "24 Oct" for a YYYY-MM-DD day. */
 export function shortDay(day: string): string {
@@ -53,7 +53,7 @@ export function moodTrend(test: MannKendallResult | null): MoodTrend | null {
 export function moodVerdict(
   summary: MoodSummary,
   streak: LowMoodStreak | null,
-  { days, trend }: { days: number; trend?: MoodTrend | null }
+  { days, trend, mode = "named" }: { days: number; trend?: MoodTrend | null; mode?: MoodMode }
 ): string {
   if (summary.checkIns === 0) {
     // The anonymous mode has no list of people to pick a face for.
