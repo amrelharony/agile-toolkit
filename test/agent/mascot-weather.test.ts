@@ -181,6 +181,16 @@ describe("GET /api/mascot/weather", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
+  it("ignores ?at= on a live server that isn't Vercel, too", async () => {
+    vi.stubEnv("VERCEL_ENV", undefined);
+    vi.stubEnv("NODE_ENV", "production");
+    const spy = vi.fn();
+    globalThis.fetch = spy as unknown as typeof fetch;
+    const res = await get("https://agile.test/api/mascot/weather?at=1,1");
+    expect(res.status).toBe(204);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
   it("answers the weather, never the place, cached privately", async () => {
     globalThis.fetch = vi.fn(async (url: string | URL | Request) =>
       String(url).includes("air-quality")
