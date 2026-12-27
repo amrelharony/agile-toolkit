@@ -27,11 +27,27 @@
  * read only once no page is still trying to send them (blob-adapter.ts), and
  * says no more than that the copy here is ahead of the last one the account
  * took. So over a row this browser sent, that copy goes up as it is, what
- * was deleted included; only another device's row is merged with it.
+ * was deleted included; only another device's row is merged with it. The
+ * copy both had before those edits is kept beside the list when it isn't
+ * big, so the merge can tell what was deleted here from what the other
+ * device added (merge-changes.ts), and with it when they were made.
  */
 
 export const UNSYNCED_BLOBS_KEY = "agile-toolkit:sync:unsynced-blobs";
 export const UNSENT_BLOBS_KEY = "agile-toolkit:sync:unsent-blobs";
+/** Followed by the store key: what is known of its unsent edits (UnsentNote). */
+export const UNSENT_NOTE_PREFIX = "agile-toolkit:sync:unsent-note:";
+/** A longer base isn't kept: the browser's room is for the work itself. */
+const UNSENT_BASE_MAX_CHARS = 256 * 1024;
+
+export interface UnsentNote {
+  /** When the last of the edits was made (ms, this device's clock). */
+  at: number;
+  /** The page was left with the push on its way: it may have landed all the same. */
+  maybeSent: boolean;
+  /** JSON of the copy they were made to, the last the account and this browser had in common. */
+  base: string | null;
+}
 
 /**
  * UI preferences rather than work: still reconciled, but never a reason to
@@ -106,12 +122,49 @@ export function clearUnsyncedBlob(storeKey: string): void {
   if (typeof window === "undefined") return;
   reconciled.delete(storeKey);
   remove(UNSYNCED_BLOBS_KEY, storeKey);
+  if (!isUnsentBlob(storeKey)) return;
   remove(UNSENT_BLOBS_KEY, storeKey);
+  forgetUnsentNote(storeKey);
 }
 
-/** A push of `storeKey` didn't get through: its edits are in this browser alone. */
-export function recordUnsentBlob(storeKey: string): void {
-  if (typeof window !== "undefined") add(UNSENT_BLOBS_KEY, storeKey);
+function forgetUnsentNote(storeKey: string): void {
+  try {
+    window.localStorage.removeItem(UNSENT_NOTE_PREFIX + storeKey);
+  } catch {
+    /* storage blocked: there is none */
+  }
+}
+
+/**
+ * A push of `storeKey` didn't get through, or the page was left before it
+ * could: its edits are in this browser alone. A note without a base keeps the
+ * one an earlier note had.
+ */
+export function recordUnsentBlob(storeKey: string, note: UnsentNote): void {
+  if (typeof window === "undefined") return;
+  const known = isUnsentBlob(storeKey);
+  let base = note.base ?? (known ? (unsentNote(storeKey)?.base ?? null) : null);
+  if (base !== null && base.length > UNSENT_BASE_MAX_CHARS) base = null;
+  try {
+    window.localStorage.setItem(UNSENT_NOTE_PREFIX + storeKey, JSON.stringify({ ...note, base }));
+  } catch {
+    // No room: merged without it. An older note would tell of other edits.
+    forgetUnsentNote(storeKey);
+  }
+  if (!known) add(UNSENT_BLOBS_KEY, storeKey);
+}
+
+/** What is known of the unsent edits to `storeKey`; null when nothing is. */
+export function unsentNote(storeKey: string): UnsentNote | null {
+  try {
+    const raw = window.localStorage.getItem(UNSENT_NOTE_PREFIX + storeKey);
+    const note = raw === null ? null : (JSON.parse(raw) as Partial<UnsentNote> | null);
+    if (typeof note?.at !== "number") return null;
+    const base = typeof note.base === "string" ? note.base : null;
+    return { at: note.at, maybeSent: note.maybeSent === true, base };
+  } catch {
+    return null;
+  }
 }
 
 export function isUnsentBlob(storeKey: string): boolean {
@@ -144,11 +197,11 @@ export function subscribeUnsyncedBlobs(listener: (storeKey: string) => void): ()
 
 // ───────── merge ─────────
 
-function isPlainObject(v: unknown): v is Record<string, unknown> {
+export function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function hasId(v: unknown): v is { id: string | number } {
+export function hasId(v: unknown): v is { id: string | number } {
   return isPlainObject(v) && (typeof v.id === "string" || typeof v.id === "number");
 }
 

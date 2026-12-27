@@ -216,7 +216,7 @@ describe("a usePersisted tool open in two tabs, with cloud sync on", () => {
     expect(cloudRow().payload).toEqual(["one", "two"]);
   });
 
-  it("leaves another device's row alone while a tab has an edit still to send", async () => {
+  it("leaves another device's row alone while a tab has an edit still to send, then takes in both", async () => {
     const a = await openTab();
     const b = await openTab();
     add(a, "mine");
@@ -224,8 +224,10 @@ describe("a usePersisted tool open in two tabs, with cloud sync on", () => {
     expect(a.value()).toEqual(["mine"]);
     expect(b.value()).toEqual(["mine"]);
     expect(stored()).toEqual(["mine"]);
+    // The edit used to go up over the phone's, and the phone then lost it too.
     await flush(a);
-    expect(cloudRow().payload).toEqual(["mine"]);
+    expect(cloudRow().payload).toEqual(["phone", "mine"]);
+    expect(a.value()).toEqual(["phone", "mine"]);
   });
 
   it("sends nothing over the account's row when another tab clears this browser's data", async () => {

@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { syncEngine, type SyncAdapter } from "./engine";
 import { compareIso, getBrowserClientId, peekBrowserClientId } from "./lww";
+import { mergeChanges, sameJson } from "./merge-changes";
 import { isRefusal } from "./refused";
 import { clearRestoredBlob, isRestoredBlob } from "./restored-blobs";
 import {
@@ -13,6 +14,7 @@ import {
   needsBlobReconcile,
   recordUnsentBlob,
   recordUnsyncedBlob,
+  unsentNote,
 } from "./unsynced-blobs";
 import { clearBlobPending, isBlobPendingInAnotherTab, markBlobPending } from "./pending-blobs";
 import { storableJson } from "@/lib/utils/well-formed";
@@ -45,15 +47,27 @@ import { storableJson } from "@/lib/utils/well-formed";
  *
  * A key whose push the account refuses (refused.ts) goes on that record too:
  * its edits are in this browser alone, as those made while sync was off are.
- * One whose push didn't get through (no connection) is tried again while the
- * page is open. For a store that follows this browser's tabs it also goes on
- * a list of its own: if the page closes first, the next load that reaches the
- * account sends the edits, merged with the row when another device has saved
- * the key since.
+ * One whose push didn't get through (no connection), or was still to go out
+ * as the page was left, is tried again while the page is open. For a store
+ * that follows this browser's tabs it also goes on a list of its own: if the
+ * page closes first, the next load that reaches the account sends the edits,
+ * merged with the row when another device has saved the key since.
+ *
+ * Two devices open at once can both have changes: a phone out of reach, or an
+ * edit made here in the second before another device's arrives. A row is one
+ * whole tool, so sending this page's put it over the other device's changes,
+ * and that device then took it: they were gone from both. So a page that
+ * holds edits and may have missed a row (`behind`) reads the account's before
+ * it sends, and puts the two sides' changes together from the copy they both
+ * started from (merge-changes.ts). Where both changed the same thing, the
+ * later edit counts (`theirsIsLater`).
  */
 
 /** The database's own limit on a `user_state` payload (0005_user_state.sql). */
 export const BLOB_PAYLOAD_MAX_BYTES = 1024 * 1024;
+
+/** Another device's row counts as later than an edit here when it is by more than this. */
+const LATER_BY_MS = 5_000;
 
 interface BlobAdapterOptions {
   /** Stable key used as the primary-key fragment in user_state. */
@@ -98,6 +112,12 @@ interface BlobAdapterOptions {
   thisBrowser?: { inStep: () => boolean; readStored: () => boolean; stored: () => boolean };
 }
 
+/** `value` as the account would hand it back: no functions, no undefined. */
+function asJson(value: unknown): unknown {
+  const json = JSON.stringify(value);
+  return json === undefined ? undefined : JSON.parse(json);
+}
+
 class BlobSyncAdapter implements SyncAdapter {
   readonly id: string;
   readonly realtimeTable = "user_state" as const;
@@ -118,9 +138,21 @@ class BlobSyncAdapter implements SyncAdapter {
   private pendingFlushAfter = false;
   /** A push from this page never got through (unsynced-blobs.ts recordUnsentBlob). */
   private unsentFromHere = false;
+  /** JSON of the copy this page and the account last had in common; null when there is none. */
+  private common: string | null = null;
+  /**
+   * The same before the account's row has been read: what the page held, with
+   * no edits of its own, as its first pull went out. It is the copy this
+   * browser last took or sent.
+   */
+  private firstCopy: { value: unknown } | null = null;
+  /** The account may hold another device's row this page hasn't taken: read it before sending. */
+  private behind = true;
   /** DATA-06: bumped by every local change, so a request can tell whether
    *  the store changed while it was in flight. */
   private rev = 0;
+  /** When this page's last edit was made (this device's clock); null while it has made none. */
+  private editedAt: number | null = null;
 
   constructor(opts: BlobAdapterOptions) {
     this.id = `blob:${opts.storeKey}`;
@@ -164,6 +196,7 @@ class BlobSyncAdapter implements SyncAdapter {
     if (this.suppressLocalChange) return;
     this.dirty = true;
     this.rev++;
+    this.editedAt = Date.now();
     // Nothing will push this edit now, and `dirty` dies with the page:
     // record it so the next sync session merges it instead of losing it.
     if (!syncEngine.isRunning()) recordUnsyncedBlob(this.storeKey);
@@ -172,6 +205,12 @@ class BlobSyncAdapter implements SyncAdapter {
 
   hasPendingWrites(): boolean {
     return this.dirty;
+  }
+
+  /** See `thisBrowser`: the next load finds these edits ahead of the account's row, and sends them. */
+  noteLeaving(): void {
+    // On the other record, they are merged with it at the next load anyway.
+    if (!needsBlobReconcile(this.storeKey)) this.noteUnsent(true);
   }
 
   async pull(supabase: SupabaseClient, userId: string): Promise<void> {
@@ -192,7 +231,21 @@ class BlobSyncAdapter implements SyncAdapter {
     // `dirty = false` then dropped the edit from sync permanently. Keep
     // local; the pending flush pushes it and the server resolves by
     // timestamp (same policy as the entity adapter's unpushed-edit guard).
-    if (this.dirty) return;
+    // Another device may have saved meanwhile, though (the phone comes back
+    // in reach): its changes and these go together before anything is sent.
+    if (this.dirty) {
+      this.behind = true;
+      if (!this.pushInFlight) await this.catchUp(supabase, userId);
+      return;
+    }
+    if (
+      this.common === null &&
+      this.lastPushedUpdatedAt === null &&
+      !isRestoredBlob(this.storeKey) &&
+      !isUnsentBlob(this.storeKey)
+    ) {
+      this.firstCopy = { value: this.getSnapshot() };
+    }
     const startRev = this.rev;
     const { data, error } = await supabase
       .from("user_state")
@@ -205,6 +258,7 @@ class BlobSyncAdapter implements SyncAdapter {
       // Nothing remote yet: keep local. A value an owner's restore wrote
       // here without sending (restored-blobs.ts) is the account's now, so
       // it goes up; anything else is a local default and stays put.
+      this.behind = false;
       if (isRestoredBlob(this.storeKey) || (!heldBefore && this.leftUnsent())) this.sendAgain();
       return;
     }
@@ -214,8 +268,11 @@ class BlobSyncAdapter implements SyncAdapter {
     // while it was in flight (the first pull on page load or on a tool's
     // mount, a focus pull) was overwritten by the response, and
     // applyRemote's `dirty = false` meant it was never pushed either. Keep
-    // local; the pending flush pushes it.
-    if (this.dirty || this.pushInFlight || this.rev !== startRev) return;
+    // local; the pending flush pushes it, with the row's changes beside it.
+    if (this.dirty || this.pushInFlight || this.rev !== startRev) {
+      if (this.dirty && !this.pushInFlight) this.takeBeside(data);
+      return;
+    }
     const unsent = !heldBefore && this.leftUnsent();
     // Skip apply if our locally-tracked update timestamp is newer than the
     // remote one (the local edit hasn't been pushed yet and would be
@@ -224,10 +281,12 @@ class BlobSyncAdapter implements SyncAdapter {
       this.lastPushedUpdatedAt &&
       compareIso(this.lastPushedUpdatedAt, data.updated_at as string) >= 0
     ) {
+      this.behind = false;
       if (unsent) this.sendAgain();
       return;
     }
     if (this.tookBrowserCopy(data)) {
+      this.behind = false;
       if (unsent) this.sendAgain();
       return;
     }
@@ -237,8 +296,7 @@ class BlobSyncAdapter implements SyncAdapter {
     // the request is out, DATA-06).
     if (heldBefore || this.unsentInAnotherTab()) return;
     if (unsent) {
-      this.mergeWith(data.payload, data.updated_at as string);
-      syncEngine.scheduleFlush(this.id);
+      this.mergeLeftUnsent(data);
       return;
     }
     this.applyRemote(data.payload, data.updated_at as string);
@@ -268,6 +326,12 @@ class BlobSyncAdapter implements SyncAdapter {
       // and one skipped because the tool was edited again before it landed).
       if (needsBlobReconcile(this.storeKey) || this.owesMerge()) {
         await this.reconcile(supabase, userId);
+        if (!this.dirty) return;
+      } else if (this.behind) {
+        // Read first, so the page may close before the edits go out: the
+        // next load then sends them.
+        this.noteUnsent();
+        await this.catchUp(supabase, userId);
         if (!this.dirty) return;
       }
       const payload = this.getSnapshot();
@@ -303,9 +367,10 @@ class BlobSyncAdapter implements SyncAdapter {
         if (isRefusal(error)) {
           recordUnsyncedBlob(this.storeKey);
           markBlobReconciled(this.storeKey);
-        } else if (this.thisBrowser?.inStep()) {
-          recordUnsentBlob(this.storeKey);
-          this.unsentFromHere = true;
+        } else {
+          this.noteUnsent();
+          // Out of reach, other devices' rows went by unseen.
+          this.behind = true;
         }
         throw error;
       }
@@ -313,6 +378,8 @@ class BlobSyncAdapter implements SyncAdapter {
       // Record the JSON we ACTUALLY sent (captured before await), not
       // whatever the snapshot looks like at response time.
       this.lastPushedPayloadJson = payloadJson;
+      this.common = payloadJson;
+      this.behind = false;
       // DATA-06: an edit made while the upsert was in flight isn't in what
       // we sent. Clearing `dirty` here anyway marked it saved: its own
       // debounce (or the pendingFlushAfter follow-up) then found nothing to
@@ -356,6 +423,8 @@ class BlobSyncAdapter implements SyncAdapter {
       }
       this.lastPushedUpdatedAt = null;
       this.lastPushedPayloadJson = null;
+      this.common = null;
+      this.firstCopy = null;
       this.dirty = false;
       return;
     }
@@ -377,10 +446,14 @@ class BlobSyncAdapter implements SyncAdapter {
     // BUG-S14 (cont.): same unpushed-edit guard as pull() — a realtime row
     // arriving mid-debounce must not clobber the user's in-flight edit.
     // Nor another tab's, held for this browser's tabs (see `thisBrowser`).
-    if (this.dirty || this.unsentInAnotherTab()) return;
-    // Nor over edits a closed page never got through: the next pull merges.
-    if (this.leftUnsent()) return;
-    this.applyRemote(row.payload, updatedAt);
+    // The push that is due reads the row and takes its changes in.
+    if (this.dirty || this.unsentInAnotherTab()) {
+      this.behind = true;
+      return;
+    }
+    // Nor over edits a closed page never got through: they go beside it.
+    if (this.leftUnsent()) this.mergeLeftUnsent(row);
+    else this.applyRemote(row.payload, updatedAt);
   }
 
   /** Clear all cross-session LWW state. Called by the engine on stop() so
@@ -390,6 +463,10 @@ class BlobSyncAdapter implements SyncAdapter {
   resetSyncState(): void {
     this.lastPushedUpdatedAt = null;
     this.lastPushedPayloadJson = null;
+    this.common = null;
+    this.firstCopy = null;
+    this.behind = true;
+    this.editedAt = null;
     this.dirty = false;
     this.pendingFlushAfter = false;
   }
@@ -414,6 +491,7 @@ class BlobSyncAdapter implements SyncAdapter {
       .maybeSingle();
     if (error) throw error;
     markBlobReconciled(this.storeKey);
+    this.behind = false;
     // The edits the record describes are gone with the key. Merging the
     // store's starting state instead would put its settings (local scalars
     // win) over the account's row on every device.
@@ -430,23 +508,92 @@ class BlobSyncAdapter implements SyncAdapter {
       this.dirty = true;
       return;
     }
-    this.mergeWith(data.payload, data.updated_at as string);
+    if (syncWasOff) this.keepMerged(mergeBlobPayloads(this.getSnapshot(), data.payload), data);
+    else this.mergeWith(data, unsentNote(this.storeKey)?.base ?? null);
   }
 
   /**
-   * Leave the store holding its own edits merged with the account's row,
+   * The page holds edits and the account may hold a row it hasn't taken: read
+   * the row, and put its changes beside them.
+   */
+  private async catchUp(supabase: SupabaseClient, userId: string): Promise<void> {
+    const { data, error } = await supabase
+      .from("user_state")
+      .select("payload, updated_at, client_id")
+      .eq("user_id", userId)
+      .eq("store_key", this.storeKey)
+      .maybeSingle();
+    if (error) throw error;
+    if (data) this.takeBeside(data);
+    else this.behind = false;
+  }
+
+  /** The account's `row`, for a page that holds edits: another device's newer one is merged in. */
+  private takeBeside(row: Record<string, unknown>): void {
+    // Sent meanwhile: the next pull takes the row, if it is still the newer.
+    if (!this.dirty) return;
+    this.behind = false;
+    const updatedAt = row.updated_at as string;
+    if (this.lastPushedUpdatedAt && compareIso(this.lastPushedUpdatedAt, updatedAt) >= 0) return;
+    if (this.tookBrowserCopy(row) || row.client_id === syncEngine.getClientId()) return;
+    this.mergeWith(row, this.startedFrom() ?? unsentNote(this.storeKey)?.base ?? null);
+  }
+
+  /** JSON of the copy this page's edits were made to; null when it isn't known. */
+  private startedFrom(): string | null {
+    if (this.common !== null) return this.common;
+    return (this.firstCopy && JSON.stringify(this.firstCopy.value)) ?? null;
+  }
+
+  /** The edits of a closed page (`leftUnsent`) and another device's row, put together and sent. */
+  private mergeLeftUnsent(row: Record<string, unknown>): void {
+    this.mergeWith(row, unsentNote(this.storeKey)?.base ?? null);
+    if (this.dirty) syncEngine.scheduleFlush(this.id);
+  }
+
+  /** The edits here are in this browser alone, for now (see `thisBrowser`). */
+  private noteUnsent(maybeSent = false): void {
+    if (!this.thisBrowser?.inStep()) return;
+    const at = this.editedAt ?? unsentNote(this.storeKey)?.at ?? Date.now();
+    recordUnsentBlob(this.storeKey, { at, maybeSent, base: this.startedFrom() });
+    this.unsentFromHere = true;
+  }
+
+  /**
+   * Where both devices changed the same thing, whether the row's counts: it
+   * was saved after the last edit here. Not by a moment only, as whoever is
+   * typing here goes on. A page left with its push on its way can't tell
+   * whether that landed; if it did, the row was made from it.
+   */
+  private theirsIsLater(updatedAt: string): boolean {
+    const note = unsentNote(this.storeKey);
+    if (this.editedAt === null && note?.maybeSent) return true;
+    const at = this.editedAt ?? note?.at;
+    return at !== undefined && Date.parse(updatedAt) > at + LATER_BY_MS;
+  }
+
+  /** The edits here and another device's `row`, from the JSON of the copy both started from. */
+  private mergeWith(row: Record<string, unknown>, baseJson: string | null): void {
+    const base: unknown = baseJson === null ? undefined : JSON.parse(baseJson);
+    const merge = (first: unknown, second: unknown) =>
+      base === undefined ? mergeBlobPayloads(first, second) : mergeChanges(base, first, second);
+    const here = asJson(this.getSnapshot());
+    const theirsFirst = this.theirsIsLater(row.updated_at as string);
+    this.keepMerged(theirsFirst ? merge(row.payload, here) : merge(here, row.payload), row);
+  }
+
+  /**
+   * Leave the store holding `merged`, its own edits with the account's `row`,
    * dirty so the next flush sends it; just the row when that has them all.
    */
-  private mergeWith(payload: unknown, updatedAt: string): void {
-    const local = this.getSnapshot();
-    const merged = mergeBlobPayloads(local, payload);
-    const mergedJson = JSON.stringify(merged);
-    if (mergedJson === JSON.stringify(payload)) {
-      this.applyRemote(payload, updatedAt);
+  private keepMerged(merged: unknown, row: Record<string, unknown>): void {
+    const updatedAt = row.updated_at as string;
+    if (sameJson(merged, row.payload)) {
+      this.applyRemote(row.payload, updatedAt);
       clearUnsyncedBlob(this.storeKey);
       return;
     }
-    if (mergedJson !== JSON.stringify(local)) {
+    if (JSON.stringify(merged) !== JSON.stringify(this.getSnapshot())) {
       this.suppressLocalChange = true;
       try {
         this.setSnapshot(merged);
@@ -458,7 +605,11 @@ class BlobSyncAdapter implements SyncAdapter {
     // payload marker stays null so the push isn't skipped as a no-op.
     this.lastPushedUpdatedAt = updatedAt;
     this.lastPushedPayloadJson = null;
+    this.common = JSON.stringify(row.payload);
+    this.behind = false;
     this.dirty = true;
+    // From here on the edits are made to that row.
+    if (isUnsentBlob(this.storeKey)) this.noteUnsent();
   }
 
   /**
@@ -523,6 +674,7 @@ class BlobSyncAdapter implements SyncAdapter {
       // What the cloud holds now, perhaps from another tab: a push of the
       // same is skipped, a push of anything else is not.
       this.lastPushedPayloadJson = JSON.stringify(row.payload);
+      this.common = this.lastPushedPayloadJson;
     }
     return true;
   }
@@ -546,6 +698,8 @@ class BlobSyncAdapter implements SyncAdapter {
     }
     this.lastPushedUpdatedAt = updatedAt;
     this.lastPushedPayloadJson = JSON.stringify(payload);
+    this.common = this.lastPushedPayloadJson;
+    this.behind = false;
     this.dirty = false;
   }
 }

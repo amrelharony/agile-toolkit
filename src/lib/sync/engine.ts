@@ -60,6 +60,9 @@ export interface SyncAdapter {
   onRemote(row: Record<string, unknown>, eventType: "INSERT" | "UPDATE" | "DELETE"): void;
   /** Mark adapter dirty: schedule a push. */
   hasPendingWrites(): boolean;
+  /** The page is hidden or closing with writes still pending: they may never
+   *  get through, so leave word for the next load. */
+  noteLeaving?(): void;
   /** Clear all cross-session LWW/diff state (lastPushed snapshots,
    *  timestamps, pending deletes). Called by the engine on stop() so a
    *  different user signing in on the same tab can't inherit the previous
@@ -593,9 +596,37 @@ class SyncEngine {
   }
 
   private wakeHandler = () => {
-    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+      this.noteLeaving();
+      this.sendDue();
+      return;
+    }
     void this.pullAll();
   };
+
+  /**
+   * The page goes out of sight, and on a phone that is often the last it
+   * hears: the system ends it without a word, inside the second an edit
+   * waits before it is sent. So what waits is sent now (sendDue), and noted
+   * for the next load in case even that doesn't get through.
+   */
+  private noteLeaving = () => {
+    if (this.state.kind !== "running" || this.paused) return;
+    this.adapters.forEach((a) => {
+      if (a.hasPendingWrites()) a.noteLeaving?.();
+    });
+  };
+
+  /** Every push still waiting on its timer, now. */
+  private sendDue(): void {
+    const due = Array.from(this.pushTimers.keys());
+    this.pushTimers.forEach((t) => clearTimeout(t));
+    this.pushTimers.clear();
+    due.forEach((id) => {
+      const adapter = this.adapters.get(id);
+      if (adapter) void this.runOne(adapter, "push");
+    });
+  }
 
   private beforeUnloadHandler = () => {
     // Words still being typed are saved as the page hides, which is after
@@ -626,6 +657,7 @@ class SyncEngine {
     window.addEventListener("focus", this.wakeHandler);
     document.addEventListener("visibilitychange", this.wakeHandler);
     window.addEventListener("beforeunload", this.beforeUnloadHandler);
+    window.addEventListener("pagehide", this.noteLeaving);
   }
 
   private detachWakeHandlers(): void {
@@ -633,6 +665,7 @@ class SyncEngine {
     window.removeEventListener("focus", this.wakeHandler);
     document.removeEventListener("visibilitychange", this.wakeHandler);
     window.removeEventListener("beforeunload", this.beforeUnloadHandler);
+    window.removeEventListener("pagehide", this.noteLeaving);
   }
 }
 
