@@ -537,6 +537,37 @@ describe("after review", () => {
     );
   });
 
+  it.each<[string, Partial<Assumption>, string, string]>([
+    ["cleared rating", { riskLevel: undefined }, "Assumptions not rated yet", "Save"],
+    ["status", { status: "validated" }, "Tested assumptions", "Cancel"],
+  ])(
+    "keeps an open editor, and what's typed, in its list on another tab's %s",
+    (_what, change, list, close) => {
+      const a = as("a", "Teams pay", { riskLevel: 5, evidenceLevel: 1 });
+      const b = as("b", "Admins want SSO", { riskLevel: 4, evidenceLevel: 2 });
+      const ranked = () => within(section("Ranked assumptions, test the first one first"));
+      seed([a, b]);
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Edit Teams pay" }));
+      nextFrame();
+      const box = ranked().getByLabelText<HTMLInputElement>(/^Assumption/);
+      act(() => box.focus());
+      fireEvent.change(box, { target: { value: "Teams pay monthly" } });
+      act(() => seed([{ ...a, ...change }, b]));
+      expect(box.isConnected).toBe(true);
+      expect(box).toHaveFocus();
+      expect(box).toHaveValue("Teams pay monthly");
+      expect(ranked().getAllByRole("listitem")[0]).toContainElement(box);
+      fireEvent.click(ranked().getByRole("button", { name: close }));
+      nextFrame();
+      // Closed, it goes to the list it belongs in now, and focus with it.
+      const name = close === "Save" ? "Teams pay monthly" : "Teams pay";
+      expect(within(section(list)).getByRole("article", { name })).toBeInTheDocument();
+      expect(ranked().queryByRole("article", { name })).toBeNull();
+      expect(screen.getByRole("button", { name: `Edit ${name}` })).toHaveFocus();
+    }
+  );
+
   it("follows a card into Tested with focus on its status, and after Mark", () => {
     seed(
       [

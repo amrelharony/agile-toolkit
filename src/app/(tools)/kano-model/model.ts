@@ -206,8 +206,14 @@ export interface KanoGroup {
   features: FeatureView[];
 }
 
-/** The lists in GROUP_ORDER, features in the order given (the order on screen while editing). */
-export function kanoGroups(rows: readonly RankedRow[]): KanoGroup[] {
+/**
+ * The lists in GROUP_ORDER, features in the order given (the order on screen
+ * while editing). `held` stays in the list it names, whatever its answers say.
+ */
+export function kanoGroups(
+  rows: readonly RankedRow[],
+  held?: { id: string; group?: KanoGroupId } | null
+): KanoGroup[] {
   const groups = GROUP_ORDER.map((id) => ({
     id,
     label: GROUP_LABEL[id],
@@ -217,7 +223,8 @@ export function kanoGroups(rows: readonly RankedRow[]): KanoGroup[] {
   const byId = new Map(groups.map((g) => [g.id, g]));
   for (const r of rows) {
     const f = featureView(r);
-    byId.get(f.group)?.features.push(f);
+    const group = held?.id === r.row.id ? (held.group ?? f.group) : f.group;
+    byId.get(group)?.features.push(f);
   }
   return groups;
 }

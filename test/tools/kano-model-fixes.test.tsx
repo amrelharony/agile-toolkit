@@ -387,6 +387,33 @@ describe("Kano fixes: announcements and focus", () => {
     expect(stored("k1")).toMatchObject({ title: "Find", fields: { kanoA: 9 } });
   });
 
+  it("keeps an open editor, and what's typed, in its list when another tab changes the category", () => {
+    const attractive = feature("k1", "Search", counts(9, 1, 1, 0, 0, 0));
+    const mustBe = feature("k2", "Sign in", counts(0, 0, 9, 0, 0, 0));
+    useWorkspaceStore.setState({ prioritizations: [attractive, mustBe] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Search" }));
+    const title = within(list("Attractive")).getByLabelText<HTMLInputElement>(/^Feature title/);
+    fireEvent.change(title, { target: { value: "Search by tag" } });
+    act(() =>
+      useWorkspaceStore.setState({
+        prioritizations: [{ ...attractive, fields: counts(1, 1, 9, 0, 0, 0) }, mustBe],
+      })
+    );
+    expect(title.isConnected).toBe(true);
+    expect(title).toHaveFocus();
+    expect(title).toHaveValue("Search by tag");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    // Closed, it goes to the list its answers put it in, and focus with it.
+    expect(listed("Must-be").some((text) => text.includes("Search by tag"))).toBe(true);
+    expect(screen.queryByRole("region", { name: /^Attractive/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit Search by tag" })).toHaveFocus();
+    expect(stored("k1")).toMatchObject({
+      title: "Search by tag",
+      fields: { kanoM: 9, kanoA: 1 },
+    });
+  });
+
   it("puts focus back on the row's Edit button after Save and after Cancel", () => {
     useWorkspaceStore.setState({
       prioritizations: [
