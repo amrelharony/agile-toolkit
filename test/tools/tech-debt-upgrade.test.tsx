@@ -807,7 +807,7 @@ describe("the interest field takes what was typed", () => {
     const input = within(row("a")).getByRole("textbox", { name: "Interest per sprint for Alpha" });
     expect(input).toHaveAttribute("type", "text");
     expect(input).toHaveAttribute("inputmode", "decimal");
-    for (const junk of ["1,5", "1e", "-"]) {
+    for (const junk of ["1,5,5", "1e", "-"]) {
       fireEvent.change(input, { target: { value: junk } });
       fireEvent.blur(input);
       expect(find("a")?.interestRate).toBe(2);
@@ -816,6 +816,10 @@ describe("the interest field takes what was typed", () => {
       expect(input).toHaveAttribute("aria-describedby", error.id);
       expect(input).toHaveAttribute("aria-invalid", "true");
     }
+    // A decimal comma is no junk: it reads as in every other tool.
+    fireEvent.change(input, { target: { value: "2,5" } });
+    fireEvent.blur(input);
+    expect(find("a")?.interestRate).toBe(2.5);
     fireEvent.change(input, { target: { value: "1.5" } });
     fireEvent.blur(input);
     expect(find("a")?.interestRate).toBe(1.5);
@@ -833,11 +837,11 @@ describe("the interest field takes what was typed", () => {
     pick(form, "Effort", 4);
     const interest = within(form).getByRole("textbox", { name: "Interest per sprint" });
     expect(interest).toHaveAttribute("type", "text");
-    fireEvent.change(interest, { target: { value: "1,5" } });
+    fireEvent.change(interest, { target: { value: "1,5,5" } });
     fireEvent.submit(form);
     expect(ws().techDebt).toEqual([]);
     expect(within(form).getByText("Enter a number, or leave it empty.")).toBeInTheDocument();
-    fireEvent.change(interest, { target: { value: "1.5" } });
+    fireEvent.change(interest, { target: { value: "1,5" } });
     fireEvent.submit(form);
     expect(ws().techDebt[0]).toMatchObject({ title: "Old ORM", interestRate: 1.5 });
   });

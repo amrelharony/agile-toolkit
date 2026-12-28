@@ -4,8 +4,8 @@
  * widget already uses it). The place comes from the geolocation headers the
  * live server's nginx adds to every request (as Vercel did, under the same
  * names), rounded to a tenth of a degree (about 11 km) before it leaves the
- * server, so a whole area shares one cached answer. It isn't logged, stored or
- * sent back.
+ * server, so a whole area shares one cached answer. It isn't logged,
+ * stored or sent back.
  */
 
 import type { WeatherNow } from "./weather";
