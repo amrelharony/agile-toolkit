@@ -73,6 +73,33 @@ describe("ChartCard", () => {
     expect(screen.queryByRole("button", { name: "View as table" })).not.toBeInTheDocument();
   });
 
+  it("hands Export PNG what shows: the chart, or the table in its place", () => {
+    const shown = { current: null as HTMLDivElement | null };
+    const inPicture = () => ({
+      plot: shown.current?.contains(screen.getByTestId("plot")),
+      table: Boolean(shown.current?.querySelector("table")),
+      invisible: Boolean(shown.current?.closest(".invisible")),
+    });
+    const { unmount } = render(
+      <ChartCard title="Burndown chart" table={TABLE} chartContainerRef={shown}>
+        <Plot />
+      </ChartCard>
+    );
+    expect(inPicture()).toEqual({ plot: true, table: false, invisible: false });
+    fireEvent.click(toggle());
+    expect(inPicture()).toEqual({ plot: false, table: true, invisible: false });
+    fireEvent.click(toggle());
+    expect(inPicture()).toEqual({ plot: true, table: false, invisible: false });
+    unmount();
+    render(
+      <ChartFigure label="Forecast" table={TABLE} plotRef={shown}>
+        <Plot />
+      </ChartFigure>
+    );
+    fireEvent.click(toggle());
+    expect(inPicture()).toEqual({ plot: false, table: true, invisible: false });
+  });
+
   it("swaps the chart for a table and back, with aria-expanded in step", () => {
     render(
       <ChartCard title="Burndown chart" summary={SUMMARY} table={TABLE}>
