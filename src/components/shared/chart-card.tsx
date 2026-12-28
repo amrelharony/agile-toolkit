@@ -357,6 +357,8 @@ export function ChartFigure({
       >
         <div
           ref={plotRef}
+          // Amr and his friends keep off it, whatever it's drawn with (mascot/engine/outing/spots.ts).
+          data-plot=""
           className={cn(plotClassName, alt.tableOpen && PLOT_HIDDEN)}
           aria-hidden={alt.hidePlot || undefined}
         >
