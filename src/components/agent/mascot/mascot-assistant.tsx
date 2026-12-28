@@ -1780,7 +1780,7 @@ export function MascotAssistant({
   useEffect(() => setDataSaver(savesData()), []);
   // Once the visitor has put him on a side, he only steps up or down from it.
   const [sideChosen, setSideChosen] = useState(false);
-  // On his way down from the stage: he makes room for the page's controls once he's there.
+  // On his way to the stage or back: he makes room for the page's controls once he's there.
   const [aloft, setAloft] = useState(false);
   const { nudge, reset: resetNudge } = useStepAside({
     active: showFigure || figureFailed || dataSaver,
@@ -1916,8 +1916,14 @@ export function MascotAssistant({
       flyTo: (spot, done) => {
         stopTravel();
         putAtHome();
-        travelRef.current = goUp(buttonRef.current, spot, done);
-        return travelRef.current !== null;
+        const flight = goUp(buttonRef.current, spot, (there) => {
+          setAloft(false);
+          done(there);
+        });
+        if (!flight) return null;
+        setAloft(true);
+        travelRef.current = flight.stop;
+        return flight;
       },
     });
   }, [showFigure]);

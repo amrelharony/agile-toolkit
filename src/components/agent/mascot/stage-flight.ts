@@ -5,12 +5,17 @@
  * stage's own picture of him goes in the frame his button's takes over, and the other way
  * round.
  *
- * Both return what takes him off his way again (mascot-assistant.tsx, `stopTravel`: a hand
- * on him, an arrow key), or null when he can't be shown on it (less motion is asked for,
- * the sheet isn't in): he's simply there then, as he is after any move.
+ * Both hand back what takes him off his way again (mascot-assistant.tsx, `stopTravel`: a
+ * hand on him, an arrow key), or null when he can't be shown on it (less motion is asked
+ * for, the sheet isn't in): he's simply there then, as he is after any move.
  */
 
-import { amrOnStage, type StageExit, type StageSpot } from "@/lib/agent/mascot/on-stage";
+import {
+  amrOnStage,
+  type StageExit,
+  type StageFlight,
+  type StageSpot,
+} from "@/lib/agent/mascot/on-stage";
 import { useMascotStore } from "@/lib/agent/mascot/store";
 import { drawnReady } from "./engine/drawn-ready";
 import { FIGURE_BOTTOM, SHEET } from "./engine/figure-metrics";
@@ -139,13 +144,13 @@ export function comeDown(
 
 /**
  * Up to the stage from his corner. `done` says whether he got there: the stage takes him
- * then, and his button's figure goes; until it has, he's held where he arrived.
+ * then, and his button's figure goes. Turned back on his way he floats down again.
  */
 export function goUp(
   el: HTMLElement | null,
   spot: StageSpot,
   done: (there: boolean) => void
-): (() => void) | null {
+): StageFlight | null {
   if (!canFly(el) || !drawnReady(FLOATS)) return null;
   const mascot = useMascotStore.getState;
   const home = standsAt(el);
@@ -153,23 +158,37 @@ export function goUp(
   mascot().setHold(FLOATS, true);
   const fold = holdUmbrella(el);
   const anim = el.animate(path(spot, home, true), { duration, easing: "linear", fill: "forwards" });
+  const since = performance.now();
   let over = false;
-  const end = (there: boolean) => {
+  let turned = false;
+  const end = (how: "there" | "home" | "caught") => {
     if (over) return;
     over = true;
     clearTimeout(late);
-    fold("now");
-    done(there);
-    if (there && amrOnStage()) return;
-    // Caught, or the stage has no use for him any more: he's back where he belongs.
+    fold(how === "home" ? "folded" : "now");
+    // Before the stage takes him: his figure goes then, and nobody is left to put this down.
     mascot().setHold(FLOATS, false);
-    anim.cancel();
+    done(how === "there");
+    if (how === "home") mascot().playNow(TOUCHES_DOWN);
+    // The stage has him, or he's back where he belongs.
+    if (how !== "there" || !amrOnStage()) anim.cancel();
   };
-  anim.onfinish = () => end(true);
-  anim.oncancel = () => end(false);
-  const late = window.setTimeout(() => end(true), duration + 400);
-  return () => {
-    end(false);
-    anim.cancel();
+  const arrive = () => end(turned ? "home" : "there");
+  anim.onfinish = arrive;
+  anim.oncancel = () => end("caught");
+  // A background tab can stall the animation; he arrives regardless.
+  let late = window.setTimeout(arrive, duration + 400);
+  return {
+    back() {
+      if (over || turned) return;
+      turned = true;
+      clearTimeout(late);
+      late = window.setTimeout(arrive, performance.now() - since + 400);
+      anim.reverse();
+    },
+    stop() {
+      end("caught");
+      anim.cancel();
+    },
   };
 }

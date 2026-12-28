@@ -37,6 +37,7 @@ const EXCLUDED_KEYS = new Set([
   "agile-toolkit:moments", // moments waiting for Amr: this browser's own, like the inbox
   "agile-toolkit:amr-ai-consent", // visitor AI consent: each browser is asked for itself
   "agile-toolkit:amr-voice-consent", // a yes to dictation in the AI chat, since removed: older browsers still hold it
+  "agile-toolkit:home:opening", // which of home's openings this browser has still to show
   "agile-toolkit:mascot:motion-asked", // Amr has offered to feel this phone: another phone is still asked
   // Which loves the server counted from this device: restored elsewhere, one
   // love could be taken back from the count once per device.

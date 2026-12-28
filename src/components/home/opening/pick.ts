@@ -13,6 +13,9 @@ import { standsOf } from "@/components/agent/mascot/engine/company/visit";
 import { OPENING_KEY } from "@/lib/theme/opening-boot";
 import { FIRST, OPENINGS, actOf, isEvening, openingOf, type Opening } from "./openings";
 
+/** Where the pack is kept; all it needs of a Storage. */
+export type Keep = Pick<Storage, "getItem" | "setItem">;
+
 interface Pack {
   /** Dealt next. */
   next?: string;
@@ -22,7 +25,7 @@ interface Pack {
   left?: string[];
 }
 
-function read(storage: Storage | null): Pack {
+function read(storage: Keep | null): Pack {
   try {
     const kept = JSON.parse(storage?.getItem(OPENING_KEY) ?? "{}") as Pack | null;
     return kept && typeof kept === "object" ? kept : {};
@@ -72,7 +75,7 @@ function deal(
 
 /** This visit's opening. The one after it is dealt at once, so a reload already gets that. */
 export function pickOpening(
-  storage: Storage | null,
+  storage: Keep | null,
   now: Date = new Date(),
   random: () => number = Math.random
 ): Opening {

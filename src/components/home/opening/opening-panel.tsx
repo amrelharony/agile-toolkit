@@ -11,12 +11,13 @@
  * moves for it, and search and the tools never wait for it.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { InkScene } from "@/components/ink/ink-scene";
 import { part } from "@/components/shared/page-part";
 import type { InkScene as Scene } from "@/lib/ink/types";
-import { OPENING_PLACE_ATTR } from "@/lib/theme/opening-boot";
+import { OPENING_KEY, OPENING_PLACE_ATTR } from "@/lib/theme/opening-boot";
+import { playedLately } from "./this-visit";
 import styles from "./opening.module.css";
 
 const OpeningShow = dynamic(
@@ -26,6 +27,27 @@ const OpeningShow = dynamic(
 
 /** Its code may never come: the team room does for every opening then. */
 const GIVE_UP_MS = 6000;
+
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/**
+ * Where the opening is set that home is about to show, when that isn't the team room and it
+ * will be shown at all. The head script says the same of the page the visitor came in by;
+ * this is for home reached by a link.
+ */
+function placeAhead(): string | null {
+  try {
+    const line = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } })
+      .connection;
+    if (line?.saveData || (line?.effectiveType && line.effectiveType !== "4g")) return null;
+    const { place } =
+      playedLately() ??
+      (JSON.parse(localStorage.getItem(OPENING_KEY) ?? "{}") as { place?: unknown });
+    return typeof place === "string" && place !== "room" ? place : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The layers behind the figures, and the ones nearer than they are. */
 const split = (scene: Scene): [Scene, Scene] => [
@@ -42,6 +64,10 @@ export function OpeningPanel({ room }: { room: Scene }) {
     setSet((was) => (was.scene === scene ? was : { scene, take: was.take + 1 }));
   }, []);
 
+  useIsomorphicLayoutEffect(() => {
+    const place = placeAhead();
+    if (place) document.documentElement.setAttribute(OPENING_PLACE_ATTR, place);
+  }, []);
   useEffect(() => {
     const late = setTimeout(
       () => document.documentElement.removeAttribute(OPENING_PLACE_ATTR),

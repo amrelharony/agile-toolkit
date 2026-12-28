@@ -49,6 +49,8 @@ export type ActorMode =
 export interface Actor {
   readonly id: FriendId;
   mode(): ActorMode;
+  /** Just standing there, and not in the middle of something of its own. */
+  resting(): boolean;
   /** Where its feet are. */
   x(): number;
   /** Somewhere, at once: off the stage before it walks on. */
@@ -214,6 +216,7 @@ export function createActor(id: FriendId, random: () => number = Math.random, si
   return {
     id,
     mode: () => mode,
+    resting: () => mode === "standing" && !doing,
     x: () => x,
     put(to) {
       x = to;

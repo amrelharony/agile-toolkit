@@ -147,6 +147,23 @@
     height: 2.75rem;
   }
 }
+/* Letters so large that the box would cover the scene and run into the button (the media
+   query is in the reader's own em): it goes under the frame, with room kept for it. */
+@media (max-width: 19.49em) {
+  .panel {
+    --below: 0rem;
+    margin-bottom: 8.5rem;
+  }
+  .caption {
+    top: calc(100% - 0.3rem);
+    bottom: auto;
+  }
+  /* The drawing doesn't grow with the letters, so the button on it doesn't either. */
+  .again {
+    width: 44px;
+    height: 44px;
+  }
+}
 @keyframes caption-in {
   from {
     translate: 0 8px;

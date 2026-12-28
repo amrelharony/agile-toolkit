@@ -294,13 +294,17 @@ describe("its larger pictures", () => {
 });
 
 describe("the head script", () => {
-  const run = (pathname: string, stored: string | null, saveData = false) => {
+  const run = (
+    pathname: string,
+    stored: string | null,
+    connection: { saveData?: boolean; effectiveType?: string } = {}
+  ) => {
     const setAttribute = vi.fn();
     new Function("location", "localStorage", "document", "navigator", OPENING_BOOT_SCRIPT)(
       { pathname },
       { getItem: () => stored },
       { documentElement: { setAttribute } },
-      { connection: { saveData } }
+      { connection }
     );
     return setAttribute.mock.calls;
   };
@@ -311,7 +315,9 @@ describe("the head script", () => {
     expect(run("/retro", '{"place":"roof"}')).toEqual([]);
   });
   it("never holds the room back where bytes are counted, nor breaks on nonsense", () => {
-    expect(run("/", '{"place":"roof"}', true)).toEqual([]);
+    expect(run("/", '{"place":"roof"}', { saveData: true })).toEqual([]);
+    expect(run("/", '{"place":"roof"}', { effectiveType: "3g" })).toEqual([]);
+    expect(run("/", '{"place":"roof"}', { effectiveType: "4g" })).toHaveLength(1);
     expect(run("/", "{")).toEqual([]);
     expect(run("/", "null")).toEqual([]);
   });

@@ -180,9 +180,7 @@ describe("Amr on the stage at the top of home", () => {
     window.dispatchEvent(new Event("scroll"));
     await figureIn();
     const done = vi.fn(() => takeAmr());
-    let goes = false;
-    act(() => void (goes = callAmrUp(SPOT, done)));
-    expect(goes).toBe(true);
+    act(() => void expect(callAmrUp(SPOT, done)).not.toBeNull());
     const up = flight()!;
     expect(up.frames[0].translate).toMatch(/^-?0\.0px -?0\.0px$/);
     expect(Number(up.frames[up.frames.length - 1].scale)).toBeGreaterThan(1);
@@ -191,6 +189,42 @@ describe("Amr on the stage at the top of home", () => {
     expect(amrOnStage()).toBe(true);
     await waitFor(() => expect(amrButton()).toHaveAttribute("data-launcher"));
     expect(umbrella()).toBeNull();
+    // Home left without a word: he's back in his corner, not still floating.
+    act(() => letAmrGo());
+    await figureIn();
+    expect(useMascotStore.getState().holds).toEqual([]);
+  });
+
+  it("turns round on his way up when the visitor has read on, and lands in his corner", async () => {
+    renderAmr();
+    window.dispatchEvent(new Event("scroll"));
+    await figureIn();
+    const done = vi.fn();
+    let way: ReturnType<typeof callAmrUp> = null;
+    act(() => void (way = callAmrUp(SPOT, done)));
+    const { animation } = flight()!;
+    animation.reverse = vi.fn();
+    act(() => way!.back());
+    act(() => way!.back());
+    expect(animation.reverse).toHaveBeenCalledTimes(1);
+    expect(done).not.toHaveBeenCalled();
+    act(() => animation.onfinish?.({} as AnimationPlaybackEvent));
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(done).toHaveBeenCalledWith(false);
+    expect(played).toHaveBeenCalledWith("scene:arrive.down");
+    expect(useMascotStore.getState().holds).toEqual([]);
+    expect(screen.getByTestId("mascot-sprite")).toBeInTheDocument();
+  });
+
+  it("is off his way at once when the page changes under him", async () => {
+    renderAmr();
+    window.dispatchEvent(new Event("scroll"));
+    await figureIn();
+    const done = vi.fn();
+    act(() => callAmrUp(SPOT, done)!.stop());
+    expect(done).toHaveBeenCalledWith(false);
+    expect(useMascotStore.getState().holds).toEqual([]);
+    await waitFor(() => expect(umbrella()).toBeNull());
   });
 
   it("says so when something takes him off his way up", async () => {
@@ -216,12 +250,12 @@ describe("Amr on the stage at the top of home", () => {
     expect(gone).toHaveBeenCalledTimes(1);
     expect(flight()).toBeUndefined();
     expect(umbrella()).toBeNull();
-    expect(callAmrUp(SPOT, vi.fn())).toBe(false);
+    expect(callAmrUp(SPOT, vi.fn())).toBeNull();
   });
 
   it("remembers that he has been seen, and has nobody to call before his figure is in", () => {
     expect(amrWasOnStage()).toBe(false);
-    expect(callAmrUp(SPOT, vi.fn())).toBe(false);
+    expect(callAmrUp(SPOT, vi.fn())).toBeNull();
     takeAmr();
     letAmrGo();
     expect(amrOnStage()).toBe(false);

@@ -25,13 +25,21 @@ export interface StageExit {
   gone: () => void;
 }
 
+/** On his way up to the stage. */
+export interface StageFlight {
+  /** Not wanted up there any more: he turns round in the air. */
+  back(): void;
+  /** Off his way at once: he's in his corner. */
+  stop(): void;
+}
+
 /** His corner, while his figure stands in it. */
 export interface CornerHost {
   /**
    * Go up to that place, and say how it went: true there, false when something took him
-   * off his way. Returns false when he can't be shown doing it.
+   * off his way. Null when he can't be shown doing it.
    */
-  flyTo(spot: StageSpot, done: (there: boolean) => void): boolean;
+  flyTo(spot: StageSpot, done: (there: boolean) => void): StageFlight | null;
 }
 
 let on = false;
@@ -92,9 +100,12 @@ export function mountCorner(next: CornerHost): () => void {
   };
 }
 
-/** Ask him up from his corner. False when there's nobody there to ask. */
-export const callAmrUp = (spot: StageSpot, done: (there: boolean) => void): boolean =>
-  corner?.flyTo(spot, done) ?? false;
+/** His figure stands in his corner, so that's where he has to come from. */
+export const amrInCorner = (): boolean => corner !== null;
+
+/** Ask him up from his corner. Null when there's nobody there to ask. */
+export const callAmrUp = (spot: StageSpot, done: (there: boolean) => void): StageFlight | null =>
+  corner?.flyTo(spot, done) ?? null;
 
 /** Test-only. */
 export function __resetStageForTests(): void {

@@ -102,6 +102,10 @@ interface Sent {
   call: CompanyCall;
 }
 
+/** One of them is in home's opening panel, and nobody is on the page twice. */
+const isOnHome = (act: Act): boolean =>
+  standsOf(act).cast.some(([id]) => friendsOnStage().includes(id));
+
 /** The stage sheets, fetched once each. */
 const images = new Map<StageId, { img: HTMLImageElement; ok: boolean; failed: boolean }>();
 function fetched(sheet: StageId): boolean {
@@ -546,7 +550,10 @@ export default function MascotCompany({
       // sent for first and it's looked at again as they come: he may still be in his panel.
       if (!asked && m.placed.edge === "top") return false;
       let act: Act | null | undefined = scene ? actNamed(scene) : null;
-      if (scene && act && !asked && !acquaintances(act, friendsMet())) return false;
+      if (scene && act && !asked) {
+        if (!acquaintances(act, friendsMet())) return false;
+        if (isOnHome(act)) return false;
+      }
       if (!scene) {
         const at = measure();
         if (!at) return false;
@@ -703,7 +710,7 @@ export default function MascotCompany({
       ready: (scene) => {
         const act = actNamed(scene);
         const plan = act && planFor(act, false);
-        if (!plan || !acquaintances(plan.act, friendsMet())) return false;
+        if (!plan || !acquaintances(plan.act, friendsMet()) || isOnHome(plan.act)) return false;
         const sheets = sheetsFor(plan).map(fetched).every(Boolean);
         return (puppetHost()?.ready(packsFor(plan)) ?? false) && sheets;
       },

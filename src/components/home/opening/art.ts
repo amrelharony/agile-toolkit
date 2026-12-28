@@ -30,6 +30,8 @@ import type { AmrPicture } from "./play";
 
 /** Blown up by more than this, a picture is worth its larger copy. */
 const BLOWN_UP = 1.2;
+/** One dropped request isn't a picture that can't be fetched: it's asked for once more. */
+const AGAIN_MS = 1000;
 /** In a tab nobody looks at decode() may not settle: it's in all the same. */
 const DECODE_WAIT_MS = 1000;
 /** Where the middle of his feet is in a pack's cell. */
@@ -48,23 +50,29 @@ interface Picture {
 }
 const pictures = new Map<string, Picture>();
 
+/** One that couldn't be fetched stays so until the next show tries again (createArt). */
 function fetchPicture(src: string): Picture {
   const had = pictures.get(src);
-  if (had && had.state !== "failed") return had;
+  if (had) return had;
   const next: Picture = { img: new Image(), state: "loading" };
-  next.img.decoding = "async";
-  next.img.onload = () => {
-    const done = () => {
-      next.state = "ready";
+  const load = (last: boolean) => {
+    const img = (next.img = new Image());
+    img.decoding = "async";
+    img.onload = () => {
+      const done = () => {
+        next.state = "ready";
+      };
+      if (typeof img.decode !== "function") return done();
+      setTimeout(done, DECODE_WAIT_MS);
+      img.decode().then(done, done);
     };
-    if (typeof next.img.decode !== "function") return done();
-    setTimeout(done, DECODE_WAIT_MS);
-    next.img.decode().then(done, done);
+    img.onerror = () => {
+      if (last) next.state = "failed";
+      else setTimeout(() => load(true), AGAIN_MS);
+    };
+    img.src = src;
   };
-  next.img.onerror = () => {
-    next.state = "failed";
-  };
-  next.img.src = src;
+  load(false);
   pictures.set(src, next);
   return next;
 }
@@ -72,12 +80,14 @@ function fetchPicture(src: string): Picture {
 export interface Art {
   /** Have these fetched: "ready" once all are in, "failed" once one can't be. */
   want(sheets: readonly StageId[], packs: readonly PackId[]): "ready" | "loading" | "failed";
-  drawFigure(ctx: CanvasRenderingContext2D, p: StagePicture, floor: number): void;
-  drawAmr(ctx: CanvasRenderingContext2D, p: AmrPicture, floor: number): void;
+  /** Both say whether they had the picture to draw. */
+  drawFigure(ctx: CanvasRenderingContext2D, p: StagePicture, floor: number): boolean;
+  drawAmr(ctx: CanvasRenderingContext2D, p: AmrPicture, floor: number): boolean;
 }
 
 /** `density`: how many of the screen's own px a unit is drawn with. */
 export function createArt(density: number): Art {
+  Array.from(pictures).forEach(([src, { state }]) => state === "failed" && pictures.delete(src));
   const sharpSheets = density > STAGE_SCALE * BLOWN_UP;
   const sharpPacks = density > BLOWN_UP;
   const sheetSrc = (id: StageId) => (sharpSheets ? SHARP_SHEETS[id] : STAGE_SHEETS[id]).src;
@@ -91,7 +101,7 @@ export function createArt(density: number): Art {
     },
     drawFigure(ctx, p, floor) {
       const pic = pictures.get(sheetSrc(p.sheet));
-      if (pic?.state !== "ready") return;
+      if (pic?.state !== "ready") return false;
       const { w, h } = sharpSheets ? SHARP_SHEETS[p.sheet] : STAGE_SHEETS[p.sheet];
       const px = STAGE_SCALE * (sharpSheets ? SHARP_BY : 1);
       const [dw, dh] = [(w / px) * p.k, (h / px) * p.k];
@@ -102,11 +112,12 @@ export function createArt(density: number): Art {
       if (p.flip) ctx.scale(-1, 1);
       ctx.drawImage(pic.img, col * w, row * h, w, h, -p.at[0] * p.k, -p.at[1] * p.k, dw, dh);
       ctx.restore();
+      return true;
     },
     drawAmr(ctx, p, floor) {
       const frame = FRAMES[p.f as keyof typeof FRAMES] as readonly [PackId, number] | undefined;
       const pic = frame && pictures.get(packSrc(frame[0]));
-      if (!frame || pic?.state !== "ready") return;
+      if (!frame || pic?.state !== "ready") return false;
       const px = sharpPacks ? 2 : 1;
       const { w, h, headroom } = PACK_CELL;
       const [col, row] = [frame[1] % PACK_COLUMNS, Math.floor(frame[1] / PACK_COLUMNS)];
@@ -119,6 +130,7 @@ export function createArt(density: number): Art {
       if (open) paintUmbrella(ctx, open);
       ctx.drawImage(pic.img, col * w * px, row * h * px, w * px, h * px, 0, 0, w, h);
       ctx.restore();
+      return true;
     },
   };
 }

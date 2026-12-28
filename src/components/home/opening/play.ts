@@ -260,7 +260,7 @@ function entranceClip(how: Entrance, placed: Placed): { c: Clip; from: number } 
 
 /** Every pack of his a play asks for: before it starts, and by the time it ends. */
 export function packsOf(plan: PlayPlan): { first: PackId[]; then: PackId[] } {
-  if (plan.still) return { first: [], then: [] };
+  if (plan.still || plan.over) return { first: [], then: [] };
   const placed = placeOn(plan.act);
   const way = entranceClip(plan.entrance, placed);
   const first = [IDLE_BREATH, ...(way ? [way.c] : [])];
@@ -275,10 +275,13 @@ export function packsOf(plan: PlayPlan): { first: PackId[]; then: PackId[] } {
 export function sheetsOf(plan: PlayPlan): { first: StageId[]; then: StageId[] } {
   if (plan.still) return { first: [plan.act.code], then: [] };
   const cast = standsOf(plan.act).cast.map(([id]) => friendOf(id));
+  const then = cast.map((f) => f.you[0]);
+  // They only stand there.
+  if (plan.over) return { first: cast.map((f) => f.alive[0]), then };
   const walks = plan.entrance === "there" ? [] : cast.map((f) => f.walk[0]);
   return {
     first: [plan.act.code, ...walks, ...cast.map((f) => f.alive[0])],
-    then: cast.map((f) => f.you[0]),
+    then,
   };
 }
 

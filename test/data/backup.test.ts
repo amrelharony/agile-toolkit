@@ -7,6 +7,7 @@ import {
   restoreBackup,
   RestoreWriteError,
   serializeBackup,
+  workSize,
 } from "@/lib/data/backup";
 import { RECENT_TOOL_KEY } from "@/app/(tools)/canvas/hooks/use-recent-tool";
 import { INTRO_KINDS, introMarkKey } from "@/lib/comics/intro";
@@ -24,6 +25,7 @@ import { MOTION_ASKED_KEY } from "@/lib/agent/mascot/store";
 import { LIVE_ROOM_KEY_PREFIX } from "@/lib/realtime/live-visitor-room";
 import { SELECTED_SPRINT_KEY } from "@/lib/sprints/use-selected-sprint";
 import { entityBaselineKey } from "@/lib/sync/entity-baseline";
+import { OPENING_KEY } from "@/lib/theme/opening-boot";
 import { LEGACY_APP_KEYS } from "@/lib/utils/clear-local-data";
 
 beforeEach(() => localStorage.clear());
@@ -347,6 +349,12 @@ describe("toolkit backup", () => {
       vi.advanceTimersByTime(5000);
       expect(localStorage.getItem(MEMORY_KEY)).toBe(stored);
     });
+  });
+
+  it("leaves out which of home's openings are still to come: nobody made them, each browser has its own", () => {
+    expect(isBackupKey(OPENING_KEY)).toBe(false);
+    localStorage.setItem(OPENING_KEY, "x".repeat(600));
+    expect(workSize(localStorage)).toBe(0);
   });
 
   describe("Amr's offer to feel the phone: each phone is asked for itself", () => {
