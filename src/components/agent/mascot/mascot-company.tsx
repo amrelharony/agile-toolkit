@@ -19,6 +19,7 @@ import { useEffect, useRef, type RefObject } from "react";
 import { usePathname } from "next/navigation";
 import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { did, friendsMet, meet, recentlyDid } from "@/lib/agent/mascot/mind";
+import { friendsOnStage } from "@/lib/agent/mascot/on-stage";
 import { useMascotStore } from "@/lib/agent/mascot/store";
 import { APP_RAIL_EVENT, APP_RAIL_VAR } from "@/lib/layout/amr-sheet";
 import { playMascotSound } from "./engine/audio/mascot-audio";
@@ -555,6 +556,7 @@ export default function MascotCompany({
           evening: hour >= 18 || hour < 5,
           met: friendsMet(),
           recent: recentlyDid(),
+          here: friendsOnStage(),
           room: { left: at.home.x / at.home.scale, right: at.right / at.home.scale },
           side: at.side,
         });

@@ -130,6 +130,7 @@ import { canFeelPhone, feelsPhone } from "./engine/interactions/sensors";
 import { installKonami } from "./engine/customization/commands";
 import { followUp, sceneOfShot } from "./engine/scene-taps";
 import { companyNeeded, onCompanyNeeded } from "./engine/company/gate";
+import { onOutingNeeded, outingNeeded } from "./engine/outing/gate";
 import { putAtHome } from "./engine/at-home";
 import { comeDown, goUp } from "./stage-flight";
 import { amrOnStage, mountCorner, onAmrStage, takeExit } from "@/lib/agent/mascot/on-stage";
@@ -1554,6 +1555,11 @@ const ScenesTab = dynamic(
   }
 );
 
+// Out on the page's own buttons and cards: only once somebody goes (engine/outing/gate.ts).
+const MascotOuting = dynamic(
+  part(() => import("./mascot-outing"), { quiet: true }),
+  { ssr: false }
+);
 // His friends, their stage and their sheets: only once somebody is let in (engine/company/gate.ts).
 const MascotCompany = dynamic(
   part(() => import("./mascot-company"), { quiet: true }),
@@ -1612,6 +1618,7 @@ export function MascotAssistant({
   const noFigure = figure.failedOnce && !showFigure;
   const Sprite = spriteFor(loadSprite);
   const hasCompany = useSyncExternalStore(onCompanyNeeded, companyNeeded, () => false);
+  const hasOuting = useSyncExternalStore(onOutingNeeded, outingNeeded, () => false);
 
   // Amr's scenes cover the tool finder, which stays mounted under them, so a
   // search typed there is kept. With no figure there is no one to act them out.
@@ -2346,6 +2353,11 @@ export function MascotAssistant({
       {hasCompany && showFigure && (
         <ErrorBoundary name="Amr's friends" fallback={() => null}>
           <MascotCompany buttonRef={buttonRef} width={figureBox.w} />
+        </ErrorBoundary>
+      )}
+      {hasOuting && showFigure && (
+        <ErrorBoundary name="Amr on the page" fallback={() => null}>
+          <MascotOuting buttonRef={buttonRef} width={figureBox.w} />
         </ErrorBoundary>
       )}
       {open && (

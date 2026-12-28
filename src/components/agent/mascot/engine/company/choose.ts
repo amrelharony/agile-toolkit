@@ -18,6 +18,8 @@ export interface Now {
   met: readonly string[];
   /** The last things he did, scenes with friends among them (visitKey). */
   recent: readonly string[];
+  /** Friends who are on the page already, on home's stage (lib/agent/mascot/on-stage.ts). */
+  here?: readonly string[];
   room: Room;
   side: "left" | "right";
 }
@@ -39,6 +41,7 @@ const PASTIMES: readonly Act[] = [CROWDS.pull, CROWDS.reach];
 export function candidates(now: Now): Array<{ act: Act; weight: number }> {
   const fits = (act: Act) =>
     !now.recent.includes(visitKey(act)) &&
+    !standsOf(act).cast.some(([id]) => now.here?.includes(id)) &&
     (!act.evening || now.evening) &&
     placeAct(act, now.room, now.side) !== null;
   const duos = FRIEND_IDS.flatMap((id: FriendId) => {

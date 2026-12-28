@@ -122,7 +122,7 @@ function paintSvgParts(root: HTMLElement): () => void {
 }
 
 /** The parts of html-to-image a picture is drawn with. */
-type Library = Pick<typeof import("html-to-image"), "toCanvas" | "toSvg">;
+type Library = Pick<typeof import("html-to-image"), "getFontEmbedCSS" | "toCanvas" | "toSvg">;
 /** What html-to-image is told: only what the site tells it. */
 export interface PictureLook {
   backgroundColor: string;
@@ -132,6 +132,15 @@ export interface PictureLook {
   onImageErrorHandler?: OnErrorEventHandler;
   filter?: (node: HTMLElement) => boolean;
 }
+
+/**
+ * What the library's copy gets wrong. A table with its name above it: the
+ * browser counts that name in the table's height, the copy gives the rows that
+ * height, and the last row was cut off. The rows have their own heights. And a
+ * box's width is rounded, so one whose content just fitted grew scrollbars.
+ */
+const SET_RIGHT =
+  "table{height:auto!important}*{scrollbar-width:none!important}*::-webkit-scrollbar{display:none}";
 
 /** The longest a canvas may be on a side, as in the library. */
 const LONGEST = 16_384;
@@ -185,7 +194,7 @@ async function drawnTwice(
 }
 
 /**
- * `node` drawn on a canvas with html-to-image, looking as `look` says.
+ * `node` drawn on a canvas with html-to-image, looking as `picture` says.
  *
  * In WebKit the library writes each part's few hundred styles one by one, each
  * dearer than the last, and a larger tool ran into the export's time limit:
@@ -194,12 +203,17 @@ async function drawnTwice(
  */
 export async function drawPicture(
   node: HTMLElement,
-  { toCanvas, toSvg }: Library,
-  look: PictureLook
+  { getFontEmbedCSS, toCanvas, toSvg }: Library,
+  picture: PictureLook
 ): Promise<HTMLCanvasElement> {
   nameFontFaces();
   const undo = paintSvgParts(node);
   try {
+    // The one stylesheet that goes with the copy: its fonts, and now this too.
+    const look = {
+      ...picture,
+      fontEmbedCSS: `${await getFontEmbedCSS(node, picture)}${SET_RIGHT}`,
+    };
     if (!isWebKit()) return await toCanvas(node, look);
     pictureStyles ??= Array.from(getComputedStyle(document.documentElement)).filter(
       (name) => !NOT_IN_A_PICTURE.test(name)

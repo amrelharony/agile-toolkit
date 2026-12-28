@@ -50,6 +50,8 @@ let waiting: { call: CompanyCall; at: number } | null = null;
 let ahead: string[] = [];
 let needed = false;
 let lastAt = -Infinity;
+/** He's out on the page (engine/outing/gate.ts): how to have him back at once. */
+let outside: (() => void) | null = null;
 const listeners = new Set<() => void>();
 
 /** For useSyncExternalStore: whether the company's code is wanted on the page. */
@@ -85,6 +87,11 @@ export function noteVisit(now: number = Date.now()): void {
   lastAt = now;
 }
 
+/** He has gone out onto the page, or somebody has: nobody drops in meanwhile. Null once they're back. */
+export function noteOutside(back: (() => void) | null): void {
+  outside = back;
+}
+
 /** Somebody's with him now. */
 export const companyOnStage = (): "nap" | "visit" | null => host?.onStage() ?? null;
 
@@ -101,8 +108,9 @@ export function lineIsOpen(): boolean {
 }
 
 /**
- * Whether unasked company is welcome at all: no calm asked for, no bytes counted. Nothing of
- * theirs is fetched ahead of time where it isn't, since nobody would come to show it.
+ * Whether unasked company is welcome at all: no calm asked for, no bytes counted, and nobody
+ * else looking on (the page presented to a room, a comic's cover opening). Nothing of theirs
+ * is fetched ahead of time where it isn't, since nobody would come to show it.
  */
 export function companyWelcome(
   reducedMotion: boolean,
@@ -110,6 +118,8 @@ export function companyWelcome(
   prefs: Prefs = getNotificationPrefsSnapshot()
 ): boolean {
   if (reducedMotion || effectiveCelebrationLevel(prefs) === "quiet") return false;
+  const { presenting, intro } = document.documentElement.dataset;
+  if (presenting !== undefined || intro !== undefined) return false;
   if (isFocusActive(prefs, now.getTime()) || isWithinQuietHours(prefs.quietHours, now))
     return false;
   return lineIsOpen();
@@ -121,7 +131,7 @@ export function mayDropIn(
   now: Date = new Date(),
   prefs: Prefs = getNotificationPrefsSnapshot()
 ): boolean {
-  if (document.hidden || companyOnStage()) return false;
+  if (document.hidden || companyOnStage() || outside) return false;
   if (now.getTime() - lastAt < (opts.gap ?? GAP_MS)) return false;
   if (!companyWelcome(opts.reducedMotion, now, prefs)) return false;
   const m = useMascotStore.getState();
@@ -139,6 +149,10 @@ export function mayDropIn(
 
 /** Ask somebody in. True when they're coming (or their code is on its way). */
 export function callCompany(c: CompanyCall = {}): boolean {
+  if (outside) {
+    if (!c.asked) return false;
+    outside();
+  }
   if (host) return host.call(c);
   waiting = { call: c, at: Date.now() };
   need();
@@ -160,5 +174,6 @@ export function __resetCompanyForTests(): void {
   ahead = [];
   needed = false;
   lastAt = -Infinity;
+  outside = null;
   listeners.clear();
 }

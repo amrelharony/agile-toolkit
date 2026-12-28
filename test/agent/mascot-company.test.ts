@@ -619,6 +619,13 @@ describe("who comes", () => {
       expect(all).not.toContain(crowd.code);
   });
 
+  it("lets nobody in who is on home's stage already", () => {
+    const all = candidates(now({ met: [...FRIEND_IDS], here: ["duck", "cat"] }));
+    expect(all.length).toBeGreaterThan(20);
+    for (const { act } of all)
+      for (const [id] of standsOf(act).cast) expect(["duck", "cat"]).not.toContain(id);
+  });
+
   it("always finds somebody, whatever the dice say", () => {
     for (const roll of [0, 0.3, 0.7, 0.999999]) expect(chooseAct(now(), () => roll)).not.toBeNull();
     expect(chooseAct(now({ room: { left: 20, right: 20 } }))).toBeNull();

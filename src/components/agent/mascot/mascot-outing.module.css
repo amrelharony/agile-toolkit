@@ -1,0 +1,73 @@
+/* The layer Amr and his friends are on while they're out on the page (mascot-outing.tsx).
+   It takes no clicks and no room; it's as big as the screen was when they set off, and
+   where the part of the page they're on scrolls, it scrolls with it. */
+.layer {
+  top: 0;
+  left: 0;
+  width: 100%;
+  overflow: clip;
+  pointer-events: none;
+}
+.inner {
+  position: absolute;
+  inset: 0;
+}
+.figure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background-repeat: no-repeat;
+  will-change: transform;
+}
+.thread {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 2px;
+}
+.pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid #3a2416;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #fff 0 14%, transparent 15%) #d64541;
+}
+/* A part of the page that this page doesn't have, for a scene somebody asked to see. */
+.prop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 12%);
+  transition: opacity 0.18s linear;
+}
+.prop[data-look="button"] {
+  border-color: transparent;
+  background: var(--accent);
+}
+.prop[data-look="field"] {
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: none;
+}
+.prop[data-look="slider"],
+.prop[data-look="progress"] {
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) 0 46%, var(--border) 46%);
+  box-shadow: none;
+}
+.prop[data-look="check"] {
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+}
+.prop[data-look="dot"] {
+  border-color: transparent;
+  border-radius: 50%;
+  background: var(--accent);
+}

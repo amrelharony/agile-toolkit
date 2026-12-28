@@ -4,10 +4,11 @@
  * Amr's scenes: every story he can act out, to play one on purpose.
  *
  * The companion stories the visitor may ask for (COMPANION_SCENES.play), then
- * his friends' visits (engine/company) and what the album taught him, then
+ * his friends' visits (engine/company), what they all do on the page's own buttons
+ * and cards (engine/outing) and what the album taught him, then
  * the expansion scenes X001–X124 by family, each with a small picture of the
- * pose a tap leaves him in (two atlases for them all, engine/scene-thumbs.ts and
- * engine/album-thumbs.ts) and its title. Only scenes whose packs ship. Tapping one plays it now and closes
+ * pose a tap leaves him in (three atlases for them all: engine/scene-thumbs.ts,
+ * engine/album-thumbs.ts, engine/outing/thumbs.ts) and its title. Only scenes whose packs ship. Tapping one plays it now and closes
  * the panel so he's in view: the visitor asked for it, which is the one way
  * these scenes play outside the real moments their rules name. Reduced motion
  * shows the scene's still (the engine's rule), and Quiet silences his speech
@@ -35,6 +36,8 @@ import { useMascotStore, type MascotCorner } from "@/lib/agent/mascot/store";
 import { ALBUM_THUMBS, ALBUM_THUMB_INDEX, ALBUM_TITLES } from "./engine/album-thumbs";
 import { ALBUM_PASTIMES } from "./engine/album-clips";
 import { callCompany } from "./engine/company/gate";
+import { callOuting } from "./engine/outing/gate";
+import { PAGE_LIST, PAGE_THUMBS } from "./engine/outing/thumbs";
 import {
   CROWDS,
   DUOS,
@@ -93,11 +96,13 @@ interface SceneItem {
   /** Or the visit it asks for: a stage sheet's code (engine/company/gate.ts). */
   visit?: string;
   title: string;
-  /** Who comes to see him, for a visit. */
+  /** Or the scene on the page's own buttons and cards: a page sheet's code (engine/outing/gate.ts). */
+  outing?: string;
+  /** Who comes to see him, for a visit, or who's in it. */
   who?: string;
   /** Its cell in the thumbnail atlas, if it has one. */
   thumb: number | undefined;
-  atlas?: typeof SCENE_THUMBS | typeof ALBUM_THUMBS;
+  atlas?: typeof SCENE_THUMBS | typeof ALBUM_THUMBS | typeof PAGE_THUMBS;
 }
 
 interface SceneGroup {
@@ -132,6 +137,28 @@ function visitItem(act: Act, cast: readonly FriendId[]): SceneItem {
     atlas: ALBUM_THUMBS,
   };
 }
+/** The scenes on the page's own parts, by who's in them. */
+const ON_THE_PAGE: ReadonlyArray<
+  [id: string, title: string, fits: (who: readonly string[]) => boolean]
+> = [
+  ["page-amr", "Amr out on the page", (who) => who.length === 1 && who[0] === "amr"],
+  ["page-both", "Amr and friends on the page", (who) => who.length > 1 && who.includes("amr")],
+  ["page-friends", "His friends on the page", (who) => !who.includes("amr")],
+];
+const PAGE_ITEMS = PAGE_LIST.map(([code, title, names], cell) => {
+  const who = names.split(" ");
+  const friends = who.filter((id): id is FriendId => id !== "amr");
+  const item: SceneItem = {
+    key: code,
+    outing: code,
+    title,
+    ...(friends.length ? { who: list.format(friends.map((id) => friendOf(id).name)) } : {}),
+    thumb: cell,
+    atlas: PAGE_THUMBS,
+  };
+  return { who, item };
+});
+
 const castOf = (act: Act) => Object.keys(act.cast ?? {}) as FriendId[];
 
 /** Every scene the site can play on request, grouped, leaving out any whose pack doesn't ship. */
@@ -152,6 +179,11 @@ function sceneGroups(): SceneGroup[] {
       title: "Everybody together",
       items: Object.values(CROWDS).map((act: Act) => visitItem(act, castOf(act))),
     },
+    ...ON_THE_PAGE.map(([id, title, fits]) => ({
+      id,
+      title,
+      items: PAGE_ITEMS.filter(({ who }) => fits(who)).map(({ item }) => item),
+    })),
     ...MOVES.map(([id, title, scenes]) => ({
       id,
       title,
@@ -292,7 +324,12 @@ export default function ScenesTab({
       announce(missing);
       return;
     }
-    const { scene, visit } = item;
+    const { scene, visit, outing } = item;
+    if (outing) {
+      onPlay();
+      callOuting({ scene: outing, asked: true });
+      return;
+    }
     if (visit) {
       onPlay();
       callCompany({ scene: visit, asked: true });

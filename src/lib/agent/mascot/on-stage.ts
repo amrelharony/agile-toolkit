@@ -36,6 +36,7 @@ export interface CornerHost {
 
 let on = false;
 let been = false;
+let friends: readonly string[] = [];
 let exit: StageExit | null = null;
 let corner: CornerHost | null = null;
 const listeners = new Set<() => void>();
@@ -52,6 +53,12 @@ export function onAmrStage(fn: () => void): () => void {
 
 /** He has been on the stage since the page loaded, so the visitor has seen him move. */
 export const amrWasOnStage = (): boolean => been;
+
+/** Which of his friends are on the stage, long after he's left it: nobody is on a page twice. */
+export const friendsOnStage = (): readonly string[] => friends;
+export function noteFriendsOnStage(ids: readonly string[]): void {
+  friends = ids;
+}
 
 /** The stage takes him. */
 export function takeAmr(): void {
@@ -93,6 +100,7 @@ export const callAmrUp = (spot: StageSpot, done: (there: boolean) => void): bool
 export function __resetStageForTests(): void {
   on = false;
   been = false;
+  friends = [];
   exit = null;
   corner = null;
   listeners.clear();

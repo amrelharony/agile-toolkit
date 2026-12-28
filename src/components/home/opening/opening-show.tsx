@@ -33,6 +33,7 @@ import { did, meet } from "@/lib/agent/mascot/mind";
 import {
   callAmrUp,
   letAmrGo,
+  noteFriendsOnStage,
   takeAmr,
   takeExit,
   type StageSpot,
@@ -465,7 +466,9 @@ export function OpeningShow({
             quietSince = start;
             if (arrived) play.landed(start);
             if (missed) play.gone(start);
-            standsOf(act).cast.forEach(([id]) => meet(id));
+            const cast = standsOf(act).cast.map(([id]) => id);
+            cast.forEach((id) => meet(id));
+            noteFriendsOnStage(cast);
             did(visitKey(act));
             noteVisit();
             played = { code: next.code, at: Date.now() };
@@ -548,6 +551,7 @@ export function OpeningShow({
       api.current = null;
       // Another page: he's simply back in his corner there.
       letAmrGo();
+      noteFriendsOnStage([]);
     };
   }, [path, reducedMotion, room, setPlace]);
 

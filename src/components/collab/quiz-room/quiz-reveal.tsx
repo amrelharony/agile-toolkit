@@ -144,7 +144,7 @@ export function QuizRevealBars({
                 </div>
               )}
               {n !== null && (
-                <span className="block h-2 rounded bg-card-hover" aria-hidden="true">
+                <span className="block h-2 rounded bg-card-hover" data-plot="" aria-hidden="true">
                   <span
                     className={cn(
                       "block h-2 rounded",

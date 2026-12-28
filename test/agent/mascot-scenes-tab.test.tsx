@@ -60,6 +60,7 @@ import {
 import { friendOf } from "@/components/agent/mascot/engine/company/scripts";
 import { APP_RAIL_VAR } from "@/lib/layout/amr-sheet";
 import { SCENE_THUMBS, THUMB_INDEX } from "@/components/agent/mascot/engine/scene-thumbs";
+import { PAGE_LIST } from "@/components/agent/mascot/engine/outing/thumbs";
 import { COMPANION_SCENES, SCENES, galleryScene } from "@/components/agent/mascot/engine/scenes";
 import { useMascotStore } from "@/lib/agent/mascot/store";
 import { useAgentStore } from "@/lib/agent/store";
@@ -73,15 +74,18 @@ const FAMILY_HEADINGS: Array<[string, string]> = [
   ["play", "Play"],
 ];
 
-/** What the album brought: scenes with friends, games, and his own new moves. */
+/** What the album brought, and what they do on the page's own parts: scenes with friends, games, his new moves. */
 const ALBUM_HEADINGS = [
   "Friends who drop in",
   "Two friends and Amr watching",
   "Everybody together",
+  "Amr out on the page",
+  "Amr and friends on the page",
+  "His friends on the page",
   "Play with Amr",
   "Amr by himself",
 ];
-const ALBUM_SCENE_COUNT = Object.keys(ALBUM_THUMB_INDEX).length;
+const ALBUM_SCENE_COUNT = Object.keys(ALBUM_THUMB_INDEX).length + PAGE_LIST.length;
 
 /** The scene buttons in one family's list, by their labels. */
 const labelsIn = (list: HTMLElement) =>
