@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { getToolById } from "@/lib/constants/tools";
+import { agendaProblems } from "@/lib/open-space/model";
 import { handOver, ownedWork, renameOwner, undoOwners } from "@/lib/team/owned-work";
 
 /** One open and one closed (or sent) item of Ana's in every place, beside one of Ben's. */
@@ -69,11 +70,17 @@ const everywhere = () =>
         days: [{ day: 1, tasks: [row("open", { done: false }), row("shut", { done: true })] }],
       },
     }),
-    openSpaceEvents: doc({
-      sessions: [
-        { id: "t1", actions: [row("open", {}), row("shut", { sentTo: [{ route: "x" }] })] },
-      ],
-    }),
+    openSpaceEvents: [
+      {
+        id: "soon",
+        status: "open",
+        sessions: [
+          // Its owner is who convenes it.
+          row("open", { actions: [row("open", {}), row("shut", { sentTo: [{ route: "x" }] })] }),
+        ],
+      },
+      { id: "over", status: "closed", sessions: [row("shut", {})] },
+    ],
     reteamings: doc({
       status: "planned",
       checklist: [row("open", { when: "before" }), row("shut", { when: "before", done: true })],
@@ -136,7 +143,7 @@ describe("what someone owns", () => {
     // line sent to the tool where it is worked on.
     expect(count("retro-actions")).toEqual(["1 open, 1 closed actions"]);
     expect(count("notes-to-actions")).toEqual(["1 open, 0 closed items"]);
-    expect(count("open-space")).toEqual(["1 open, 0 closed actions"]);
+    expect(count("open-space")).toEqual(["1 open, 1 closed sessions", "1 open, 0 closed actions"]);
     expect(count("liberating-structures")).toEqual(["1 open, 0 closed lines"]);
     expect(count("improve")).toEqual(["1 open, 1 closed improvements", "1 open, 1 closed steps"]);
     expect(count("okrs")).toEqual(["1 open, 1 closed objectives"]);
@@ -168,6 +175,26 @@ describe("a new name", () => {
     // The carried action's first card and the three sent lines go along uncounted.
     expect(moves.size).toBe(work.open + work.closed + 4);
     expect(after(ws, undoOwners(after(ws, patch), moves))).toEqual(ws);
+  });
+
+  it("keeps who convenes two sessions at once one person", () => {
+    // Two spaces at 10:00, one session in each.
+    const session = (col: string, owner: string) => ({ id: col, text: col, owner, col, row: "10" });
+    const event = {
+      id: "e1",
+      status: "open",
+      slots: [{ id: "10", label: "10:00" }],
+      spaces: [
+        { id: "a", name: "Room A" },
+        { id: "b", name: "Room B" },
+      ],
+      sessions: [session("a", "Priya"), session("b", "Priya Shah")],
+    };
+    const ws = { openSpaceEvents: [event] } as unknown as Workspace;
+    const clash = (w: Workspace) =>
+      agendaProblems(w.openSpaceEvents![0]).some((p) => p.kind === "convener");
+    expect(clash(ws)).toBe(false);
+    expect(clash(after(ws, renameOwner(ws, "Priya", "Priya Shah").patch))).toBe(true);
   });
 
   it("writes no collection it has nothing to change in", () => {

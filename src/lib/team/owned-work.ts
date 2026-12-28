@@ -241,6 +241,10 @@ const PLACES: readonly Place[] = [
     });
     return days.some((day, i) => day !== sprint.days[i]) ? { sprint: { ...sprint, days } } : {};
   }),
+  // A session's owner is its convener.
+  inside("openSpaceEvents", words("open-space", "session"), (e, sweep) => ({
+    sessions: sweep(e.sessions, () => e.status === "open", { under: "sessions" }),
+  })),
   inside("openSpaceEvents", words("open-space", "action"), (e, sweep) => {
     const sessions = e.sessions.map((s) => {
       const actions = sweep(s.actions, (a) => (a.sentTo?.length ? "copied" : true), {
