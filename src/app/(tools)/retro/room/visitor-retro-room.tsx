@@ -56,6 +56,7 @@ import { AMR_LEFT_ROOM } from "@/lib/mascot/pictures/left-room";
 import { AMR_THAT_IS_A_WRAP } from "@/lib/mascot/pictures/that-is-a-wrap";
 import { AMR_WRONG_FIT } from "@/lib/mascot/pictures/wrong-fit";
 import { exportToMarkdown } from "@/lib/utils/export";
+import { focusPastDisabled } from "@/lib/utils/focus-soon";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
@@ -630,7 +631,10 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
               <Button
                 type="button"
                 variant="outline"
-                onClick={saveCopy}
+                onClick={(e) => {
+                  saveCopy();
+                  focusPastDisabled(e.currentTarget);
+                }}
                 disabled={!canSave || saved}
               >
                 {saved ? "Saved to Past retros" : "Save a copy"}
@@ -737,7 +741,15 @@ function ClosedPanel({
       </RoomClosedWords>
       <div className="flex flex-wrap gap-2">
         {onSave && (
-          <Button type="button" variant="toolkit" onClick={onSave} disabled={saved}>
+          <Button
+            type="button"
+            variant="toolkit"
+            onClick={(e) => {
+              onSave();
+              focusPastDisabled(e.currentTarget);
+            }}
+            disabled={saved}
+          >
             {saved ? "Saved to Past retros" : "Save a copy"}
           </Button>
         )}
