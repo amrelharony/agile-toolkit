@@ -321,4 +321,34 @@ describe("a click or a tap with the Pen", () => {
     expect(strokes()).toEqual([]);
     expect(useCanvasStore.getState().drawing).toBeNull();
   });
+
+  it("leaves none when the click only closed a menu, but keeps a stroke drawn from it", () => {
+    // As Radix has an open one.
+    const menu = document.createElement("div");
+    menu.setAttribute("data-radix-popper-content-wrapper", "");
+    menu.innerHTML = '<div role="menu" data-state="open"></div>';
+    document.body.append(menu);
+    expect(draw("mouse", [], [100, 100])).toEqual([]);
+    const moves = [110, 120, 130].map((x) => pointerAt("pointermove", "mouse", x, 100));
+    fireEvent(board(), pointerAt("pointerdown", "mouse", 100, 100));
+    for (const m of moves) fireEvent(board(), m);
+    fireEvent(board(), pointerAt("pointerup", "mouse", 130, 100));
+    expect(strokes()).toHaveLength(1);
+    // Fading out, it is closed already: the next click is a dot.
+    menu.firstElementChild!.setAttribute("data-state", "closed");
+    fireEvent(board(), pointerAt("pointerdown", "mouse", 200, 100));
+    fireEvent(board(), pointerAt("pointerup", "mouse", 200, 100));
+    expect(strokes()).toHaveLength(2);
+    menu.remove();
+  });
+
+  it("leaves none for the mouse's Back and Forward, which are the browser's", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("freehand"));
+    for (const button of [3, 4]) {
+      fireEvent(board(), pointerAt("pointerdown", "mouse", 100, 100, { button }));
+      fireEvent(board(), pointerAt("pointerup", "mouse", 100, 100, { button }));
+    }
+    expect(strokes()).toEqual([]);
+  });
 });
