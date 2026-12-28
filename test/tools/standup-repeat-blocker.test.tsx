@@ -274,6 +274,46 @@ describe("one blocker said on three days", () => {
     });
   });
 
+  describe("a live update edited in place", () => {
+    const card = () => screen.getByRole("article", { name: "Ana's update" });
+    const dri = () => within(card()).queryByLabelText(/^Who can clear it/);
+    const change = (label: RegExp, value: string) =>
+      fireEvent.change(within(card()).getByLabelText(label), { target: { value } });
+    const edit = (own: Partial<StandupEntry>) => {
+      useWorkspaceStore.setState({
+        standupEntries: [
+          entry("m", day(-1), { mode: "async", blockerDri: "Bo" }),
+          entry("w", TODAY, { mode: "live", ...own }),
+        ],
+      });
+      renderStandup();
+      fireEvent.click(within(card()).getByRole("button", { name: "Edit Ana's update" }));
+    };
+    const save = () => {
+      fireEvent.click(within(card()).getByRole("button", { name: "Save" }));
+      return (useWorkspaceStore.getState().standupEntries ?? []).find((e) => e.id === "w")!;
+    };
+
+    it("shows the name it kept from an async one, to change or take away", () => {
+      edit({ blockerDri: "Cy" });
+      expect(dri()).toHaveValue("Cy");
+      change(/^Who can clear it/, "");
+      // It stays while it is empty, so another name can be typed.
+      expect(dri()).toHaveValue("");
+      change(/^Blockers/, "Staging is down");
+      expect(save()).toMatchObject({ blockers: "Staging is down", blockerDri: "" });
+      expect(within(card()).queryByText("DRI:")).toBeNull();
+    });
+
+    it("asks for no name when it has none itself", () => {
+      edit({});
+      expect(dri()).toBeNull();
+      change(/^Blockers/, "Staging is down");
+      expect(save()).not.toHaveProperty("blockerDri");
+      expect(within(card()).queryByText("DRI:")).toBeNull();
+    });
+  });
+
   it("the copy that was sent doesn't bring back a name taken away since", async () => {
     // Its impediment was deleted, so it can be sent again.
     const link = { route: "impediment" as const, targetId: "gone", at: `${day(-1)}T09:00:00.000Z` };
