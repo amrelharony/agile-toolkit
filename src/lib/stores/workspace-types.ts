@@ -3240,6 +3240,10 @@ export interface DependencyEdge {
   due?: ISODateString;
   note?: string;
   resolvedAt?: ISODateString;
+  /** The Scrum of Scrums entry an agent resolved it with, so reopening that
+   *  entry opens this edge and no other. Goes when the edge is reopened;
+   *  absent on one resolved any other way, or before this was kept. */
+  resolvedWith?: HandoffRef;
 }
 
 /** The dependency map — a singleton graph document (nodes + edges). */

@@ -680,6 +680,40 @@ describe("Scrum of Scrums page, after review", () => {
     ).toBeInTheDocument();
   });
 
+  it("reopens the edge an agent resolved with it before it was logged, whoever drew it", () => {
+    const { edgeId } = linkDependency({
+      from: "Checkout",
+      to: "Payments",
+      sourceRef: { tool: "scrum-of-scrums", id: "other" },
+    })!;
+    setEdgeStatus(edgeId, "resolved", new Date("2026-10-01T09:00:00Z"));
+    ws().upsertDependencyMap({
+      ...map(),
+      edges: map().edges.map((e) => ({
+        ...e,
+        resolvedWith: { tool: "scrum-of-scrums", id: "s1" },
+      })),
+    });
+    useWorkspaceStore.setState({
+      sosEntries: [
+        entry({
+          kind: "dependency",
+          text: "Refund API",
+          team: "Checkout",
+          blockedBy: "Payments",
+          meetingDate: today(),
+          status: "resolved",
+          resolvedAt: "2026-10-02",
+          loggedAt: new Date().toISOString(),
+        }),
+      ],
+    });
+    renderSos();
+    fireEvent.click(within(agenda()).getByRole("button", { name: /^Reopen dependency/ }));
+    expect(map().edges).toMatchObject([{ id: edgeId, status: "open" }]);
+    expect(map().edges[0]).not.toHaveProperty("resolvedWith");
+  });
+
   it("keeps example entries off the user's edges, and clears what they drew", () => {
     ws().upsertDependencyMap({
       id: DEPENDENCY_MAP_ID,

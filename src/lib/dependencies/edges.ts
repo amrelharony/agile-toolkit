@@ -40,7 +40,10 @@ export function isOverdue(
   return edgeStatus(edge) !== "resolved" && Boolean(edge.due) && (edge.due as string) < today;
 }
 
-/** The edge with a new status; resolving stamps `resolvedAt`, reopening clears it. */
+/**
+ * The edge with a new status: resolving stamps `resolvedAt`, reopening
+ * clears it, and what it was resolved with.
+ */
 export function withEdgeStatus(
   edge: DependencyEdge,
   status: DependencyStatus,
@@ -51,6 +54,7 @@ export function withEdgeStatus(
   }
   const next: DependencyEdge = { ...edge, status };
   delete next.resolvedAt;
+  delete next.resolvedWith;
   return next;
 }
 

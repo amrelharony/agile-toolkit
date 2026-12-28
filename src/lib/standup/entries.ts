@@ -25,6 +25,7 @@ import {
   hasBlocker,
   hasOpenBlocker,
   openBlockersOn,
+  sameBlocker,
   settleBlockers,
 } from "./blockers";
 
@@ -161,10 +162,32 @@ export function formatFields(
 }
 
 /**
+ * What an update's blocker keeps when a new version of the update names the
+ * same one (`sameBlocker`), posted again or edited: whether and when it was
+ * resolved, where it was sent, and who can clear it, an empty name (taken
+ * away) included. A NEW blocker starts with none of it: born resolved, it
+ * would vanish from Open blockers.
+ */
+export function carriedBlockerState(
+  prev: StandupEntry | undefined,
+  blockers: string
+): Pick<StandupEntry, "blockerResolved" | "blockerResolvedAt" | "sentTo" | "blockerDri"> {
+  if (!prev || !sameBlocker(prev.blockers, blockers)) return {};
+  const dri = hasBlocker({ blockers }) ? prev.blockerDri : undefined;
+  return {
+    ...(prev.blockerResolved ? { blockerResolved: true } : {}),
+    ...(prev.blockerResolvedAt ? { blockerResolvedAt: prev.blockerResolvedAt } : {}),
+    ...(prev.sentTo ? { sentTo: prev.sentTo } : {}),
+    ...(dri === undefined ? {} : { blockerDri: dri }),
+  };
+}
+
+/**
  * The entry a post writes, one per person per day: the day's entry for
  * that person (either mode, an old async update included) is replaced
- * under its id, keeping when it was first posted, and keeping its
- * blocker's resolution and hand-offs while the blocker text is unchanged.
+ * under its id, keeping when it was first posted, and what its blocker had
+ * while it is the same one (`carriedBlockerState`). A post that names
+ * nobody says nothing about who can clear it, so the name stays.
  */
 export function postedEntry(
   existing: StandupEntry | undefined,
@@ -174,7 +197,6 @@ export function postedEntry(
   now: number
 ): StandupEntry {
   const blockers = (post.blockers ?? "").trim();
-  const sameBlocker = Boolean(existing) && existing!.blockers.trim() === blockers;
   const description = (post.description ?? "").trim();
   return {
     id: existing?.id ?? id,
@@ -186,12 +208,7 @@ export function postedEntry(
     timestamp: existing?.timestamp ?? now,
     mode,
     ...(description ? { description } : {}),
-    ...(sameBlocker && existing!.blockerResolved ? { blockerResolved: true } : {}),
-    ...(sameBlocker && existing!.blockerResolvedAt
-      ? { blockerResolvedAt: existing!.blockerResolvedAt }
-      : {}),
-    ...(sameBlocker && existing!.sentTo ? { sentTo: existing!.sentTo } : {}),
-    ...(sameBlocker && existing!.blockerDri === "" ? { blockerDri: "" } : {}),
+    ...carriedBlockerState(existing, blockers),
     ...formatFields(post, blockers),
   };
 }
