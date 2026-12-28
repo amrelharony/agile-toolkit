@@ -43,7 +43,9 @@ export function toMarkdown({
   lines.push(
     overall.score === null
       ? "Overall: no KPI has a light yet."
-      : `Overall: ${overall.score}% (${STATUS_LABEL[overall.status!]}), the average of ${overall.counted} of ${overall.total} KPIs.`,
+      : `Overall: ${overall.score}% (${STATUS_LABEL[overall.status!]}), the average of ${overall.counted} of ${overall.total} KPIs.${
+          overall.heldBack ? ` Not ${STATUS_LABEL.green}, because ${md(overall.heldBack)}.` : ""
+        }`,
     "",
     "| KPI | Value | Status | Green | Amber | Based on |",
     "|---|---:|---|---|---|---|",

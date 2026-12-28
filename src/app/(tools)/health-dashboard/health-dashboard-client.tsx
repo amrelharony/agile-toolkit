@@ -349,6 +349,11 @@ export function HealthDashboardClient() {
                           : ""
                       }.`}
                 </p>
+                {overall.heldBack && (
+                  <p className="mt-1 text-sm text-text [overflow-wrap:anywhere]">
+                    Not {STATUS_LABEL.green}, because {overall.heldBack}.
+                  </p>
+                )}
               </div>
               {overall.score !== null && overall.status && (
                 <div className="flex items-center gap-3">
