@@ -11,9 +11,19 @@
  */
 export const EXPORT_SKIP = { "data-export-skip": "" } as const;
 
-/** html-to-image's filter: false for an element marked with EXPORT_SKIP, true for the rest. */
+/** What a closed section holds, its title aside. */
+const isShut = (el: Element) =>
+  el.parentElement?.tagName === "DETAILS" &&
+  !el.parentElement.hasAttribute("open") &&
+  el.tagName !== "SUMMARY";
+
+/**
+ * html-to-image's filter: false for an element marked with EXPORT_SKIP and for
+ * what a closed section holds (Firefox drew it over the rest of the picture),
+ * true for the rest.
+ */
 export function keepInExport(node: Node): boolean {
-  return !(node instanceof Element && node.hasAttribute("data-export-skip"));
+  return !(node instanceof Element && (node.hasAttribute("data-export-skip") || isShut(node)));
 }
 
 /** A 1×1 transparent GIF, drawn in place of a picture html-to-image couldn't fetch. */

@@ -169,8 +169,8 @@ export interface CaptureOptions {
 async function capture(node: HTMLElement, opts: CaptureOptions = {}): Promise<HTMLCanvasElement> {
   const { crop, only, pixelRatio = 2 } = opts;
   // Loaded on the first picture export; one that can't load fails the export.
-  const { toCanvas } = await import("html-to-image");
-  const look = {
+  const library = await import("html-to-image");
+  const whole = await drawPicture(node, library, {
     cacheBust: true,
     pixelRatio,
     backgroundColor: bgColor(),
@@ -182,8 +182,7 @@ async function capture(node: HTMLElement, opts: CaptureOptions = {}): Promise<HT
       const id = only && n.getAttribute("data-canvas-object-id");
       return !id || only.has(id);
     },
-  };
-  const whole = await drawPicture(node, (options) => toCanvas(node, { ...look, ...options }));
+  });
   if (!crop) return whole;
   // As drawn: a very large picture is drawn smaller than asked.
   const k = whole.width / Math.max(1, node.clientWidth);

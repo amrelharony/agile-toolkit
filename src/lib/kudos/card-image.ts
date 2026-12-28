@@ -3,7 +3,7 @@
  * to download or hand to their phone's share sheet. Browser only.
  */
 
-import { toBlob } from "html-to-image";
+import { toCanvas, toSvg } from "html-to-image";
 import { drawPicture } from "@/lib/utils/draw-picture";
 
 /** A 1×1 transparent GIF, drawn in place of a panel that couldn't be fetched. */
@@ -34,11 +34,14 @@ export const SHARE_IMAGE_OPTIONS: Required<CardImageOptions> = {
   sharperWaitMs: 1_000,
 };
 
+// Built with the constructor: the compiler's target predates `\p{…}` in a literal.
+const NO_LETTER = new RegExp("[^\\p{L}\\p{M}\\p{N}]+", "gu");
+
 /** The image's file name: who it's for, kept to letters and digits (of any language). */
 export function cardImageName(toName: string): string {
   const name = toName
     .toLowerCase()
-    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
+    .replace(NO_LETTER, "-")
     .replace(/^-+|-+$/g, "");
   const slug = Array.from(name).slice(0, 32).join("") || "recipient";
   return `kudos-to-${slug}.png`;
@@ -260,16 +263,20 @@ export async function cardImage(
   { imagesWaitMs = IMAGES_WAIT_MS, sharperWaitMs = SHARPER_WAIT_MS }: CardImageOptions = {}
 ): Promise<Blob> {
   await imagesSettled(card, imagesWaitMs);
-  const look = {
-    pixelRatio: 2,
-    backgroundColor: "#ffffff",
-    imagePlaceholder: BLANK_IMAGE,
-    // An error page fetched as a panel fails to decode: draw on without it.
-    onImageErrorHandler: () => undefined,
-  };
   const restore = await embedPixels(card, sharperWaitMs);
   try {
-    const blob = await drawPicture(card, (options) => toBlob(card, { ...look, ...options }));
+    const canvas = await drawPicture(
+      card,
+      { toCanvas, toSvg },
+      {
+        pixelRatio: 2,
+        backgroundColor: "#ffffff",
+        imagePlaceholder: BLANK_IMAGE,
+        // An error page fetched as a panel fails to decode: draw on without it.
+        onImageErrorHandler: () => undefined,
+      }
+    );
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) throw new Error("Couldn't make the card image.");
     return blob;
   } finally {

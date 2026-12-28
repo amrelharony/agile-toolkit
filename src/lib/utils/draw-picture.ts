@@ -12,9 +12,9 @@ export function isWebKit(): boolean {
 }
 
 /**
- * The library asks each `@font-face` rule for `style.fontFamily`. Firefox has
- * the name only under `getPropertyValue("font-family")`, so the library threw
- * and no picture was ever drawn there. An element's own style isn't touched:
+ * The library asks each `@font-face` rule for `style.fontFamily`. Firefox
+ * before 150 has the name only under `getPropertyValue("font-family")`, so the
+ * library threw and no picture was drawn there. An element's own style isn't touched:
  * its `fontFamily` comes before this one.
  */
 function nameFontFaces(): void {
@@ -44,32 +44,170 @@ const NOT_IN_A_PICTURE = new RegExp(
     "^(anchor|animation|break|contain-intrinsic|container|font-synthesis|glyph|hyphenate|mask-border|math|offset|overscroll|position|ruby|scroll|scrollbar|shape|text-box|text-emphasis|timeline|transition|view)-",
     "^(caret-color|cursor|orphans|perspective(-origin)?|pointer-events|print-color-adjust|quotes|resize|speak-as|touch-action|widows|will-change)$",
     "^(alignment-baseline|baseline-shift|buffered-rendering|clip-rule|color-interpolation.*|cx|cy|flood-.*|lighting-color|marker-.*|r|rx|ry|stop-.*|transform-box|vector-effect|x|y)$",
-    "^-webkit-(?!box-(orient|decoration-break)|line-clamp|text-(fill|stroke))",
+    // These have no other name there, such as the space between a table's cells.
+    "^-webkit-(?!backdrop-filter|border-(horizontal|vertical)-spacing|box-(orient|decoration-break)|line-clamp|mask-position|text-(fill|stroke))",
   ].join("|")
 );
 
 let pictureStyles: string[] | undefined;
 
+/** What a class, or a theme's variable, can paint a part of an SVG with. */
+const SVG_PAINT = [
+  "color",
+  "display",
+  "fill",
+  "fill-opacity",
+  "font-family",
+  "font-size",
+  "font-weight",
+  "opacity",
+  "stop-color",
+  "stroke",
+  "stroke-dasharray",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-opacity",
+  "stroke-width",
+  "visibility",
+];
+const PAINTED = ["[class]", "[fill*=var]", "[stroke*=var]", "[style*=var]"]
+  .map((part) => `svg ${part}`)
+  .join();
+
 /**
- * `draw` with html-to-image, `node` being what it draws. Give it `options` with
- * the rest.
+ * Writes the paint of every SVG part that takes it from a class or a theme's
+ * variable onto the part itself, and returns the way back. The library copies
+ * the parts of an SVG as they stand, without their stylesheet, so a box or a
+ * line coloured by a class (the dependency map, the hand-inked drawings) came
+ * out solid black.
+ */
+function paintSvgParts(root: HTMLElement): () => void {
+  const parts = Array.from(root.querySelectorAll<SVGElement>(PAINTED), (part) => {
+    const computed = getComputedStyle(part);
+    return {
+      part,
+      style: part.getAttribute("style"),
+      written: null as string | null,
+      paint: SVG_PAINT.map((name) => ({
+        name,
+        value: computed.getPropertyValue(name),
+        before: part.style.getPropertyValue(name),
+      })).filter(({ value }) => value !== ""),
+    };
+  });
+  // Every part read before any is written: a read after a write lays the page out again.
+  for (const p of parts) {
+    for (const paint of p.paint) {
+      p.part.style.setProperty(paint.name, paint.value);
+      // As the browser writes it, to know it again.
+      paint.value = p.part.style.getPropertyValue(paint.name);
+    }
+    p.written = p.part.getAttribute("style");
+  }
+  return () => {
+    for (const { part, style, written, paint } of parts) {
+      if (part.getAttribute("style") === written) {
+        if (style === null) part.removeAttribute("style");
+        else part.setAttribute("style", style);
+        continue;
+      }
+      // The page changed it meanwhile (someone else's work on the board): that stays.
+      for (const { name, value, before } of paint) {
+        if (part.style.getPropertyValue(name) !== value) continue;
+        if (before) part.style.setProperty(name, before);
+        else part.style.removeProperty(name);
+      }
+    }
+  };
+}
+
+/** The parts of html-to-image a picture is drawn with. */
+type Library = Pick<typeof import("html-to-image"), "toCanvas" | "toSvg">;
+/** What html-to-image is told: only what the site tells it. */
+export interface PictureLook {
+  backgroundColor: string;
+  pixelRatio: number;
+  cacheBust?: boolean;
+  imagePlaceholder?: string;
+  onImageErrorHandler?: OnErrorEventHandler;
+  filter?: (node: HTMLElement) => boolean;
+}
+
+/** The longest a canvas may be on a side, as in the library. */
+const LONGEST = 16_384;
+/** Safari decodes a picture inside another in its own time: about this long, and more for a photo. */
+const DECODE_MS = 150;
+const DECODE_MS_PER_MEGAPIXEL = 40;
+const DECODE_MS_MOST = 3_000;
+
+function decodeMs(images: Iterable<Element>): number {
+  let pixels = 0;
+  for (const image of Array.from(images)) {
+    pixels +=
+      image instanceof HTMLImageElement ? image.naturalWidth * image.naturalHeight : 1_000_000;
+  }
+  return Math.min(DECODE_MS_MOST, DECODE_MS + (pixels / 1_000_000) * DECODE_MS_PER_MEGAPIXEL);
+}
+
+function loadImage(address: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("The picture can't be drawn"));
+    image.src = address;
+  });
+}
+
+/** The SVG at `address` drawn twice on one canvas, `wait` ms apart. */
+async function drawnTwice(
+  address: string,
+  { pixelRatio, backgroundColor }: PictureLook,
+  wait: number
+): Promise<HTMLCanvasElement> {
+  const image = await loadImage(address);
+  const canvas = document.createElement("canvas");
+  const scale = Math.min(pixelRatio, LONGEST / Math.max(1, image.width, image.height));
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("The picture can't be drawn");
+  const draw = () => {
+    ctx.fillStyle = backgroundColor;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  };
+  draw();
+  await new Promise((resolve) => setTimeout(resolve, wait));
+  draw();
+  return canvas;
+}
+
+/**
+ * `node` drawn on a canvas with html-to-image, looking as `look` says.
  *
  * In WebKit the library writes each part's few hundred styles one by one, each
  * dearer than the last, and a larger tool ran into the export's time limit:
- * only those a picture shows are copied there. It also draws the picture before
- * the images inside are decoded, and leaves them out the first time; the
- * second drawing has them.
+ * only those a picture shows are copied there. The first drawing there also
+ * leaves out the images inside: it is what starts their decoding, and a second
+ * drawing of the same picture has them.
  */
-export async function drawPicture<T>(
+export async function drawPicture(
   node: HTMLElement,
-  draw: (options: { includeStyleProperties?: string[] }) => Promise<T>
-): Promise<T> {
+  { toCanvas, toSvg }: Library,
+  look: PictureLook
+): Promise<HTMLCanvasElement> {
   nameFontFaces();
-  if (!isWebKit()) return draw({});
-  pictureStyles ??= Array.from(getComputedStyle(document.documentElement)).filter(
-    (name) => !NOT_IN_A_PICTURE.test(name)
-  );
-  const options = { includeStyleProperties: pictureStyles };
-  if (node.querySelector("img, image")) await draw(options);
-  return draw(options);
+  const undo = paintSvgParts(node);
+  try {
+    if (!isWebKit()) return await toCanvas(node, look);
+    pictureStyles ??= Array.from(getComputedStyle(document.documentElement)).filter(
+      (name) => !NOT_IN_A_PICTURE.test(name)
+    );
+    const options = { ...look, includeStyleProperties: pictureStyles };
+    const images = node.querySelectorAll("img, image");
+    if (images.length === 0) return await toCanvas(node, options);
+    return await drawnTwice(await toSvg(node, options), look, decodeMs(images));
+  } finally {
+    undo();
+  }
 }

@@ -8,7 +8,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ toPng: vi.fn(), saveAs: vi.fn() }));
-vi.mock("html-to-image", () => ({ toPng: h.toPng }));
+vi.mock("html-to-image", () => ({
+  toCanvas: async (...args: unknown[]) => {
+    const address = await h.toPng(...args);
+    return { toDataURL: () => address };
+  },
+  toSvg: vi.fn(),
+}));
 vi.mock("file-saver", () => ({ saveAs: h.saveAs }));
 vi.mock("@/lib/gamification/engine", () => ({ dispatch: vi.fn() }));
 

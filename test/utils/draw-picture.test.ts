@@ -32,24 +32,73 @@ const ownFontFamily = Object.getOwnPropertyDescriptor(styleProto, "fontFamily");
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   if (ownFontFamily) Object.defineProperty(styleProto, "fontFamily", ownFontFamily);
 });
+
+const LOOK = { backgroundColor: "#ffffff", pixelRatio: 2 };
+const library = () => ({
+  toCanvas: vi.fn(async () => document.createElement("canvas")),
+  toSvg: vi.fn(async () => "data:image/svg+xml,picture"),
+});
+
+/** A browser's Image and canvas: what was drawn, and when. */
+function drawing(width: number, height: number) {
+  const drawn: { at: number; w: number; h: number }[] = [];
+  vi.stubGlobal(
+    "Image",
+    class {
+      width = width;
+      height = height;
+      onload: (() => void) | null = null;
+      set src(_: string) {
+        setTimeout(() => this.onload?.(), 0);
+      }
+    }
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    fillRect: vi.fn(),
+    drawImage: (_: unknown, _x: number, _y: number, w: number, h: number) =>
+      drawn.push({ at: Date.now(), w, h }),
+  } as unknown as RenderingContext);
+  return drawn;
+}
 
 describe("drawPicture", () => {
   it.each([CHROME, FIREFOX])("draws once, with nothing left out: %s", async (ua) => {
     const { drawPicture } = await inBrowser(ua);
-    const draw = vi.fn(async () => "picture");
-    await expect(drawPicture(node("<img>"), draw)).resolves.toBe("picture");
-    expect(draw.mock.calls).toEqual([[{}]]);
+    const lib = library();
+    const el = node("<img>");
+    await drawPicture(el, lib, LOOK);
+    expect(lib.toCanvas.mock.calls).toEqual([[el, LOOK]]);
+    expect(lib.toSvg).not.toHaveBeenCalled();
   });
 
-  it.each([SAFARI, CHROME_IOS])("draws images a second time in WebKit: %s", async (ua) => {
+  it.each([SAFARI, CHROME_IOS])("copies once and draws twice in WebKit: %s", async (ua) => {
     const { drawPicture } = await inBrowser(ua);
-    const draw = vi.fn().mockResolvedValueOnce("without them").mockResolvedValueOnce("whole");
-    await expect(drawPicture(node("<p><img></p>"), draw)).resolves.toBe("whole");
-    draw.mockReset().mockResolvedValue("text");
-    await drawPicture(node("<p>words</p>"), draw);
-    expect(draw).toHaveBeenCalledTimes(1);
+    const drawn = drawing(300, 200);
+    const lib = library();
+    const canvas = await drawPicture(node("<p><img></p>"), lib, LOOK);
+    expect(lib.toSvg).toHaveBeenCalledTimes(1);
+    expect(lib.toCanvas).not.toHaveBeenCalled();
+    expect([canvas.width, canvas.height]).toEqual([600, 400]);
+    expect(drawn.map(({ w, h }) => [w, h])).toEqual([
+      [600, 400],
+      [600, 400],
+    ]);
+    // Time for the pictures inside to be decoded.
+    expect(drawn[1].at - drawn[0].at).toBeGreaterThanOrEqual(140);
+    // With no picture inside, the library does it all, once.
+    await drawPicture(node("<p>words</p>"), lib, LOOK);
+    expect(lib.toCanvas).toHaveBeenCalledTimes(1);
+    expect(lib.toSvg).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a very long picture's shape within the longest side a canvas may have", async () => {
+    const { drawPicture } = await inBrowser(SAFARI);
+    drawing(400, 16_384);
+    const canvas = await drawPicture(node("<img>"), library(), LOOK);
+    expect([canvas.width, canvas.height]).toEqual([400, 16_384]);
   });
 
   it("copies only what a still picture shows in WebKit, one list for the visit", async () => {
@@ -62,16 +111,19 @@ describe("drawPicture", () => {
       ...["display", "position", "margin-left", "font-family", "-webkit-line-clamp", "width"],
       ...["appearance", "content", "border-top-left-radius", "-webkit-text-fill-color", "stroke"],
       ...["background-image", "grid-template-columns", "transform", "color-scheme"],
+      // WebKit has no other name for a table's border-spacing.
+      ...["-webkit-border-horizontal-spacing", "-webkit-border-vertical-spacing"],
     ];
     vi.stubGlobal("getComputedStyle", () => [...names, ...shown]);
     const { drawPicture } = await inBrowser(SAFARI);
-    const draw = vi.fn(async (_: { includeStyleProperties?: string[] }) => "");
-    await drawPicture(node(""), draw);
-    await drawPicture(node(""), draw);
-    expect(draw.mock.calls[0][0].includeStyleProperties).toEqual(shown);
-    expect(draw.mock.calls[1][0].includeStyleProperties).toBe(
-      draw.mock.calls[0][0].includeStyleProperties
+    const lib = library();
+    await drawPicture(node(""), lib, LOOK);
+    await drawPicture(node(""), lib, LOOK);
+    const lists = (lib.toCanvas.mock.calls as unknown[][]).map(
+      ([, options]) => (options as { includeStyleProperties: string[] }).includeStyleProperties
     );
+    expect(lists[0]).toEqual(shown);
+    expect(lists[1]).toBe(lists[0]);
   });
 
   it("gives a font-face rule's style its fontFamily where the browser has none (Firefox)", async () => {
@@ -82,7 +134,7 @@ describe("drawPicture", () => {
     }) as CSSStyleDeclaration;
     expect(style.fontFamily).toBeUndefined();
     const { drawPicture } = await inBrowser(FIREFOX);
-    await drawPicture(node(""), async () => "");
+    await drawPicture(node(""), library(), LOOK);
     expect(style.fontFamily).toBe("Inter");
     Reflect.deleteProperty(styleProto, "fontFamily");
   });
