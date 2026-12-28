@@ -137,6 +137,40 @@ describe("a blocker first said in the live standup", () => {
   });
 });
 
+describe("a person with a live and an async row on one day", () => {
+  const row = (id: string, mode: "live" | "async", timestamp: number): StandupEntry => ({
+    id,
+    member: "Ana",
+    date: TODAY,
+    yesterday: "y",
+    today: "t",
+    blockers: "Waiting for the test keys",
+    timestamp,
+    mode,
+  });
+
+  it.each([
+    ["live", 2],
+    ["async", 1],
+  ] as const)(
+    "keeps its blocker in either mode when the %s row is the later one",
+    async (_, at) => {
+      useWorkspaceStore.setState({
+        asyncUpdates: [],
+        standupEntries: [row("l", "live", at), row("a", "async", 3 - at)],
+      });
+      const digest = registry.get("tool.async_standup.digest")!;
+      for (const mode of ["live", "async", "all"]) {
+        const d = await digest.handler({ mode }, ctx());
+        expect(d, mode).toMatchObject({ updateCount: mode === "all" ? 2 : 1, blockerCount: 1 });
+        expect((d as { markdown: string }).markdown, mode).toContain("## Blockers");
+      }
+      const r = await registry.get("tool.async_standup.list_state")!.handler({}, ctx());
+      expect((r as { todaysBlockers: unknown[] }).todaysBlockers).toHaveLength(1);
+    }
+  );
+});
+
 describe("a blocker marked resolved", () => {
   afterEach(() => useWorkspaceStore.setState({ standupEntries: [] }));
 

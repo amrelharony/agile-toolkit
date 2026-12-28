@@ -35,6 +35,7 @@ import {
 } from "../server-store";
 import type { AsyncUpdate, StandupEntry, TeamMember } from "@/lib/stores/workspace-types";
 import {
+  blockerRow,
   copiesToReopen,
   copiesToResolve,
   hasBlocker,
@@ -43,7 +44,6 @@ import {
   reopenedEntry,
   resolvedBlockers,
   resolvedEntry,
-  type StandupBlocker,
 } from "@/lib/standup/blockers";
 import {
   allStandupEntries,
@@ -67,15 +67,12 @@ function todayUTC(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-/** A blocker as the day's entry that says it, with the day it was first said. */
-const asRow = (b: StandupBlocker) => ({ ...b.entry, raisedOn: b.since });
-
 /** Build the day-focused standup summary. Shared by the browser + MCP
  *  paths so both return an identical shape. */
 function summarize(entries: StandupEntry[], memberNames: string[], date: string) {
   const todays = entries.filter((e) => e.date === date);
   const submitted = new Set(todays.map((e) => e.member));
-  const openBlockers = openBlockersOn(entries, date).map(asRow);
+  const openBlockers = openBlockersOn(entries, date).map(blockerRow);
   const resolvedBlockers = todays.filter((e) => hasBlocker(e) && e.blockerResolved);
   return {
     date,
@@ -100,7 +97,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the standup for a day (default today; over MCP the server's (UTC) day), live and async entries together. Returns {date, total, todaysCount, byMode: {live, async}, submittedToday: string[], missingMembers: string[] (roster members with no entry), openBlockers (said that day and still open; the same words from the same person on several days are one blocker, and raisedOn is the first of those days), resolvedBlockers, todaysEntries (each with mode: live | async)}.",
+    "Summarise the standup for a day (default today; over MCP the server's (UTC) day), live and async entries together. Returns {date, total, todaysCount, byMode: {live, async}, submittedToday: string[], missingMembers: string[] (roster members with no entry), openBlockers (said that day and still open; the same words from the same person on several days are one blocker, raisedOn is the first of those days, and blockerDri and sentTo may come from an earlier one), resolvedBlockers, todaysEntries (each with mode: live | async)}.",
   paramsSchema: z.object({
     date: z
       .string()

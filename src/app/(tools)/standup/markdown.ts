@@ -3,9 +3,9 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 import {
   ageLabel,
   blockerAge,
-  blockerKey,
   openBlockers,
   openBlockersOn,
+  timeKey,
 } from "@/lib/standup/blockers";
 import { FORMAT_LABELS, formatOf, hasBlocker } from "@/lib/standup/entries";
 import { addDays } from "@/lib/impediments/model";
@@ -123,8 +123,9 @@ export function weeklyMarkdown(
   );
   const dayCount = new Set(inRange.map((e) => e.date)).size;
   // One blocker said on five days was raised once; one from before these
-  // days that was said in them keeps its full age.
-  const raised = new Set(inRange.filter(hasBlocker).map(blockerKey)).size;
+  // days that was said in them keeps its full age. Back after a resolve, it
+  // was raised twice.
+  const raised = new Set(inRange.filter(hasBlocker).map(timeKey)).size;
   const open = openBlockers(entries.filter((e) => e.date <= end)).filter(
     (b) => b.entry.date >= start
   );

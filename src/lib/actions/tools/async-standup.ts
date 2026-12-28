@@ -33,7 +33,7 @@ import {
   type StandupEntry,
   type TeamMember,
 } from "@/lib/stores/workspace-types";
-import { openBlockersOn } from "@/lib/standup/blockers";
+import { blockerRow, openBlockersOn } from "@/lib/standup/blockers";
 import {
   BLOCKER_DRI_MAX,
   HANDOFF_MAX,
@@ -111,7 +111,7 @@ type DigestModes = "all" | "async" | "live";
 
 /** The blockers said on `date` in `mode`'s updates; each as old as its first day in either mode. */
 const blockersOn = (all: readonly StandupEntry[], date: string, mode: DigestModes) =>
-  openBlockersOn(all, date).filter((b) => mode === "all" || standupMode(b.entry) === mode);
+  openBlockersOn(all, date, mode === "all" ? undefined : mode);
 
 /** Build the {total, today, todaysCount, todaysBlockers, byDate} response
  *  from every entry, both modes. Shared by the browser + MCP paths so both
@@ -119,10 +119,7 @@ const blockersOn = (all: readonly StandupEntry[], date: string, mode: DigestMode
 function listState(all: StandupEntry[], today: string) {
   const items = all.filter((e) => standupMode(e) === "async");
   const todays = items.filter((u) => u.date === today);
-  const todaysBlockers = blockersOn(all, today, "async").map((b) => ({
-    ...b.entry,
-    raisedOn: b.since,
-  }));
+  const todaysBlockers = blockersOn(all, today, "async").map(blockerRow);
   const counts = new Map<string, number>();
   for (const u of items) counts.set(u.date, (counts.get(u.date) ?? 0) + 1);
   const byDate = Array.from(counts.entries())
@@ -217,7 +214,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise async standup activity (async-mode standup entries, older async updates included). Returns {total, today (YYYY-MM-DD; over MCP the server's (UTC) day), todaysCount, todaysBlockers: StandupEntry[] (still open, each with raisedOn, the first day the same person said the same words, in either mode), byDate: {date, count}[] (newest day first)}.",
+    "Summarise async standup activity (async-mode standup entries, older async updates included). Returns {total, today (YYYY-MM-DD; over MCP the server's (UTC) day), todaysCount, todaysBlockers: StandupEntry[] (still open, each with raisedOn, the first day the same person said the same words, in either mode, and the blockerDri and sentTo an earlier day gave it), byDate: {date, count}[] (newest day first)}.",
   paramsSchema: z.object({}),
   handler: async () => listState(await browserStore.list(), browserStore.today()),
   mcpHandler: async (_params, ctx) => {

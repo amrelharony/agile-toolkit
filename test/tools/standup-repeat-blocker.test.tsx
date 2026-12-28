@@ -191,6 +191,33 @@ describe("one blocker said on three days", () => {
     ]);
   });
 
+  it("a DRI cleared on today's update stays cleared, and is no one's impediment", async () => {
+    useWorkspaceStore.setState({
+      standupEntries: [
+        entry("m", day(-1), { mode: "async", blockerDri: "Bo" }),
+        entry("w", TODAY, { mode: "async", blockerDri: "Bo" }),
+      ],
+    });
+    renderStandup();
+    const card = () => screen.getByRole("article", { name: "Ana's update" });
+    fireEvent.click(within(card()).getByRole("button", { name: "Edit Ana's update" }));
+    fireEvent.change(within(card()).getByLabelText(/^Who can clear it/), {
+      target: { value: "" },
+    });
+    fireEvent.click(within(card()).getByRole("button", { name: "Save" }));
+    expect(within(card()).queryByText("DRI:")).toBeNull();
+    fireEvent.pointerDown(within(card()).getByRole("button", { name: /^Send to…/ }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /impediment/i }));
+    const [impediment] = useWorkspaceStore.getState().impediments;
+    expect(impediment).toMatchObject({ title: "Waiting for the test keys" });
+    expect(impediment.owner).toBeUndefined();
+    openTab(/^Blockers/);
+    expect(screen.queryByText("DRI:")).toBeNull();
+  });
+
   it("a copy sent to Impediments counts for the whole blocker", () => {
     useWorkspaceStore.setState({
       standupEntries: [

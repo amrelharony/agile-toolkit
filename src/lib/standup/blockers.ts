@@ -17,7 +17,7 @@
  *     apart once both are resolved, so Reopen takes the last one only.
  */
 
-import type { StandupEntry } from "@/lib/stores/workspace-types";
+import type { StandupEntry, StandupMode } from "@/lib/stores/workspace-types";
 import { isoDayNumber } from "@/lib/sprints/calendar";
 import { nameKey } from "@/lib/team/names";
 import { saysNoBlocker } from "./no-blocker";
@@ -40,6 +40,11 @@ export function blockerKey(e: Pick<StandupEntry, "member" | "blockers">): string
   return `${nameKey(e.member)}|${words}`;
 }
 
+/** The same for every copy of one time it was in the way: still open, or closed by one Resolve. */
+export const timeKey = (
+  e: Pick<StandupEntry, "member" | "blockers" | "blockerResolved" | "blockerResolvedAt">
+): string => `${blockerKey(e)}|${e.blockerResolved ? `resolved ${e.blockerResolvedAt ?? ""}` : ""}`;
+
 /** One blocker, over every day it was said. */
 export interface StandupBlocker {
   key: string;
@@ -51,7 +56,7 @@ export interface StandupBlocker {
   since: string;
   /** On how many days it was said. */
   days: number;
-  /** Who can clear it: the last name given for it, on any day. */
+  /** Who can clear it, as its latest copy has it (`driOn`). */
   dri?: string;
   /** The copy that was sent on (to Impediments), else the latest one. */
   sent: StandupEntry;
@@ -64,6 +69,22 @@ const byDay = (a: StandupEntry, b: StandupEntry) =>
 function lastOf<T>(list: readonly T[], match: (x: T) => boolean): T | undefined {
   for (let i = list.length - 1; i >= 0; i--) if (match(list[i])) return list[i];
   return undefined;
+}
+
+/**
+ * Who can clear the blocker, as of one of its copies: the name on the last
+ * async copy up to it. Only an async update asks for one, so one that names
+ * nobody took the name away, and a live one leaves it as it was.
+ */
+export function driOn(
+  { copies }: Pick<StandupBlocker, "copies">,
+  entry: StandupEntry
+): string | undefined {
+  const by = lastOf(
+    copies,
+    (e) => byDay(e, entry) <= 0 && (e.mode === "async" || Boolean(e.blockerDri?.trim()))
+  );
+  return by?.blockerDri?.trim() || undefined;
 }
 
 function grouped(
@@ -80,7 +101,7 @@ function grouped(
   return Array.from(groups.entries()).map(([key, list]) => {
     const copies = list.sort(byDay);
     const entry = copies[copies.length - 1];
-    const dri = lastOf(copies, (e) => Boolean(e.blockerDri?.trim()))?.blockerDri?.trim();
+    const dri = driOn({ copies }, entry);
     return {
       key,
       entry,
@@ -102,9 +123,17 @@ export function openBlockers(entries: readonly StandupEntry[]): StandupBlocker[]
 export function resolvedBlockers(entries: readonly StandupEntry[]): StandupBlocker[] {
   return grouped(
     entries.filter((e) => hasBlocker(e) && e.blockerResolved),
-    (e) => `${blockerKey(e)}|${e.blockerResolvedAt ?? ""}`
+    timeKey
   ).sort((a, b) => byDay(b.entry, a.entry));
 }
+
+/** One as an agent's list gives it: its latest copy, with what an earlier day's copy adds. */
+export const blockerRow = (b: StandupBlocker) => ({
+  ...b.entry,
+  raisedOn: b.since,
+  ...(b.dri ? { blockerDri: b.dri } : {}),
+  ...(b.sent.sentTo ? { sentTo: b.sent.sentTo } : {}),
+});
 
 /** Each open copy's blocker, by the copy's id: what a day's card shows. */
 export function openBlockersByEntry(
@@ -118,12 +147,18 @@ export function openBlockersByEntry(
 /**
  * The blockers said on `date` and still open, each once, in the order of
  * the day's updates and as they stood that day: a later copy doesn't count.
+ * `mode` takes only those said in one of that mode's updates.
  */
-export function openBlockersOn(entries: readonly StandupEntry[], date: string): StandupBlocker[] {
+export function openBlockersOn(
+  entries: readonly StandupEntry[],
+  date: string,
+  mode?: StandupMode
+): StandupBlocker[] {
   const byEntry = openBlockersByEntry(entries.filter((e) => e.date <= date));
   const said = new Set<StandupBlocker>();
   for (const e of entries) {
-    const b = e.date === date ? byEntry.get(e.id) : undefined;
+    const asked = e.date === date && (!mode || (e.mode ?? "live") === mode);
+    const b = asked ? byEntry.get(e.id) : undefined;
     if (b) said.add(b);
   }
   return Array.from(said);

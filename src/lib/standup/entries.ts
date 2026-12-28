@@ -340,9 +340,7 @@ export function standupDigest(
   const chain = shiftChain(places, date);
   const placeOf = (member: string) => places?.get(nameKey(member));
   const lines: string[] = [`# Standup — ${date}`, ""];
-  const blocked = openBlockersOn(entries, date).filter(
-    (b) => !mode || standupMode(b.entry) === mode
-  );
+  const blocked = openBlockersOn(entries, date, mode);
   if (blocked.length > 0) {
     lines.push(day.every((e) => formatOf(e) === "ppp") ? "## Problems" : "## Blockers");
     for (const { entry: e, since, dri } of blocked) {

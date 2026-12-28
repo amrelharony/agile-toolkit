@@ -14,6 +14,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { StandupEntry, TeamMember } from "@/lib/stores/workspace-types";
 import { todayLocalISO } from "@/lib/utils/formatters";
 
+import "@/lib/actions/tools/async-standup";
 import "@/lib/actions/tools/standup";
 
 function ctx() {
@@ -196,6 +197,31 @@ describe("tool.standup — one blocker said on several days", () => {
       openBlockers: (StandupEntry & { raisedOn: string })[];
     };
     expect(r.openBlockers.map((e) => [e.id, e.raisedOn])).toEqual([["t1", YESTERDAY]]);
+  });
+
+  it("the lists say who can clear it and where it was sent, given on an earlier day", async () => {
+    const sentTo = [
+      { route: "impediment" as const, targetId: "imp-1", at: `${YESTERDAY}T09:00:00.000Z` },
+    ];
+    const first = { mode: "async" as const, blockerDri: "Bo", sentTo };
+    useWorkspaceStore.setState({
+      standupEntries: [
+        seed({ id: "y1", ...words, date: YESTERDAY, ...first }),
+        seed({ id: "t1", ...words, mode: "live" }),
+      ],
+    });
+    const row = { raisedOn: YESTERDAY, blockerDri: "Bo", sentTo };
+    expect(await registry.get("tool.standup.list_state")!.handler({}, ctx())).toMatchObject({
+      openBlockers: [{ id: "t1", ...row }],
+    });
+    useWorkspaceStore.setState((s) => ({
+      standupEntries: s.standupEntries!.map((e) =>
+        e.id === "t1" ? { ...e, mode: "async", blockerDri: "Bo" } : e
+      ),
+    }));
+    expect(await registry.get("tool.async_standup.list_state")!.handler({}, ctx())).toMatchObject({
+      todaysBlockers: [{ id: "t1", ...row }],
+    });
   });
 
   it("resolve_blocker closes and reopens every day's copy, from any of them", async () => {

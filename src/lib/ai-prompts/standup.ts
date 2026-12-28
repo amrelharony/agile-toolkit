@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { blockerKey, hasBlocker } from "@/lib/standup/blockers";
+import { hasBlocker, timeKey } from "@/lib/standup/blockers";
 import { buildPreamble, truncateData, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
 
 interface StandupData {
@@ -10,6 +10,7 @@ interface StandupData {
     yesterday: string;
     today: string;
     blockers: string;
+    blockerResolvedAt?: string;
   }[];
   members: string[];
   resolvedBlockers: string[];
@@ -42,11 +43,14 @@ export function generateStandupPrompts(data: StandupData): PromptDefinition[] {
       .join("\n\n")
   );
 
-  // One blocker said on several days counts once, as on the page.
-  const allBlockers = data.entries.filter(hasBlocker);
-  const distinct = (list: typeof allBlockers) => new Set(list.map(blockerKey)).size;
+  // One blocker said on several days counts once, and one back after a
+  // resolve counts again, as on the page.
+  const allBlockers = data.entries
+    .filter(hasBlocker)
+    .map((e) => ({ ...e, blockerResolved: data.resolvedBlockers.includes(e.id) }));
+  const distinct = (list: typeof allBlockers) => new Set(list.map(timeKey)).size;
   const total = distinct(allBlockers);
-  const unresolved = distinct(allBlockers.filter((e) => !data.resolvedBlockers.includes(e.id)));
+  const unresolved = distinct(allBlockers.filter((e) => !e.blockerResolved));
 
   return [
     {

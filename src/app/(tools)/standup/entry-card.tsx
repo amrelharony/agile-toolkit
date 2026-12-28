@@ -17,7 +17,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import type { StandupEntry } from "@/lib/stores/workspace-types";
-import { ageLabel, blockerAge, type StandupBlocker } from "@/lib/standup/blockers";
+import { ageLabel, blockerAge, driOn, type StandupBlocker } from "@/lib/standup/blockers";
 import { FORMAT_LABELS, formatOf, hasBlocker } from "@/lib/standup/entries";
 import { cn } from "@/lib/utils";
 import { EntryEditor } from "./entry-form";
@@ -128,6 +128,7 @@ export function EntryCard({
   const blocked = hasBlocker(entry);
   const resolved = blocked && Boolean(entry.blockerResolved);
   const who = entry.member;
+  const dri = blocker ? driOn(blocker, entry) : entry.blockerDri;
   const words = FORMAT_LABELS[formatOf(entry)];
   const ppp = formatOf(entry) === "ppp";
 
@@ -277,7 +278,7 @@ export function EntryCard({
               >
                 {entry.blockers}
               </p>
-              <BlockerDri entry={{ blockerDri: blocker?.dri ?? entry.blockerDri }} />
+              <BlockerDri entry={{ blockerDri: dri }} />
               <div className="flex flex-wrap items-center gap-2">
                 {resolved ? (
                   <Button
@@ -309,7 +310,7 @@ export function EntryCard({
                     <BlockerSendTo
                       entry={blocker?.sent ?? entry}
                       since={blocker?.since}
-                      dri={blocker?.dri}
+                      dri={dri}
                       onLinksChange={actions.onLinksChange}
                     />
                   </>
