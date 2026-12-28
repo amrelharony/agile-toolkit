@@ -4635,15 +4635,19 @@ defineCrudActions<SosEntry>({
   remove: (id) => ws().removeSosEntry(id),
   generateId: () => `sos_${nanoid(8)}`,
   updateNote:
-    "Resolving or reopening a dependency does the same to its edge on the Dependency Map, as the page does, and a new resolvedAt is its edge's too. An entry resolved without a resolvedAt gets today's, and one reopened loses it.",
+    "Resolving or reopening a dependency does the same to its edge on the Dependency Map, as the page does, and a new resolvedAt is its edge's too. An entry resolved without a resolvedAt gets today's, and one reopened loses it; an empty resolvedAt counts as none given.",
   // Past minutes list an item by the day it was resolved: without one it
-  // would vanish from meetings it was open at.
+  // would vanish from meetings it was open at. An empty one is no day: one
+  // resolved already keeps the day it has.
   prepare: (next, current, patch) => {
-    if (!current || current.status === next.status || patch?.resolvedAt !== undefined) return next;
-    if (next.status === "resolved") return { ...next, resolvedAt: todayLocalISO() };
-    const { resolvedAt, ...open } = next;
+    if (!current || patch?.resolvedAt) return next;
+    const turned = current.status !== next.status;
+    if (!turned && patch?.resolvedAt === undefined) return next;
+    const { resolvedAt, ...rest } = next;
     void resolvedAt;
-    return open;
+    if (next.status !== "resolved") return rest;
+    const day = turned ? todayLocalISO() : current.resolvedAt;
+    return day ? { ...rest, resolvedAt: day } : rest;
   },
   beforeWrite: async (next, current, { userId }, _loaded, patch) => {
     if (!current || current.kind !== "dependency") return;
@@ -4655,7 +4659,7 @@ defineCrudActions<SosEntry>({
       Object.keys(patch).every((k) => k === "status" || k === "resolvedAt");
     const turned = current.status !== next.status || asked;
     // A corrected day is the edge's too, but resolves no edge that is open.
-    const on = patch?.resolvedAt === undefined ? undefined : next.resolvedAt;
+    const on = patch?.resolvedAt ? next.resolvedAt : undefined;
     const dated = next.status === "resolved" && on !== undefined && on !== current.resolvedAt;
     if (!turned && !dated) return;
     const kind = "workspace:dependencyMap";
