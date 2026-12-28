@@ -30,8 +30,12 @@ import {
   type Planned,
 } from "@/components/agent/mascot/engine/outing/plan";
 import { placesFor, whole } from "@/components/agent/mascot/engine/outing/place";
-import { reelOf, shapeFor } from "@/components/agent/mascot/engine/outing/reel";
-import { PAGE_SHEETS, type PageSheetId } from "@/components/agent/mascot/engine/outing/sheets";
+import { onCell, reelOf, shapeFor } from "@/components/agent/mascot/engine/outing/reel";
+import {
+  PAGE_SHEETS,
+  type PageSheet,
+  type PageSheetId,
+} from "@/components/agent/mascot/engine/outing/sheets";
 import type { PageView, Part, PartKind, Rect } from "@/components/agent/mascot/engine/outing/spots";
 
 const rect = (left: number, top: number, w: number, h: number): Rect => ({
@@ -131,6 +135,48 @@ describe("a place on the page", () => {
     });
     expect(slider.y).toBe(298);
     expect([640, 658]).toContain(slider.x);
+  });
+
+  it("is by a small thing alone: not over what's next to it, nor over a wide one's words", () => {
+    const { shape } = reelOf(act("b238"));
+    const plus = part("plus", rect(600, 400, 36, 36));
+    const alone = { ...empty(), parts: [plus], taken: [plus.rect] };
+    expect(placesFor(shape, alone, { scale: 0.6875 })).toHaveLength(1);
+    const next = { ...alone, taken: [plus.rect, rect(638, 400, 70, 36)] };
+    expect(placesFor(shape, next, { scale: 0.6875 })).toEqual([]);
+    const wide = part("button", rect(600, 400, 150, 40));
+    const said = { ...empty(), parts: [wide], taken: [wide.rect, rect(616, 410, 118, 20)] };
+    expect(placesFor(reelOf(act("b060")).shape, said, { scale: 0.6875 })).toEqual([]);
+  });
+
+  it("lets a chin hang over the edge, but not onto what's written under it", () => {
+    const { shape } = reelOf(act("b065"));
+    const deep = whole(shape.boxes).bottom * 0.6875;
+    expect(deep).toBeGreaterThan(12);
+    const field = part("field", rect(400, 400, 400, 40));
+    const line = (top: number, w: number) => ({
+      ...empty(),
+      parts: [field],
+      taken: [field.rect, rect(412, top, w, 20)],
+    });
+    expect(placesFor(shape, line(404, 376), { scale: 0.6875 })).toEqual([]);
+    // Right of a short word there's room for it.
+    const [spot] = placesFor(shape, line(404, 60), { scale: 0.6875 });
+    expect(spot.x + whole(shape.boxes).left * spot.scale).toBeGreaterThan(460);
+  });
+
+  it("hangs a rope of the site's own from the part, never from the air beside it", () => {
+    const reel = reelOf(act("b014"));
+    const [, , col] = act("b014").thread!;
+    const card = part("card", rect(500, 60, 260, 100));
+    const random = dice();
+    for (let i = 0; i < 40; i++) {
+      const [s] = placesFor(reel.shape, { ...empty(), parts: [card] }, { scale: 0.6875, random });
+      const sheet = PAGE_SHEETS.b014 as PageSheet;
+      const rope = s.x + (reel.shots[0].x + onCell(sheet, col, 0)[0]) * s.scale;
+      expect(rope).toBeGreaterThan(500);
+      expect(rope).toBeLessThan(760);
+    }
   });
 
   it("is smaller where there's less room, and never less than three quarters", () => {
@@ -388,6 +434,28 @@ describe("an outing", () => {
       const dialog = { ...empty(), parts: [part("dialog", rect(400, 200, 400, 300))] };
       expect(planOuting(act(code), ctx(dialog)), code).toBeNull();
     }
+  });
+
+  it("never puts a card of somebody else's on top of him", () => {
+    const him = rect(1172, 672, 77, 128);
+    const words = [rect(0, 0, 1172, 800), rect(1172, 0, 108, 672), rect(1249, 672, 31, 128)];
+    const page = { ...empty(), taken: words };
+    for (const a of PAGE_ACTS.filter((a) => !amrIn(a) && a.use !== "air").slice(0, 60)) {
+      const planned = planOuting(a, ctx(page, { asked: true, avoid: [him] }));
+      if (!planned?.prop) continue;
+      const { prop } = planned;
+      const over =
+        Math.max(0, Math.min(prop.rect.right, him.right) - Math.max(prop.rect.left, him.left)) *
+        Math.max(0, Math.min(prop.rect.bottom, him.bottom) - Math.max(prop.rect.top, him.top));
+      expect(over / (77 * 128), a.code).toBeLessThan(0.1);
+    }
+    expect(planOuting(act("b150"), ctx(page, { avoid: [him] }))).toBeNull();
+  });
+
+  it("stops looking for a perch in time for who asked for a flight", () => {
+    const planned = planOuting(act("b045"), ctx(desktop(), { asked: true, late: () => true }))!;
+    expect(planned.prop).toBeDefined();
+    expect(planned.sheets).toContain("b045");
   });
 
   it("keeps off his corner's doorstep, and off the cursor", () => {

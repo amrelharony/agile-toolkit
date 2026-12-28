@@ -65,15 +65,15 @@ describe("what's on the page for them", () => {
       <button role="switch" data-at="10 200 40 20" aria-label="Sound"></button>
       <input type="checkbox" data-at="100 200 16 16" />
       <input type="range" data-at="200 200 200 16" />
-      <input data-at="10 300 200 36" placeholder="Name" />
-      <input data-at="300 300 200 36" placeholder="Search tools" />
+      <input style="${EDGE}" data-at="10 300 200 36" placeholder="Name" />
+      <input style="${EDGE}" data-at="300 300 200 36" placeholder="Search tools" />
       <button style="${EDGE}" disabled data-at="600 300 120 36">Next</button>`);
     expect(kinds(view)).toEqual([
       ...(["button", "primary", "plus", "toggle", "checkbox", "slider"] as const),
       ...(["field", "search", "disabled"] as const),
     ]);
-    // None of them may be covered.
-    expect(view.taken.filter((t) => t.of)).toHaveLength(9 + 3);
+    // None of them may be covered, nor the words on them and in them.
+    expect(view.taken.filter((t) => t.of)).toHaveLength(9 + 3 + 2);
   });
 
   it("has no use for the edge of a button that's only words", () => {
@@ -85,6 +85,27 @@ describe("what's on the page for them", () => {
     expect(kinds(view)).toEqual(["link", "card", "card"]);
     // The words are still not to be stood in front of.
     expect(view.taken.some((t) => t.left === 420 && t.of)).toBe(true);
+  });
+
+  it("knows a foldout by the box it's the top of, and has no use for one that's only words", () => {
+    const view = page(`
+      <details style="${EDGE}" open data-at="100 100 500 200">
+        <summary data-at="100 100 500 40">How this works</summary></details>
+      <details data-at="100 400 500 30"><summary data-at="100 400 500 30">Loved</summary></details>
+      <button disabled data-at="100 500 100 30">Next</button>`);
+    expect(kinds(view)).toEqual(["foldout", "link", "link", "card"]);
+  });
+
+  it("minds what's written in a field, and the colours to choose from", () => {
+    const view = page(`
+      <input style="${EDGE};padding-left:12px;font-size:14px;line-height:20px"
+        data-at="100 100 300 40" value="Checkout" />
+      <label data-at="100 200 28 28"><input type="radio" data-at="100 200 1 1" /></label>`);
+    const line = view.taken.find((t) => t.top === 110)!;
+    expect(line).toMatchObject({ left: 112, bottom: 130 });
+    expect(line.right).toBeLessThan(200);
+    expect(view.taken.some((t) => t.left === 100 && t.top === 200 && t.right === 128)).toBe(true);
+    expect(kinds(view)).toEqual(["field"]);
   });
 
   it("counts as a card what has a line or a colour round it, once", () => {

@@ -220,19 +220,20 @@ interface Found {
 export function findStop(act: PageAct, ctx: PlanContext): Found | null {
   const wanted = partsFor(act, ctx.view);
   const parts = ctx.only ? [ctx.only].filter((p) => wanted.has(p)) : Array.from(wanted.keys());
+  let late = false;
   if (parts.length) {
     let best: { spot: Spot; reel: Reel; rounds: number; score: number } | null = null;
     const films = act.films.length > 1 && ctx.random() < 0.5 ? [...act.films].reverse() : act.films;
     for (const film of films) {
       const reel = reelOf(act, film);
-      for (let rounds = roundsOf(reel); rounds > 0; rounds--) {
-        if (ctx.late?.()) return null;
+      for (let rounds = roundsOf(reel); rounds > 0 && !late; rounds--) {
         const spots = placesFor(shapeFor(reel, rounds), ctx.view, {
           scale: ctx.home.scale,
           parts,
           avoid: ctx.avoid,
           near: ctx.near,
           random: ctx.random,
+          late: () => (late ||= !!ctx.late?.()),
         });
         for (const spot of spots) {
           const small = 1 - spot.scale / ctx.home.scale;
@@ -254,7 +255,7 @@ export function findStop(act: PageAct, ctx: PlanContext): Found | null {
     }
   }
   if (ctx.asked) return withProp(act, ctx);
-  if (!bringsItsOwn(act) || ctx.view.parts.some((p) => p.kind === "dialog")) return null;
+  if (late || !bringsItsOwn(act) || ctx.view.parts.some((p) => p.kind === "dialog")) return null;
   const own = withProp(act, ctx);
   return own.covers ? null : own;
 }
@@ -285,6 +286,9 @@ const PROP_SIZES = [1, 0.88, 0.76, 0.66, 0.56, 0.48];
 /** Nothing of the page's will do, and the visitor wants to see it: a part of its own, where there's most room. */
 function withProp(act: PageAct, ctx: PlanContext): Found {
   const { view, home } = ctx;
+  const all = view.taken.map((t) => ({ ...t, much: t.of ? 8 : 1 }));
+  // Amr's own corner looks like blank paper; it's no place for somebody else's card.
+  const taken = [...all, ...(ctx.avoid ?? []).map((r) => ({ ...r, much: 8 }))];
   const width = view.w - 24 - view.left;
   const fit = act.films.filter(
     (f) => widthOf(whole(reelOf(act, f).shape.boxes)) * home.scale < width
@@ -307,7 +311,7 @@ function withProp(act: PageAct, ctx: PlanContext): Found {
         const top = view.top + 8 + (Math.max(0, down) * j) / 20;
         const box = { left, top, right: left + w, bottom: top + h };
         // Over some words if need be, but not over what somebody may want to press.
-        const cover = view.taken.reduce((sum, t) => sum + shared(box, t) * (t.of ? 8 : 1), 0);
+        const cover = taken.reduce((sum, t) => sum + shared(box, t) * t.much, 0);
         const far = Math.hypot((box.left + box.right) / 2 - home.x, box.bottom - home.y);
         const score = cover * 6 + Math.abs(far - 320) * 3;
         if (score < best.score)

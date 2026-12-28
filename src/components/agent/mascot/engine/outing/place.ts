@@ -57,6 +57,8 @@ export interface PlaceOptions {
   /** Somebody asked for it: it may stand in front of something, the less the better. */
   anywhere?: boolean;
   random?: () => number;
+  /** Out of time for looking: what's found by then has to do. */
+  late?: () => boolean;
 }
 
 /** He gets a little smaller where the page is narrow, but no smaller than this. */
@@ -69,6 +71,8 @@ const OVER = 7;
 const BRUSH = 40;
 /** The step between two places tried along an edge, px. */
 const STEP = 10;
+/** Up to so wide a part is only itself, with no words of its own for them to stand in front of. */
+const SMALL = 58;
 /** How far inside a rounded corner he keeps, px. */
 const inset = (part: Part): number => (widthOf(part.rect) > 160 ? 12 : 3);
 
@@ -89,12 +93,19 @@ export function whole(boxes: readonly Rect[]): Rect {
   }));
 }
 
+const grown = (r: Rect, by: number): Rect => ({
+  left: r.left - by,
+  top: r.top - by,
+  right: r.right + by,
+  bottom: r.bottom + by,
+});
+
 const overlap = (a: Rect, b: Rect): number =>
   Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
   Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 
-/** A figure's box without its air, and without what lies on the part itself. */
-function solid(box: Rect, shape: Shape, x: number, y: number, rim: number): Rect {
+/** What a figure hides: its box without its air, and without what's meant to lie on the part. */
+function solid(box: Rect, shape: Shape, x: number, y: number, rim: number, on: Rect): Rect[] {
   const air = widthOf(box) * SOFT.side;
   const b = {
     left: box.left + air,
@@ -105,13 +116,27 @@ function solid(box: Rect, shape: Shape, x: number, y: number, rim: number): Rect
   // The hand or the shoe on the edge is meant to be there.
   if (shape.use === "top" && b.bottom < y + Math.min(OVER * 1.6, rim))
     b.bottom = Math.min(b.bottom, y);
-  if (shape.use === "behind") b.bottom = Math.min(b.bottom, y);
+  // Of who's behind the edge there's only what hangs over it: a chin, two arms.
+  if (shape.use === "behind" && b.bottom < y + rim) b.bottom = Math.min(b.bottom, y);
   if (shape.use === "under" && b.top > y - Math.min(OVER * 2.4, rim)) b.top = Math.max(b.top, y);
-  if (shape.use === "side" || shape.use === "beside") {
+  if (shape.use === "side") {
     if (shape.wall === "right") b.right = Math.min(b.right, x);
     else b.left = Math.max(b.left, x);
   }
-  return b;
+  // The small thing itself is what they lean on or step into; what's round it isn't.
+  return shape.use === "beside" && widthOf(on) <= SMALL ? without(b, on) : [b];
+}
+
+/** What's left of a box where another is taken out of it. */
+function without(b: Rect, hole: Rect): Rect[] {
+  const left = Math.max(b.left, hole.left);
+  const right = Math.min(b.right, hole.right);
+  return [
+    { ...b, right: Math.min(b.right, hole.left) },
+    { ...b, left: Math.max(b.left, hole.right) },
+    { ...b, left, right, bottom: Math.min(b.bottom, hole.top) },
+    { ...b, left, right, top: Math.max(b.top, hole.bottom) },
+  ].filter((r) => r.right > r.left && r.bottom > r.top);
 }
 
 interface Around {
@@ -167,13 +192,14 @@ function covered(
   k: number,
   taken: readonly Taken[],
   most: number,
-  rim: number
+  rim: number,
+  on: Rect
 ): number {
   let worst = 0;
   for (const box of shape.boxes) {
-    const b = solid(at(box, x, y, k), shape, x, y, rim);
     let sum = 0;
-    for (const t of taken) sum += overlap(b, t);
+    for (const b of solid(at(box, x, y, k), shape, x, y, rim, on))
+      for (const t of taken) sum += overlap(b, t);
     if (sum > worst) worst = sum;
     if (worst > most) return worst;
   }
@@ -219,7 +245,7 @@ export function inFront(
 ): boolean {
   const { taken, under, over } = around(part, view);
   const rim = shape.use === "under" ? under : over;
-  return covered(shape, at.x, at.y, at.scale, taken, BRUSH * 4, rim) > BRUSH * 4;
+  return covered(shape, at.x, at.y, at.scale, taken, BRUSH * 4, rim, part.rect) > BRUSH * 4;
 }
 
 /** The point of the part they touch, a few px inside it; the middle of a small thing. */
@@ -246,10 +272,14 @@ export function placesFor(shape: Shape, view: PageView, opts: PlaceOptions): Spo
     bottom: view.h + 1,
   };
   const all = whole(shape.boxes);
+  // As far as they ever are from the part, wherever along it they stand.
+  const reach = Math.max(...[...shape.on, ...Object.values(all)].map(Math.abs)) * 2 * opts.scale;
   const out: Spot[] = [];
   for (const part of opts.parts ?? view.parts) {
+    if (opts.late?.()) break;
     const { taken, under, over } = around(part, view);
-    const blocked = [...taken, ...(opts.avoid ?? [])];
+    const about = grown(part.rect, reach);
+    const blocked = [...taken, ...(opts.avoid ?? [])].filter((t) => touches(about, t));
     const rim = shape.use === "under" ? under : over;
     // Who hangs from the header has his hands on it.
     const above = shape.use === "under" && part.kind === "header" ? 30 * opts.scale : 0;
@@ -262,7 +292,7 @@ export function placesFor(shape: Shape, view: PageView, opts: PlaceOptions): Spo
         if (box.bottom > room.bottom && shape.use !== "behind") continue;
         const near = blocked.filter((t) => touches(box, t));
         const most = opts.anywhere ? Infinity : BRUSH;
-        const cover = covered(shape, x, y, k, near, most, rim);
+        const cover = covered(shape, x, y, k, near, most, rim, part.rect);
         if (cover > most) continue;
         const far =
           (opts.near ? Math.hypot(x - opts.near.x, y - opts.near.y) : random() * 400) +

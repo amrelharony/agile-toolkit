@@ -126,6 +126,12 @@ function shapeOf(act: PageAct, film: Film, sheet: PageSheet, shots: readonly Sho
     a = Math.min(a, on[0] + off);
     b = Math.max(b, on[1] + off);
   }
+  // It hangs from a rope of the site's own: that's what has to end on the part.
+  if (act.thread && a > b) {
+    const [mid] = onCell(sheet, act.thread[2], 0);
+    a = Math.min(...shots.map((s) => mid + s.x)) - 4;
+    b = Math.max(...shots.map((s) => mid + s.x)) + 4;
+  }
   // What comes down on a thread is behind the part until it's below it.
   if (act.use === "under" && film.lands)
     boxes.forEach((b, key) => boxes.set(key, { ...b, top: Math.max(0, b.top) }));

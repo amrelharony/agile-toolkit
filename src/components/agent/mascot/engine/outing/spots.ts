@@ -8,7 +8,7 @@
  * geometry (place.ts) then works on these plain boxes alone.
  */
 
-import { CONTROL_SELECTOR } from "../../mascot-nudge";
+import { CONTROL_SELECTOR, shownControl } from "../../mascot-nudge";
 
 /** A box of the screen, px. */
 export interface Rect {
@@ -103,8 +103,8 @@ const words = (el: Element): string =>
     .trim()
     .slice(0, 80);
 
-/** What's only itself to him with a line or a colour round it. */
-const EDGED = new Set<PartKind>(["button", "primary", "round", "plus", "star"]);
+/** Drawn by themselves; every other control is only one to him with a line or a colour round it. */
+const DRAWN = new Set<PartKind>(["checkbox", "toggle", "slider"]);
 
 /** What a control is to him. */
 export function kindOfControl(el: Element, r: Rect): PartKind {
@@ -148,6 +148,43 @@ function drawn(style: CSSStyleDeclaration): boolean {
     if (!clear(style.borderTopColor)) return true;
   if (style.boxShadow !== "none" && style.boxShadow !== "") return true;
   return !clear(style.backgroundColor);
+}
+
+/** A foldout's top is often drawn by the box it's in: the same edge, on the same place. */
+function framed(el: Element, r: Rect): boolean {
+  const box = el.parentElement;
+  if (!box) return false;
+  const b = box.getBoundingClientRect();
+  const same = [b.left - r.left, b.top - r.top, b.right - r.right].every((d) => Math.abs(d) < 3);
+  return same && drawn(getComputedStyle(box));
+}
+
+const WRITTEN = "textarea,input:not([type]),".concat(
+  ["text", "search", "email", "url", "tel", "password", "number", "date", "time"]
+    .map((type) => `input[type='${type}']`)
+    .join()
+);
+/** What a field says, or where its first letter goes: no words of the page's, and to be read all the same. */
+function writing(el: Element, r: Rect): Rect | null {
+  if (!el.matches(WRITTEN)) return null;
+  const field = el as HTMLInputElement | HTMLTextAreaElement;
+  const s = getComputedStyle(field);
+  const px = (v: string) => parseFloat(v) || 0;
+  const size = px(s.fontSize) || 16;
+  const line = px(s.lineHeight) || size * 1.4;
+  const [left, right] = [r.left + px(s.paddingLeft), r.right - px(s.paddingRight)];
+  const long = (words: string) => Math.max(24, words.length * size * 0.56);
+  const rows = (field.value || field.placeholder || "").split("\n");
+  const wide = Math.max(...rows.map(long));
+  const whole = s.direction === "rtl" || /^(center|right|end)$/.test(s.textAlign);
+  const end = whole ? right : Math.min(right, left + wide);
+  if (field.tagName === "INPUT") {
+    const mid = (r.top + r.bottom) / 2;
+    return { left, right: end, top: mid - line / 2, bottom: mid + line / 2 };
+  }
+  const deep = rows.reduce((n, l) => n + Math.ceil(long(l) / Math.max(1, right - left)), 0);
+  const top = r.top + px(s.paddingTop);
+  return { left, right: end, top, bottom: Math.min(r.bottom, top + deep * line) };
 }
 
 /** Whether an element, or anything it's in, is pinned to the screen. */
@@ -317,17 +354,22 @@ export function readPage(doc: Document = document): PageView {
   /** The box that's in the way: all of it, or what a box it's in leaves of it. */
   const leftOf = (el: Element, r: Rect): Rect => (entire(el, r) ? r : shared(r, through(el)));
 
-  all(CONTROL_SELECTOR).forEach((el) => {
-    if (el.closest(HIS)) return;
+  all(CONTROL_SELECTOR).forEach((control) => {
+    if (control.closest(HIS)) return;
+    // A colour or a pill to choose from is its label; the box to tick isn't to be seen.
+    const el = shownControl(control);
     const r = rectOf(el.getBoundingClientRect());
     if (!visible(el, r)) return;
-    taken.push({ ...leftOf(el, r), of: el });
-    if (!root.contains(el) || !entire(el, r)) return;
+    taken.push({ ...leftOf(el, r), of: control });
+    const words = writing(el, r);
+    if (words) taken.push({ ...shared(words, leftOf(el, r)), of: el });
+    if (el !== control || !root.contains(el) || !entire(el, r)) return;
     const s = getComputedStyle(el);
     const kind = kindOfControl(el, r);
     // Words and nothing round them, a link or a card's name that can be pressed: no edge to use.
-    if (!drawn(s) && (el.tagName === "A" || EDGED.has(kind))) {
-      if (widthOf(r) > 60 && heightOf(r) < 34)
+    const edge = drawn(s) || (kind === "foldout" && framed(el, r));
+    if (!edge && (el.tagName === "A" || !DRAWN.has(kind))) {
+      if (widthOf(r) > 60 && heightOf(r) < 34 && !words)
         parts.push({ kind: "link", rect: r, fixed: pinned(el), el });
       return;
     }
