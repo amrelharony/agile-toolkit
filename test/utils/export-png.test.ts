@@ -24,10 +24,13 @@ import { EXPORT_SKIP, keepInExport } from "@/lib/utils/export-skip";
 beforeEach(() => {
   h.toPng.mockReset();
   h.saveAs.mockReset();
+  // jsdom's own name reads like Safari's, where drawPicture takes a longer way (draw-picture.test).
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Chrome");
   h.toPng.mockResolvedValue("data:image/png;base64,AAAA");
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   document.body.innerHTML = "";
 });
 

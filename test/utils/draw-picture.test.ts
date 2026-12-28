@@ -41,25 +41,28 @@ const library = () => ({
   toCanvas: vi.fn(async () => document.createElement("canvas")),
   toSvg: vi.fn(async () => "data:image/svg+xml,picture"),
 });
+const asAddress = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
-/** A browser's Image and canvas: what was drawn, and when. */
+/** A browser's Image and canvas: what was drawn, and of which address. */
 function drawing(width: number, height: number) {
-  const drawn: { at: number; w: number; h: number }[] = [];
+  const drawn: { src: string; w: number; h: number }[] = [];
   vi.stubGlobal(
     "Image",
     class {
       width = width;
       height = height;
       onload: (() => void) | null = null;
-      set src(_: string) {
+      address = "";
+      set src(address: string) {
+        this.address = address;
         setTimeout(() => this.onload?.(), 0);
       }
     }
   );
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     fillRect: vi.fn(),
-    drawImage: (_: unknown, _x: number, _y: number, w: number, h: number) =>
-      drawn.push({ at: Date.now(), w, h }),
+    drawImage: (image: { address: string }, _x: number, _y: number, w: number, h: number) =>
+      drawn.push({ src: decodeURIComponent(image.address), w, h }),
   } as unknown as RenderingContext);
   return drawn;
 }
@@ -86,12 +89,19 @@ describe("drawPicture", () => {
       [600, 400],
       [600, 400],
     ]);
-    // Time for the pictures inside to be decoded.
-    expect(drawn[1].at - drawn[0].at).toBeGreaterThanOrEqual(140);
-    // With no picture inside, the library does it all, once.
-    await drawPicture(node("<p>words</p>"), lib, LOOK);
-    expect(lib.toCanvas).toHaveBeenCalledTimes(1);
-    expect(lib.toSvg).toHaveBeenCalledTimes(1);
+  });
+
+  it("has Safari decode the images inside as it draws them", async () => {
+    const { drawPicture } = await inBrowser(SAFARI);
+    const drawn = drawing(300, 200);
+    const photo = `<img src="data:image/jpeg;base64,/9j/4AA+=" alt="a &gt; b"/>`;
+    const still = `<p>&lt;img decoding="async"&gt;</p><img class="x" decoding="async" src="data:,"/>`;
+    const lib = { ...library(), toSvg: async () => asAddress(`<svg>${photo}${still}</svg>`) };
+    await drawPicture(node("<img>"), lib, LOOK);
+    expect(drawn[0].src.slice(drawn[0].src.indexOf("<svg>"))).toBe(
+      `<svg><img decoding="sync" src="data:image/jpeg;base64,/9j/4AA+=" alt="a &gt; b"/>` +
+        `<p>&lt;img decoding="async"&gt;</p><img decoding="sync" class="x" src="data:,"/></svg>`
+    );
   });
 
   it("keeps a very long picture's shape within the longest side a canvas may have", async () => {
@@ -114,12 +124,13 @@ describe("drawPicture", () => {
       // WebKit has no other name for a table's border-spacing.
       ...["-webkit-border-horizontal-spacing", "-webkit-border-vertical-spacing"],
     ];
-    vi.stubGlobal("getComputedStyle", () => [...names, ...shown]);
     const { drawPicture } = await inBrowser(SAFARI);
+    vi.stubGlobal("getComputedStyle", () => [...names, ...shown]);
+    drawing(300, 200);
     const lib = library();
     await drawPicture(node(""), lib, LOOK);
     await drawPicture(node(""), lib, LOOK);
-    const lists = (lib.toCanvas.mock.calls as unknown[][]).map(
+    const lists = (lib.toSvg.mock.calls as unknown[][]).map(
       ([, options]) => (options as { includeStyleProperties: string[] }).includeStyleProperties
     );
     expect(lists[0]).toEqual(shown);

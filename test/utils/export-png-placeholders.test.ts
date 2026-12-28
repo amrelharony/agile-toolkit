@@ -26,6 +26,8 @@ const fillOf = (el: HTMLElement) => el.style.getPropertyValue("-webkit-text-fill
 beforeEach(() => {
   h.toPng.mockReset();
   h.saveAs.mockReset();
+  // jsdom's own name reads like Safari's, where drawPicture takes a longer way (draw-picture.test).
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Chrome");
   // jsdom has no styles for ::placeholder.
   const real = window.getComputedStyle.bind(window);
   vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) =>

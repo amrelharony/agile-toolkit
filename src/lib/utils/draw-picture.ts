@@ -135,18 +135,18 @@ export interface PictureLook {
 
 /** The longest a canvas may be on a side, as in the library. */
 const LONGEST = 16_384;
-/** Safari decodes a picture inside another in its own time: about this long, and more for a photo. */
-const DECODE_MS = 150;
-const DECODE_MS_PER_MEGAPIXEL = 40;
-const DECODE_MS_MOST = 3_000;
+/** How long until the second drawing: see `drawnTwice`. */
+const AGAIN_MS = 150;
 
-function decodeMs(images: Iterable<Element>): number {
-  let pixels = 0;
-  for (const image of Array.from(images)) {
-    pixels +=
-      image instanceof HTMLImageElement ? image.naturalWidth * image.naturalHeight : 1_000_000;
-  }
-  return Math.min(DECODE_MS_MOST, DECODE_MS + (pixels / 1_000_000) * DECODE_MS_PER_MEGAPIXEL);
+/**
+ * The SVG at `address` with each image inside it to be decoded as it is drawn.
+ * Left to itself, WebKit draws the picture first, without a photo that takes
+ * it a moment to decode.
+ */
+function decodedWhenDrawn(address: string): string {
+  return address.replace(/%3Cimg%20.*?%3E/g, (tag) =>
+    tag.replace(/%20decoding%3D%22\w*%22/, "").replace("%3Cimg", "%3Cimg%20decoding%3D%22sync%22")
+  );
 }
 
 function loadImage(address: string): Promise<HTMLImageElement> {
@@ -158,13 +158,15 @@ function loadImage(address: string): Promise<HTMLImageElement> {
   });
 }
 
-/** The SVG at `address` drawn twice on one canvas, `wait` ms apart. */
+/**
+ * The SVG at `address` drawn twice on one canvas: a background picture can't be
+ * told to be decoded in time, and the first drawing is what starts it.
+ */
 async function drawnTwice(
   address: string,
-  { pixelRatio, backgroundColor }: PictureLook,
-  wait: number
+  { pixelRatio, backgroundColor }: PictureLook
 ): Promise<HTMLCanvasElement> {
-  const image = await loadImage(address);
+  const image = await loadImage(decodedWhenDrawn(address));
   const canvas = document.createElement("canvas");
   const scale = Math.min(pixelRatio, LONGEST / Math.max(1, image.width, image.height));
   canvas.width = Math.round(image.width * scale);
@@ -177,7 +179,7 @@ async function drawnTwice(
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
   };
   draw();
-  await new Promise((resolve) => setTimeout(resolve, wait));
+  await new Promise((resolve) => setTimeout(resolve, AGAIN_MS));
   draw();
   return canvas;
 }
@@ -187,9 +189,8 @@ async function drawnTwice(
  *
  * In WebKit the library writes each part's few hundred styles one by one, each
  * dearer than the last, and a larger tool ran into the export's time limit:
- * only those a picture shows are copied there. The first drawing there also
- * leaves out the images inside: it is what starts their decoding, and a second
- * drawing of the same picture has them.
+ * only those a picture shows are copied there. The images inside are why it is
+ * drawn here, not by the library.
  */
 export async function drawPicture(
   node: HTMLElement,
@@ -204,9 +205,7 @@ export async function drawPicture(
       (name) => !NOT_IN_A_PICTURE.test(name)
     );
     const options = { ...look, includeStyleProperties: pictureStyles };
-    const images = node.querySelectorAll("img, image");
-    if (images.length === 0) return await toCanvas(node, options);
-    return await drawnTwice(await toSvg(node, options), look, decodeMs(images));
+    return await drawnTwice(await toSvg(node, options), look);
   } finally {
     undo();
   }
