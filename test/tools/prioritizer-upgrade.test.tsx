@@ -318,6 +318,7 @@ describe("scores edited in place", () => {
       target: { value: "100" },
     });
     pick(d, "Reach period", "per month");
+    pick(d, "Who comes each month?", "New each month");
     pick(d, "Impact", "2x High");
     pick(d, "Confidence", "50% Low");
     fireEvent.change(within(d).getByRole("spinbutton", { name: /Effort/ }), {

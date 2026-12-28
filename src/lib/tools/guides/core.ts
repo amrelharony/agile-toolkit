@@ -213,7 +213,7 @@ export const CORE_GUIDES: ToolGuide[] = [
     whenToUse: ["Comparing product ideas or features with a data-informed estimate of value."],
     steps: [
       "Type the Initiative title, or use Import from backlog: an item RICE already scored opens its row to edit instead.",
-      "Enter Reach and pick its Reach period (per week, month, quarter or year). The form starts on the period you used last; for any other period than a quarter, a line under Reach shows it per quarter.",
+      "Enter Reach and pick its Reach period (per week, month, quarter or year). The form starts on the period you used last; for a week or a month it asks who comes each time: the same people count once a quarter, new ones every time. For any other period than a quarter, a line under Reach shows it per quarter.",
       "Pick Impact (3x massive to 0.25x minimal) and Confidence (100%, 80% or 50%). How sure? See examples helps you pick.",
       "Enter Effort in person-months, 0.5 or more, then click Add & score.",
       "The list ranks by RICE, unscored initiatives last. Use Edit or Delete (with Undo) on a row; a row linked to the backlog saves to the backlog item too.",

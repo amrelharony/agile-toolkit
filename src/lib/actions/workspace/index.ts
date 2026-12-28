@@ -132,6 +132,7 @@ import {
   QUIZ_BANK_TOOL_IDS,
   QUIZ_RUN_MODES,
   RACI_ID,
+  REACH_PEOPLE,
   REACH_PERIODS,
   RETEAMING_MAX,
   RETEAMING_PATTERNS,
@@ -4235,6 +4236,12 @@ const BacklogItemSchema = z.object({
     .enum(REACH_PERIODS)
     .optional()
     .describe("The period reach counts over; absent: per quarter."),
+  reachPeople: z
+    .enum(REACH_PEOPLE)
+    .optional()
+    .describe(
+      "Who a weekly or monthly reach counts: same (the same people come back, counted once a quarter) or new; absent: new."
+    ),
   impact: z.number().optional().describe("RICE impact: 3, 2, 1, 0.5 or 0.25 (exact value kept)."),
   confidence: z.number().optional().describe("RICE confidence, percent: 100, 80 or 50."),
   effort: z.number().optional().describe("RICE effort, person-months (minimum 0.5)."),

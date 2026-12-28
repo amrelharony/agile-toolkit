@@ -76,12 +76,12 @@ export type HubMethodId = "moscow" | "wsjf" | "rice" | "value-effort";
 export const HUB_INPUTS: Record<HubMethodId, readonly string[]> = {
   moscow: ["bucket"],
   wsjf: ["businessValue", "timeCriticality", "rrOe", "jobSize"],
-  rice: ["reach", "reachPeriod", "impact", "confidence", "effort"],
+  rice: ["reach", "reachPeriod", "reachPeople", "impact", "confidence", "effort"],
   "value-effort": ["value", "effort"],
 };
 
-/** Inputs that say how a score reads (RICE's reach period), not part of the score: set alone, the method is still blank. */
-const FRAME_KEYS: ReadonlySet<string> = new Set(["reachPeriod"]);
+/** Inputs that say how a score reads (RICE's reach period and who comes in it), not part of the score: set alone, the method is still blank. */
+const FRAME_KEYS: ReadonlySet<string> = new Set(["reachPeriod", "reachPeople"]);
 
 const isBlank = (v: unknown) => v === undefined || (typeof v === "string" && v.trim() === "");
 

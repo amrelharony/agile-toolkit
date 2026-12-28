@@ -22,7 +22,7 @@ export const GUIDES: ToolGuide[] = [
     tips: [
       "Value is one field: WSJF's business value and the matrix's value. Clearing Value/Effort keeps the value WSJF uses.",
       "WSJF parts run 1, 2, 3, 5, 8, 13, 20: give the smallest item a 1 and size the others against it.",
-      "RICE reach can count per week, month, quarter or year; the score compares it per quarter.",
+      "RICE reach can count per week, month, quarter or year; the score compares it per quarter, and people who come back every week or month count once.",
       "A sorted column holds its rows still while you edit: press Re-sort to catch up.",
       "Export gives Markdown with the decided order and each method's places.",
     ],

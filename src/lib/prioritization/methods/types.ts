@@ -70,6 +70,11 @@ interface InputBase {
   backlogKey?: keyof BacklogItem;
   /** Not needed for a score (shown, never required). */
   optional?: boolean;
+  /**
+   * The input as a form with these values asks it, or null to leave it out:
+   * RICE asks who a weekly reach counts, and never does for a quarterly one.
+   */
+  forDraft?: (values: Values) => MethodInput | null;
 }
 
 export type MethodInput =

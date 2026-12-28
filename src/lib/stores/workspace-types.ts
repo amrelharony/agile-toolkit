@@ -2990,6 +2990,15 @@ export const REACH_PERIODS = [
 ] as const satisfies readonly ReachPeriod[];
 
 /**
+ * Who a weekly or monthly RICE reach counts: the same people coming back
+ * each time (they count once a quarter), or new ones every time (they count
+ * every time, as events do).
+ */
+export type ReachPeople = "same" | "new";
+
+export const REACH_PEOPLE = ["same", "new"] as const satisfies readonly ReachPeople[];
+
+/**
  * A backlog item scored across the prioritizer's four embedded methods
  * (MoSCoW, WSJF, RICE, Value vs Effort).
  *
@@ -3025,6 +3034,9 @@ export interface BacklogItem {
   /** The period `reach` counts over; absent: per quarter (what the hub's
    *  Reach always meant). */
   reachPeriod?: ReachPeriod;
+  /** Who a weekly or monthly `reach` counts; absent: new people each time,
+   *  the only way it counted before it was asked. */
+  reachPeople?: ReachPeople;
   /** RICE impact. The steps are 3 massive, 2 high, 1 medium, 0.5 low and
    *  0.25 minimal; an exact custom value is kept (no snapping). */
   impact?: number;

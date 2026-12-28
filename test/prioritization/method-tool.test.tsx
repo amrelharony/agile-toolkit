@@ -416,6 +416,7 @@ describe("MethodTool", () => {
     fireEvent.change(screen.getByLabelText(/Feature title/), { target: { value: "Search" } });
     fireEvent.change(screen.getByLabelText(/^Reach \(people\)/), { target: { value: "300" } });
     fireEvent.click(within(period()).getByRole("radio", { name: "per month" }));
+    fireEvent.click(screen.getByRole("radio", { name: "The same people" }));
     for (const group of ["Impact", "Confidence"]) {
       fireEvent.click(
         within(screen.getByRole("radiogroup", { name: group })).getByRole("radio", {
@@ -428,6 +429,8 @@ describe("MethodTool", () => {
     expect(rows()[0]).toMatchObject({ fields: { reachPeriod: "month", reach: 300 } });
     // The next add starts on the period just used.
     expect(within(period()).getByRole("radio", { name: "per month" })).toBeChecked();
+    // Who comes is asked anew: it is about the next one's people.
+    expect(screen.getByRole("radio", { name: "The same people" })).not.toBeChecked();
     expect(screen.getByLabelText(/Feature title/)).toHaveValue("");
   });
 

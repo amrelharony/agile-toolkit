@@ -125,7 +125,8 @@ describe("R05: scores ranked 1 and 2 read differently everywhere", () => {
     expect(md).toMatch(/Bravo[^\n]*\| 0\.628 \|/);
     expect(md).toMatch(/Alpha[^\n]*\| 0\.627 \|/);
     const csv = RICE_TOOL.csv!(rows);
-    expect(csv.rows.map((x) => x[x.length - 1])).toEqual([0.628, 0.627]);
+    const riceColumn = csv.headers.indexOf("RICE");
+    expect(csv.rows.map((x) => x[riceColumn])).toEqual([0.628, 0.627]);
     expect(riceVerdict(rows)).toContain("RICE 0.628");
     const prompt = generateRicePrompts({ rows, verdict: riceVerdict(rows) })
       .map((p) => p.prompt)
@@ -177,6 +178,7 @@ describe("R05: scores ranked 1 and 2 read differently everywhere", () => {
     ]);
     expect(rows.every((r) => r.extraPlaces === 0)).toBe(true);
     expect(riceVerdict(rows)).toContain("RICE 100");
-    expect(RICE_TOOL.csv!(rows).rows.map((x) => x[x.length - 1])).toEqual([100, 16.7]);
+    const csv = RICE_TOOL.csv!(rows);
+    expect(csv.rows.map((x) => x[csv.headers.indexOf("RICE")])).toEqual([100, 16.7]);
   });
 });

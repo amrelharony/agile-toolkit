@@ -98,7 +98,8 @@ describe("RICE reach period", () => {
     type(TITLE, "Push alerts");
     type(REACH, "1000");
     pick("Reach period", "per month");
-    expect(screen.getByText("= 3,000 per quarter, what the score counts.")).toBeInTheDocument();
+    pick("Who comes each month?", "New each month");
+    expect(screen.getByText("= 3,000 per quarter: new each month, × 3.")).toBeInTheDocument();
     pick("Impact", "1x Medium");
     pick("Confidence", "100% High");
     type(EFFORT, "1");
@@ -106,7 +107,14 @@ describe("RICE reach period", () => {
 
     expect(rows()[0]).toMatchObject({
       title: "Push alerts",
-      fields: { reach: 1000, reachPeriod: "month", impact: 1, confidence: 100, effort: 1 },
+      fields: {
+        reach: 1000,
+        reachPeriod: "month",
+        reachPeople: "new",
+        impact: 1,
+        confidence: 100,
+        effort: 1,
+      },
       score: 3000,
     });
     // Remembered from the last initiative.
@@ -213,7 +221,7 @@ describe("RICE live binding", () => {
     useWorkspaceStore.setState({ backlogItems: [item], prioritizations: [linked] });
     render(<RiceScoringClient />);
     // 500 a month = 1,500 a quarter × 2 × 80% ÷ 2.
-    expect(within(list()).getByText("500 per month")).toBeInTheDocument();
+    expect(within(list()).getByText("500 per month, new each month")).toBeInTheDocument();
     expect(within(list()).getByText("1,200")).toBeInTheDocument();
 
     act(() => state().upsertBacklogItem({ ...item, reach: 1000 }));
@@ -311,7 +319,9 @@ describe("RICE results", () => {
     expect(md).toContain(
       "| 1 | Clearer card-declined message | 2500 | per quarter | 1 | 80% | 0.5 | 4,000 |"
     );
-    expect(md).toContain("| Guest checkout without an account | 2000 | per month |");
+    expect(md).toContain(
+      "| Guest checkout without an account | 2000 | per month, new each month |"
+    );
     expect(md).toContain("**Do first: “Clearer card-declined message” (RICE 4,000).**");
   });
 
@@ -327,7 +337,18 @@ describe("RICE results", () => {
     ]);
     const csv = RICE_TOOL.csv!(ranked);
     // 6,000 a quarter × 1 × 80% ÷ 0.75 = 6,400.
-    expect(csv.rows[0]).toEqual([1, "Monthly", 2000, "per month", 6000, 1, 80, 0.75, 6400]);
+    expect(csv.rows[0]).toEqual([
+      1,
+      "Monthly",
+      2000,
+      "per month",
+      6000,
+      1,
+      80,
+      0.75,
+      6400,
+      "new each month",
+    ]);
     const odd = RICE_TOOL.csv!(
       rankMethodRows("rice", [
         row("o", "Odd", { reach: 1000, impact: 1, confidence: 80, effort: 0.75 }),
@@ -353,7 +374,7 @@ describe("RICE results", () => {
     const prompt = RICE_TOOL.prompts!(ranked, null as unknown as Workspace)[0].prompt;
     // 2,000 a month is 6,000 a quarter: 6,000 × 1 × 100% ÷ 2 = 3,000, as the row shows.
     expect(prompt).toContain(
-      "| 1 | Monthly | 2,000 per month | 6,000 | 1 | 100% | 2 | 3,000 | — |"
+      "| 1 | Monthly | 2,000 per month, new each month | 6,000 | 1 | 100% | 2 | 3,000 | — |"
     );
     expect(prompt).toContain("| 2 | Agent row | 500 per quarter | 500 | 2 | 50% | 1 | 500 | — |");
     expect(prompt).not.toContain("undefined");

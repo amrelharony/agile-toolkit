@@ -1,6 +1,5 @@
 import { RICE } from "@/lib/prioritization/methods";
-import { toChoice } from "@/lib/prioritization/methods/fields";
-import { REACH_PERIODS, REACH_PERIOD_LABEL } from "@/lib/prioritization/methods/rice";
+import { reachPeriodText } from "@/lib/prioritization/methods/rice";
 import type { RankedRow } from "@/lib/prioritization/rank";
 import { outliersOf } from "./analysis";
 import { riceVerdict } from "./verdict";
@@ -43,10 +42,9 @@ export function toMarkdown(rows: readonly RankedRow[], now: Date = new Date()): 
     "| # | Initiative | Reach | Period | Impact | Confidence | Effort | RICE |",
     "|---:|---|---:|---|---:|---:|---:|---:|",
     ...rows.map((r) => {
-      const period = toChoice(REACH_PERIODS, r.values.reachPeriod) ?? "quarter";
       return `| ${r.rank ?? "—"} | ${cell(r.row.title)}${outliers.has(r.row.id) ? " (outlier)" : ""} | ${field(
         r.values.reach
-      )} | ${REACH_PERIOD_LABEL[period]} | ${field(r.values.impact)} | ${field(
+      )} | ${reachPeriodText(r.values)} | ${field(r.values.impact)} | ${field(
         r.values.confidence,
         "%"
       )} | ${field(r.values.effort)} | ${

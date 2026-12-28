@@ -3,13 +3,11 @@ import { buildPreamble, formatTable, sanitizePromptCell, wrapUserContent } from 
 import type { Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 import { RICE } from "../prioritization/methods";
-import { formatNumber, toChoice, toNumber } from "../prioritization/methods/fields";
+import { formatNumber, toNumber } from "../prioritization/methods/fields";
 import {
-  LEGACY_REACH_PERIOD,
-  REACH_PERIODS,
-  REACH_PERIOD_LABEL,
   RICE_EFFORT_MIN,
   RICE_MOONSHOT_TEXT,
+  reachPeriodText,
 } from "../prioritization/methods/rice";
 import type { RankedRow } from "../prioritization/rank";
 
@@ -76,13 +74,12 @@ export function generateRicePrompts(
             "Note",
           ],
           scored.slice(0, MAX_ROWS).map((r) => {
-            const period = toChoice(REACH_PERIODS, r.values.reachPeriod) ?? LEGACY_REACH_PERIOD;
             const n = (key: string, digits: number) =>
               formatNumber(toNumber(r.values[key]) ?? 0, digits);
             return [
               r.rank ?? "—",
               r.row.title,
-              `${n("reach", 1)} ${REACH_PERIOD_LABEL[period]}`,
+              `${n("reach", 1)} ${reachPeriodText(r.values)}`,
               formatNumber(toNumber(r.result.extra?.reachPerQuarter) ?? 0, 1),
               n("impact", 2),
               `${n("confidence", 1)}%`,
@@ -118,7 +115,7 @@ export function generateRicePrompts(
       prompt:
         buildPreamble(
           "RICE Scoring",
-          `It scores initiatives as reach per quarter × impact × confidence ÷ effort. Reach is counted per week, month, quarter or year and normalised to per quarter so items compare; impact is per person reached (3 massive, 2 high, 1 medium, 0.5 low, 0.25 minimal); confidence is 100% backed by data, 80% some evidence, 50% mostly a guess (${moonshot.charAt(0).toLowerCase()}${moonshot.slice(1)}); effort is person-months, ${RICE_EFFORT_MIN} at least.`
+          `It scores initiatives as reach per quarter × impact × confidence ÷ effort. Reach is counted per week, month, quarter or year and normalised to per quarter so items compare, with the same people coming back each week or month counted once; impact is per person reached (3 massive, 2 high, 1 medium, 0.5 low, 0.25 minimal); confidence is 100% backed by data, 80% some evidence, 50% mostly a guess (${moonshot.charAt(0).toLowerCase()}${moonshot.slice(1)}); effort is person-months, ${RICE_EFFORT_MIN} at least.`
         ) +
         `## Ranked initiatives\n\n${body}\n` +
         context +

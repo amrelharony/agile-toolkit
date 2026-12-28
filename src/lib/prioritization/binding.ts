@@ -4,7 +4,7 @@
  * actions apply the same functions on the server).
  *
  * - The BacklogItem OWNS the inputs it holds: MoSCoW's bucket, WSJF's four
- *   parts, RICE's five inputs and Value/Effort's value and effort. A linked
+ *   parts, RICE's six inputs and Value/Effort's value and effort. A linked
  *   row of those methods READS THROUGH to the item (`effectiveFields`), so
  *   a hub or agent edit shows in the tool at once with no write to rows.
  * - A save in a method tool WRITES THROUGH: the row and the item's owned
@@ -158,6 +158,8 @@ export function itemPatchChanges(
     }
     // A row or item without a period counts per quarter.
     if (key === "reachPeriod" && cur === undefined) cur = "quarter";
+    // A weekly or monthly reach without an answer counts new people each time.
+    if (key === "reachPeople" && cur === undefined) cur = "new";
     if (!same(next, cur)) (out as Record<string, unknown>)[key] = next;
   }
   return out;
