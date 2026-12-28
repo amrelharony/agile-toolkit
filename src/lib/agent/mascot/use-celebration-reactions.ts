@@ -15,9 +15,13 @@
  *
  * If he isn't on screen (data saver, packs still loading) the chip shows
  * alone; nothing is queued for later.
+ *
+ * The rarest moment of all brings his friends out: once he has danced they
+ * take a bow together, if the visitor has met them all by then.
  */
 
 import { useEffect } from "react";
+import { callCompany, crowdKnown, mayDropIn } from "@/components/agent/mascot/engine/company/gate";
 import type { Rarity } from "@/lib/notify/inbox";
 import { subscribeMoments, type MomentShown } from "@/lib/notify/moment-scheduler";
 import { useMascotStore, type MascotReaction } from "./store";
@@ -73,7 +77,10 @@ export function reactToMoment(moment: Pick<MomentShown, "rarity" | "preview">, n
 /** Start answering moments. Returns the unsubscribe. */
 export function installCelebrationReactions(): () => void {
   return subscribeMoments((moment) => {
-    reactToMoment(moment);
+    const reaction = reactToMoment(moment);
+    if (!reaction || moment.preview || moment.rarity !== "legendary" || !crowdKnown()) return;
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    if (mayDropIn({ reducedMotion, gap: 0 })) callCompany({ scene: "bow" });
   });
 }
 

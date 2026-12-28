@@ -15,7 +15,9 @@
 import { resetOnLocalDataReplaced } from "@/lib/utils/clear-local-data";
 import { createBrain, type Brain, type BrainEvent } from "./brain/state";
 import {
+  acquainted,
   counted,
+  localDay,
   loadMemory,
   noteVisit,
   recalled,
@@ -96,6 +98,29 @@ export function did(what: string): void {
 /** The last things he did, oldest first. */
 export function recentlyDid(): readonly string[] {
   return getMind().memory.recent;
+}
+
+/** The colleagues of the book who have come by, in the order they first did. */
+export function friendsMet(): readonly string[] {
+  return getMind().memory.friends ?? [];
+}
+
+/** One of them came by. */
+export function meet(friend: string): void {
+  const m = getMind();
+  m.memory = acquainted(m.memory, friend);
+  saveSoon();
+}
+
+/** Whether they've caught him dancing today already. */
+export const caughtToday = (now: Date = new Date()): boolean =>
+  getMind().memory.caughtOn === localDay(now);
+
+/** They've just caught him at it: once a day is enough. */
+export function noteCaught(now: Date = new Date()): void {
+  const m = getMind();
+  m.memory = { ...m.memory, caughtOn: localDay(now) };
+  saveSoon();
 }
 
 let arrivalTaken = false;

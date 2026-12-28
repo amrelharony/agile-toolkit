@@ -88,6 +88,89 @@
   bottom: 0;
   background-repeat: no-repeat;
   pointer-events: none;
+  /* He steps out of a picture with a friend that has him in it, and back in. */
+  transition: opacity 0.06s linear;
+}
+
+.clip {
+  /* His feet, on the pack cell's floor: a drawing that shrinks stays standing. */
+  transform-origin: 50.7% 97.3%;
+}
+
+/* What the site draws under him where a sheet has him sit on something: a shelf, a
+   crate. The same ink as the panels, behind his drawing. */
+.prop {
+  position: absolute;
+  background: var(--surface);
+  border: 2px solid var(--ink, var(--text));
+  border-radius: 3px 4px 3px 5px;
+  pointer-events: none;
+}
+
+/* The shot at his goal (mascot-ball.tsx), timed to the dive: he's off his feet from
+   0.3 s, his hands are there at 0.38. Saved, it stays in his arms; missed, it flies on. */
+.ballSaved,
+.ballMissed {
+  position: absolute;
+  left: 50%;
+  top: 92%;
+  width: 11%;
+  opacity: 0;
+  pointer-events: none;
+}
+.ballSaved {
+  animation: amrSaved 2.2s linear 0.12s both;
+}
+.ballMissed {
+  animation: amrMissed 0.62s linear 0.12s both;
+}
+@keyframes amrSaved {
+  0% {
+    left: 50%;
+    top: 104%;
+    opacity: 1;
+    scale: 1.5;
+  }
+  14%,
+  20% {
+    left: 9%;
+    top: 24%;
+    opacity: 1;
+    scale: 1;
+  }
+  25%,
+  97% {
+    left: 34%;
+    top: 78%;
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    left: 34%;
+    top: 78%;
+    opacity: 0;
+    scale: 1;
+  }
+}
+@keyframes amrMissed {
+  0% {
+    left: 50%;
+    top: 104%;
+    opacity: 1;
+    scale: 1.5;
+  }
+  55% {
+    left: 96%;
+    top: 14%;
+    opacity: 1;
+    scale: 0.95;
+  }
+  100% {
+    left: 128%;
+    top: -10%;
+    opacity: 0;
+    scale: 0.7;
+  }
 }
 
 /* Dozing: three z's drift up from beside his head. */

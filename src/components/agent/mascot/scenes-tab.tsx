@@ -4,9 +4,10 @@
  * Amr's scenes: every story he can act out, to play one on purpose.
  *
  * The companion stories the visitor may ask for (COMPANION_SCENES.play), then
+ * his friends' visits (engine/company) and what the album taught him, then
  * the expansion scenes X001–X124 by family, each with a small picture of the
- * pose a tap leaves him in (one atlas for them all, engine/scene-thumbs.ts) and
- * its title. Only scenes whose packs ship. Tapping one plays it now and closes
+ * pose a tap leaves him in (two atlases for them all, engine/scene-thumbs.ts and
+ * engine/album-thumbs.ts) and its title. Only scenes whose packs ship. Tapping one plays it now and closes
  * the panel so he's in view: the visitor asked for it, which is the one way
  * these scenes play outside the real moments their rules name. Reduced motion
  * shows the scene's still (the engine's rule), and Quiet silences his speech
@@ -29,12 +30,26 @@ import { Play, Search } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Input } from "@/components/ui/input";
-import { useMascotStore } from "@/lib/agent/mascot/store";
+import { HANDS_GAME, playHands } from "@/lib/agent/mascot/games";
+import { useMascotStore, type MascotCorner } from "@/lib/agent/mascot/store";
+import { ALBUM_THUMBS, ALBUM_THUMB_INDEX, ALBUM_TITLES } from "./engine/album-thumbs";
+import { ALBUM_PASTIMES } from "./engine/album-clips";
+import { callCompany } from "./engine/company/gate";
+import {
+  CROWDS,
+  DUOS,
+  FRIEND_IDS,
+  PAIRS,
+  friendOf,
+  type Act,
+  type FriendId,
+} from "./engine/company/scripts";
 import { EXPANSION_SHEETS, type ExpansionFamily } from "./engine/expansion-table";
 import { EXPANSION_TITLES } from "./engine/expansion-titles";
 import { SCENE_THUMBS, THUMB_INDEX } from "./engine/scene-thumbs";
 import { COMPANION_SCENES, galleryScene, sceneReaction, type SceneName } from "./engine/scenes";
 import { shippedScene } from "./engine/sprite-poses";
+import { APP_RAIL_VAR } from "@/lib/layout/amr-sheet";
 import { DOCK_END } from "./panel-context";
 
 /** The companion stories' titles (docs/mascot/companion-scenes.json; a test keeps them equal). */
@@ -74,10 +89,15 @@ interface SceneItem {
   /** The pack (or companion story) it's listed under. */
   key: string;
   /** The scene a tap plays (an expansion pack's gallery variant, where it has one). */
-  scene: SceneName;
+  scene?: SceneName;
+  /** Or the visit it asks for: a stage sheet's code (engine/company/gate.ts). */
+  visit?: string;
   title: string;
+  /** Who comes to see him, for a visit. */
+  who?: string;
   /** Its cell in the thumbnail atlas, if it has one. */
   thumb: number | undefined;
+  atlas?: typeof SCENE_THUMBS | typeof ALBUM_THUMBS;
 }
 
 interface SceneGroup {
@@ -86,9 +106,65 @@ interface SceneGroup {
   items: SceneItem[];
 }
 
+/** What the album taught him to do alone, in the order the tab lists it. */
+const MOVES: ReadonlyArray<[id: string, title: string, scenes: readonly string[]]> = [
+  ["games", "Play with Amr", ["a186.wait", "a188", "a189", "a190", "a091", "a087"]],
+  [
+    "moves",
+    "Amr by himself",
+    [
+      ...["a181", "a182", "a183", "a184", "a185", "a154", "a155", "a055", "a003"],
+      ...["a149", "a150", "a156", "a213", "a214", "a215", "a216", "a217", "a218"],
+    ],
+  ],
+];
+
+const list = new Intl.ListFormat("en", { type: "conjunction" });
+
+/** A visit as the tab lists it. */
+function visitItem(act: Act, cast: readonly FriendId[]): SceneItem {
+  return {
+    key: act.code,
+    visit: act.code,
+    title: act.title,
+    who: list.format(cast.map((id) => friendOf(id).name)),
+    thumb: ALBUM_THUMB_INDEX[act.code],
+    atlas: ALBUM_THUMBS,
+  };
+}
+const castOf = (act: Act) => Object.keys(act.cast ?? {}) as FriendId[];
+
 /** Every scene the site can play on request, grouped, leaving out any whose pack doesn't ship. */
 function sceneGroups(): SceneGroup[] {
   const groups: SceneGroup[] = [
+    {
+      id: "friends",
+      title: "Friends who drop in",
+      items: FRIEND_IDS.flatMap((id) => DUOS[id].map((act) => visitItem(act, [id]))),
+    },
+    {
+      id: "pairs",
+      title: "Two friends and Amr watching",
+      items: PAIRS.map((act) => visitItem(act, castOf(act))),
+    },
+    {
+      id: "crowds",
+      title: "Everybody together",
+      items: Object.values(CROWDS).map((act: Act) => visitItem(act, castOf(act))),
+    },
+    ...MOVES.map(([id, title, scenes]) => ({
+      id,
+      title,
+      items: scenes
+        .filter((scene) => shippedScene(scene as SceneName) !== undefined)
+        .map((scene) => ({
+          key: scene,
+          scene: scene as SceneName,
+          title: ALBUM_TITLES[scene],
+          thumb: ALBUM_THUMB_INDEX[scene],
+          atlas: ALBUM_THUMBS,
+        })),
+    })),
     {
       id: "companion",
       title: "Companion stories",
@@ -119,19 +195,42 @@ function sceneGroups(): SceneGroup[] {
 /** For matching: lower case, curly apostrophes made straight. */
 const fold = (s: string) => s.toLocaleLowerCase().replace(/[‘’]/g, "'").trim();
 
-/** A thumbnail's piece of the atlas, scaled to THUMB. */
-function thumbStyle(cell: number | undefined): CSSProperties {
+/** A thumbnail's piece of its atlas, scaled to THUMB. */
+function thumbStyle({ thumb: cell, atlas = SCENE_THUMBS }: SceneItem): CSSProperties {
   const size = { width: THUMB.w, height: THUMB.h };
   if (cell === undefined) return size;
-  const col = cell % SCENE_THUMBS.columns;
-  const row = Math.floor(cell / SCENE_THUMBS.columns);
+  const col = cell % atlas.columns;
+  const row = Math.floor(cell / atlas.columns);
   return {
     ...size,
-    backgroundImage: `url(${SCENE_THUMBS.src})`,
+    backgroundImage: `url(${atlas.src})`,
     backgroundRepeat: "no-repeat",
-    backgroundSize: `${SCENE_THUMBS.columns * THUMB.w}px ${SCENE_THUMBS.rows * THUMB.h}px`,
+    backgroundSize: `${atlas.columns * THUMB.w}px ${atlas.rows * THUMB.h}px`,
     backgroundPosition: `-${col * THUMB.w}px -${row * THUMB.h}px`,
   };
+}
+
+/** Why nobody comes while he's parked at the top of the screen. */
+export const NO_FLOOR =
+  "His friends need a floor to walk on. Move Amr to a bottom corner first, then tap again.";
+
+/** Moves that need the screen's bottom edge under him, and those that need its side by him. */
+const FLOOR_MOVES: readonly string[] = [...ALBUM_PASTIMES.edge, ...ALBUM_PASTIMES.roam];
+const WALL_MOVES: readonly string[] = ["a149", "a156"];
+export const NEEDS_FLOOR =
+  "He needs the bottom of the screen for that one. Move Amr to a bottom corner first, then tap again.";
+export const NEEDS_WALL =
+  "He needs the screen's edge beside him for that one. Move Amr to the right first, then tap again.";
+
+/** What a scene is missing in the corner he's in, said to the visitor; null when it can play. */
+function missingFor({ scene, visit }: SceneItem, corner: MascotCorner): string | null {
+  const upThere = corner.startsWith("top");
+  if (visit) return upThere ? NO_FLOOR : null;
+  if (!scene || !FLOOR_MOVES.includes(scene)) return null;
+  if (upThere) return NEEDS_FLOOR;
+  // From md the app's rail stands at the screen's left edge.
+  const rail = document.documentElement.style.getPropertyValue(APP_RAIL_VAR).trim();
+  return rail && corner.endsWith("Left") && WALL_MOVES.includes(scene) ? NEEDS_WALL : null;
 }
 
 const NAV_KEYS = new Set(["ArrowDown", "ArrowUp", "Home", "End"]);
@@ -153,7 +252,10 @@ export default function ScenesTab({
   const shown = useMemo(() => {
     if (!wanted) return groups;
     return groups
-      .map((g) => ({ ...g, items: g.items.filter((it) => fold(it.title).includes(wanted)) }))
+      .map((g) => ({
+        ...g,
+        items: g.items.filter((it) => fold(`${it.title} ${it.who ?? ""}`).includes(wanted)),
+      }))
       .filter((g) => g.items.length > 0);
   }, [groups, wanted]);
   const count = shown.reduce((n, g) => n + g.items.length, 0);
@@ -174,7 +276,35 @@ export default function ScenesTab({
     return () => clearTimeout(id);
   }, [wanted, status, announce]);
 
-  const play = (scene: SceneName) => {
+  // The corner he goes back to, not where he's docked beside this list on a phone. A note
+  // on what a scene is missing there stays up till he's moved or something else is typed.
+  const corner = useMascotStore((s) => s.corner);
+  const [note, setNote] = useState<{ text: string; corner: MascotCorner } | null>(null);
+  const search = (next: string) => {
+    setNote(null);
+    setQuery(next);
+  };
+
+  const play = (item: SceneItem) => {
+    const missing = missingFor(item, corner);
+    if (missing) {
+      setNote({ text: missing, corner });
+      announce(missing);
+      return;
+    }
+    const { scene, visit } = item;
+    if (visit) {
+      onPlay();
+      callCompany({ scene: visit, asked: true });
+      return;
+    }
+    if (!scene) return;
+    // A game is played beside him, not in the panel: it closes first.
+    if (scene === HANDS_GAME) {
+      onPlay();
+      playHands();
+      return;
+    }
     useMascotStore.getState().playNow(sceneReaction(scene));
     onPlay();
   };
@@ -207,7 +337,7 @@ export default function ScenesTab({
     if (e.key === "Escape" && query) {
       e.preventDefault();
       e.stopPropagation();
-      setQuery("");
+      search("");
       return;
     }
     onKeyDown(e);
@@ -229,7 +359,7 @@ export default function ScenesTab({
             id={`${uid}-filter`}
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => search(e.target.value)}
             onKeyDown={onFilterKeyDown}
             placeholder="Find a scene"
             className="pl-9"
@@ -238,7 +368,7 @@ export default function ScenesTab({
         </div>
         {/* Not a live region: the announcer reads the count once typing
             stops, so it is never said on every key. */}
-        <p className="text-xs text-sub">{status}</p>
+        <p className="text-xs text-sub">{note?.corner === corner ? note.text : status}</p>
       </div>
       {/* In the phone's sheet it pans (data-amr-scroll) and ends above Amr
           docked there, so no scene scrolls under him. */}
@@ -263,8 +393,8 @@ export default function ScenesTab({
                   <button
                     type="button"
                     data-amr-scene
-                    aria-label={`Play: ${item.title}`}
-                    onClick={() => play(item.scene)}
+                    aria-label={`Play: ${item.title}${item.who ? `, with ${item.who}` : ""}`}
+                    onClick={() => play(item)}
                     onKeyDown={onKeyDown}
                     className="min-touch-coarse group flex w-full scroll-mt-8 items-center gap-3 rounded-md px-2 py-1 text-left transition-colors hover:bg-accent/10 focus-visible:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
@@ -272,10 +402,13 @@ export default function ScenesTab({
                       aria-hidden="true"
                       data-amr-thumb
                       className="block shrink-0 rounded-md bg-card"
-                      style={thumbStyle(item.thumb)}
+                      style={thumbStyle(item)}
                     />
                     <span className="min-w-0 flex-1 text-sm font-medium text-text group-hover:text-accent">
                       {item.title}
+                      {item.who && (
+                        <span className="block text-xs font-normal text-sub">{item.who}</span>
+                      )}
                     </span>
                     <Play
                       className="h-4 w-4 shrink-0 text-sub group-hover:text-accent"

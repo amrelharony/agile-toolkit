@@ -28,6 +28,7 @@ import {
   HOLD_UPGRADES,
   MICRO_UPGRADES,
 } from "@/components/agent/mascot/engine/reaction-clips";
+import { ROAMING } from "@/components/agent/mascot/engine/album-clips";
 
 const ALL: Clip[] = [
   ...Object.values(ACT_CLIPS),
@@ -41,6 +42,10 @@ const ALL: Clip[] = [
 const DRAWN: Clip[] = [ACT_UPGRADES, HOLD_UPGRADES, MICRO_UPGRADES].flatMap((m) =>
   Object.values(m)
 );
+
+/** The album's scenes in which he does leave his spot (mascot-album.test.ts sees him back). */
+const roams = (c: Clip) =>
+  ROAMING.has(c.name.slice("scene:".length)) || /^scene:(travel|arrive)\./.test(c.name);
 
 const CALM: ShotInput = {
   drag: null,
@@ -56,7 +61,7 @@ const LOADED: ShotInput = { ...CALM, ready: () => true };
 describe("the clips", () => {
   it("keeps the anchor fixed through every action, hold and scene except an intentional walk", () => {
     for (const c of [...ALL, ...DRAWN, ...Object.values(SCENES)]) {
-      if (c === STROLL_FROM_LEFT || c === STROLL_FROM_RIGHT) continue;
+      if (c === STROLL_FROM_LEFT || c === STROLL_FROM_RIGHT || roams(c)) continue;
       let elapsed = 0;
       for (const step of [...c.steps, ...(c.loop ?? [])]) {
         expect(clipFrameAt(c, elapsed + step.ms / 2).x, c.name).toBe(0);
@@ -80,7 +85,13 @@ describe("the clips", () => {
 
   it("gives every pack a use: the core packs in the clips, each context pack in a scene", () => {
     const used = new Set([...ALL, ...DRAWN, ...Object.values(SCENES)].flatMap(clipPacks));
-    expect(Array.from(used).sort()).toEqual((Object.keys(PACKS) as PackId[]).sort());
+    // The album's (A001 on) are counted in mascot-album.test.ts.
+    const album = (p: PackId) => /^a\d{3}$/.test(p);
+    expect(
+      Array.from(used)
+        .filter((p) => !album(p))
+        .sort()
+    ).toEqual((Object.keys(PACKS) as PackId[]).filter((p) => !album(p)).sort());
   });
 
   it("times a reaction by its clip", () => {
@@ -172,6 +183,9 @@ describe("choosing a shot with the packs", () => {
   });
 
   it("lets a long-press and a flight beat a reaction, and a reaction beat the rest", () => {
+    // On his way to another corner he keeps walking, whatever he's got to say.
+    const walk = chooseShot({ ...LOADED, holds: ["scene:travel.left"], reaction: "attentive" });
+    expect(walk.clip?.name).toMatch(/travel\.left$/);
     expect(chooseShot({ ...LOADED, holds: ["highFive"], reaction: "poke" }).clip).toBe(
       HOLD_CLIPS.highFive
     );
@@ -180,6 +194,10 @@ describe("choosing a shot with the packs", () => {
     );
     expect(chooseShot({ ...LOADED, holds: ["wind"], reaction: "poke" }).clip).toBe(ACT_CLIPS.poke);
     expect(chooseShot({ ...LOADED, holds: ["wind"], talking: true }).clip).toBe(HOLD_CLIPS.wind);
+    // Tipping the phone tips him over, unless a friend has him; upending it does either way.
+    expect(chooseShot({ ...LOADED, holds: ["tipLeft"] }).clip).toBe(HOLD_CLIPS.tipLeft);
+    expect(chooseShot({ ...LOADED, holds: ["tipLeft"], puppet: true }).clip?.driven).toBe("puppet");
+    expect(chooseShot({ ...LOADED, holds: ["whoa"], puppet: true }).clip).toBe(HOLD_CLIPS.whoa);
     // The most important hold wins.
     expect(chooseShot({ ...LOADED, holds: ["sitting", "whoa", "wind"] }).clip).toBe(
       HOLD_CLIPS.whoa

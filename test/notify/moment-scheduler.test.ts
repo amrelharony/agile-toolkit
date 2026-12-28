@@ -48,6 +48,12 @@ import { useMascotStore } from "@/lib/agent/mascot/store";
 import { useAgentStore } from "@/lib/agent/store";
 import { __resetDragFlagForTests, markDragEnd, markDragStart } from "@/lib/sonification/drag-flag";
 import { emitFeedback } from "@/lib/sonification/emit";
+import { __resetMindForTests, meet } from "@/lib/agent/mascot/mind";
+import {
+  __resetCompanyForTests,
+  mountCompany,
+  type CompanyCall,
+} from "@/components/agent/mascot/engine/company/gate";
 import {
   __resetCelebrationReactionsForTests,
   installCelebrationReactions,
@@ -85,6 +91,11 @@ function levelUp(level: number): void {
 
 function badge(id: string, title: string, xp: number): void {
   handleEffect({ kind: "achievement", payload: { id, title, xp } });
+  flushCelebrations();
+}
+
+function prestige(n: number): void {
+  handleEffect({ kind: "prestige", payload: { prestige: n } });
   flushCelebrations();
 }
 
@@ -293,6 +304,54 @@ describe("playing a moment", () => {
     previewMoment();
     expect(useMascotStore.getState().reactionQueue).toEqual(["praise"]);
     expect(isCheerRecent()).toBe(true);
+  });
+
+  describe("the rarest of all", () => {
+    const CAST = ["ahwa", "owl", "dinosaur", "sticky"];
+    const calls: CompanyCall[] = [];
+    let offAmr = () => {};
+    let offCompany = () => {};
+    beforeEach(() => {
+      calls.length = 0;
+      __resetMindForTests();
+      __resetCompanyForTests();
+      offAmr = installCelebrationReactions();
+      offCompany = mountCompany({
+        call: (c) => calls.push(c) > 0,
+        onStage: () => null,
+        ready: () => true,
+      });
+    });
+    afterEach(() => {
+      offAmr();
+      offCompany();
+      __resetCompanyForTests();
+      __resetMindForTests();
+    });
+
+    it("he dances, and his friends come out to take a bow", () => {
+      CAST.forEach(meet);
+      prestige(1);
+      advance(RETRY_MIN_MS);
+      expect(current()).toMatchObject({ rarity: "legendary" });
+      expect(useMascotStore.getState().reactionQueue).toEqual(["dance"]);
+      expect(calls).toEqual([{ scene: "bow" }]);
+    });
+
+    it("he dances alone when the visitor hasn't met them", () => {
+      prestige(1);
+      advance(RETRY_MIN_MS);
+      expect(useMascotStore.getState().reactionQueue).toEqual(["dance"]);
+      expect(calls).toEqual([]);
+    });
+
+    it("nobody comes for a lesser moment", () => {
+      CAST.forEach(meet);
+      levelUp(8);
+      advance(RETRY_MIN_MS);
+      expect(useMascotStore.getState().reactionQueue).toEqual(["praise"]);
+      expect(calls).toEqual([]);
+    });
   });
 
   it("Preview a moment shows the chip without counting it", () => {

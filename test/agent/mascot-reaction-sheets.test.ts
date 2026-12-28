@@ -44,11 +44,15 @@ const SHEETS = spec.sheets as {
 }[];
 
 /** Every drawn clip, by the name of what it plays for. */
-const DRAWN: [string, Clip][] = [ACT_UPGRADES, HOLD_UPGRADES, MICRO_UPGRADES].flatMap(
+const EVERY: [string, Clip][] = [ACT_UPGRADES, HOLD_UPGRADES, MICRO_UPGRADES].flatMap(
   (m) => Object.entries(m) as [string, Clip][]
 );
 const packOf = (frame: string) => frame.split(".")[0];
 const isSheetFrame = (frame: string) => /^r\d\d\./.test(frame);
+const isAlbumFrame = (frame: string) => /^a\d{3}\./.test(frame);
+/** The ones on these sheets, and the ones on the album's that came after them. */
+const DRAWN = EVERY.filter(([, c]) => clipFrames(c).some(isSheetFrame));
+const ALBUM = EVERY.filter(([, c]) => clipFrames(c).some(isAlbumFrame));
 
 describe("the reaction sheets", () => {
   it("asks for well over a hundred new sprites, eight to a sheet", () => {
@@ -113,15 +117,36 @@ describe("the reaction sheets", () => {
 });
 
 describe("the drawn versions", () => {
-  it.each(DRAWN)("%s keeps to one sheet, moves nobody, and has a still of its own", (_n, c) => {
+  // He sits down on the album's pictures, and stays sitting on these.
+  it.each(DRAWN.filter((d) => !ALBUM.includes(d)))(
+    "%s keeps to one sheet, moves nobody, and has a still of its own",
+    (_n, c) => {
+      expect(c.name).toMatch(/^drawn:/);
+      const frames = clipFrames(c);
+      expect(new Set(frames.filter(isSheetFrame).map(packOf)).size).toBe(1);
+      expect(frames).toContain(c.still);
+      expect(isSheetFrame(c.still)).toBe(true);
+      for (const st of [...c.steps, ...(c.loop ?? [])]) {
+        expect(st.vx).toBeUndefined();
+        expect(st.ms).toBeGreaterThanOrEqual(120); // never a flicker
+      }
+      expect(POSES).toHaveProperty([c.fallback]);
+    }
+  );
+
+  it("is on a sheet of these or on the album's; only sitting takes from both", () => {
+    expect(EVERY.filter((d) => !DRAWN.includes(d) && !ALBUM.includes(d))).toEqual([]);
+    expect(DRAWN.filter((d) => ALBUM.includes(d)).map(([name]) => name)).toEqual(["sitting"]);
+  });
+
+  it.each(ALBUM)("%s is the album's, moves nobody, and has a still of its own", (_n, c) => {
     expect(c.name).toMatch(/^drawn:/);
     const frames = clipFrames(c);
-    expect(new Set(frames.filter(isSheetFrame).map(packOf)).size).toBe(1);
+    expect(frames.every((f) => isAlbumFrame(f) || isSheetFrame(f))).toBe(true);
     expect(frames).toContain(c.still);
-    expect(isSheetFrame(c.still)).toBe(true);
     for (const st of [...c.steps, ...(c.loop ?? [])]) {
       expect(st.vx).toBeUndefined();
-      expect(st.ms).toBeGreaterThanOrEqual(120); // never a flicker
+      expect(st.ms).toBeGreaterThanOrEqual(70); // ten to fourteen pictures a second at most
     }
     expect(POSES).toHaveProperty([c.fallback]);
   });
@@ -129,8 +154,9 @@ describe("the drawn versions", () => {
   it("acts each reaction out in several pictures, and gives the stage back in good time", () => {
     for (const [name, c] of Object.entries(ACT_UPGRADES) as [string, Clip][]) {
       expect(new Set(clipFrames(c)).size, name).toBeGreaterThanOrEqual(2);
-      expect(clipMs(c), name).toBeGreaterThan(500);
-      expect(clipMs(c), name).toBeLessThanOrEqual(4300);
+      expect(clipMs(c), name).toBeGreaterThan(400);
+      // A landing off a throw and a wake from deep sleep are the album's longest.
+      expect(clipMs(c), name).toBeLessThanOrEqual(isAlbumFrame(clipFrames(c)[0]) ? 5200 : 4300);
     }
   });
 
@@ -140,13 +166,13 @@ describe("the drawn versions", () => {
         (c) => c.name
       )
     );
-    const names = DRAWN.map(([, c]) => c.name);
+    const names = EVERY.map(([, c]) => c.name);
     expect(new Set(names).size).toBe(names.length);
     for (const n of names) expect(today.has(n), n).toBe(false);
   });
 
   it("borrows only frames that ship already from outside its sheets", () => {
-    for (const [, c] of DRAWN) {
+    for (const [, c] of EVERY) {
       for (const f of clipFrames(c)) if (!isSheetFrame(f)) expect(FRAMES).toHaveProperty([f]);
     }
   });
@@ -166,9 +192,14 @@ describe("the drawn versions", () => {
   });
 
   it("fetches ahead only sheets there are", () => {
-    const packs = new Set(SHEETS.map((s) => s.pack));
+    // And each at a moment something calls (the sprite, the senses or the idle ladder).
+    const callers = ["mascot-sprite.tsx", "engine/senses.ts", "engine/idle.ts"]
+      .map((f) => readFileSync(path.join(process.cwd(), "src/components/agent/mascot", f), "utf8"))
+      .join("\n");
+    for (const moment of Object.keys(AHEAD))
+      expect(callers, moment).toMatch(new RegExp(`(loadA|\\.a)head\\??\\.?\\("${moment}"\\)`));
     for (const sheets of Object.values(AHEAD)) {
-      for (const p of sheets) expect(packs.has(p), p).toBe(true);
+      for (const p of sheets) expect(PACKS, p).toHaveProperty(p);
     }
   });
 });

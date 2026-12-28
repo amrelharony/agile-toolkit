@@ -253,10 +253,15 @@ function pick(
  */
 export function actVersion(reaction: MascotReaction, input: VersionInput): Version {
   const today = actClip(reaction);
-  const upgrade =
-    shippedUpgrade(ACT_UPGRADES[reaction as DrawnReaction]) ??
-    ACT_UPGRADES[standIn(reaction) as DrawnReaction];
-  return pick(today, !!today || !!liveRow(reaction), upgrade, input);
+  const plays = !!today || !!liveRow(reaction);
+  const own = shippedUpgrade(ACT_UPGRADES[reaction as DrawnReaction]);
+  const other = standIn(reaction);
+  if (!own) return pick(today, plays, ACT_UPGRADES[other as DrawnReaction], input);
+  const version = pick(today, plays, own, input);
+  if (version.clip === own || other === null || other === reaction) return version;
+  // Its own isn't in: the best version of what stands in for it.
+  const { clip, want } = actVersion(other, input);
+  return { clip, want: [...version.want, ...want] };
 }
 
 /** Which version of a held pose to show, picked once as it starts. */
@@ -266,10 +271,16 @@ export function holdVersion(hold: PoseHold, input: VersionInput): Version {
 
 /** An idle quirk's own face, once it has shipped and loaded; else its live-sheet row plays. */
 export function microVersion(name: MicroName, ready: (pack: PackId) => boolean): Clip | undefined {
-  const c = shippedUpgrade(MICRO_UPGRADES[name]);
-  return c && clipPacks(c).every(ready) ? c : undefined;
+  return whenIn(MICRO_UPGRADES[name], ready);
 }
 
+/** A clip nothing waits for (a fidget, his breathing): itself once it's shipped and loaded. */
+export function whenIn(c: Clip | undefined, ready: (pack: PackId) => boolean): Clip | undefined {
+  const art = shippedUpgrade(c);
+  return art && clipPacks(art).every(ready) ? art : undefined;
+}
+
+/** A moment worth fetching sheets for (reaction-clips.ts AHEAD). */
 export type AheadMoment = keyof typeof AHEAD;
 
 /** The reaction sheets worth fetching ahead of this moment, of those that have shipped. */
@@ -294,6 +305,8 @@ export function reactionSeconds(reaction: MascotReaction, speed = 1, version?: C
 /** The packs a clip needs before it can play. */
 export function clipPacks(c: Clip): PackId[] {
   if (c.driven === "talk") return ["faces", "talk"];
+  // Their pictures are picked from sheets already in: whoever drives them saw to that.
+  if (c.driven === "near" || c.driven === "puppet") return [];
   const packs: PackId[] = [];
   for (const f of clipFrames(c)) {
     if (f.startsWith("base:")) continue;
@@ -312,9 +325,34 @@ export function clipPacks(c: Clip): PackId[] {
  * scene, HOLD_SCENES), then the page and the idle poses; a calm held scene
  * gives way to talking as well.
  */
-const HOLDS_OVER_REACTIONS: readonly PoseHold[] = ["flying", "falling", "highFive"];
+const HOLDS_OVER_REACTIONS: readonly PoseHold[] = ["flying", "falling", "highFive", "fistBump"];
 const PHONE_HOLDS: readonly PoseHold[] = ["whoa", "tipLeft", "tipRight"];
-const PAGE_HOLDS: readonly PoseHold[] = ["wind", "peekHide", "watching", "dozing", "sitting"];
+const PAGE_HOLDS: readonly PoseHold[] = [
+  "wind",
+  "windUp",
+  "peekHide",
+  "watching",
+  "sleeping",
+  "dozing",
+  "sitting",
+];
+
+/** He leans toward a cursor beside him: engine/near.ts picks the pictures. */
+const NEAR_CLIP: Clip = {
+  name: "near",
+  steps: [],
+  still: "base:0:0",
+  fallback: "idle",
+  driven: "near",
+};
+/** He's got company: engine/company picks his pictures as well as theirs. */
+const PUPPET_CLIP: Clip = {
+  name: "company",
+  steps: [],
+  still: "base:0:0",
+  fallback: "idle",
+  driven: "puppet",
+};
 
 /**
  * A held scene's shot: its own key, so the same scene played as a reaction
@@ -356,6 +394,14 @@ export interface ShotInput {
   microClip?: Clip;
   talking: boolean;
   look: number | null;
+  /** A friend is with him, and the two of them play together (engine/company). */
+  puppet?: boolean;
+  /** A cursor beside him has him leaning over (engine/near.ts). */
+  near?: boolean;
+  /** Something he does with himself while he stands there (engine/fidgets.ts). */
+  fidget?: Clip;
+  /** How he breathes when nothing else is on, once it has loaded; else the live sheet's idle. */
+  breath?: Clip;
   reducedMotion: boolean;
   /** The mood's playback rate. */
   speed: number;
@@ -428,6 +474,10 @@ export function chooseShot(input: ShotInput): Shot {
   if (drag) return clipShot(LIFTED_CLIP, input, drag.vx < 0 ? "running-left" : "running-right");
   const top = HOLDS_OVER_REACTIONS.find((h) => holds.includes(h));
   if (top) return clipShot(holdClip(top), input);
+  // On his way across the screen he walks, whatever he'd say to something meanwhile.
+  const travel = holds.find((h) => h.startsWith("scene:travel."));
+  const way = travel && shippedScene(travel.slice("scene:".length));
+  if (travel && way) return heldShot(clipShot(way, input), travel);
   const act =
     reaction === "stroll" && input.stroll
       ? input.stroll
@@ -441,10 +491,12 @@ export function chooseShot(input: ShotInput): Shot {
     }
     return poseShot(def.pose, reducedMotion, speed);
   }
-  const phone = PHONE_HOLDS.find((h) => holds.includes(h));
+  // With a friend beside him he keeps his feet, however the phone is held; short of windmilling.
+  const phone = PHONE_HOLDS.find((h) => holds.includes(h) && (h === "whoa" || !input.puppet));
   if (phone) return clipShot(holdClip(phone), input);
   const deciding = heldScene(holds, "decision");
   if (deciding) return heldShot(clipShot(deciding.clip, input), deciding.hold);
+  if (input.puppet) return clipShot(PUPPET_CLIP, input);
   const held = PAGE_HOLDS.find((h) => holds.includes(h));
   if (held) return clipShot(holdClip(held), input);
   if (micro && input.microClip) return clipShot(input.microClip, input);
@@ -452,8 +504,10 @@ export function chooseShot(input: ShotInput): Shot {
   if (talking) return clipShot(TALK_CLIP, input);
   const calm = heldScene(holds, "calm");
   if (calm) return heldShot(clipShot(calm.clip, input), calm.hold);
+  if (input.near && !reducedMotion) return clipShot(NEAR_CLIP, input);
   if (look !== null && !reducedMotion) {
     return { key: `look-${look}`, ...lookCell(look), anim: "none", frames: 1, seconds: 0 };
   }
-  return poseShot("idle", reducedMotion, speed);
+  const still = reducedMotion ? undefined : (input.fidget ?? input.breath);
+  return still ? clipShot(still, input) : poseShot("idle", reducedMotion, speed);
 }

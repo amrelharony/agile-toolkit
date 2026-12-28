@@ -119,11 +119,15 @@ def slots() -> dict:
     for s in json.loads((docs / "reaction-sheets.json").read_text(encoding="utf-8"))["sheets"]:
         for i, sl in enumerate(s["slots"]):
             where[sl["id"]] = (s["id"], i + 1)
+    # The album's sheets of him alone: a pack's frames are its slots, 1 to 8.
+    for s in json.loads((docs / "album-sheets.json").read_text(encoding="utf-8"))["sheets"]:
+        if s["kind"] == "solo":
+            where.update({f"{s['pack']}.{i}": (s["id"], i) for i in range(1, 9)})
     return where
 
 
 def main(args: list[str]) -> None:
-    if not args:
+    if not args or args[0].startswith("-"):
         raise SystemExit(__doc__)
     out, only = Path(args[0]), set(args[1:])
     (out / "strips").mkdir(parents=True, exist_ok=True)

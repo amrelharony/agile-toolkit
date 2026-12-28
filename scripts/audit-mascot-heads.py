@@ -36,8 +36,8 @@ the packs are built as drawn too, and --check uses limits for that (AS_DRAWN): s
 dE 3, garments 4.5, hair 4.5, head 15% (past 10% is listed to watch), detail 90-160%.
 """
 
+import importlib.util
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -48,14 +48,18 @@ from PIL import Image  # noqa: E402
 
 import mascot_heads as heads  # noqa: E402
 
+_spec = importlib.util.spec_from_file_location("packs", Path(__file__).resolve().parent / "build-mascot-packs.py")
+packs = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(packs)
+
 ROOT = Path(__file__).resolve().parent.parent
 PUBLIC = ROOT / "public" / "mascot"
-MANIFEST = ROOT / "src" / "components" / "agent" / "mascot" / "mascot-packs.ts"
 COMPANION_SPEC = ROOT / "docs" / "mascot" / "companion-scenes.json"
 EXPANSION_SPEC = ROOT / "docs" / "mascot" / "expansion-sheets.json"
 REFINED = ROOT / "docs" / "mascot" / "refined-original-release.json"
 CONTEXT_SPEC = ROOT / "docs" / "mascot" / "context-sheets.json"
 REACTION_SPEC = ROOT / "docs" / "mascot" / "reaction-sheets.json"
+ALBUM_SPEC = ROOT / "docs" / "mascot" / "album-sheets.json"
 CELL_W, CELL_H, PACK_H, HEADROOM = 192, 208, 224, 16
 FLOOR_ROW = 201 + HEADROOM  # the lowest row of his shoes in a 1x pack cell
 SKIN_MAX, SIZE_OFF = 3.0, 0.05
@@ -75,6 +79,7 @@ AS_DRAWN = {"skin": 3.0, "garment": 4.5, "hair": 4.5, "size": 0.15, "sharp": (0.
 # entry out.
 AS_DRAWN_ALLOW = {
     "scorch": {"skin": 3.6},  # the heat sheet's sun-warmed face measures dE 3.4
+    "a152": {"skin": 3.6},  # climbing, in profile: a sliver of cheek under his hair, dE 3.5
     "interview": {"size": 0.17},  # the interview sheet draws his head at 84%
 }
 HEADS_MIN = 3  # fewer measurable heads than this isn't a pack's size
@@ -127,15 +132,18 @@ def head_kinds() -> set[str]:
     # A hop drawn off the floor, on the reaction sheets, is meant to be there.
     for s in json.loads(REACTION_SPEC.read_text(encoding="utf-8"))["sheets"]:
         out |= {slot["id"] for slot in s["slots"] if slot.get("place") == "sheet"}
+    # The album's: carried by the collar or the middle, or the slots its spec says are in the air.
+    for s in json.loads(ALBUM_SPEC.read_text(encoding="utf-8"))["sheets"]:
+        off = range(1, 9) if s.get("feet") in ("neck", "mid") else s.get("air", [])
+        out |= {f"{s['pack']}.{i}" for i in off}
     return out
 
 
 def main() -> None:
     args = sys.argv[1:]
-    ts = MANIFEST.read_text(encoding="utf-8")
-    srcs = {m.group(1): (m.group(2), m.group(3))
-            for m in re.finditer(r'^  (\w+): \{\s*src: "([^"]+)",\s*src2x: "([^"]+)"', ts, re.M)}
-    frames = re.findall(r'^  "([^"]+)": \["(\w+)", (\d+)\]', ts, re.M)
+    shipped = packs.shipped_packs()
+    srcs = {pack: (entry["src"], entry["src2x"]) for pack, (entry, _) in shipped.items()}
+    frames = [(fid, pack, str(i)) for pack, (_, fids) in shipped.items() for i, fid in enumerate(fids)]
     # The companion scenes are baked: built as drawn, a colleague beside him, with
     # none of the corrections this checks (scripts/build-mascot-scenes.py).
     # The expansion scenes too: props and colleagues share his cells, placed once per sheet.

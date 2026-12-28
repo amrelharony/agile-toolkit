@@ -23,6 +23,16 @@ export interface PageHooks {
   /** Where he's parked: he points up at the end of the page only from the bottom. */
   parkedTop(): boolean;
   reducedMotion: boolean;
+  /** Whether an answer that's only drawn is in (engine/drawn-ready.ts). Asking fetches it. */
+  ready?(r: MascotReaction): boolean;
+  /** They've left the tab: fetch what he'd be caught at when they come back. */
+  gone?(): void;
+  /** They're back after a while: true when he and his friends are caught at something. */
+  back?(): boolean;
+  /** Whether he's been caught dancing today already. */
+  caughtToday?(): boolean;
+  /** He's just been caught at it. */
+  caught?(): void;
   now?: () => number;
 }
 
@@ -110,19 +120,27 @@ export function installPageSenses(hooks: PageHooks): () => void {
   let endedOn: string | null = null;
   let scrolledDown = false;
   let lastScrollY = typeof window === "undefined" ? 0 : window.scrollY;
+  // The page rushing down past him blows one way, up the other.
+  let gust: "wind" | "windUp" = "wind";
   const windOff = () => {
     windOn = false;
-    hooks.hold("wind", false);
+    hooks.hold(gust, false);
   };
   const onScroll = () => {
     const y = window.scrollY;
     if (y > lastScrollY) scrolledDown = true;
+    const way = y < lastScrollY ? "windUp" : "wind";
     lastScrollY = y;
     const v = scroll.sample(y, now());
     if (!hooks.reducedMotion) {
       if (!windOn && v > WIND_SPEED && hooks.allow("wind", 20_000)) {
         windOn = true;
-        hooks.hold("wind", true);
+        gust = way;
+        hooks.hold(gust, true);
+      } else if (windOn && way !== gust) {
+        hooks.hold(gust, false);
+        gust = way;
+        hooks.hold(gust, true);
       }
       if (windOn && v > WIND_SPEED / 2) {
         cancel(windTimer);
@@ -143,6 +161,7 @@ export function installPageSenses(hooks: PageHooks): () => void {
 
   // Watch the action, never read what was typed. A typing glance on a phone
   // stays short so it does not compete with the keyboard or the answer.
+  let undone = false;
   let watching = false;
   let watchTimer: ReturnType<typeof setTimeout> | undefined;
   const watchOff = () => {
@@ -185,7 +204,10 @@ export function installPageSenses(hooks: PageHooks): () => void {
       if (hooks.allow(response, 30_000)) {
         cancel(watchTimer);
         watchOff();
-        hooks.act(response);
+        // Taking something back: a moonwalk, every other time, once that's in.
+        undone = response === "rethink" ? !undone : undone;
+        const moonwalk = response === "rethink" && !undone && hooks.ready?.("scene:a215");
+        hooks.act(moonwalk ? "scene:a215" : response);
       }
       return;
     }
@@ -244,10 +266,16 @@ export function installPageSenses(hooks: PageHooks): () => void {
   const onVisibility = () => {
     if (document.hidden) {
       hiddenAt = now();
+      hooks.gone?.();
       return;
     }
     if (hiddenAt !== null && now() - hiddenAt > AWAY_MS && hooks.allow("wave", 60_000, true)) {
-      hooks.act("wave");
+      hiddenAt = null;
+      if (hooks.back?.()) return;
+      // Once a day they catch him dancing while they were gone.
+      const caught = hooks.ready?.("caughtDancing") && hooks.caughtToday?.() === false;
+      if (caught) hooks.caught?.();
+      hooks.act(caught ? "caughtDancing" : "wave");
     }
     hiddenAt = null;
   };
@@ -303,7 +331,7 @@ export function installPageSenses(hooks: PageHooks): () => void {
     root.removeEventListener("mouseenter", onEnter);
     timers.forEach((id) => clearTimeout(id));
     timers.clear();
-    if (windOn) hooks.hold("wind", false);
+    if (windOn) hooks.hold(gust, false);
     if (watching) hooks.hold("watching", false);
     if (hiding) hooks.hold("peekHide", false);
   };

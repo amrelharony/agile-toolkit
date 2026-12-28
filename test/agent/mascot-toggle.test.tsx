@@ -22,6 +22,8 @@ import { MascotAssistant } from "@/components/agent/mascot/mascot-assistant";
 import { VISITOR_BODY_LOADING } from "@/components/agent/mascot/lazy-visitor-body";
 import { AMR_PANEL_ID } from "@/components/agent/mascot/panel-ids";
 import { useAgentStore } from "@/lib/agent/store";
+import { useBubbleStore } from "@/lib/agent/mascot/bubble";
+import { useMascotStore } from "@/lib/agent/mascot/store";
 
 const amr = () => screen.getByRole("button", { name: "Ask Amr" });
 
@@ -94,6 +96,39 @@ describe("Amr's button", () => {
     } finally {
       now.mockRestore();
     }
+  });
+});
+
+describe("in the middle of a game", () => {
+  /** His figure is acting out this scene. */
+  function playing(scene: string) {
+    const { container } = render(<MascotAssistant />);
+    const shot = document.createElement("i");
+    shot.dataset.amrShot = `clip:scene:${scene}`;
+    container.querySelector("[data-amr-button]")!.append(shot);
+    useMascotStore.setState({ reactionQueue: [] });
+  }
+
+  it.each([
+    ["a188", /^scene:a188\.(left|right)$/],
+    ["a189", /^scene:a189\.(save|miss)$/],
+    ["a190", /^scene:a190\.found$/],
+  ])("Enter on him is a move in %s, as a tap is, and the panel stays shut", (scene, move) => {
+    playing(scene);
+    act(() => useBubbleStore.getState().show({ id: "game:hint", text: "Tap me" }));
+    for (const detail of [0, 1]) {
+      fireEvent.click(amr(), { detail });
+      expect(useMascotStore.getState().reactionQueue).toEqual([expect.stringMatching(move)]);
+    }
+    expect(useAgentStore.getState().open).toBe(false);
+    act(() => useBubbleStore.getState().dismiss());
+  });
+
+  it("Enter opens his panel, as his button says, when he isn't asking for a move", async () => {
+    playing("a189");
+    fireEvent.click(amr(), { detail: 0 });
+    expect(useAgentStore.getState().open).toBe(true);
+    await panelOpen();
   });
 });
 

@@ -1,6 +1,7 @@
 /**
  * Amr's drawn reactions: the everyday ones again, each acted out from wind-up to
- * settle on sheets of its own (docs/mascot/reaction-sheets.json, R01–R20), where
+ * settle on sheets of its own (docs/mascot/reaction-sheets.json, R01–R20, and the album's in
+ * album-clips.ts), where
  * engine/clips.ts holds one picture or borrows another gesture's cells.
  *
  * Nothing in clips.ts changes. An entry here is a second version of a reaction,
@@ -18,6 +19,7 @@
 
 import type { MascotReaction } from "@/lib/agent/mascot/store";
 import { clip, s, type Clip, type FrameRef, type PoseHold, type Step } from "./clips";
+import { ALBUM_ACTS, ALBUM_HOLDS } from "./album-clips";
 import type { MicroName } from "./reactions";
 import type { SpritePose } from "./sprite-poses";
 
@@ -361,11 +363,6 @@ export const ACT_UPGRADES: Partial<Record<DrawnReaction, Clip>> = {
     [7, 260],
     [8, 420],
   ]),
-  standUp: drawn("standUp", "idle", 17, 7, [
-    [6, 300],
-    [7, 260],
-    [8, 420],
-  ]),
   // R18: his whole body goes with it, then he looks back at you.
   pointLeft: pointing(
     "pointLeft",
@@ -434,6 +431,8 @@ export const ACT_UPGRADES: Partial<Record<DrawnReaction, Clip>> = {
     [5, 320],
     [7, 380],
   ]),
+  // The album's (A001 to A250), which come after these sheets where both draw a moment.
+  ...ALBUM_ACTS,
 };
 
 export const HOLD_UPGRADES: Partial<Record<PoseHold, Clip>> = {
@@ -450,17 +449,8 @@ export const HOLD_UPGRADES: Partial<Record<PoseHold, Clip>> = {
       [3, 760],
     ]
   ),
-  sitting: clip(
-    "drawn:hold.sitting",
-    "idle",
-    // Today's way down to the floor, then three ways of sitting there.
-    [s("rest.sit-down", 380)],
-    {
-      loop: [b(17, 1, 1500), b(17, 2, 3200), b(17, 1, 1200), b(17, 3, 3400)],
-      still: b(17, 1, 0).f,
-    }
-  ),
   peekHide: drawn("hold.peekHide", "idle", 15, 6, [[5, 170]], [[6, 2000]]),
+  ...ALBUM_HOLDS,
 };
 
 /** The idle quirks' faces: today each plays a row of another gesture. */
@@ -493,22 +483,46 @@ export const STAND_INS = {
   passTime: null,
   /** The answer has come, after a wait. */
   aha: null,
+  /** Let go from high up, or after a throw. */
+  landHard: "land",
+  landHero: "land",
+  /** A second tap, and the ones past a tickle: today they let the first one's answer play on. */
+  knock: null,
+  ticklish: null,
+  windmill: null,
+  /** A second long press on his hand. */
+  fistBump: "fingersWave",
+  /** Back at the tab after a while: once a day he's caught at it. */
+  caughtDancing: "wave",
+  /** Back after days. */
+  waited: "wave",
+  /** Woken from lying down, and from sitting up. */
+  wakeGently: "wake",
+  notSleeping: "wake",
 } as const satisfies Partial<Record<MascotReaction, MascotReaction | null>>;
 
 export type NewReaction = keyof typeof STAND_INS;
 
 /**
  * Sheets fetched ahead of the moment that calls for them, so the drawn version is
- * the one that plays: `later` once the page has settled, `near` when a pointer
- * reaches him, `rest` with the pack he yawns and sits from. The others are fetched
- * the first time their reaction comes up, while today's version plays. r13 is among
- * the first because it holds going offline, when nothing can be fetched any more.
- * `hello` is for someone back after days away: he opens his arms once a visit, so
- * there is no next time to have it ready for.
+ * the one that plays: `later` once the page has settled, `approach` as a cursor first
+ * comes his way, `near` when a pointer reaches him, `tap` with the first tap and
+ * `lift` as he's picked up; `rest` with the pack he yawns and sits from, `doze` once
+ * he's sitting, `sleep` once he's nodded off. The others are fetched the first time
+ * their reaction comes up, while today's version plays. r13 is among the first because
+ * it holds going offline, when nothing can be fetched any more. `hello` is for someone
+ * back after days away: he opens his arms once a visit, so there is no next time to
+ * have it ready for; `away` is for the moment they come back to a tab they left.
  */
 export const AHEAD = {
-  later: ["r01", "r02", "r04", "r13"],
-  near: ["r03", "r05", "r09"],
-  rest: ["r16", "r17"],
-  hello: ["r06"],
+  later: ["a002", "r01", "r02", "r04", "r13"],
+  approach: ["a085", "a086", "a094"],
+  near: ["r03", "r05", "r09", "a090", "a021", "a022"],
+  tap: ["a088", "a092"],
+  lift: ["a023", "a028", "a027", "a029", "a024", "a158", "a026", "a025", "a030"],
+  rest: ["a010", "r16", "r17"],
+  doze: ["a117", "a118", "a122"],
+  sleep: ["a119", "a120", "a121", "a123", "a124"],
+  hello: ["r06", "a126"],
+  away: ["a125"],
 } as const;

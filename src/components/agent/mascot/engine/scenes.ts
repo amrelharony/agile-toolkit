@@ -14,6 +14,7 @@
  */
 
 import { VISITOR_MOTION } from "../visitor-data";
+import { ALBUM_SCENES } from "./album-clips";
 import type { SpritePose } from "./sprite-poses";
 import { clip, s, times, type Clip, type FrameRef, type Step } from "./clips";
 import { EXPANSION_SHEETS, type ExpansionFamily } from "./expansion-table";
@@ -1466,6 +1467,7 @@ for (const { id, ms, still } of VISITOR_MOTION) {
   const steps = ms.map((duration, i) => f(id + "." + (i + 1), duration));
   LIST.push(scene(id, "idle", steps, { still: steps[still].f }));
 }
+LIST.push(...ALBUM_SCENES);
 export const SCENES: Readonly<Record<string, Clip>> = Object.fromEntries(LIST);
 
 export type SceneName = string;
@@ -1527,6 +1529,13 @@ export const HOLD_SCENES: Readonly<Record<string, "decision" | "calm">> = {
   quiet: "calm",
   // X111 holds its final pose while a confirmed presentation lasts.
   "x111.present": "calm",
+  // Rock, paper, scissors: he waits for the visitor's hand.
+  "a186.wait": "decision",
+  // On his way to another corner.
+  "travel.left": "decision",
+  "travel.right": "decision",
+  "travel.up": "decision",
+  "travel.down": "decision",
 };
 
 /** The hold that keeps a scene up (store.ts MascotHold). */

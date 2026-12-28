@@ -66,6 +66,12 @@ Amr stands in the corner of every page. The live sheet (`public/mascot/amr.*.web
 | `scripts/build-mascot-ux.py`                                                            | Takes the returned screen pictures in: one small file and one module each                       |
 | `src/components/agent/mascot/engine/reaction-clips.ts`                                  | The drawn version of each reaction, held pose and idle quirk, beat by beat                      |
 | `src/lib/agent/mascot/drawn-moments.ts`                                                 | A goodbye when his panel is shut by hand: a moment only the new sheets can show                 |
+| `docs/mascot/album-sheets.json`, `scripts/build-mascot-album.py`                        | [The album](#the-album) A001–A250: what each sheet is and how it is put right, and its builder  |
+| `scripts/mascot_profile_hair.py`                                                        | His cut seen from the side, for sheets that drew his hair as a round ball                       |
+| `src/components/agent/mascot/engine/album-clips.ts`, `album-script.ts`                  | The album's sheets of him alone, beat by beat, and how a line of beats is read                  |
+| `src/components/agent/mascot/engine/fidgets.ts`, `near.ts`, `carry.ts`                  | What he does standing about, facing a near cursor, and in the visitor's hand                    |
+| `src/lib/agent/mascot/games.ts`, `mascot-ball.tsx`                                      | Rock, paper, scissors, which hand, the goalkeeper, hide and seek; the football at his goal      |
+| `src/components/agent/mascot/engine/company/`, `mascot-company.tsx`                     | His friends from the book: who comes, when, and what they do together                           |
 
 The source sheets (`S01-faces.png` … `S10-stroll.png`, about 19 MB, and `S11-sun.png` … `S64-lights.png`, about 100 MB) are not committed. Keep the zips they came in. Twelve of them (S01, S05, S12, S14, S23, S25, S30, S33, S36, S44, S47 and S55) are now the versions from [hair round 2](AMR-HAIR-ROUND-2.md), which replace the earlier ones. 52 more are the versions from [hair round 3](AMR-HAIR-ROUND-3.md) (`AMR_Hair_Round_3_{A..E}_Reviewed.zip`). S06, S41 and S62 keep their round-1 versions, and S01, S05, S23 and S25 their round-2 ones. The five sheets where a hat or an umbrella hides his hair (S16–S18, S45 and S50) no longer have source PNGs on hand: the zip of the context sheets is gone, so rebuilds keep their shipped packs (below).
 
@@ -245,7 +251,7 @@ Where each one plays is in [expansion-triggers.md](expansion-triggers.md). A sce
 
 **The reader, the guides and the cast** play on real events too, each on its event's success branch only, once he's on screen and its pack ships (`playEventScene` in `lib/agent/mascot/event-scenes.ts`, the scenes named once in `EVENT_SCENES`). On the comics: a flashcard turned to its lesson (X004, the first time on a visit), a story's link shared or copied (X006, once a visit), each guestbook note the server takes in, at most three an hour (`x016.sent`, which stops before he presents the page, since the note waits for approval; the form opts out of the fist pump a submitted form gets, `data-mascot-outcome`), the first love given or Seen this at work answer on a story (`x017.card`, the card brought to the slot and never dropped in, ending on beat 5 since beat 6 is drawn wrong, once a visit between the two), and a read reaching a milestone itself, the tenth story or the first of a fourth week running (X015, in place of Comic to Action). Which Colleague's result plays X005 for each person, a Squad Session started X021. Dragged from the bottom right to the bottom left, the one move its sheet draws, he plays X108 once he has landed (any other drop just lands), and the visitor switching the sounds off plays X109 (`use-mute-scene.ts`; never the stored choice loading), each once a page. Nine cast encounters play in their tools' rows. Six sit beside the scene the action already plays, one picked at random: a DoD criterion added (X085), a flaky test fixed (X090), an async update posted (X094), a riskiest assumption's test created (`x095.setup`, which stops before the untested cart crosses), a debt item resolved (X099) and a retro action done (X100). Three are the only scene their action plays: a flaky test quarantined (X103), a measured result recorded (X097; a result cleared is logged apart, `result_cleared`, and plays nothing) and a closed sprint's leftovers sent back to the backlog (X104). X111 (its board reads as a flag) and X112 (no unsolicited lesson) stay bound to nothing.
 
-The visitor asks for one in **the Scenes tab** (`scenes-tab.tsx`), behind the clapperboard in his panel's header, for the owner and every visitor alike. It lists the companion stories, then the six families under their headings, each scene a button with its thumbnail from the atlas and its title, and a filter by title on top. Only scenes whose packs ship are listed. A tap plays the scene at once and closes the panel so he's in view: with reduced motion he shows its still, and Quiet silences his speech, not a scene asked for. It goes through `galleryScene` in `engine/scenes.ts`, which plays X112 as `x112.filter` (the filter moment, without its reset) and every other pack as itself. The tab is its own chunk, loaded with `next/dynamic` when it first opens, so its code, the titles and the atlas cost nothing until then. The tool finder stays mounted under it, hidden, so what was typed there is still there after. When his figure can't load, the clapperboard isn't offered, since no one could act a scene out.
+The visitor asks for one in **the Scenes tab** (`scenes-tab.tsx`), behind the clapperboard in his panel's header, for the owner and every visitor alike. It lists his friends' visits, the games and what the album taught him ([the album](#the-album)), then the companion stories and the six families under their headings, each scene a button with its thumbnail from an atlas and its title, and on top a filter by title or by a friend's name. Only scenes whose packs ship are listed. A scene that needs the bottom of the screen, or its edge beside him, says so instead of playing where he hasn't got it. A tap plays the scene at once and closes the panel so he's in view: with reduced motion he shows its still, and Quiet silences his speech, not a scene asked for. It goes through `galleryScene` in `engine/scenes.ts`, which plays X112 as `x112.filter` (the filter moment, without its reset) and every other pack as itself. The tab is its own chunk, loaded with `next/dynamic` when it first opens, so its code, the titles and the atlas cost nothing until then. The tool finder stays mounted under it, hidden, so what was typed there is still there after. When his figure can't load, the clapperboard isn't offered, since no one could act a scene out.
 
 ## Reaction sheets
 
@@ -285,6 +291,57 @@ Each file needs its sheet's code in its name (`R07.png`). Two files with one cod
 Nine reactions are new. Five replace a borrowed gesture and play that gesture, drawn if its sheet is in, until their own is (`STAND_INS`): going offline, coming back online, someone back after days away, a second thanks, and a rare unlock. One plays nothing until then (`lib/agent/mascot/drawn-moments.ts`): a goodbye when his panel is shut by hand, at most once a minute, which never queues up behind another reaction. The other three were for waiting on an answer in his AI chat, removed in December 2026: the gathered-fingertips "one moment", passing the time, and the idea landing. Nothing starts them now, though the idea landing still plays inside some scenes.
 
 His pen marks (`mascot-ink.tsx`) are placed by hand for each cell, so the drawn versions have their own, under the clip's name (`drawn:wink`). The idea landing has one too. The lid painted over today's wink isn't needed: the drawn wink closes his own eye.
+
+## The album
+
+250 sheets, A001–A250 (`album-sheets.json`), 2,000 frames, taken in on 28 December 2026. They are what he does between things, and who he does it with: the 29 colleagues from the book now walk in on him.
+
+| Kind            | Sheets | What they are                                                                                    | Where they go                      |
+| --------------- | ------ | ------------------------------------------------------------------------------------------------ | ---------------------------------- |
+| `solo`          | 84     | Amr alone: breathing, fidgets, walks, being carried and dropped, the screen's edges, small games | Packs of his, in `mascot-packs.ts` |
+| `walk`          | 29     | One colleague coming in                                                                          | Stage sheets                       |
+| `alive`         | 29     | The same one standing there: breathes, blinks, does something of its own                         | Stage sheets                       |
+| `you`           | 29     | The same one and the visitor: looks up, is tapped, lifted, dropped                               | Stage sheets                       |
+| `duo`           | 59     | Amr and a colleague have a moment                                                                | Stage sheets                       |
+| `pair`, `group` | 20     | Two colleagues he watches, and six crowds                                                        | Stage sheets                       |
+
+The brief they were drawn from holds the book's private character art, so it is kept outside this repo; the spec has each sheet's title, kind, who is on it and how it is put right, never its prompt.
+
+```bash
+python -I scripts/build-mascot-album.py <sheets folder> --record --align --preview <scratch folder>
+python -I scripts/build-mascot-album.py --thumbs
+python -I scripts/build-mascot-album.py --check
+npx prettier --write docs/mascot/album-sheets.json
+```
+
+The script's own header says what it puts right and which key of the spec does it. Two things are worth knowing before touching a sheet:
+
+- **What stands still must stand still.** Every slot is drawn a few pixels off the last. `--align` measures how far each one has to move so his shoes (or the collar he hangs from, or his head when he walks) stay put, and writes it as `shift`; look at the preview, and say `hold` or `nudge` where the measure is fooled.
+- **A stage sheet is one picture of everybody on it.** While it plays, Amr's own figure and the friend's step out of it, so the scene's first and last pictures have to land on where the two were standing. `x` in the spec and `in`, `out` and `size` in `engine/company/scripts.ts` are that fit, made by laying the friend's own standing picture over the scene.
+
+**How he moves now** (`engine/album-clips.ts`). Sheets of him alone are ordinary clips and scenes. A line such as `"1-2:120 [3:90 4:90]x2 8:600"` is the beats of a sheet: picture, milliseconds, repeats (`engine/album-script.ts`). Standing about he breathes and shifts his weight (`engine/fidgets.ts`), he faces the cursor when it comes near (`engine/near.ts`), and a carry has a drawing for how it goes: up, hanging, swung, held to an edge (`engine/carry.ts`). Sent to another corner with the arrow keys, he runs, climbs or comes down under an umbrella; his sheets for both ways are sent for when the keys land on him. Two things may take him off his spot: a scene in `ROAMING`, and a visit. Whatever else he does he does standing on it, and he always walks or eases back, never jumps.
+
+**Who comes, and when** (`engine/company/`):
+
+| File              | What it does                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gate.ts`         | The door. Whether anybody may drop in now, and the call that asks them. The only file of these the page loads at first                      |
+| `choose.ts`       | Which scene: strangers first, one that suits the page or the hour, nothing seen lately; pairs and crowds only of people the visitor has met |
+| `scripts.ts`      | The 29 of them (how each walks, stands and answers) and every scene, beat by beat                                                           |
+| `visit.ts`        | One visit from the first step in to the last step out, as a clockwork with no page in it: enter, meet, act, stay, leave, home               |
+| `actor.ts`        | One friend on its feet: walking (its steps match the ground), standing, tapped, carried, falling                                            |
+| `puppet.ts`       | The string between a visit and Amr's sprite, so the two stay in step to the picture                                                         |
+| `stage-sheets.ts` | Generated: each sheet's file, cell and where everybody's feet are                                                                           |
+
+`mascot-company.tsx` draws them on a layer of its own just behind him, over the page and never in its way: it takes no clicks except on a friend standing where nothing of the page's is underneath.
+
+- They drop in when nothing has happened for a while, two and a half minutes apart at least, and only from his own edge of the screen. He makes room if there isn't any.
+- Nobody comes uninvited in Quiet, in Focus, in the quiet hours, with reduced motion, on a slow or metered connection, while he hangs from the header, or where they'd stand on something of the page's.
+- A tap on him, a carry, his panel, a key, a long scroll or another page ends a visit: they hurry off. Somebody the visitor asked for who hasn't come in yet still comes, to wherever he is by then, and steps up with him when he makes way for a control of the page's.
+- With a friend beside him his small answers wait: to a box ticked or a paste, to a quick mouse, to the phone tipped or turned. News of the visitor's (the connection gone, a form that won't go) doesn't, and neither does a shake.
+- Six crowds have moments of their own: the nap when he has been asleep a while, looking busy when the visitor comes back to the tab, one photo every fifth day of theirs, the rope and the biscuit among the ordinary visits, and a bow after a legendary moment.
+- The Scenes tab lists them first, under **Friends who drop in**, **Two friends and Amr watching** and **Everybody together**, and plays one at any hour, met before or not. With reduced motion that is one picture, held for five seconds.
+- Whom the visitor has met is in his memory (`mascot_memory`, this browser only).
 
 ## Screen pictures
 
@@ -376,7 +433,7 @@ He has a little inner state (`src/lib/agent/mascot/brain/state.ts`): five drives
 
 The mood the sprite plays at follows it too, but the hour alone never slows him down.
 
-What he remembers between visits (`memory.ts`) is one small entry in this browser's localStorage, `mascot_memory`: the first and latest day, how many days and how many running, a few counters and the last thirty things he did. It is never sent anywhere. A backup file carries it, so he knows the visitor again in the browser where they restore it; a file from before backups carried it leaves that browser's own memory as it is. "Clear data on this browser" forgets it. Someone back after a day or more gets a wave; a third or seventh day running, a cheer.
+What he remembers between visits (`memory.ts`) is one small entry in this browser's localStorage, `mascot_memory`: the first and latest day, how many days and how many running, a few counters, the last thirty things he did, the friends the visitor has met (`friends`) and the last day they caught him at something while the tab was away (`caughtOn`). It is never sent anywhere. A backup file carries it, so he knows the visitor again in the browser where they restore it; a file from before backups carried it leaves that browser's own memory as it is. "Clear data on this browser" forgets it. Someone back after a day or more gets a wave; a third or seventh day running, a cheer.
 
 On a touch screen he had nothing to look at, since his eyes followed the cursor. Now (`engine/attention.ts`) a finger on the screen has his eye, then the phone's tilt, then a field the visitor steps into, then the way the page is scrolled.
 
@@ -386,11 +443,13 @@ On a touch screen he had nothing to look at, since his eyes followed the cursor.
 
 He can say a short line in a bubble beside him (`mascot-bubble.tsx`; every line is in `src/lib/agent/mascot/lines.ts`). How much he says follows Settings › Notifications (`say.ts`):
 
-| Level    | He says                                                     |
-| -------- | ----------------------------------------------------------- |
-| Quiet    | nothing                                                     |
-| Balanced | his offer to feel the phone, "Need a hand?", "Welcome back" |
-| Lively   | those, and "3 days running", "Time to stretch?"             |
+| Level    | He says                                                                                    |
+| -------- | ------------------------------------------------------------------------------------------ |
+| Quiet    | nothing                                                                                    |
+| Balanced | his offer to feel the phone, "Need a hand?", "Welcome back", how to play a game he started |
+| Lively   | those, and "3 days running", "Time to stretch?"                                            |
+
+A game the visitor asks for (`games.ts`) says its lines at any level: they are how it's played. While he asks for a tap, Enter and Space play too, and hear how it went; at any other time they open his panel.
 
 Never in Focus or the quiet hours. A bubble waits while a moment chip or his panel is up.
 

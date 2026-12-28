@@ -1,7 +1,8 @@
 /**
  * Mascot taps (docs/mascot/AMR-ART-BRIEF.md, S04): a tap on his tummy is a poke
  * (he giggles), a tap on his head a pat (he leans into it, toward that side);
- * three taps in quick succession tickle him, seven make him dizzy. Taps earn no
+ * two taps and he knocks back, three in quick succession tickle him, more leave him
+ * helpless, then wave the white flag, and seven make him dizzy. Taps earn no
  * XP: XP rewards finished work, not input. Each tap answers at once instead of queuing behind the last,
  * so a burst never backs up. Ported from the vanilla mascot's multi-click
  * escalation (handleMascotInteraction 3564-3581); the panel's toggle is the caller's.
@@ -46,13 +47,25 @@ export interface ClickHooks {
   temperament?(): Temperament;
   /** Tell his mind what happened to him. */
   feel?(event: BrainEvent): void;
+  /** Whether an answer that's only drawn is in (engine/drawn-ready.ts). Asking fetches it. */
+  ready?(r: MascotReaction): boolean;
   now?: () => number;
 }
 
 /** Taps further apart than this start a new count. */
 const BURST_MS = 1000;
+export const KNOCK_TAPS = 2;
 export const TICKLE_TAPS = 3;
+/** Past the tickle, for whoever goes on: he doubles up, then his arms go round. */
+export const TICKLISH_TAPS = 4;
+export const WINDMILL_TAPS = 6;
 export const DIZZY_TAPS = 7;
+
+const BETWEEN: Readonly<Record<number, MascotReaction>> = {
+  [KNOCK_TAPS]: "knock",
+  [TICKLISH_TAPS]: "ticklish",
+  [WINDMILL_TAPS]: "windmill",
+};
 
 export interface ClickInteraction {
   onClick(zone?: Zone, side?: Side): void;
@@ -112,8 +125,12 @@ export function createClickInteraction(hooks: ClickHooks): ClickInteraction {
       } else {
         poke();
       }
+    } else {
+      // Drawn answers for the taps between, once they're in; until then, and on the
+      // others, the reaction already playing carries on.
+      const more = BETWEEN[count];
+      if (more && hooks.ready?.(more)) hooks.playNow(more);
     }
-    // Taps 2 and 4–6 let the reaction already playing carry on.
   }
 
   return {

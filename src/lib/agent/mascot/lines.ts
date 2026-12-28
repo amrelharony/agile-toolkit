@@ -41,5 +41,33 @@ export const streakLine = (days: number): string => `${days} days running`;
 /** When someone seems stuck: tapping it opens his panel. */
 export const HELP_OFFER = "Need a hand?";
 
+/** Rock, paper, scissors, when the visitor asks for a game (games.ts). */
+export const GAME_LINES = {
+  ask: "Rock, paper, scissors. Your hand?",
+  rock: "Rock",
+  paper: "Paper",
+  scissors: "Scissors",
+  yours: "You win this one",
+  his: "That one's mine",
+  draw: "Same hand",
+  again: "Again",
+} as const;
+
+/** What a tap does while he's in the middle of one of his own games. */
+export const GAME_HINTS: Readonly<Record<string, string>> = {
+  a188: "Which hand? Tap me",
+  a189: "Tap left or right to shoot",
+  a190: "Hide! Tap me to be found",
+};
+
+/** How a game went, for whoever played by the keyboard and may not see it. */
+export const GAME_RESULTS: Readonly<Record<string, string>> = {
+  "a188.left": "The ball was on the left",
+  "a188.right": "The ball was on the right",
+  "a189.save": "Amr saved it",
+  "a189.miss": "Goal",
+  "a190.found": "You found Amr",
+};
+
 /** After a long stretch of work without a break. */
 export const STRETCH_OFFER = "Time to stretch?";

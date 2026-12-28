@@ -19,8 +19,6 @@ vi.mock("@/components/agent/mascot/mascot-packs", async (importOriginal) => {
       src: `/mascot/amr-${s.pack}.00000000.webp`,
       src2x: `/mascot/amr-${s.pack}@2x.00000000.webp`,
       frames: 8,
-      bytes: 1,
-      bytes2x: 1,
     };
     s.slots.forEach((x, i) => (FRAMES[x.id] = [s.pack, i]));
   }
@@ -78,7 +76,8 @@ describe("picking a version", () => {
   it("plays the drawn one once it's loaded, for a clip and for a live row alike", () => {
     expect(actVersion("poke", input).clip?.name).toBe("drawn:poke");
     expect(actVersion("wave", input).clip?.name).toBe("drawn:wave");
-    expect(actVersion("dizzy", input).clip?.name).toBe("dizzy"); // no drawn version
+    expect(actVersion("dizzy", input).clip?.name).toBe("drawn:dizzy"); // the album's
+    expect(actVersion("confused", input).clip?.name ?? "").not.toMatch(/^drawn:/); // none
   });
 
   it("plays today's while the drawn one is fetched for the next time", () => {
@@ -160,7 +159,8 @@ describe("picking a version", () => {
     for (const r of ["goodbye", "hangOn", "passTime", "aha", "offline"] as const) {
       expect(reactionPlays(r), r).toBe(true);
     }
-    expect(ahead("near")).toEqual(["r03", "r05", "r09"]);
+    expect(ahead("near").filter(isDrawnPack)).toEqual(["r03", "r05", "r09"]);
+    expect(ahead("near")).toContain("a090"); // his palm, for a hand that stays on him
   });
 });
 

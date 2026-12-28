@@ -97,6 +97,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type LazyExoticComponent,
@@ -104,6 +105,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import dynamic from "next/dynamic";
 import { Clapperboard } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -127,6 +129,12 @@ import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { canFeelPhone, feelsPhone } from "./engine/interactions/sensors";
 import { installKonami } from "./engine/customization/commands";
 import { followUp, sceneOfShot } from "./engine/scene-taps";
+import { companyNeeded, onCompanyNeeded } from "./engine/company/gate";
+import { putAtHome } from "./engine/at-home";
+import { drawnReady } from "./engine/drawn-ready";
+import type { TravelWay } from "./engine/album-clips";
+import { gameAsks, gameTap, watchGames } from "@/lib/agent/mascot/games";
+import { GAME_RESULTS } from "@/lib/agent/mascot/lines";
 import { EVENT_SCENES, sceneReaction } from "./engine/scenes";
 import { MascotBubble } from "./mascot-bubble";
 import { MotionInvite, allowMotion } from "./motion-invite";
@@ -215,12 +223,20 @@ export type Corner = MascotCorner;
 
 /** Which toolkit scenes exist yet (their sheets shipped). Stable, for the hook. */
 const sceneShipped = (scene: string) => shippedScene(scene) !== undefined;
+/** And which of them could play right now. Asking for one fetches it for the next time. */
+const sceneLoaded = (scene: string) => drawnReady(sceneReaction(scene));
 
 // His sizes and the gaps that place him and his panel live in amr-geometry.ts.
 /** Taps closer together than this are play (a tickle), not a request for the panel. */
 const TAP_TOGGLE_GAP_MS = 600;
 /** Let go faster than this (px/s), he's thrown rather than dropped. */
 const THROW_SPEED = 1100;
+/** Dropped from further off than this (px), he lands hard. */
+const HARD_LANDING_PX = 320;
+/** And one throw in this many ends like a superhero's. */
+const HERO_LANDINGS = 4;
+/** Pushed this far (px) past the side of the screen, he's squashed against it. */
+const PUSH_PX = 10;
 /** He points at the panel when it opens, at most this often. */
 const POINT_AT_PANEL_MS = 60_000;
 
@@ -286,6 +302,87 @@ function glideFrom(el: HTMLElement | null, from: DOMRect | null): void {
     [{ translate: `${dx.toFixed(1)}px ${dy.toFixed(1)}px` }, { translate: "0px 0px" }],
     GLIDE
   );
+}
+
+/** How fast he goes from corner to corner on his own feet, px/s, and no longer than this. */
+const TRAVEL_SPEED = { across: 760, up: 420, down: 640 } as const;
+const TRAVEL_MAX_MS = 2200;
+
+/** The way from one corner to the next: along an edge or up and down it, never both. */
+function wayBetween(from: Corner, to: Corner): TravelWay | null {
+  const across = amrSide(from) !== amrSide(to);
+  const along = amrEdge(from) !== amrEdge(to);
+  if (across === along) return null;
+  if (along) return amrEdge(to) === "top" ? "up" : "down";
+  // Along the header he'd be walking on air.
+  if (amrEdge(from) === "top") return null;
+  return amrSide(to) === "right" ? "right" : "left";
+}
+
+/**
+ * Sent to another corner with the arrow keys he goes there himself: jogs across, climbs
+ * the side of the screen, or comes down on his umbrella. Null when it can't be shown
+ * (the sheets aren't in yet, less motion is asked for), and he glides as the panel does.
+ * `then` runs once he's there, if nothing stopped him on the way; what it returns does.
+ */
+function travelFrom(
+  el: HTMLElement | null,
+  from: DOMRect | null,
+  way: TravelWay | null,
+  then: () => void
+): (() => void) | null {
+  if (!el || !from || !way || prefersReducedMotion() || typeof el.animate !== "function")
+    return null;
+  const going = `scene:travel.${way}` as const;
+  const arriving = `scene:arrive.${way}` as const;
+  // Ask for both, so whichever is missing is on its way.
+  const ready = [drawnReady(going), drawnReady(arriving)];
+  if (ready.includes(false)) return null;
+  const to = el.getBoundingClientRect();
+  const dx = from.left - to.left;
+  const dy = from.top - to.top;
+  const far = Math.hypot(dx, dy);
+  if (far < 40) return null;
+  const speed = TRAVEL_SPEED[way === "up" || way === "down" ? way : "across"];
+  const duration = Math.min(TRAVEL_MAX_MS, (far / speed) * 1000);
+  const mascot = useMascotStore.getState();
+  mascot.setHold(going, true);
+  const anim = el.animate(
+    [{ translate: `${dx.toFixed(1)}px ${dy.toFixed(1)}px` }, { translate: "0px 0px" }],
+    { duration, easing: "linear" }
+  );
+  let arrived = false;
+  const arrive = (played: boolean) => {
+    if (arrived) return;
+    arrived = true;
+    clearTimeout(late);
+    mascot.setHold(going, false);
+    if (played) mascot.playNow(arriving);
+  };
+  anim.onfinish = () => {
+    if (arrived) return;
+    arrive(true);
+    then();
+  };
+  anim.oncancel = () => arrive(false);
+  // A background tab can stall the animation; he arrives regardless.
+  const late = setTimeout(() => arrive(false), duration + 400);
+  return () => {
+    arrive(false);
+    anim.cancel();
+  };
+}
+
+/** The keys are on him: the sheets for both ways he can go from here, before he's sent. */
+function packForTravel(from: Corner): void {
+  if (prefersReducedMotion()) return;
+  for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]) {
+    const to = cornerAfterKey(from, key);
+    const way = to && wayBetween(from, to);
+    if (!way) continue;
+    drawnReady(`scene:travel.${way}`);
+    drawnReady(`scene:arrive.${way}`);
+  }
 }
 
 /**
@@ -1454,6 +1551,12 @@ const ScenesTab = dynamic(
   }
 );
 
+// His friends, their stage and their sheets: only once somebody is let in (engine/company/gate.ts).
+const MascotCompany = dynamic(
+  part(() => import("./mascot-company"), { quiet: true }),
+  { ssr: false }
+);
+
 export function MascotAssistant({
   loadSprite = importSprite,
 }: {
@@ -1499,6 +1602,7 @@ export function MascotAssistant({
   // button doesn't come and go each time his figure is tried again.
   const noFigure = figure.failedOnce && !showFigure;
   const Sprite = spriteFor(loadSprite);
+  const hasCompany = useSyncExternalStore(onCompanyNeeded, companyNeeded, () => false);
 
   // Amr's scenes cover the tool finder, which stays mounted under them, so a
   // search typed there is kept. With no figure there is no one to act them out.
@@ -1518,18 +1622,20 @@ export function MascotAssistant({
       sound: () => playMascotSound("click"),
       temperament: () => getMind().brain.temperament(),
       feel,
+      ready: drawnReady,
     });
   }
   const touchRef = useRef<ReturnType<typeof createTouchInteraction> | null>(null);
   if (!touchRef.current) {
     touchRef.current = createTouchInteraction({
       playNow: (r) => {
-        if (r === "highFive") feel("highFive");
+        if (r === "highFive" || r === "fistBump") feel("highFive");
         else if (r === "patLeft" || r === "patRight") feel("pat");
         useMascotStore.getState().playNow(r);
       },
       hold: (h, on) => useMascotStore.getState().setHold(h, on),
       sound: () => playMascotSound("click"),
+      ready: drawnReady,
     });
   }
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -1590,6 +1696,19 @@ export function MascotAssistant({
     // its family (the ball bounced, then kicked) instead of the usual giggle.
     const shot = buttonRef.current?.querySelector<HTMLElement>("[data-amr-shot]")?.dataset.amrShot;
     const playing = sceneOfShot(shot);
+    // In the middle of a game, a tap on him is the visitor's move, not a word for the panel.
+    // Enter and Space play too while he asks for it, and hear how it went; where a side
+    // counts, it's a toss of a coin. Else they open the panel, as his button says.
+    const at = p ? side : Math.random() < 0.5 ? "left" : "right";
+    const move = playing && (p || gameAsks()) ? gameTap(playing, at) : null;
+    if (move) {
+      if (!p && GAME_RESULTS[move]) announce(GAME_RESULTS[move]);
+      playMascotSound("click");
+      feel("played");
+      useMascotStore.getState().playNow(sceneReaction(move));
+      lastTapRef.current = Date.now();
+      return;
+    }
     const next = playing ? followUp(playing, sceneShipped, recentlyDid()) : null;
     if (next) {
       playMascotSound("click");
@@ -1702,22 +1821,30 @@ export function MascotAssistant({
   // that side from now on. Where the panel (and, after a move, he) stood is
   // kept for the glide below; a drop has its own flight for him.
   const announce = useAnnounce();
-  const glideRef = useRef<{ panel: DOMRect | null; amr: DOMRect | null } | null>(null);
+  const glideRef = useRef<{
+    panel: DOMRect | null;
+    amr: DOMRect | null;
+    way: TravelWay | null;
+  } | null>(null);
   const moveAmr = (next: Corner, how: "drop" | "menu" | "key") => {
     const moves = next !== placed || nudge.lift !== 0;
     if (moves) {
       glideRef.current = {
         panel: panelRef.current?.getBoundingClientRect() ?? null,
         amr: how === "drop" ? null : (buttonRef.current?.getBoundingClientRect() ?? null),
+        // By the keys and with nothing open beside him, he makes his own way there.
+        way: how === "key" && !open && showFigure ? wayBetween(placed, next) : null,
       };
     }
     setCorner(next);
     // A real change, and the one X108 draws: from the bottom right where he
     // stood (where a step aside had put him counts) to the bottom left. A drop
-    // waits for his landing (with reduced motion there's none to wait for);
-    // Move Amr and a key have no landing, so it plays at once.
+    // waits for his landing (with reduced motion there's none to wait for), a
+    // key for him to get there; Move Amr has neither, so it plays at once.
+    cornerScene.current.pending = false;
     if (placed === "bottomRight" && next === "bottomLeft") {
-      if (how === "drop" && flightRef.current) cornerScene.current.pending = true;
+      if ((how === "drop" && flightRef.current) || glideRef.current?.way)
+        cornerScene.current.pending = true;
       else playCornerScene();
     }
     resetNudge();
@@ -1734,7 +1861,14 @@ export function MascotAssistant({
     // An arrow on a button would only scroll the page under him.
     e.preventDefault();
     if (e.repeat) return;
+    packForTravel(next);
     moveAmr(next, "key");
+  };
+  /** Takes him off his feet wherever he is on his way: nothing is left of the walk. */
+  const travelRef = useRef<(() => void) | null>(null);
+  const stopTravel = () => {
+    travelRef.current?.();
+    travelRef.current = null;
   };
   // The glide (FLIP): once the panel and he are drawn at the new corner, each
   // slides there from where it stood. It snaps under reduced motion (glideFrom
@@ -1743,8 +1877,14 @@ export function MascotAssistant({
     const from = glideRef.current;
     glideRef.current = null;
     if (!from) return;
+    // Sent on before he got there: he sets off again from where he'd come to.
+    stopTravel();
+    if (from.amr) putAtHome();
     glideFrom(panelRef.current, from.panel);
+    travelRef.current = travelFrom(buttonRef.current, from.amr, from.way, playPendingCornerScene);
+    if (travelRef.current) return;
     glideFrom(buttonRef.current, from.amr);
+    if (from.way) playPendingCornerScene();
   }, [placed, nudge.lift]);
   // Removes the active drag's document listeners (called on pointerup, on a new
   // drag, or on unmount) so they never leak past an in-progress drag.
@@ -1764,6 +1904,11 @@ export function MascotAssistant({
     if (cornerScene.current.playedOn === page) return;
     if (playEventScene(EVENT_SCENES.corner)) cornerScene.current.playedOn = page;
   };
+  const playPendingCornerScene = () => {
+    if (!cornerScene.current.pending) return;
+    cornerScene.current.pending = false;
+    playCornerScene();
+  };
   // Dropped or thrown: he flies from where he was let go to his corner, then lands.
   const flightRef = useRef<{ left: number; top: number; thrown: boolean } | null>(null);
   useIsomorphicLayoutEffect(() => {
@@ -1773,16 +1918,18 @@ export function MascotAssistant({
     const mascot = useMascotStore.getState();
     const hold = flight.thrown ? "flying" : "falling";
     let landed = false;
-    const land = () => {
+    const land = (far = 0) => {
       if (landed) return;
       landed = true;
       mascot.setHold(hold, false);
-      mascot.playNow("land");
+      // On his feet; flat on them from high up; now and then, after a throw, on one knee.
+      const hero = flight.thrown && Math.random() * HERO_LANDINGS < 1;
+      const hard = !flight.thrown && far > HARD_LANDING_PX;
+      if (hero && drawnReady("landHero")) mascot.playNow("landHero");
+      else if (hard && drawnReady("landHard")) mascot.playNow("landHard");
+      else mascot.playNow("land");
       // After the landing, never over it.
-      if (cornerScene.current.pending) {
-        cornerScene.current.pending = false;
-        playCornerScene();
-      }
+      playPendingCornerScene();
     };
     const el = buttonRef.current;
     if (!el || typeof el.animate !== "function") return land();
@@ -1802,12 +1949,12 @@ export function MascotAssistant({
     });
     const duration = Math.min(700, 240 + dist * 0.45);
     const anim = el.animate(keyframes, { duration, easing: "linear" });
-    anim.onfinish = land;
-    anim.oncancel = land;
+    anim.onfinish = () => land(dist);
+    anim.oncancel = () => land(dist);
     // A background tab can stall the animation; he lands regardless (once).
     setTimeout(() => {
       anim.cancel();
-      land();
+      land(dist);
     }, duration + 250);
   }, [corner, dragPos]);
 
@@ -1843,9 +1990,14 @@ export function MascotAssistant({
       { x: e.clientX, y: e.clientY, t: performance.now() },
     ];
     let vx = 0;
+    let vy = 0;
     const onMove = (ev: PointerEvent) => {
-      if (!moved && Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y) > 8) {
+      const taken = !moved && Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y) > 8;
+      if (taken) {
         moved = true;
+        // Caught on his way somewhere: he's in the hand now, not half a screen from it.
+        cornerScene.current.pending = false;
+        stopTravel();
         touch?.dragStart();
         feel("carried");
       }
@@ -1858,14 +2010,25 @@ export function MascotAssistant({
         left: Math.max(seen.rail, Math.min(seen.width - w, ev.clientX + offset.x)),
         top: Math.max(minTop, Math.min(maxTop, ev.clientY + offset.y)),
       };
-      setDragPos(last);
+      // Out of his corner, or off a walk, and into the hand in one go: no frame in between.
+      if (taken) flushSync(() => setDragPos(last));
+      else setDragPos(last);
       // He hangs from the collar and swings with the drag's sideways speed.
       const t = performance.now();
       const prev = samples[samples.length - 1];
       const dt = Math.max(t - prev.t, 1);
       vx = vx * 0.6 + ((ev.clientX - prev.x) / dt) * 1000 * 0.4;
+      vy = vy * 0.6 + ((ev.clientY - prev.y) / dt) * 1000 * 0.4;
+      const left = ev.clientX + offset.x;
+      const against =
+        left < seen.rail - PUSH_PX
+          ? ("left" as const)
+          : left > seen.width - w + PUSH_PX
+            ? ("right" as const)
+            : null;
       samples = [...samples.filter((s) => t - s.t < 100), { x: ev.clientX, y: ev.clientY, t }];
-      useMascotStore.getState().setDrag(vx);
+      useMascotStore.getState().setDrag(vx, { vy, against });
+      if (taken) putAtHome();
     };
     const onUp = () => {
       dragCleanupRef.current?.(); // removes all three listeners + nulls the ref
@@ -1984,7 +2147,8 @@ export function MascotAssistant({
   }, [open, motionNotice]);
 
   // React to finished tool actions, for visitors and the owner alike.
-  useMascotToolReactions(sceneShipped);
+  useMascotToolReactions(sceneShipped, sceneLoaded);
+  useEffect(watchGames, []);
   // Cheer once when a rare moment plays (lib/notify/moment-scheduler.ts).
   useMascotCelebrationReactions();
   // Turned down to Quiet by the visitor: he covers his bell and settles while it lasts.
@@ -2150,6 +2314,12 @@ export function MascotAssistant({
 
   return (
     <>
+      {/* Under his panel and behind him: whoever comes to see him. */}
+      {hasCompany && showFigure && (
+        <ErrorBoundary name="Amr's friends" fallback={() => null}>
+          <MascotCompany buttonRef={buttonRef} width={figureBox.w} />
+        </ErrorBoundary>
+      )}
       {open && (
         // The dialog takes Escape from inside it (panelEscape) in a React
         // handler, so the fields in it, React handlers too, have had theirs
@@ -2298,7 +2468,10 @@ export function MascotAssistant({
         onPointerDown={onPointerDown}
         onPointerEnter={reachForAmr}
         onTouchStart={reachForAmr}
-        onFocus={reachForAmr}
+        onFocus={(e) => {
+          reachForAmr();
+          if (showFigure && e.currentTarget.matches(":focus-visible")) packForTravel(placed);
+        }}
         onContextMenu={(e) => showFigure && e.preventDefault()}
         // One name in every state (the panel has its own Close button);
         // aria-expanded carries the state, and aria-controls names the panel

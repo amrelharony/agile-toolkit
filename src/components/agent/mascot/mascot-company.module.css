@@ -1,0 +1,59 @@
+/* The stage his friends come out on (mascot-company.tsx): over the page and behind him,
+   from the app's rail to the screen's edge, so they step out from behind either. It takes
+   no clicks; a friend's own figure does, while it stands there. */
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity 0.16s linear;
+}
+.guest,
+.guestRope,
+.guestTreat {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+}
+.guest {
+  background-repeat: no-repeat;
+  will-change: transform;
+}
+.guestHit {
+  position: absolute;
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.guestHit:active {
+  cursor: grabbing;
+}
+/* The rest of the rope they pull at, and the biscuit they can't reach, in the album's ink. */
+.guestRope {
+  height: 6px;
+  margin-bottom: -3px;
+  transform-origin: 0 50%;
+  border: 1.5px solid #3a2416;
+  border-radius: 3px;
+  background: repeating-linear-gradient(115deg, #e39a45 0 5px, #b8702a 5px 7px);
+}
+.guestTreat {
+  border: 1.5px solid #3a2416;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 36%, #a65f1e 0 9%, transparent 10%),
+    radial-gradient(circle at 64% 30%, #a65f1e 0 8%, transparent 9%),
+    radial-gradient(circle at 60% 66%, #a65f1e 0 9%, transparent 10%),
+    radial-gradient(circle at 32% 70%, #a65f1e 0 7%, transparent 8%), #f0a63c;
+}
+.guestTreat::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  width: 1.5px;
+  height: 100vh;
+  background: #3a2416;
+}

@@ -19,6 +19,8 @@ export const MEMORY_VERSION = 1;
 export const RECENT_KEPT = 30;
 /** How many different counters are kept (the most used survive). */
 const COUNTS_KEPT = 24;
+/** More colleagues than there are in the book: the list isn't ours. */
+const FRIENDS_KEPT = 40;
 /** Refuse a stored value larger than this: it isn't ours. */
 const MAX_BYTES = 8192;
 
@@ -36,6 +38,10 @@ export interface MascotMemory {
   counts: Record<string, number>;
   /** The last things he did, oldest first: reactions and scenes by name. */
   recent: string[];
+  /** Which of the book's colleagues have come by while they were here (engine/company). */
+  friends?: string[];
+  /** The local day they last caught him dancing. */
+  caughtOn?: string;
 }
 
 /** How a visit begins, from what he remembers. */
@@ -90,7 +96,12 @@ export function loadMemory(storage: Store | null): MascotMemory | null {
       if (typeof n === "number" && Number.isFinite(n) && n > 0)
         counts[k.slice(0, 40)] = Math.floor(n);
     }
+    const friends = Array.isArray(m.friends)
+      ? m.friends.filter((s): s is string => typeof s === "string").slice(0, FRIENDS_KEPT)
+      : [];
     return {
+      ...(friends.length ? { friends } : {}),
+      ...(typeof m.caughtOn === "string" && DAY.test(m.caughtOn) ? { caughtOn: m.caughtOn } : {}),
       v: MEMORY_VERSION,
       firstDay: m.firstDay,
       lastDay: m.lastDay,
@@ -146,6 +157,13 @@ export function counted(memory: MascotMemory, what: string): MascotMemory {
     for (const k of keys.slice(COUNTS_KEPT)) delete counts[k];
   }
   return { ...memory, counts };
+}
+
+/** The memory with this colleague among those they've met. */
+export function acquainted(memory: MascotMemory, friend: string): MascotMemory {
+  const friends = memory.friends ?? [];
+  if (friends.includes(friend)) return memory;
+  return { ...memory, friends: [...friends, friend].slice(-FRIENDS_KEPT) };
 }
 
 /** The memory with `what` as the latest thing he did. */

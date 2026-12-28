@@ -28,7 +28,7 @@ import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { momentChipPosition } from "@/components/notify/moment-chip";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { bubbleMs, useBubbleStore } from "@/lib/agent/mascot/bubble";
+import { MAX_ANSWERS, bubbleMs, useBubbleStore } from "@/lib/agent/mascot/bubble";
 import { useMascotStore } from "@/lib/agent/mascot/store";
 import { useAgentStore } from "@/lib/agent/store";
 import { PHONE_MEDIA_QUERY } from "@/lib/layout/breakpoints";
@@ -77,7 +77,7 @@ export function MascotBubble({
 
   const corner = cornerAt(placed);
   const tail = bubbleTail(corner, phone);
-  const actions = line?.actions?.slice(0, 2) ?? [];
+  const actions = line?.actions?.slice(0, MAX_ANSWERS) ?? [];
   const tap = line?.onTap && actions.length === 0 ? line : null;
   const hold = {
     onPointerEnter: () => setHeld(true),

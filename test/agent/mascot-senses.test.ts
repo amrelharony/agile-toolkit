@@ -126,7 +126,8 @@ describe("the idle ladder", () => {
     h.run(DOZE_MS + 1000);
     h.ladder.input();
     expect(h.holds.size).toBe(0);
-    expect(h.acts.at(-1)).toBe("wake");
+    // Caught nodding off: startled, or he was never asleep, honest.
+    expect(["wake", "notSleeping"]).toContain(h.acts.at(-1));
     expect(h.ladder.rest()).toBe("awake");
   });
 
@@ -418,6 +419,34 @@ describe("page moments", () => {
       hidden.mockReturnValue(false);
       document.dispatchEvent(new Event("visibilitychange"));
       expect(acts).toEqual(["wave"]);
+      hidden.mockRestore();
+    });
+
+    it("is caught dancing once a day, and only a dance that's seen counts", () => {
+      let caught = false;
+      let there = false;
+      install({
+        ready: () => true,
+        back: () => there,
+        caughtToday: () => caught,
+        caught: () => (caught = true),
+      });
+      const hidden = vi.spyOn(document, "hidden", "get");
+      const away = () => {
+        hidden.mockReturnValue(true);
+        document.dispatchEvent(new Event("visibilitychange"));
+        t += AWAY_MS + 1000;
+        hidden.mockReturnValue(false);
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
+      there = true; // his friends are at it: that's theirs to note
+      away();
+      expect(acts).toEqual([]);
+      expect(caught).toBe(false);
+      there = false;
+      away();
+      away();
+      expect(acts).toEqual(["caughtDancing", "wave"]);
       hidden.mockRestore();
     });
 

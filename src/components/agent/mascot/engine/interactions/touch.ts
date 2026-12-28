@@ -16,6 +16,8 @@ export interface TouchHooks {
   playNow(r: MascotReaction): void;
   hold(h: MascotHold, on: boolean): void;
   sound(): void;
+  /** Whether an answer that's only drawn is in (engine/drawn-ready.ts). Asking fetches it. */
+  ready?(r: MascotReaction): boolean;
   now?: () => number;
 }
 
@@ -77,7 +79,8 @@ export function createTouchInteraction(hooks: TouchHooks): TouchInteraction {
   let lastRelease = -Infinity;
   let lastGesture: MascotReaction | null = null;
   let gesture: MascotReaction | null = null;
-  let offering = false;
+  /** The hand he's holding out until you let go. */
+  let offering: "highFive" | "fistBump" | null = null;
 
   let dwellAt: { x: number; y: number } | null = null;
   let dwellTimer: ReturnType<typeof setTimeout> | undefined;
@@ -93,11 +96,11 @@ export function createTouchInteraction(hooks: TouchHooks): TouchInteraction {
     pressAt = null;
   };
   const stopHold = () => {
-    const highFive = offering;
-    offering = false;
+    const offered = offering;
+    offering = null;
     held = null;
-    if (highFive) hooks.hold("highFive", false);
-    return highFive;
+    if (offered) hooks.hold(offered, false);
+    return offered;
   };
   const stopDwell = () => {
     clearTimeout(dwellTimer);
@@ -118,7 +121,14 @@ export function createTouchInteraction(hooks: TouchHooks): TouchInteraction {
       held = zoneAt(p);
       const left = p.x < p.box.left + p.box.width / 2;
       gesture = gestureAt(held, left ? "left" : "right");
-      if (gesture === lastGesture && now() - lastRelease <= FOLLOW_UP_MS) {
+      // A second hand held on his, right after the first: a fist this time.
+      const fist =
+        gesture === lastGesture && held === "hand" && now() - lastRelease <= FOLLOW_UP_MS;
+      if (fist && hooks.ready?.("fistBump")) {
+        offering = "fistBump";
+        hooks.hold("fistBump", true);
+        gesture = null;
+      } else if (gesture === lastGesture && now() - lastRelease <= FOLLOW_UP_MS) {
         const followUp: Record<Zone, MascotReaction> = {
           eyes: "wink",
           head: "hairTidy",
@@ -130,7 +140,7 @@ export function createTouchInteraction(hooks: TouchHooks): TouchInteraction {
         hooks.playNow(followUp[held]);
         gesture = null; // The third hold starts a fresh pair.
       } else if (held === "hand" || held === "body") {
-        offering = true;
+        offering = "highFive";
         hooks.hold("highFive", true);
       } else hooks.playNow(gesture);
       hooks.sound();
@@ -198,7 +208,8 @@ export function createTouchInteraction(hooks: TouchHooks): TouchInteraction {
     }
     lastGesture = gesture;
     lastRelease = now();
-    if (stopHold()) hooks.playNow("highFive");
+    const offered = stopHold();
+    if (offered) hooks.playNow(offered);
     return true;
   }
 

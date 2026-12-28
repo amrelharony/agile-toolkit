@@ -13,6 +13,7 @@ import {
 import { fetchVisitorWeather, type WeatherNow } from "@/lib/agent/mascot/context/weather";
 import { sceneForAction } from "@/lib/agent/mascot/use-tool-reactions";
 import { SCENES } from "@/components/agent/mascot/engine/scenes";
+import { FRAMES as MANIFEST } from "@/components/agent/mascot/mascot-packs";
 import { VISITOR_FRAMES } from "@/components/agent/mascot/visitor-data";
 import { PACKS } from "@/components/agent/mascot/mascot-packs";
 import { clip, clipFrames, s as step, type FrameRef } from "@/components/agent/mascot/engine/clips";
@@ -54,6 +55,7 @@ describe("the scenes and their sheets", () => {
           specFrames.has(f) ||
           companionFrames.has(f) ||
           expansionFrames.has(f) ||
+          (/^a\d{3}\.[1-8]$/.test(f) && f in MANIFEST) || // the album: mascot-album.test.ts
           f in VISITOR_FRAMES;
         expect(known, `${name}: ${f}`).toBe(true);
       }

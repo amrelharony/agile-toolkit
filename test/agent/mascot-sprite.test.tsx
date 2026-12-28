@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
 import { SCENES, sceneReaction } from "@/components/agent/mascot/engine/scenes";
+import { ROAMING } from "@/components/agent/mascot/engine/album-clips";
+import { putAtHome } from "@/components/agent/mascot/engine/at-home";
 import { ACT_CLIPS } from "@/components/agent/mascot/engine/clips";
+import { takePuppet } from "@/components/agent/mascot/engine/company/puppet";
 import MascotSprite, { auraFilter } from "@/components/agent/mascot/mascot-sprite";
 import styles from "@/components/agent/mascot/mascot-assistant.module.css";
 import { FX_FADE_MS } from "@/components/agent/mascot/mascot-fx";
@@ -442,6 +445,10 @@ describe("auraFilter", () => {
   });
 });
 
+/** Scenes in which he leaves his spot by himself. */
+const roams = (r: MascotReaction) =>
+  ROAMING.has(r.slice("scene:".length)) || /^scene:(travel|arrive)\./.test(r);
+
 describe("<MascotSprite /> with the packs", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -512,7 +519,8 @@ describe("<MascotSprite /> with the packs", () => {
       ...Object.keys(SCENES).map(sceneReaction),
     ];
     for (const action of actions) {
-      if (action === "stroll") continue;
+      // His walks, and trips to an edge, are his own doing (engine/album-clips.ts ROAMING).
+      if (action === "stroll" || roams(action)) continue;
       act(() => {
         useMascotStore.getState().playNow(action);
         tilt(-21);
@@ -566,6 +574,123 @@ describe("<MascotSprite /> with the packs", () => {
     expect(srcs.some((s) => /\/mascot\/amr-touch\.[0-9a-f]{8}\.webp$/.test(s))).toBe(true);
     expect(srcs.some((s) => /amr-faces\./.test(s))).toBe(true);
     expect(srcs.some((s) => /amr-lifted\./.test(s))).toBe(true);
+  });
+
+  it("sends for the answers to a double tap with the first tap on him, not with any other", () => {
+    const { images } = mountLoaded();
+    const asked = () => images.filter((i) => /amr-a0(88|92)[.@]/.test(i.src)).length;
+    const hit = document.createElement("span");
+    hit.setAttribute("data-mascot-hit", "");
+    document.body.append(hit);
+    act(() => void document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+    expect(asked()).toBe(0);
+    act(() => void hit.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+    expect(asked()).toBe(2);
+    hit.remove();
+  });
+
+  /** Mounted with his button, a scene's sheets in as they're asked for. */
+  function acting(play: () => void) {
+    const button = { current: document.createElement("button") };
+    const { container, images, unmount } = mountLoaded(button);
+    let next = images.length;
+    const load = () =>
+      act(() => {
+        for (; next < images.length; next++) images[next].onload?.();
+      });
+    act(play);
+    load();
+    const run = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    return { container, button: button.current, run, unmount };
+  }
+  const moveBy = () =>
+    act(() => void window.dispatchEvent(new MouseEvent("mousemove", { clientX: 60, clientY: 40 })));
+
+  it("finishes a walk the visitor asked for though the cursor is still by him", () => {
+    const { container, run } = acting(() => useMascotStore.getState().playNow("scene:a003"));
+    run(900);
+    expect(shotOf(container)).toMatch(/^clip:scene:a003/);
+    moveBy();
+    expect(shotOf(container)).toMatch(/^clip:scene:a003/);
+  });
+
+  it("stays under a press on him out on his walk, and comes home for one elsewhere", () => {
+    const { container, run } = acting(() => useMascotStore.getState().playNow("scene:a003"));
+    const hit = document.body.appendChild(document.createElement("span"));
+    hit.setAttribute("data-mascot-hit", "");
+    const press = (el: Element) =>
+      act(() => void el.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+    run(900);
+    press(hit);
+    run(100);
+    expect(shotOf(container)).toMatch(/^clip:scene:a003/);
+    press(document.body);
+    expect(shotOf(container)).not.toMatch(/^clip:scene:a003/);
+    hit.remove();
+  });
+
+  it("puts the walk's distance away when something else moves his button", () => {
+    const { button, run } = acting(() => useMascotStore.getState().playNow("scene:a003"));
+    run(1800);
+    expect(Math.abs(parseFloat(button.style.translate))).toBeGreaterThan(20);
+    act(() => putAtHome());
+    expect(button.style.translate).toBe("");
+    run(400);
+    expect(button.style.translate).toBe("");
+  });
+
+  it("isn't startled by a quick hand with a friend beside him: it's after them", () => {
+    const flick = () => {
+      for (const [x, t] of [
+        [500, 16],
+        [60, 16],
+      ]) {
+        act(() => void vi.advanceTimersByTime(t));
+        act(
+          () => void window.dispatchEvent(new MouseEvent("mousemove", { clientX: x, clientY: 40 }))
+        );
+      }
+    };
+    const { container, run } = acting(() => {});
+    const release = takePuppet(() => ({ f: "a001.1", x: 0 }));
+    flick();
+    expect(shotOf(container)).not.toMatch(/startle/);
+    expect(useMascotStore.getState().acting).toBeNull();
+    act(() => release());
+    run(1000);
+    flick();
+    expect(useMascotStore.getState().acting).toBe("startle");
+  });
+
+  it("comes home from a walk of his own when a cursor needs the room", () => {
+    const { container, run } = acting(() => useMascotStore.getState().queueReaction("scene:a003"));
+    run(900);
+    expect(shotOf(container)).toMatch(/^clip:scene:a003/);
+    moveBy();
+    expect(shotOf(container)).not.toMatch(/^clip:scene:a003/);
+  });
+
+  it("ducks all the way under the screen from where he has stepped up to", () => {
+    const depth = (lift: number) => {
+      useMascotStore.getState().reset();
+      const { button, run, unmount } = acting(() => {
+        useMascotStore.getState().setPlacement({ side: "right", edge: "bottom" }, lift);
+        useMascotStore.getState().playNow("scene:a150");
+      });
+      let lowest = 0;
+      for (let i = 0; i < 40; i++) {
+        run(50);
+        lowest = Math.max(
+          lowest,
+          Number(/ calc\(([\d.]+)px/.exec(button.style.translate)?.[1]) || 0
+        );
+      }
+      unmount();
+      return lowest;
+    };
+    const plain = depth(0);
+    expect(plain).toBeGreaterThan(100);
+    expect(depth(48)).toBeCloseTo(plain + 48, 0);
   });
 
   it("plays a reaction's clip from its pack, painted on the clip layer", () => {
@@ -721,7 +846,7 @@ describe("<MascotSprite /> with the packs", () => {
     expect(shotOf(container)).toMatch(/^waving/);
     expect(images.slice(before).map((image) => image.src)).toEqual([
       expect.stringMatching(/amr-v004\./),
-      expect.stringMatching(/amr-social\./),
+      expect.stringMatching(/amr-a090\./), // the drawn one: his palm meets yours
     ]);
   });
 
@@ -808,8 +933,8 @@ describe("<MascotSprite /> with the packs", () => {
   it("lets a held pose go and shows the Zzz while he dozes", () => {
     const { container, images } = mountLoaded();
     act(() => useMascotStore.getState().setHold("dozing", true));
-    act(() => images.find((i) => /amr-rest\./.test(i.src))?.onload?.());
-    expect(shotOf(container)).toBe("clip:hold.dozing");
+    act(() => images.filter((i) => /amr-a1(17|18|22)\./.test(i.src)).forEach((i) => i.onload?.()));
+    expect(shotOf(container)).toBe("clip:drawn:hold.dozing");
     expect(container.textContent).toContain("Z");
     act(() => useMascotStore.getState().setHold("dozing", false));
     expect(shotOf(container)).toMatch(/^idle/);

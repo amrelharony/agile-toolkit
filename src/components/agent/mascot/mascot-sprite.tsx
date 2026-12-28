@@ -55,10 +55,27 @@ import {
   type FrameRef,
   type PoseHold,
 } from "./engine/clips";
+import {
+  FIDGETS,
+  IDLE_BREATH,
+  PROPS,
+  ROAMING,
+  SIDED,
+  isAsleep,
+  runHome,
+  type Asleep,
+  type FidgetName,
+} from "./engine/album-clips";
 import { createAttention, scrollLook } from "./engine/attention";
+import { createCarry, type Carry } from "./engine/carry";
+import { mountPuppetHost, puppetFrame, puppetTaken } from "./engine/company/puppet";
+import { mountAtHome } from "./engine/at-home";
+import { mountDrawnReady } from "./engine/drawn-ready";
+import { createFidgets } from "./engine/fidgets";
 import { createGestureTracker } from "./engine/interactions/gestures";
 import { restingFrame } from "./engine/interactions/sensors";
 import { MOOD_DRONE, MOOD_SPEED, moodFor, type MoodName } from "./engine/mood";
+import { createFlutter, createNear, distanceTo, type NearBox } from "./engine/near";
 import { mountVisitorMotion, visitorArt } from "./engine/visitor-motion";
 import { createPackLoader, wantsSharp } from "./engine/packs";
 import { createProceduralAnim, springAdvance, type Spring } from "./engine/procedural-anim";
@@ -68,6 +85,7 @@ import {
   FIGURE_BOTTOM,
   FIGURE_TOP,
   SHEET,
+  actClip,
   actVersion,
   ahead,
   chooseShot,
@@ -78,6 +96,7 @@ import {
   reactionSeconds,
   standIn,
   tiltLook,
+  whenIn,
   type AheadMoment,
   type Shot,
   type Version,
@@ -87,6 +106,7 @@ import { clipMs } from "./engine/clips";
 import { createTalker } from "./engine/talk";
 import { sceneFx, type SceneFx } from "./engine/scene-fx";
 import { FX_FADE_MS, MascotFx } from "./mascot-fx";
+import { MascotBall, shotOf } from "./mascot-ball";
 import { MascotInk } from "./mascot-ink";
 import styles from "./mascot-assistant.module.css";
 
@@ -98,9 +118,17 @@ interface MascotSpriteProps {
   src?: string;
   /** The sheet failed to load. */
   onLoadError?: () => void;
-  /** What the stroll slides along the bottom of the screen (his button). */
+  /** What a walk, a climb or a peek round the edge moves over the page (his button). */
   moveRef?: RefObject<HTMLElement | null>;
 }
+
+/** Where the clip layer has him, in sheet px from his spot, and how big. */
+interface Spot {
+  x: number;
+  y: number;
+  k: number;
+}
+const AT_HOME: Readonly<Spot> = { x: 0, y: 0, k: 1 };
 
 /** Seconds between spring updates (about 30 fps). */
 const TICK_S = 1 / 32;
@@ -117,6 +145,14 @@ const LATER_PACKS: PackId[] = ["page", "social", "balance", "point"];
 const LATER_MS = 20_000;
 /** A pointer passing him faster than this (px/s), this close (px), startles him. */
 const FAST_PASS = { speed: 2400, near: 160, cooldownMs: 15_000 };
+/** A cursor this close (px from his figure): the sheets he meets it with are worth having. */
+const APPROACH_PX = 320;
+/** And this close while he's out for a walk: he hurries home, out of its way. */
+const ROAM_PX = 150;
+/** Cut short somewhere off his spot, he's eased back to it rather than put there. */
+const SLIP_MS = { base: 260, perPx: 0.9, max: 620 } as const;
+/** His figure's side margins in the cell: 54 of its 192 px (amr-geometry HIT_SIDE). */
+const FIGURE_SIDE = 0.28;
 /** Carried: frames by sideways speed (px/s). */
 const SWING_V = 140;
 const FLAIL_V = 1400;
@@ -142,6 +178,9 @@ const FILLERS: ReadonlySet<MascotReaction> = new Set<MascotReaction>(["hangOn", 
 /** A gesture with nothing left to wait for. */
 const isStale = (r: MascotReaction, s: { talking: boolean; awaiting: boolean }): boolean =>
   (s.talking && WAITING.has(r)) || (!s.awaiting && FILLERS.has(r));
+
+/** Where the z's drift up from, in the live sheet's rows: his head sits lower in the album. */
+const ZZZ_TOP: Record<Asleep, number> = { dozing: FIGURE_TOP, sitting: 74, lying: 118 };
 
 const IDLE_SHOT = chooseShot({
   drag: null,
@@ -257,6 +296,9 @@ export default function MascotSprite({
     // A reaction's clip waiting for its pack: once it shows, it gets its whole length.
     let reactionClipShown = false;
     let reactionWaited = false;
+    // Whether the visitor asked for it by name (playNow), and the last such call answered.
+    let askedFor = false;
+    let answered = useMascotStore.getState().interrupt;
     // When each held scene first showed, so a reaction over it doesn't replay its way in.
     const holdStarts = new Map<string, number>();
     // The version of the reaction that's playing, and of each pose being held: picked
@@ -275,12 +317,30 @@ export default function MascotSprite({
     let disposeSenses: (() => void) | null = null;
     let laterTimer: ReturnType<typeof setTimeout> | undefined;
 
-    // The clip layer: when the clip started, what's painted, how far it walked him.
+    // The clip layer: when the clip started, what's painted, where it has him.
     let clipStart = 0;
     let painted = "";
     let weather: readonly [PackId, number] | undefined;
-    let movedX = 0;
+    let moved: Spot = AT_HOME;
+    // Where he was when a clip that had him off his spot was cut short: eased out of.
+    let slip: (Spot & { at: number; ms: number }) | null = null;
+    // On his way back from a walk the visitor cut short.
+    let homeward: Clip | undefined;
+    let layer = "";
     let swingVx = 0;
+    // The hand he's in, a little smoothed: what the carried sheets answer.
+    const hand = { vx: 0, vy: 0 };
+    let carry: Carry | null = null;
+    let carryDrawn = false;
+    // A cursor beside him, and one teasing him.
+    const near = createNear();
+    const flutter = createFlutter();
+    let nearFrame: FrameId | null = null;
+    let approached = false;
+    // What he does with himself meanwhile.
+    const fidgets = createFidgets(Math.random, performance.now());
+    let fidget: { clip: Clip; until: number } | null = null;
+    let fidgetNext: FidgetName | null = null;
     // The pendulum's angle, in degrees.
     const swing: Spring = { value: 0, velocity: 0, target: 0, stiffness: 90, damping: 7 };
     let shownSwing = "";
@@ -318,11 +378,34 @@ export default function MascotSprite({
       useMascotStore.getState().queueReaction(g === "circle" ? "spin" : "tickle")
     );
 
-    /** He's parked on the left half of the screen: a stroll heads right first. */
-    const strollClip = (): Clip => {
+    /** He's parked on the left half of the screen. */
+    const parkedLeft = (): boolean => {
       const r = container.getBoundingClientRect();
-      return r.left + r.width / 2 < window.innerWidth / 2 ? STROLL_FROM_LEFT : STROLL_FROM_RIGHT;
+      const x = r.left + r.width / 2 - (moved.x * r.width) / SHEET.cellW;
+      return x < window.innerWidth / 2;
     };
+    /** A stroll heads for the middle of the screen first. */
+    const strollClip = (): Clip =>
+      homeward ?? (parkedLeft() ? STROLL_FROM_LEFT : STROLL_FROM_RIGHT);
+    /** A scene that reaches for the edge he's parked by, for the side that is. */
+    const sided = (r: MascotReaction): MascotReaction =>
+      r.startsWith("scene:") && SIDED.has(r.slice("scene:".length)) && parkedLeft()
+        ? (`${r}.left` as MascotReaction)
+        : r;
+    /** Out for a walk, or at the edge: off his spot by his own doing. */
+    const roaming = (): boolean =>
+      reaction !== null &&
+      !homeward &&
+      reaction.startsWith("scene:") &&
+      ROAMING.has(reaction.slice("scene:".length)) &&
+      shown.anim === "clip";
+    /** His figure on screen, without the empty space round it. */
+    const figureBox = (rect: DOMRect): NearBox => ({
+      left: rect.left + rect.width * FIGURE_SIDE,
+      top: rect.top + (rect.height * FIGURE_TOP) / SHEET.cellH,
+      width: rect.width * (1 - 2 * FIGURE_SIDE),
+      height: (rect.height * (FIGURE_BOTTOM - FIGURE_TOP)) / SHEET.cellH,
+    });
 
     /** Put a frame on the clip layer (no-op when it's already there). */
     const paintFrame = (ref: FrameRef) => {
@@ -358,19 +441,67 @@ export default function MascotSprite({
       el.style.backgroundPosition = `${-(index % PACK_COLUMNS) * w}px ${-Math.floor(index / PACK_COLUMNS) * cellH}px`;
     };
 
-    /** Only an explicitly requested walk can move the button. */
+    /** Only a walk of his own can move the button. */
     const place = () => {
       const el = latestRef.current.moveRef?.current;
       if (!el) return;
-      const px = (movedX * latestRef.current.width) / SHEET.cellW;
-      el.style.translate = Math.abs(px) < 0.05 ? "" : `${px.toFixed(1)}px 0`;
+      const scale = latestRef.current.width / SHEET.cellW;
+      // Below his floor is below the screen's edge: further down when he has stepped up from it.
+      const under = moved.y > 0 ? useMascotStore.getState().lift * Math.min(1, moved.y / 60) : 0;
+      const [px, py] = [moved.x * scale, moved.y * scale + under];
+      const there = Math.abs(px) < 0.05 && Math.abs(py) < 0.05;
+      // Where the phone keeps a strip for its home bar, he stands above that as well.
+      const down =
+        moved.y > 0
+          ? `calc(${py.toFixed(1)}px + ${Math.min(1, moved.y / 60).toFixed(2)} * env(safe-area-inset-bottom, 0px))`
+          : `${py.toFixed(1)}px`;
+      el.style.translate = there ? "" : `${px.toFixed(1)}px ${down}`;
+    };
+    /** Shift or shrink the drawing alone, standing on the same floor. */
+    const placeLayer = (x: number, k: number) => {
+      const el = clipRef.current;
+      if (!el) return;
+      const px = (x * latestRef.current.width) / SHEET.cellW;
+      const next = `${px ? `translateX(${px.toFixed(1)}px) ` : ""}${k === 1 ? "" : `scale(${k.toFixed(3)})`}`;
+      if (next === layer) return;
+      layer = next;
+      el.style.transform = next;
     };
 
-    /** Slide him (the stroll) by `x` sheet px; 0 puts him back. */
-    const moveBy = (x: number) => {
-      if (x === movedX) return;
-      movedX = x;
-      place();
+    /** Take him to a spot, by way of wherever a cut-short walk had left him. */
+    const moveTo = (to: Readonly<Spot>, now: number, x = 0) => {
+      let at = to;
+      if (slip) {
+        const p = Math.min(1, (now - slip.at) / slip.ms);
+        const left = (1 - p) ** 3;
+        if (p >= 1) slip = null;
+        else
+          at = {
+            x: to.x + slip.x * left,
+            y: to.y + slip.y * left,
+            k: to.k + slip.k * left,
+          };
+      }
+      placeLayer(x, at.k);
+      if (at.x === moved.x && at.y === moved.y && at.k === moved.k) return;
+      const shifted = at.x !== moved.x || at.y !== moved.y;
+      moved = at;
+      if (shifted) place();
+    };
+    /** What's on now is over: whatever comes next starts from where he is. */
+    const slipFrom = (next: Shot, now: number) => {
+      const start =
+        next.clip && !next.clip.driven && !next.still
+          ? clipFrameAt(next.clip, now - clipStart)
+          : next.clip?.driven === "puppet"
+            ? { ...AT_HOME, x: puppetFrame(now)?.x ?? 0 }
+            : AT_HOME;
+      const off = { x: moved.x - start.x, y: moved.y - start.y, k: moved.k - start.k };
+      const far = Math.hypot(off.x, off.y);
+      slip =
+        reducedMotion || (far < 1 && Math.abs(off.k) < 0.01)
+          ? null
+          : { ...off, at: now, ms: Math.min(SLIP_MS.max, SLIP_MS.base + far * SLIP_MS.perPx) };
     };
 
     /** The carried frame for the drag's current speed. */
@@ -387,23 +518,47 @@ export default function MascotSprite({
       const c = shown.anim === "clip" ? shown.clip : undefined;
       if (!c) {
         weather = undefined;
-        moveBy(0);
+        hideFigure(false);
+        moveTo(AT_HOME, now);
         return;
       }
       if (shown.still) {
-        moveBy(0);
+        // One picture of a visit, held: if he's in it, he isn't beside it as well.
+        hideFigure(c.driven === "puppet" && puppetFrame(now)?.hidden === true);
+        moveTo(AT_HOME, now);
         paintFrame(c.driven === "lifted" ? "lifted.hang" : c.still);
         return;
       }
       if (c.driven === "lifted") {
-        paintFrame(liftedFrame());
+        const drag = useMascotStore.getState().drag;
+        const held = carry?.frame(now, { ...hand, against: drag?.against ?? null }, loader.isReady);
+        carryDrawn = !!held;
+        paintFrame(held ? held.f : liftedFrame());
+        moveTo(AT_HOME, now, held?.x);
       } else if (c.driven === "talk") {
         paintFrame(talker.frame(now, useMascotStore.getState().speechPulse));
+        moveTo(AT_HOME, now);
+      } else if (c.driven === "near") {
+        paintFrame(nearFrame ?? c.still);
+        moveTo(AT_HOME, now);
+      } else if (c.driven === "puppet") {
+        const p = puppetFrame(now);
+        paintFrame(p?.f ?? c.still);
+        moveTo({ x: p?.x ?? 0, y: 0, k: 1 }, now);
+        hideFigure(p?.hidden === true);
       } else {
-        const { f, x } = clipFrameAt(c, now - clipStart);
+        const { f, ...at } = clipFrameAt(c, now - clipStart);
         paintFrame(f);
-        moveBy(x);
+        moveTo(at, now);
       }
+      if (c.driven !== "puppet") hideFigure(false);
+    };
+    let figureHidden = false;
+    /** A picture with him in it is on beside him (engine/company): his own steps out of it. */
+    const hideFigure = (on: boolean) => {
+      if (on === figureHidden) return;
+      figureHidden = on;
+      if (clipRef.current) clipRef.current.style.opacity = on ? "0" : "";
     };
 
     /** The clip a version picker chose; the drawn one it passed over is fetched for next time. */
@@ -452,6 +607,10 @@ export default function MascotSprite({
         microClip: micro?.clip,
         talking: s.talking,
         look,
+        puppet: puppetTaken(),
+        near: nearFrame !== null,
+        fidget: fidget?.clip,
+        breath: whenIn(IDLE_BREATH, loader.isReady),
         reducedMotion,
         speed,
         ready: loader.isReady,
@@ -484,6 +643,7 @@ export default function MascotSprite({
         if (since === undefined) holdStarts.set(next.hold, clipStart);
         else clipStart = since;
       }
+      slipFrom(next, performance.now());
       if (next.clip?.driven === "talk" && !wasTalk) talker.reset();
       paintClip(performance.now()); // a held scene picks up where its clock is
       setPlaying((p) => ({ shot: next, take: p.take + 1 }));
@@ -493,6 +653,7 @@ export default function MascotSprite({
       clearTimeout(reactionTimer);
       reactionTimer = undefined;
       reaction = null;
+      homeward = undefined;
       useMascotStore.getState().setActing(null);
     };
 
@@ -521,12 +682,35 @@ export default function MascotSprite({
       reaction = r;
       reactionClipShown = false;
       reactionWaited = false;
-      const artReaction = visitorArt(r);
+      const { interrupt, playedNow } = useMascotStore.getState();
+      askedFor = interrupt !== answered && playedNow === r;
+      answered = interrupt;
+      const artReaction = sided(visitorArt(r));
       act = choose((input) => actVersion(artReaction, input));
-      if (r === "land" && !reducedMotion) procedural.triggerSquashStretch("land");
+      // The album draws the knees giving; any other landing is squashed by hand.
+      const gives = !!act?.name.startsWith("drawn:") && clipPacks(act).every(loader.isReady);
+      if (standIn(r) === "land" && !gives && !reducedMotion)
+        procedural.triggerSquashStretch("land");
       playMascotSound(standIn(r) ?? r); // reaction sound (no-op if not in the palette / muted)
       armReaction(reactionSeconds(r, speed, act) * 1000);
       useMascotStore.getState().setActing(r);
+    };
+
+    /** The visitor needs the strip he's strolling on: he runs back to his spot. */
+    const callHome = () => {
+      if (!roaming()) return;
+      const { x, y } = moved;
+      endReaction();
+      // Under the edge or a step away, he's simply eased back.
+      if (Math.abs(x) > 24 && Math.abs(y) < 8) {
+        homeward = runHome(x, (pack) => loader.isReady(pack));
+        reaction = "stroll";
+        reactionClipShown = false;
+        reactionWaited = false;
+        armReaction(clipMs(homeward));
+        useMascotStore.getState().setActing("stroll");
+      } else pump();
+      refresh();
     };
 
     /** Take the next queued reaction and micro-expression off the store. */
@@ -548,6 +732,33 @@ export default function MascotSprite({
       }
       pumping = false;
     };
+
+    const unmountDrawnReady = mountDrawnReady((r) => {
+      if (reducedMotion) return false;
+      const c = actVersion(r, { reducedMotion, ready: () => true }).clip;
+      if (!c) return false;
+      if (clipPacks(c).every(loader.isReady)) return true;
+      if (!frugalConnection()) loader.ensure(clipPacks(c));
+      return false;
+    });
+    const unmountAtHome = mountAtHome(() => {
+      if (roaming() || homeward) endReaction();
+      slip = null;
+      if (moved.x || moved.y) {
+        moved = { ...AT_HOME, k: moved.k };
+        place();
+      }
+      refresh();
+    });
+    const unmountPuppetHost = mountPuppetHost({
+      ready: (packs) => {
+        if (packs.every(loader.isReady)) return true;
+        loader.ensure(packs);
+        return false;
+      },
+      showing: () => shown.clip?.driven === "puppet",
+      changed: () => refresh(),
+    });
 
     let waitingForSheet = stageArt;
     const unsub = useMascotStore.subscribe((s) => {
@@ -579,13 +790,31 @@ export default function MascotSprite({
       const t = performance.now();
       lastMoveAt = t;
       lastMouseAt = t;
+      const box = figureBox(rect);
+      const away = distanceTo(box, e.clientX, e.clientY);
+      if (away < APPROACH_PX && !approached) {
+        approached = true;
+        loadAhead("approach");
+      }
+      // Out on a walk the visitor asked for, he isn't in their way.
+      if (away < ROAM_PX && !askedFor) callHome();
+      near.move(e.clientX, e.clientY, t, box);
+      if (
+        flutter.sample(e.clientX, e.clientY, t, box) &&
+        !reaction &&
+        nearFree() &&
+        ready("scene:a087")
+      )
+        useMascotStore.getState().queueReaction("scene:a087");
       // A pointer whizzing past close by startles him.
       if (lastPointer && t > lastPointer.t) {
         const v =
           (Math.hypot(e.clientX - lastPointer.x, e.clientY - lastPointer.y) / (t - lastPointer.t)) *
           1000;
         const near = Math.hypot(e.clientX - cx, e.clientY - cy) < FAST_PASS.near;
-        if (v > FAST_PASS.speed && near && t - lastStartle > FAST_PASS.cooldownMs && !reaction) {
+        // With a friend beside him it's them the hand is after.
+        const free = !reaction && !puppetTaken();
+        if (v > FAST_PASS.speed && near && t - lastStartle > FAST_PASS.cooldownMs && free) {
           lastStartle = t;
           useMascotStore.getState().queueReaction("startle");
         }
@@ -598,6 +827,30 @@ export default function MascotSprite({
     const faceAt = () => {
       const rect = container.getBoundingClientRect();
       return { x: rect.left + rect.width / 2, y: rect.top + rect.height * FACE_ROW };
+    };
+    /** Nothing has him that a cursor beside him should wait for. */
+    const nearFree = (): boolean => {
+      const s = useMascotStore.getState();
+      return (
+        !s.drag && !s.talking && !s.holds.length && !puppetTaken() && !useAgentStore.getState().open
+      );
+    };
+    /** Whether a drawn moment is in; asking sends for it. */
+    const ready = (r: MascotReaction): boolean => {
+      const c = actClip(r);
+      if (!c) return false;
+      if (clipPacks(c).every(loader.isReady)) return true;
+      if (!frugalConnection()) loader.ensure(clipPacks(c));
+      return false;
+    };
+    const onKeyDown = () => {
+      fidgets.key(performance.now());
+      callHome();
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      // Pressed out on his walk, he's still there when the button comes up again.
+      if ((e.target as HTMLElement | null)?.closest?.("[data-mascot-hit]")) loadAhead("tap");
+      else callHome();
     };
     const onTouch = (e: TouchEvent) => {
       const finger = e.touches[0];
@@ -614,6 +867,8 @@ export default function MascotSprite({
     const onScrollLook = () => {
       if (reaction?.startsWith("gyro-")) endReaction();
       const t = performance.now();
+      fidgets.scroll(t);
+      callHome();
       const y = window.scrollY;
       const dy = y - lastScrollY;
       lastScrollY = y;
@@ -630,6 +885,39 @@ export default function MascotSprite({
       if (!t?.closest?.("[data-mascot-hit]")) return;
       loader.ensure([...CORE_PACKS, "social", "balance"]);
       loadAhead("near");
+    };
+
+    /** What he's doing with himself now, or nothing: anything real ends it. */
+    const nextFidget = (now: number): typeof fidget => {
+      const s = useMascotStore.getState();
+      const nothingOn =
+        !reaction &&
+        !micro &&
+        look === null &&
+        nearFrame === null &&
+        !s.drag &&
+        !s.talking &&
+        !s.holds.length &&
+        !s.reactionQueue.length &&
+        !puppetTaken() &&
+        !visible &&
+        !document.hidden;
+      if (!nothingOn) {
+        fidgets.busy(now);
+        fidgetNext = null;
+        return null;
+      }
+      if (fidget && now < fidget.until) return fidget;
+      fidgetNext ??= fidgets.next(now);
+      if (!fidgetNext || frugalConnection()) return null;
+      const c = whenIn(FIDGETS[fidgetNext], loader.isReady);
+      if (!c) {
+        // Its sheet is on the way: he does it as soon as that's in.
+        loader.ensure(clipPacks(FIDGETS[fidgetNext]));
+        return null;
+      }
+      fidgetNext = null;
+      return { clip: c, until: now + clipMs(c) };
     };
 
     // Springs, quirks, the look timeout and the clip layer's frames.
@@ -665,19 +953,34 @@ export default function MascotSprite({
       });
       micro = reactionFx.activeMicroExpression(t);
       if (look !== null && now - lastMoveAt > LOOK_HOLD_MS) look = null;
+      // Leaning toward a cursor beside him, for as long as nothing else has him.
+      if (reaction || !nearFree()) near.leave();
+      const leaning = near.frame(now);
+      nearFrame = leaning && loader.isReady(FRAMES[leaning][0]) ? leaning : null;
+      fidget = nextFidget(now);
+      const drag = store.drag;
+      if (drag && !carry) {
+        carry = createCarry(now);
+        loadAhead("lift");
+      } else if (!drag && carry) {
+        carry = null;
+        carryDrawn = false;
+      }
       refresh();
 
       // Carried: ease toward the drag's speed (zero once the pointer rests).
-      const drag = store.drag;
-      const vx = drag && Date.now() - drag.at < DRAG_STALE_MS ? drag.vx : 0;
-      swingVx += (vx - swingVx) * 0.3;
+      const moving = drag && Date.now() - drag.at < DRAG_STALE_MS ? drag : null;
+      swingVx += ((moving?.vx ?? 0) - swingVx) * 0.3;
+      hand.vx += ((moving?.vx ?? 0) - hand.vx) * 0.55;
+      hand.vy += ((moving?.vy ?? 0) - hand.vy) * 0.55;
       paintClip(now);
 
       // Every spring below steps through springAdvance, which splits a slow
       // frame into short steps so none of them can blow up.
       const dt = Math.min(elapsed, 0.1);
       // The pendulum: he swings from the collar while carried, and settles after.
-      swing.target = drag ? Math.max(-9, Math.min(9, swingVx * 0.008)) : 0;
+      // The album draws his legs trailing, so there he hardly needs turning.
+      swing.target = drag ? Math.max(-9, Math.min(9, swingVx * 0.008)) * (carryDrawn ? 0.4 : 1) : 0;
       springAdvance(swing, dt);
       const rot = Math.abs(swing.value) < 0.05 ? "" : `rotate(${swing.value.toFixed(2)}deg)`;
       if (rot !== shownSwing && swingRef.current) {
@@ -822,6 +1125,8 @@ export default function MascotSprite({
         window.addEventListener("touchstart", onTouch, { passive: true });
         window.addEventListener("touchmove", onTouch, { passive: true });
         window.addEventListener("scroll", onScrollLook, { passive: true });
+        window.addEventListener("keydown", onKeyDown, { passive: true });
+        window.addEventListener("pointerdown", onPointerDown, { passive: true });
         document.addEventListener("focusin", onFocusIn);
         raf = requestAnimationFrame(tick);
       }
@@ -888,6 +1193,8 @@ export default function MascotSprite({
       window.removeEventListener("touchstart", onTouch);
       window.removeEventListener("touchmove", onTouch);
       window.removeEventListener("scroll", onScrollLook);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("focusin", onFocusIn);
       window.removeEventListener("pointerover", onPointerOver);
       disposeSenses?.();
@@ -900,8 +1207,13 @@ export default function MascotSprite({
         rig.height = 416;
       }
       unmountVisitorMotion();
+      unmountDrawnReady();
+      unmountAtHome();
+      unmountPuppetHost();
       loader.dispose();
-      movedX = 0;
+      hideFigure(false);
+      placeLayer(0, 1);
+      moved = AT_HOME;
       place();
       sheet.onload = null;
       sheet.onerror = null;
@@ -911,7 +1223,10 @@ export default function MascotSprite({
   }, [reducedMotion, src, stageArt]);
 
   const isClip = shot.anim === "clip";
-  const dozing = shot.clip?.name === "hold.dozing";
+  const asleep = isAsleep(shot.clip);
+  const ball = isClip && !shot.still ? shotOf(shot.clip?.name) : null;
+  // What the site draws under him: a shelf, a crate (engine/album-clips.ts PROPS).
+  const prop = isClip && shot.clip ? PROPS[shot.clip.name] : undefined;
   // A still frame (reduced motion) gets no air.
   const fxNow = isClip && !shot.still && shot.clip ? sceneFx(shot.clip.name) : null;
   useEffect(() => {
@@ -968,6 +1283,18 @@ export default function MascotSprite({
         >
           <div ref={bodyRef} className={styles.body}>
             <div className={cn(styles.sheet, !still && animClass(shot, take))} style={sheetStyle} />
+            {prop && (
+              <span
+                className={styles.prop}
+                data-amr-prop
+                style={{
+                  left: (prop.x / SHEET.cellW) * width,
+                  top: ((prop.y - PACK_CELL.headroom) / SHEET.cellH) * height,
+                  width: (prop.w / SHEET.cellW) * width,
+                  height: (prop.h / SHEET.cellH) * height,
+                }}
+              />
+            )}
             <canvas ref={rigRef} hidden width={384} height={416} className={styles.rig} />
             <div
               ref={clipRef}
@@ -978,11 +1305,16 @@ export default function MascotSprite({
             {isClip && shot.clip && !shot.still && !reducedMotion && (
               <MascotInk key={take} clip={shot.clip} src={src} />
             )}
+            {ball && <MascotBall key={`ball-${take}`} shot={ball} />}
           </div>
         </div>
       </div>
-      {dozing && (
-        <span className={styles.zzz} style={{ top: (FIGURE_TOP / SHEET.cellH) * height }}>
+      {asleep && (
+        <span
+          className={styles.zzz}
+          data-amr-asleep={asleep}
+          style={{ top: (ZZZ_TOP[asleep] / SHEET.cellH) * height }}
+        >
           <span>z</span>
           <span>z</span>
           <span>Z</span>

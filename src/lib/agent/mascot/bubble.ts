@@ -23,7 +23,7 @@ export interface MascotBubble {
   id: string;
   text: string;
   /**
-   * Up to two answers, which make it a question: it waits for one, with no
+   * Up to MAX_ANSWERS answers, which make it a question: it waits for one, with no
    * clock. With none, the bubble fades on its own (or is tapped: onTap).
    */
   actions?: readonly BubbleAction[];
@@ -34,6 +34,9 @@ export interface MascotBubble {
   /** It went unanswered: a line timed out, it was replaced or closed, or his panel opened over a question. */
   onIgnore?(): void;
 }
+
+/** A question has two answers; a game of his (games.ts) has three. */
+export const MAX_ANSWERS = 3;
 
 /** How long a line stays when nothing is asked. */
 export const BUBBLE_MS = 4000;
