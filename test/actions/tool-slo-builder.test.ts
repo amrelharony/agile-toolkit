@@ -11,6 +11,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 import "@/lib/actions/tools/slo-builder";
 
@@ -37,6 +38,25 @@ describe("tool.slo_builder.compute_error_budget", () => {
       .get("tool.slo_builder.compute_error_budget")!
       .handler({ target: 0.99, windowDays: 30 }, ctx())) as { budgetMinutes: number };
     expect(r.budgetMinutes).toBe(432); // 0.01 * 30 * 24 * 60
+  });
+});
+
+describe("tool.slo_builder.list_state: the largest incident", () => {
+  // 99.9% over 30 days: a budget of 43.2 min.
+  const biggest = async (errorMinutes: number) => {
+    const slo = { id: "s1", name: "Pay", sliDescription: "2xx", target: 0.999, windowDays: 30 };
+    const burns = [{ id: "b1", sloId: "s1", date: todayLocalISO(), errorMinutes }];
+    useWorkspaceStore.setState({ sloBuilders: [{ id: "sloBuilder:current", slos: [slo], burns }] });
+    const r = (await registry.get("tool.slo_builder.list_state")!.handler({}, ctx())) as {
+      perSlo: { largestIncident: { budgetPct: number; review: boolean } }[];
+    };
+    return r.perSlo[0].largestIncident;
+  };
+
+  it("asks for a review exactly when the page does", async () => {
+    // 19.9% rounded to 20 sent the agent to an incident the page doesn't name.
+    expect(await biggest(8.6)).toMatchObject({ budgetPct: 19.9, review: false });
+    expect(await biggest(8.7)).toMatchObject({ budgetPct: 20.1, review: true });
   });
 });
 

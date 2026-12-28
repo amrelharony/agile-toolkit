@@ -134,3 +134,41 @@ describe("Threat model: editing a threat", () => {
     });
   });
 });
+
+describe("Threat model: the tiles after accepting the worst threats (SE-15)", () => {
+  const tile = (label: string) => screen.getByText(label).closest('[class*="border"]')!;
+
+  it("don't turn green, and say what was accepted", () => {
+    useWorkspaceStore.setState({
+      threatModels: [
+        {
+          id: "threatModel:current",
+          threats: [
+            { ...threat("t1", "auth-api", 2), status: "mitigated" },
+            { ...threat("t2", "billing", 5), status: "accepted" },
+          ],
+        },
+      ],
+    });
+    render(<ThreatModelClient />);
+    expect(tile("Critical (4-5)")).toHaveTextContent("01 accepted, named below");
+    expect(tile("Mitigation rate")).toHaveTextContent("100%1 of 1 mitigated, 1 accepted left out");
+    expect(tile("Mitigation rate").className).not.toContain("success");
+    expect(
+      screen.getByText(/^1 severe threat is accepted, not fixed: billing, Spoofing \(5\)\./)
+    ).toBeInTheDocument();
+  });
+
+  it("turn green once nothing severe is left", () => {
+    useWorkspaceStore.setState({
+      threatModels: [
+        {
+          id: "threatModel:current",
+          threats: [{ ...threat("t2", "billing", 5), status: "mitigated" }],
+        },
+      ],
+    });
+    render(<ThreatModelClient />);
+    expect(tile("Mitigation rate").className).toContain("success");
+  });
+});

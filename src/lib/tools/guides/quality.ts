@@ -58,6 +58,7 @@ export const GUIDES: ToolGuide[] = [
       "Whenever the SLI misses its target, use Log a burn event: pick the SLO, the Date and the Error minutes, then click Log burn. If only some requests failed, set Share failing (%): 30 minutes at 20% uses 6 minutes of the budget. Delete a wrong entry in the Burn log, with Undo.",
       "Check the SLO snapshot for Budget, minutes consumed and % Remaining in the rolling window, the Burn rate, and when the budget runs out or comes back.",
       "Agree in advance what happens when a budget is at risk or burned, such as pausing risky releases until it recovers.",
+      "Review any incident the snapshot names: it used 20% or more.",
     ],
     tips: [
       "Start with a target slightly below what you achieve today. 100% is never the right target.",
@@ -76,8 +77,15 @@ export const GUIDES: ToolGuide[] = [
       {
         name: "Budget status",
         values: [
-          { value: "Healthy", meaning: "50% or more of the budget left" },
-          { value: "At risk", meaning: "less than 50% left" },
+          { value: "Healthy", meaning: "half or more left, and it lasts at the last 7 days' pace" },
+          {
+            value: "Under half left",
+            meaning: "less than half left, but it lasts",
+          },
+          {
+            value: "At risk",
+            meaning: "runs out at the last 7 days' pace",
+          },
           { value: "Budget burned", meaning: "nothing left" },
           { value: "No error budget", meaning: "a 100% target allows no errors" },
         ],
@@ -85,7 +93,7 @@ export const GUIDES: ToolGuide[] = [
       {
         name: "Burn rate",
         values: [
-          { value: "under 1×", meaning: "the budget lasts at this pace" },
+          { value: "under 1×", meaning: "part of it is used in one window" },
           { value: "1×", meaning: "all of it is used in one window" },
           { value: "2×", meaning: "all of it is used in half a window" },
         ],
@@ -374,6 +382,7 @@ export const GUIDES: ToolGuide[] = [
       "Under New threat, enter the Service, STRIDE category, Severity and Mitigation, then click Add threat.",
       "Move each threat through Open, Mitigating and Mitigated, or Accepted when the team consciously decides to live with it.",
       "Check the STRIDE coverage matrix. A dash means no threats recorded for that category; make sure that's real, not a gap.",
+      "Read the Mitigation rate with the line under it. Accepted threats are left out of the rate, so it turns green (from 60%) only when no level 4–5 threat is open, being mitigated or accepted.",
     ],
     tips: [
       "For accepted threats, write the reason and who accepted them in the description.",

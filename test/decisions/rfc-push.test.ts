@@ -8,6 +8,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { DECISION_LOG_KEY } from "@/lib/decisions/legacy-log";
+import { decisionVerdict } from "@/lib/decisions/model";
 import { pushRfcDecision } from "@/app/(tools)/rfc-tracker/push-decision";
 
 const ws = () => useWorkspaceStore.getState();
@@ -17,6 +18,7 @@ const rfc = {
   title: " Adopt OpenTelemetry ",
   description: " Traces across services. ",
   decision: " We will instrument the gateway first. ",
+  outcome: "accepted" as const,
   openedAt: "2026-10-01",
   decidedAt: "2026-10-08",
 };
@@ -72,11 +74,40 @@ describe("pushRfcDecision", () => {
   });
 
   it("dates a decided RFC with no days today", () => {
-    const result = pushRfcDecision({ id: "rfc-3", title: "No days" }, "2026-10-20");
+    const result = pushRfcDecision(
+      { id: "rfc-3", title: "No days", outcome: "accepted" },
+      "2026-10-20"
+    );
     expect(result.ok && result.decision).toMatchObject({
       date: "2026-10-20",
       decidedAt: "2026-10-20",
       decision: "",
     });
+  });
+
+  it("lands a refused RFC as rejected, with why not", () => {
+    const result = pushRfcDecision(
+      {
+        id: "rfc-4",
+        title: "Rewrite billing in Rust",
+        decision: "No: not worth the cost.",
+        outcome: "rejected",
+        openedAt: "2026-10-01",
+        decidedAt: "2026-10-08",
+      },
+      "2026-10-20"
+    );
+    expect(result.ok && result.decision).toMatchObject({
+      status: "rejected",
+      decision: "No: not worth the cost.",
+      decidedAt: "2026-10-08",
+    });
+    expect(decisionVerdict(ws().decisions, "2026-10-20")).toBe("1 decision: 1 rejected.");
+  });
+
+  it("doesn't guess for an RFC decided before it could say yes or no", () => {
+    const result = pushRfcDecision({ ...rfc, outcome: undefined }, "2026-10-20");
+    expect(result).toEqual({ ok: false, reason: "no-outcome" });
+    expect(ws().decisions).toEqual([]);
   });
 });

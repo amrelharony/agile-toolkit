@@ -24,6 +24,7 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { ThreatModel, Threat, ThreatStride, ThreatStatus } from "@/lib/stores/workspace-types";
+import { threatSummary } from "@/lib/threat-model/summary";
 import { todayLocalISO } from "@/lib/utils/formatters";
 
 const KIND_THREAT_MODEL = "workspace:threatModel";
@@ -82,12 +83,23 @@ function summarize(model: ThreatModel | null) {
     // "Open" = not yet resolved: anything other than mitigated/accepted.
     if (t.status !== "mitigated" && t.status !== "accepted") openCount += 1;
   }
+  const s = threatSummary(threats);
   return {
     exists: model !== null,
     total: threats.length,
     byCategory,
     byStatus,
     openCount,
+    // As the page shows them.
+    severeOpenCount: s.severeOpen,
+    severeAccepted: s.severeAccepted.map(({ id, service, category, severity }) => ({
+      id,
+      service,
+      category,
+      severity,
+    })),
+    mitigationRate: s.rate === null ? null : Math.round(s.rate * 100),
+    mitigationNote: s.note,
     avgSeverity: threats.length ? Math.round((severitySum / threats.length) * 100) / 100 : 0,
     threats,
   };
@@ -100,7 +112,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the threat model. Returns {exists, total, byCategory (STRIDE counts), byStatus: {open, mitigating, mitigated, accepted}, openCount (not mitigated/accepted), avgSeverity (1..5), threats}.",
+    "Summarise the threat model. Returns {exists, total, byCategory (STRIDE counts), byStatus: {open, mitigating, mitigated, accepted}, openCount (not mitigated/accepted), severeOpenCount (severity 4-5, not mitigated/accepted), severeAccepted (severity 4-5 the team accepted: say these when quoting the rate), mitigationRate (%, accepted ones left out; null with none counted), mitigationNote (what the rate was worked out from), avgSeverity (1..5), threats}.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserModel()),
   mcpHandler: async (_params, ctx) => {

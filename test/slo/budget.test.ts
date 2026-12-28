@@ -3,6 +3,8 @@ import {
   budgetHistory,
   budgetMinutes,
   budgetState,
+  budgetStatus,
+  incidentText,
   outlookText,
   rateText,
   weeklyTrend,
@@ -176,5 +178,83 @@ describe("the chart's days and the weekly trend", () => {
     // Twelve growing incidents inside two weeks aren't twelve weeks of trend.
     const burst = burns(...Array.from({ length: 12 }, (_, i) => [i, 12 - i] as [number, number]));
     expect(weeklyTrend("s", burst, TODAY)).toBeNull();
+  });
+});
+
+/**
+ * RI-8: a red "Error budget alert" at 31% left stood beside "the budget
+ * lasts", and 51% left read "Healthy" beside "it runs out around 31 Dec".
+ * One rule now gives the label, the colour and the alert, from the same
+ * outlook the sentence is written from.
+ */
+describe("what the budget's label says (RI-8)", () => {
+  it("no alert under half left while the budget lasts", () => {
+    // 30 of 43.2 minutes used, almost all of it weeks ago: 30.6% left.
+    const s = state(burns([12, 10], [16, 10], [20, 9.5], [2, 0.5]));
+    expect(s.leftPct).toBeCloseTo(30.6, 1);
+    expect(say(burns([12, 10], [16, 10], [20, 9.5], [2, 0.5]))).toMatch(/the budget lasts\.$/);
+    expect(budgetStatus(s)).toEqual({ label: "Under half left", tone: "neutral", alert: false });
+  });
+
+  it("no alert at a burn rate of 0", () => {
+    const s = state(burns([12, 7.4], [16, 7.3], [20, 7.3]));
+    expect(s.leftPct).toBeCloseTo(49.1, 1);
+    expect(budgetStatus(s)).toMatchObject({ label: "Under half left", alert: false });
+  });
+
+  it("At risk when the pace uses it up, however much is left, and names one big incident", () => {
+    const s = state(burns([3, 21]));
+    expect(s.leftPct).toBeCloseTo(51.4, 1);
+    expect(s.runsOutOn).not.toBeNull();
+    expect(budgetStatus(s)).toEqual({ label: "At risk", tone: "warning", alert: true });
+    expect(incidentText(s, (d) => d)).toBe(
+      "One incident, on 2026-12-19, used 49% of the budget: review it."
+    );
+  });
+
+  it("names an incident from a fifth of the budget on, and only one in the window", () => {
+    expect(incidentText(state(burns([3, 8.6])), (d) => d)).toBeNull();
+    expect(incidentText(state(burns([3, 8.7])), (d) => d)).toContain("used 20% of the budget");
+    expect(incidentText(state(burns([40, 30])), (d) => d)).toBeNull();
+    // Two smaller ones on one day are two incidents, not one.
+    expect(incidentText(state(burns([3, 8], [3, 8])), (d) => d)).toBeNull();
+    // A target of 100% has no budget to take a share of.
+    expect(incidentText(state(burns([3, 8]), { ...SLO, target: 1 }), (d) => d)).toBeNull();
+  });
+
+  it("a spent budget stays red, and no budget at all stays a warning", () => {
+    expect(budgetStatus(state(burns([2, 50])))).toEqual({
+      label: "Budget burned",
+      tone: "danger",
+      alert: true,
+    });
+    expect(budgetStatus(state([], { ...SLO, target: 1 }))).toEqual({
+      label: "No error budget",
+      tone: "warning",
+      alert: true,
+    });
+    expect(budgetStatus(state([]))).toEqual({ label: "Healthy", tone: "good", alert: false });
+  });
+
+  it("label, alert and outlook never disagree", () => {
+    // Every mix of up to three incidents over the window, a few sizes each.
+    const days = [0, 3, 6, 7, 15, 28];
+    const sizes = [2, 9, 20, 30];
+    const one = days.flatMap((d) => sizes.map((m): [number, number] => [d, m]));
+    const mixes: [number, number][][] = [
+      [],
+      ...one.map((a) => [a]),
+      ...one.flatMap((a) => one.map((b) => [a, b])),
+    ];
+    for (const mix of mixes) {
+      const s = state(burns(...mix));
+      const { label, alert } = budgetStatus(s);
+      const text = outlookText(s, (d) => d) ?? "";
+      expect(alert, JSON.stringify(mix)).toBe(/runs out around|Over budget|All of it/.test(text));
+      if (label === "Healthy" || label === "Under half left") {
+        expect(text).not.toMatch(/runs out|Over budget|All of it/);
+      }
+      if (label === "At risk") expect(text).toMatch(/runs out around/);
+    }
   });
 });

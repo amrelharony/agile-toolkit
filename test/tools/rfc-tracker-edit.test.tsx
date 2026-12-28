@@ -45,6 +45,7 @@ interface StoredRfc {
   status: string;
   openedAt: string;
   decidedAt?: string;
+  outcome?: string;
   decision?: string;
   description?: string;
   reviewers: string[];
@@ -150,7 +151,12 @@ describe("RFC Tracker: editing an RFC", () => {
   });
 
   it("leaves the decision already in the log as it was pushed, and still knows it", async () => {
-    await open({ status: "decided", decidedAt: "2026-12-10", decision: "Yes" });
+    await open({
+      status: "decided",
+      decidedAt: "2026-12-10",
+      outcome: "accepted",
+      decision: "Yes",
+    });
     press("Push to Decision Log");
     const [pushed] = useWorkspaceStore.getState().decisions;
     expect(pushed).toMatchObject({ title: "Adopt SEE" });

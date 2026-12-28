@@ -325,6 +325,55 @@ describe("SLO builder snapshot of a zero error budget", () => {
   });
 });
 
+describe("SLO builder: the alert and the card say the same (RI-8)", () => {
+  const ago = (n: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() - n);
+    return todayLocalISO(d);
+  };
+  const open = (...list: [number, number][]) => {
+    useWorkspaceStore.setState({
+      sloBuilders: [
+        {
+          id: "sloBuilder:current",
+          slos: [
+            { id: "s1", name: "Checkout", sliDescription: "2xx", target: 0.999, windowDays: 30 },
+          ],
+          burns: list.map(([n, errorMinutes], i) => ({
+            id: `b${i}`,
+            sloId: "s1",
+            date: ago(n),
+            errorMinutes,
+          })),
+        },
+      ] as never,
+    });
+    render(<SloBuilderClient />);
+  };
+
+  it("raises nothing at 31% left while the budget lasts", () => {
+    open([12, 10], [16, 10], [20, 9.5], [2, 0.5]);
+    expect(screen.queryByText(/Error budget alert:/)).toBeNull();
+    expect(screen.getByText("30.6%")).not.toHaveClass("text-danger", "text-warning");
+    expect(screen.getByText("Under half left")).toBeInTheDocument();
+    expect(screen.getByText(/the budget lasts\./)).toBeInTheDocument();
+  });
+
+  it("raises 51% left that runs out, in amber, and names the one big incident", () => {
+    open([3, 21]);
+    const alert = screen.getByText(/Error budget alert:/).parentElement!;
+    expect(alert).toHaveTextContent(/Checkout \(51% left, runs out around /);
+    expect(screen.getByRole("status")).toContainElement(alert);
+    expect(screen.getByText("At risk")).toBeInTheDocument();
+    expect(screen.queryByText("Healthy")).toBeNull();
+    expect(
+      screen.getByText(
+        /it runs out around .* One incident, on .*, used 49% of the budget: review it\./
+      )
+    ).toBeInTheDocument();
+  });
+});
+
 describe("SLO builder burn log and outlook", () => {
   const seed = (burns: { id: string; date: string; errorMinutes: number }[]) =>
     useWorkspaceStore.setState({

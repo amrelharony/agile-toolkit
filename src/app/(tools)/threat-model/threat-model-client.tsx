@@ -31,6 +31,13 @@ import { Plus, Pencil, Trash2, Shield, AlertTriangle } from "lucide-react";
 import { generateThreatModelPrompts } from "@/lib/ai-prompts/threat-model";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { THREAT_MODEL_ACTIONS } from "@/lib/history/event-actions";
+import {
+  STRIDE_LABEL,
+  STRIDE_OPTIONS,
+  safeStride,
+  severityOf,
+  threatSummary,
+} from "@/lib/threat-model/summary";
 import { AMR_THREAT_MODEL } from "@/lib/mascot/pictures/threat-model";
 import { requiredErrors, type Validation } from "@/lib/utils/form";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -77,15 +84,6 @@ function useThreatModel(): [
   return [state, setState];
 }
 
-const STRIDE_OPTIONS: { value: Stride; label: string }[] = [
-  { value: "spoofing", label: "Spoofing" },
-  { value: "tampering", label: "Tampering" },
-  { value: "repudiation", label: "Repudiation" },
-  { value: "information_disclosure", label: "Information Disclosure" },
-  { value: "denial_of_service", label: "Denial of Service" },
-  { value: "elevation_of_privilege", label: "Elevation of Privilege" },
-];
-
 const STRIDE_TAG: Record<Stride, string> = {
   spoofing: "S",
   tampering: "T",
@@ -94,24 +92,6 @@ const STRIDE_TAG: Record<Stride, string> = {
   denial_of_service: "D",
   elevation_of_privilege: "E",
 };
-
-const STRIDE_LABEL: Record<Stride, string> = Object.fromEntries(
-  STRIDE_OPTIONS.map((o) => [o.value, o.label])
-) as Record<Stride, string>;
-
-/**
- * Normalise a possibly-stale persisted category into a valid Stride.
- * A hand-edited localStorage payload (or a schema migration that left
- * an old category alias behind) used to render the badge as
- * "undefined · undefined" — masking the threat entirely. Default to
- * `spoofing` so the row remains visible and editable.
- */
-function safeStride(value: unknown): Stride {
-  if (typeof value === "string" && value in STRIDE_TAG) {
-    return value as Stride;
-  }
-  return "spoofing";
-}
 
 const SEVERITY_COLOR: Record<number, string> = {
   1: "#34d399",
@@ -200,7 +180,7 @@ function BasicsEditor({
     initial: () => ({
       service: t.service,
       category: safeStride(t.category),
-      severity: Math.min(5, Math.max(1, Number(t.severity) || 3)),
+      severity: severityOf(t.severity),
     }),
     validate: validateBasics,
     onSave,
@@ -335,10 +315,7 @@ function ThreatRow({
                 // invisible dot — defaulting to severity 3 keeps the
                 // badge readable and lets the user repair from the UI.
                 style={{
-                  background:
-                    SEVERITY_COLOR[
-                      Math.min(5, Math.max(1, Number(t.severity) || 3)) as 1 | 2 | 3 | 4 | 5
-                    ],
+                  background: SEVERITY_COLOR[severityOf(t.severity)],
                 }}
                 aria-hidden="true"
               />
@@ -495,42 +472,7 @@ export function ThreatModelClient() {
     [state.threats]
   );
 
-  const totalOpen = useMemo(
-    () => state.threats.filter((t) => t.status === "open").length,
-    [state.threats]
-  );
-
-  const bySeverity = useMemo(() => {
-    const counts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-    for (const t of state.threats) {
-      // BUG-RD3-threat-model-1: skip BOTH mitigated AND accepted so the
-      // "Critical (4-5)" headline KPI uses the same denominator-eligibility
-      // as `mitigationRate` and the `totalOpen` card the user reads next
-      // to it. The prior code included accepted threats, so a SEV-5
-      // marked "accepted" counted as Critical but not Open — a
-      // confusing inconsistency between two cards in the same KPI row.
-      if (t.status === "mitigated" || t.status === "accepted") continue;
-      // BUG-T9-threat-model-1: clamp severity into 1..5 before bucketing.
-      // Hand-edited / corrupted persisted rows can have severity 0, 6,
-      // "high", etc. The badge code clamps for display but the aggregate
-      // didn't, so the "Critical (4-5)" KPI would silently undercount.
-      const raw = Number(t.severity);
-      const clamped = Number.isFinite(raw) ? Math.min(5, Math.max(1, Math.round(raw))) : 3;
-      counts[clamped] = (counts[clamped] ?? 0) + 1;
-    }
-    return counts;
-  }, [state.threats]);
-
-  const mitigationRate = useMemo(() => {
-    // BUG-T9-threat-model-4: exclude "accepted" risks from BOTH numerator
-    // and denominator. Accepted = we know about it, won't fix; including
-    // them in the denominator drags the rate down arbitrarily and
-    // discourages teams from honest acceptance decisions.
-    const eligible = state.threats.filter((t) => t.status !== "accepted");
-    if (eligible.length === 0) return 0;
-    const mitigated = eligible.filter((t) => t.status === "mitigated").length;
-    return mitigated / eligible.length;
-  }, [state.threats]);
+  const summary = useMemo(() => threatSummary(state.threats), [state.threats]);
 
   const matrix = useMemo(() => {
     // Per-service x STRIDE category counts.
@@ -586,14 +528,14 @@ export function ThreatModelClient() {
             mitigation: t.mitigation,
             description: t.description,
           })),
-          totalOpen,
-          mitigationRate,
+          totalOpen: summary.open,
+          standing: summary.note,
           servicesCount: services.length,
         },
         workspace
       ),
     }),
-    [state.threats, totalOpen, mitigationRate, services.length, workspace]
+    [state.threats, summary, services.length, workspace]
   );
 
   return (
@@ -638,23 +580,32 @@ export function ThreatModelClient() {
           variant="compact"
           icon={AlertTriangle}
           label="Open threats"
-          value={totalOpen}
+          value={summary.open}
           valueClassName="text-accent"
         />
         <StatCard
           variant="compact"
           label="Critical (4-5)"
-          value={(bySeverity[4] ?? 0) + (bySeverity[5] ?? 0)}
-          tone={(bySeverity[4] ?? 0) + (bySeverity[5] ?? 0) > 0 ? "danger" : "default"}
+          value={summary.severeOpen}
+          hint={
+            summary.severeAccepted.length > 0
+              ? `${summary.severeAccepted.length} accepted, named below`
+              : undefined
+          }
+          tone={summary.severeOpen > 0 ? "danger" : "default"}
         />
         <StatCard variant="compact" label="Services with threats" value={services.length} />
         <StatCard
           variant="compact"
           label="Mitigation rate"
-          value={`${(mitigationRate * 100).toFixed(0)}%`}
-          tone={mitigationRate >= 0.6 ? "success" : "default"}
+          value={summary.rate === null ? "—" : `${(summary.rate * 100).toFixed(0)}%`}
+          hint={summary.rateText ?? undefined}
+          tone={summary.green ? "success" : "default"}
         />
       </KpiGrid>
+      {summary.acceptedText && (
+        <p className="mb-4 text-sm text-text break-words">{summary.acceptedText}</p>
+      )}
 
       <SectionCard title="New threat" icon={Shield} className="mb-6 bg-surface border-border">
         {/* Disabled until hydration: text typed earlier would be lost. */}

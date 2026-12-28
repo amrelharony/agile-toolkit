@@ -28,6 +28,13 @@ import type { SloBurn, SloDefinition } from "@/lib/stores/workspace-types";
 
 /** The recent stretch a burn rate is read over, in days (a shorter window reads all of it). */
 export const RECENT_DAYS = 7;
+/**
+ * The share of a budget, in %, from which one incident is worth a review of
+ * its own, whatever the pace: Google's error budget policy asks for one when
+ * a single incident takes more than 20% of it
+ * (sre.google/workbook/error-budget-policy).
+ */
+export const BIG_INCIDENT_PCT = 20;
 /** The most days the budget chart goes back. */
 export const HISTORY_DAYS_MAX = 90;
 /** The most weeks the weekly trend reads. */
@@ -115,6 +122,8 @@ export interface BudgetState {
   recoversOn: string | null;
   /** The next errors to leave the window, and when. */
   nextBack: { on: string; minutes: number } | null;
+  /** The largest single entry in the window, and its share of the budget in %; null without a budget. */
+  biggest: { on: string; pct: number } | null;
 }
 
 /** An SLO's budget on `today` ("YYYY-MM-DD"). */
@@ -166,6 +175,19 @@ export function budgetState(
     if (day > now - length && (oldest === null || day < oldest)) oldest = day;
   });
 
+  let biggest: BudgetState["biggest"] = null;
+  if (budget > 0) {
+    for (const b of burns) {
+      // Read by itself: the same checks as every other number here.
+      minutesByDay(slo.id, [b], now).forEach((minutes, day) => {
+        const pct = (minutes / budget) * 100;
+        if (day > now - length && pct > (biggest?.pct ?? 0)) {
+          biggest = { on: isoFromDayNumber(day), pct };
+        }
+      });
+    }
+  }
+
   return {
     budget,
     used,
@@ -182,7 +204,45 @@ export function budgetState(
       oldest === null
         ? null
         : { on: isoFromDayNumber(oldest + length), minutes: days.get(oldest) as number },
+    biggest,
   };
+}
+
+export interface BudgetStatus {
+  label: "No error budget" | "Budget burned" | "At risk" | "Under half left" | "Healthy";
+  /** danger: red; warning: amber; good: green; neutral: no colour. */
+  tone: "danger" | "warning" | "good" | "neutral";
+  /** Whether the page raises it above the list. */
+  alert: boolean;
+}
+
+/**
+ * An SLO's one label, with its colour and whether it raises an alert. "At
+ * risk" is what `outlookText` calls running out: it used to be anything
+ * under half left, so a red alert stood beside "the budget lasts", and an
+ * SLO with 51% left read Healthy beside "it runs out around 31 Dec". Under
+ * half left with a budget that lasts is said, without a colour or an alert.
+ */
+export function budgetStatus(s: BudgetState): BudgetStatus {
+  if (s.burned) return { label: "Budget burned", tone: "danger", alert: true };
+  if (s.noBudget) return { label: "No error budget", tone: "warning", alert: true };
+  if (s.runsOutOn) return { label: "At risk", tone: "warning", alert: true };
+  if (s.leftPct < 50) return { label: "Under half left", tone: "neutral", alert: false };
+  return { label: "Healthy", tone: "good", alert: false };
+}
+
+/** Whether the largest incident alone took enough of the budget to review it. */
+export const worthReview = (s: BudgetState): boolean =>
+  s.biggest !== null && s.biggest.pct >= BIG_INCIDENT_PCT;
+
+/**
+ * The largest incident in the window, when it alone took BIG_INCIDENT_PCT of
+ * the budget or more: "One incident, on 5 Dec, used 49% of the budget:
+ * review it." Null otherwise. `day` writes a date.
+ */
+export function incidentText(s: BudgetState, day: (iso: string) => string): string | null {
+  if (!s.biggest || !worthReview(s)) return null;
+  return `One incident, on ${day(s.biggest.on)}, used ${Math.round(s.biggest.pct)}% of the budget: review it.`;
 }
 
 const one = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
