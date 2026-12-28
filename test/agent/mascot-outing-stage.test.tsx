@@ -35,6 +35,7 @@ import {
 } from "@/components/agent/mascot/engine/outing/gate";
 import { recentlyDid } from "@/lib/agent/mascot/mind";
 import { useMascotStore } from "@/lib/agent/mascot/store";
+import { useNotificationPrefsStore } from "@/lib/stores/notification-prefs-store";
 
 const box = (left: number, top: number, width: number, height: number) =>
   ({
@@ -212,6 +213,13 @@ describe("a friend on a card", () => {
 });
 
 describe("where the page changes under them", () => {
+  it("answers a scroll wherever there's room, and a press only near it", async () => {
+    mount();
+    // Nobody knows where the cursor is: they've only just come.
+    act(() => expect(callOuting({ on: "dialog-close" })).toBe(false));
+    act(() => expect(callOuting({ on: "scroll" })).toBe(true));
+  });
+
   it("goes along inside a dialog that scrolls, on a layer that's pinned", async () => {
     mount("dialog");
     await ask("b023");
@@ -291,6 +299,133 @@ describe("where the page changes under them", () => {
   });
 });
 
+describe("what's pinned to the screen", () => {
+  /** Only the site's bar at the top, and what scrolls under it. */
+  const underTheBar = async (scene: string) => {
+    const bar = document.createElement("header");
+    bar.style.position = "sticky";
+    bar.getBoundingClientRect = () => box(0, 0, 1280, 64);
+    document.body.append(bar);
+    mount();
+    document.querySelector("[data-testid='card']")!.remove();
+    document.elementsFromPoint = () => [bar];
+    await ask(scene);
+    run(900);
+    return bar;
+  };
+  const news = (r: DOMRect) => {
+    const el = document.createElement("button");
+    el.textContent = "New";
+    el.getBoundingClientRect = () => r;
+    document.querySelector("main")!.append(el);
+    return el;
+  };
+
+  it("isn't left hanging in front of what scrolls in under it", async () => {
+    const bar = await underTheBar("b117");
+    expect(layer()!.style.position).toBe("fixed");
+    act(() => void window.dispatchEvent(new Event("scroll")));
+    run(600);
+    expect(layer()).not.toBeNull();
+    news(box(0, 64, 1280, 500));
+    act(() => void window.dispatchEvent(new Event("scroll")));
+    run(1500);
+    expect(layer()).toBeNull();
+    bar.remove();
+  });
+
+  it("isn't left standing on the screen's end in front of what a press put there", async () => {
+    mount();
+    document.querySelector("[data-testid='card']")!.remove();
+    await ask("b009");
+    run(900);
+    expect(layer()!.style.bottom).toBe("0px");
+    expect(layer()!.querySelector("[data-look]")).toBeNull();
+    const more = news(box(0, 560, 1280, 240));
+    act(() => more.click());
+    run(1500);
+    expect(layer()).toBeNull();
+  });
+
+  it("goes when a phone's address bar takes the floor from under them", async () => {
+    mount();
+    document.querySelector("[data-testid='card']")!.remove();
+    await ask("b009");
+    run(900);
+    Object.defineProperty(window, "innerHeight", { value: 860, configurable: true });
+    act(() => void window.dispatchEvent(new Event("resize")));
+    run(900);
+    expect(layer()).toBeNull();
+  });
+});
+
+describe("a card of their own", () => {
+  it("is on the page like the site's: under its header, and gone with a scroll", async () => {
+    mount();
+    await ask("b150");
+    expect(layer()!.querySelector("[data-look='card']")).not.toBeNull();
+    expect(layer()!.style.position).toBe("absolute");
+    expect(layer()!.style.zIndex).toBe("50");
+  });
+
+  it("gets its place when the pictures are in, not where the page was before", async () => {
+    let wait = true;
+    const late: Array<() => void> = [];
+    vi.stubGlobal(
+      "Image",
+      class {
+        onload: (() => void) | null = null;
+        set src(_: string) {
+          if (wait) late.push(() => this.onload?.());
+          else queueMicrotask(() => this.onload?.());
+        }
+      }
+    );
+    mount();
+    act(() => void callOuting({ scene: "b158", asked: true }));
+    run(400);
+    const read = vi.spyOn(document, "createRange");
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(300);
+    act(() => void window.dispatchEvent(new Event("scroll")));
+    wait = false;
+    late.forEach((done) => done());
+    await act(async () => {});
+    run(100);
+    await act(async () => {});
+    run(400);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(layer()!.style.top).toBe("300px");
+  });
+});
+
+describe("pictures that didn't come", () => {
+  it("asks for them again the next time", async () => {
+    let down = true;
+    const sent: string[] = [];
+    vi.stubGlobal(
+      "Image",
+      class {
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        set src(url: string) {
+          sent.push(url);
+          queueMicrotask(() => (down ? this.onerror?.() : this.onload?.()));
+        }
+      }
+    );
+    mount();
+    await ask("b083");
+    expect(layer()).toBeNull();
+    down = false;
+    act(() => useMascotStore.setState({ reactionQueue: [], acting: null }));
+    await ask("b083");
+    await act(async () => {});
+    run(200);
+    expect(layer()).not.toBeNull();
+    expect(new Set(sent).size).toBeLessThan(sent.length);
+  });
+});
+
 describe("Amr on a card", () => {
   it("leaves his corner, plays there and comes home", async () => {
     mount();
@@ -339,6 +474,29 @@ describe("Amr on a card", () => {
 });
 
 describe("restraint", () => {
+  it("has who came by themselves back when Focus is turned on, not who was asked for", async () => {
+    const focus = (focusUntil: number | null) =>
+      act(() => useNotificationPrefsStore.setState({ focusUntil }));
+    const soon = Date.now() + 3_600_000;
+    mount();
+    await ask("b023");
+    run(500);
+    focus(soon);
+    run(1500);
+    expect(layer()).not.toBeNull();
+    run(12_000);
+    focus(null);
+    act(() => expect(callOuting({ scene: "b023" })).toBe(true));
+    await act(async () => {});
+    run(900);
+    expect(layer()).not.toBeNull();
+    focus(soon);
+    run(1500);
+    expect(layer()).toBeNull();
+    expect(callOuting({ scene: "b023" })).toBe(false);
+    focus(null);
+  });
+
   it("shows one picture and no more with motion reduced, and only when asked", async () => {
     calm.reduced = true;
     mount();

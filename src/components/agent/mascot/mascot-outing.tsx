@@ -24,10 +24,11 @@ import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { APP_RAIL_EVENT } from "@/lib/layout/amr-sheet";
 import { did, friendsMet, recentlyDid } from "@/lib/agent/mascot/mind";
 import { useMascotStore } from "@/lib/agent/mascot/store";
+import { useNotificationPrefsStore } from "@/lib/stores/notification-prefs-store";
 import { IDLE_BREATH } from "./engine/album-clips";
 import { puppetHost, takePuppet } from "./engine/company/puppet";
-import { noteVisit } from "./engine/company/gate";
-import { ACT_BY_CODE, type PageAct } from "./engine/outing/acts";
+import { companyWelcome, noteVisit } from "./engine/company/gate";
+import { ACT_BY_CODE, type Occasion, type PageAct } from "./engine/outing/acts";
 import { chosen, outingKey } from "./engine/outing/choose";
 import {
   callOuting,
@@ -67,6 +68,8 @@ import styles from "./mascot-outing.module.css";
 
 /** Where the middle of his feet is in his box, in units. */
 const FEET_X = 97.4;
+/** What happens to the page as a whole: there's no part of it to be near. */
+const EVERYWHERE: ReadonlySet<Occasion> = new Set<Occasion>(["scroll", "scroll-fast"]);
 /** Sent for this long ago and still not all here: the moment has passed. */
 const LOAD_MS = { answer: 2600, idle: 12_000, asked: 30_000 } as const;
 /** He's where he'll stay, his panel shut and his dock left, once he hasn't moved for this long. */
@@ -79,10 +82,14 @@ const LOOK_MS = 240;
 const JUMPED = 160;
 /** Looking for a scene that fits may take so long, ms, in one go (reading the page not counted). */
 const SEARCH_MS = 45;
+/** For who asked, a perch to end a flight on may be looked for a little longer. */
+const ASKED_SEARCH_MS = 150;
 /** The page moving on while they get ready, a place is looked for anew so many times. */
 const TRIES = 4;
 /** A press has done what it does to the page by then. */
 const SETTLE_MS = 420;
+/** The page has come to rest after a scroll by then. */
+const RESTED_MS = 180;
 /** An answer to something stays this near to it, px. */
 const NEAR_PX = 340;
 /** A finger's or a cursor's own room, px. */
@@ -153,6 +160,8 @@ interface Sent {
   call: OutingCall;
   at: number;
   planned: Planned | null;
+  /** Where the page was scrolled to as that was planned. */
+  scroll: number;
   /** So often a place has been looked for, and what turned out not to be to be had. */
   tries: number;
   not: Element[];
@@ -161,6 +170,7 @@ interface Sent {
 /** The outing that's on. */
 interface Out {
   planned: Planned;
+  asked: boolean;
   run: Outing;
   /** The layer is pinned to the screen, or scrolls with the page. */
   fixed: boolean;
@@ -212,6 +222,8 @@ export default function MascotOuting({
     let release: (() => void) | null = null;
     let giving: Giving | null = null;
     let cursor: { x: number; y: number } | null = null;
+    /** When the page was scrolled last. */
+    let scrolled = -Infinity;
     /** Pictures since he set off in which his own figure should have been hidden and wasn't. */
     let pulled = 0;
     const nodes = new Map<string, HTMLElement>();
@@ -416,6 +428,7 @@ export default function MascotOuting({
       const fixed = part ? part.fixed : !prop;
       const o: Out = {
         planned,
+        asked: !!call.asked,
         run: createOuting(plan, { home }, now),
         fixed,
         base: null,
@@ -425,7 +438,9 @@ export default function MascotOuting({
         over: openOver(),
       };
       o.base = part ? whereIs(part, o) : null;
-      layer.style.cssText = `position:${fixed ? "fixed" : "absolute"};height:${window.innerHeight}px;z-index:${layerFor(part)};`;
+      // Pinned at both ends: a phone's address bar comes and goes.
+      const where = fixed ? "fixed;bottom:0" : `absolute;height:${window.innerHeight}px`;
+      layer.style.cssText = `position:${where};z-index:${prop ? ON_THE_CARDS : layerFor(part)};`;
       out = o;
       spread(o);
       layer.dataset.amrOuting = act.code;
@@ -567,7 +582,7 @@ export default function MascotOuting({
 
     /** An act for the page as it is: on what it's about or near it, where it's about something. */
     const fit = (call: OutingCall, act: PageAct, ctx: PlanContext): Planned | null => {
-      if (!call.on || call.asked) return planFor(act, ctx);
+      if (!call.on || call.asked || EVERYWHERE.has(call.on)) return planFor(act, ctx);
       const el = call.el?.isConnected ? call.el : null;
       const only = el ? ctx.view.parts.find((p) => p.el === el) : undefined;
       const there = only && planFor(act, { ...ctx, only });
@@ -588,7 +603,7 @@ export default function MascotOuting({
     /** Something for now that there's room for. */
     const search = (call: OutingCall): Planned | null => {
       // On a finger's page nothing says where it happened, if the thing itself is gone.
-      if (call.on && !nearOf(call)) return null;
+      if (call.on && !EVERYWHERE.has(call.on) && !nearOf(call)) return null;
       const view = readPage();
       const ctx = context(call, view);
       if (!ctx) return null;
@@ -615,7 +630,9 @@ export default function MascotOuting({
       if (!call.scene) return search(call);
       const act = ACT_BY_CODE.get(call.scene as PageSheetId);
       const ctx = act && context(call, readPage());
-      return ctx ? planFor(act, ctx) : null;
+      const from = performance.now();
+      const late = () => performance.now() - from > ASKED_SEARCH_MS;
+      return ctx ? planFor(act, { ...ctx, late }) : null;
     };
 
     /** The scene itself, of a plan: what it plays on its part. */
@@ -633,6 +650,14 @@ export default function MascotOuting({
       if (!stop) return true;
       const p = touching(shapeFor(stop.reel, stop.rounds), stop.at, part);
       return stillThere(part, p.x, p.y);
+    };
+    /** Whether they'd stand in front of something at a place: the part's now, or where it was planned. */
+    const inTheWay = (planned: Planned, at: Place): boolean => {
+      const { part } = planned;
+      const stop = stopOf(planned);
+      if (!part || !stop) return false;
+      const rect = part.el ? rectOf(part.el.getBoundingClientRect()) : part.rect;
+      return inFront(shapeFor(stop.reel, stop.rounds), { ...part, rect }, at, readPage());
     };
     /** It doesn't: the same scene, where there's room for it now, and not on what let them down. */
     const anew = (sent: Sent, planned: Planned): Planned | null => {
@@ -654,6 +679,13 @@ export default function MascotOuting({
       return reducedMotion || puppetHost()?.showing() === true;
     };
 
+    /** What they'll do, for the page as it's scrolled now; the pictures for it are sent for. */
+    const prepare = (sent: Sent, planned: Planned | null) => {
+      planned?.sheets.forEach(fetched);
+      sent.planned = planned;
+      sent.scroll = window.scrollY;
+    };
+
     /** Somebody's sent for: off they go once their pictures are here, if the page is as it was. */
     const receive = (now: number) => {
       if (!coming) return;
@@ -672,7 +704,7 @@ export default function MascotOuting({
       // He isn't on this page at all.
       if (!corner()) return lost();
       if (asked && !settled(now)) return;
-      coming.planned ??= plannedFor(call);
+      if (!coming.planned) prepare(coming, plannedFor(call));
       const { planned } = coming;
       if (!planned || planned.sheets.some(broken)) return lost();
       if (!planned.sheets.map(fetched).every(Boolean)) return;
@@ -680,9 +712,18 @@ export default function MascotOuting({
       // He sets off once he has finished what he's doing.
       if (planned.plan.away && !hidden()) return;
       const part = planned.part;
-      if (!holds(planned, part ? whereIs(part, { fixed: true, scroll: 0 }) : null)) {
+      const gone = Math.abs(window.scrollY - coming.scroll) > 1;
+      // The place for a card of their own was found before the visitor scrolled on.
+      if (gone && planned.prop && asked)
+        return now - scrolled < RESTED_MS ? undefined : prepare(coming, plannedFor(call));
+      // What's pinned hasn't moved, but what's behind them there has.
+      const spot = gone && part?.fixed && stopOf(planned)?.at;
+      if (
+        !holds(planned, part ? whereIs(part, { fixed: true, scroll: 0 }) : null) ||
+        (spot && inTheWay(planned, spot))
+      ) {
         // The page has changed since, or something is over it there.
-        coming.planned = anew(coming, planned);
+        prepare(coming, anew(coming, planned));
         if (!coming.planned) lost();
         return;
       }
@@ -702,15 +743,22 @@ export default function MascotOuting({
         finish();
         coming = null;
       }
-      if (!request.asked && reducedMotion) return false;
+      if (!request.asked && !companyWelcome(reducedMotion)) return false;
       if (!useMascotStore.getState().ready) return false;
       if (request.scene && !ACT_BY_CODE.has(request.scene as PageSheetId)) return false;
       if (!request.asked && !corner()) return false;
       const planned = request.asked ? null : plannedFor(request);
       if (!request.asked && !planned) return false;
-      planned?.sheets.forEach(fetched);
       if (request.asked) fetched(request.scene as PageSheetId);
-      coming = { call: request, at: performance.now(), planned, tries: 0, not: [] };
+      coming = {
+        call: request,
+        at: performance.now(),
+        planned: null,
+        scroll: 0,
+        tries: 0,
+        not: [],
+      };
+      prepare(coming, planned);
       run();
       return true;
     };
@@ -735,6 +783,7 @@ export default function MascotOuting({
       go("soon");
     };
     const onScroll = (e: Event) => {
+      scrolled = performance.now();
       if (!out) return;
       const { target } = e;
       // Something inside the page scrolled, with what they're on in it.
@@ -744,32 +793,34 @@ export default function MascotOuting({
         target.contains(out.planned.part.el)
       ) {
         out.looked = 0;
-        return;
+        return lookBehind(RESTED_MS);
       }
       // What's pinned may not be yet, or not any more: a sticky card on its way.
       if (out.fixed) out.looked = 0;
       else spread(out);
       if (Math.abs(window.scrollY - out.scroll) > window.innerHeight * SCROLLED) go("fade");
+      // They stay where they are, and other words have come up behind them.
+      else if (out.fixed) lookBehind(RESTED_MS);
     };
-    /** A press may have put something where they are: then they're in its way. */
-    let pressed: ReturnType<typeof setTimeout> | undefined;
-    const onPress = () => {
-      if (!out) return;
-      if (out.planned.prop) return go("soon");
-      clearTimeout(pressed);
-      pressed = setTimeout(() => {
+    /** Something may have come where they are, in a while: then they're in its way. */
+    let looking: ReturnType<typeof setTimeout> | undefined;
+    const lookBehind = (ms: number) => {
+      clearTimeout(looking);
+      looking = setTimeout(() => {
         const stop = out && stopOf(out.planned);
-        const part = out?.planned.part;
-        if (!out || !stop || !part || !part.el?.isConnected) return;
+        if (!out || !stop || out.planned.part?.el?.isConnected === false) return;
         const down = out.fixed ? 0 : window.scrollY - out.scroll;
         const at = {
           x: stop.at.x + out.moved.x,
           y: stop.at.y + out.moved.y - down,
           scale: stop.at.scale,
         };
-        const here = { ...part, rect: rectOf(part.el.getBoundingClientRect()) };
-        if (inFront(shapeFor(stop.reel, stop.rounds), here, at, readPage())) go("soon");
-      }, SETTLE_MS);
+        if (inTheWay(out.planned, at)) go("soon");
+      }, ms);
+    };
+    const onPress = () => {
+      if (out?.planned.prop) go("soon");
+      else if (out) lookBehind(SETTLE_MS);
     };
     /** The rail opens over whoever is on its edge, or shuts and leaves them in the air. */
     const onRail = () => {
@@ -787,6 +838,8 @@ export default function MascotOuting({
     let wide = window.innerWidth;
     const onResize = () => {
       if (window.innerWidth !== wide) go("now");
+      else if (out?.planned.part?.kind === "bottom") go("fade");
+      else if (out) spread(out);
       wide = window.innerWidth;
     };
     window.addEventListener("pointermove", onMove, { passive: true });
@@ -804,6 +857,11 @@ export default function MascotOuting({
       const quiet = (h: readonly string[]) => h.some((x) => x.startsWith("scene:"));
       if (quiet(s.holds) && !quiet(prev.holds)) go("now");
     });
+    // Focus or Quiet, just asked for: that's for whoever came by themselves.
+    const offPrefs = useNotificationPrefsStore.subscribe(() => {
+      const theirs = out ? !out.asked : coming && !coming.call.asked;
+      if (theirs && !companyWelcome(reducedMotion)) go("soon");
+    });
 
     clear();
     const unmount = mountOuting({ call, out: () => !!out || !!coming, back: () => go("now") });
@@ -818,10 +876,11 @@ export default function MascotOuting({
       window.removeEventListener("resize", onResize);
       document.removeEventListener("click", onPress, { capture: true });
       document.removeEventListener(APP_RAIL_EVENT, onRail);
-      clearTimeout(pressed);
+      clearTimeout(looking);
       shown.disconnect();
       document.removeEventListener("visibilitychange", onHide);
       offStore();
+      offPrefs();
       goRef.current = () => {};
       coming = null;
       finish();
@@ -844,6 +903,8 @@ export default function MascotOuting({
   );
 }
 
+/** Over what the page is made of, and under its header. */
+const ON_THE_CARDS = 50;
 /** Over the part they're on, and under whatever is over that. */
 function layerFor(part: Part | null): number {
   if (part?.kind === "toast") {
@@ -854,7 +915,7 @@ function layerFor(part: Part | null): number {
   if (part && (part.kind === "dialog" || part.el?.closest("[role='dialog'],[role='alertdialog']")))
     return 1001;
   if (part?.kind === "header" || !part) return 101;
-  return 50;
+  return ON_THE_CARDS;
 }
 
 /** Whether a part of the page can be moved a little without anything else noticing. */
