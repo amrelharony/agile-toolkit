@@ -8,8 +8,10 @@
  * of places here finds the items, counts them by tool and rewrites the name,
  * so the count the page shows and what it then changes can't disagree.
  *
- * A rename goes through everything here, finished items too: it is the same
+ * A rename goes through everything here, closed items too: it is the same
  * person. Leaving moves open work only; what someone finished stays theirs.
+ * An item that lives on as a copy elsewhere is renamed but not counted, or
+ * one action carried through three retros would read as three.
  *
  * Not here, and the page says so: Canvas cards, past standup updates, and
  * names typed in the lists some tools keep outside the workspace (PI
@@ -30,12 +32,15 @@ export interface Person {
   id?: string;
 }
 
+/** Whether an item is open; "copied" when the live one is a later copy, or in the tool it went to. */
+type State = boolean | "copied";
+
 /** One item with room for an owner. */
 interface Spot {
   /** The same item each time the workspace is read. */
   key: string;
   owner: string;
-  open: boolean;
+  open: State;
   place: PlaceWords;
 }
 
@@ -60,7 +65,7 @@ type Row<K extends Lists> = NonNullable<Workspace[K]> extends readonly (infer R)
 /** Rewrites the owners in one list; the list itself comes back when nothing changed. */
 type Sweep = <T extends { id: string }>(
   list: readonly T[] | undefined,
-  open: (item: T) => boolean,
+  open: (item: T) => State,
   at?: {
     field?: "owner" | "assignee";
     /** Where in the document the list sits, when it has more than one. */
@@ -141,7 +146,7 @@ function inside<K extends Lists>(
 function sections<T extends { id: string }>(
   all: Record<string, T[]> | undefined,
   sweep: Sweep,
-  open: (item: T) => boolean
+  open: (item: T) => State
 ): Record<string, T[]> | undefined {
   if (!all) return undefined;
   let changed = false;
@@ -177,7 +182,7 @@ const PLACES: readonly Place[] = [
     const isAction = new Set(b.cards.filter((c) => c.isActionItem).map((c) => c.id));
     const swept = sweep(
       b.cards.filter((c) => isAction.has(c.id)),
-      (c) => !carried.has(c.id) && !isActionDone(c, done),
+      (c) => (carried.has(c.id) ? "copied" : !isActionDone(c, done)),
       { field: "assignee", none: "" }
     );
     const byId = new Map((swept ?? []).map((c) => [c.id, c]));
@@ -211,7 +216,7 @@ const PLACES: readonly Place[] = [
     ),
   })),
   inside("meetingNotes", words("notes-to-actions", "item"), (n, sweep) => ({
-    items: sweep(n.items, (i) => i.status === "open"),
+    items: sweep(n.items, (i) => (i.status === "sent" ? "copied" : i.status === "open")),
   })),
   inside("exampleMaps", words("example-mapping", "question"), (m, sweep) => ({
     questions: sweep(m.questions, (q) => q.status === "open"),
@@ -238,7 +243,9 @@ const PLACES: readonly Place[] = [
   }),
   inside("openSpaceEvents", words("open-space", "action"), (e, sweep) => {
     const sessions = e.sessions.map((s) => {
-      const actions = sweep(s.actions, (a) => !a.sentTo?.length, { under: s.id });
+      const actions = sweep(s.actions, (a) => (a.sentTo?.length ? "copied" : true), {
+        under: s.id,
+      });
       return actions && actions !== s.actions ? { ...s, actions } : s;
     });
     return { sessions: sessions.some((s, i) => s !== e.sessions[i]) ? sessions : e.sessions };
@@ -247,7 +254,9 @@ const PLACES: readonly Place[] = [
     checklist: sweep(r.checklist, (c) => !c.done && r.status !== "dropped"),
   })),
   inside("workshopRuns", words("liberating-structures", "line"), (r, sweep) => ({
-    sections: sections(r.sections, sweep, (i) => r.status === "open" && !i.sentTo?.length),
+    sections: sections(r.sections, sweep, (i) =>
+      i.sentTo?.length ? "copied" : r.status === "open"
+    ),
   })),
   // A kickoff is a record of who was there and what they said: a rename goes
   // through it, but nobody's part in it is handed on.
@@ -310,29 +319,30 @@ function walk(ws: Workspace, rewrite: Rewrite): Partial<Workspace> {
 /** What someone owns, by tool. */
 export interface OwnedWork {
   open: number;
-  finished: number;
+  /** Done, dropped, or in a record of something that is over. */
+  closed: number;
   /** Only the tools with something of theirs. */
-  tools: (PlaceWords & { open: number; finished: number })[];
+  tools: (PlaceWords & { open: number; closed: number })[];
 }
 
 const isTheirs = (owner: string, { id, name }: Person): boolean =>
   owner !== "" && (owner === id || (nameKey(name) !== "" && nameKey(owner) === nameKey(name)));
 
-/** The items under `person`'s name, open and finished, counted by tool. */
+/** The items under `person`'s name, open and closed, counted by tool. */
 export function ownedWork(ws: Workspace, person: Person): OwnedWork {
   const tools = new Map<PlaceWords, OwnedWork["tools"][number]>();
   walk(ws, ({ owner, open, place }) => {
-    if (!isTheirs(owner, person)) return undefined;
-    const row = tools.get(place) ?? { ...place, open: 0, finished: 0 };
+    if (open === "copied" || !isTheirs(owner, person)) return undefined;
+    const row = tools.get(place) ?? { ...place, open: 0, closed: 0 };
     if (open) row.open++;
-    else row.finished++;
+    else row.closed++;
     tools.set(place, row);
     return undefined;
   });
   const list = Array.from(tools.values());
   return {
     open: list.reduce((n, t) => n + t.open, 0),
-    finished: list.reduce((n, t) => n + t.finished, 0),
+    closed: list.reduce((n, t) => n + t.closed, 0),
     tools: list,
   };
 }
@@ -362,14 +372,14 @@ function change(ws: Workspace, person: Person, to: (spot: Spot) => string): Owne
   return { patch, moves };
 }
 
-/** Everything under the name `from`, finished items too, under `to`. */
+/** Everything under the name `from`, closed items and copies too, under `to`. */
 export function renameOwner(ws: Workspace, from: string, to: string): OwnerChange {
   return change(ws, { name: from }, () => to.trim());
 }
 
 /**
- * `person`'s open work, handed over. What stays with them, and all they
- * finished, is left as it is, but for an item that points at their roster
+ * `person`'s open work, handed over. What stays with them, and all that is
+ * closed, is left as it is, but for an item that points at their roster
  * id: it takes their name, or it would point at nobody once they're gone.
  */
 export function handOver(
@@ -378,8 +388,8 @@ export function handOver(
   handover: Handover
 ): OwnerChange {
   return change(ws, person, ({ owner, open }) => {
-    if (open && handover.to === "nobody") return "";
-    if (open && handover.to === "person") return handover.name.trim();
+    if (open === true && handover.to === "nobody") return "";
+    if (open === true && handover.to === "person") return handover.name.trim();
     return owner === person.id ? person.name : owner;
   });
 }

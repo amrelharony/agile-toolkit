@@ -3,7 +3,7 @@ import type { Workspace } from "@/lib/stores/workspace-types";
 import { getToolById } from "@/lib/constants/tools";
 import { handOver, ownedWork, renameOwner, undoOwners } from "@/lib/team/owned-work";
 
-/** One open and one finished item of Ana's in every place, beside one of Ben's. */
+/** One open and one closed (or sent) item of Ana's in every place, beside one of Ben's. */
 const AT = "2026-12-01T09:00:00.000Z";
 const mine = { owner: "Ana" };
 const row = (id: string, more: object) => ({ id, title: id, name: id, text: id, ...mine, ...more });
@@ -124,24 +124,25 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("what someone owns", () => {
-  it("counts open and finished items by tool, each tool by its real id", () => {
+  it("counts open and closed items by tool, each tool by its real id", () => {
     const work = ownedWork(everywhere(), { name: " ana" });
     for (const t of work.tools) expect(getToolById(t.toolId), t.toolId).toBeDefined();
     const count = (toolId: string) =>
       work.tools
         .filter((t) => t.toolId === toolId)
-        .map((t) => `${t.open} open, ${t.finished} finished ${t.many}`);
-    expect(count("sprint")).toEqual(["1 open, 1 finished stories"]);
-    // The card carried on is finished here: its copy is the live one.
-    expect(count("retro-actions")).toEqual(["1 open, 2 finished actions"]);
-    expect(count("improve")).toEqual([
-      "1 open, 1 finished improvements",
-      "1 open, 1 finished steps",
-    ]);
-    expect(count("okrs")).toEqual(["1 open, 1 finished objectives"]);
-    expect(count("impact-map")).toEqual(["1 open, 0 finished parts"]);
-    expect(count("strategy-tree")).toEqual(["1 open, 1 finished parts"]);
-    expect(count("kickoff")).toEqual(["0 open, 1 finished lines"]);
+        .map((t) => `${t.open} open, ${t.closed} closed ${t.many}`);
+    expect(count("sprint")).toEqual(["1 open, 1 closed stories"]);
+    // One action carried on to the next board is one action, not two; so is a
+    // line sent to the tool where it is worked on.
+    expect(count("retro-actions")).toEqual(["1 open, 1 closed actions"]);
+    expect(count("notes-to-actions")).toEqual(["1 open, 0 closed items"]);
+    expect(count("open-space")).toEqual(["1 open, 0 closed actions"]);
+    expect(count("liberating-structures")).toEqual(["1 open, 0 closed lines"]);
+    expect(count("improve")).toEqual(["1 open, 1 closed improvements", "1 open, 1 closed steps"]);
+    expect(count("okrs")).toEqual(["1 open, 1 closed objectives"]);
+    expect(count("impact-map")).toEqual(["1 open, 0 closed parts"]);
+    expect(count("strategy-tree")).toEqual(["1 open, 1 closed parts"]);
+    expect(count("kickoff")).toEqual(["0 open, 1 closed lines"]);
     expect(work.open).toBe(work.tools.reduce((n, t) => n + t.open, 0));
   });
 
@@ -149,12 +150,12 @@ describe("what someone owns", () => {
     for (const name of ["Zoe", "", "  "])
       expect(ownedWork(everywhere(), { name }).tools).toEqual([]);
     const empty = { stories: [], retroBoards: [{ id: "b", cards: [] }] } as unknown as Workspace;
-    expect(ownedWork(empty, { name: "Ana" })).toEqual({ open: 0, finished: 0, tools: [] });
+    expect(ownedWork(empty, { name: "Ana" })).toEqual({ open: 0, closed: 0, tools: [] });
   });
 });
 
 describe("a new name", () => {
-  it("goes through every place, finished items too, and nothing else", () => {
+  it("goes through every place, closed items and copies too, and nothing else", () => {
     const ws = everywhere();
     const { patch, moves } = renameOwner(ws, "Ana", "Anna ");
     const before = ownersIn(ws);
@@ -164,7 +165,8 @@ describe("a new name", () => {
       expect(now[path], path).toBe(kept ? owner : "Anna");
     }
     const work = ownedWork(ws, { name: "Ana" });
-    expect(moves.size).toBe(work.open + work.finished);
+    // The carried action's first card and the three sent lines go along uncounted.
+    expect(moves.size).toBe(work.open + work.closed + 4);
     expect(after(ws, undoOwners(after(ws, patch), moves))).toEqual(ws);
   });
 

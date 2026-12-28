@@ -405,15 +405,16 @@ export function TeamClient() {
     // Tools match names without their capitals, so new capitals lose nobody's items.
     if (nameKey(values.name) === nameKey(member.name)) return;
     const work = workOf(member);
-    if (work && work.open + work.finished > 0) {
+    if (work && work.open + work.closed > 0) {
       setRenamed({ from: member.name, to: values.name, work });
     }
   };
 
-  const renameWork = (from: string, to: string) => {
+  const renameWork = (from: string, to: string, work: OwnedWork) => {
     const { patch, moves } = renameOwner(useWorkspaceStore.getState(), from, to);
     undoable({
-      label: `Renamed ${items(moves.size)} to “${shortName(to)}”`,
+      // As many as the question said: a carried action has more cards than one.
+      label: `Renamed ${items(work.open + work.closed)} to “${shortName(to)}”`,
       kind: "success",
       apply: () => useWorkspaceStore.setState(patch),
       revert: () => putOwnersBack(moves),
@@ -620,7 +621,7 @@ export function TeamClient() {
         <RenameWorkDialog
           from={shortName(renamed.from)}
           work={renamed.work}
-          onRename={() => renameWork(renamed.from, renamed.to)}
+          onRename={() => renameWork(renamed.from, renamed.to, renamed.work)}
           onClose={() => setRenamed(null)}
           fallbackFocus={() => (editedRef.current ? [editedRef.current] : [])}
         />

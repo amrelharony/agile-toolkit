@@ -21,7 +21,7 @@ const NOT_COVERED =
 /** "2 stories in Sprint Cockpit", one line for each tool. */
 function WorkList({ work, count }: { work: OwnedWork; count: "open" | "all" }) {
   const lines = work.tools
-    .map((t) => ({ ...t, n: count === "open" ? t.open : t.open + t.finished }))
+    .map((t) => ({ ...t, n: count === "open" ? t.open : t.open + t.closed }))
     .filter((t) => t.n > 0);
   return (
     <ul className="max-h-48 list-disc space-y-1 overflow-y-auto pl-5 text-sm text-text">
@@ -48,8 +48,8 @@ export function RenameWorkDialog({
   onClose: () => void;
   fallbackFocus: () => readonly HTMLElement[];
 }) {
-  const all = work.open + work.finished;
-  const verb = all === 1 ? "is" : "are";
+  const all = work.open + work.closed;
+  const still = `${all === 1 ? "is" : "are"} still under “${from}”`;
   return (
     <ConfirmDialog
       open
@@ -57,11 +57,11 @@ export function RenameWorkDialog({
       tone="default"
       title={`Rename ${from}'s items too?`}
       description={
-        work.finished === 0
-          ? `${items(all, "open ")} ${verb} still under “${from}”.`
-          : work.open === 0
-            ? `${items(all, "finished ")} ${verb} still under “${from}”.`
-            : `${items(all)} ${verb} still under “${from}”: ${work.open} open and ${work.finished} finished.`
+        work.closed === 0
+          ? `${items(all, "open ")} ${still}.`
+          : work.open > 0
+            ? `${items(all)} ${still}, ${work.open} of them open.`
+            : `${items(all)} ${still}, ${all === 1 ? "not open any more" : "none of them open"}.`
       }
       confirmLabel={`Rename ${items(all)}`}
       cancelLabel="Leave them"
@@ -132,8 +132,10 @@ export function LeaveDialog({
         )}
       </Field>
       <p className="text-xs text-sub">
-        {work.finished > 0 &&
-          `${items(work.finished, "finished ")} ${work.finished === 1 ? "stays" : "stay"} under their name. `}
+        {work.closed > 0 &&
+          (work.closed === 1
+            ? "1 item that isn't open stays under their name. "
+            : `${items(work.closed)} that aren't open stay under their name. `)}
         {NOT_COVERED}
       </p>
     </ConfirmDialog>

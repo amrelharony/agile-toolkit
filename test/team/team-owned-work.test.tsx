@@ -73,6 +73,7 @@ beforeEach(() => {
     teamMembers: [],
     stories: [],
     risks: [],
+    retroBoards: [],
     okrs: [],
     impediments: [],
     standupEntries: [],
@@ -112,9 +113,43 @@ describe("Team page — a new name", () => {
     open({ ...theirs(), stories: [...theirs().stories!, finished] });
     rename("Priya", "Priya Kapoor");
     const ask = screen.getByRole("dialog");
-    expect(ask).toHaveTextContent("4 items are still under “Priya”: 3 open and 1 finished.");
+    expect(ask).toHaveTextContent("4 items are still under “Priya”, 3 of them open.");
     fireEvent.click(within(ask).getByRole("button", { name: "Rename 4 items" }));
     expect(ws().stories[3].owner).toBe("Priya Kapoor");
+  });
+
+  it("counts an action carried from retro to retro once, and renames every copy", () => {
+    const action = (id: string, more: object) => ({
+      id,
+      text: "Write the runbook",
+      isActionItem: true,
+      assignee: "Priya",
+      ...more,
+    });
+    open({
+      stories: [],
+      risks: [],
+      retroBoards: [
+        { id: "b1", cards: [action("a1", {})] },
+        { id: "b2", cards: [action("a2", { carriedFrom: "a1" })] },
+        { id: "b3", cards: [action("a3", { carriedFrom: "a2" })] },
+      ] as unknown as Workspace["retroBoards"],
+    });
+    rename("Priya", "Priya Kapoor");
+    const ask = screen.getByRole("dialog");
+    expect(ask).toHaveTextContent("1 open item is still under “Priya”.");
+    expect(ask).toHaveTextContent("1 action in Retro Actions");
+    fireEvent.click(within(ask).getByRole("button", { name: "Rename 1 item" }));
+    expect(undo.calls[0].label).toBe("Renamed 1 item to “Priya Kapoor”");
+    expect(ws().retroBoards.map((b) => b.cards[0].assignee)).toEqual(Array(3).fill("Priya Kapoor"));
+  });
+
+  it("says so when none of the items are open", () => {
+    open({ stories: [finished], risks: [] });
+    rename("Priya", "Priya Kapoor");
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "1 item is still under “Priya”, not open any more."
+    );
   });
 
   it("leaves the items alone on “Leave them”", () => {
@@ -161,7 +196,7 @@ describe("Team page — someone leaves", () => {
     const ask = screen.getByRole("dialog", { name: "Remove Priya from the team?" });
     expect(names()).toEqual(["Priya", "Omar"]);
     expect(ask).toHaveTextContent("3 open items belong to Priya.");
-    expect(ask).toHaveTextContent("1 finished item stays under their name.");
+    expect(ask).toHaveTextContent("1 item that isn't open stays under their name.");
     choose("Give them to Omar");
     fireEvent.click(within(ask).getByRole("button", { name: "Remove Priya" }));
 
