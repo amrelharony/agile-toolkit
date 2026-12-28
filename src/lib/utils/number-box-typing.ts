@@ -10,6 +10,10 @@
  * a comma before exactly three digits marks thousands, so "1,200" is still
  * 1200, any other comma is the point. The box shows what it read.
  *
+ * Firefox lets letters in ("about 38", "eight"), and the box then has no value
+ * at all: its field hears nothing, or takes the number for cleared. A letter
+ * typed goes nowhere here, as in the other browsers.
+ *
  * One watch on the document, mounted by DocumentBody, serves every tool's
  * boxes. The text goes in through `execCommand("insertText")`, as typed text
  * does: the field's own onChange hears it and Ctrl+Z takes it back.
@@ -21,6 +25,8 @@ import { commaCouldBeEither, latinDigits, numberText } from "./typed-number";
 const NUMBER = /^[-+]?(?:\d+(?:\.\d+)?|\.\d+)$/;
 /** What the browser would drop or misread: commas (, ، ٫ ٬) and the digits ٠-٩ and ۰-۹. */
 const MARKS = /[,\u060C\u066B\u066C\u0660-\u0669\u06F0-\u06F9]/;
+/** What no number typed on this site has: a letter ("e" for powers of ten too), a space, a unit. */
+const NO_NUMBER = /[^\d.+-]/;
 /** One typed comma, Latin or Arabic: decimal or thousands, by what follows. */
 const COMMA = /^[,\u060C]$/;
 
@@ -161,6 +167,20 @@ export function watchNumberBoxes(): () => void {
     }
   };
 
+  /**
+   * Safari has thrown these characters out by the time it tells of the input:
+   * its beforeinput comes empty. Only the key still says which one it was.
+   */
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key.length !== 1 || !MARKS.test(e.key)) return;
+    if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    const box = numberBox(e.target);
+    if (!box) return;
+    e.preventDefault();
+    untold = [];
+    insert(box, e.key);
+  };
+
   const onBeforeInput = (e: InputEvent) => {
     if (own) return;
     untold = [];
@@ -168,9 +188,12 @@ export function watchNumberBoxes(): () => void {
     const box = numberBox(e.target);
     if (!box) return;
     const text = e.data ?? e.dataTransfer?.getData("text/plain") ?? "";
-    if (!MARKS.test(text)) return;
-    e.preventDefault();
-    insert(box, text);
+    if (MARKS.test(text)) {
+      e.preventDefault();
+      insert(box, text);
+    } else if (e.inputType === "insertText" && text.length === 1 && NO_NUMBER.test(text)) {
+      e.preventDefault();
+    }
   };
 
   // Ahead of the page's own listeners, so none of them sees the 1.2 that "1,200" shows on its way.
@@ -220,12 +243,14 @@ export function watchNumberBoxes(): () => void {
     typing = null;
   };
 
+  window.addEventListener("keydown", onKeyDown, true);
   window.addEventListener("beforeinput", onBeforeInput, true);
   window.addEventListener("input", onInput, true);
   window.addEventListener("compositionstart", onComposing, true);
   window.addEventListener("compositionend", onComposed, true);
   window.addEventListener("focusout", onLeft, true);
   return () => {
+    window.removeEventListener("keydown", onKeyDown, true);
     window.removeEventListener("beforeinput", onBeforeInput, true);
     window.removeEventListener("input", onInput, true);
     window.removeEventListener("compositionstart", onComposing, true);

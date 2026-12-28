@@ -194,6 +194,75 @@ describe("Arabic digits in a number box", () => {
   });
 });
 
+describe("Safari, whose beforeinput comes without the character it dropped", () => {
+  /** One key as Safari tells of it. */
+  const key = (el: HTMLInputElement, k: string, more: KeyboardEventInit = {}) => {
+    const go = el.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: k, ...more })
+    );
+    if (!go) return;
+    const kept = /[\d.eE+-]/.test(k) ? k : "";
+    if (
+      el.dispatchEvent(
+        new InputEvent("beforeinput", {
+          bubbles: true,
+          cancelable: true,
+          inputType: "insertText",
+          data: kept,
+        })
+      )
+    ) {
+      enter(el, kept);
+    }
+  };
+  it.each([
+    ["12,5", "12.5"],
+    ["82,50", "82.50"],
+    ["1,200", "1200"],
+    ["١٢٫٥", "12.5"],
+    ["٢،٥", "2.5"],
+  ])("%s is %s", (keys, value) => {
+    const el = box();
+    Array.from(keys).forEach((k) => key(el, k));
+    expect(el.value).toBe(value);
+  });
+
+  it("leaves shortcuts and other boxes alone", () => {
+    const el = box();
+    key(el, ",", { metaKey: true });
+    const text = document.createElement("input");
+    document.body.append(text);
+    const kept = text.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "," })
+    );
+    expect(kept).toBe(true);
+    expect(document.execCommand).not.toHaveBeenCalled();
+  });
+});
+
+describe("letters in a number box (Firefox lets them in)", () => {
+  it("go nowhere when typed, and the number stands", () => {
+    const el = box();
+    type(el, "about 38 pts");
+    expect(el.value).toBe("38");
+    type(el, "e5");
+    expect(el.value).toBe("385");
+  });
+
+  it("are left to the browser when pasted, so the field can say it isn't a number", () => {
+    const el = box();
+    const go = el.dispatchEvent(
+      new InputEvent("beforeinput", {
+        bubbles: true,
+        cancelable: true,
+        inputType: "insertFromPaste",
+        data: "eight",
+      })
+    );
+    expect(go).toBe(true);
+  });
+});
+
 describe("text pasted in a number box", () => {
   it.each([
     ["12,5", "12.5"],
