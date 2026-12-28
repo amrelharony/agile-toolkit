@@ -464,6 +464,60 @@ it("keeps the phone's edit over an older one when the page closed out of reach",
   expect(inAccount()).toEqual(["a", "b", "c, phone, later"]);
 });
 
+/**
+ * Two tabs of the phone. One asks for the row and waits; the other takes a
+ * newer one, changes it and is closed before that is sent.
+ */
+describe("a tab whose answer is older than what another tab left behind", () => {
+  const both = ["a", "b", "c", "pc", "phone"];
+
+  async function answeredLate(): Promise<{ tab: Page; answer: () => Promise<void> }> {
+    const tab = await openPage();
+    let release = () => {};
+    account.hold = new Promise<void>((r) => (release = r));
+    const signedIn = tab.signIn();
+    await vi.waitFor(() => expect(account.reads).toBe(1));
+    pcSaves([item("a"), item("b"), item("c"), item("pc")]);
+
+    const other = await openPage();
+    await other.signIn();
+    account.online = false;
+    other.edit((items) => [...items, item("phone")]);
+    await other.send();
+    other.close();
+    return {
+      tab,
+      answer: async () => {
+        release();
+        await signedIn;
+        await tick();
+        await tab.send();
+      },
+    };
+  }
+
+  it("reads the row again: the PC's new item isn't taken for a deleted one", async () => {
+    const { tab, answer } = await answeredLate();
+    await answer();
+    expect(inAccount().sort()).toEqual(both);
+    expect(tab.items().sort()).toEqual(both);
+  });
+
+  it("loses neither side's when an older row is all it can get", async () => {
+    const { tab, answer } = await answeredLate();
+    const newer = account.row!;
+    // The account's copy was put back to one from before.
+    account.row = {
+      ...newer,
+      payload: { items: [item("a"), item("b"), item("c"), item("old")], unit: "days" },
+      updated_at: new Date(Date.parse(newer.updated_at) - 60_000).toISOString(),
+    };
+    await answer();
+    expect(inAccount().sort()).toEqual(["a", "b", "c", "old", "pc", "phone"]);
+    expect(tab.items().sort()).toEqual(["a", "b", "c", "old", "pc", "phone"]);
+  });
+});
+
 describe("Clear data in another tab", () => {
   const clear = () => {
     localStorage.clear();

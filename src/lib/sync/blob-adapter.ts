@@ -268,13 +268,7 @@ class BlobSyncAdapter implements SyncAdapter {
     }
     const startRev = this.rev;
     const over = this.lastPushedUpdatedAt;
-    const { data, error } = await supabase
-      .from("user_state")
-      .select("payload, updated_at, client_id")
-      .eq("user_id", userId)
-      .eq("store_key", this.storeKey)
-      .maybeSingle();
-    if (error) throw error;
+    const data = await this.read(supabase, userId);
     if (!data) {
       // Nothing remote yet: keep local. A value an owner's restore wrote
       // here without sending (restored-blobs.ts) is the account's now, so
@@ -512,8 +506,10 @@ class BlobSyncAdapter implements SyncAdapter {
       return;
     }
     // Nor over edits a closed page never got through: they go beside it.
-    if (this.leftUnsent()) this.mergeLeftUnsent(row);
-    else this.applyRemote(row.payload, updatedAt);
+    if (this.leftUnsent()) {
+      if (this.isBeforeNoted(row)) this.behind = true;
+      else this.mergeLeftUnsent(row);
+    } else this.applyRemote(row.payload, updatedAt);
   }
 
   /**
@@ -560,13 +556,7 @@ class BlobSyncAdapter implements SyncAdapter {
    */
   private async reconcile(supabase: SupabaseClient, userId: string): Promise<void> {
     const syncWasOff = needsBlobReconcile(this.storeKey);
-    const { data, error } = await supabase
-      .from("user_state")
-      .select("payload, updated_at, client_id")
-      .eq("user_id", userId)
-      .eq("store_key", this.storeKey)
-      .maybeSingle();
-    if (error) throw error;
+    const data = await this.read(supabase, userId);
     markBlobReconciled(this.storeKey);
     if (!data) this.noRow();
     this.behind = false;
@@ -587,7 +577,43 @@ class BlobSyncAdapter implements SyncAdapter {
       this.dirty = true;
       return;
     }
-    this.mergeWith(data, unsentNote(this.storeKey)?.base ?? null, syncWasOff);
+    this.mergeWith(data, this.notedBase(data), syncWasOff);
+  }
+
+  /**
+   * The account's row. Read again when the answer is older than the row this
+   * browser's note was made from: another tab took a newer one meanwhile.
+   */
+  private async read(
+    supabase: SupabaseClient,
+    userId: string
+  ): Promise<Record<string, unknown> | null> {
+    for (let again = false; ; again = true) {
+      const { data, error } = await supabase
+        .from("user_state")
+        .select("payload, updated_at, client_id")
+        .eq("user_id", userId)
+        .eq("store_key", this.storeKey)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data || again || !this.isBeforeNoted(data)) return data;
+    }
+  }
+
+  private isBeforeNoted(row: Record<string, unknown>): boolean {
+    const noted = unsentNote(this.storeKey)?.row;
+    return typeof noted === "string" && compareIso(noted, row.updated_at as string) > 0;
+  }
+
+  /**
+   * JSON of the copy the edits on record were made to, for a merge with `row`;
+   * null when it isn't known. Merged from a copy newer than the row, what only
+   * that copy had would count as deleted by the other device. Another tab may
+   * have made those edits, so what this browser holds is read with it.
+   */
+  private notedBase(row: Record<string, unknown>): string | null {
+    if (!this.dirty && this.thisBrowser?.inStep()) this.thisBrowser.readStored();
+    return this.isBeforeNoted(row) ? null : (unsentNote(this.storeKey)?.base ?? null);
   }
 
   /**
@@ -597,13 +623,7 @@ class BlobSyncAdapter implements SyncAdapter {
    */
   private async catchUp(supabase: SupabaseClient, userId: string, sending = false): Promise<void> {
     const over = this.lastPushedUpdatedAt;
-    const { data, error } = await supabase
-      .from("user_state")
-      .select("payload, updated_at, client_id")
-      .eq("user_id", userId)
-      .eq("store_key", this.storeKey)
-      .maybeSingle();
-    if (error) throw error;
+    const data = await this.read(supabase, userId);
     // Cleared while the account was read, as in push().
     if (this.thisBrowser?.inStep() && !this.thisBrowser.stored()) {
       this.dirty = false;
@@ -632,7 +652,7 @@ class BlobSyncAdapter implements SyncAdapter {
       this.tookOwnRow(row);
       return;
     }
-    this.mergeWith(row, this.startedFrom() ?? unsentNote(this.storeKey)?.base ?? null);
+    this.mergeWith(row, this.startedFrom() ?? this.notedBase(row));
   }
 
   /** JSON of the copy this page's edits were made to; null when it isn't known. */
@@ -643,7 +663,7 @@ class BlobSyncAdapter implements SyncAdapter {
 
   /** The edits of a closed page (`leftUnsent`) and another device's row, put together and sent. */
   private mergeLeftUnsent(row: Record<string, unknown>): void {
-    this.mergeWith(row, unsentNote(this.storeKey)?.base ?? null);
+    this.mergeWith(row, this.notedBase(row));
     if (this.dirty) syncEngine.scheduleFlush(this.id);
   }
 
@@ -652,7 +672,8 @@ class BlobSyncAdapter implements SyncAdapter {
     // Not once they are cleared (see `thisBrowser`): nothing is left to send.
     if (!this.thisBrowser?.inStep() || !this.thisBrowser.stored()) return;
     const at = this.editedAt ?? unsentNote(this.storeKey)?.at ?? Date.now();
-    recordUnsentBlob(this.storeKey, { at, maybeSent, base: this.startedFrom() });
+    const row = this.common === null ? null : this.lastPushedUpdatedAt;
+    recordUnsentBlob(this.storeKey, { at, maybeSent, base: this.startedFrom(), row });
     this.unsentFromHere = true;
   }
 

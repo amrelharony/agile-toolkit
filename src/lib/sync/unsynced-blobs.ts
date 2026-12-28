@@ -52,6 +52,8 @@ export interface UnsentNote {
   maybeSent: boolean;
   /** JSON of the copy they were made to, the last the account and this browser had in common. */
   base: string | null;
+  /** When the account saved the row `base` is; null when that isn't known. */
+  row: string | null;
 }
 
 /**
@@ -127,7 +129,7 @@ export function recordUnsyncedBlob(storeKey: string, base?: () => string | null)
   if (typeof window === "undefined") return;
   reconciled.delete(storeKey);
   if (!isOnRecord(storeKey)) {
-    writeNote(storeKey, { at: Date.now(), maybeSent: false, base: base?.() ?? null });
+    writeNote(storeKey, { at: Date.now(), maybeSent: false, base: base?.() ?? null, row: null });
   }
   add(UNSYNCED_BLOBS_KEY, storeKey);
   listeners.forEach((l) => l(storeKey));
@@ -158,8 +160,8 @@ function forgetUnsentNote(storeKey: string): void {
  */
 export function recordUnsentBlob(storeKey: string, note: UnsentNote): void {
   if (typeof window === "undefined") return;
-  const known = isOnRecord(storeKey) ? (unsentNote(storeKey)?.base ?? null) : null;
-  writeNote(storeKey, { ...note, base: note.base ?? known });
+  const known = note.base === null && isOnRecord(storeKey) ? unsentNote(storeKey) : null;
+  writeNote(storeKey, known ? { ...note, base: known.base, row: known.row } : note);
   add(UNSENT_BLOBS_KEY, storeKey);
 }
 
@@ -180,7 +182,8 @@ export function unsentNote(storeKey: string): UnsentNote | null {
     const note = raw === null ? null : (JSON.parse(raw) as Partial<UnsentNote> | null);
     if (typeof note?.at !== "number") return null;
     const base = typeof note.base === "string" ? note.base : null;
-    return { at: note.at, maybeSent: note.maybeSent === true, base };
+    const row = base !== null && typeof note.row === "string" ? note.row : null;
+    return { at: note.at, maybeSent: note.maybeSent === true, base, row };
   } catch {
     return null;
   }
