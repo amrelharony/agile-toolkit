@@ -426,6 +426,25 @@ describe("what the drawing has of the board", () => {
     expect(svg).toContain("due 2026-12-24 · wallet");
   });
 
+  it("a card's long title and many details inside its box, in smaller letters", () => {
+    const title =
+      "Let a shopper pay by card, by wallet or on delivery without making an account first, in every country we ship to, with the total shown before they pay";
+    const card = cardFixture({ x: 0, y: 0, w: 200, h: 120, status: undefined, due: undefined });
+    const svg = svgOf([
+      { ...card, title, assignee: "Mariam Hassan", points: 5, tags: ["checkout", "wallet"] },
+    ]);
+    const lines = linesOf(svg);
+    expect(lines.map((l) => l.words).join(" ")).toContain(title);
+    expect(svg).toContain("5pt");
+    // The box is from 40 to 160.
+    for (const l of lines) expect(l.y).toBeGreaterThan(40);
+    expect(Math.max(...lines.map((l) => l.y))).toBeLessThan(160);
+    // Down the box in order: no line of the title over the details.
+    expect(lines.map((l) => l.y)).toEqual([...lines.map((l) => l.y)].sort((a, b) => a - b));
+    // One that fits keeps its size.
+    expect(svgOf([{ ...card, title: "Pay as a guest" }])).toContain('font-size="13"');
+  });
+
   it("an embed's name and whole address as on the board, in the SVG and the PowerPoint file", async () => {
     const video = embedFixture({ x: 0, y: 0, w: 480, h: 270 });
     for (const svg of [svgOf([video]), await slideOf([video])]) {

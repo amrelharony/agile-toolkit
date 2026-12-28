@@ -100,7 +100,8 @@ export function NoteForm({
   const onDraftRef = useRef(onDraft);
   onDraftRef.current = onDraft;
   useEffect(() => onDraftRef.current?.(draft), [draft]);
-  useDraftDay(form, stored ? null : "date", today);
+  // Only a new note's day moves on past midnight: one written before keeps its own.
+  useDraftDay(form, resetOnSave ? "date" : null, today);
   const tools = pickableTools(draft.linkedTool || stored?.linkedTool);
   const blank = !draft.body.trim();
   const announce = useAnnounce();

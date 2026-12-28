@@ -5,7 +5,7 @@
  * expected change of an item count.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
@@ -220,7 +220,7 @@ describe("the sprints it replays", () => {
     ]);
   });
 
-  it("say when the pace changed among them, and can leave out the ones before", () => {
+  it("say when the pace changed among them, and can leave out the ones before", async () => {
     // 9 to 12 points for twelve sprints, then 28 to 32 for six.
     show(
       { scopeSource: "typed", backlogSize: 300, startDate: "2027-01-04" },
@@ -242,6 +242,8 @@ describe("the sprints it replays", () => {
       )
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Replay only/ })).toBeNull();
+    // The button went with its note: the keyboard goes to the list it changed.
+    await waitFor(() => expect(screen.getByLabelText("Sprints to replay")).toHaveFocus());
   });
 
   it("wait for four at the new pace before leaving the others out", () => {

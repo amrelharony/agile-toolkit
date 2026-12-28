@@ -40,6 +40,7 @@ import {
 import type { OpenSpaceEvent, OpenSpaceSession } from "@/lib/stores/workspace-types";
 import { editedOver } from "@/lib/utils/edited-over";
 import type { FormErrors, Validation } from "@/lib/utils/form";
+import { numberText } from "@/lib/utils/typed-number";
 import { undoable } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { keptNote } from "@/lib/utils/undo-note";
@@ -103,7 +104,7 @@ export function validateSession(
   if (d.detail.trim().length > OPEN_SPACE_MAX.detail) {
     errors.detail = `Keep the detail to ${OPEN_SPACE_MAX.detail} characters.`;
   }
-  const raw = d.going.trim();
+  const raw = numberText(d.going);
   const going = raw ? (/^\d+$/.test(raw) ? Number(raw) : Number.NaN) : undefined;
   if (going !== undefined && !(going >= 0 && going <= OPEN_SPACE_MAX.going)) {
     errors.going = `Going is a whole number from 0 to ${OPEN_SPACE_MAX.going}, or empty.`;

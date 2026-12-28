@@ -39,7 +39,39 @@ describe("exportToPNG", () => {
     // unless this handler is given; it must not throw either.
     expect(typeof options.onImageErrorHandler).toBe("function");
     expect(() => options.onImageErrorHandler(new Event("error"))).not.toThrow();
-    expect(h.saveAs).toHaveBeenCalledWith("data:image/png;base64,AAAA", "kudos-wall.png");
+    expect(h.saveAs).toHaveBeenCalledWith(expect.any(Blob), "kudos-wall.png");
+  });
+
+  it("hands over the picture as a file, whole, never as a data: address", async () => {
+    // file-saver fetches an address, and the site's security policy refuses a
+    // data: one: each export left an error in the console.
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    const bytes = [137, 80, 78, 71, 13, 10, 26, 10, 0, 255, 128];
+    h.toPng.mockResolvedValue(`data:image/png;base64,${btoa(String.fromCharCode(...bytes))}`);
+    const fetched = vi.spyOn(globalThis, "fetch");
+    await exportToPNG(el, "team/board");
+    const [file, name] = h.saveAs.mock.calls[0] as [Blob, string];
+    expect(file).toBeInstanceOf(Blob);
+    expect(file.type).toBe("image/png");
+    expect(name).toBe("team_board.png");
+    const read = await new Promise<ArrayBuffer>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.readAsArrayBuffer(file);
+    });
+    expect(Array.from(new Uint8Array(read))).toEqual(bytes);
+    expect(fetched).not.toHaveBeenCalled();
+    fetched.mockRestore();
+  });
+
+  it("fails, and saves nothing, when the picture was too large to draw", async () => {
+    // A canvas past the browser's limit gives this for an address.
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    h.toPng.mockResolvedValue("data:,");
+    await expect(exportToPNG(el, "team-board")).rejects.toThrow();
+    expect(h.saveAs).not.toHaveBeenCalled();
   });
 
   it("leaves out of the picture what is marked to stay on the page, and keeps the rest", async () => {

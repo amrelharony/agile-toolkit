@@ -426,6 +426,26 @@ describe("the whole read", () => {
     expect(x.blocked.pct).toBeNull();
   });
 
+  it("sets a sprint name with Arabic in it apart, so its words keep their own order", () => {
+    const x = flowInsights({
+      board: null,
+      stories: [
+        done("a", "s1", endOf(1), { owner: "Ana" }),
+        done("b", "s2", endOf(2), { owner: "Ben" }),
+      ],
+      sprints: [sprintN(1), { ...sprintN(2), name: "سبرنت 12 – Payments" }],
+      cards: [],
+      plans: [],
+      workflow: null,
+      periods: 3,
+      today: "2026-02-10",
+      now: Date.parse("2026-02-10T12:00:00Z"),
+    });
+    expect(x.verdict).toContain(
+      "The team changed in \u2068سبرنت 12 – Payments\u2069 (1 joined, 1 left)."
+    );
+  });
+
   it("puts each share's denominator in the headline: the example's 62 items (T146)", () => {
     const today = "2026-12-15";
     const ex = buildExample(today);
@@ -464,7 +484,7 @@ describe("the whole read", () => {
       today: "2026-02-10",
       now: Date.parse("2026-02-10T12:00:00Z"),
     });
-    expect(one.verdict).toBe("1 item finished over the last 1 sprint, 1 of 1 repeat work (100%).");
+    expect(one.verdict).toBe("1 item finished over the last sprint, 1 of 1 repeat work (100%).");
   });
 
   it("says when nothing has finished", () => {

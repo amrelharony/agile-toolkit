@@ -11,7 +11,7 @@ const event: HistoryEvent = {
   userId: null,
   toolId: "retro",
   action: "card.add",
-  payload: { title: "Ship it" },
+  payload: { meetingId: "mtg_8f2k3Lp0", title: "Ship it", dueDate: "2026-12-31" },
   isMilestone: false,
   occurredAt: new Date().toISOString(),
   syncedAt: null,
@@ -49,5 +49,12 @@ describe("ToolHistoryDrawerContent", () => {
     const restore = screen.getByRole("button", { name: /Restore to here/ });
     expect(row.contains(restore)).toBe(false);
     expect(row).toHaveAttribute("aria-controls", restore.parentElement?.id);
+    // What it carried, in words: it was the stored JSON, field names and ids included.
+    const details = restore.parentElement!;
+    expect(Array.from(details.querySelectorAll("dl > div"), (d) => d.textContent)).toEqual([
+      "Title: Ship it",
+      "Due date: 2026-12-31",
+    ]);
+    expect(details).not.toHaveTextContent(/meetingId|mtg_/);
   });
 });

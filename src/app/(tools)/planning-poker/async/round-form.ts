@@ -5,6 +5,7 @@
  * (`asyncRoundProblem`), so the page and Amr refuse the same rounds.
  */
 
+import { longNamesMessage } from "@/lib/utils/cut-text";
 import type { Validation } from "@/lib/utils/form";
 import { POKER_ASYNC_MAX } from "@/lib/stores/workspace-types";
 import {
@@ -98,15 +99,11 @@ export function validateAsyncRound(
     errors.stories = `Keep each title to ${POKER_ASYNC_MAX.storyTitle} characters (“${long.slice(0, 24)}…”).`;
   }
 
+  const longNames = d.expected.filter((n) => (typedLine(n) ?? "").length > POKER_ASYNC_MAX.name);
   if (d.expected.length > POKER_ASYNC_MAX.expected) {
     errors.expected = `Name up to ${POKER_ASYNC_MAX.expected} people.`;
-  } else if (
-    d.expected.some((n) => {
-      const name = typedLine(n);
-      return !name || name.length > POKER_ASYNC_MAX.name;
-    })
-  ) {
-    errors.expected = `Keep each name to ${POKER_ASYNC_MAX.name} characters.`;
+  } else if (longNames.length > 0 || d.expected.some((n) => !typedLine(n))) {
+    errors.expected = longNamesMessage(longNames, POKER_ASYNC_MAX.name);
   }
 
   if (d.dueDate) {

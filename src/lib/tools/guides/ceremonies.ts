@@ -230,7 +230,7 @@ export const GUIDES: ToolGuide[] = [
           { value: "N · T · F · C", meaning: "sticky, text, frame, connector (V to select)" },
           { value: "Space + drag", meaning: "pan the board; the wheel or a pinch zooms" },
           { value: "Enter · Esc", meaning: "edit the selected object · cancel or deselect" },
-          { value: "Ctrl/Cmd + Z", meaning: "undo; add Shift to redo" },
+          { value: "Ctrl/Cmd + Z", meaning: "undo; add Shift to redo (or Ctrl + Y)" },
           { value: "Ctrl/Cmd + G", meaning: "group the selection; add Shift to ungroup" },
         ],
       },

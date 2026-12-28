@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useEffect, useId, useMemo, useState, type RefObject } from "react";
 import { Tag, X } from "lucide-react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { latinCommas } from "@/lib/utils/typed-list";
+import { TAGS_MAX, TAG_MAX, TAG_TOO_LONG, cleanTag } from "../../lib/word-limits";
 import { TOUCH, type PatchStyles } from "./shared";
 import { BarPopover, ChipButton } from "./primitives";
 
@@ -128,6 +129,10 @@ function TagsPanel({
 }) {
   const [input, setInput] = useState("");
   const [capWarning, setCapWarning] = useState(false);
+  // An Add stopped at a tag that is too long: said until it is cut.
+  const [refused, setRefused] = useState(false);
+  const tooLong = refused && cleanTag(input).length > TAG_MAX;
+  const errorId = useId();
   const tags = useTagUnion(selection);
 
   // Auto-clear cap warning after 3 s.
@@ -138,23 +143,18 @@ function TagsPanel({
   }, [capWarning]);
 
   const addTag = (raw: string) => {
-    // Strip zero-width / invisible chars before normalisation so users
-    // can't bypass dedupe by pasting "blocker​" as a "new" tag. Covers
-    // ZWSP, ZWNJ, ZWJ, Word Joiner (U+2060), ZWNBSP/BOM, soft hyphen,
-    // and emoji Variation Selector-16 (U+FE0F).
-    const t = raw
-      .trim()
-      .toLowerCase()
-      .replace(/[​-‍⁠﻿­️]/g, "")
-      .slice(0, 24);
+    const t = cleanTag(raw);
     if (!t) return;
+    if (t.length > TAG_MAX) {
+      setRefused(true);
+      return;
+    }
     const updates: { id: string; patch: Partial<WhiteboardObject> }[] = [];
     let anyAtCap = false;
     for (const o of selection) {
       const existing = o.tags ?? [];
       if (existing.includes(t)) continue;
-      // Cap at 8 tags per object — keeps chip overflow predictable.
-      if (existing.length >= 8) {
+      if (existing.length >= TAGS_MAX) {
         anyAtCap = true;
         continue;
       }
@@ -170,6 +170,7 @@ function TagsPanel({
       setCapWarning(true);
     }
     setInput("");
+    setRefused(false);
   };
 
   const removeTag = (t: string) => {
@@ -223,9 +224,10 @@ function TagsPanel({
               addTag(input);
             }
           }}
-          maxLength={24}
           placeholder="Add tag…"
           aria-label="Add tag"
+          aria-invalid={tooLong || undefined}
+          aria-describedby={tooLong ? errorId : undefined}
           className="min-w-0 flex-1 bg-surface-deep border border-border rounded px-2 py-1 text-xs text-text focus:outline-none focus:border-accent"
         />
         <button
@@ -235,6 +237,11 @@ function TagsPanel({
         >
           Add
         </button>
+        {tooLong && (
+          <p id={errorId} role="alert" className="basis-full text-xs text-danger">
+            {TAG_TOO_LONG}
+          </p>
+        )}
         {capWarning && (
           <span role="status" className="basis-full text-xs font-mono text-warning">
             ⚠ Some objects at 8-tag limit

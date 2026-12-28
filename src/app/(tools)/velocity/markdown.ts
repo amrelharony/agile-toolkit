@@ -108,7 +108,7 @@ export function toMarkdown(
       "",
       sd.count === 0
         ? "**Say/do:** no finished sprint had a commitment."
-        : `**Say/do:** ${sd.byGrade.met} of the last ${plural(sd.count, "sprint")} with a commitment (${sprintSpan(
+        : `**Say/do:** ${sd.byGrade.met} of ${sd.count === 1 ? "1 sprint" : `the last ${sd.count} sprints`} with a commitment (${sprintSpan(
             sd.sprints.map((x) => x.sprintId),
             rows
           )}) met it (90–110%); ${sd.byGrade.close} close, ${sd.byGrade.missed} missed, ${sd.byGrade.over} over. Mean ${sd.meanSayDoPct}%.`
@@ -120,7 +120,7 @@ export function toMarkdown(
       pd.average === null
         ? "**Per person-day:** no capacity plan for the last sprints."
         : pd.count < MIN_SAMPLE.average
-          ? `**Per person-day:** not enough capacity plans yet (${pd.count} of the last ${plural(v.count, "finished sprint")}; needs ${MIN_SAMPLE.average}).`
+          ? `**Per person-day:** not enough capacity plans yet (${pd.count} of ${v.count === 1 ? "1 finished sprint" : `the last ${v.count} finished sprints`}; needs ${MIN_SAMPLE.average}).`
           : `**Per person-day:** ${perDayText(pd.average)} points (${plural(pd.count, "sprint")} with a capacity plan: ${sprintSpan(
               pd.perSprint.map((x) => x.sprintId),
               rows

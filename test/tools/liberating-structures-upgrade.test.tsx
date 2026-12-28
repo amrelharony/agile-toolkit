@@ -44,7 +44,8 @@ import { LS_DOC_ID } from "@/lib/liberating-structures/doc";
 import {
   LS_FILTER_CEREMONIES,
   NO_FILTERS,
-  bucketFor,
+  TIMING_BUCKETS,
+  fitsTiming,
   filterStructures,
   readDeepLink,
   relaxLsFilter,
@@ -225,12 +226,16 @@ describe("filters", () => {
     ]);
     expect(ids({ ceremony: "retro", timing: "under 15 min" })).toEqual(["ls-1-2-4-all"]);
     expect(ids({ purpose: "ideas", people: 6 })).toEqual(["ls-1-2-4-all", "ws-how-now-wow"]);
-    expect([14, 15, 30, 31].map(bucketFor)).toEqual([
-      "under 15 min",
-      "15-30 min",
-      "15-30 min",
-      "30+ min",
+    const buckets = (n: number) => TIMING_BUCKETS.filter((b) => fitsTiming(n, b));
+    expect([14, 15, 29, 30, 31].map(buckets)).toEqual([
+      ["under 15 min"],
+      ["15-30 min"],
+      ["15-30 min"],
+      // Half an hour is "30 minutes or more" too: it was left out.
+      ["15-30 min", "30+ min"],
+      ["30+ min"],
     ]);
+    expect(ids({ timing: "30+ min" })).toContain("ls-troika");
     // No structure is for the Daily Scrum, so it gets no chip.
     expect(LS_FILTER_CEREMONIES).toEqual(["planning", "refinement", "review", "retro"]);
   });
@@ -428,6 +433,18 @@ describe("the page", () => {
     expect(favorites().map((f) => f.id)).toEqual(["mine"]);
     expect(screen.queryByText(/Example data\./)).not.toBeInTheDocument();
     expect(retro.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("keeps a filter picked after the example was cleared when the clear is undone", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example retro plan" }));
+    await waitFor(() => expect(favorites()).toHaveLength(3));
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    const by = within(screen.getByRole("group", { name: "Ceremony" }));
+    fireEvent.click(by.getByRole("button", { name: "Planning" }));
+    undoOf("Cleared the example")();
+    expect(favorites()).toHaveLength(3);
+    expect(by.getByRole("button", { name: "Planning" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("counts favourites once and removes one with Undo", async () => {

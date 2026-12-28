@@ -19,6 +19,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import type { Dispatch, SetStateAction } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stateWrites } from "./state-writes";
 
 const KEY = "agile-toolkit:two-tab-tool";
 
@@ -51,15 +52,14 @@ function fakeSupabase() {
           return query;
         },
         maybeSingle: async () => ({ data: cloud.rows.get(key) ?? null, error: null }),
-        upsert: (row: Row) => {
-          const saved = { ...row, updated_at: stamp() };
-          cloud.rows.set(row.store_key, saved);
-          return {
-            select: () => ({
-              single: async () => ({ data: { updated_at: saved.updated_at }, error: null }),
-            }),
-          };
-        },
+        ...stateWrites({
+          read: (storeKey) => cloud.rows.get(storeKey),
+          save: (row) => {
+            const updated_at = stamp();
+            cloud.rows.set(row.store_key, { ...(row as unknown as Row), updated_at });
+            return updated_at;
+          },
+        }),
       };
       return query;
     },
@@ -216,7 +216,7 @@ describe("a usePersisted tool open in two tabs, with cloud sync on", () => {
     expect(cloudRow().payload).toEqual(["one", "two"]);
   });
 
-  it("leaves another device's row alone while a tab has an edit still to send", async () => {
+  it("leaves another device's row alone while a tab has an edit still to send, then takes in both", async () => {
     const a = await openTab();
     const b = await openTab();
     add(a, "mine");
@@ -224,8 +224,10 @@ describe("a usePersisted tool open in two tabs, with cloud sync on", () => {
     expect(a.value()).toEqual(["mine"]);
     expect(b.value()).toEqual(["mine"]);
     expect(stored()).toEqual(["mine"]);
+    // The edit used to go up over the phone's, and the phone then lost it too.
     await flush(a);
-    expect(cloudRow().payload).toEqual(["mine"]);
+    expect(cloudRow().payload).toEqual(["mine", "phone"]);
+    expect(a.value()).toEqual(["mine", "phone"]);
   });
 
   it("sends nothing over the account's row when another tab clears this browser's data", async () => {

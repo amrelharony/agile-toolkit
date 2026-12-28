@@ -35,6 +35,7 @@ import {
 import { cutText } from "@/lib/utils/cut-text";
 import type { Validation } from "@/lib/utils/form";
 import { isExampleId } from "@/lib/utils/example-id";
+import { typedNumber } from "@/lib/utils/typed-number";
 import { startText } from "./describe";
 import { signedPct } from "./plan";
 import type { BacklogScope } from "./scope-source";
@@ -346,7 +347,7 @@ export function validateFeatureDraft(
   }
   let items: number | undefined;
   if (!epic) {
-    const n = Number(draft.items.trim());
+    const n = typedNumber(draft.items);
     if (!draft.items.trim() || !Number.isInteger(n) || n < 1 || n > FEATURE_ITEMS_MAX) {
       errors.items = `Use a whole number of items from 1 to ${FEATURE_ITEMS_MAX}.`;
     } else items = n;

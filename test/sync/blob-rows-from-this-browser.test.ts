@@ -21,6 +21,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MIXER_INITIAL, type MixerState } from "@/lib/team-mixer/state";
+import { stateWrites } from "./state-writes";
 
 const KEY = "agile-toolkit:team-mixer";
 const BROWSER_ID_KEY = "agile-toolkit:sync:browser-id";
@@ -39,20 +40,22 @@ const cloud = { rows: new Map<string, Row>(), clock: 0, offline: false };
 /** What supabase-js answers when the request never got through. */
 const NO_CONNECTION = { message: "TypeError: Failed to fetch", code: "" };
 
-/** The server's timestamp: later on every write. */
+const STARTED = Date.now();
+
+/** The server's timestamp: later on every write, by a clock near this device's. */
 function stamp(): string {
   cloud.clock += 1;
-  return new Date(Date.UTC(2026, 11, 16, 12) + cloud.clock * 1000).toISOString();
+  return new Date(STARTED + cloud.clock * 1000).toISOString();
 }
 
 /** A slow network: a request's answer waits for a gate (see `gate`). */
 interface Slow {
   /** A select reads the row when asked; its answer waits for this. */
   select?: Promise<void>;
-  /** An upsert reaches the server, and answers, only when this resolves. */
-  upsert?: Promise<void>;
-  /** An upsert lands at once; its answer waits for this. */
-  upsertAnswer?: Promise<void>;
+  /** A push reaches the server, and answers, only when this resolves. */
+  push?: Promise<void>;
+  /** A push lands at once; its answer waits for this. */
+  pushAnswer?: Promise<void>;
 }
 
 function fakeSupabase(slow: Slow = {}) {
@@ -75,30 +78,17 @@ function fakeSupabase(slow: Slow = {}) {
           if (slow.select) await slow.select;
           return { data: row, error: null };
         },
-        upsert: (row: Row) => {
-          if (cloud.offline) {
-            return {
-              select: () => ({ single: async () => ({ data: null, error: NO_CONNECTION }) }),
-            };
-          }
-          const land = () => {
-            const saved = { ...row, updated_at: stamp() };
-            cloud.rows.set(row.store_key, saved);
-            return saved;
-          };
-          const arrives = slow.upsert;
-          const answers = slow.upsertAnswer;
-          const saved = arrives ? null : land();
-          return {
-            select: () => ({
-              single: async () => {
-                if (arrives) await arrives;
-                if (answers) await answers;
-                return { data: { updated_at: (saved ?? land()).updated_at }, error: null };
-              },
-            }),
-          };
-        },
+        ...stateWrites({
+          read: (key) => cloud.rows.get(key),
+          refuse: () => (cloud.offline ? NO_CONNECTION : null),
+          save: (row) => {
+            const updated_at = stamp();
+            cloud.rows.set(row.store_key, { ...(row as unknown as Row), updated_at });
+            return updated_at;
+          },
+          arrives: () => slow.push,
+          answers: () => slow.pushAnswer,
+        }),
       };
       return query;
     },
@@ -548,7 +538,10 @@ describe("a key recorded as edited while sync was off, with nothing stored under
     await tab.sync.flushAllNow();
     full.mockRestore();
     expect(cloudTitle()).toBe("Offline, full");
-    expect((cloudRow().payload as MixerState).hosts).toEqual(["Bo", "Ann"]);
+    // Hosts go by place, group by group: the two sides' aren't mixed. The size
+    // wasn't touched here, so it stays the phone's.
+    expect((cloudRow().payload as MixerState).hosts).toEqual(["Bo"]);
+    expect((cloudRow().payload as MixerState).size).toBe(6);
     expect(localStorage.getItem(UNSYNCED)).toBeNull();
   });
 
@@ -701,7 +694,7 @@ describe("another device's row, while another tab holds an edit not sent yet", (
     // Tab A's push goes out on a slow network, and is still on its way
     // past the time a stamp counts.
     const lands = gate();
-    slow.upsert = lands.promise;
+    slow.push = lands.promise;
     const pushing = a.sync.flushAllNow();
     const { PENDING_FOR_MS } = await import("@/lib/sync/pending-blobs");
     const now = Date.now.bind(Date);
@@ -727,7 +720,7 @@ describe("another device's row, while another tab holds an edit not sent yet", (
   it("takes the phone's next row once tab A, closed as its push went out, is gone", async () => {
     phoneSaves({ title: "Phone" });
     const answer = gate();
-    const a = await openTab({ open: false, fake: fakeSupabase({ upsertAnswer: answer.promise }) });
+    const a = await openTab({ open: false, fake: fakeSupabase({ pushAnswer: answer.promise }) });
     holdPushes(a);
     await a.mixer.loadMixer();
     const b = await openTab();
@@ -764,7 +757,7 @@ describe("another device's row, while another tab holds an edit not sent yet", (
     tellOtherTabs(before);
     edit(a, "Mine");
     const lands = gate();
-    slow.upsert = lands.promise;
+    slow.push = lands.promise;
     const pushing = a.sync.flushAllNow();
 
     // Tab A goes into the back/forward cache, and comes back.

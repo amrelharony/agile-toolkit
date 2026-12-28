@@ -151,7 +151,7 @@ export const isUneven = <P extends { shareA?: number }>(plan: P): plan is P & { 
   typeof plan.shareA === "number" && plan.shareA !== EVEN_SHARE;
 
 /** A whole number as people type it: "3,841", " 10 ". */
-const typedNumber = (raw: string) => parseNumber(raw.replace(/[\s,_%]/g, ""));
+const typedNumber = (raw: string) => parseNumber(raw.replace(/[\s_%]/g, ""));
 
 /**
  * A rate or a change as people type it: "2.5", "12 %", and "2,5" from a

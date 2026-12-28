@@ -18,7 +18,7 @@ import {
 } from "@/lib/quality/pyramid";
 import type { TestLayerRuntime, TestPyramid } from "@/lib/stores/workspace-types";
 import { parseNumber, type FormErrors, type Validation } from "@/lib/utils/form";
-import { numberText } from "@/lib/utils/typed-number";
+import { numberText, typedNumber } from "@/lib/utils/typed-number";
 import { useStoredItemForm } from "./use-stored-form";
 
 /** The description's bound: the agent's set_counts takes the same. */
@@ -68,9 +68,9 @@ export function validateCounts(draft: CountsDraft): Validation<CountsValues, Cou
   return {
     ok: true,
     values: {
-      unit: Number(draft.unit),
-      integration: Number(draft.integration),
-      e2e: Number(draft.e2e),
+      unit: typedNumber(draft.unit),
+      integration: typedNumber(draft.integration),
+      e2e: typedNumber(draft.e2e),
       ...(description ? { description } : {}),
     },
   };

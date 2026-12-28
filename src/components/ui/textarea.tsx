@@ -6,6 +6,8 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, React.ComponentProps<"tex
   ({ className, ...props }, ref) => {
     return (
       <textarea
+        // Arabic starts at the right, as in Input.
+        dir="auto"
         className={cn(
           // 16 px text unless a mouse or trackpad is at md+: iOS zooms the
           // page when a focused field is under 16 px, and a landscape phone

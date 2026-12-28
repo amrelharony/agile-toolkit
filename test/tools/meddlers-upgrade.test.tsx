@@ -34,6 +34,11 @@ vi.mock("@/lib/history/use-history-logger", () => ({
     toolRunId: "t",
   }),
 }));
+const big = vi.hoisted(() => ({ now: false }));
+vi.mock("@/lib/utils/json-bytes", async (original) => {
+  const real = await original<typeof import("@/lib/utils/json-bytes")>();
+  return { ...real, jsonBytes: (v: unknown) => (big.now ? Infinity : real.jsonBytes(v)) };
+});
 const cheers = vi.hoisted(() => [] as unknown[][]);
 vi.mock("@/lib/celebrate/cheer", () => ({ cheer: (...args: unknown[]) => cheers.push(args) }));
 vi.mock("next/navigation", () => ({
@@ -94,7 +99,7 @@ import { buildExample } from "@/app/(tools)/meddlers/example";
 import { gameToMarkdown } from "@/app/(tools)/meddlers/markdown";
 import { MEDDLERS_ACTIONS } from "@/lib/history/event-actions";
 import { CHALLENGE_DECK } from "@/lib/meddlers/deck";
-import { EXAMPLE_ON_MAP, normalizeGame } from "@/lib/meddlers/model";
+import { EXAMPLE_ON_MAP, MEDDLERS_TOO_BIG, normalizeGame } from "@/lib/meddlers/model";
 import { COPE_SCALE } from "@/lib/meddlers/rating";
 import { MEDDLERS_LABELS_NOTE, MEDDLERS_ROOM_NOTE } from "@/lib/site/org-disclosure";
 import { exampleId } from "@/lib/utils/example-id";
@@ -191,6 +196,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   logs.length = 0;
+  big.now = false;
   cheers.length = 0;
   room.props = null;
   room.ended = 0;
@@ -607,6 +613,131 @@ describe("challenges and ratings", () => {
   });
 });
 
+describe("editing after it is added", () => {
+  const button = (name: string | RegExp) => screen.getByRole("button", { name });
+  const box = (label: string | RegExp) => screen.getByLabelText(label) as HTMLInputElement;
+
+  /** The box a challenge is reworded in (its label, with the required mark). */
+  const CHALLENGE_BOX = /^Challenge\W*$/;
+
+  it("edits a game's title and context, writing only what was changed", async () => {
+    seed(game({ context: "We doubled." }));
+    renderPage();
+    fireEvent.click(button("Edit details"));
+    expect(box(/^Title/)).toHaveFocus();
+    fireEvent.change(box(/^Title/), { target: { value: "  " } });
+    fireEvent.click(button("Save details"));
+    expect(screen.getByText(/^Give the game a title/)).toBeInTheDocument();
+    fireEvent.change(box(/^Title/), { target: { value: "Teams for 2027" } });
+    // Another tab writes the context meanwhile: the box follows, and Save keeps it.
+    act(() => seed({ ...byId(), context: "We tripled." }));
+    expect(box("Context")).toHaveValue("We tripled.");
+    fireEvent.submit(box(/^Title/).form!);
+    expect(byId()).toMatchObject({ title: "Teams for 2027", context: "We tripled." });
+    expect(screen.queryByRole("button", { name: "Save details" })).toBeNull();
+    await waitFor(() => expect(button("Edit details")).toHaveFocus());
+    // An emptied context goes.
+    fireEvent.click(button("Edit details"));
+    fireEvent.change(box("Context"), { target: { value: "" } });
+    fireEvent.click(button("Save details"));
+    expect(byId().context).toBeUndefined();
+  });
+
+  it("keeps the details form open with its words when the save is refused", () => {
+    seed(game());
+    renderPage();
+    fireEvent.click(button("Edit details"));
+    fireEvent.change(box(/^Title/), { target: { value: "Teams for 2027" } });
+    // The game is as big as a synced row can be, whatever made it so.
+    big.now = true;
+    fireEvent.click(button("Save details"));
+    expect(screen.getByText(MEDDLERS_TOO_BIG)).toBeInTheDocument();
+    expect(box(/^Title/)).toHaveValue("Teams for 2027");
+    expect(byId().title).toBe("Next year's teams");
+  });
+
+  it("closes the details form with its game, also when the delete is undone", () => {
+    seed(game(), game({ id: "meddlers_2", title: "Other game" }));
+    renderPage();
+    fireEvent.click(button("Edit details"));
+    fireEvent.click(button("Delete game"));
+    undo(/^Deleted/);
+    expect(screen.getByRole("heading", { name: "Next year's teams" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save details" })).toBeNull();
+    expect(button("Edit details")).toBeInTheDocument();
+  });
+
+  it("rewords a typed challenge in place, keeping its ratings; a deck card has no Edit", async () => {
+    seed(
+      game({
+        challenges: [
+          { id: "challenge-1", text: "A key person leaves." },
+          { id: "challenge-2", text: CHALLENGE_DECK[0].text, deckId: CHALLENGE_DECK[0].id },
+        ],
+        ratings: [
+          { structureId: "structure-1", challengeId: "challenge-1", score: 3, source: "typed" },
+        ],
+      })
+    );
+    renderPage();
+    expect(screen.getAllByRole("button", { name: /^Edit the challenge/ })).toHaveLength(1);
+    fireEvent.click(button("Edit the challenge “A key person leaves.”"));
+    const words = box(CHALLENGE_BOX);
+    expect(words).toHaveFocus();
+    fireEvent.change(words, { target: { value: CHALLENGE_DECK[0].text.toUpperCase() } });
+    fireEvent.submit(words.form!);
+    // One the game has already is refused, and the words stay in the box.
+    expect(screen.getByText("That challenge is already in the game.")).toBeInTheDocument();
+    expect(words).toHaveValue(CHALLENGE_DECK[0].text.toUpperCase());
+    fireEvent.change(words, { target: { value: "Two key people leave." } });
+    fireEvent.submit(words.form!);
+    expect(byId().challenges[0]).toEqual({ id: "challenge-1", text: "Two key people leave." });
+    // In its own direction (globals.css): an Arabic challenge ends in its full stop.
+    const row = button("Edit the challenge “Two key people leave.”").closest("li") as HTMLElement;
+    expect(within(row).getByText("Two key people leave.")).toHaveClass("whitespace-pre-line");
+    expect(byId().ratings).toHaveLength(1);
+    await waitFor(() => expect(button("Edit the challenge “Two key people leave.”")).toHaveFocus());
+    // Escape leaves it as it was.
+    fireEvent.click(button("Edit the challenge “Two key people leave.”"));
+    fireEvent.change(box(CHALLENGE_BOX), { target: { value: "x" } });
+    fireEvent.keyDown(box(CHALLENGE_BOX), { key: "Escape" });
+    expect(byId().challenges[0].text).toBe("Two key people leave.");
+  });
+
+  it("leaves the words a live round asks about alone, as its result is saved under them", async () => {
+    seed(game());
+    renderPage();
+    fireEvent.click(button("Edit the challenge “A key person leaves.”"));
+    fireEvent.change(box(CHALLENGE_BOX), { target: { value: "Someone leaves." } });
+    fireEvent.click(button("Rate on phones"));
+    fireEvent.click(await screen.findByRole("button", { name: "Open the stand-in room" }));
+    fireEvent.submit(box(CHALLENGE_BOX).form!);
+    expect(byId().challenges[0].text).toBe("A key person leaves.");
+    expect(box(CHALLENGE_BOX)).toHaveValue("Someone leaves.");
+    expect(screen.getByText(/^The round on phones asks about these words/)).toBeInTheDocument();
+    fireEvent.keyDown(box(CHALLENGE_BOX), { key: "Escape" });
+    expect(button("Edit the challenge “A key person leaves.”")).toBeDisabled();
+    expect(button("Edit the challenge “A bank changes its API.”")).toBeEnabled();
+  });
+
+  it("keeps a challenge reworded since, and says so, when the adding is undone", async () => {
+    seed(game({ challenges: [] }));
+    renderPage();
+    fireEvent.click(button("Draw three without AI"));
+    const list = await screen.findByRole("region", { name: "Challenges to try" });
+    fireEvent.click(within(list).getByRole("button", { name: "Add all 3" }));
+    const [first] = byId().challenges;
+    fireEvent.click(screen.getAllByRole("button", { name: /^Edit the challenge/ })[0]);
+    fireEvent.change(box(CHALLENGE_BOX), { target: { value: "In our own words." } });
+    fireEvent.submit(box(CHALLENGE_BOX).form!);
+    undo("Added 3 challenges");
+    expect(byId().challenges).toEqual([{ ...first, text: "In our own words." }]);
+    expect(toastSpy).toHaveBeenCalledWith("Kept what was changed on the challenges since.", {
+      kind: "warning",
+    });
+  });
+});
+
 describe("rating on phones", () => {
   const openRoom = async () => {
     fireEvent.click(screen.getByRole("button", { name: "Rate on phones" }));
@@ -728,6 +859,23 @@ describe("rating on phones", () => {
     expect(out).toBe(false);
     expect(
       screen.getByText("That challenge was removed, so the result wasn't saved.")
+    ).toBeInTheDocument();
+    expect(byId().ratings).toEqual([]);
+  });
+
+  it("says the round's challenge was changed when another tab reworded it meanwhile", async () => {
+    seed(game());
+    renderPage();
+    await openRoom();
+    const [first, ...rest] = game().challenges;
+    act(() => seed(game({ challenges: [{ ...first, text: "Two key people leave." }, ...rest] })));
+    let out: unknown;
+    act(() => {
+      out = room.props!.onSave(result("challenge-1", { "structure-1": [0, 0, 3, 0, 0] }));
+    });
+    expect(out).toBe(false);
+    expect(
+      screen.getByText("That challenge was changed in another tab, so the result wasn't saved.")
     ).toBeInTheDocument();
     expect(byId().ratings).toEqual([]);
   });

@@ -446,6 +446,8 @@ export function defaultCanvasShortcuts(a: Partial<CanvasShortcutActions>): Bindi
     "Mod+d": run("duplicate"),
     "Mod+z": run("undo"),
     "Mod+Shift+z": run("redo"),
+    // Windows' own redo key. Ctrl on a Mac too: its Cmd+Y is the browser's History.
+    "Ctrl+y": run("redo"),
     "Mod+g": run("groupSelection"),
     "Mod+Shift+g": run("ungroupSelection"),
     "Mod+]": run("bringForward"),

@@ -267,6 +267,23 @@ describe("Team holidays", () => {
     await waitFor(() => expect(document.activeElement).toBe(first()));
   });
 
+  it("Undo puts back the break removed and nothing else: days added or removed since stay so", () => {
+    show();
+    add("2026-12-24");
+    add("2027-05-03");
+    const remove = (name: string) =>
+      fireEvent.click(within(holidays()).getByRole("button", { name }));
+    remove("Remove 24 Dec 2026");
+    const undo = toasts.at(-1)!.opts!.action!.onClick;
+    add("2027-06-01");
+    remove("Remove 3 May 2027");
+    act(() => undo());
+    expect(stored()?.holidays).toEqual(["2026-12-24", "2027-06-01"]);
+    // Pressed again, or put back by hand first, it isn't there twice.
+    act(() => undo());
+    expect(stored()?.holidays).toEqual(["2026-12-24", "2027-06-01"]);
+  });
+
   it("names a day off that falls on a weekend as one", () => {
     show(
       <CadenceForm cadence={{ ...DEFAULT_CADENCE, holidays: ["2027-12-25"] }} onChange={() => {}} />

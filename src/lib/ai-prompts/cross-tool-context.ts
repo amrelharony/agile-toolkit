@@ -6,6 +6,7 @@ import {
   selectOpenRisks,
 } from "../stores/workspace-store";
 import { runAntiPatternRules, sortBySeverity } from "../analytics/anti-patterns";
+import { lastOf } from "../charts/chart-text";
 import { velocity } from "../sprints/metrics";
 import { sanitizePromptCell } from "./prompt-utils";
 import { isExampleId } from "../utils/example-id";
@@ -26,7 +27,7 @@ export function buildWorkspaceContext(w: Workspace | undefined | null): string {
   const { average, count } = velocity(w.sprints);
   if (average !== null) {
     parts.push(
-      `Velocity: ${Math.round(average)} pts (average of the last ${count === 1 ? "finished sprint" : `${count} finished sprints`})`
+      `Velocity: ${Math.round(average)} pts (average of the ${lastOf(count, "finished sprint")})`
     );
   }
 

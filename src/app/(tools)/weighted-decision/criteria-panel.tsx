@@ -9,6 +9,7 @@ import { BlurInput } from "@/components/shared/blur-fields";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import type { WeightedCriterion } from "@/lib/stores/workspace-types";
 import type { FormErrors, Validation } from "@/lib/utils/form";
+import { typedNumber } from "@/lib/utils/typed-number";
 import {
   CRITERION_NAME_MAX,
   MEANING_MAX,
@@ -55,7 +56,12 @@ export function validateCriterion(
   const high = d.high.trim();
   return {
     ok: true,
-    values: { name, weight: Number(d.weight), ...(low ? { low } : {}), ...(high ? { high } : {}) },
+    values: {
+      name,
+      weight: typedNumber(d.weight),
+      ...(low ? { low } : {}),
+      ...(high ? { high } : {}),
+    },
   };
 }
 
@@ -99,7 +105,7 @@ function WeightInPlace({
         return why ? `${why} It stays at ${criterion.weight}.` : null;
       }}
       onSave={(next) => {
-        if (Number(next) !== criterion.weight) onSave(Number(next));
+        if (typedNumber(next) !== criterion.weight) onSave(typedNumber(next));
       }}
     />
   );

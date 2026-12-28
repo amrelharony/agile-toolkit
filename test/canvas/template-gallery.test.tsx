@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 /**
  * The template gallery (components/template-gallery): its category filter
  * shows the built-ins, a template goes beside the board's content as one
  * step Cmd+Z takes back, with an "Added … · Undo" toast and a fit to it,
  * and a phone gets one column of 44 px targets. Thumbnails come from each
- * template's own objects.
+ * template's own objects. A saved template can be renamed and deleted, the
+ * delete with an Undo that touches nothing else.
  */
 
 const toastSpy = vi.hoisted(() =>
@@ -165,7 +166,7 @@ describe("the category filter", () => {
       within(custom)
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label"))
-    ).toEqual(["Team ritual (custom)"]);
+    ).toEqual(["Team ritual (custom)", "Rename Team ritual", "Delete Team ritual"]);
     pickCategory("custom");
     expect(screen.getByRole("button", { name: "Our strategy wall (custom)" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Team ritual (custom)" })).toBeTruthy();
@@ -453,6 +454,131 @@ describe("applying a template", () => {
     // The saved template itself is left as it was.
     const saved = useWorkspaceStore.getState().whiteboardSavedTemplates?.[0];
     expect(saved?.objects.find((o) => o.id === "v")).toMatchObject({ revealed: true });
+  });
+});
+
+describe("a saved template's Rename and Delete", () => {
+  const saved = () => useWorkspaceStore.getState().whiteboardSavedTemplates ?? [];
+  const names = () => saved().map((t) => t.name);
+  const template = (id: string, name: string, description = `About ${name}`) => ({
+    id,
+    name,
+    description,
+    objects: [stickyFixture({ id: `${id}-s`, boardId: "" })],
+    createdAt: "2026-12-01T00:00:00.000Z",
+  });
+  const save = (id: string, name: string, description?: string) =>
+    useWorkspaceStore.getState().upsertWhiteboardSavedTemplate(template(id, name, description));
+
+  beforeEach(() => {
+    save("t1", "Standup wall");
+    save("t2", "Team ritual");
+    save("t3", "Roadmap");
+  });
+
+  const rename = (from: string) => {
+    fireEvent.click(screen.getByRole("button", { name: `Rename ${from}` }));
+    return screen.getByRole("textbox", { name: "Template name" });
+  };
+
+  it("renames it from its card, and gives focus back to the pencil", () => {
+    const onClose = vi.fn();
+    render(<TemplateGallery boardId={BOARD} onClose={onClose} />);
+    const field = rename("Team ritual");
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: "  Friday ritual " } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(names()).toEqual(["Standup wall", "Friday ritual", "Roadmap"]);
+    expect(saved()[1]).toEqual({ ...template("t2", "Team ritual"), name: "Friday ritual" });
+    expect(screen.getByRole("button", { name: "Friday ritual (custom)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Rename Friday ritual" })).toHaveFocus();
+    // Nothing was added to the board, and the gallery is still open.
+    expect(boardObjects()).toEqual([]);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("keeps the name on Escape, which leaves the gallery open", () => {
+    const onClose = vi.fn();
+    render(<TemplateGallery boardId={BOARD} onClose={onClose} />);
+    const field = rename("Team ritual");
+    fireEvent.change(field, { target: { value: "Something else" } });
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(names()).toEqual(["Standup wall", "Team ritual", "Roadmap"]);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("writes the name alone, over what another tab saved meanwhile", () => {
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    const field = rename("Team ritual");
+    act(() => {
+      save("t2", "Team ritual", "Changed there");
+      save("t4", "Added there");
+    });
+    fireEvent.change(field, { target: { value: "Friday ritual" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(saved()[1]).toMatchObject({ name: "Friday ritual", description: "Changed there" });
+    expect(names()).toEqual(["Standup wall", "Friday ritual", "Roadmap", "Added there"]);
+  });
+
+  it("doesn't bring back one deleted in another tab while it was being renamed", () => {
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    const field = rename("Team ritual");
+    fireEvent.change(field, { target: { value: "Friday ritual" } });
+    act(() => useWorkspaceStore.getState().removeWhiteboardSavedTemplate("t2"));
+    expect(screen.queryByRole("textbox", { name: "Template name" })).toBeNull();
+    expect(names()).toEqual(["Standup wall", "Roadmap"]);
+  });
+
+  it("deletes it with an Undo that puts back that one, where it was, and nothing else", async () => {
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete Team ritual" }));
+    expect(names()).toEqual(["Standup wall", "Roadmap"]);
+    expect(lastToast().label).toBe("Deleted “Team ritual”");
+    // Focus stays in the gallery, on the card beside it.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Roadmap (custom)" })).toHaveFocus()
+    );
+    // Later changes, here or in another tab, stay.
+    act(() => {
+      save("t3", "Roadmap 2027");
+      useWorkspaceStore.getState().removeWhiteboardSavedTemplate("t1");
+      save("t4", "Added there");
+    });
+    act(() => lastToast().undo());
+    expect(names()).toEqual(["Team ritual", "Roadmap 2027", "Added there"]);
+    expect(saved()[0]).toEqual(template("t2", "Team ritual"));
+  });
+
+  it("keeps a phone on Custom when its last one goes, with focus on the chip", async () => {
+    window.localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    const chips = within(screen.getByRole("group", { name: "Category" }));
+    fireEvent.click(chips.getByRole("button", { name: "Custom" }));
+    for (const name of ["Standup wall", "Team ritual", "Roadmap"]) {
+      fireEvent.click(screen.getByRole("button", { name: `Delete ${name}` }));
+    }
+    expect(screen.getByText(/No saved templates yet/)).toBeTruthy();
+    const custom = chips.getByRole("button", { name: "Custom" });
+    expect(custom).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(custom).toHaveFocus());
+    act(() => lastToast().undo());
+    expect(screen.getByRole("button", { name: "Roadmap (custom)" })).toBeTruthy();
+  });
+
+  it("lets Tab walk to a toast's Undo, though the dialog keeps focus otherwise", () => {
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    const toasts = document.createElement("ol");
+    toasts.setAttribute("data-sonner-toaster", "true");
+    toasts.tabIndex = -1;
+    const outside = document.createElement("button");
+    document.body.append(toasts, outside);
+    // Alt+T puts focus on the list of toasts.
+    toasts.focus();
+    expect(fireEvent.keyDown(toasts, { key: "Tab" })).toBe(true);
+    outside.focus();
+    expect(fireEvent.keyDown(outside, { key: "Tab" })).toBe(false);
+    toasts.remove();
+    outside.remove();
   });
 });
 

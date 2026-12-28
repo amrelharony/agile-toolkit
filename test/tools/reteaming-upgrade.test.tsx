@@ -339,6 +339,60 @@ describe("the people board", () => {
     expect(byId("reteam_1").people).toHaveLength(4);
   });
 
+  it("says when a name from the map was cut, or didn't fit", () => {
+    const full = Array.from({ length: 58 }, (_, i) => ({ id: `q${i}`, label: `Q${i}` }));
+    useWorkspaceStore.setState({
+      orgTeams: [team({ id: "orgteam_1", name: "Cards", members: ["x".repeat(70), "Yan", "Bo"] })],
+    });
+    seed(change({ people: full }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Add the people from the map" }));
+    expect(
+      byId("reteam_1")
+        .people.slice(58)
+        .map((p) => p.label)
+    ).toEqual(["x".repeat(60), "Yan"]);
+    expect(
+      screen.getByText(
+        "1 person didn't fit: a change lists 60 people at most. 1 name was cut to 60 characters."
+      )
+    ).toBeInTheDocument();
+    undo("Added 2 people from the team map");
+    expect(byId("reteam_1").people).toHaveLength(58);
+    // A typed name is turned down instead: there is time to shorten it.
+    fireEvent.change(screen.getByLabelText("Person"), { target: { value: "y".repeat(61) } });
+    fireEvent.click(screen.getByRole("button", { name: "Add a person" }));
+    expect(screen.getByText("Keep the name to 60 characters.")).toBeInTheDocument();
+    expect(byId("reteam_1").people).toHaveLength(58);
+  });
+
+  it("says whether the team changed in the one sprint it can compare", () => {
+    // It read "changed in 1 of the last 1 finished sprint".
+    const sprint = (n: number) => ({
+      id: `s${n}`,
+      name: `Sprint ${n}`,
+      startDate: `2026-0${n}-01`,
+      endDate: `2026-0${n}-14`,
+      pointsPlanned: 0,
+      pointsCompleted: 0,
+      status: "completed" as const,
+    });
+    const story = (id: string, sprintId: string, owner: string) => ({
+      id,
+      title: id,
+      status: "done" as const,
+      sprintId,
+      owner,
+    });
+    useWorkspaceStore.setState({
+      sprints: [sprint(1), sprint(2)],
+      stories: [story("a", "s1", "Ana"), story("b", "s2", "Bo")],
+    });
+    seed(change({ status: "done", date: addDays(TODAY, -40) }));
+    renderPage();
+    expect(screen.getByText("Your team changed in the last finished sprint.")).toBeInTheDocument();
+  });
+
   it("renames a team with its people in one write, with Undo, and removes a team with Undo", () => {
     seed(change({ people: [{ id: "p1", label: "Ana", from: "Payments", to: "Cards" }] }));
     renderPage();

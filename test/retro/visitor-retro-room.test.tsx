@@ -449,7 +449,7 @@ describe("VisitorRetroRoom (participant)", () => {
     expect(screen.queryByRole("timer")).toBeNull();
   });
 
-  it("renders the host's board read-only, sends cards as intents, and saves a copy on request", () => {
+  it("renders the host's board read-only, sends cards as intents, and saves a copy on request", async () => {
     render(<VisitorRetroRoom code={CODE} identity={identity} onLeave={() => {}} />);
     expect(screen.getByRole("status")).toHaveTextContent(/connecting/i);
     const ch = fakeRealtime.last();
@@ -500,6 +500,7 @@ describe("VisitorRetroRoom (participant)", () => {
     expect(useWorkspaceStore.getState().retroBoards).toEqual([]);
     act(() => ch.deliver("retro:end", { by: HOST.id }));
     expect(screen.getByRole("heading", { name: "The host ended the room" })).toHaveFocus();
+    screen.getByRole("button", { name: "Save a copy" }).focus();
     fireEvent.click(screen.getByRole("button", { name: "Save a copy" }));
     const saved = useWorkspaceStore.getState().retroBoards ?? [];
     expect(saved).toHaveLength(1);
@@ -507,6 +508,10 @@ describe("VisitorRetroRoom (participant)", () => {
     expect(saved[0].id).not.toBe("retro:current");
     expect(saved[0].cards.map((c) => c.text)).toEqual(["Card a", "Card b"]);
     expect(screen.getByRole("button", { name: "Saved to Past retros" })).toBeDisabled();
+    // The greyed-out button doesn't take the keyboard's place with it.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Download Markdown" })).toHaveFocus()
+    );
   });
 
   it("hides everyone else's cards while people write, and deletes my own with Undo", () => {
@@ -555,7 +560,7 @@ describe("VisitorRetroRoom (participant)", () => {
     expect(screen.queryByText(/hidden until Vote/)).toBeNull();
   });
 
-  it("shows the host's own columns, empty ones too, and the votes each person has", () => {
+  it("shows the host's own columns, empty ones too, and the votes each person has", async () => {
     render(<VisitorRetroRoom code={CODE} identity={identity} onLeave={() => {}} />);
     const ch = fakeRealtime.last();
     act(() => {
@@ -591,7 +596,9 @@ describe("VisitorRetroRoom (participant)", () => {
     const [, filename] = vi.mocked(exportToMarkdown).mock.calls[0];
     expect(filename).toMatch(/^retro-team-pulse-\d{4}-\d{2}-\d{2}$/);
     // A copy keeps the columns and the votes each.
+    screen.getByRole("button", { name: "Save a copy" }).focus();
     fireEvent.click(screen.getByRole("button", { name: "Save a copy" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Downloaded" })).toHaveFocus());
     const [copy] = useWorkspaceStore.getState().retroBoards ?? [];
     expect(copy.format.name).toBe("Team pulse");
     expect(copy.format.columns.map((c) => c.label)).toEqual(["Wins", "Worries", "Ideas"]);

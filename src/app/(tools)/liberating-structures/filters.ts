@@ -8,6 +8,7 @@ import {
   type LsStructure,
 } from "@/lib/liberating-structures/catalog";
 import { CEREMONY_KINDS, type CeremonyKind } from "@/lib/sprints/cadence";
+import { typedNumber } from "@/lib/utils/typed-number";
 
 /**
  * Choosing a structure: by the number of people, what the group should
@@ -26,10 +27,11 @@ export const TIMING_LABEL: Record<TimingBucket, string> = {
   "30+ min": "30+ min",
 };
 
-export function bucketFor(minutes: number): TimingBucket {
-  if (minutes < 15) return "under 15 min";
-  if (minutes <= 30) return "15-30 min";
-  return "30+ min";
+/** Whether a length is in the bucket as it reads: 30 minutes is both "15–30 min" and "30+ min". */
+export function fitsTiming(minutes: number, bucket: TimingBucket): boolean {
+  if (bucket === "under 15 min") return minutes < 15;
+  if (bucket === "15-30 min") return minutes >= 15 && minutes <= 30;
+  return minutes >= 30;
 }
 
 export interface LsFilters {
@@ -57,7 +59,7 @@ export function matchesFilters(s: LsStructure, f: LsFilters): boolean {
   if (!fitsGroup(s, f.people)) return false;
   if (f.purpose !== null && !s.purposes.includes(f.purpose)) return false;
   if (f.ceremony !== null && !s.ceremonies.includes(f.ceremony)) return false;
-  if (f.timing !== null && bucketFor(s.timingMinutes) !== f.timing) return false;
+  if (f.timing !== null && !fitsTiming(s.timingMinutes, f.timing)) return false;
   if (f.family !== null && s.family !== f.family) return false;
   return true;
 }
@@ -102,7 +104,7 @@ export const MAX_GROUP = 10_000;
 export function validatePeople(text: string): { value: number | null; error?: string } {
   const raw = text.trim();
   if (raw === "") return { value: null };
-  const n = Number(raw);
+  const n = typedNumber(raw);
   if (!Number.isInteger(n)) {
     return { value: null, error: "Enter a whole number of people, or leave it blank." };
   }

@@ -187,7 +187,7 @@ export const GUIDES: ToolGuide[] = [
       "For each attack, enter the Attack vector, a Severity, the Prompt used and the Times tried, and tick Attack succeeded if it worked at least once.",
       "If you've added your own provider key in AI settings, Test attack with BYOK runs the prompt so you can judge the response before logging.",
       "Click Log finding. Fix successful attacks first, highest severity first.",
-      "After a fix, rerun the same prompt and mark the finding resolved with the check icon only when the attack no longer works.",
+      "After a fix, write what closed it under Mitigation, rerun the same prompt and mark the finding resolved with the check icon only when the attack no longer works. Reopen it if the attack works again.",
     ],
     tips: [
       "Log failed attempts too. They show what you tested, and they count under Stopped, never as open risk.",

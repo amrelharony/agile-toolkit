@@ -196,25 +196,36 @@ export function PeopleCard({
 
   /* ── People ────────────────────────────────────────────────────── */
   const addFromMap = () => {
+    const room = RETEAMING_MAX.people - r.people.length;
+    if (room <= 0) {
+      setNote(`A change lists ${RETEAMING_MAX.people} people at most.`);
+      return;
+    }
+    const fits = fromMap.slice(0, room);
     let added: string[] = [];
-    undoably(
-      `Added ${peopleCount(fromMap.length)} from the team map`,
+    const done = undoably(
+      `Added ${peopleCount(fits.length)} from the team map`,
       `reteaming-people-map-${r.id}`,
       (cur) => {
-        const next = withPeopleAdded(cur, fromMap);
+        const next = withPeopleAdded(cur, fits);
         added = next.added;
         return next.reteaming;
       },
       (cur) => withoutAddedPeople(cur, added),
-      (next) => {
-        logPeople(next);
-        if (added.length < fromMap.length) {
-          setNote(
-            `${peopleCount(fromMap.length - added.length)} didn't fit: a change lists ${RETEAMING_MAX.people} people at most.`
-          );
-        }
-      }
+      logPeople
     );
+    if (!done) return;
+    const left = fromMap.length - fits.length;
+    const cut = fits.filter((d) => d.cut).length;
+    const said = [
+      left > 0
+        ? `${peopleCount(left)} didn't fit: a change lists ${RETEAMING_MAX.people} people at most.`
+        : "",
+      cut > 0
+        ? `${cut === 1 ? "1 name was" : `${cut} names were`} cut to ${RETEAMING_MAX.label} characters.`
+        : "",
+    ].filter(Boolean);
+    if (said.length > 0) setNote(said.join(" "));
   };
 
   const addPerson = () => {
@@ -225,6 +236,10 @@ export function PeopleCard({
     }
     if (r.people.some((p) => teamKey(p.label) === teamKey(label))) {
       setPersonError(`${label} is already on the board.`);
+      return;
+    }
+    if (label.length > RETEAMING_MAX.label) {
+      setPersonError(`Keep the name to ${RETEAMING_MAX.label} characters.`);
       return;
     }
     if (r.people.length >= RETEAMING_MAX.people) {

@@ -1068,7 +1068,7 @@ function BoardView({
                 <Button
                   type="button"
                   variant="outline"
-                  className="whitespace-normal text-left"
+                  className="h-auto whitespace-normal text-left md-fine:h-auto"
                   onClick={a.sendToPoker}
                 >
                   <Send aria-hidden="true" />
@@ -1079,7 +1079,7 @@ function BoardView({
                 <Button
                   type="button"
                   variant="outline"
-                  className="whitespace-normal text-left"
+                  className="h-auto whitespace-normal text-left md-fine:h-auto"
                   onClick={a.addPastedToBacklog}
                 >
                   <Plus aria-hidden="true" />

@@ -46,7 +46,7 @@ function registerForCloudSync(
   store: {
     getState: () => unknown;
     setState: (next: unknown) => void;
-    subscribe: (cb: () => void) => () => void;
+    subscribe: (cb: (state: unknown, before: unknown) => void) => () => void;
   },
   otherTabs: OtherTabsFollower,
   isHydrating: () => boolean
@@ -55,19 +55,9 @@ function registerForCloudSync(
   void import("@/lib/sync/register").then(({ registerBlobStore }) => {
     registerBlobStore({
       storeKey,
-      getSnapshot: () => {
-        // Strip functions before pushing — the registry side relies on
-        // pure JSON. The existing stripFunctions() below filters them
-        // for export; here we apply the same logic.
-        const raw = stateOnceLoaded(store, storeKey, allowedKeys, otherTabs);
-        const out: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(raw)) {
-          if (typeof v === "function") continue;
-          if (k.startsWith("_tt")) continue;
-          out[k] = v;
-        }
-        return out;
-      },
+      // Strip functions before pushing — the registry side relies on
+      // pure JSON.
+      getSnapshot: () => stripFunctions(stateOnceLoaded(store, storeKey, allowedKeys, otherTabs)),
       setSnapshot: (next) => {
         // Whitelist-apply: only keys in `allowedKeys` (the initialState
         // shape) are accepted. Mirrors the importJSON sanitisation.
@@ -83,9 +73,9 @@ function registerForCloudSync(
         store.setState(cleaned);
       },
       subscribe: (onChange) =>
-        store.subscribe(() => {
+        store.subscribe((_, before) => {
           if (isHydrating() || otherTabs.applying) return;
-          onChange();
+          onChange(() => stripFunctions(before as Record<string, unknown>));
         }),
       thisBrowser: {
         inStep: () => otherTabs.inStep,
@@ -337,7 +327,7 @@ export function createPersistedStore<T extends object>(
     store as unknown as {
       getState: () => unknown;
       setState: (next: unknown) => void;
-      subscribe: (cb: () => void) => () => void;
+      subscribe: (cb: (state: unknown, before: unknown) => void) => () => void;
     },
     otherTabs,
     () => hydrating

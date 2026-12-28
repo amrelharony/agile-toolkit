@@ -23,6 +23,7 @@ import { STACEY_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { themed } from "@/lib/utils/theme-color";
 import { focusFirstInvalid, parseNumber } from "@/lib/utils/form";
+import { onEnter } from "@/lib/utils/on-enter";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { isMetric, metricProblem } from "@/lib/metrics/validate";
 
@@ -220,6 +221,7 @@ export function StaceyMatrixClient() {
                     placeholder="Item / problem"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
+                    onKeyDown={onEnter(add)}
                     aria-invalid={errors.title ? true : undefined}
                     aria-describedby={errors.title ? `${errorId}-title` : undefined}
                   />
@@ -236,6 +238,7 @@ export function StaceyMatrixClient() {
                     max="1"
                     value={agreement}
                     onChange={(e) => setAgreement(e.target.value)}
+                    onKeyDown={onEnter(add)}
                     aria-invalid={errors.agreement ? true : undefined}
                     aria-describedby={errors.agreement ? `${errorId}-agreement` : undefined}
                   />
@@ -251,6 +254,7 @@ export function StaceyMatrixClient() {
                     max="1"
                     value={certainty}
                     onChange={(e) => setCertainty(e.target.value)}
+                    onKeyDown={onEnter(add)}
                     aria-invalid={errors.certainty ? true : undefined}
                     aria-describedby={errors.certainty ? `${errorId}-certainty` : undefined}
                   />

@@ -24,6 +24,7 @@
  */
 
 import type { Vec2 } from "@/lib/geometry/bbox";
+import type { WhiteboardFreehand } from "@/lib/stores/workspace-types";
 
 /** A finger's points are at least this far apart on screen. */
 export const FINGER_MIN_STEP_PX = 1.5;
@@ -104,4 +105,27 @@ export function appendStrokeSamples(
   const pressures = stroke.pressures.slice();
   for (const s of kept) pressures.push(s.pressure);
   return { points, pressures: long ? everyOther(pressures, 1) : pressures, kept };
+}
+
+/**
+ * A stroke as the board keeps it once its pointer lifts. A click or a tap
+ * drew one point, which is a dot: the point twice, a line of no length whose
+ * round ends the board, the exports and an older page of a teammate's all
+ * draw, as wide as the pen whatever the stylus's pressure. Its box is the dot
+ * itself, as a live room takes nothing flat. Any other stroke is as drawn.
+ */
+export function finishedStroke(stroke: WhiteboardFreehand): WhiteboardFreehand {
+  if (stroke.points.length !== 2) return stroke;
+  const [x, y] = stroke.points;
+  const size = stroke.strokeWidth;
+  const dot = {
+    ...stroke,
+    points: [x, y, x, y],
+    x: x - size / 2,
+    y: y - size / 2,
+    w: size,
+    h: size,
+  };
+  delete dot.pressures;
+  return dot;
 }

@@ -86,6 +86,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // Constants only: every store and sync module is imported per page load below.
 import { emptyWorkspace } from "@/lib/stores/workspace-types";
 import { jsonbBytes } from "@/lib/utils/json-bytes";
+import { stateWrites } from "./state-writes";
 
 const OWNER = "owner-1";
 const WS_KEY = "agile-toolkit:workspace";
@@ -252,6 +253,20 @@ function makeCloud() {
           gtId = v;
           return b;
         },
+        ...stateWrites({
+          read: (key) => userState.get(key),
+          refuse: (row) => {
+            if (failing.has(table)) return { message: "offline" };
+            const size = jsonbBytes(JSON.stringify(row.payload));
+            return size > 1_048_576 ? { code: "23514", message: "too big" } : null;
+          },
+          save: ({ store_key, payload, client_id }) => {
+            const updated_at = stamp();
+            userState.set(store_key, { payload: clone(payload), updated_at, client_id });
+            writes.push({ table, key: store_key });
+            return updated_at;
+          },
+        }),
         upsert: (rows: unknown) => {
           upserting = (Array.isArray(rows) ? rows : [rows]) as Record<string, unknown>[];
           return b;

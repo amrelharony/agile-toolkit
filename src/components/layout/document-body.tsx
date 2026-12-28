@@ -1,11 +1,12 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { InkDefs } from "@/components/ink/ink-defs";
 import { ServiceWorker } from "@/components/pwa/service-worker";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useSaveTypingOnLeave } from "@/hooks/use-save-typing-on-leave";
 import { NotifyProvider } from "@/lib/notify/provider";
+import { watchNumberBoxes } from "@/lib/utils/number-box-typing";
 import { AppShell } from "./app-shell";
 import { AppToaster } from "./app-toaster";
 import { ThemeRestore } from "./theme-restore";
@@ -17,6 +18,7 @@ import { ThemeRestore } from "./theme-restore";
  */
 export function DocumentBody({ children }: { children: ReactNode }) {
   useSaveTypingOnLeave();
+  useEffect(watchNumberBoxes, []);
   return (
     <>
       <InkDefs />

@@ -23,6 +23,7 @@ import { countWords, detailLine, percentWords, quotedWords } from "../confirm-wo
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
 import { budgetMinutes, budgetState, windowOf, WINDOW_DAYS_MAX } from "@/lib/slo/budget";
+import { latestCheckInDay } from "@/lib/okrs/progress";
 import { isIsoDate } from "@/lib/sprints/calendar";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import type { SloBuilder, SloDefinition, SloBurn } from "@/lib/stores/workspace-types";
@@ -172,7 +173,9 @@ registry.register({
 
 // ──────── tool.slo_builder.record_burn ────────
 // Refuses to record against an unknown SLO (an orphan burn would never show
-// in any SLO's budget). Additive → no confirmation.
+// in any SLO's budget), and a day still to come, as the page's form does: it
+// stayed in the log and counted in no budget until that day. Additive → no
+// confirmation.
 registry.register({
   id: "tool.slo_builder.record_burn",
   toolId: "tool.slo_builder",
@@ -180,7 +183,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Record error-minutes against an existing SLO (date defaults to today). For a partial outage, send minutes × the share of requests that failed: 30 minutes at 20% is 6. Returns {added: false} when the sloId is unknown, else {added: true, id}.",
+    "Record error-minutes against an existing SLO (date defaults to today, never in the future). For a partial outage, send minutes × the share of requests that failed: 30 minutes at 20% is 6. Returns {added: false} when the sloId is unknown, {added: false, reason: 'future_date'} for a day still to come, else {added: true, id}.",
   paramsSchema: z.object({
     sloId: z.string(),
     errorMinutes: z.number().min(0),
@@ -188,11 +191,12 @@ registry.register({
       .string()
       .refine(isIsoDate, "Use a real date as YYYY-MM-DD.")
       .optional()
-      .describe("YYYY-MM-DD; defaults to today."),
+      .describe("YYYY-MM-DD; defaults to today, never in the future."),
   }),
   handler: async (params) => {
     const base = browserDoc();
     if (!base || !base.slos.some((s) => s.id === params.sloId)) return { added: false };
+    if (isFuture(params.date, todayLocalISO(), false)) return FUTURE;
     const burn = newBurn(params);
     ws().upsertSloBuilder({ ...base, id: SB_ID, burns: [...base.burns, burn] });
     return { added: true, id: burn.id };
@@ -200,6 +204,8 @@ registry.register({
   mcpHandler: async (params, ctx) => {
     const base = await serverGetEntity<SloBuilder>(ctx.userId, KIND_SLO, SB_ID);
     if (!base || !base.slos.some((s) => s.id === params.sloId)) return { added: false };
+    // The server's (UTC) day: an MCP agent has no locale. Its own may be a day on.
+    if (isFuture(params.date, new Date().toISOString().slice(0, 10), true)) return FUTURE;
     const burn = newBurn(params);
     await serverUpsertEntity<SloBuilder>(ctx.userId, KIND_SLO, {
       ...base,
@@ -209,6 +215,11 @@ registry.register({
     return { added: true, id: burn.id };
   },
 });
+
+const FUTURE = { added: false, reason: "future_date" } as const;
+
+const isFuture = (day: string | undefined, today: string, onServer: boolean) =>
+  day !== undefined && day.slice(0, 10) > latestCheckInDay(today, onServer);
 
 function newBurn(params: { sloId: string; errorMinutes: number; date?: string }): SloBurn {
   return {

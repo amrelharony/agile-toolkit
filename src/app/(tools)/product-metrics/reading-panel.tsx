@@ -52,8 +52,9 @@ export function ReadingPanel({
 }: {
   metric: ProductMetric;
   today: string;
-  onAdd: (values: ReadingValues) => void;
-  onImport: (readings: ReadingValues[]) => void;
+  /** Both say why nothing was saved, or null: what was refused stays in its box, under the reason. */
+  onAdd: (values: ReadingValues) => string | null;
+  onImport: (readings: ReadingValues[]) => string | null;
   onRemove: (reading: MetricReading) => void;
   onClose: () => void;
 }) {
@@ -61,10 +62,17 @@ export function ReadingPanel({
   const [paste, setPaste] = useState("");
   const [problems, setProblems] = useState<PasteProblem[]>([]);
   const [pasteError, setPasteError] = useState<string | undefined>();
+  const [refused, setRefused] = useState<string | null>(null);
   const form = useItemForm<ReadingDraft, ReadingValues, ReadingField>({
     initial: { date: today, value: "", note: "" },
     validate: (d) => validateReading(d, today),
-    onSave: (values) => onAdd(values),
+    onSave: (values) => {
+      const why = onAdd(values);
+      setRefused(why);
+      if (!why) form.reset();
+    },
+    resetOnSave: false,
+    follow: false,
   });
   const { draft, update, errors } = form;
   useDraftDay(form, "date", today);
@@ -104,9 +112,9 @@ export function ReadingPanel({
       setPasteError("No line could be read. Write one reading per line: 2026-05-01, 42.");
       return;
     }
-    setPasteError(undefined);
-    onImport(parsed.readings);
-    if (parsed.problems.length === 0) {
+    const why = onImport(parsed.readings);
+    setPasteError(why ?? undefined);
+    if (!why && parsed.problems.length === 0) {
       setPaste("");
       showPaste(false);
     }
@@ -163,6 +171,11 @@ export function ReadingPanel({
             )}
           </Field>
         </div>
+        {refused && (
+          <p role="alert" className="text-sm text-danger">
+            {refused}
+          </p>
+        )}
       </ItemForm>
       {pasting ? (
         <div ref={pasteBoxRef} className="space-y-2">

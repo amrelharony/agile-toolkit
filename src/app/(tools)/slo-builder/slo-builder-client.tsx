@@ -10,8 +10,10 @@ import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
+import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -23,7 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useDraftDay, useToday } from "@/hooks/use-today";
-import { Plus, Trash2, Target, AlertTriangle } from "lucide-react";
+import { Plus, Pencil, Trash2, Target, AlertTriangle } from "lucide-react";
 import {
   budgetHistory,
   budgetMinutes,
@@ -44,9 +46,14 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SLO_ACTIONS } from "@/lib/history/event-actions";
 import { AMR_RISK_SIGN } from "@/lib/mascot/pictures/risk-sign";
 import { formatDate, todayLocalISO } from "@/lib/utils/formatters";
-import { focusBeside } from "@/lib/utils/focus-soon";
+import { editedOver } from "@/lib/utils/edited-over";
+import { focusSoon } from "@/lib/utils/focus-soon";
+import { hasErrors, type FormErrors as FieldErrors } from "@/lib/utils/form";
+import { sameStored } from "@/lib/utils/put-back";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { typedNumber, typedUpTo } from "@/lib/utils/typed-number";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { focusAfterRemoval } from "../sprint-goal/focus";
 import { budgetChartText } from "./chart-text";
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
@@ -103,6 +110,28 @@ function makeSloDraft(): SloDraft {
   };
 }
 
+/** An SLO's settings as its edit form shows them: the target and window the page reads. */
+const sloDraftFrom = (slo: SloDefinition): SloDraft => ({
+  name: slo.name,
+  sliDescription: slo.sliDescription,
+  targetPct: String(targetPercent(slo.target)),
+  windowDays: String(windowOf(slo)),
+  description: slo.description ?? "",
+});
+
+/** A percentage box's number: "99,999" is five nines, not ninety-nine thousand. */
+const typedPct = (text: string): number => typedUpTo(text, 100);
+
+/** What a draft without errors is saved as. */
+type SloSettings = Omit<SloDefinition, "id">;
+const sloSettings = (d: SloDraft): SloSettings => ({
+  name: d.name.trim(),
+  sliDescription: d.sliDescription.trim(),
+  target: Math.min(1, Math.max(0, typedPct(d.targetPct) / 100)),
+  windowDays: Math.floor(typedNumber(d.windowDays)),
+  description: d.description.trim() || undefined,
+});
+
 interface BurnDraft {
   sloId: string;
   date: string;
@@ -119,27 +148,35 @@ function makeBurnDraft(defaultSloId: string): BurnDraft {
   };
 }
 
+type SloField = Exclude<keyof SloDraft, "description">;
+
 /**
- * Why a draft SLO can't be added yet, one message per problem (empty when
- * it's valid). "Add SLO" used to return silently on any of these, and a
- * blank target parsed as `Number("") === 0`, i.e. a 0 % SLO.
+ * Why a draft SLO can't be saved yet, by field (empty when it's valid).
+ * "Add SLO" used to return silently on any of these, and a blank target
+ * parsed as `Number("") === 0`, i.e. a 0 % SLO.
  */
-function sloDraftErrors(d: SloDraft): string[] {
-  const errors: string[] = [];
-  if (!d.name.trim()) errors.push("Name is required.");
-  if (!d.sliDescription.trim()) errors.push("SLI description is required.");
+function sloFieldErrors(d: SloDraft): FieldErrors<SloField> {
+  const errors: FieldErrors<SloField> = {};
+  if (!d.name.trim()) errors.name = "Name is required.";
+  if (!d.sliDescription.trim()) errors.sliDescription = "SLI description is required.";
   if (draftTargetPct(d) === null) {
-    errors.push("Target must be a percentage from 0 to 100, e.g. 99.9.");
+    errors.targetPct = "Target must be a percentage from 0 to 100, e.g. 99.9.";
   }
   if (draftWindowDays(d) === null) {
-    errors.push(`Window must be from 1 to ${WINDOW_DAYS_MAX} days.`);
+    errors.windowDays = `Window must be from 1 to ${WINDOW_DAYS_MAX} days.`;
   }
   return errors;
 }
 
+/** The same, one message per problem, for the list above "Add SLO". */
+function sloDraftErrors(d: SloDraft): string[] {
+  const { name, sliDescription, targetPct, windowDays } = sloFieldErrors(d);
+  return [name, sliDescription, targetPct, windowDays].filter((m): m is string => Boolean(m));
+}
+
 /** The draft's target as a percentage from 0 to 100, or null while it isn't one. */
 function draftTargetPct(d: SloDraft): number | null {
-  const target = Number(d.targetPct);
+  const target = typedPct(d.targetPct);
   return d.targetPct.trim() && Number.isFinite(target) && target >= 0 && target <= 100
     ? target
     : null;
@@ -147,7 +184,7 @@ function draftTargetPct(d: SloDraft): number | null {
 
 /** The draft's window in days (1 to WINDOW_DAYS_MAX), or null while it isn't one. */
 function draftWindowDays(d: SloDraft): number | null {
-  const windowDays = Number(d.windowDays);
+  const windowDays = typedNumber(d.windowDays);
   return d.windowDays.trim() && windowDays >= 1 && windowDays <= WINDOW_DAYS_MAX
     ? windowDays
     : null;
@@ -164,11 +201,11 @@ function burnDraftErrors(d: BurnDraft, today: string): string[] {
   if (!d.date) errors.push("Pick a date.");
   else if (d.date > today) errors.push("That day hasn't happened yet.");
   else if (d.date < "2000") errors.push("Check the year.");
-  const minutes = Number(d.errorMinutes);
+  const minutes = typedNumber(d.errorMinutes);
   if (!d.errorMinutes.trim() || !Number.isFinite(minutes) || minutes < 0) {
     errors.push("Error minutes must be a number of 0 or more, e.g. 4.5.");
   }
-  const share = Number(d.sharePct);
+  const share = typedPct(d.sharePct);
   if (!d.sharePct.trim() || !Number.isFinite(share) || share <= 0 || share > 100) {
     errors.push("Share failing must be a percentage above 0, up to 100.");
   }
@@ -181,7 +218,7 @@ function burnDraftErrors(d: BurnDraft, today: string): string[] {
  * what users lost.
  */
 const draftBurnMinutes = (d: BurnDraft) =>
-  Math.round(Number(d.errorMinutes) * Number(d.sharePct) * 10) / 1000;
+  Math.round(typedNumber(d.errorMinutes) * typedPct(d.sharePct) * 10) / 1000;
 
 /**
  * The usual starting pair, offered as a preset that sets both fields, so
@@ -273,22 +310,11 @@ export function SloBuilderClient() {
   }, [state.slos]);
 
   const addSlo = () => {
-    const name = sloDraft.name.trim();
-    const sli = sloDraft.sliDescription.trim();
-    const targetPctNum = Number(sloDraft.targetPct);
-    const windowDaysNum = Number(sloDraft.windowDays);
     if (sloDraftErrors(sloDraft).length > 0) {
       setSloTried(true);
       return;
     }
-    const slo: SloDefinition = {
-      id: crypto.randomUUID(),
-      name,
-      sliDescription: sli,
-      target: Math.min(1, Math.max(0, targetPctNum / 100)),
-      windowDays: Math.floor(windowDaysNum),
-      description: sloDraft.description.trim() || undefined,
-    };
+    const slo: SloDefinition = { id: crypto.randomUUID(), ...sloSettings(sloDraft) };
     setState((s) => ({ ...s, slos: [...s.slos, slo] }));
     log(SLO_ACTIONS.SLO_ADDED, {
       sloId: slo.id,
@@ -300,6 +326,32 @@ export function SloBuilderClient() {
     });
     setSloDraft(makeSloDraft());
     setSloTried(false);
+  };
+
+  const [editing, setEditing] = useState<string | null>(null);
+  const sloListRef = useRef<HTMLDivElement>(null);
+  const closeEditor = (id: string) => {
+    setEditing(null);
+    focusSoon(() => document.getElementById(editButtonId(id)));
+  };
+  // The burns stay with the SLO: everything the page works out from them
+  // reads the new target and window from here on. Only what was changed in
+  // the form is written, so a target stored to more digits than the box
+  // shows isn't rounded by an edit of the name.
+  const saveSlo = (shown: SloDefinition, settings: SloSettings) => {
+    const opened = sloSettings(sloDraftFrom(shown));
+    const fields = (Object.keys(settings) as (keyof SloSettings)[]).filter(
+      (k) => !sameStored(opened[k], settings[k])
+    );
+    closeEditor(shown.id);
+    if (fields.length === 0) return;
+    setState((s) => ({
+      ...s,
+      slos: s.slos.map((x) =>
+        x.id === shown.id ? editedOver(x, { ...shown, ...opened }, { ...shown, ...settings }) : x
+      ),
+    }));
+    log(SLO_ACTIONS.SLO_UPDATED, { sloId: shown.id, name: settings.name, fields });
   };
 
   // Undo puts the SLO back with its burns, at its old place in the list, and
@@ -557,7 +609,7 @@ export function SloBuilderClient() {
                     windowDays: SLO_PRESET.windowDays,
                   }))
                 }
-                className="max-w-full whitespace-normal"
+                className="h-auto max-w-full whitespace-normal py-1 md-fine:h-auto"
               >
                 {PRESET_LABEL}
               </Button>
@@ -644,7 +696,8 @@ export function SloBuilderClient() {
                 placeholder="100"
               />
               <p className="text-xs text-sub" aria-live="polite">
-                {burnDraftErrors(burnDraft, today).length === 0 && Number(burnDraft.sharePct) < 100
+                {burnDraftErrors(burnDraft, today).length === 0 &&
+                typedPct(burnDraft.sharePct) < 100
                   ? `Counts as ${minutesText(draftBurnMinutes(burnDraft))} of the budget.`
                   : "100% is a full outage. If only some requests failed, enter that share."}
               </p>
@@ -664,8 +717,8 @@ export function SloBuilderClient() {
 
       {sloRows.length > 0 && (
         <SectionCard title="SLO snapshot" icon={Target} titleSize="lg" className="mt-6">
-          <div className="space-y-3">
-            {sloRows.map((row) => {
+          <div ref={sloListRef} className="space-y-3">
+            {sloRows.map((row, at) => {
               const { slo, budget, consumed, remainingPct, atRisk, burned, noBudget } = row;
               const { recent, average } = row.state;
               const fast = recent.rate !== null && recent.rate >= 1;
@@ -680,31 +733,57 @@ export function SloBuilderClient() {
                   : tone === "warning"
                     ? "border-warning/40 bg-warning/5"
                     : "border-border bg-surface";
+              if (editing === slo.id) {
+                return (
+                  <SloEditor
+                    key={slo.id}
+                    slo={slo}
+                    onSave={(settings) => saveSlo(slo, settings)}
+                    onCancel={() => closeEditor(slo.id)}
+                  />
+                );
+              }
               return (
-                <div key={slo.id} data-slo className={`rounded-lg border p-3 ${cardCls}`}>
-                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div key={slo.id} className={`rounded-lg border p-3 ${cardCls}`}>
+                  <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium text-text">{slo.name}</div>
-                      <div className="text-xs text-sub mt-0.5">SLI: {slo.sliDescription}</div>
+                      <div className="text-sm font-medium text-text break-words">{slo.name}</div>
+                      <div className="text-xs text-sub mt-0.5 break-words">
+                        SLI: {slo.sliDescription}
+                      </div>
                       {slo.description && (
                         <div className="text-xs text-sub mt-1 italic break-words whitespace-pre-wrap">
                           {slo.description}
                         </div>
                       )}
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={(e) => {
-                        const card = e.currentTarget.closest("[data-slo]");
-                        focusBeside(card, () => document.getElementById("slo-name"));
-                        removeSlo(slo.id);
-                      }}
-                      aria-label={`Remove ${slo.name}`}
-                      className="h-7 w-7 p-0 text-sub hover:text-danger"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    </Button>
+                    <div className="flex shrink-0 items-center">
+                      <Button
+                        id={editButtonId(slo.id)}
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setEditing(slo.id)}
+                        aria-label={`Edit ${slo.name}`}
+                        className="h-7 w-7 p-0 text-sub hover:text-text min-touch-coarse"
+                      >
+                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        data-remove-slo
+                        onClick={() => {
+                          removeSlo(slo.id);
+                          focusAfterRemoval(sloListRef, "[data-remove-slo]", at, () =>
+                            document.getElementById("slo-name")
+                          );
+                        }}
+                        aria-label={`Remove ${slo.name}`}
+                        className="h-7 w-7 p-0 text-sub hover:text-danger min-touch-coarse"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </Button>
+                    </div>
                   </div>
                   <div className="mt-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                     <div>
@@ -847,6 +926,105 @@ export function SloBuilderClient() {
         </SectionCard>
       )}
     </ToolPageWrapper>
+  );
+}
+
+/** The pencil a closed edit form hands the focus back to. */
+const editButtonId = (sloId: string) => `slo-edit-${sloId}`;
+
+/** An SLO's settings edited in place of its card: the boxes and checks of "Define an SLO". */
+function SloEditor({
+  slo,
+  onSave,
+  onCancel,
+}: {
+  slo: SloDefinition;
+  onSave: (settings: SloSettings) => void;
+  onCancel: () => void;
+}) {
+  const form = useItemForm<SloDraft, SloSettings, SloField>({
+    initial: () => sloDraftFrom(slo),
+    validate: (d) => {
+      const errors = sloFieldErrors(d);
+      return hasErrors(errors) ? { ok: false, errors } : { ok: true, values: sloSettings(d) };
+    },
+    onSave,
+    resetOnSave: false,
+  });
+  const { draft, update, errors, formRef } = form;
+  useEffect(() => {
+    formRef.current?.querySelector("input")?.focus();
+  }, [formRef]);
+  const budget = draftBudgetWords(draft);
+  return (
+    <div
+      role="group"
+      aria-label={`Edit ${slo.name}`}
+      className="rounded-lg border border-accent/40 bg-card p-3"
+    >
+      <ItemForm form={form} submitLabel="Save" onCancel={onCancel}>
+        <Field label="Name" error={errors.name} required>
+          {(props) => (
+            <Input
+              {...props}
+              value={draft.name}
+              onChange={(e) => update({ name: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field label="SLI description" error={errors.sliDescription} required>
+          {(props) => (
+            <Input
+              {...props}
+              value={draft.sliDescription}
+              onChange={(e) => update({ sliDescription: e.target.value })}
+            />
+          )}
+        </Field>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field label="Target (%)" error={errors.targetPct} required>
+            {(props) => (
+              <Input
+                {...props}
+                inputMode="decimal"
+                value={draft.targetPct}
+                onChange={(e) => update({ targetPct: e.target.value })}
+                className="font-data"
+              />
+            )}
+          </Field>
+          <Field label="Window (days)" error={errors.windowDays} required>
+            {(props) => (
+              <Input
+                {...props}
+                inputMode="numeric"
+                value={draft.windowDays}
+                onChange={(e) => update({ windowDays: e.target.value })}
+                className="font-data"
+              />
+            )}
+          </Field>
+        </div>
+        <p aria-live="polite" className={`text-xs ${budget.none ? "text-warning" : "text-sub"}`}>
+          {budget.text}
+        </p>
+        <Field label="Description (optional)">
+          {(props) => (
+            <Textarea
+              {...props}
+              rows={2}
+              value={draft.description}
+              onChange={(e) => update({ description: e.target.value })}
+              className="resize-none"
+            />
+          )}
+        </Field>
+        <p className="text-xs text-sub">
+          The logged error minutes stay. The budget, burn rate and chart follow the new target and
+          window.
+        </p>
+      </ItemForm>
+    </div>
   );
 }
 

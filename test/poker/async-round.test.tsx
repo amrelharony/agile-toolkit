@@ -884,6 +884,20 @@ describe("a new round", () => {
     expect(within(article("Search work")).getByRole("button", { name: "Copy link" })).toBeTruthy();
   });
 
+  it("turns down a name longer than a reply can carry as it is added, not at the save", () => {
+    render(<AsyncRoundsPanel hostName="Priya" />);
+    fireEvent.click(screen.getByRole("button", { name: "New round" }));
+    const who = screen.getByLabelText("Who should reply", { selector: "input" });
+    fireEvent.change(who, { target: { value: "x".repeat(41) } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to Who should reply" }));
+    expect(screen.getByText(/^Keep each name to 40 characters \(“x+…”\)\.$/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Remove x/ })).toBeNull();
+    fireEvent.change(who, { target: { value: "Bo" } });
+    fireEvent.keyDown(who, { key: "Enter" });
+    expect(screen.queryByText(/^Keep each name/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove Bo" })).toBeTruthy();
+  });
+
   it("checks the link's length with the round's real id, so a round that passes fits", () => {
     // The pack's JSON in bytes for these titles, with an id as long as a real one.
     const packBytes = (titles: string[]) =>

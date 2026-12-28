@@ -43,7 +43,9 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VULN_ACTIONS } from "@/lib/history/event-actions";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
 import { tint } from "@/lib/utils/theme-color";
+import { pressedByKeyboard } from "@/lib/utils/focus-soon";
 import { putBack } from "@/lib/utils/put-back";
+import { typedNumber } from "@/lib/utils/typed-number";
 import { keptNote } from "@/lib/utils/undo-note";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { todayIso } from "@/lib/sprints/series";
@@ -167,7 +169,7 @@ export function VulnBurndownClient() {
   }, [severity, suggested]);
 
   const addVuln = () => {
-    const sla = Number(slaDraft);
+    const sla = typedNumber(slaDraft);
     if (!Number.isFinite(sla) || sla < 1 || foundError(foundOn || today, today)) return;
     const v: Vuln = {
       id: crypto.randomUUID(),
@@ -506,7 +508,7 @@ export function VulnBurndownClient() {
                           setSlaDraft(e.target.value);
                         }}
                         onBlur={() => {
-                          const n = Number(slaDraft);
+                          const n = typedNumber(slaDraft);
                           if (!Number.isFinite(n) || n < 1) {
                             slaOverriddenRef.current.delete(severity);
                             setSlaDraft(String(suggested));
@@ -532,7 +534,7 @@ export function VulnBurndownClient() {
                     setSlaDraft(e.target.value);
                   }}
                   onBlur={() => {
-                    const n = Number(slaDraft);
+                    const n = typedNumber(slaDraft);
                     if (!Number.isFinite(n) || n < 1) {
                       // Reset to severity default and treat as unmodified again.
                       slaOverriddenRef.current.delete(severity);
@@ -548,13 +550,13 @@ export function VulnBurndownClient() {
               <p id="vuln-sla-hint" className="text-xs text-sub">
                 <SlaSuggestion days={suggested} foundOn={foundOn || today} today={today} />
               </p>
-              {Number(slaDraft) !== suggested && (
+              {typedNumber(slaDraft) !== suggested && (
                 <UseSlaButton
                   days={suggested}
                   onUse={() => {
                     slaOverriddenRef.current.delete(severity);
                     setSlaDraft(String(suggested));
-                    document.getElementById("vuln-sla")?.focus();
+                    if (pressedByKeyboard()) document.getElementById("vuln-sla")?.focus();
                   }}
                 />
               )}

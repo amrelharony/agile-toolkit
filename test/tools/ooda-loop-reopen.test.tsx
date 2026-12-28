@@ -229,3 +229,19 @@ describe("OODA Loop: a blank start, and a delete", () => {
     expect(stored()).toMatchObject({ observe: "Our own notes", act: "Match it" });
   });
 });
+
+describe("OODA Loop: Enter starts the cycle", () => {
+  it("as Start does, but not on the Enter that ends a composed word", () => {
+    useWorkspaceStore.setState({ oodaCycles: [] });
+    render(<OodaLoopClient />);
+    const topic = screen.getByLabelText("Topic / situation");
+    fireEvent.change(topic, { target: { value: "انقطاع الخدمة" } });
+    fireEvent.keyDown(topic, { key: "Enter", isComposing: true });
+    expect(useWorkspaceStore.getState().oodaCycles).toEqual([]);
+    fireEvent.keyDown(topic, { key: "Enter" });
+    expect(useWorkspaceStore.getState().oodaCycles).toMatchObject([{ topic: "انقطاع الخدمة" }]);
+    expect(topic).toHaveValue("");
+    fireEvent.keyDown(topic, { key: "Enter" });
+    expect(screen.getByText("Name the topic or situation.")).toBeInTheDocument();
+  });
+});

@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -958,6 +958,58 @@ describe("the quarter filter", () => {
     // The share link's copy holds the quarter its page shows, not every quarter.
     expect(JSON.stringify(exported.shareState)).toContain("Last quarter");
     expect(JSON.stringify(exported.shareState)).not.toContain("This quarter");
+  });
+
+  /** Another tab, or the account, writes the objective meanwhile. */
+  const elsewhere = (id: string, patch: Partial<Okr>) =>
+    act(() => {
+      const list = stored().map((o) => (o.id === id ? { ...o, ...patch } : o));
+      useWorkspaceStore.setState({ okrs: list });
+    });
+
+  it("keeps an objective's open form, with its words, when it is moved to another quarter elsewhere", async () => {
+    useWorkspaceStore.setState({
+      okrs: [okr("a", { objective: "Customers stay" }), okr("b", { objective: "Ship weekly" })],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit objective: Customers stay" }));
+    fireEvent.change(screen.getByLabelText(/^Objective/), {
+      target: { value: "Customers return" },
+    });
+    elsewhere("a", { quarter: "2027 Q1" });
+    expect(screen.getByLabelText(/^Objective/)).toHaveValue("Customers return");
+    // The box nobody touched shows where it went.
+    expect(screen.getByLabelText(/^Quarter/, { selector: "select" })).toHaveValue("2027 Q1");
+    fireEvent.click(screen.getByRole("button", { name: "Save objective" }));
+    expect(stored()[0]).toMatchObject({ objective: "Customers return", quarter: "2027 Q1" });
+    expect(screen.getByRole("heading", { name: "Customers return" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Ship weekly" })).toBeNull();
+  });
+
+  it("keeps a check-in being typed too, also when its quarter has no objective left", async () => {
+    useWorkspaceStore.setState({
+      okrs: [
+        okr("a", { objective: "This quarter" }),
+        okr("b", {
+          objective: "Last quarter",
+          quarter: "2026 Q3",
+          keyResults: [
+            { id: "k", title: "Churn", target: 2, current: 5, baseline: 5, direction: "decrease" },
+          ],
+        }),
+      ],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /2026 Q3/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Check in on Churn" }));
+    fireEvent.change(screen.getByLabelText("Value for Churn"), { target: { value: "3" } });
+    elsewhere("b", { quarter: "2027 Q1" });
+    expect(screen.getByLabelText("Value for Churn")).toHaveValue(3);
+    submit(screen.getByLabelText("Value for Churn"));
+    expect(stored()[1].keyResults[0].current).toBe(3);
+    // The form is closed: only the quarter shown is left, and the keyboard goes on from its chip.
+    expect(screen.queryByRole("heading", { name: "Last quarter" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: /2026 Q4/ })).toHaveFocus());
   });
 
   it("shows every quarter when today's has none", () => {

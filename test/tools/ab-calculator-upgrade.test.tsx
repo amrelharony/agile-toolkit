@@ -594,6 +594,114 @@ describe("saving a test", () => {
   });
 });
 
+describe("a typed plan that was never saved", () => {
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const openTest = () => press("Open Shorter form in the calculator");
+  const box = (label: RegExp | string) => screen.getByLabelText(label);
+
+  it("comes back with Undo after New test and after Open", async () => {
+    seed([saved()]);
+    renderPage();
+    // Nothing typed: nothing to bring back.
+    press("New test");
+    openTest();
+    press("New test");
+    expect(toastSpy).not.toHaveBeenCalled();
+    plan("5", "10", "300");
+    type("A visitors", "120");
+    type(/^Test name/, "Bigger button");
+    press("New test");
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Started a new test");
+    expect(box(/^Current conversion rate/)).toHaveValue("");
+    undoLast();
+    expect(box(/^Current conversion rate/)).toHaveValue("5");
+    expect(box("A visitors")).toHaveValue("120");
+    expect(box(/^Test name/)).toHaveValue("Bigger button");
+    openTest();
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Opened “Shorter form”");
+    expect(box(/^Test name/)).toHaveValue("Shorter form");
+    undoLast();
+    expect(box(/^Visitors a day/)).toHaveValue("300");
+    // Not the opened test under other words: saving makes a test of its own.
+    type("A visitors", "");
+    press("Save test");
+    expect(
+      tests()
+        .map((t) => t.name)
+        .sort()
+    ).toEqual(["Bigger button", "Shorter form"]);
+    toastSpy.mockClear();
+    press("New test");
+    expect(toastSpy).not.toHaveBeenCalled();
+  });
+
+  it("gives what was typed since an Undo of its own, never mixing two tests", () => {
+    seed([saved()]);
+    renderPage();
+    plan("5", "10");
+    openTest();
+    type(/^Test name/, "Shorter form, take two");
+    undoLast();
+    expect(box(/^Current conversion rate/)).toHaveValue("5");
+    expect(box(/^Test name/)).toHaveValue("");
+    undoLast();
+    expect(box(/^Test name/)).toHaveValue("Shorter form, take two");
+    // Another tab's counts land on the test meanwhile, and stay.
+    act(() => ws().upsertAbTest({ ...(find("t1") as AbTest), question: "Does it help?" }));
+    press("Save changes");
+    expect(find("t1")).toMatchObject({
+      name: "Shorter form, take two",
+      question: "Does it help?",
+      plan: PLAN,
+    });
+    expect(tests()).toHaveLength(1);
+  });
+
+  it("offers Undo for the numbers a deleted test left behind", () => {
+    seed([saved()]);
+    renderPage();
+    openTest();
+    press("Delete Shorter form");
+    expect(box(/^Test name/)).toHaveValue("Shorter form");
+    toastSpy.mockClear();
+    press("New test");
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Started a new test");
+    undoLast();
+    expect(box(/^Test name/)).toHaveValue("Shorter form");
+  });
+
+  it("saves to the test again once its delete is undone, not to a second one", () => {
+    seed([saved()]);
+    renderPage();
+    openTest();
+    type(/^Test name/, "Shorter form, take two");
+    press("Delete Shorter form");
+    undoLast();
+    press("Save changes");
+    expect(tests().map((t) => [t.id, t.name])).toEqual([["t1", "Shorter form, take two"]]);
+    // Not when the calculator has moved on to a new plan meanwhile.
+    press("Delete Shorter form, take two");
+    const undoDelete = toastSpy.mock.calls.length;
+    press("New test");
+    act(() => toastSpy.mock.calls[undoDelete - 1][1].action.onClick());
+    expect(tests()).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Save test" })).toBeInTheDocument();
+  });
+
+  it("brings what was typed on an example back when its clearing is undone", () => {
+    seed(buildExample(TODAY));
+    renderPage();
+    const [first] = tests();
+    press(`Open ${first.name} in the calculator`);
+    type(/^Test name/, "Ours now");
+    fireEvent.click(screen.getByRole("button", { name: /Clear example/ }));
+    expect(box(/^Test name/)).toHaveValue("");
+    undoLast();
+    expect(tests()).toHaveLength(buildExample(TODAY).length);
+    expect(box(/^Test name/)).toHaveValue("Ours now");
+  });
+});
+
 describe("a test that changes elsewhere while it is open here (129)", () => {
   /** What another tab or the assistant saves to the open test. */
   const elsewhere = (patch: Partial<AbTest>) =>

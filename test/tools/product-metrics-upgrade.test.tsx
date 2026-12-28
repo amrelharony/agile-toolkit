@@ -297,6 +297,24 @@ describe("readings", () => {
     ).toHaveAttribute("role", "alert");
     expect(metrics()[0].readings).toEqual(full);
     expect(logs).toEqual([]);
+    // Refused, the reading stays in its boxes, and a paste in its own.
+    expect(screen.getByRole("alert").closest("form")).toContainElement(
+      screen.getByLabelText(/^Day/)
+    );
+    expect(screen.getByLabelText(/^Day/)).toHaveValue("2024-12-31");
+    expect(screen.getByLabelText(/^Value/)).toHaveValue("3");
+    fireEvent.click(screen.getByRole("button", { name: "Paste readings" }));
+    type(/^Paste readings/, "2024-12-30, 4");
+    fireEvent.click(screen.getByRole("button", { name: "Add these readings" }));
+    expect(metrics()[0].readings).toEqual(full);
+    expect(screen.getByLabelText(/^Paste readings/)).toHaveValue("2024-12-30, 4");
+    expect(screen.getByLabelText(/^Paste readings/)).toHaveAccessibleDescription(
+      /Nothing was saved\.$/
+    );
+    type(/^Day/, "2025-03-01");
+    fireEvent.click(screen.getByRole("button", { name: "Add the reading" }));
+    expect(metrics()[0].readings.at(-1)).toMatchObject({ date: "2025-03-01", value: 3 });
+    expect(screen.getByLabelText(/^Value/)).toHaveValue("");
   });
 
   it("pastes readings, names the bad lines, and undoes them together", async () => {
@@ -499,6 +517,61 @@ describe("the funnel", () => {
     });
     undoLast();
     expect(metrics().every((m) => m.readings.length === 0)).toBe(true);
+  });
+
+  it("says why when the 60-metric limit leaves no room for the funnel, or for all of it", async () => {
+    const many = (n: number) =>
+      Array.from({ length: n }, (_, i) => metric({ id: `metric_${i}`, name: `Metric ${i}` }));
+    seed(many(60));
+    renderPage();
+    view("AARRR funnel");
+    fireEvent.click(await screen.findByRole("button", { name: "Set up the funnel" }));
+    expect(metrics()).toHaveLength(60);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Not set up: Acquisition, Activation, Retention, Referral, Revenue. There are already 60 metrics, the most the tool keeps. Remove one first."
+    );
+    expect(toastSpy).not.toHaveBeenCalled();
+    act(() => useWorkspaceStore.setState({ productMetrics: many(58) }));
+    fireEvent.click(screen.getByRole("button", { name: "Set up the funnel" }));
+    expect(metrics()).toHaveLength(60);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Set up 2 funnel stages");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Not set up: Retention, Referral, Revenue. There are already 60 metrics, the most the tool keeps. Remove one first."
+    );
+    // With room again, the rest goes in and the line goes.
+    act(() =>
+      useWorkspaceStore.setState({ productMetrics: metrics().filter((m) => Boolean(m.aarrr)) })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Set up the funnel" }));
+    expect(metrics()).toHaveLength(5);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the counts of a period too old to save in their boxes", async () => {
+    const full = Array.from({ length: 52 }, (_, i) => ({
+      id: `r${i}`,
+      date: `2025-${String(Math.floor(i / 28) + 1).padStart(2, "0")}-${String((i % 28) + 1).padStart(2, "0")}`,
+      value: i,
+    }));
+    seed([
+      metric({ id: "metric_acq", name: "Visitors", aarrr: "acquisition", readings: full }),
+      metric({ id: "metric_act", name: "Sign-ups", aarrr: "activation", readings: full }),
+    ]);
+    renderPage();
+    view("AARRR funnel");
+    const form = await screen.findByRole("region", { name: "Add a period" });
+    fireEvent.change(within(form).getByLabelText(/^Day/), { target: { value: "2024-12-31" } });
+    fireEvent.change(within(form).getByLabelText(/^Acquisition/), { target: { value: "100" } });
+    fireEvent.change(within(form).getByLabelText(/^Activation/), { target: { value: "40" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Add the period" }));
+    expect(within(form).getByRole("alert")).toHaveTextContent(/Nothing was saved\.$/);
+    expect(metrics()[0].readings).toEqual(full);
+    expect(within(form).getByLabelText(/^Acquisition/)).toHaveValue("100");
+    expect(within(form).getByLabelText(/^Activation/)).toHaveValue("40");
+    fireEvent.change(within(form).getByLabelText(/^Day/), { target: { value: "2025-03-01" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Add the period" }));
+    expect(metrics()[0].readings.at(-1)).toMatchObject({ date: "2025-03-01", value: 100 });
+    expect(within(form).getByLabelText(/^Acquisition/)).toHaveValue("");
   });
 
   it("says when the counts don't nest", async () => {
@@ -794,6 +867,21 @@ describe("Ask Amr, without AI", () => {
     expect(
       screen.getByText(/People who got real value this week \(already set\)/)
     ).toBeInTheDocument();
+  });
+
+  it("says there is no room, not that it is set, when the list is full", async () => {
+    seed(Array.from({ length: 60 }, (_, i) => metric({ id: `metric_${i}`, name: `Metric ${i}` })));
+    renderPage();
+    await screen.findByLabelText("What does your product do?");
+    type("What does your product do?", "A retro tool");
+    fireEvent.click(screen.getByRole("button", { name: "Suggest metrics" }));
+    expect(
+      await screen.findByText(
+        "There are already 60 metrics, the most the tool keeps. Remove one first. Not offered:"
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText(/People who got real value this week \(no room\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/already set/)).toBeNull();
   });
 });
 

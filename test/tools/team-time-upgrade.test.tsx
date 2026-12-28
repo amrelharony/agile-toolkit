@@ -1091,6 +1091,24 @@ describe("Office days", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Never in on the same day: Lou and Mo/)).toBeInTheDocument();
   });
+
+  it("says there is no shared day when no two people are in together", async () => {
+    useWorkspaceStore.setState({
+      teamTimePeople: [
+        { ...london, site: "London office", officeDays: [1, 2] },
+        { ...london, id: "l2", name: "Mo", site: "London office", officeDays: [5] },
+      ],
+    });
+    await renderPage("office");
+    expect(
+      await screen.findByText("No shared office day yet: no two people are in on the same day.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Anchor day/)).toBeNull();
+    expect(screen.getByText(/Never in on the same day: Lou and Mo/)).toBeInTheDocument();
+    expect(screen.getByTestId("export-markdown")).toHaveTextContent(
+      "London office: Mon 1, Tue 1, Fri 1. No shared office day yet."
+    );
+  });
 });
 
 describe("export and clear", () => {

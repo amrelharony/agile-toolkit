@@ -287,7 +287,7 @@ export function ProductMetricsClient() {
   };
 
   /** New rows (suggestions, the funnel set-up), one Undo for all; rows that break a rule are left out. */
-  const createRows = (rows: ProductMetric[], label: string): number => {
+  const createRows = (rows: ProductMetric[], label: (added: ProductMetric[]) => string): number => {
     let all: readonly ProductMetric[] = current();
     const ok: ProductMetric[] = [];
     for (const r of rows) {
@@ -297,7 +297,7 @@ export function ProductMetricsClient() {
     }
     if (ok.length === 0) return 0;
     undoable({
-      label,
+      label: label(ok),
       apply: () => put(ok),
       revert: () => ok.forEach((r) => store().removeProductMetric(r.id)),
     });
@@ -305,9 +305,10 @@ export function ProductMetricsClient() {
     return ok.length;
   };
 
-  const addReading = (metric: ProductMetric, values: ReadingValues) => {
+  /** Returns why it wasn't saved, or null, as the next two do: their forms say it. */
+  const addReading = (metric: ProductMetric, values: ReadingValues): string | null => {
     const base = current().find((m) => m.id === metric.id);
-    if (!base) return;
+    if (!base) return null;
     const {
       metric: next,
       replaced,
@@ -317,18 +318,19 @@ export function ProductMetricsClient() {
       { id: `${READING_ID_PREFIX}${nanoid(8)}`, ...values, origin: "typed" },
       new Date().toISOString()
     );
-    if (!kept) return refuse(READING_TOO_OLD);
-    if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) return refuse(TOO_BIG);
+    if (!kept) return READING_TOO_OLD;
+    if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) return TOO_BIG;
     put([next]);
     record(PRODUCT_METRICS_ACTIONS.READING_ADDED, next.id, { date: values.date });
     done(
       `${replaced ? "Replaced" : "Added"} the reading of ${values.date}: ${formatMetric(values.value, next.unit)}.`
     );
+    return null;
   };
 
-  const importReadings = (metric: ProductMetric, readings: ReadingValues[]) => {
+  const importReadings = (metric: ProductMetric, readings: ReadingValues[]): string | null => {
     const before = current().find((m) => m.id === metric.id);
-    if (!before) return;
+    if (!before) return null;
     const {
       metric: next,
       kept,
@@ -342,8 +344,8 @@ export function ProductMetricsClient() {
       })),
       new Date().toISOString()
     );
-    if (kept === 0) return refuse(READING_TOO_OLD);
-    if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) return refuse(TOO_BIG);
+    if (kept === 0) return READING_TOO_OLD;
+    if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) return TOO_BIG;
     undoable({
       label: `Added ${kept} ${kept === 1 ? "reading" : "readings"} to “${metric.name}”`,
       apply: () => put([next]),
@@ -352,6 +354,7 @@ export function ProductMetricsClient() {
     record(PRODUCT_METRICS_ACTIONS.READINGS_IMPORTED, metric.id, { readings: kept, metrics: 1 });
     done(`Added ${kept} ${kept === 1 ? "reading" : "readings"}.`);
     if (left > 0) setProblem(readingsLeftOutText(left));
+    return null;
   };
 
   const removeReading = (metric: ProductMetric, reading: MetricReading) => {
@@ -442,13 +445,13 @@ export function ProductMetricsClient() {
     } else deleteMetric(metric);
   };
 
-  const addFunnelPeriod = (values: FunnelValues) => {
+  const addFunnelPeriod = (values: FunnelValues): string | null => {
     // Only the team's own stage metrics take a period: never the example's.
     const own = teamStages(current());
     const now = new Date().toISOString();
     const stages = AARRR_STAGES.filter((s) => values.counts[s] !== undefined);
     if (stages.some((s) => !own[s])) {
-      return refuse("A stage counted here has no metric of your own yet: set up the funnel first.");
+      return "A stage counted here has no metric of your own yet: set up the funnel first.";
     }
     const before = stages.map((s) => own[s] as ProductMetric);
     const results = stages.map((s) =>
@@ -465,9 +468,7 @@ export function ProductMetricsClient() {
     );
     const dropped = stages.find((_, i) => !results[i].kept);
     if (dropped) {
-      return refuse(
-        `Only the newest ${READINGS_MAX} readings are kept, and this period is older than all of ${AARRR_LABEL[dropped]}'s. Nothing was saved.`
-      );
+      return `Only the newest ${READINGS_MAX} readings are kept, and this period is older than all of ${AARRR_LABEL[dropped]}'s. Nothing was saved.`;
     }
     const writes = results.map((r) => r.metric);
     undoable({
@@ -477,6 +478,7 @@ export function ProductMetricsClient() {
     });
     log(PRODUCT_METRICS_ACTIONS.FUNNEL_PERIOD_ADDED, { date: values.date, stages: stages.length });
     done(`Added the period of ${values.date}.`);
+    return null;
   };
 
   const setUpFunnel = () => {
@@ -498,9 +500,14 @@ export function ProductMetricsClient() {
     });
     const n = createRows(
       rows,
-      `Set up ${rows.length} funnel ${rows.length === 1 ? "stage" : "stages"}`
+      (added) => `Set up ${added.length} funnel ${added.length === 1 ? "stage" : "stages"}`
     );
     done(n > 0 ? `Added ${n} stage ${n === 1 ? "metric" : "metrics"}. Add a period's counts.` : "");
+    // The metric limit left no room for the last stages, or for any.
+    const missing = rows.slice(n).map((r) => AARRR_LABEL[r.aarrr as AarrrStage]);
+    if (missing.length > 0) {
+      setProblem(`Not set up: ${missing.join(", ")}. ${writeProblem(rows.slice(n)) ?? ""}`.trim());
+    }
     // The button goes with the last stage missing.
     if (n > 0) focusSoon(() => periodRef.current?.querySelector("input"));
   };
@@ -785,7 +792,8 @@ export function ProductMetricsClient() {
               onAdd={(rows) =>
                 createRows(
                   rows,
-                  `Added ${rows.length === 1 ? `“${rows[0].name}”` : `${rows.length} metrics`}`
+                  (added) =>
+                    `Added ${added.length === 1 ? `“${added[0].name}”` : `${added.length} metrics`}`
                 )
               }
             />
@@ -817,12 +825,20 @@ function FunnelPeriodForm({
   boxRef: RefObject<HTMLElement>;
   today: string;
   hasMetric: Record<AarrrStage, boolean>;
-  onSave: (values: FunnelValues) => void;
+  /** Why it wasn't saved, or null: a refused period stays in its form, under the reason. */
+  onSave: (values: FunnelValues) => string | null;
 }) {
+  const [refused, setRefused] = useState<string | null>(null);
   const form = useItemForm<FunnelDraft, FunnelValues, FunnelField>({
     initial: () => emptyFunnelDraft(today),
     validate: (d) => validateFunnelPeriod(d, today, hasMetric),
-    onSave,
+    onSave: (values) => {
+      const why = onSave(values);
+      setRefused(why);
+      if (!why) form.reset();
+    },
+    resetOnSave: false,
+    follow: false,
   });
   const { draft, update, errors } = form;
   useDraftDay(form, "date", today);
@@ -855,6 +871,11 @@ function FunnelPeriodForm({
             </Field>
           ))}
         </div>
+        {refused && (
+          <p role="alert" className="text-sm text-danger">
+            {refused}
+          </p>
+        )}
       </ItemForm>
     </section>
   );

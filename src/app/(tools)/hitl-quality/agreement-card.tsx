@@ -26,6 +26,7 @@ import {
 } from "@/lib/hitl/agreement";
 import type { HitlReview } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { shortText } from "@/lib/utils/cut-text";
 
 /** Rows shown before "Show all". */
 const ROWS = 10;
@@ -70,8 +71,13 @@ export function AgreementCard({
   onBar: (bar: number) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
-  /** Bars refused so far: a new key puts the box back to the bar in use. */
-  const [refused, setRefused] = useState(0);
+  /** Bars refused so far (a new key puts the box back to the bar in use), and why the last one was. */
+  const [refused, setRefused] = useState({ n: 0, why: "" });
+  const refuse = (what: string) =>
+    setRefused(({ n }) => ({
+      n: n + 1,
+      why: what && `A whole number from 1 to 99. ${what} wasn't saved.`,
+    }));
   const { features, reviewers } = useMemo(() => {
     const recent = reviewsWithin(reviews, days);
     return {
@@ -89,7 +95,7 @@ export function AgreementCard({
         when even the low end of its likely range is, so a few good reviews aren&apos;t enough. None
         is judged on fewer than {MIN_REVIEWS} reviews.
       </p>
-      <div className="mb-3 grid max-w-md grid-cols-2 gap-3">
+      <div className="mb-3 grid max-w-md gap-3 sm:grid-cols-2">
         <Field label="Reviews from">
           {(control) => (
             <select
@@ -103,23 +109,32 @@ export function AgreementCard({
             </select>
           )}
         </Field>
-        <Field label="Your bar (%)" hint="1 to 99">
+        <Field label="Your bar (%)" hint="A whole number, 1 to 99" error={refused.why || undefined}>
           {(control) => (
-            <BlurInput
-              key={refused}
-              {...control}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={99}
-              step={1}
-              value={String(bar)}
-              onCommit={(text) => {
-                const next = validBar(text);
-                if (next !== null) onBar(next);
-                else setRefused((n) => n + 1);
+            <div
+              // Said once: typing again takes it away, so a second refusal is read out too.
+              onChange={() => setRefused((r) => (r.why ? { ...r, why: "" } : r))}
+              // "80-90" reaches no onCommit: the box can't read it, and puts itself back.
+              onBlurCapture={(e) => {
+                if ((e.target as HTMLInputElement).validity?.badInput) refuse("What you typed");
               }}
-            />
+            >
+              <BlurInput
+                key={refused.n}
+                {...control}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={99}
+                step={1}
+                value={String(bar)}
+                onCommit={(text) => {
+                  const next = validBar(text);
+                  if (next !== null) onBar(next);
+                  else refuse(text.trim() && `“${shortText(text.trim(), 12)}”`);
+                }}
+              />
+            </div>
           )}
         </Field>
       </div>

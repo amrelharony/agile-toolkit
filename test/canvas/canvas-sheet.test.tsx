@@ -960,6 +960,26 @@ describe("a modal sheet's trap and the layers above it", () => {
     act(() => screen.getByRole("button", { name: "Elsewhere" }).focus());
     expect(sheet.contains(document.activeElement)).toBe(true);
   });
+
+  it("lets the keyboard go to a toast for its Undo, and takes focus back from a tap on it", () => {
+    phonePortrait();
+    render(<Sheet />);
+    // As sonner lists its toasts.
+    const toasts = document.createElement("ol");
+    toasts.setAttribute("data-sonner-toaster", "true");
+    const undo = document.createElement("button");
+    toasts.append(undo);
+    document.body.append(toasts);
+    const inside = screen.getByRole("button", { name: "Inside" });
+    inside.focus();
+    const byKeyboard = vi.spyOn(undo, "matches").mockReturnValue(true);
+    undo.focus();
+    expect(document.activeElement).toBe(undo);
+    inside.focus();
+    byKeyboard.mockReturnValue(false);
+    undo.focus();
+    expect(document.activeElement).toBe(inside);
+  });
 });
 
 /** A sheet that closes itself when asked to. */

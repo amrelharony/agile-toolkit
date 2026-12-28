@@ -278,7 +278,10 @@ export function ReteamingView({
     const last = rows.slice(-6);
     if (last.length === 0) return null;
     const changed = last.filter((row) => row.joined.length > 0 || row.left.length > 0).length;
-    return `Your team changed in ${changed} of the last ${plural(last.length, "finished sprint")}.`;
+    if (last.length === 1) {
+      return `Your team ${changed === 1 ? "changed" : "didn't change"} in the last finished sprint.`;
+    }
+    return `Your team changed in ${changed} of the last ${last.length} finished sprints.`;
   })();
   const links = LINKS.flatMap((l) => {
     const tool = getToolById(l.id);

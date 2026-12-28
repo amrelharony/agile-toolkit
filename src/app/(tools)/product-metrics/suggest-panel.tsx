@@ -24,13 +24,13 @@ import {
   type SuggestedMetric,
 } from "@/lib/ai/tasks/product-metrics.lite";
 import type { AiSource } from "@/lib/ai/task-types";
-import type { ProductMetric } from "@/lib/stores/workspace-types";
+import { TOOL_LIST_MAX, type ProductMetric } from "@/lib/stores/workspace-types";
 import {
   AARRR_LABEL,
   HEART_LABEL,
   ROLE_LABEL,
   compactMetric,
-  metricRuleProblems,
+  metricRuleErrors,
 } from "@/lib/product-metrics/model";
 
 const nameKey = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
@@ -127,8 +127,12 @@ export function SuggestPanel({
       new Date().toISOString(),
       answer?.feature ?? feature
     );
-    return metricRuleProblems(row, real).length > 0 ? "already set" : null;
+    const { cap, ...rules } = metricRuleErrors(row, real);
+    if (Object.values(rules).some(Boolean)) return "already set";
+    return cap ? "no room" : null;
   };
+  /** Set when the tool holds all the metrics it can: then nothing is offered. */
+  const full = metricRuleErrors({ id: "metric_check" }, real).cap;
   const open = answer ? answer.items.filter((s) => !blocked(s)) : [];
   const taken = answer ? answer.items.filter((s) => blocked(s)) : [];
 
@@ -139,7 +143,7 @@ export function SuggestPanel({
     setStatus(
       n === items.length
         ? `Added ${n} ${n === 1 ? "metric" : "metrics"}.`
-        : `Added ${n} of ${items.length}: the rest would break a view's rule.`
+        : `Added ${n} of ${items.length}: the rest would break a view's rule or go over ${TOOL_LIST_MAX.productMetrics} metrics.`
     );
   };
 
@@ -212,7 +216,9 @@ export function SuggestPanel({
       )}
       {answer && taken.length > 0 && (
         <div className="text-xs text-sub">
-          <p className="font-medium">Already set, so not offered:</p>
+          <p className="font-medium">
+            {full ? `${full} Not offered:` : "Already set, so not offered:"}
+          </p>
           <ul className="list-disc pl-5">
             {taken.map((s) => (
               <li key={s.name} className="break-words">

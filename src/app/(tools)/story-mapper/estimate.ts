@@ -35,10 +35,13 @@ export function pointsShort(points: number): string {
   return `${points} ${points === 1 ? "pt" : "pts"}`;
 }
 
-/** "8 pts · 2 unestimated · 1 custom" for a slice header; "No stories" when empty. */
+/**
+ * "8 pts · 2 unestimated · 1 custom" for a slice header; "No stories" when
+ * empty. With nothing sized there is no total yet, so no "0 pts" either.
+ */
 export function sliceSummary(t: SliceTotals): string {
   if (t.cards === 0) return "No stories";
-  const parts = [pointsShort(t.points)];
+  const parts = t.estimated > 0 ? [pointsShort(t.points)] : [];
   if (t.unestimated > 0) parts.push(`${t.unestimated} unestimated`);
   if (t.custom > 0) parts.push(`${t.custom} custom`);
   return parts.join(" · ");

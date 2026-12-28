@@ -306,6 +306,21 @@ describe("readWorkHistory: any table, and its limits", () => {
     expect([r.sizeNotNumber, r.sizeExample]).toEqual([2, "M"]);
   });
 
+  it("reads points as the number boxes do: 1,200 was saved as 1.2", () => {
+    const r = readWorkHistory(
+      'Title,Done,Points\nA,2026-11-09,"1,200"\nB,2026-11-09,"2,5"\nC,2026-11-09,٨\nD,2026-11-09,\nE,2026-11-09,-3',
+      { now }
+    );
+    expect(r.items.map((i) => i.points)).toEqual([1200, 2.5, 8, undefined, undefined]);
+    expect([r.sizeNotNumber, r.sizeExample]).toEqual([1, "-3"]);
+    // Parted by semicolons, a comma is always the point: 1,125 was saved as 1125.
+    const semi = readWorkHistory(
+      "Title;Done;Effort\nA;13.11.2026;1,125\nB;13.11.2026;3,000\nC;13.11.2026;0,500",
+      { now }
+    );
+    expect(semi.items.map((i) => i.points)).toEqual([1.125, 3, 0.5]);
+  });
+
   it("leaves out a start after the finish, and says how many", () => {
     const r = readWorkHistory("Title,Started,Done\nA,2026-11-12,2026-11-09", { now });
     expect(r.items[0].startedAt).toBeUndefined();

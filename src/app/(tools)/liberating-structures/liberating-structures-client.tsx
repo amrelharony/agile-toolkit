@@ -508,7 +508,8 @@ export function LiberatingStructuresClient() {
           for (const r of runs) {
             if (!(workshopRuns ?? []).some((x) => x.id === r.id)) upsertWorkshopRun(r);
           }
-          if (ceremonyBefore === EXAMPLE_CEREMONY) setCeremony(EXAMPLE_CEREMONY);
+          // One picked since the clear stays.
+          if (ceremonyBefore === EXAMPLE_CEREMONY) setCeremony((c) => c ?? EXAMPLE_CEREMONY);
         },
       });
     };

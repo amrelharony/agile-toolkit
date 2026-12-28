@@ -8,6 +8,7 @@
 import { TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { HILL_DONE, type ScopeValues } from "@/lib/hill-chart/model";
+import { numberText, typedNumber } from "@/lib/utils/typed-number";
 
 export interface ChartDraft {
   title: string;
@@ -82,7 +83,7 @@ export const scopeDraftFrom = (s: {
 
 /** A position typed in: a whole number from 0 to 100, or why not. */
 export function positionError(raw: string): string | null {
-  const t = raw.trim();
+  const t = numberText(raw);
   if (t === "") return "Type where it is, from 0 to 100.";
   if (!/^\d+$/.test(t)) return "Use a whole number from 0 to 100.";
   const n = Number(t);
@@ -107,7 +108,7 @@ export function validateScope(d: ScopeDraft): Validation<ScopeValues, ScopeField
     ok: true,
     values: {
       title,
-      position: Number(d.position.trim()),
+      position: typedNumber(d.position),
       ...(d.storyId ? { storyId: d.storyId } : {}),
       ...(d.epicId ? { epicId: d.epicId } : {}),
       ...(note ? { note } : {}),

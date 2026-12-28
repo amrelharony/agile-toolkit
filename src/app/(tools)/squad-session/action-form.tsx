@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -39,11 +39,11 @@ export function ActionEditForm({
   onCancel,
 }: {
   action: SquadAction;
-  /** `opened` is what the form started from, so only what changed is written. */
+  /** `opened` is the action as the form last read it, so only what was typed is written. */
   onSave: (values: ActionDraft, opened: ActionDraft) => void;
   onCancel: () => void;
 }) {
-  const [opened] = useState<ActionDraft>({ title: action.title, owner: action.owner });
+  const opened: ActionDraft = { title: action.title, owner: action.owner };
   const form = useItemForm<ActionDraft, ActionDraft, keyof ActionDraft>({
     initial: opened,
     validate: validateAction,

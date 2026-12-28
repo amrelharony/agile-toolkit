@@ -23,6 +23,7 @@ import { render, act, cleanup, fireEvent, screen } from "@testing-library/react"
 import { useEffect } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { UNSYNCED_BLOBS_KEY } from "@/lib/sync/unsynced-blobs";
+import { stateWrites } from "./state-writes";
 
 const OWNER = "owner-1";
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -64,7 +65,6 @@ function makeCloud() {
   };
   const from = () => {
     const filters: Record<string, unknown> = {};
-    let upsertRow: Record<string, unknown> | null = null;
     const q: Record<string, unknown> = {};
     Object.assign(q, {
       select: () => q,
@@ -75,10 +75,24 @@ function makeCloud() {
       order: () => q,
       limit: () => q,
       gt: () => q,
-      upsert: (row: Record<string, unknown>) => {
-        upsertRow = row;
-        return q;
-      },
+      ...stateWrites({
+        read: (key) => rows.get(key),
+        refuse: ({ store_key }) =>
+          failingPushes.has(store_key) ? { message: "Failed to fetch" } : null,
+        save: ({ store_key, payload, client_id }) => {
+          const updated_at = stamp();
+          rows.set(store_key, { payload: clone(payload), updated_at, client_id });
+          sent.push({ key: store_key, payload: clone(payload) });
+          return updated_at;
+        },
+        answers: ({ store_key }) => {
+          const gate = pushGates.get(store_key);
+          if (!gate) return undefined;
+          pushGates.delete(store_key);
+          gate.arrived = true;
+          return gate.released;
+        },
+      }),
       // user_state read (blob pull / reconcile)
       maybeSingle: () => {
         const key = filters.store_key as string;
@@ -87,31 +101,6 @@ function makeCloud() {
         const gate = pullGates.get(key);
         if (gate) {
           pullGates.delete(key);
-          gate.arrived = true;
-          return gate.released.then(() => result);
-        }
-        return Promise.resolve(result);
-      },
-      // user_state upsert(...).select("updated_at").single() (blob push)
-      single: () => {
-        const r = upsertRow!;
-        const key = r.store_key as string;
-        const gate = pushGates.get(key);
-        if (gate) pushGates.delete(key);
-        let result: { data: { updated_at: string } | null; error: { message: string } | null };
-        if (failingPushes.has(key)) {
-          result = { data: null, error: { message: "Failed to fetch" } };
-        } else {
-          const updated_at = stamp();
-          rows.set(key, {
-            payload: clone(r.payload),
-            updated_at,
-            client_id: r.client_id as string,
-          });
-          sent.push({ key, payload: clone(r.payload) });
-          result = { data: { updated_at }, error: null };
-        }
-        if (gate) {
           gate.arrived = true;
           return gate.released.then(() => result);
         }

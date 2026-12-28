@@ -124,6 +124,9 @@ export function AgendaPlanner({
   // value of what was typed here.
   const [goal, setGoal] = useTypedDraft(agenda.goal);
   const [minutes, setMinutes] = useTypedDraft(minutesField(agenda.minutes));
+  // A number box gives "" for text it can't read ("5-"), the same as an empty one.
+  const [unread, setUnread] = useState(false);
+  useEffect(() => setUnread(false), [agenda.minutes]);
 
   const [suggested, setSuggested] = useState<{
     title: string;
@@ -132,7 +135,7 @@ export function AgendaPlanner({
     /** A new list (a new answer, or what didn't fit) starts the review afresh. */
     round: number;
   } | null>(null);
-  const request = validateAgendaRequest({ goal, minutes });
+  const request = validateAgendaRequest({ goal, minutes: unread ? "?" : minutes });
   const [keepClosing, setKeepClosing] = useState(false);
   // The minutes held back for the parking lot: only when the rest keeps as many.
   const closing =
@@ -272,7 +275,7 @@ export function AgendaPlanner({
           <Field
             label="Minutes"
             hint="5 to 480."
-            error={minutes.trim() ? errors.minutes : undefined}
+            error={unread || minutes.trim() ? errors.minutes : undefined}
             required
           >
             {(p) => (
@@ -285,6 +288,7 @@ export function AgendaPlanner({
                 step={1}
                 value={minutes}
                 onChange={(e) => setMinutes(e.target.value)}
+                onInput={(e) => setUnread(e.currentTarget.validity?.badInput === true)}
                 onBlur={commit}
                 className="max-w-[8rem] font-data"
               />

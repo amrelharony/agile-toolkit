@@ -244,6 +244,23 @@ describe("helpers", () => {
     // A stray inch mark doesn't hide the tabs after it.
     expect(sniffDelimiter('27" screen\tsize\tnote')).toBe("\t");
     expect(sniffDelimiter("one column")).toBe(",");
+    // A decimal comma is no delimiter beside a tab or a semicolon.
+    expect(sniffDelimiter("Sprint 1\t20,5")).toBe("\t");
+    expect(sniffDelimiter("Sprint 1\t20,5\t18,5")).toBe("\t");
+    expect(sniffDelimiter("Sprint 1;20,5")).toBe(";");
+    expect(sniffDelimiter("Sprint 1;20,5;18,5;7,5")).toBe(";");
+    expect(sniffDelimiter("سبرنت ١;٢٠,٥;١٨,٥")).toBe(";");
+    expect(sniffDelimiter("Sprint 1, Q4;21,5;20,5 pts")).toBe(";");
+    expect(sniffDelimiter("Sprint 1, the long one\t20,5")).toBe("\t");
+    // Commas between digits that part the cells are still delimiters.
+    expect(sniffDelimiter("Release 3; Sprint 41,2026-11-02,2026-11-15,30,27")).toBe(",");
+    expect(sniffDelimiter("Checkout; 41,49,18")).toBe(",");
+    expect(sniffDelimiter("1,2,3")).toBe(",");
+    // So are commas with a tab somewhere in the line, or lined up with tabs.
+    expect(sniffDelimiter("1.\tSprint 1, 20, 18")).toBe(",");
+    expect(sniffDelimiter("Sprint 1,20,18\t")).toBe(",");
+    expect(sniffDelimiter("Issue key,\tSummary,\tStory Points")).toBe(",");
+    expect(sniffDelimiter('412,ana,2,5,120,"Fix; 2,5"')).toBe(",");
     expect(sniffDelimiter("")).toBe(",");
   });
 

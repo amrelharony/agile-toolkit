@@ -204,8 +204,9 @@ sending the header. If the site sits behind another proxy (Cloudflare, say),
 `.git` can be told it: `BUILD_COMMIT=<sha> npm run build`.
 
 Amr's weather needs the visitor's rough place, which Vercel worked out from the
-address and a plain server doesn't. Without it `/api/mascot/weather` answers 204
-and Amr has no weather. Nothing else depends on it.
+address and the live server's nginx now does. On a server that adds none,
+`/api/mascot/weather` answers 204 and Amr has no weather. Nothing else depends
+on it.
 
 The parts below about Vercel are history. Where a step says to set a variable in
 Vercel and redeploy, set it in the server's own environment, then build and

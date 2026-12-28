@@ -186,6 +186,28 @@ describe("Hallucination Log: a rerun is kept beside the pasted answer (AI-16)", 
     expect(field(ACTUAL).value).toBe("Something else");
   });
 
+  it.each([
+    ["a key leaves the keyboard on the answer it filled in, at its start", true],
+    ["a tap doesn't, as that would open a phone's keyboard", false],
+  ])("Use this answer instead: %s", async (_, byKeyboard) => {
+    // jsdom can't tell whether the browser shows the focus ring.
+    const matches = Element.prototype.matches;
+    const ring = vi.spyOn(Element.prototype, "matches").mockImplementation(function (
+      this: Element,
+      s: string
+    ) {
+      return s === ":focus-visible" ? byKeyboard : matches.call(this, s);
+    });
+    start();
+    rerun(RIGHT);
+    screen.getByRole("button", { name: "Use this answer instead" }).focus();
+    press("Use this answer instead");
+    await act(() => new Promise((done) => requestAnimationFrame(() => done(undefined))));
+    ring.mockRestore();
+    expect(document.activeElement === field(ACTUAL)).toBe(byKeyboard);
+    if (byKeyboard) expect(field(ACTUAL)).toHaveProperty("selectionStart", 0);
+  });
+
   it("a rerun of an input that changed since is neither shown nor saved", () => {
     start();
     rerun(RIGHT);

@@ -2,11 +2,22 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
+/**
+ * What holds words, in any language. A number, a date, an address, a phone
+ * number or a password reads from the left whatever the language.
+ */
+const holdsWords = (type: string | undefined) =>
+  type === undefined || type === "text" || type === "search";
+
 const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
   ({ className, type, ...props }, ref) => {
     return (
       <input
         type={type}
+        // Arabic starts at the right, with its full stop at its own end. An
+        // empty box stays at the left, where its English example starts. A
+        // caller whose text is code passes dir="ltr".
+        dir={holdsWords(type) ? "auto" : undefined}
         className={cn(
           // 44 px tall with 16 px text by default: the WCAG 2.2 touch target,
           // and iOS zooms the page when a focused field is under 16 px. Only
