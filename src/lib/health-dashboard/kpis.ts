@@ -563,11 +563,13 @@ export interface OverallHealth {
   /** KPIs with a light. */
   counted: number;
   total: number;
-  /** Why the light is amber at a score that would be green: the critical impediments, by title. */
-  heldBack?: string;
+  /** "a critical impediment is open: “DB down”", while one is open past the team's limit. */
+  critical?: string;
+  /** Set when that alone keeps the light from green. */
+  heldBack?: true;
 }
 
-/** Critical impediments named when they hold the light back; the rest are counted. */
+/** Critical impediments named beside the light; the rest are counted. */
 const TITLES_SHOWN = 2;
 
 /** "a critical impediment is open: “DB down”", or undefined while the team's own limit is met. */
@@ -593,7 +595,8 @@ function criticalOpen(kpis: readonly HealthKpi[]): string | undefined {
  * with none. An average lets good numbers hide the one thing that needs
  * action today: four greens beside a critical impediment came to 75%, "On
  * track". While one is open past the team's limit the light is amber at
- * best and says which; the score itself stays the average.
+ * best, and it is named whatever the light (`overallNote`); the score
+ * itself stays the average.
  */
 export function overallHealth(kpis: readonly HealthKpi[]): OverallHealth {
   const lit = kpis.filter((k) => k.status !== null);
@@ -602,12 +605,14 @@ export function overallHealth(kpis: readonly HealthKpi[]): OverallHealth {
   const score = Math.round((sum / (lit.length * 2)) * 100);
   const status: TrafficStatus =
     score >= OVERALL_CUTS.green ? "green" : score >= OVERALL_CUTS.amber ? "amber" : "red";
-  const heldBack = status === "green" ? criticalOpen(kpis) : undefined;
+  const critical = criticalOpen(kpis);
+  const heldBack = status === "green" && critical !== undefined;
   return {
     score,
     status: heldBack ? "amber" : status,
     counted: lit.length,
     total: kpis.length,
+    ...(critical ? { critical } : {}),
     ...(heldBack ? { heldBack } : {}),
   };
 }

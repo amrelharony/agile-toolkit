@@ -86,6 +86,7 @@ import {
   type HealthKpi,
 } from "@/lib/health-dashboard/kpis";
 import { healthVerdict, kpiReading } from "@/lib/health-dashboard/verdict";
+import { overallNote } from "@/app/(tools)/health-dashboard/status-config";
 
 const TODAY = todayIso();
 const ago = (n: number) => addDays(TODAY, -n) as string;
@@ -643,7 +644,8 @@ describe("overall, verdict and export", () => {
       status: "amber",
       counted: 6,
       total: 6,
-      heldBack: "a critical impediment is open: “The payment gateway is down”",
+      critical: "a critical impediment is open: “The payment gateway is down”",
+      heldBack: true,
     });
     // Longest open first, two of them by name.
     expect(
@@ -651,14 +653,22 @@ describe("overall, verdict and export", () => {
         read([impediment("New", 1), impediment("Oldest", 9), impediment("Middle", 5)]).map((k) =>
           k.id === "open-impediments" ? { ...k, status: "green" as const } : k
         )
-      ).heldBack
+      ).critical
     ).toBe("3 critical impediments are open: “Oldest”, “Middle” and 1 more");
 
     const calm = read([]).map((k) => ({ ...k, status: "green" as const }));
     expect(overallHealth(calm)).toEqual({ score: 100, status: "green", counted: 6, total: 6 });
-    // Below the cut the average says enough by itself.
+    // Below the cut the average gave the light by itself; the impediment is still named.
     const low = dashboardKpis({ today: TODAY, impediments: [impediment("Down", 1)] });
-    expect(overallHealth(low)).toEqual({ score: 25, status: "red", counted: 2, total: 6 });
+    expect(overallHealth(low)).toEqual({
+      score: 25,
+      status: "red",
+      counted: 2,
+      total: 6,
+      critical: "a critical impediment is open: “Down”",
+    });
+    expect(overallNote(overallHealth(low))).toBe("A critical impediment is open: “Down”.");
+    expect(overallNote(overallHealth(calm))).toBeNull();
 
     const md = toMarkdown({
       kpis,

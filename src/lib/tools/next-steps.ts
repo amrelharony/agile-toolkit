@@ -4362,7 +4362,11 @@ const RULES: Record<string, NextStepRule<object>> = {
       const active = real(risks).filter(isActiveRisk);
       if (active.length === 0) return [];
       const today = todayIso();
-      const steps: NextStep[] = [];
+      // Each step with its worst risk's score: the page shows the first step
+      // only, and a low risk a day late hid a critical one without a plan.
+      const found: { score: number; step: NextStep }[] = [];
+      const add = (about: readonly (typeof active)[number][], step: NextStep) =>
+        found.push({ score: Math.max(...about.map(riskScore)), step });
       // Raising a risk as an impediment leaves its status alone; once the
       // impediment is resolved the row offers "Close the risk".
       const resolved = new Set((impediments ?? []).filter(isResolved).map((i) => i.id));
@@ -4373,7 +4377,7 @@ const RULES: Record<string, NextStepRule<object>> = {
       const [done] = closable;
       if (done) {
         const n = closable.length;
-        steps.push({
+        add(closable, {
           id: "risk-register-close",
           label:
             n === 1
@@ -4391,17 +4395,20 @@ const RULES: Record<string, NextStepRule<object>> = {
       const [late] = overdue;
       if (late) {
         const more = overdue.length - 1;
-        steps.push({
-          id: "risk-register-overdue",
-          label:
-            more === 0
-              ? "Raise the overdue mitigation at the retro"
-              : `Raise the ${overdue.length} overdue mitigations at the retro`,
-          detail: `The mitigation for ${quote(late.r.title, "an untitled risk")} is ${plural(late.days, "day")} past due${
-            more > 0 ? `, and ${plural(more, "other")} ${be(more)} overdue too` : ""
-          }. Ask what got in the way, then re-plan it or give it a new date.`,
-          href: "/retro",
-        });
+        add(
+          overdue.map((x) => x.r),
+          {
+            id: "risk-register-overdue",
+            label:
+              more === 0
+                ? "Raise the overdue mitigation at the retro"
+                : `Raise the ${overdue.length} overdue mitigations at the retro`,
+            detail: `The mitigation for ${quote(late.r.title, "an untitled risk")} is ${plural(late.days, "day")} past due${
+              more > 0 ? `, and ${plural(more, "other")} ${be(more)} overdue too` : ""
+            }. Ask what got in the way, then re-plan it or give it a new date.`,
+            href: "/retro",
+          }
+        );
       }
       // High or critical (lib/risks' one meaning of "high"), highest first.
       const unowned = active
@@ -4411,7 +4418,7 @@ const RULES: Record<string, NextStepRule<object>> = {
       if (top) {
         const n = unowned.length;
         const rating = `${riskScore(top)} (${riskLevelOf(top)})`;
-        steps.push({
+        add(unowned, {
           id: "risk-register-owner",
           label: n === 1 ? "Give the high risk an owner" : `Give the ${n} high risks an owner`,
           detail:
@@ -4431,7 +4438,8 @@ const RULES: Record<string, NextStepRule<object>> = {
         const n = without.length;
         const name = quote(worst.title, n === 1 ? "An untitled risk" : "an untitled risk");
         const rating = `${riskScore(worst)} (${riskLevelOf(worst)})`;
-        steps.push(
+        add(
+          without,
           gap === "plan"
             ? {
                 id: "risk-register-plan",
@@ -4459,7 +4467,8 @@ const RULES: Record<string, NextStepRule<object>> = {
               }
         );
       }
-      return steps;
+      // At the same score, in the order above.
+      return found.sort((a, b) => b.score - a.score).map((x) => x.step);
     },
   }),
 

@@ -56,7 +56,7 @@ import { DashboardAdvanced } from "./components/advanced";
 import { buildExample, type DashboardExample } from "./example";
 import { toMarkdown } from "./markdown";
 import { useCrossToolSignals } from "./signals";
-import { STATUS_LABEL, STATUS_SURFACE, STATUS_TEXT } from "./status-config";
+import { overallNote, STATUS_LABEL, STATUS_SURFACE, STATUS_TEXT } from "./status-config";
 
 export const TOOL_ID = "health-dashboard";
 
@@ -163,6 +163,7 @@ export function HealthDashboardClient() {
     ]
   );
   const overall = overallHealth(kpis);
+  const note = overallNote(overall);
   const verdict = healthVerdict(kpis);
   const lights = kpis.flatMap((k) => k.status ?? []);
   const onTrack = lights.length > 0 && lights.every((s) => s === "green");
@@ -349,11 +350,7 @@ export function HealthDashboardClient() {
                           : ""
                       }.`}
                 </p>
-                {overall.heldBack && (
-                  <p className="mt-1 text-sm text-text [overflow-wrap:anywhere]">
-                    Not “{STATUS_LABEL.green}”, because {overall.heldBack}.
-                  </p>
-                )}
+                {note && <p className="mt-1 text-sm text-text [overflow-wrap:anywhere]">{note}</p>}
               </div>
               {overall.score !== null && overall.status && (
                 <div className="flex items-center gap-3">

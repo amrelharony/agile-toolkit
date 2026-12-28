@@ -857,6 +857,21 @@ describe("risk-register", () => {
     ).toEqual([]);
   });
 
+  it("puts the step about the worst risk first: the page shows one", () => {
+    const top: Partial<Risk> = { probability: 5, impact: 5, title: "Data centre move" };
+    const late: Partial<Risk> = { probability: 1, impact: 2, mitigation: "Tidy up." };
+    const risks = [risk("r1", top), risk("r2", { ...late, mitigationDueAt: "2026-10-17" })];
+    expect(ids("risk-register", { risks })).toEqual([
+      "risk-register-plan",
+      "risk-register-overdue",
+    ]);
+    // The same risk in two steps: its owner before its plan.
+    expect(ids("risk-register", { risks: [risk("r1", { ...top, owner: undefined })] })).toEqual([
+      "risk-register-owner",
+      "risk-register-plan",
+    ]);
+  });
+
   it("ignores example risks", () => {
     const risks = [
       risk("example-r1", {

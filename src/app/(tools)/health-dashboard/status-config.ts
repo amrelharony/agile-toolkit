@@ -33,3 +33,15 @@ export const STATUS_FILL: Record<TrafficStatus, string> = {
   amber: "bg-warning",
   red: "bg-danger",
 };
+
+/**
+ * What stands beside the overall light while a critical impediment is open:
+ * "Not “On track”, because a critical impediment is open: “DB down”." when
+ * the average alone would be green, else the impediment by itself.
+ */
+export function overallNote({ critical, heldBack }: OverallHealth): string | null {
+  if (!critical) return null;
+  return heldBack
+    ? `Not “${STATUS_LABEL.green}”, because ${critical}.`
+    : `${critical.charAt(0).toUpperCase()}${critical.slice(1)}.`;
+}
