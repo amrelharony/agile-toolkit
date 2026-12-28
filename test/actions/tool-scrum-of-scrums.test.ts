@@ -40,6 +40,8 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 });
 
 import { registry } from "@/lib/actions/registry";
+import { resolvedDay } from "@/app/(tools)/scrum-of-scrums/agenda";
+import { localDay } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { DependencyEdge, DependencyMap, SosEntry } from "@/lib/stores/workspace-types";
 import { addDays } from "@/lib/flow/days";
@@ -307,6 +309,51 @@ describe.each(["tab", "mcp"] as const)("a dependency on the Dependency Map (%s)"
     put(resolved, [edge("later")]);
     await markResolved();
     expect(edgeNow("later")?.status).toBe("open");
+  });
+
+  it("is resolved on the map on the day the agent gave, however late it says so", async () => {
+    const entryNow = () =>
+      transport === "tab"
+        ? useWorkspaceStore.getState().sosEntries?.find((e) => e.id === "dep")
+        : (rows.get("workspace:sosEntry/dep") as SosEntry);
+    const day = { resolvedAt: "2026-12-14" };
+    put(waits, [edge("e1", own)]);
+    await run("tool.scrum_of_scrums.mark_resolved", { id: "dep", ...day });
+    expect(localDay(edgeNow("e1")?.resolvedAt)).toBe("2026-12-14");
+    // What the page and the minutes read.
+    expect(resolvedDay(entryNow()!, edgeNow("e1"))).toBe("2026-12-14");
+
+    put(waits, [edge("e1", own)]);
+    await run("workspace.sos_entry.update", { id: "dep", patch: { status: "resolved", ...day } });
+    expect(localDay(edgeNow("e1")?.resolvedAt)).toBe("2026-12-14");
+
+    // A day nobody can read stamps now, and never fails the call.
+    put(waits, [edge("e1", own)]);
+    await run("tool.scrum_of_scrums.mark_resolved", { id: "dep", resolvedAt: "last week" });
+    expect(localDay(edgeNow("e1")?.resolvedAt)).toBe(todayLocalISO());
+  });
+
+  it("a blocker resolved by workspace.sos_entry.update gets its day, and loses it when reopened", async () => {
+    const entryNow = () =>
+      transport === "tab"
+        ? useWorkspaceStore.getState().sosEntries?.find((e) => e.id === "b1")
+        : (rows.get("workspace:sosEntry/b1") as SosEntry);
+    const update = (patch: Partial<SosEntry>) =>
+      run("workspace.sos_entry.update", { id: "b1", patch });
+    put(seed({ id: "b1", kind: "blocker", status: "open" }), []);
+    await update({ status: "resolved" });
+    expect(entryNow()?.resolvedAt).toBe(todayLocalISO());
+    await update({ text: "Reworded" });
+    expect(entryNow()?.resolvedAt).toBe(todayLocalISO());
+    await update({ status: "open" });
+    expect(entryNow()).not.toHaveProperty("resolvedAt");
+
+    // One stored without a day takes the day it is given, and keeps it.
+    put(seed({ id: "b1", kind: "blocker", status: "resolved" }), []);
+    for (const resolvedAt of ["2026-12-14", "2026-12-20"]) {
+      await run("tool.scrum_of_scrums.mark_resolved", { id: "b1", resolvedAt });
+      expect(entryNow()?.resolvedAt).toBe("2026-12-14");
+    }
   });
 
   it("list_state gives it the status the page shows", async () => {

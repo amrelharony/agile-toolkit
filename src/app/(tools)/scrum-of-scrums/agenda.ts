@@ -124,9 +124,10 @@ export function entriesOn(
 
 /**
  * Blockers and dependencies raised before `date` and still open when that
- * meeting came: they were on its agenda, and stay on it once resolved. One
- * resolved before the meeting isn't carried, nor is one resolved on a day
- * nobody recorded. One with no readable meeting date belongs to no meeting,
+ * day began: they were on the meeting's agenda, and stay on it once
+ * resolved. Only days are kept, so one resolved that morning is carried too.
+ * One resolved on an earlier day isn't, nor is one resolved on a day nobody
+ * recorded. One with no readable meeting date belongs to no meeting,
  * so it carries into every one rather than staying open out of sight.
  */
 export function carriedForward(

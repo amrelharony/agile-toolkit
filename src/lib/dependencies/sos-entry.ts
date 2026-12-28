@@ -7,6 +7,7 @@
 
 import { meetingDay } from "@/app/(tools)/scrum-of-scrums/agenda";
 import { exampleId, isExampleId } from "@/lib/utils/example-id";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import type { DependencyEdge, HandoffRef, SosEntry } from "@/lib/stores/workspace-types";
 import { edgeStatus, withEdgeStatus } from "./edges";
 import { findLinkedEdge, type MapGraph } from "./linked-edge";
@@ -56,19 +57,32 @@ export function edgeForEntry(
 }
 
 /**
- * The map once `entry` is resolved, or reopened: its edge follows, as on the
- * page. Null when nothing on the map changes. `entry` is the row as it was
- * before: one already resolved closes only an edge it drew itself, never a
- * later dependency between the same two teams.
+ * When a dependency said to be resolved on `day` was: noon of an earlier
+ * day, which is that day in the time zones around too; now for today, for no
+ * day and for one that can't be read.
+ */
+function momentOf(day: string | undefined): Date {
+  const now = new Date();
+  if (!day || day === todayLocalISO(now)) return now;
+  const at = new Date(/^\d{4}-\d{2}-\d{2}$/.test(day) ? `${day}T12:00:00` : day);
+  return Number.isNaN(at.getTime()) ? now : at;
+}
+
+/**
+ * The map once `entry` is resolved, on the day `on` when that is known, or
+ * reopened: its edge follows, as on the page. Null when nothing on the map
+ * changes. `entry` is the row as it was before: one already resolved closes
+ * only an edge it drew itself, never a later dependency between the same two
+ * teams.
  */
 export function mapWithEntry<M extends MapGraph>(
   map: M | null | undefined,
   entry: SosEntry,
   resolved: boolean,
-  now: Date = new Date()
+  on?: string
 ): M | null {
   const edge = map && edgeForEntry(map, entry, { asOpen: !resolved });
   if (!map || !edge || (edgeStatus(edge) === "resolved") === resolved) return null;
-  const next = withEdgeStatus(edge, resolved ? "resolved" : "open", now);
+  const next = withEdgeStatus(edge, resolved ? "resolved" : "open", momentOf(on));
   return { ...map, edges: map.edges.map((e) => (e.id === edge.id ? next : e)) };
 }

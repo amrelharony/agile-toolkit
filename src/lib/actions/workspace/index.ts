@@ -245,6 +245,7 @@ import { linkConfirmLine, teamRemoval } from "@/lib/team-topologies/model";
 import { delegationBoardProblems, teamValueSetProblems } from "@/lib/management-kit/rows";
 import { HYPOTHESIS_UNIT_MAX } from "@/lib/hypotheses/model";
 import { isExampleId } from "@/lib/utils/example-id";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import { isTimeZone } from "@/lib/team-time/zones";
 import { personProblems, pollProblems, rotationProblems, samePerson } from "@/lib/team-time/rows";
 import { RESPONDENT_MAX, VERBATIM_MAX, normalizeTags, tagsProblem } from "@/lib/nps/score";
@@ -4620,7 +4621,16 @@ defineCrudActions<SosEntry>({
   remove: (id) => ws().removeSosEntry(id),
   generateId: () => `sos_${nanoid(8)}`,
   updateNote:
-    "Resolving or reopening a dependency does the same to its edge on the Dependency Map, as the page does.",
+    "Resolving or reopening a dependency does the same to its edge on the Dependency Map, as the page does. An entry resolved without a resolvedAt gets today's, and one reopened loses it.",
+  // Past minutes list an item by the day it was resolved: without one it
+  // would vanish from meetings it was open at.
+  prepare: (next, current, patch) => {
+    if (!current || current.status === next.status || patch?.resolvedAt !== undefined) return next;
+    if (next.status === "resolved") return { ...next, resolvedAt: todayLocalISO() };
+    const { resolvedAt, ...open } = next;
+    void resolvedAt;
+    return open;
+  },
   beforeWrite: async (next, current, { userId }, _loaded, patch) => {
     if (!current || current.kind !== "dependency") return;
     // The status the entry already stores counts only when it is all the patch
@@ -4636,7 +4646,8 @@ defineCrudActions<SosEntry>({
         ? await serverGetEntity<DependencyMap>(userId, kind, DEPENDENCY_MAP_ID)
         : currentDependencyMap(),
       current,
-      next.status === "resolved"
+      next.status === "resolved",
+      next.resolvedAt
     );
     if (!map) return;
     if (userId) await serverUpsertEntity<DependencyMap>(userId, kind, map);

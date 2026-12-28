@@ -111,6 +111,14 @@ registry.register({
   },
 });
 
+/** The day `entry` was resolved: the one it has already, else the one given. */
+const resolveDay = (entry: SosEntry, given: string | undefined) =>
+  (entry.status === "resolved" ? entry.resolvedAt : undefined) ?? given;
+
+/** Nothing to write: resolved, and either its day is stored or none is known. */
+const isSettled = (entry: SosEntry, on: string | undefined) =>
+  entry.status === "resolved" && (Boolean(entry.resolvedAt) || !on);
+
 // ──────── tool.scrum_of_scrums.mark_resolved ────────
 // Convenience over workspace.sos_entry.update — resolving is the single
 // most-common lifecycle transition for a blocker/dependency, and the
@@ -124,7 +132,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Mark a Scrum of Scrums entry resolved and stamp resolvedAt (defaults to today, YYYY-MM-DD). A dependency on the Dependency Map is resolved there too. Idempotent — a no-op if already resolved. Returns {updated: false} when the id is unknown.",
+    "Mark a Scrum of Scrums entry resolved and stamp resolvedAt (defaults to today, YYYY-MM-DD). A dependency on the Dependency Map is resolved there too, on the same day. Idempotent — a no-op if already resolved, but for one stored without a day: it takes the day you give. Returns {updated: false} when the id is unknown.",
   paramsSchema: z.object({
     id: z.string(),
     resolvedAt: z.string().optional(),
@@ -134,32 +142,35 @@ registry.register({
     if (!current) return { updated: false };
     // Before the early return: the page follows the edge, so an entry resolved
     // on its own data only still shows as open there.
-    const map = mapWithEntry(currentDependencyMap(), current, true);
+    const on = resolveDay(current, params.resolvedAt);
+    const map = mapWithEntry(currentDependencyMap(), current, true, on);
     if (map) ws().upsertDependencyMap(map);
-    if (current.status === "resolved") return { updated: true };
+    if (isSettled(current, on)) return { updated: true };
     ws().upsertSosEntry({
       ...current,
       status: "resolved",
-      resolvedAt: params.resolvedAt ?? todayLocalISO(),
+      resolvedAt: on ?? todayLocalISO(),
     });
     return { updated: true };
   },
   mcpHandler: async (params, ctx) => {
     const current = await serverGetEntity<SosEntry>(ctx.userId, KIND_SOS, params.id);
     if (!current) return { updated: false };
+    const on = resolveDay(current, params.resolvedAt);
     const map = mapWithEntry(
       current.kind === "dependency"
         ? await serverGetEntity<DependencyMap>(ctx.userId, KIND_DEPMAP, DEPENDENCY_MAP_ID)
         : null,
       current,
-      true
+      true,
+      on
     );
     if (map) await serverUpsertEntity<DependencyMap>(ctx.userId, KIND_DEPMAP, map);
-    if (current.status === "resolved") return { updated: true };
+    if (isSettled(current, on)) return { updated: true };
     await serverUpsertEntity<SosEntry>(ctx.userId, KIND_SOS, {
       ...current,
       status: "resolved",
-      resolvedAt: params.resolvedAt ?? todayUTC(),
+      resolvedAt: on ?? todayUTC(),
     });
     return { updated: true };
   },

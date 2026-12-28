@@ -265,11 +265,15 @@ export function PiPlanningClient() {
     let released: ReleasedEdges = { taken: [], handed: [] };
     let removed: { team: Placed<PiTeam>; items: Placed<PiItem>; objectives: Placed<PiObjective> } =
       { team: [], items: [], objectives: [] };
+    let oldCapacity = false;
     undoable({
       label: `Removed team “${team.name}”`,
       apply: () => {
         released = releaseEdges(own, heir);
         update((s) => {
+          // The last team of a board that never set the IP switch: a team added
+          // before the Undo starts a new board, with the switch on.
+          oldCapacity = s.teams.length === 1 && s.ipIteration === undefined;
           removed = {
             team: pick(s.teams, (t) => t.id === team.id),
             items: pick(s.items, (i) => i.teamId === team.id),
@@ -290,6 +294,7 @@ export function PiPlanningClient() {
           teams: putBack(s.teams, removed.team),
           items: putBack(s.items, removed.items),
           objectives: putBack(s.objectives ?? [], removed.objectives),
+          ...(oldCapacity ? { ipIteration: undefined } : {}),
         }));
         restoreReleased(released);
       },
@@ -604,7 +609,7 @@ export function PiPlanningClient() {
       return {
         ...base,
         ...(base.teams.length === 0
-          ? { iterations: ex.iterations, ipIteration: ex.ipIteration }
+          ? { iterations: ex.iterations, ipIteration: base.ipIteration ?? ex.ipIteration }
           : {}),
         teams: [...base.teams, ...ex.teams],
         items: [...base.items, ...items],

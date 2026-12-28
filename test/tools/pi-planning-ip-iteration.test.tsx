@@ -12,7 +12,14 @@ import { registry } from "@/lib/actions/registry";
  * it; a board saved before keeps its numbers until someone switches it.
  */
 
-vi.mock("@/lib/utils/toast", () => ({ toast: Object.assign(vi.fn(), { dismiss: vi.fn() }) }));
+type ToastOptions = { action?: { label: string; onClick: () => void } };
+const toastSpy = vi.hoisted(() =>
+  Object.assign(
+    vi.fn<(label: string, opts?: ToastOptions) => string>(() => "toast"),
+    { dismiss: vi.fn(), success: vi.fn(), error: vi.fn() }
+  )
+);
+vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
@@ -178,13 +185,39 @@ describe("the board", () => {
     expect(screen.getByText(/against a capacity of 125 \(100%\)/)).toBeInTheDocument();
   });
 
+  const add = (name: string) => {
+    fireEvent.change(screen.getByLabelText(/^Team name/), { target: { value: name } });
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: /Add team/ }));
+    });
+  };
+
+  it("Undo brings an old board's last team back with the capacity it had", () => {
+    seed(full({ items: [] }));
+    renderBoard();
+    fireEvent.click(screen.getByRole("button", { name: "Remove team Checkout" }));
+    expect(stored().teams).toEqual([]);
+    const undo = toastSpy.mock.calls.at(-1)![1]!.action!;
+    add("Mobile");
+    expect(stored().ipIteration).toBe(true);
+    act(() => undo.onClick());
+    expect(
+      stored()
+        .teams.map((t) => t.name)
+        .sort()
+    ).toEqual(["Checkout", "Mobile"]);
+    expect(stored()).not.toHaveProperty("ipIteration");
+  });
+
+  it("the example leaves a switch that was set as it is", () => {
+    seed(full({ teams: [], items: [], ipIteration: false }));
+    renderBoard();
+    fireEvent.click(screen.getAllByRole("button", { name: /Load (an )?example/i })[0]);
+    expect(stored().teams.length).toBeGreaterThan(1);
+    expect(stored().ipIteration).toBe(false);
+  });
+
   it("a new board starts with it on; a team added to an old one changes nothing", () => {
-    const add = (name: string) => {
-      fireEvent.change(screen.getByLabelText(/^Team name/), { target: { value: name } });
-      act(() => {
-        fireEvent.click(screen.getByRole("button", { name: /Add team/ }));
-      });
-    };
     const { unmount } = renderBoard();
     add("Mobile");
     expect(stored().ipIteration).toBe(true);

@@ -19,7 +19,13 @@ vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
-vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }));
+const exported = vi.hoisted(() => ({ csv: { rows: [] as string[][] } }));
+vi.mock("@/components/shared/export-button", () => ({
+  ExportButton: ({ csvData: csv }: { csvData?: { rows: string[][] } }) => {
+    if (csv) exported.csv = csv;
+    return null;
+  },
+}));
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: () => {} }),
 }));
@@ -168,6 +174,49 @@ describe("the page", () => {
     expect(within(carried()).getByRole("button", { name: /^Reopen blocker/ })).toHaveFocus();
     expect(screen.getByText(/on the agenda, resolved since; 1 update recorded\./)).toBeVisible();
     expect(useWorkspaceStore.getState().sosEntries?.[0].resolvedAt).toBe(today);
+  });
+
+  it("the CSV gives the day the page shows, from the map too", () => {
+    seed([entry("d", { kind: "dependency", blockedBy: "Payments", meetingDate: back(9) })]);
+    useWorkspaceStore.setState({
+      dependencyMaps: [
+        {
+          id: "dependency-map:current",
+          nodes: [
+            { id: "a", label: "Mobile" },
+            { id: "b", label: "Payments" },
+          ],
+          edges: [
+            {
+              id: "e",
+              from: "a",
+              to: "b",
+              kind: "needs",
+              status: "resolved",
+              resolvedAt: new Date().toISOString(),
+              sourceRef: { tool: "scrum-of-scrums", id: "d" },
+            },
+          ],
+        },
+      ],
+    });
+    renderSos();
+    expect(exported.csv.rows[0].slice(-2)).toEqual(["resolved", today]);
+  });
+
+  it("says what a carried item was: open when that day began, not when the meeting did", () => {
+    // Only the day is kept, so one resolved that morning is still listed.
+    seed([
+      fixed(back(2), { meetingDate: back(9) }),
+      entry("u", { kind: "update", text: "News", meetingDate: back(2) }),
+    ]);
+    renderSos();
+    expect(carried()).toHaveTextContent("Push certificates");
+    expect(
+      screen.getByText(
+        /Blockers and dependencies from earlier meetings, open when this day began\./
+      )
+    ).toBeInTheDocument();
   });
 
   it("at a meeting still to come, a resolved item leaves and focus moves on", () => {

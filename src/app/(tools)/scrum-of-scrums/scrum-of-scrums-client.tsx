@@ -385,7 +385,7 @@ export function ScrumOfScrumsClient() {
       e.text,
       e.blockedBy ?? "",
       status(e) ?? "",
-      e.resolvedAt ?? "",
+      resolvedOn(e) ?? (status(e) === "resolved" ? e.resolvedAt : undefined) ?? "",
     ]),
   };
 
@@ -547,7 +547,7 @@ export function ScrumOfScrumsClient() {
               {carried.length > 0 && (
                 <EntryGroup
                   title={`Carried forward (${carried.length})`}
-                  hint="Blockers and dependencies from earlier meetings, still open when this one came. Resolving one here resolves it everywhere."
+                  hint="Blockers and dependencies from earlier meetings, open when this day began. Resolving one here resolves it everywhere."
                   entries={carried}
                   carried
                   {...rowProps}
