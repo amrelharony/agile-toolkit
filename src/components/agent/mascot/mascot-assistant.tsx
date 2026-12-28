@@ -131,6 +131,8 @@ import { installKonami } from "./engine/customization/commands";
 import { followUp, sceneOfShot } from "./engine/scene-taps";
 import { companyNeeded, onCompanyNeeded } from "./engine/company/gate";
 import { putAtHome } from "./engine/at-home";
+import { comeDown, goUp } from "./stage-flight";
+import { amrOnStage, mountCorner, onAmrStage, takeExit } from "@/lib/agent/mascot/on-stage";
 import { drawnReady } from "./engine/drawn-ready";
 import type { TravelWay } from "./engine/album-clips";
 import { gameAsks, gameTap, watchGames } from "@/lib/agent/mascot/games";
@@ -1591,7 +1593,13 @@ export function MascotAssistant({
   const loadFigure = useDeferredFigure();
   const figureReady = useMascotStore((s) => s.ready);
   const figure = useFigureRecovery();
-  const mountFigure = loadFigure && !figure.down;
+  // On the stage at the top of home he isn't here: the plate stands in his corner.
+  const onStage = useSyncExternalStore(onAmrStage, amrOnStage, () => false);
+  const mountFigure = loadFigure && !figure.down && !onStage;
+  // His figure's code is here by the time he comes down.
+  useEffect(() => {
+    if (onStage && loadFigure) loadSprite().catch(() => {});
+  }, [onStage, loadFigure, loadSprite]);
   const showFigure = mountFigure && figureReady;
   // His figure can't load and no try of its own is to come: the plate stays,
   // and the phone band and the panel go by it. While a try is to come they
@@ -1765,10 +1773,12 @@ export function MascotAssistant({
   useEffect(() => setDataSaver(savesData()), []);
   // Once the visitor has put him on a side, he only steps up or down from it.
   const [sideChosen, setSideChosen] = useState(false);
+  // On his way down from the stage: he makes room for the page's controls once he's there.
+  const [aloft, setAloft] = useState(false);
   const { nudge, reset: resetNudge } = useStepAside({
     active: showFigure || figureFailed || dataSaver,
     focusOnly: !isPhone && !coarsePointer,
-    frozen: open || dragPos !== null,
+    frozen: open || dragPos !== null || aloft,
     edge: bandSide,
     placeKey: `${corner}:${box.h}`,
     figure: showFigure,
@@ -1887,6 +1897,23 @@ export function MascotAssistant({
     glideFrom(buttonRef.current, from.amr);
     if (from.way) playPendingCornerScene();
   }, [placed, nudge.lift]);
+  // Back from the stage at the top of home, and up to it when he's asked for again.
+  useIsomorphicLayoutEffect(() => {
+    if (!showFigure) return stopTravel();
+    const exit = takeExit();
+    if (exit) {
+      setAloft(true);
+      travelRef.current = comeDown(buttonRef.current, exit, () => setAloft(false));
+    }
+    return mountCorner({
+      flyTo: (spot, done) => {
+        stopTravel();
+        putAtHome();
+        travelRef.current = goUp(buttonRef.current, spot, done);
+        return travelRef.current !== null;
+      },
+    });
+  }, [showFigure]);
   // Removes the active drag's document listeners (called on pointerup, on a new
   // drag, or on unmount) so they never leak past an in-progress drag.
   const dragCleanupRef = useRef<(() => void) | null>(null);
