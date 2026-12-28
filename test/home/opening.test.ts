@@ -172,7 +172,7 @@ describe("how one is staged", () => {
       expect(x).toBeGreaterThan(40);
       expect(x).toBeLessThan(STAGE.w - 30);
     }
-    for (const entrance of new Set(entrancesFor(act, o.place))) {
+    for (const entrance of Array.from(new Set(entrancesFor(act, o.place)))) {
       const phases = new Set<string>();
       const ms = watch({ act, entrance }, (play) => phases.add(play.phase()));
       expect(phases).toContain("act");
@@ -202,7 +202,7 @@ describe("how one is staged", () => {
   it("asks for every picture it draws before it draws it", () => {
     for (const o of OPENINGS.slice(0, 20)) {
       const act = actOf(o);
-      for (const entrance of new Set(entrancesFor(act, o.place))) {
+      for (const entrance of Array.from(new Set(entrancesFor(act, o.place)))) {
         const plan = { act, entrance };
         const packs = packsOf(plan);
         const sheets = sheetsOf(plan);
@@ -215,7 +215,8 @@ describe("how one is staged", () => {
             sheets.then.forEach((s) => known.sheets.add(s));
           }
           for (const p of pictures) expect(known.sheets, `${o.code} ${p.sheet}`).toContain(p.sheet);
-          if (amr) expect([...known.packs], `${o.code} ${amr.f}`).toContain(amr.f.split(".")[0]);
+          if (amr)
+            expect(Array.from(known.packs), `${o.code} ${amr.f}`).toContain(amr.f.split(".")[0]);
         }
       }
     }
@@ -279,7 +280,7 @@ describe("how one is staged", () => {
 
   it("knows every way in", () => {
     const used = new Set(OPENINGS.flatMap((o) => entrancesFor(actOf(o), o.place)));
-    expect([...used, "fetched"].sort()).toEqual([...ENTRANCES].sort());
+    expect([...Array.from(used), "fetched"].sort()).toEqual([...ENTRANCES].sort());
   });
 });
 
