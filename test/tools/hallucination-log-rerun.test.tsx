@@ -186,6 +186,14 @@ describe("Hallucination Log: a rerun is kept beside the pasted answer (AI-16)", 
     expect(field(ACTUAL).value).toBe("Something else");
   });
 
+  it("Use this answer instead leaves the keyboard on the answer it filled in", async () => {
+    start();
+    rerun(RIGHT);
+    screen.getByRole("button", { name: "Use this answer instead" }).focus();
+    press("Use this answer instead");
+    await waitFor(() => expect(field(ACTUAL)).toHaveFocus());
+  });
+
   it("a rerun of an input that changed since is neither shown nor saved", () => {
     start();
     rerun(RIGHT);

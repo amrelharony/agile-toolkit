@@ -40,6 +40,7 @@ import type { AiRunResult } from "@/components/shared/ai-run-panel";
 import { markedToFit } from "@/lib/llm/ending";
 import { toast } from "@/lib/utils/toast";
 import { useIsOwner } from "@/lib/auth/use-is-owner";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { themed, tint } from "@/lib/utils/theme-color";
 import { formatDate, savedDay } from "@/lib/utils/formatters";
@@ -112,6 +113,7 @@ export function HallucinationLogClient() {
   // Only the owner's data leaves the browser (cloud sync is owner-only).
   const isOwner = useIsOwner();
   const exportRef = useRef<HTMLDivElement>(null);
+  const actualRef = useRef<HTMLTextAreaElement>(null);
 
   const [feature, setFeature] = useState("");
   const [input, setInput] = useState("");
@@ -172,6 +174,7 @@ export function HallucinationLogClient() {
         setRerun((now) => now ?? shownRerun);
       },
     });
+    focusSoon(() => actualRef.current);
   }
 
   const needs = useRequiredBoxes(
@@ -484,6 +487,7 @@ export function HallucinationLogClient() {
               {(field) => (
                 <Textarea
                   {...field}
+                  ref={actualRef}
                   aria-required
                   placeholder="Actual response (the bad output)"
                   value={actual}

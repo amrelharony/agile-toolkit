@@ -103,6 +103,15 @@ describe("logging one", () => {
     expect(screen.getByLabelText("SLA target (days)")).toHaveValue("30");
   });
 
+  it("doesn't offer the suggested days to a box that has them in Arabic digits", () => {
+    render(<VulnBurndownClient />);
+    const sla = screen.getByLabelText("SLA target (days)");
+    fireEvent.change(sla, { target: { value: "٣٠" } });
+    expect(screen.queryByRole("button", { name: "Use 30 days" })).toBeNull();
+    fireEvent.change(sla, { target: { value: "٢٠" } });
+    expect(screen.getByRole("button", { name: "Use 30 days" })).toBeInTheDocument();
+  });
+
   it("refuses a day that hasn't happened", () => {
     render(<VulnBurndownClient />);
     fireEvent.change(screen.getByLabelText("Found on"), { target: { value: ago(-3) } });

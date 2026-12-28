@@ -9,6 +9,7 @@ import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { plural } from "@/lib/charts/chart-text";
 import { formatDay } from "@/lib/sprints/release-forecast";
 import { cn } from "@/lib/utils";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { startsWhen } from "./describe";
 import { inputCls } from "./inputs";
 import {
@@ -131,7 +132,16 @@ export function SprintWindowField({
                 `Close ${plural(short, "more sprint", "more sprints")} to forecast from the new pace alone.`}
             </p>
             {since && (
-              <Button type="button" variant="outline" size="sm" onClick={() => onWindow("change")}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  onWindow("change");
+                  // This note goes; the list above shows the choice made.
+                  focusSoon(() => document.getElementById(id));
+                }}
+              >
                 Replay only the {change?.since} since
               </Button>
             )}

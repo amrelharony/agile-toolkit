@@ -549,7 +549,7 @@ export function VulnBurndownClient() {
               <p id="vuln-sla-hint" className="text-xs text-sub">
                 <SlaSuggestion days={suggested} foundOn={foundOn || today} today={today} />
               </p>
-              {Number(slaDraft) !== suggested && (
+              {typedNumber(slaDraft) !== suggested && (
                 <UseSlaButton
                   days={suggested}
                   onUse={() => {

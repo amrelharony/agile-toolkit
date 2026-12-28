@@ -26,6 +26,7 @@ import {
 } from "@/lib/hitl/agreement";
 import type { HitlReview } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { shortText } from "@/lib/utils/cut-text";
 
 /** Rows shown before "Show all". */
 const ROWS = 10;
@@ -70,8 +71,8 @@ export function AgreementCard({
   onBar: (bar: number) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
-  /** Bars refused so far: a new key puts the box back to the bar in use. */
-  const [refused, setRefused] = useState(0);
+  /** The bar refused last, and which one it was: a new key puts the box back to the bar in use. */
+  const [refused, setRefused] = useState({ n: 0, typed: "" });
   const { features, reviewers } = useMemo(() => {
     const recent = reviewsWithin(reviews, days);
     return {
@@ -103,10 +104,18 @@ export function AgreementCard({
             </select>
           )}
         </Field>
-        <Field label="Your bar (%)" hint="1 to 99">
+        <Field
+          label="Your bar (%)"
+          hint="A whole number, 1 to 99"
+          error={
+            refused.typed
+              ? `A whole number from 1 to 99. “${shortText(refused.typed, 12)}” wasn't saved.`
+              : undefined
+          }
+        >
           {(control) => (
             <BlurInput
-              key={refused}
+              key={refused.n}
               {...control}
               type="number"
               inputMode="numeric"
@@ -117,7 +126,9 @@ export function AgreementCard({
               onCommit={(text) => {
                 const next = validBar(text);
                 if (next !== null) onBar(next);
-                else setRefused((n) => n + 1);
+                setRefused(({ n }) =>
+                  next === null ? { n: n + 1, typed: text.trim() } : { n, typed: "" }
+                );
               }}
             />
           )}
