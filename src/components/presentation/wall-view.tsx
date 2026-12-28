@@ -14,7 +14,7 @@
  *    screen reader still reads the content, and the page under the wall is
  *    inert (`usePresentingLayer`); focus goes back to the opener on close;
  *  - scrolls on a small screen when the content is taller than it (from
- *    `lg` up it fits the screen, as a wall does);
+ *    `lg` up it is drawn as large as fits the screen, as a wall is: ./wall-fit);
  *  - keeps the screen awake while it shows, where the browser allows.
  *
  * Example (the Sprint Cockpit wires its own in P1.12):
@@ -51,6 +51,7 @@ import {
   usePresentation,
 } from "@/components/presentation/presentation-mode";
 import { usePresentingLayer } from "@/components/presentation/presenting-layer";
+import { useWallFit } from "@/components/presentation/wall-fit";
 import { holdScreenAwake } from "@/lib/realtime/screen-wake-lock";
 
 /** The default refresh: often enough for a sprint's numbers, rare enough to stay calm. */
@@ -138,10 +139,12 @@ export function WallView({
   const every = Math.max(WALL_VIEW_MIN_REFRESH_MS, refreshMs);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const fittedRef = useRef<HTMLDivElement>(null);
   const headingId = useId();
   const close = useCallback(() => closeRef.current(), []);
   usePresentingLayer(open, headingRef, close);
   useNothingToPress(open, contentRef);
+  useWallFit(open, contentRef, fittedRef);
 
   useEffect(() => {
     if (!open) return;
@@ -191,7 +194,7 @@ export function WallView({
       data-wall-view
       role="dialog"
       aria-labelledby={headingId}
-      className="fixed inset-0 z-[90] overflow-y-auto overflow-x-hidden bg-bg text-text lg:overflow-hidden"
+      className="fixed inset-0 z-[90] overflow-y-auto overflow-x-hidden bg-bg text-text"
     >
       <div className="mx-auto flex min-h-full max-w-[120rem] flex-col gap-6 px-4 py-6 sm:px-10 sm:py-8 lg:h-full">
         {/* Clear of the Exit presentation button, top right. */}
@@ -214,9 +217,9 @@ export function WallView({
         <div
           data-wall-content
           ref={contentRef}
-          className="flex-1 select-none text-xl pointer-events-none sm:text-2xl lg:min-h-0 lg:overflow-hidden lg:[zoom:1.4]"
+          className="relative flex-1 select-none text-xl pointer-events-none sm:text-2xl lg:min-h-0"
         >
-          {content}
+          <div ref={fittedRef}>{content}</div>
         </div>
       </div>
     </div>,
