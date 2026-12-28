@@ -2001,6 +2001,17 @@ body:has(dialog[open]) [data-sonner-toaster] {
     text-wrap: balance;
   }
 
+  /* Safari knows these only by their own name; Tailwind writes the other. */
+  .select-none {
+    -webkit-user-select: none;
+  }
+  .select-text {
+    -webkit-user-select: text;
+  }
+  .select-all {
+    -webkit-user-select: all;
+  }
+
   /* The old neon names, as hard offsets in the colour they promised. */
   .glow-cyan {
     box-shadow: 2px 2px 0 0 var(--accent);

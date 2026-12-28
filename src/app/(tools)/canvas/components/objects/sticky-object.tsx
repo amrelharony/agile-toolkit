@@ -186,6 +186,7 @@ export function StickyObject({
         wordWrap: "break-word",
         cursor: editing ? "text" : o.locked ? "default" : "move",
         userSelect: editing ? "text" : "none",
+        WebkitUserSelect: editing ? "text" : "none",
         boxShadow: selected ? selectionStyle?.boxShadow : "0 1px 3px rgba(0,0,0,0.3)",
         zIndex: o.z,
         opacity: o.locked ? 0.85 : 1,

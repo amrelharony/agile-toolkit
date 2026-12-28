@@ -103,6 +103,7 @@ export function TextObject({
         cursor: editing ? "text" : o.locked ? "default" : "move",
         opacity: o.locked ? 0.85 : 1,
         userSelect: editing ? "text" : "none",
+        WebkitUserSelect: editing ? "text" : "none",
         fontFamily: o.fontFamily ?? "ui-sans-serif, system-ui, sans-serif",
         whiteSpace: "pre-wrap",
         wordWrap: "break-word",

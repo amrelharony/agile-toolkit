@@ -168,6 +168,7 @@ function VotingObjectImpl({
         zIndex: o.z,
         opacity: o.locked ? 0.85 : 1,
         userSelect: "none",
+        WebkitUserSelect: "none",
         display: "flex",
         flexDirection: "column",
         padding: 10,

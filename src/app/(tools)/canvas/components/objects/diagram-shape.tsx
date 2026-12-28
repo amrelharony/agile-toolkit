@@ -140,6 +140,7 @@ export function DiagramShape({
         zIndex: object.z,
         opacity: object.locked ? 0.85 : 1,
         userSelect: editing ? "text" : "none",
+        WebkitUserSelect: editing ? "text" : "none",
         boxSizing: "border-box",
       }}
     >
