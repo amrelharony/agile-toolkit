@@ -93,6 +93,26 @@ describe("tool.threat_model.add_threat", () => {
     expect(r.openCount).toBe(2); // neither mitigated nor accepted
     expect(r.avgSeverity).toBe(3); // (4+2)/2
   });
+
+  it("names the severe threats that were accepted beside the rate (SE-15)", async () => {
+    const add = registry.get("tool.threat_model.add_threat")!;
+    await add.handler(
+      { service: "auth-api", category: "spoofing", severity: 2, status: "mitigated" },
+      ctx()
+    );
+    await add.handler(
+      { service: "db", category: "tampering", severity: 5, status: "accepted" },
+      ctx()
+    );
+    const r = await registry.get("tool.threat_model.list_state")!.handler({}, ctx());
+    expect(r).toMatchObject({
+      severeOpenCount: 0,
+      severeAccepted: [{ service: "db", category: "tampering", severity: 5 }],
+      mitigationRate: 100,
+      mitigationNote:
+        "Mitigation: 1 of 1 mitigated, 1 accepted left out. 1 severe threat is accepted, not fixed: db, Tampering (5). It is not in the critical count or the rate.",
+    });
+  });
 });
 
 describe("tool.threat_model.set_status", () => {

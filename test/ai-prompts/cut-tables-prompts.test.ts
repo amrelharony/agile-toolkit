@@ -38,7 +38,12 @@ describe("prompts over what is still to be done", () => {
       description: `Row ${i}.`,
     }));
     each(
-      generateThreatModelPrompts({ threats, totalOpen: 2, mitigationRate: 0.9, servicesCount: 1 }),
+      generateThreatModelPrompts({
+        threats,
+        totalOpen: 2,
+        standing: "Mitigation: 9 of 10 mitigated.",
+        servicesCount: 1,
+      }),
       (p) => {
         expect(rows(p).slice(0, 3)).toEqual([30, 29, 1]);
         expect(p).toContain("(Showing 25 of 30 threats, the open ones first)");

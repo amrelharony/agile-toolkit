@@ -374,6 +374,7 @@ export const GUIDES: ToolGuide[] = [
       "Under New threat, enter the Service, STRIDE category, Severity and Mitigation, then click Add threat.",
       "Move each threat through Open, Mitigating and Mitigated, or Accepted when the team consciously decides to live with it.",
       "Check the STRIDE coverage matrix. A dash means no threats recorded for that category; make sure that's real, not a gap.",
+      "Read the Mitigation rate with the line under it. Accepted threats are left out of the rate, so it turns green (from 60%) only when no level 4–5 threat is open, being mitigated or accepted.",
     ],
     tips: [
       "For accepted threats, write the reason and who accepted them in the description.",
