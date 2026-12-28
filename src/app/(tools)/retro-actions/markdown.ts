@@ -93,7 +93,7 @@ export function actionsToMarkdown(
       a.dueDate ? `due ${a.dueDate}` : null,
       a.overdue ? "overdue" : null,
       a.closedByTarget ? "done in the linked tool" : null,
-      a.carriedFrom ? "carried over" : null,
+      a.carry ? a.carry.text.replace(/^C/, "c") : null,
     ].filter(Boolean);
     lines.push(`- [${a.done ? "x" : " "}] ${oneLine(a.text)} — ${meta.join(" · ")}`);
   }

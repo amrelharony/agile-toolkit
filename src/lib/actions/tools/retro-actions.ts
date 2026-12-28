@@ -104,6 +104,8 @@ function listing(
         closedByTarget: a.closedByTarget,
         current: a.current,
         carriedFrom: a.carriedFrom ?? null,
+        carriedTimes: a.carry?.times ?? 0,
+        firstAgreed: a.carry?.firstAgreed ?? null,
         sourceRef: a.sourceRef ?? null,
         sentTo: a.sentTo,
       })),
@@ -132,7 +134,7 @@ registry.register({
   name: "list",
   category: "read",
   description:
-    "List the team's retro action items across every retro (current board first, then archives newest first). An action is done when marked on the card or when the impediment, Kanban card or story it was sent to is finished (sentTo route impediment, kanban or backlog-story; a deleted story leaves it open). Returns {open, overdue, done, followThrough: {boardId, retroLabel, archivedAt, sprintId?, agreed, done, carried, open, rate | null, notRatedYet?}[] (the team's past retros, oldest first, rated as the page does: a carried action counts once, for the retro that agreed it; overall retros left out; notRatedYet: still being followed up; older retros have had longer to get theirs done, so rates that fall over time aren't a team slipping), actions: {id, boardId, retro, text, assignee, dueDate, done, doneAt, overdue, closedByTarget (done because its impediment, Kanban card or story finished), current (on the current retro), carriedFrom (the action it was carried over from) | null, sourceRef ({tool, id, doc?}: the item another tool sent it from, such as a parked point) | null, sentTo}[]}. Filter with status: open | overdue | done | all (default all).",
+    "List the team's retro action items across every retro (current board first, then archives newest first). An action is done when marked on the card or when the impediment, Kanban card or story it was sent to is finished (sentTo route impediment, kanban or backlog-story; a deleted story leaves it open). Returns {open, overdue, done, followThrough: {boardId, retroLabel, archivedAt, sprintId?, agreed, done, carried, open, rate | null, notRatedYet?}[] (the team's past retros, oldest first, rated as the page does: a carried action counts once, for the retro that agreed it; overall retros left out; notRatedYet: still being followed up; older retros have had longer to get theirs done, so rates that fall over time aren't a team slipping), actions: {id, boardId, retro, text, assignee, dueDate, done, doneAt, overdue, closedByTarget (done because its impediment, Kanban card or story finished), current (on the current retro), carriedFrom (the action it was carried over from) | null, carriedTimes (0 when it never was; a carried action keeps its due date, so it stays overdue until a new one is set), firstAgreed (the day the retro that agreed it closed) | null, sourceRef ({tool, id, doc?}: the item another tool sent it from, such as a parked point) | null, sentTo}[]}. Filter with status: open | overdue | done | all (default all).",
   paramsSchema: z.object({
     status: z.enum(["open", "overdue", "done", "all"]).optional(),
   }),

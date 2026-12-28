@@ -21,7 +21,7 @@ import { isResolved } from "@/lib/impediments/model";
 import { todayIso } from "@/lib/sprints/series";
 import { isExampleId } from "@/lib/utils/example-id";
 import { RETRO_CARD_MAX, RETRO_CURRENT_ID, newestArchivedRetro } from "./board";
-import { carriedLine } from "./carried";
+import { carriedLine, carryOf, carryText, type Carry } from "./carried";
 import { isOverallRetro } from "./overall-format";
 
 export { RETRO_CURRENT_ID };
@@ -127,6 +127,8 @@ export interface RetroAction {
   overdue: boolean;
   sentTo: HandoffLink[];
   carriedFrom?: string;
+  /** Only on a carried action: how often, since when, and both as the row says them. */
+  carry?: Carry & { text: string };
   /** The item another tool sent this from (a parked point, a countermeasure). */
   sourceRef?: HandoffRef;
 }
@@ -193,6 +195,7 @@ export function collectRetroActions(
     for (const card of board.cards) {
       if (!card.isActionItem || !isTeamCard(board, card)) continue;
       if (carried.has(card.id)) continue;
+      const carry = carryOf(boards, card);
       const closedByTarget = !card.done && isActionDone(card, targetDone);
       const done = card.done === true || closedByTarget;
       out.push({
@@ -210,6 +213,7 @@ export function collectRetroActions(
         overdue: !done && typeof card.dueDate === "string" && card.dueDate < today,
         sentTo: card.sentTo ?? [],
         carriedFrom: card.carriedFrom,
+        ...(carry ? { carry: { ...carry, text: carryText(carry, today) } } : {}),
         sourceRef: card.sourceRef,
       });
     }

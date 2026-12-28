@@ -348,7 +348,7 @@ export function ActionRow({
         <div className="text-xs text-sub">
           {a.overdue && <span className="font-medium text-warning">Overdue · </span>}
           {a.closedByTarget && <span className="text-success">Done in the linked tool · </span>}
-          {a.carriedFrom && "Carried over · "}
+          {a.carry && `${a.carry.text} · `}
           {doneDay ? (
             <DoneDay action={a} day={doneDay} today={today} onSave={(day) => onDoneDay(a, day)} />
           ) : a.current ? (

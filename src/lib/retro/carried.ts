@@ -7,7 +7,12 @@
  * still links to the first card. These read that link through the copies.
  * Pure, so the hand-off route in the browser and the agent's server copy
  * share one rule. A synced board can hold anything, so cards are checked.
+ *
+ * `carryOf` reads the same chain the other way: how often an action was
+ * carried, and the retro that first agreed it.
  */
+
+import { localDay } from "@/lib/sprints/series";
 
 interface Card {
   id: string;
@@ -40,6 +45,53 @@ export function carriedLine<C extends Card>(boards: Boards<C>, id: string): C[] 
     from = new Set(copies.map((c) => c.id));
   }
   return line;
+}
+
+/** How often an action was carried from retro to retro, and since when. */
+export interface Carry {
+  times: number;
+  /** An earlier retro is gone, so it may have been carried more often. */
+  atLeast: boolean;
+  /** The day the retro that first agreed it closed (YYYY-MM-DD); absent when that isn't known. */
+  firstAgreed?: string;
+}
+
+/** The chain behind a carried card, back to the retro that agreed it; undefined for one that never was. */
+export function carryOf(
+  boards: readonly { archivedAt?: string; cards: readonly Card[] }[],
+  card: Card
+): Carry | undefined {
+  if (!card.carriedFrom) return undefined;
+  const seen = new Set([card.id]);
+  let times = 0;
+  let from: string | undefined = card.carriedFrom;
+  while (from && !seen.has(from)) {
+    const id: string = from;
+    seen.add(id);
+    times++;
+    const board = boards.find((b) => b.cards.some((c) => c.id === id));
+    if (!board) return { times, atLeast: true };
+    from = board.cards.find((c) => c.id === id)?.carriedFrom;
+    if (!from) {
+      const day = localDay(board.archivedAt);
+      return { times, atLeast: false, ...(day ? { firstAgreed: day } : {}) };
+    }
+  }
+  return { times, atLeast: true };
+}
+
+/** "Carried over twice, first agreed 13 Nov": the year is said when it isn't `today`'s. */
+export function carryText({ times, atLeast, firstAgreed }: Carry, today: string): string {
+  const often = times === 2 ? " twice" : times > 2 ? ` ${times} times` : "";
+  const head = `Carried over${atLeast && often ? " at least" : ""}${often}`;
+  if (!firstAgreed) return head;
+  const [year, month, day] = firstAgreed.split("-").map(Number);
+  const when = new Date(year, month - 1, day).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    ...(firstAgreed.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
+  });
+  return `${head}, first agreed ${when}`;
 }
 
 /**

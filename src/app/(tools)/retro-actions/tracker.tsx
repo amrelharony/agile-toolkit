@@ -419,6 +419,7 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
     keep(card.id);
     undoable({
       label: `Carried “${a.text}” over to the current retro`,
+      ...(a.overdue ? { description: "Still overdue until you set a new date." } : {}),
       apply: () => {
         if (writeStore(RETRO_CURRENT_ID, (b) => withAddedAction(b, card))) {
           log(RETRO_ACTIONS_ACTIONS.ACTION_CARRIED_OVER, { cardId: a.id, boardId: a.boardId });
@@ -432,7 +433,9 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
       },
     });
     setFocusId(card.id);
-    announce(`Carried “${a.text}” over to the current retro`);
+    announce(
+      `Carried “${a.text}” over to the current retro${a.overdue ? ". Still overdue until you set a new date." : ""}`
+    );
   };
 
   const remove = (a: RetroAction) => {

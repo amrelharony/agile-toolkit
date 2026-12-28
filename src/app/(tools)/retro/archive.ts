@@ -128,7 +128,9 @@ export function retroActionItems(board: RetroBoard): RetroCard[] {
  * current board, in the same column when this format has it (else the first
  * column). It keeps the assignee, where the action was already sent, so
  * it isn't sent to the same tool twice, and the item another tool sent it
- * from (a parked point), so its link back stays.
+ * from (a parked point), so its link back stays. It keeps the due date too:
+ * an overdue action stays overdue until someone sets a new date, instead of
+ * dropping out of sight just when the team keeps missing it.
  */
 export function carriedOverCard(
   action: RetroCard,
@@ -146,6 +148,7 @@ export function carriedOverCard(
     isActionItem: true,
     assignee: action.assignee,
     discussing: false,
+    ...(action.dueDate ? { dueDate: action.dueDate } : {}),
     ...(action.sentTo && action.sentTo.length > 0 ? { sentTo: action.sentTo } : {}),
     ...(action.sourceRef ? { sourceRef: action.sourceRef } : {}),
     carriedFrom: action.id,
