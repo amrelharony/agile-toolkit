@@ -9,6 +9,7 @@ import {
   questionLabel,
   questionMeta,
   roundResult,
+  splitText,
 } from "@/lib/psych-safety/instrument";
 
 const quote = (id: string | null | undefined) => {
@@ -21,6 +22,12 @@ const quote = (id: string | null | undefined) => {
  *
  *   "Team score 3.7/5 from 7 responses, down 0.3 since Spring check-in;
  *    “If I make a mistake on this team, it is held against me.” fell most."
+ *
+ * An average can't tell a split team from a neutral one, so where people
+ * are far apart the sentence says it:
+ *
+ *   "Team score 3/5 from 8 responses, but people are far apart on 7
+ *    statements: half answered at the safe end and half at the unsafe end."
  */
 export function psychSafetyVerdict(rounds: readonly PsychSafetyRound[]): string {
   const latest = rounds[rounds.length - 1];
@@ -33,6 +40,7 @@ export function psychSafetyVerdict(rounds: readonly PsychSafetyRound[]): string 
   }
   const covers = coveredLabel(result);
   const head = `Team score ${fmt(result.teamScore)}/5${covers ? ` (${covers})` : ""} from ${result.responses} responses`;
+  const split = splitText(result);
   const previous = rounds[rounds.length - 2];
   const cmp = compareRounds(previous, latest);
   if (cmp && cmp.delta !== null && previous) {
@@ -50,7 +58,15 @@ export function psychSafetyVerdict(rounds: readonly PsychSafetyRound[]): string 
       : result.lowest
         ? `; lowest: ${quote(result.lowest)}`
         : "";
-    return `${head}, ${change}${fell}.`;
+    return `${head}, ${change}${fell}.${split ? ` But ${split}.` : ""}`;
+  }
+  if (split) {
+    // The lowest of the statements people disagree on is no more than an average again.
+    const low =
+      result.lowest && !result.split.includes(result.lowest)
+        ? ` Lowest: ${quote(result.lowest)}.`
+        : "";
+    return `${head}, but ${split}.${low}`;
   }
   return result.lowest ? `${head}; lowest: ${quote(result.lowest)}.` : `${head}.`;
 }

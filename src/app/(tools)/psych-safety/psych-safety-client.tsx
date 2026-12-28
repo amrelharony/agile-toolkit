@@ -56,6 +56,7 @@ import {
   roundDateProblem,
   roundResult,
   roundsOf,
+  isSplit,
   shownCounts,
   withRound,
   withRoundPatch,
@@ -607,6 +608,13 @@ export function PsychSafetyClient() {
                             />
                           )}
                         </div>
+                        {q.ends && (
+                          <p className="mt-1 text-sub">
+                            {isSplit(q) && <strong className="text-warning">Far apart: </strong>}
+                            {q.ends.safe} at the safe end, {q.ends.middle} in the middle,{" "}
+                            {q.ends.unsafe} at the unsafe end
+                          </p>
+                        )}
                       </li>
                     ))}
                   </ul>

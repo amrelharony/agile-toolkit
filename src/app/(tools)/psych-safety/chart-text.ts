@@ -5,7 +5,7 @@
  */
 
 import { NO_VALUE, cell, fmt, type ChartText } from "@/lib/charts/chart-text";
-import { questionLabel, type RoundResult } from "@/lib/psych-safety/instrument";
+import { questionLabel, splitText, type RoundResult } from "@/lib/psych-safety/instrument";
 
 export function radarText(
   cur: RoundResult,
@@ -24,6 +24,8 @@ export function radarText(
   if (prev && prevName && prev.teamScore !== null && cur.teamScore !== null) {
     summary += ` The team score went from ${fmt(prev.teamScore)} in ${prevName} to ${fmt(cur.teamScore)}.`;
   }
+  const split = splitText(cur);
+  if (split) summary += ` ${split[0].toUpperCase()}${split.slice(1)}.`;
   return {
     summary,
     table: {

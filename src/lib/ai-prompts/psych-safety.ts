@@ -10,6 +10,7 @@ import {
   ROUND_NAME_MAX,
   coveredLabel,
   questionLabel,
+  splitText,
   type RoundComparison,
   type RoundResult,
 } from "../psych-safety/instrument";
@@ -65,6 +66,7 @@ export function generatePsychSafetyPrompts(
       "Mean answer",
       "Score (1-5)",
       ...(cmp && previousName ? [`Change since "${previousName}"`] : []),
+      "Safe / middle / unsafe end",
     ],
     result.perQuestion.map((q) => [
       `${questionLabel(q.id)}. ${q.text.slice(0, 80)}`,
@@ -73,10 +75,13 @@ export function generatePsychSafetyPrompts(
       q.mean === null ? "withheld" : two(q.mean),
       two(q.adjusted),
       ...(cmp && previousName ? [signed(deltaOf(q.id))] : []),
+      q.ends ? `${q.ends.safe} / ${q.ends.middle} / ${q.ends.unsafe}` : "—",
     ])
   );
   const lowest = result.perQuestion.find((q) => q.id === result.lowest);
   const covers = coveredLabel(result);
+  // Averages alone make a split team read like a neutral one.
+  const split = splitText(result);
   const over =
     cmp && cmp.common.length < PSYCH_SAFETY_QUESTIONS.length
       ? ` (over the ${cmp.common.length} statements both rounds show)`
@@ -98,7 +103,8 @@ export function generatePsychSafetyPrompts(
   const context =
     `Edmondson 7-statement survey, round "${roundName}": team score ${result.teamScore.toFixed(2)}/5${covers ? ` over ${covers} (the others had too few answers to show)` : ""} from ${result.responses} responses; only the totals per statement are shared here, never anyone's own answers. ${REVERSED} are worded negatively, so their score is 6 minus the mean answer; a higher score is always safer.` +
     change +
-    dropped;
+    dropped +
+    (split ? ` ${split[0].toUpperCase()}${split.slice(1)}.` : "");
 
   return [
     {
