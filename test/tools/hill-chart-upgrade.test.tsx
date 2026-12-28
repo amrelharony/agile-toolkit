@@ -285,6 +285,13 @@ describe("moving scopes", () => {
     expect(logged("scope_moved")).toHaveLength(1);
   });
 
+  it("lets a drag from a dot select no text", () => {
+    renderPage();
+    const start = new Event("selectstart", { bubbles: true, cancelable: true });
+    dot("Scope s1").dispatchEvent(start);
+    expect(start.defaultPrevented).toBe(true);
+  });
+
   it("moves a scope from its number box, and says what's wrong with a bad number", () => {
     renderPage();
     const box = screen.getByLabelText("Position of Scope s1");

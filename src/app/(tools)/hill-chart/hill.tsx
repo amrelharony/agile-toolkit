@@ -124,6 +124,14 @@ export function HillView({ scopes, stuckIds, onMove, className }: HillViewProps)
     if (s && s.position !== p.position) onMove(p.id, p.position);
   };
 
+  // A drag marks no text: in Safari it went on over the captions and stayed.
+  useEffect(() => {
+    const box = boxRef.current;
+    const stop = (e: Event) => e.preventDefault();
+    box?.addEventListener("selectstart", stop);
+    return () => box?.removeEventListener("selectstart", stop);
+  }, []);
+
   /** The position under a pointer, along the hill. */
   const positionAt = (clientX: number): number | null => {
     const rect = boxRef.current?.getBoundingClientRect();
