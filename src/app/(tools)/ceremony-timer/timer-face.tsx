@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { shortClock, type Agenda } from "./agenda";
 import type { RunView } from "./run";
 import { SHORTCUT_KEYS } from "./shortcuts";
+import { useFillScreen } from "./use-fill-screen";
 
 const SVG_SIZE = 280;
 const STROKE_WIDTH = 10;
@@ -80,7 +81,14 @@ export function TimerFace({
   onChime,
 }: TimerFaceProps) {
   const cardRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  useFillScreen(isFullscreen, cardRef, contentRef);
+  // An iPhone has no full screen for a page: no button that would do nothing.
+  const [canFill, setCanFill] = useState(true);
+  useEffect(() => {
+    setCanFill(typeof cardRef.current?.requestFullscreen === "function");
+  }, []);
   const chimeId = useId();
   const startRef = useRef<HTMLButtonElement>(null);
   const nextSegmentRef = useRef<HTMLButtonElement>(null);
@@ -151,14 +159,12 @@ export function TimerFace({
       ref={cardRef}
       className={cn(
         "border-border bg-surface",
-        isFullscreen && "!rounded-none !border-0 !bg-bg flex items-center justify-center"
+        isFullscreen && "!rounded-none !border-0 !bg-bg flex overflow-auto"
       )}
     >
       <CardContent
-        className={cn(
-          "flex flex-col items-center gap-5 pb-8 pt-6",
-          isFullscreen && "scale-[1.4] sm:scale-[2]"
-        )}
+        ref={contentRef}
+        className={cn("flex flex-col items-center gap-5 pb-8 pt-6", isFullscreen && "m-auto")}
       >
         <p className="text-center text-sm text-sub [overflow-wrap:anywhere]">
           <span className="font-medium text-text">{agenda.label}</span>
@@ -172,7 +178,7 @@ export function TimerFace({
           )}
         </p>
 
-        <div className="mx-auto w-full max-w-[280px]">
+        <div data-ring="" className="mx-auto w-full max-w-[280px]">
           <div className="relative aspect-square w-full">
             <svg
               width="100%"
@@ -207,7 +213,10 @@ export function TimerFace({
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-6 text-center">
               {view.finished ? (
                 <>
-                  <span className="font-data text-4xl tabular-nums tracking-tight text-text">
+                  <span
+                    data-time=""
+                    className="font-data text-4xl tabular-nums tracking-tight text-text"
+                  >
                     {formatClock(view.totalSpent)}
                   </span>
                   <span className="text-sm text-sub">in total</span>
@@ -216,6 +225,7 @@ export function TimerFace({
                 <>
                   <span
                     role="timer"
+                    data-time=""
                     className="font-data text-5xl tabular-nums tracking-tight"
                     style={{ color }}
                   >
@@ -350,18 +360,20 @@ export function TimerFace({
 
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
           {view.started && restart}
-          <IconButton
-            label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-            icon={
-              isFullscreen ? (
-                <Minimize className="h-5 w-5" aria-hidden="true" />
-              ) : (
-                <Maximize className="h-5 w-5" aria-hidden="true" />
-              )
-            }
-            className="text-sub hover:text-text"
-            onClick={() => void toggleFullscreen()}
-          />
+          {canFill && (
+            <IconButton
+              label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+              icon={
+                isFullscreen ? (
+                  <Minimize className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <Maximize className="h-5 w-5" aria-hidden="true" />
+                )
+              }
+              className="text-sub hover:text-text"
+              onClick={() => void toggleFullscreen()}
+            />
+          )}
           <div className="flex items-center gap-2">
             <Switch id={chimeId} checked={chime} onCheckedChange={onChime} />
             <Label htmlFor={chimeId} className="text-sm text-sub">
