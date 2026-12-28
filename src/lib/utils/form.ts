@@ -70,12 +70,12 @@ const EDGE_ROOM = 96;
  * unseen.
  */
 export function focusInView(el: HTMLElement): void {
-  el.focus();
   const { top, bottom } = el.getBoundingClientRect();
-  if (top < EDGE_ROOM || bottom > window.innerHeight - EDGE_ROOM) {
-    // jsdom has no scrollIntoView.
-    el.scrollIntoView?.({ block: "center" });
-  }
+  const toMiddle = top < EDGE_ROOM || bottom > window.innerHeight - EDGE_ROOM;
+  // Safari scrolls for the focus a moment later, over any scrolling asked for here.
+  el.focus({ preventScroll: toMiddle });
+  // jsdom has no scrollIntoView.
+  if (toMiddle) el.scrollIntoView?.({ block: "center" });
 }
 
 /**

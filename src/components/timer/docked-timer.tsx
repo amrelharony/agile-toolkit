@@ -7,7 +7,9 @@ import { Pause, Play, Timer, X } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
+import { useAlarmPrefs } from "@/lib/celebrate/alarm-prefs";
 import { overtimeText, timesUp } from "@/lib/celebrate/chime";
+import { useChimeReady } from "@/lib/celebrate/chime-ready";
 import {
   dockOvertime,
   formatClock,
@@ -51,6 +53,10 @@ export function DockedTimer() {
   const running = Boolean(timer && timer.endsAt !== null);
   const rootRef = useRef<HTMLDivElement>(null);
   const shown = Boolean(timer && pathname !== timer.href);
+  // Mounted on every page of the app, so this readies the shared chime for
+  // whichever timer rings there (Safari needs a click for it beforehand).
+  const sound = useAlarmPrefs((s) => s.sound);
+  useChimeReady(sound || timer?.chime === true);
 
   // Inert under Amr's phone sheet, set by hand (React 18 has no `inert` prop).
   // Only what this made inert is let go: something else may hold it too.

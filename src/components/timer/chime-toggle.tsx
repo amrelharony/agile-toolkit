@@ -4,6 +4,7 @@ import { useId } from "react";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useAlarmPrefs } from "@/lib/celebrate/alarm-prefs";
+import { useChimeReady } from "@/lib/celebrate/chime-ready";
 import { cn } from "@/lib/utils";
 
 /**
@@ -15,6 +16,7 @@ export function ChimeToggle({ className }: { className?: string }) {
   const id = useId();
   const sound = useAlarmPrefs((s) => s.sound);
   const setSound = useAlarmPrefs((s) => s.setSound);
+  useChimeReady(sound);
   return (
     <div className={cn("flex items-center gap-2", className)}>
       <Switch id={id} checked={sound} onCheckedChange={setSound} />

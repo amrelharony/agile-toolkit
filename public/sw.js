@@ -6,6 +6,10 @@
  *
  *  - /_next/static/* (content-hashed, immutable): cache first, in one cache
  *    per week (see "Static files by week" below), so old deploys' files go.
+ *  - The few files every page needs under a name that stays the same (the
+ *    header all of Amr's sites share, the logo): network first; on failure,
+ *    the last copy. Saved as this worker installs, too: the first page asked
+ *    for them before it was here.
  *  - Page navigations: network first; on failure, the last copy of that
  *    same page; failing that, a small offline page.
  *  - A page the app names in a message (the first one opened, and those
@@ -38,6 +42,10 @@ const PAGE_CACHE = `at-pages-${VERSION}`;
  */
 const PAGE_TIMES = `at-page-times-${VERSION}`;
 const MAX_PAGES = 60;
+/** SITE_FILES, as last had from the server. */
+const SITE_CACHE = `at-site-${VERSION}`;
+/** Without these a page saved here opens with its header in pieces. */
+const SITE_FILES = ["/amr-network.css", "/amr-network.js", "/AT.svg"];
 /**
  * Pages the app named whose answer couldn't be saved, with when it came
  * (see "Pages this worker never saw").
@@ -76,8 +84,13 @@ const SHARED_MAX_FILES = 20;
 /** Routes that must never come from a cache. */
 const NEVER_CACHE = /^\/(api|auth|settings|guest|not-authorized)(\/|$)/;
 
-self.addEventListener("install", () => {
+self.addEventListener("install", (event) => {
   self.skipWaiting();
+  for (const file of SITE_FILES) {
+    inBackground(event, () =>
+      fetchSiteFile(event, new Request(new URL(file, self.location.origin)))
+    );
+  }
 });
 
 self.addEventListener("activate", (event) => {
@@ -88,6 +101,7 @@ self.addEventListener("activate", (event) => {
           key === PAGE_CACHE ||
           key === PAGE_TIMES ||
           key === UNSAVED_PAGES ||
+          key === SITE_CACHE ||
           staticWeekOf(key) !== null;
         if (key.startsWith("at-") && !ours) {
           await caches.delete(key);
@@ -499,6 +513,30 @@ async function handleStatic(event, request = event.request) {
   return response;
 }
 
+/** One of SITE_FILES from the server, its copy saved beside. */
+async function fetchSiteFile(event, request) {
+  const response = await fetch(request);
+  if (cacheable(response)) {
+    const copy = response.clone();
+    inBackground(event, async () => (await caches.open(SITE_CACHE)).put(request, copy));
+  }
+  return response;
+}
+
+/** One of SITE_FILES for a page: from the server, or else the copy saved last. */
+async function handleSiteFile(event) {
+  try {
+    return await fetchSiteFile(event, event.request);
+  } catch (error) {
+    const saved = await caches
+      .open(SITE_CACHE)
+      .then((cache) => cache.match(event.request))
+      .catch(() => undefined);
+    if (saved) return saved;
+    throw error;
+  }
+}
+
 /**
  * Keeps a share for the board, then opens the board on it with a GET, so a
  * reload doesn't post it again. The one before it goes: a share is taken
@@ -554,6 +592,10 @@ self.addEventListener("fetch", (event) => {
 
   if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(handleStatic(event));
+    return;
+  }
+  if (SITE_FILES.includes(url.pathname)) {
+    event.respondWith(handleSiteFile(event));
     return;
   }
   // Full page loads only. App Router client navigations fetch RSC payloads

@@ -213,6 +213,13 @@
     accent-color: var(--accent);
   }
 
+  /* In nested flex boxes Safari counts all of a chosen option's text as width of
+     the page, though it paints it cut to the box: a long one let the whole page
+     slide sideways on a phone. What is painted stays the same. */
+  select {
+    contain: paint;
+  }
+
   /* A link shows by its underline in every mode. Accent and muted text sit at
      almost the same lightness (1.03:1 on paper), so colour can't carry it (WCAG
      1.4.1). This covers links in running text and anything authored as "underlines
@@ -1999,6 +2006,21 @@ body:has(dialog[open]) [data-sonner-toaster] {
 @layer utilities {
   .text-balance {
     text-wrap: balance;
+  }
+
+  /* Safari knows these only by their own name; Tailwind writes the other. */
+  .select-none {
+    -webkit-user-select: none;
+  }
+  .select-text {
+    -webkit-user-select: text;
+  }
+  .select-all {
+    -webkit-user-select: all;
+  }
+  /* Text being written on such a part: Safari takes no typing where nothing can be selected. */
+  .select-none :is([contenteditable]:not([contenteditable="false"]), input, textarea) {
+    -webkit-user-select: text;
   }
 
   /* The old neon names, as hard offsets in the colour they promised. */

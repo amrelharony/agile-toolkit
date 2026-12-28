@@ -39,6 +39,21 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
   return node;
 }
 
+describe("typing inside a custom element", () => {
+  it("counts, though the page only sees the element", () => {
+    const release = installAttention();
+    const root = el("div").attachShadow({ mode: "open" });
+    const box = root.appendChild(document.createElement("textarea"));
+    // The online chat keeps its key presses to itself on the way up.
+    root.addEventListener("keydown", (e) => e.stopPropagation());
+    box.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "a", bubbles: true, composed: true, cancelable: true })
+    );
+    expect(isTyping()).toBe(true);
+    release();
+  });
+});
+
 describe("isEditableTarget", () => {
   it.each([
     ["text input", () => el("input"), true],

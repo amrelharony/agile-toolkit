@@ -1,6 +1,7 @@
 import { saveAs } from "file-saver";
 import { THEME_COLORS } from "@/lib/theme/boot-script";
 import { csvCell } from "./csv";
+import { drawPicture } from "./draw-picture";
 import { BLANK_IMAGE, keepInExport } from "./export-skip";
 import { openForPicture } from "./open-for-picture";
 
@@ -94,52 +95,6 @@ function exportBackground(): string {
   return THEME_COLORS.light;
 }
 
-/** What a class can paint a part of an SVG with. */
-const SVG_PAINT = [
-  "color",
-  "display",
-  "fill",
-  "fill-opacity",
-  "font-family",
-  "font-size",
-  "font-weight",
-  "opacity",
-  "stroke",
-  "stroke-dasharray",
-  "stroke-linecap",
-  "stroke-linejoin",
-  "stroke-opacity",
-  "stroke-width",
-  "visibility",
-];
-
-/**
- * Writes the paint of every SVG part that has a class onto the part itself,
- * and returns the way back. html-to-image copies the parts of an SVG as they
- * stand, without their stylesheet, so a box or a line coloured by a class
- * (the dependency map, the hand-inked drawings) came out solid black.
- */
-function paintSvgParts(root: HTMLElement): () => void {
-  const parts = Array.from(root.querySelectorAll<SVGElement>("svg [class]")).map((part) => {
-    const computed = getComputedStyle(part);
-    return {
-      part,
-      before: part.getAttribute("style"),
-      paint: SVG_PAINT.map((name) => [name, computed.getPropertyValue(name)] as const),
-    };
-  });
-  // Every part read before any is written: a read after a write lays the page out again.
-  for (const { part, paint } of parts) {
-    for (const [name, value] of paint) if (value) part.style.setProperty(name, value);
-  }
-  return () => {
-    for (const { part, before } of parts) {
-      if (before === null) part.removeAttribute("style");
-      else part.setAttribute("style", before);
-    }
-  };
-}
-
 /**
  * Gives every empty field its placeholder's colour as its text fill, and
  * returns the way back. html-to-image writes a field's text fill onto the
@@ -154,7 +109,12 @@ function paintPlaceholders(root: HTMLElement): () => void {
     )
   )
     .filter((field) => field.value === "")
-    .map((field) => ({ field, colour: getComputedStyle(field, "::placeholder").color }));
+    .map((field) => {
+      const colour = getComputedStyle(field, "::placeholder").color;
+      // Safari answers with the field's own colour.
+      const own = getComputedStyle(field).color;
+      return { field, colour: colour === own ? "var(--muted-foreground)" : colour };
+    });
   for (const { field, colour } of fields) field.style.setProperty(FILL, colour);
   // Taken off, not put back as it was: a second export started during the
   // first would read the first one's colour and leave it on the page.
@@ -211,13 +171,13 @@ export async function exportToPNG(
   // The bound takes in loading the library; a library that can't load fails
   // the export the way a failed capture does.
   const dataUrl = await Promise.race([
-    loadHtmlToImage().then(async ({ toPng }) => {
+    loadHtmlToImage().then(async (library) => {
       const undo: ((() => void) | null)[] = [openForPicture(element)];
       try {
         // A part that watches its own size draws itself again in the next frames.
         if (undo[0]) await new Promise((resolve) => setTimeout(resolve, 120));
-        undo.push(paintSvgParts(element), paintPlaceholders(element));
-        return await toPng(element, {
+        undo.push(paintPlaceholders(element));
+        const canvas = await drawPicture(element, library, {
           backgroundColor: exportBackground(),
           pixelRatio,
           // A picture that can't be fetched (a kudos card's panel offline, say)
@@ -229,6 +189,7 @@ export async function exportToPNG(
           // A control marked EXPORT_SKIP stays on the page and out of the picture.
           filter: keepInExport,
         });
+        return canvas.toDataURL();
       } finally {
         // Last change first: opening the picture put back the styles it found.
         for (const back of undo.reverse()) back?.();

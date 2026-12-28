@@ -3,7 +3,8 @@
  * to download or hand to their phone's share sheet. Browser only.
  */
 
-import { toBlob } from "html-to-image";
+import { toCanvas, toSvg } from "html-to-image";
+import { drawPicture } from "@/lib/utils/draw-picture";
 
 /** A 1×1 transparent GIF, drawn in place of a panel that couldn't be fetched. */
 const BLANK_IMAGE =
@@ -33,14 +34,16 @@ export const SHARE_IMAGE_OPTIONS: Required<CardImageOptions> = {
   sharperWaitMs: 1_000,
 };
 
-/** The image's file name: who it's for, kept to letters and digits. */
+// Built with the constructor: the compiler's target predates `\p{…}` in a literal.
+const NO_LETTER = new RegExp("[^\\p{L}\\p{M}\\p{N}]+", "gu");
+
+/** The image's file name: who it's for, kept to letters and digits (of any language). */
 export function cardImageName(toName: string): string {
-  const slug =
-    toName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 32) || "recipient";
+  const name = toName
+    .toLowerCase()
+    .replace(NO_LETTER, "-")
+    .replace(/^-+|-+$/g, "");
+  const slug = Array.from(name).slice(0, 32).join("") || "recipient";
   return `kudos-to-${slug}.png`;
 }
 
@@ -64,13 +67,6 @@ async function imagesSettled(card: HTMLElement, waitMs: number): Promise<void> {
     }),
   ]);
   clearTimeout(timer);
-}
-
-/** Safari and every iOS browser: the first capture there often paints pictures blank. */
-function isWebKit(): boolean {
-  if (typeof navigator === "undefined") return false;
-  const ua = navigator.userAgent;
-  return /AppleWebKit/.test(ua) && !/Chrome|Chromium|Android/.test(ua);
 }
 
 interface SrcsetFile {
@@ -267,17 +263,20 @@ export async function cardImage(
   { imagesWaitMs = IMAGES_WAIT_MS, sharperWaitMs = SHARPER_WAIT_MS }: CardImageOptions = {}
 ): Promise<Blob> {
   await imagesSettled(card, imagesWaitMs);
-  const options = {
-    pixelRatio: 2,
-    backgroundColor: "#ffffff",
-    imagePlaceholder: BLANK_IMAGE,
-    // An error page fetched as a panel fails to decode: draw on without it.
-    onImageErrorHandler: () => undefined,
-  };
   const restore = await embedPixels(card, sharperWaitMs);
   try {
-    if (isWebKit()) await toBlob(card, options);
-    const blob = await toBlob(card, options);
+    const canvas = await drawPicture(
+      card,
+      { toCanvas, toSvg },
+      {
+        pixelRatio: 2,
+        backgroundColor: "#ffffff",
+        imagePlaceholder: BLANK_IMAGE,
+        // An error page fetched as a panel fails to decode: draw on without it.
+        onImageErrorHandler: () => undefined,
+      }
+    );
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) throw new Error("Couldn't make the card image.");
     return blob;
   } finally {

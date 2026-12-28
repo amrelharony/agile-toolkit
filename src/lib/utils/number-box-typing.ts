@@ -10,6 +10,12 @@
  * a comma before exactly three digits marks thousands, so "1,200" is still
  * 1200, any other comma is the point. The box shows what it read.
  *
+ * Firefox lets letters in ("about 38", "eight"), and the box then has no value
+ * at all: its field hears nothing, or takes the number for cleared. A letter
+ * typed goes nowhere here. Only the "e" of 2e6 is kept in mind, and goes in
+ * with the digit after it: without it the box would say 26, and with every "e"
+ * let in, "5 people" would leave no number.
+ *
  * One watch on the document, mounted by DocumentBody, serves every tool's
  * boxes. The text goes in through `execCommand("insertText")`, as typed text
  * does: the field's own onChange hears it and Ctrl+Z takes it back.
@@ -21,6 +27,10 @@ import { commaCouldBeEither, latinDigits, numberText } from "./typed-number";
 const NUMBER = /^[-+]?(?:\d+(?:\.\d+)?|\.\d+)$/;
 /** What the browser would drop or misread: commas (, ، ٫ ٬) and the digits ٠-٩ and ۰-۹. */
 const MARKS = /[,\u060C\u066B\u066C\u0660-\u0669\u06F0-\u06F9]/;
+/** What no number has: a letter, a space, a unit. */
+const NO_NUMBER = /[^\d.+-]/;
+/** A number that an "e" can follow: 2, and then 2e6 or 2e-6. */
+const TAKES_POWER = /^[^e]*\d$/i;
 /** One typed comma, Latin or Arabic: decimal or thousands, by what follows. */
 const COMMA = /^[,\u060C]$/;
 
@@ -87,6 +97,8 @@ export function watchNumberBoxes(): () => void {
   let own = false;
   /** Texts of ours the browser hasn't told the page of yet: from an on-screen keyboard it does so late. */
   let untold: string[] = [];
+  /** An "e" has just been typed after this box's number: it goes in if a digit follows. */
+  let power: HTMLInputElement | null = null;
 
   const type = (box: HTMLInputElement, text: string, whole = false) => {
     own = true;
@@ -161,16 +173,53 @@ export function watchNumberBoxes(): () => void {
     }
   };
 
+  /**
+   * Safari has thrown these characters out by the time it tells of the input:
+   * its beforeinput comes empty. Only the key still says which one it was.
+   */
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key.length !== 1 || !MARKS.test(e.key)) return;
+    if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    const box = numberBox(e.target);
+    if (!box) return;
+    e.preventDefault();
+    untold = [];
+    insert(box, e.key);
+  };
+
+  /** Safari's other word of it, for text that came with no key: dictated, or an emoji board's digit. */
+  const onTextInput = (e: Event) => {
+    const { data } = e as InputEvent;
+    if (own || !data || !MARKS.test(data) || e.defaultPrevented) return;
+    const box = numberBox(e.target);
+    if (!box) return;
+    e.preventDefault();
+    untold = [];
+    insert(box, data);
+  };
+
   const onBeforeInput = (e: InputEvent) => {
     if (own) return;
     untold = [];
+    const asked = power;
+    power = null;
     if (e.isComposing || !e.cancelable) return;
     const box = numberBox(e.target);
     if (!box) return;
     const text = e.data ?? e.dataTransfer?.getData("text/plain") ?? "";
-    if (!MARKS.test(text)) return;
-    e.preventDefault();
-    insert(box, text);
+    if (MARKS.test(text)) {
+      e.preventDefault();
+      insert(box, text);
+    } else if (e.inputType === "insertText" && text.length === 1) {
+      if (NO_NUMBER.test(text)) {
+        e.preventDefault();
+        if (/e/i.test(text) && TAKES_POWER.test(box.value)) power = box;
+      } else if (asked === box && text !== ".") {
+        e.preventDefault();
+        typing = null;
+        type(box, `e${text}`);
+      }
+    }
   };
 
   // Ahead of the page's own listeners, so none of them sees the 1.2 that "1,200" shows on its way.
@@ -218,14 +267,19 @@ export function watchNumberBoxes(): () => void {
 
   const onLeft = () => {
     typing = null;
+    power = null;
   };
 
+  window.addEventListener("keydown", onKeyDown, true);
+  window.addEventListener("textInput", onTextInput, true);
   window.addEventListener("beforeinput", onBeforeInput, true);
   window.addEventListener("input", onInput, true);
   window.addEventListener("compositionstart", onComposing, true);
   window.addEventListener("compositionend", onComposed, true);
   window.addEventListener("focusout", onLeft, true);
   return () => {
+    window.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("textInput", onTextInput, true);
     window.removeEventListener("beforeinput", onBeforeInput, true);
     window.removeEventListener("input", onInput, true);
     window.removeEventListener("compositionstart", onComposing, true);

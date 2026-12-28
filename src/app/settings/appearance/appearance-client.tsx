@@ -35,7 +35,7 @@ export function AppearanceClient() {
               htmlFor="holiday-enabled"
               className="flex items-center gap-2 text-text font-medium"
             >
-              <Sparkles className="w-4 h-4 holiday-accent-text" aria-hidden="true" />
+              <Sparkles className="w-4 h-4 text-accent" aria-hidden="true" />
               Holiday themes
             </label>
             <p className="text-sub text-sm max-w-xl">

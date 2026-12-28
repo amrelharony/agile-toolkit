@@ -1,11 +1,13 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
+import { GROWS, GrowingTextarea } from "./growing-textarea";
 
 const Textarea = React.forwardRef<HTMLTextAreaElement, React.ComponentProps<"textarea">>(
   ({ className, ...props }, ref) => {
+    const Box = className?.includes(GROWS) ? GrowingTextarea : "textarea";
     return (
-      <textarea
+      <Box
         // Arabic starts at the right, as in Input.
         dir="auto"
         className={cn(

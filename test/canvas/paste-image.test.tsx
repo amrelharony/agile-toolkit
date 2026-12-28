@@ -1,10 +1,12 @@
 /**
- * Cmd+V of an image (a screenshot, a picture copied from a page). The
- * board's keymap takes Cmd+V to read the clipboard's text, which cancels
- * the browser's own paste, where an image used to arrive: so with no text
- * that makes anything, the paste reads the clipboard's image and drops it
- * where the pointer is, as a dropped file lands. Text wins when it holds
- * both, and nothing pastes twice.
+ * Cmd+V of an image (a screenshot, a picture copied from a page): with no
+ * text that makes anything, it drops the clipboard's image where the pointer
+ * is, as a dropped file lands. Text wins when it holds both, and nothing
+ * pastes twice.
+ *
+ * What is pasted comes with the browser's own paste event, which holds it
+ * without asking; Firefox and Safari ask first when a page reads the
+ * clipboard by hand. That is done only where no such event follows the key.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -124,6 +126,88 @@ describe("Cmd+V of an image", () => {
     render(<WhiteboardCanvas boardId={BOARD} readOnly />);
     pasteAt(300, 200);
     await new Promise((r) => setTimeout(r, 20));
+    expect(objects()).toHaveLength(0);
+  });
+});
+
+describe("Cmd+V that the browser follows with its own paste", () => {
+  /** The key, and the paste event it brings, holding `text` and `images`. */
+  const paste = (text: string, images: string[] = [], from: Element = board()) => {
+    const letThrough = fireEvent.keyDown(from, { key: "v", ctrlKey: true });
+    if (!letThrough) return null;
+    const files = images.map((type) => new File(["png"], "image.png", { type }));
+    const e = Object.assign(new Event("paste", { bubbles: true, cancelable: true }), {
+      clipboardData: {
+        getData: (type: string) => (type === "text/plain" ? text : ""),
+        items: [],
+        files,
+      },
+    });
+    from.dispatchEvent(e);
+    return e;
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 200));
+
+  it("takes the text it brought, and never asks for the clipboard", async () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent(board(), pointerAt("pointermove", "mouse", 300, 200));
+    expect(paste("Ship it")?.defaultPrevented).toBe(true);
+    await waitFor(() => expect(objects()).toHaveLength(1));
+    expect(objects()[0]).toMatchObject({ type: "sticky", content: "Ship it" });
+    await settle();
+    expect(objects()).toHaveLength(1);
+    expect(clip.readText).not.toHaveBeenCalled();
+    expect(clip.read).not.toHaveBeenCalled();
+  });
+
+  it("takes the picture it brought, at the pointer", async () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent(board(), pointerAt("pointermove", "mouse", 300, 200));
+    paste("", ["image/png"]);
+    await waitFor(() => expect(objects()).toHaveLength(1));
+    const [image] = objects();
+    expect(image.type).toBe("image");
+    expect({ x: image.x + image.w / 2, y: image.y + image.h / 2 }).toEqual({ x: 300, y: 200 });
+    await settle();
+    expect(objects()).toHaveLength(1);
+    expect(clip.read).not.toHaveBeenCalled();
+  });
+
+  it("pastes once when the browser's own comes late", async () => {
+    clip.text = "Ship it";
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    pasteAt(300, 200);
+    await waitFor(() => expect(objects()).toHaveLength(1));
+    const late = Object.assign(new Event("paste", { bubbles: true, cancelable: true }), {
+      clipboardData: { getData: () => "Ship it", items: [], files: [] },
+    });
+    board().dispatchEvent(late);
+    await settle();
+    expect(objects()).toHaveLength(1);
+    // The next one is its own paste.
+    paste("Ship it");
+    await waitFor(() => expect(objects()).toHaveLength(2));
+  });
+
+  it("leaves a paste into a field alone", async () => {
+    render(
+      <>
+        <input aria-label="Name" />
+        <WhiteboardCanvas boardId={BOARD} />
+      </>
+    );
+    const field = screen.getByLabelText("Name");
+    field.focus();
+    expect(paste("Ship it", [], field)?.defaultPrevented).toBe(false);
+    await settle();
+    expect(objects()).toHaveLength(0);
+    expect(clip.readText).not.toHaveBeenCalled();
+  });
+
+  it("makes nothing on a board its user can only view", async () => {
+    render(<WhiteboardCanvas boardId={BOARD} readOnly />);
+    paste("Ship it");
+    await settle();
     expect(objects()).toHaveLength(0);
   });
 });

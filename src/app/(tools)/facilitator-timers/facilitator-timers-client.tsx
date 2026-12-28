@@ -18,6 +18,7 @@ import {
 } from "@/components/tool-frame/example-data";
 import { generateFacilitatorTimersPrompts } from "@/lib/ai-prompts/facilitator-timers";
 import { flashTitle, playChime, vibrate } from "@/lib/celebrate/chime";
+import { useChimeReady } from "@/lib/celebrate/chime-ready";
 import { cheer } from "@/lib/celebrate/cheer";
 import type { AgendaSegmentDraft } from "@/lib/facilitator-timers/agenda";
 import {
@@ -210,6 +211,7 @@ export function FacilitatorTimersClient() {
 
   const lastRef = useRef<{ run: TimerRun; left: number } | null>(null);
   const chime = settings.chime;
+  useChimeReady(chime);
   useEffect(() => {
     if (!run || run.finished) {
       lastRef.current = null;

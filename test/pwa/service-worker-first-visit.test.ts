@@ -157,11 +157,14 @@ function loadWorker() {
     },
     /** The worker installed and activated, as after register() on a first visit. */
     start: async () => {
+      const before = network.mock.calls.length;
       const work: Promise<unknown>[] = [];
       const event = { waitUntil: (promise: Promise<unknown>) => work.push(promise) };
       listeners.get("install")!(event);
       listeners.get("activate")!(event);
       await settle(work);
+      // The tests count what pages and messages fetch, not what the worker fetched for itself.
+      network.mock.calls.splice(before);
     },
     /** A message from a page, and the work it starts. */
     tell: async (data: unknown) => {
@@ -179,6 +182,8 @@ function loadWorker() {
     },
     /** A script the page asks for while online, as a link's new page does. */
     script: (file: string) => request(chunk(file), "no-cors"),
+    /** A file of the site's own, by path, while online. */
+    file: (path: string) => request(path, "no-cors"),
     /** What a page load gets with no connection. */
     offline: async (path: string) => {
       online = false;
@@ -620,5 +625,45 @@ describe("a page saved under more than one query", () => {
     expect(worker.staticFiles()).not.toContain(chunk("rice-1.js"));
     expect(await worker.offline("/rice-scoring?s=a")).toBe("rice-scoring, deploy 2");
     expect(await worker.offlineFile("rice-2.js")).toBe(`fresh ${chunk("rice-2.js")}`);
+  });
+});
+
+describe("the files every page needs under a name that stays the same", () => {
+  const FILES = ["/amr-network.css", "/amr-network.js", "/AT.svg"];
+
+  it("are there offline from the first visit on, though no page asked this worker for them", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    for (const file of FILES) expect(await worker.offlineFile(file)).toBe(`fresh ${file}`);
+    // A file the worker doesn't keep stays the browser's own business.
+    await expect(worker.offlineFile("/ae-outcomes.js")).rejects.toThrow();
+  });
+
+  it("come from the server while there is one, and offline as they last were", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    worker.special.set("/amr-network.css", () => response("the header's next look"));
+    expect(await worker.file("/amr-network.css")).toBe("the header's next look");
+    expect(await worker.offlineFile("/amr-network.css")).toBe("the header's next look");
+    // An error page isn't kept in its place.
+    worker.special.set("/amr-network.css", () => response("error", { ok: false, status: 502 }));
+    expect(await worker.file("/amr-network.css")).toBe("error");
+    expect(await worker.offlineFile("/amr-network.css")).toBe("the header's next look");
+  });
+
+  it("outlive the next worker's start", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    worker.setOnline(false);
+    await worker.start();
+    expect(await worker.offlineFile("/AT.svg")).toBe("fresh /AT.svg");
+  });
+
+  it("are the ones the pages ask for", () => {
+    const layout = readFileSync(join(process.cwd(), "src/app/layout.tsx"), "utf8");
+    const sidebar = readFileSync(join(process.cwd(), "src/components/layout/sidebar.tsx"), "utf8");
+    expect(layout).toContain('href="/amr-network.css"');
+    expect(layout).toContain('src="/amr-network.js"');
+    expect(sidebar).toContain('"/AT.svg"');
   });
 });

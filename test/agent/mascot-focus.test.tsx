@@ -560,6 +560,26 @@ describe("the safety net", () => {
     await waitFor(() => expect(plate()).toHaveFocus());
   });
 
+  it("leaves focus that falls inside a custom element with that element", async () => {
+    render(<MascotAssistant />);
+    pressAmr("pointer");
+    const guide = await guideLoaded();
+    // As the online chat does: its Send turns itself off, in its own shadow tree.
+    const chat = document.createElement("div");
+    const root = chat.attachShadow({ mode: "open" });
+    root.innerHTML = `<section tabindex="-1"><button>Send</button></section>`;
+    guide.appendChild(chat);
+    const send = root.querySelector("button")!;
+    send.focus();
+    expect(chat).toHaveFocus();
+    send.blur();
+    await waitFor(() => expect(root.activeElement).toBe(root.querySelector("section")));
+    expect(plate()).not.toHaveFocus();
+    // It goes, and focus with it: the plate, as for any other control.
+    chat.remove();
+    await waitFor(() => expect(plate()).toHaveFocus());
+  });
+
   it("leaves focus on the page after a click on nothing", async () => {
     render(<MascotAssistant />);
     pressAmr("pointer");

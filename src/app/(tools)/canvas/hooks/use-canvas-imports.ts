@@ -1,11 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useRef } from "react";
 import { rectUnion, type Rect, type Vec2 } from "@/lib/geometry/bbox";
 import { panRectIntoView } from "@/lib/whiteboard/canvas-transform";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
-  extractImageFiles,
   fileToImage,
   imageToObject,
   layOutImages,
@@ -56,7 +55,8 @@ export function pictureNote(asked: number, added: number, full: boolean): string
 }
 
 /**
- * Image + PDF import callbacks, plus the window-level paste listener.
+ * Image + PDF import callbacks. A pasted picture comes through
+ * `importImagesAt` too (use-board-paste).
  *
  * - `importImagesAt(files, at?)` — adds each as a
  *   `WhiteboardImage`, made small enough to keep and to send (a camera's
@@ -70,15 +70,7 @@ export function pictureNote(asked: number, added: number, full: boolean): string
  *   the page around. pdfjs-dist is dynamic-imported on first use so
  *   the bundle cost is opt-in.
  *
- * - Window paste listener for an image. Skips when focus is inside a
- *   form field, an object is in inline-edit mode, or the cursor-chat
- *   composer is open — those owners should get first dibs on the paste.
- *   Cmd+V itself is the board keymap's (use-canvas-shortcuts reads the
- *   clipboard's text), and handling that key cancels the browser's own
- *   paste, so an image pasted with it never arrives here; this catches
- *   a paste the browser sends some other way, such as its Edit menu.
- *
- * All three are no-ops in read-only mode (defense-in-depth — the
+ * Both are no-ops in read-only mode (defense-in-depth — the
  * shortcut layer is also gated, but a future code path could
  * forget the check).
  */
@@ -90,8 +82,6 @@ export function useCanvasImports(params: {
   log: LogFn;
   logActivity: (kind: string, summary: string) => void;
   readOnly: boolean;
-  editingObjectId: string | null;
-  chatComposerScreen: { x: number; y: number } | null;
   /** The part of the view nothing covers (lib/board-safe-rect). */
   getSafeRect: () => Rect;
 }) {
@@ -103,8 +93,6 @@ export function useCanvasImports(params: {
     log,
     logActivity,
     readOnly,
-    editingObjectId,
-    chatComposerScreen,
     getSafeRect,
   } = params;
 
@@ -224,30 +212,6 @@ export function useCanvasImports(params: {
     },
     [boardId, upsertMany, log, pushSnapshot, setSelection, logActivity, readOnly]
   );
-
-  // Window-level paste listener for an image (not Cmd+V's: see above).
-  useEffect(() => {
-    if (readOnly) return;
-    const onPaste = (e: ClipboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
-      const active =
-        typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
-      if (
-        active &&
-        (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable)
-      )
-        return;
-      if (editingObjectId || chatComposerScreen) return;
-      if (!e.clipboardData) return;
-      const files = extractImageFiles(e.clipboardData.items, e.clipboardData.files);
-      if (files.length === 0) return;
-      e.preventDefault();
-      void importImagesAt(files);
-    };
-    window.addEventListener("paste", onPaste);
-    return () => window.removeEventListener("paste", onPaste);
-  }, [importImagesAt, editingObjectId, chatComposerScreen, readOnly]);
 
   return { importImagesAt, importPdfAt };
 }

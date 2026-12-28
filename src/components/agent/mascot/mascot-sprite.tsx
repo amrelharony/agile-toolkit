@@ -36,6 +36,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { usePrefersReducedMotion } from "@/hooks/use-media-query";
+import { deepActiveElement } from "@/lib/utils/deep-active";
 import { themed } from "@/lib/utils/theme-color";
 import { useAgentStore } from "@/lib/agent/store";
 import { useMascotStore, type MascotReaction } from "@/lib/agent/mascot/store";
@@ -1026,7 +1027,7 @@ export default function MascotSprite({
         now - lastMouseAt > LOOK_HOLD_MS &&
         now - lastScrollLook > 450 &&
         attention.target(now)?.source !== "touch" &&
-        !document.activeElement?.matches("input,textarea,select,[contenteditable=true]");
+        !deepActiveElement()?.matches("input,textarea,select,[contenteditable=true]");
       if (!handsFree || (!motion.gyro && !tilted)) pose.reset();
       const strength = pose.tick(handsFree ? lead : null, dt, handsFree && tilted ? motion : null);
       if (!weatherPose) coat.reset();

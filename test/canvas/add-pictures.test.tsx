@@ -133,8 +133,6 @@ describe("adding them", () => {
         log: vi.fn(),
         logActivity: vi.fn(),
         readOnly: false,
-        editingObjectId: null,
-        chatComposerScreen: null,
         getSafeRect: () => ({ x: 0, y: 60, w: 390, h: 640 }),
       })
     ).result.current.importImagesAt;
@@ -221,8 +219,6 @@ describe("adding them", () => {
           log: vi.fn(),
           logActivity: vi.fn(),
           readOnly: false,
-          editingObjectId: null,
-          chatComposerScreen: null,
           getSafeRect: () => ({ x: 0, y: 60, w: 390, h: 640 }),
         });
         return { undo, importImagesAt };

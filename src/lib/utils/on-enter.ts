@@ -8,7 +8,8 @@ import type { KeyboardEvent } from "react";
  *   <Input onKeyDown={onEnter(add)} … />
  */
 export const onEnter = (run: () => void) => (e: KeyboardEvent<HTMLInputElement>) => {
-  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+  // 229: Safari's Enter for the word it has just accepted (./composing-keys).
+  if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
   e.preventDefault();
   run();
 };

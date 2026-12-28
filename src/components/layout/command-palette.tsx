@@ -103,6 +103,18 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   }, [active, open, router]);
 
   const trimmed = query.trim();
+
+  // Each change to the query starts at its first match: the list goes back to
+  // its top, and with no highlight kept from before cmdk highlights the first
+  // row. Kept, it was scrolled to wherever its tool now stood ("ret" moves
+  // Reteaming from first to eleventh), and the best matches were out of sight.
+  const list = useRef<HTMLDivElement>(null);
+  const search = (next: string) => {
+    setQuery(next);
+    setActive("");
+    if (list.current) list.current.scrollTop = 0;
+  };
+
   const { main: bestMatches, shelved: shelvedMatches } = useMemo(
     () => searchToolGroups(trimmed, 12, showAll),
     [trimmed, showAll]
@@ -147,9 +159,9 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         placeholder="What do you need to do? e.g. run a retro, prioritise a backlog"
         className="font-body"
         value={query}
-        onValueChange={setQuery}
+        onValueChange={search}
       />
-      <CommandList>
+      <CommandList ref={list}>
         {trimmed ? (
           <>
             <CommandEmpty className="px-4 py-5 text-sm">

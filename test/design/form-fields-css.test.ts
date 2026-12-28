@@ -167,3 +167,10 @@ describe("native selects styled to match <Input>", () => {
     expect(c).not.toContain("md:text-sm");
   });
 });
+
+describe("a select with a long choice", () => {
+  it("keeps Safari from counting the text it cuts off as width of the page", () => {
+    const css = readFileSync(path.join(__dirname, "../../src/app/globals.css"), "utf8");
+    expect(css).toMatch(/\n {2}select \{\s*contain: paint;\s*\}/);
+  });
+});

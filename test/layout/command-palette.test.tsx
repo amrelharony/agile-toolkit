@@ -74,6 +74,28 @@ describe("CommandPalette", () => {
     expect(within(dialog).getByText("Ceremonies")).toBeInTheDocument();
   });
 
+  it("starts each new query at its first match, at the top of the list", () => {
+    const scrolledTo: string[] = [];
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      if (this.getAttribute("role") === "option") scrolledTo.push(this.getAttribute("data-value")!);
+    });
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    const input = screen.getByRole("combobox");
+    const list = screen.getByRole("listbox");
+    act(() => input.focus());
+    // "re" puts Reteaming first, "ret" the Retro Board: the highlight follows, not the scroll.
+    // A space changes no match, but cmdk highlights the first row again all the same.
+    for (const query of ["re", "ret", "retr", "retro", "retro ", "ret", "re"]) {
+      list.scrollTop = 200;
+      scrolledTo.length = 0;
+      fireEvent.change(input, { target: { value: query } });
+      const first = screen.getAllByRole("option")[0];
+      expect(first.getAttribute("aria-selected"), query).toBe("true");
+      expect(list.scrollTop, query).toBe(0);
+      expect(new Set([...scrolledTo, first.getAttribute("data-value")]).size, query).toBe(1);
+    }
+  });
+
   it("ranks tools for task-style queries", () => {
     render(<CommandPalette open onOpenChange={() => {}} />);
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "daily scrum" } });

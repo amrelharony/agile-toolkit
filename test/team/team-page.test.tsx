@@ -261,3 +261,21 @@ describe("Team page — remove with Undo", () => {
     expect(screen.getByRole("button", { name: "Add your first member" })).toBeInTheDocument();
   });
 });
+
+describe("Team page — a capacity the box can't read", () => {
+  it("is refused, not taken for blank and so for full time", () => {
+    useWorkspaceStore.setState({
+      teamMembers: [{ id: "a", name: "Ana", capacityPct: 50 } as TeamMember],
+    });
+    render(<TeamClient />);
+    fireEvent.click(screen.getByRole("button", { name: /^Edit Ana/ }));
+    const box = screen.getByRole("spinbutton", { name: /^Capacity %/ });
+    // "-" in a number box: no value, and the browser says it couldn't read it.
+    Object.defineProperty(box, "validity", { configurable: true, value: { badInput: true } });
+    fireEvent.input(box, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByText("Use a number from 0 to 100.")).toBeInTheDocument();
+    expect(box).toHaveFocus();
+    expect(roster()[0].capacityPct).toBe(50);
+  });
+});

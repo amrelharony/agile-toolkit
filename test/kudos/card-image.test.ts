@@ -3,14 +3,20 @@
  * have loaded, each panel from its sharpest file (the widest in its srcset,
  * fetched once by the card image itself, or else the pixels on screen), so
  * html-to-image fetches no panel and nothing is cache-busted; with a blank
- * where a panel can't be fetched or decoded, and twice on Safari, whose first
- * capture often paints pictures blank.
+ * where a panel can't be fetched or decoded, and drawn twice on Safari, whose
+ * first drawing often leaves the pictures blank.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ toBlob: vi.fn() }));
-vi.mock("html-to-image", () => ({ toBlob: h.toBlob }));
+const h = vi.hoisted(() => ({ toBlob: vi.fn(), toSvg: vi.fn() }));
+vi.mock("html-to-image", () => ({
+  toCanvas: async (...args: unknown[]) => {
+    const blob = await h.toBlob(...args);
+    return { toBlob: (done: (blob: Blob | null) => void) => done(blob) };
+  },
+  toSvg: h.toSvg,
+}));
 
 import {
   cardImage,
@@ -44,6 +50,7 @@ function card(withImage: boolean): HTMLElement {
 
 beforeEach(() => {
   h.toBlob.mockReset();
+  h.toSvg.mockReset();
   h.toBlob.mockImplementation(async () => new Blob(["png"], { type: "image/png" }));
 });
 
@@ -126,14 +133,37 @@ describe("cardImage", () => {
     expect(h.toBlob).toHaveBeenCalledTimes(1);
   });
 
-  it("draws twice on Safari and keeps the second", async () => {
+  it("draws the same picture twice on Safari, its styles copied once", async () => {
     userAgent(SAFARI);
-    const second = new Blob(["second"], { type: "image/png" });
-    h.toBlob
-      .mockResolvedValueOnce(new Blob(["first"], { type: "image/png" }))
-      .mockResolvedValueOnce(second);
-    expect(await cardImage(card(false))).toBe(second);
-    expect(h.toBlob).toHaveBeenCalledTimes(2);
+    h.toSvg.mockResolvedValue("data:image/svg+xml,card");
+    vi.stubGlobal(
+      "Image",
+      class {
+        width = 640;
+        height = 480;
+        onload: (() => void) | null = null;
+        set src(_: string) {
+          setTimeout(() => this.onload?.(), 0);
+        }
+      }
+    );
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      fillRect: vi.fn(),
+      drawImage,
+    } as unknown as RenderingContext);
+    const png = new Blob(["png"], { type: "image/png" });
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (
+      this: HTMLCanvasElement,
+      done
+    ) {
+      expect([this.width, this.height]).toEqual([1280, 960]);
+      expect(drawImage).toHaveBeenCalledTimes(2);
+      done(png);
+    });
+    expect(await cardImage(card(true), { imagesWaitMs: 0, sharperWaitMs: 0 })).toBe(png);
+    expect(h.toSvg).toHaveBeenCalledTimes(1);
+    expect(h.toBlob).not.toHaveBeenCalled();
   });
 
   it("fails when nothing was drawn", async () => {
@@ -337,17 +367,18 @@ describe("cardImage draws each panel from its sharpest file", () => {
     expect(img.getAttribute("src")).toBe(other);
   });
 
-  it("for both of Safari's captures", async () => {
+  it("for Safari's copy too", async () => {
     userAgent(SAFARI);
     const { el, img } = loadedPanel(SMALL);
     canvas(true);
     sharperFiles("load");
-    const seen = recordCaptures(img);
-    await cardImage(el);
-    expect(seen).toEqual([
-      { src: PIXELS_720, srcset: null },
-      { src: PIXELS_720, srcset: null },
-    ]);
+    const copied: (string | null)[] = [];
+    h.toSvg.mockImplementation(async () => {
+      copied.push(img.getAttribute("src"));
+      throw new Error("copied");
+    });
+    await expect(cardImage(el)).rejects.toThrow("copied");
+    expect(copied).toEqual([PIXELS_720]);
     expect(img.getAttribute("src")).toBe(LARGE);
   });
 
@@ -491,6 +522,8 @@ describe("widestSource", () => {
 describe("cardImageName", () => {
   it("names the file after who it's for", () => {
     expect(cardImageName("Sara O'Neil")).toBe("kudos-to-sara-o-neil.png");
+    expect(cardImageName("Zoë Müller")).toBe("kudos-to-zoë-müller.png");
+    expect(cardImageName("محمد علي")).toBe("kudos-to-محمد-علي.png");
     expect(cardImageName("😀")).toBe("kudos-to-recipient.png");
   });
 });

@@ -129,6 +129,7 @@ function CardObjectImpl({
         zIndex: o.z,
         opacity: o.locked ? 0.85 : 1,
         userSelect: editing ? "text" : "none",
+        WebkitUserSelect: editing ? "text" : "none",
         display: "flex",
         flexDirection: "column",
         padding: 8,

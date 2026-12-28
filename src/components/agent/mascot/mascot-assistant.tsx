@@ -197,6 +197,7 @@ import { PANEL_SUBTITLE, PanelIconButton } from "./panel-chrome";
 import { AmrPanelContext, type AmrPanelContextValue } from "./panel-context";
 import { PHONE_MEDIA_QUERY } from "@/lib/layout/breakpoints";
 import { SHELL_NOTICE_EVENT, SHELL_NOTICE_VAR } from "@/lib/layout/shell-notices";
+import { deepActiveElement } from "@/lib/utils/deep-active";
 import {
   AMR_SHEET_ATTR,
   AMR_SHEET_CLOSE_EVENT,
@@ -264,8 +265,8 @@ function typesInto(el: Element): boolean {
 
 /** A field inside his panel that types has focus: a phone's keyboard is up for it. */
 function panelFieldHasFocus(panel: HTMLElement | null): boolean {
-  const el = document.activeElement;
-  return !!panel && !!el && panel.contains(el) && typesInto(el);
+  const el = deepActiveElement();
+  return !!panel && !!el && panel.contains(document.activeElement) && typesInto(el);
 }
 
 /** A layout effect in the browser, a plain one on the server (no SSR warning). */

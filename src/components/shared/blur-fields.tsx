@@ -102,8 +102,8 @@ interface BlurTextareaProps {
 
 /**
  * The classes for a one-line answer that wraps instead of hiding its end:
- * an input's height while it holds one line, growing with the words where
- * the browser has field-sizing (one scrolling line where it doesn't).
+ * an input's height while it holds one line, growing with the words
+ * (Textarea sees to it where the browser has no field-sizing).
  */
 export const ONE_LINE_AREA = "min-h-11 resize-none [field-sizing:content] pointer-fine:md:min-h-9";
 

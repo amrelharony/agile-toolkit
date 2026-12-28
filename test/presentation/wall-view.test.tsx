@@ -174,11 +174,15 @@ describe("WallViewButton", () => {
       </WallViewButton>
     );
     fireEvent.click(screen.getByRole("button", { name: "Wall mode" }));
-    expect(document.querySelector("[data-wall-view]")).toHaveClass(
-      "overflow-y-auto",
-      "lg:overflow-hidden"
-    );
-    expect(document.querySelector("[data-wall-content]")).not.toHaveClass("overflow-hidden");
+    expect(document.querySelector("[data-wall-view]")).toHaveClass("overflow-y-auto");
+    const content = document.querySelector<HTMLElement>("[data-wall-content]")!;
+    expect(content.style.overflow).toBe("");
+    expect((content.firstElementChild as HTMLElement).style.cssText).toBe("");
+  });
+
+  it("never enlarges with zoom, which tears lines and letters apart in Safari", () => {
+    const file = join(process.cwd(), "src/components/presentation/wall-view.tsx");
+    expect(readFileSync(file, "utf8")).not.toContain("[zoom:");
   });
 
   it("refreshes by itself on its interval, and tells the page to re-read", () => {

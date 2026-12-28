@@ -168,6 +168,17 @@ export function VulnBurndownClient() {
     setSlaDraft(String(suggested));
   }, [severity, suggested]);
 
+  const tidySla = () => {
+    const n = typedNumber(slaDraft);
+    if (!Number.isFinite(n) || n < 1) {
+      // Reset to severity default and treat as unmodified again.
+      slaOverriddenRef.current.delete(severity);
+      setSlaDraft(String(suggested));
+    } else {
+      setSlaDraft(String(Math.round(n)));
+    }
+  };
+
   const addVuln = () => {
     const sla = typedNumber(slaDraft);
     if (!Number.isFinite(sla) || sla < 1 || foundError(foundOn || today, today)) return;
@@ -482,7 +493,16 @@ export function VulnBurndownClient() {
               </Label>
               <SeveritySelect id="vuln-severity" value={severity} onChange={setSeverity} />
             </div>
-            <div className="space-y-1">
+            {/* Blur only tidies what was typed; the box and the buttons inside are the controls. */}
+            {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
+            <div
+              className="space-y-1"
+              onBlur={(e) => {
+                // Not yet on the way to the button below: setting the box right
+                // takes that button away, and the focus with it.
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) tidySla();
+              }}
+            >
               <Label htmlFor="vuln-sla" className="text-xs text-sub">
                 SLA target (days)
               </Label>
@@ -507,15 +527,6 @@ export function VulnBurndownClient() {
                           slaOverriddenRef.current.add(severity);
                           setSlaDraft(e.target.value);
                         }}
-                        onBlur={() => {
-                          const n = typedNumber(slaDraft);
-                          if (!Number.isFinite(n) || n < 1) {
-                            slaOverriddenRef.current.delete(severity);
-                            setSlaDraft(String(suggested));
-                          } else {
-                            setSlaDraft(String(Math.round(n)));
-                          }
-                        }}
                         className="bg-bg border-border font-data"
                       />
                       {chip}
@@ -532,16 +543,6 @@ export function VulnBurndownClient() {
                   onChange={(e) => {
                     slaOverriddenRef.current.add(severity);
                     setSlaDraft(e.target.value);
-                  }}
-                  onBlur={() => {
-                    const n = typedNumber(slaDraft);
-                    if (!Number.isFinite(n) || n < 1) {
-                      // Reset to severity default and treat as unmodified again.
-                      slaOverriddenRef.current.delete(severity);
-                      setSlaDraft(String(suggested));
-                    } else {
-                      setSlaDraft(String(Math.round(n)));
-                    }
                   }}
                   placeholder="e.g. 30"
                   className="bg-bg border-border font-data"

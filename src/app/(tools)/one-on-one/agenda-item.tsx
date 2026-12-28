@@ -96,7 +96,8 @@ export function AgendaItemRow({
   offerAddToRoster: boolean;
   onStatus: (status: AgendaStatus) => void;
   onPatch: (patch: Partial<AgendaItem>) => void;
-  onDelete: () => void;
+  /** `button` is the one pressed, for `removeFocusedRow`. */
+  onDelete: (button: HTMLElement) => void;
 }) {
   const edit = useInlineEdit();
   const showAction = item.status === "action_required";
@@ -146,7 +147,8 @@ export function AgendaItemRow({
           label={`Remove agenda item: ${item.text}`}
           icon={<Trash2 className="h-3.5 w-3.5" />}
           className="h-7 w-7 text-sub hover:text-danger"
-          onClick={onDelete}
+          data-remove-row
+          onClick={(e) => onDelete(e.currentTarget)}
         />
       </div>
       {showAction && (

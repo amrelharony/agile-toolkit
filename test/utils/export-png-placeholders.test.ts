@@ -8,7 +8,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ toPng: vi.fn(), saveAs: vi.fn() }));
-vi.mock("html-to-image", () => ({ toPng: h.toPng }));
+vi.mock("html-to-image", () => ({
+  toCanvas: async (...args: unknown[]) => {
+    const address = await h.toPng(...args);
+    return { toDataURL: () => address };
+  },
+  toSvg: vi.fn(),
+}));
 vi.mock("file-saver", () => ({ saveAs: h.saveAs }));
 vi.mock("@/lib/gamification/engine", () => ({ dispatch: vi.fn() }));
 
@@ -20,6 +26,8 @@ const fillOf = (el: HTMLElement) => el.style.getPropertyValue("-webkit-text-fill
 beforeEach(() => {
   h.toPng.mockReset();
   h.saveAs.mockReset();
+  // jsdom's own name reads like Safari's, where drawPicture takes a longer way (draw-picture.test).
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Chrome");
   // jsdom has no styles for ::placeholder.
   const real = window.getComputedStyle.bind(window);
   vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) =>
@@ -71,4 +79,20 @@ it("leaves no colour behind when a second export starts during the first", async
   finish.forEach((done) => done("data:image/png;base64,AAAA"));
   await Promise.all([first, second]);
   expect(fillOf(el.querySelector<HTMLElement>("#empty")!)).toBe("");
+});
+
+it("takes the muted colour where the browser gives the field's own for its placeholder (Safari)", async () => {
+  vi.spyOn(window, "getComputedStyle").mockImplementation(
+    () =>
+      ({ color: "rgb(16, 47, 53)", getPropertyValue: () => "" }) as unknown as CSSStyleDeclaration
+  );
+  const el = document.createElement("div");
+  el.innerHTML = `<input id="empty" placeholder="GPT-5" />`;
+  document.body.appendChild(el);
+  h.toPng.mockImplementation(async () => {
+    expect(fillOf(el.querySelector<HTMLElement>("#empty")!)).toBe("var(--muted-foreground)");
+    return "data:image/png;base64,AAAA";
+  });
+  await exportToPNG(el, "dependency-map");
+  expect(h.toPng).toHaveBeenCalled();
 });

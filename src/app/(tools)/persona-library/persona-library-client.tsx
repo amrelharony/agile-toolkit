@@ -95,7 +95,8 @@ const short = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1).
 function focusSoon(find: () => HTMLElement | null | undefined) {
   requestAnimationFrame(() => {
     const el = find();
-    el?.scrollIntoView?.({ block: "nearest" });
+    // A box finds its own place (lib/utils/scripted-focus).
+    if (!el?.matches("input")) el?.scrollIntoView?.({ block: "nearest" });
     el?.focus();
   });
 }
