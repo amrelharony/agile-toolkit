@@ -16,6 +16,7 @@ vi.mock("html-to-image", () => ({
     return { toBlob: (done: (blob: Blob | null) => void) => done(blob) };
   },
   toSvg: h.toSvg,
+  getFontEmbedCSS: async () => "",
 }));
 
 import {
@@ -75,6 +76,8 @@ describe("cardImage", () => {
       backgroundColor: "#ffffff",
       imagePlaceholder: expect.stringMatching(/^data:image\/gif;base64,/),
       onImageErrorHandler: expect.any(Function),
+      // The fonts, and what the copy gets wrong by itself (lib/utils/draw-picture).
+      fontEmbedCSS: expect.any(String),
     });
     expect(options).not.toHaveProperty("cacheBust");
     // A panel fetched as an error page fails to decode: the image is drawn on without it.

@@ -14,6 +14,7 @@ vi.mock("html-to-image", () => ({
     return { toDataURL: () => address };
   },
   toSvg: vi.fn(),
+  getFontEmbedCSS: async () => "",
 }));
 vi.mock("file-saver", () => ({ saveAs: h.saveAs }));
 vi.mock("@/lib/gamification/engine", () => ({ dispatch: vi.fn() }));

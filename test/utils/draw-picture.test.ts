@@ -40,6 +40,7 @@ const LOOK = { backgroundColor: "#ffffff", pixelRatio: 2 };
 const library = () => ({
   toCanvas: vi.fn(async () => document.createElement("canvas")),
   toSvg: vi.fn(async () => "data:image/svg+xml,picture"),
+  getFontEmbedCSS: vi.fn(async () => "@font-face{}"),
 });
 const asAddress = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
@@ -73,7 +74,9 @@ describe("drawPicture", () => {
     const lib = library();
     const el = node("<img>");
     await drawPicture(el, lib, LOOK);
-    expect(lib.toCanvas.mock.calls).toEqual([[el, LOOK]]);
+    expect(lib.toCanvas.mock.calls).toEqual([
+      [el, { ...LOOK, fontEmbedCSS: expect.stringContaining("@font-face{}table{height:auto") }],
+    ]);
     expect(lib.toSvg).not.toHaveBeenCalled();
   });
 
