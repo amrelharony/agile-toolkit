@@ -33,6 +33,7 @@ interface StoredRfc {
   openedAt: string;
   decidedAt?: string;
   firstDecidedAt?: string;
+  outcome?: "accepted" | "rejected";
   description?: string;
   reviewers: string[];
   comments: { author: string; text: string }[];
@@ -146,6 +147,8 @@ describe("decided means decided now", () => {
     expect(tile("Decided this month")).toHaveTextContent("1");
     expect(tile("Avg time-to-decide")).toHaveTextContent("9.0d");
     expect(screen.getByText(/ · decided 2026-12-10$/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Yes, we'll do it" }));
+    expect(stored()[0].outcome).toBe("accepted");
 
     setStatus("In review");
     expect(tile("Decided this month")).toHaveTextContent("0");
@@ -161,8 +164,14 @@ describe("decided means decided now", () => {
     expect(tile("Decided this month")).toHaveTextContent("1");
     expect(tile("Avg time-to-decide")).toHaveTextContent("50.0d");
     expect(screen.getByText(/ · decided 2027-01-20 \(first on 2026-12-10\)$/)).toBeInTheDocument();
+    // The first answer was for the first decision: this one is asked anew.
+    expect(stored()[0].outcome).toBeUndefined();
+    fireEvent.click(screen.getByRole("radio", { name: "No, we won't" }));
     fireEvent.click(screen.getByRole("button", { name: "Push to Decision Log" }));
-    expect(useWorkspaceStore.getState().decisions[0]).toMatchObject({ decidedAt: "2027-01-20" });
+    expect(useWorkspaceStore.getState().decisions[0]).toMatchObject({
+      status: "rejected",
+      decidedAt: "2027-01-20",
+    });
   });
 
   it("the day can be set back after a slip, within reason", async () => {

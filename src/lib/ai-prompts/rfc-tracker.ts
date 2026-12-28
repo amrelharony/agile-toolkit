@@ -9,6 +9,8 @@ interface RfcSummaryData {
   status: "draft" | "in_review" | "decided" | "withdrawn";
   openedAt: string;
   decidedAt?: string;
+  /** Whether a decided one was a yes or a no, when someone said. */
+  outcome?: "accepted" | "rejected";
   decision?: string;
   reviewers: string[];
   commentCount: number;
@@ -35,7 +37,7 @@ export function generateRfcTrackerPrompts(
       .map((r) => [
         r.title,
         r.author,
-        r.status,
+        r.status === "decided" && r.outcome === "rejected" ? "decided: turned down" : r.status,
         r.openedAt,
         r.reviewers.length,
         r.commentCount,

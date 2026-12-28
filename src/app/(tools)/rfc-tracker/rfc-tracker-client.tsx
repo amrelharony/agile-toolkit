@@ -19,6 +19,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { ToggleGroup, focusFirstOption } from "@/components/ui/toggle-group";
 import {
   Select,
   SelectContent,
@@ -56,7 +57,7 @@ import { editedOver } from "@/lib/utils/edited-over";
 import { focusBeside, focusSoon } from "@/lib/utils/focus-soon";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { focusAfterRemoval } from "../sprint-goal/focus";
-import { pushRfcDecision } from "./push-decision";
+import { pushRfcDecision, type RfcOutcome } from "./push-decision";
 
 type RfcStatus = "draft" | "in_review" | "decided" | "withdrawn";
 
@@ -77,6 +78,9 @@ interface Rfc {
   decidedAt?: string;
   /** The day it was first decided, once a later decision has its own. */
   firstDecidedAt?: string;
+  /** Whether it was a yes or a no; absent on one decided before it could say so. */
+  outcome?: RfcOutcome;
+  /** What was decided and why, or why not. */
   decision?: string;
   reviewers: string[];
   comments: Comment[];
@@ -158,12 +162,22 @@ function decidedDayError(day: string, openedAt: string, today: string): string |
   return day < openedAt ? "Pick a day on or after the day it was opened." : null;
 }
 
-/** "decided 2027-01-20 (first on 2026-12-10)"; "was decided" while it is open again. */
-function decidedText(r: Pick<Rfc, "status" | "decidedAt" | "firstDecidedAt">): string {
+const OUTCOMES: { value: RfcOutcome; label: string }[] = [
+  { value: "accepted", label: "Yes, we'll do it" },
+  { value: "rejected", label: "No, we won't" },
+];
+
+/**
+ * "decided 2027-01-20 (first on 2026-12-10)", or "turned down 2027-01-20";
+ * "was decided" while it is open again.
+ */
+function decidedText(r: Pick<Rfc, "status" | "decidedAt" | "firstDecidedAt" | "outcome">): string {
   if (!r.decidedAt) return "";
   const first =
     r.firstDecidedAt && r.firstDecidedAt !== r.decidedAt ? ` (first on ${r.firstDecidedAt})` : "";
-  return `${r.status === "decided" ? "decided" : "was decided"} ${r.decidedAt}${first}`;
+  const how =
+    r.status !== "decided" ? "was decided" : r.outcome === "rejected" ? "turned down" : "decided";
+  return `${how} ${r.decidedAt}${first}`;
 }
 
 /**
@@ -272,6 +286,8 @@ export function RfcTrackerClient() {
         if (status === "decided" && r.status !== "decided") {
           if (r.decidedAt && r.decidedAt !== now) {
             next.firstDecidedAt = r.firstDecidedAt ?? r.decidedAt;
+            // Another day is another decision: its yes or no is asked anew.
+            delete next.outcome;
           }
           next.decidedAt = now;
         }
@@ -290,6 +306,11 @@ export function RfcTrackerClient() {
   const setDecidedOn = (id: string, day: string) => {
     setRfcs((prev) => prev.map((r) => (r.id === id ? { ...r, decidedAt: day } : r)));
     log(RFC_TRACKER_ACTIONS.RFC_UPDATED, { rfcId: id, fields: ["decidedAt"] });
+  };
+
+  const setOutcome = (id: string, outcome: RfcOutcome) => {
+    setRfcs((prev) => prev.map((r) => (r.id === id ? { ...r, outcome } : r)));
+    log(RFC_TRACKER_ACTIONS.RFC_UPDATED, { rfcId: id, fields: ["outcome"] });
   };
 
   const setDecision = (id: string, decision: string) => {
@@ -362,14 +383,28 @@ export function RfcTrackerClient() {
     log(RFC_TRACKER_ACTIONS.RFC_UPDATED, { rfcId: id, fields: ["comments"] });
   };
 
-  // A decided RFC becomes an accepted decision record (./push-decision).
+  /** The RFC whose push waits for its yes or no. */
+  const [asked, setAsked] = useState<string | null>(null);
+  // A decided RFC becomes a decision record, accepted or rejected (./push-decision).
   const pushToDecisionLog = (rfc: Rfc) => {
     if (rfc.status !== "decided") return;
     const result = pushRfcDecision(rfc);
     if (result.ok) {
-      toast.success(`Pushed to the Decision Log as ${decisionLabel(result.decision)}`);
+      const no = result.decision.status === "rejected";
+      toast.success(
+        `Pushed to the Decision Log as ${decisionLabel(result.decision)}${no ? ", turned down" : ""}`
+      );
+    } else if (result.reason === "no-outcome") {
+      setAsked(rfc.id);
+      focusFirstOption(document.getElementById(outcomeBoxId(rfc.id)));
     } else if (result.reason === "already-pushed") {
-      toast.error(`This RFC is in the Decision Log already, as ${decisionLabel(result.existing)}.`);
+      // Pushed when every decided RFC was written as accepted.
+      const wrong = rfc.outcome === "rejected" && result.existing.status === "accepted";
+      toast.error(
+        `This RFC is in the Decision Log already, as ${decisionLabel(result.existing)}${
+          wrong ? ", but as accepted. Reopen it there and turn it down." : "."
+        }`
+      );
     } else {
       toast.error("A decision with this title already exists in the log.");
     }
@@ -424,6 +459,7 @@ export function RfcTrackerClient() {
             status: r.status,
             openedAt: r.openedAt,
             decidedAt: r.decidedAt,
+            outcome: r.outcome,
             decision: r.decision,
             reviewers: r.reviewers,
             commentCount: r.comments.length,
@@ -462,6 +498,7 @@ export function RfcTrackerClient() {
               "Comments",
               "Decision",
               "Description",
+              "Yes or no",
             ],
             rows: rfcs.map((r) => [
               r.title,
@@ -473,6 +510,7 @@ export function RfcTrackerClient() {
               r.comments.length,
               (r.decision ?? "").replace(/\n/g, " "),
               (r.description ?? "").replace(/\n/g, " "),
+              r.status !== "decided" || !r.outcome ? "" : r.outcome === "accepted" ? "Yes" : "No",
             ]),
           }}
           jsonData={rfcs}
@@ -703,8 +741,35 @@ export function RfcTrackerClient() {
                   {/* Decision (only when decided) */}
                   {r.status === "decided" && (
                     <div>
+                      <div id={outcomeBoxId(r.id)} className="mb-3">
+                        <p className="mb-2 text-xs font-medium leading-none text-sub">
+                          Was it a yes or a no?
+                        </p>
+                        <ToggleGroup
+                          label={`Was it a yes or a no? ${r.title}`}
+                          size="sm"
+                          options={OUTCOMES}
+                          value={r.outcome}
+                          onValueChange={(outcome) => {
+                            setAsked(null);
+                            setOutcome(r.id, outcome);
+                          }}
+                          aria-describedby={
+                            asked === r.id && !r.outcome ? `${outcomeBoxId(r.id)}-error` : undefined
+                          }
+                        />
+                        {asked === r.id && !r.outcome && (
+                          <p
+                            id={`${outcomeBoxId(r.id)}-error`}
+                            role="alert"
+                            className="mt-1.5 text-xs text-danger"
+                          >
+                            Say whether it was a yes or a no, then push it.
+                          </p>
+                        )}
+                      </div>
                       <Label htmlFor={`rfc-${r.id}-decision`} className="text-xs text-sub mb-1">
-                        Decision
+                        {r.outcome === "rejected" ? "Why not" : "Decision"}
                       </Label>
                       {/* Commit on blur, not per keystroke: `setDecision` trims,
                           so a keystroke that only adds whitespace produced an
@@ -716,7 +781,11 @@ export function RfcTrackerClient() {
                         id={`rfc-${r.id}-decision`}
                         value={r.decision ?? ""}
                         onCommit={(next) => setDecision(r.id, next)}
-                        placeholder="What was decided and why..."
+                        placeholder={
+                          r.outcome === "rejected"
+                            ? "Why it was turned down..."
+                            : "What was decided and why..."
+                        }
                         rows={3}
                         className="bg-bg border-border text-sm min-h-[80px]"
                         aria-label="Decision text"
@@ -760,6 +829,8 @@ export function RfcTrackerClient() {
 
 /** The pencil a closed edit form hands the focus back to. */
 const editButtonId = (rfcId: string) => `rfc-edit-${rfcId}`;
+/** The box with an RFC's yes or no, which a push without one goes to. */
+const outcomeBoxId = (rfcId: string) => `rfc-outcome-${rfcId}`;
 
 /** What an RFC was opened with, edited in place: the boxes and checks of "New RFC". */
 function RfcEditor({
