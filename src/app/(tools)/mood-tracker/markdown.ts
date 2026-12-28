@@ -46,7 +46,10 @@ export function toMarkdown({
       : `**Average:** ${num(summary.average)} out of 5 over the last ${days} days (${summary.checkIns} check-ins${anon}; ${how}).`
   );
   // In the anonymous mode, one or two people's faces would say who feels what.
-  if (summary.average !== null || mode === "named") {
+  // By name, a pulse too small for its faces is still among the check-ins
+  // counted above, so the table would not add up to them.
+  const faces = MOOD_SCORES.reduce((n, s) => n + summary.distribution[s], 0);
+  if (summary.average !== null || (mode === "named" && faces === summary.checkIns)) {
     lines.push(
       "",
       "| Face | Check-ins |",

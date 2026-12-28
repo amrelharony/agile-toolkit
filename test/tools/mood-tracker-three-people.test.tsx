@@ -99,6 +99,25 @@ describe("fewer than three people", () => {
     expect(await state()).toMatchObject({ distribution: null });
   });
 
+  it("by name: no table of faces that leaves out answers the line above it counts", () => {
+    const two: MoodPulse = {
+      id: "two",
+      date: TODAY,
+      counts: { 1: 2, 2: 0, 3: 0, 4: 0, 5: 0 },
+      source: "facilitator",
+      createdAt: `${TODAY}T09:00:00.000Z`,
+    };
+    setup(checkIns(["ana"]), "named", [two]);
+    expect(exported.markdown).toContain("**Check-ins:** 3 in the last 14 days, 2 of them anon");
+    expect(exported.markdown).not.toContain("| Face |");
+  });
+
+  it("by name: the faces stay when every check-in counted is in them", () => {
+    setup(checkIns(["ana", "ana", "ana"]), "named");
+    expect(exported.markdown).toContain("**Check-ins:** 3 in the last 14 days");
+    expect(exported.markdown).toContain("| 1 Rough | 3 |");
+  });
+
   it.each(["named", "anonymous"] as const)(
     "%s: a pulse of one or two answers shows neither its average nor its faces",
     async (mode) => {
