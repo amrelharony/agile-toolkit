@@ -217,10 +217,10 @@ describe("teamMoodLine", () => {
   it("shows only days with 3 check-ins, named and anonymous together, never names", () => {
     const line = teamMoodLine(
       [entry("2026-11-10", 2), entry("2026-11-10", 2), entry("2026-11-11", 5)],
-      [pulse("2026-11-10", { 1: 1 }), pulse("2026-11-12", { 4: 2 })],
+      [pulse("2026-11-10", { 1: 3 }), pulse("2026-11-12", { 4: 2 })],
       sprint()
     );
-    expect(line).toEqual([{ day: 1, date: "2026-11-10", average: 5 / 3, n: 3 }]);
+    expect(line).toEqual([{ day: 1, date: "2026-11-10", average: 7 / 5, n: 5 }]);
     expect(JSON.stringify(line)).not.toContain("p1");
   });
 
@@ -231,10 +231,10 @@ describe("teamMoodLine", () => {
         entry("2026-11-10", 1, { isPlaceholder: true }),
         entry("2026-11-10", 4),
       ],
-      [pulse("2026-11-10", { 4: 2 }), pulse("2026-11-10", { 1: 9 }, exampleId("p"))],
+      [pulse("2026-11-10", { 4: 3 }), pulse("2026-11-10", { 1: 9 }, exampleId("p"))],
       sprint()
     );
-    expect(line).toEqual([{ day: 1, date: "2026-11-10", average: 4, n: 3 }]);
+    expect(line).toEqual([{ day: 1, date: "2026-11-10", average: 4, n: 4 }]);
   });
 
   it("is empty without a sprint", () => {

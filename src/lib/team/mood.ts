@@ -7,7 +7,8 @@
  * A check-in is either a person's own (a `MoodEntry`: named, one per person
  * per day) or one answer in an anonymous pulse (a `MoodPulse`: how many
  * picked each face on a day, from a vote room or counted by hand, never
- * who). Both count the same: the average is the mean of every check-in.
+ * who). Both count the same: the average is the mean of every check-in, and
+ * there is one only when at least three people gave them (MOOD_MIN_PEOPLE).
  * Note-first placeholder rows from older builds and example rows are left
  * out everywhere.
  */
@@ -47,10 +48,17 @@ export const LOW_MOOD_DAYS = 3;
 /** The days the page and `list_state` look back over by default. */
 export const MOOD_WINDOW_DAYS = 14;
 
+/**
+ * People a team average takes. Counting check-ins alone let one person's
+ * three days read as the team's mood, which in the anonymous mode shows
+ * how that person feels.
+ */
+export const MOOD_MIN_PEOPLE = MIN_SAMPLE.anonymous;
+
 export const MOOD_NOTE_MAX = 500;
 
 export interface MoodWindow {
-  /** Mean score (1–5) to one decimal; null below MIN_SAMPLE.average check-ins. */
+  /** Mean score (1–5) to one decimal; null from fewer than MOOD_MIN_PEOPLE people. */
   average: number | null;
   /** Check-ins in the window: named ones plus anonymous pulse answers. */
   checkIns: number;
@@ -93,6 +101,15 @@ export function realPulses(
   );
 }
 
+/**
+ * Whether a pulse has the answers a team average takes. The page never saves
+ * a smaller one, but an import or an agent can: its faces are one or two
+ * people's, so they are shown nowhere and counted in no total they could be
+ * worked out from.
+ */
+export const isTeamPulse = (p: Pick<MoodPulse, "counts">): boolean =>
+  pulseTotal(p) >= MOOD_MIN_PEOPLE;
+
 /** Sum and count of every check-in dated `start` to `end` (YYYY-MM-DD, both included). */
 function tally(
   entries: readonly MoodEntry[],
@@ -104,6 +121,8 @@ function tally(
   let named = 0;
   let anonymous = 0;
   const people = new Set<string>();
+  // Nobody knows who answered two pulses, so only the biggest one counts people.
+  let biggestPulse = 0;
   const distribution: Record<MoodScore, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   for (const m of entries) {
     const day = dayOf(m.date);
@@ -116,6 +135,7 @@ function tally(
   for (const p of pulses) {
     const day = dayOf(p.date);
     if (!day || day < start || day > end) continue;
+    biggestPulse = Math.max(biggestPulse, pulseTotal(p));
     for (const s of MOOD_SCORES) {
       const n = whole(p.counts[s]);
       sum += s * n;
@@ -123,10 +143,61 @@ function tally(
       distribution[s] += n;
     }
   }
-  return { sum, named, anonymous, n: named + anonymous, people: people.size, distribution };
+  return {
+    sum,
+    named,
+    anonymous,
+    n: named + anonymous,
+    people: people.size,
+    /** Different people for certain: those named, or the answers of one pulse. */
+    atLeast: Math.max(people.size, biggestPulse),
+    distribution,
+  };
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * What a window quotes. No average from fewer than MOOD_MIN_PEOPLE people;
+ * then its check-ins include the pulses too small to count (`isTeamPulse`),
+ * so the page can say they are too few.
+ */
+function windowOf(
+  named: readonly MoodEntry[],
+  pulses: readonly MoodPulse[],
+  start: string,
+  end: string
+) {
+  const team = pulses.filter(isTeamPulse);
+  const t = tally(named, team, start, end);
+  const average = t.atLeast >= MOOD_MIN_PEOPLE ? round1(t.sum / t.n) : null;
+  const counted = average === null ? pulses : team;
+  const { n, anonymous } = tally(named, counted, start, end);
+  const quoted: MoodWindow = {
+    average,
+    checkIns: n,
+    people: t.people,
+    ...(anonymous > 0 ? { anonymous } : {}),
+  };
+  return { quoted, counted, distribution: t.distribution };
+}
+
+/**
+ * Why a window with check-ins has no average, after how the page counts
+ * them: "3 check-ins, all from one person: a team average needs three
+ * people." Null when there is an average, or nothing to average.
+ */
+export function moodShortfall(w: MoodWindow, counted: string): string | null {
+  if (w.average !== null || w.checkIns === 0) return null;
+  const from = w.anonymous
+    ? "perhaps from fewer than three people"
+    : w.people === 1
+      ? w.checkIns === 1
+        ? "from one person"
+        : "all from one person"
+      : "from two people";
+  return `${counted}, ${from}: a team average needs three people.`;
+}
 
 /**
  * Mood from the check-ins dated `start` to `end` (YYYY-MM-DD, both
@@ -138,13 +209,7 @@ export function moodDuring(
   end: string,
   pulses?: readonly MoodPulse[]
 ): MoodWindow {
-  const t = tally(realEntries(entries), realPulses(pulses), start, end);
-  return {
-    average: t.n >= MIN_SAMPLE.average ? round1(t.sum / t.n) : null,
-    checkIns: t.n,
-    people: t.people,
-    ...(t.anonymous > 0 ? { anonymous: t.anonymous } : {}),
-  };
+  return windowOf(realEntries(entries), realPulses(pulses), start, end).quoted;
 }
 
 export interface MoodSummary extends MoodWindow {
@@ -161,7 +226,7 @@ export interface MoodReadOptions {
 
 /**
  * The Mood Tracker headline (the page and `tool.mood_tracker.list_state`):
- * the window's average, from MIN_SAMPLE.average check-ins, the same number
+ * the window's average, from three people or more, the same number
  * `moodDuring` gives the retro and Sprint Comparison, plus the faces picked
  * and how many days had check-ins.
  */
@@ -176,16 +241,9 @@ export function moodSummary(
     ? (entries ?? []).filter((m) => m && !m.isPlaceholder && isMoodScore(m.score))
     : realEntries(entries);
   const anon = realPulses(pulses, { includeExamples });
-  const t = tally(named, anon, start, end);
-  const daily = dailyMood(named, anon, windowDays(start, end));
-  return {
-    average: t.n >= MIN_SAMPLE.average ? round1(t.sum / t.n) : null,
-    checkIns: t.n,
-    people: t.people,
-    ...(t.anonymous > 0 ? { anonymous: t.anonymous } : {}),
-    distribution: t.distribution,
-    days: daily.filter((d) => d.n > 0).length,
-  };
+  const { quoted, counted, distribution } = windowOf(named, anon, start, end);
+  const days = windowDays(start, end).filter((d) => tally(named, counted, d, d).n > 0).length;
+  return { ...quoted, distribution, days };
 }
 
 /** Every day from `start` to `end`, oldest first (at most a year, so a typo can't hang a page). */
@@ -212,14 +270,14 @@ export interface DailyMood {
   n: number;
 }
 
-/** The team's mean mood per day (named and anonymous check-ins alike). */
+/** The team's mean mood per day (named and anonymous check-ins alike, `isTeamPulse`). */
 export function dailyMood(
   entries: readonly MoodEntry[] | undefined,
   pulses: readonly MoodPulse[] | undefined,
   days: readonly string[]
 ): DailyMood[] {
   const named = Array.isArray(entries) ? entries : [];
-  const anon = Array.isArray(pulses) ? pulses : [];
+  const anon = Array.isArray(pulses) ? pulses.filter(isTeamPulse) : [];
   return days.map((date) => {
     const t = tally(named, anon, date, date);
     return { date, average: t.n > 0 ? t.sum / t.n : null, n: t.n };
@@ -515,9 +573,9 @@ export function checkPulseCounts(
   return { ok: true, counts: out, total };
 }
 
-/** A pulse's mean face, or null with no answers. */
+/** A pulse's mean face, or null from too few answers (`isTeamPulse`). */
 export function pulseAverage(p: Pick<MoodPulse, "counts">): number | null {
+  if (!isTeamPulse(p)) return null;
   const n = pulseTotal(p);
-  if (n === 0) return null;
   return MOOD_SCORES.reduce((sum, s) => sum + s * whole(p.counts[s]), 0) / n;
 }

@@ -752,7 +752,9 @@ describe("export", () => {
 describe("Ask Amr: a card for the mood", () => {
   it("reads the team's average mood only, and says when there isn't enough", () => {
     const today = todayLocalISO();
-    expect(moodLine(teamMood([], [], today))).toContain("Not enough Mood Tracker check-ins");
+    expect(moodLine(teamMood([], [], today))).toContain(
+      "Fewer than three people have checked in on the Mood Tracker"
+    );
     const pulses = [0, 1, 2].map((d) => ({
       id: `moodPulse_${d}`,
       date: addDays(today, -d),

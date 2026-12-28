@@ -8,11 +8,11 @@
  * the panel can mute it.
  */
 
-import { needMore } from "@/lib/analytics/min-sample";
 import { fmt, plural } from "@/lib/charts/chart-text";
 import { GOAL_OUTCOME_LABEL } from "@/lib/sprints/goal-doc";
 import { SAY_DO_GRADE_LABEL } from "@/lib/sprints/metrics";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
+import { moodShortfall } from "@/lib/team/mood";
 import type { RetroFacts } from "@/lib/retro/facts";
 import type { SprintGoalOutcome } from "@/lib/stores/workspace-types";
 
@@ -151,10 +151,10 @@ function moodLine(f: RetroFacts): Omit<FactLine, "href" | "tool"> {
   const base = { key: "mood" as const, label: "Mood" };
   if (checkIns === 0) return { ...base, sentence: "No mood check-ins this sprint.", missing: true };
   if (average === null) {
-    const more = needMore(checkIns, "average");
+    const counted = `${plural(checkIns, "mood check-in")} this sprint`;
     return {
       ...base,
-      sentence: `Only ${plural(checkIns, "mood check-in")} this sprint: ${fmt(more)} more before an average means much.`,
+      sentence: moodShortfall(f.mood, counted) ?? `${counted}, without an average.`,
       missing: true,
     };
   }

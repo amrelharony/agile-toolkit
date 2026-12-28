@@ -99,10 +99,12 @@ function roundRow(r: PsychSafetyRound) {
           n: q.n,
           mean: round2(q.mean),
           adjusted: round2(q.adjusted),
+          ends: q.ends,
         }))
       : null,
     lowestQuestionId: result?.lowest ?? null,
     withheld: result?.withheld ?? null,
+    split: result?.split ?? null,
     readOnly: r.source === "legacy",
   };
 }
@@ -150,7 +152,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the psychological-safety survey as the page shows it: rounds of counts, never answers per person, and no benchmark. Returns {exists, minResponses (5), questions: {id q1-q7, text, reversed}[], scale: {value 1-5, label}[], rounds: {id, name, date, sprintId|null, source: room|facilitator|legacy, responses, teamScore (1-5, the reverse-scored mean of the statements that show)|null, statementsCovered (how many of the 7 the team score covers; say so when it is fewer)|null, perQuestion: {id, n, mean (raw 1-5)|null, adjusted (reverse-scored; higher is safer)|null}[]|null, lowestQuestionId|null, withheld: string[]|null, readOnly}[] oldest first (results are null below 5 responses; a question below 5 answers is withheld), latestId, previousId, comparison: {delta (the mean change over the statements both rounds show, so a withheld one never moves it), common: string[] (those statements), perQuestion: {id, delta}[], anomaly (a question fell by more than 0.5), dropped: string[]}|null (latest vs previous, both from 5 responses), totalResponses (all rounds), teamScore, perQuestion, lowestQuestionId (the latest round's), delta, anomaly}.",
+    "Summarise the psychological-safety survey as the page shows it: rounds of counts, never answers per person, and no benchmark. Returns {exists, minResponses (5), questions: {id q1-q7, text, reversed}[], scale: {value 1-5, label}[], rounds: {id, name, date, sprintId|null, source: room|facilitator|legacy, responses, teamScore (1-5, the reverse-scored mean of the statements that show)|null, statementsCovered (how many of the 7 the team score covers; say so when it is fewer)|null, perQuestion: {id, n, mean (raw 1-5)|null, adjusted (reverse-scored; higher is safer)|null, ends: {safe, middle, unsafe: how many answered at each end, reverse scoring applied}|null}[]|null, lowestQuestionId|null, withheld: string[]|null, split: string[]|null (statements with a third or more of the answers at each end: say people are far apart there, never only the average), readOnly}[] oldest first (results are null below 5 responses; a question below 5 answers is withheld), latestId, previousId, comparison: {delta (the mean change over the statements both rounds show, so a withheld one never moves it), common: string[] (those statements), perQuestion: {id, delta}[], anomaly (a question fell by more than 0.5), dropped: string[]}|null (latest vs previous, both from 5 responses), totalResponses (all rounds), teamScore, perQuestion, lowestQuestionId (the latest round's), delta, anomaly}.",
   paramsSchema: z.object({}),
   handler: async () => summarize(await browserStore.getDoc()),
   mcpHandler: async (_params, ctx) => summarize(await serverStore(ctx.userId).getDoc()),

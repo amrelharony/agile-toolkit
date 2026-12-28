@@ -54,11 +54,14 @@ import {
   checkInFor,
   dailyMood,
   isMoodScore,
+  isTeamPulse,
   lastDays,
   lowMoodStreak,
   moodDateProblem,
   moodMode,
   moodQuestionnaire,
+  MOOD_MIN_PEOPLE,
+  moodShortfall,
   moodSummary,
   moodTrackerDoc,
   pulseCountsFromResult,
@@ -178,9 +181,10 @@ export function MoodTrackerClient() {
   const daily = useMemo(() => dailyMood(named, anon, days), [named, anon, days]);
   // In the anonymous mode the views by day are team level: a day shows from
   // MIN_SAMPLE.anonymous check-ins, so one kept from before the switch is never one person's.
+  // Without an average for the window (fewer than three people), no day has one either.
   const shownDaily = useMemo(
-    () => (mode === "anonymous" ? teamLevelDays(daily) : daily),
-    [mode, daily]
+    () => (summary.average === null ? [] : mode === "anonymous" ? teamLevelDays(daily) : daily),
+    [summary.average, mode, daily]
   );
   const streak = useMemo(
     () => lowMoodStreak(entries, pulses, today, { includeExamples: preview }),
@@ -208,6 +212,10 @@ export function MoodTrackerClient() {
   // The tile, the sentence and the test under the chart give the one answer.
   const trend = moodTrend(mk);
   const dailyText = useMemo(() => dailyMoodText(series), [series]);
+  const shortfall = moodShortfall(
+    summary,
+    `${summary.checkIns} ${summary.checkIns === 1 ? "check-in" : "check-ins"}`
+  );
   const verdict = moodVerdict(summary, streak, { days: MOOD_WINDOW_DAYS, trend, mode });
 
   /* ── Writes ─────────────────────────────────────────────────────────── */
@@ -345,11 +353,13 @@ export function MoodTrackerClient() {
         e.note ?? "",
       ]);
       // The page counts the pulses in this mode too: a row for each answer.
-      const byPulse = anon.flatMap((p) =>
-        MOOD_SCORES.flatMap((s) =>
-          Array.from({ length: p.counts[s] || 0 }, () => [p.date, "Anonymous", s, ""])
-        )
-      );
+      const byPulse = anon
+        .filter(isTeamPulse)
+        .flatMap((p) =>
+          MOOD_SCORES.flatMap((s) =>
+            Array.from({ length: p.counts[s] || 0 }, () => [p.date, "Anonymous", s, ""])
+          )
+        );
       return {
         headers: ["Date", "Member", "Score", "Note"],
         rows: [...byName, ...byPulse].sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
@@ -444,7 +454,7 @@ export function MoodTrackerClient() {
           unit={summary.average === null ? undefined : "/5"}
           hint={
             summary.average === null && summary.checkIns > 0
-              ? `Needs ${MIN_SAMPLE.average} check-ins`
+              ? `Needs ${MOOD_MIN_PEOPLE} people`
               : undefined
           }
         />
@@ -456,7 +466,9 @@ export function MoodTrackerClient() {
           value={trend === "none" ? "Not clear" : (trend ?? "—")}
           hint={
             trend === null
-              ? `Needs ${MIN_SAMPLE.trend} days with check-ins`
+              ? shortfall
+                ? `Needs ${MOOD_MIN_PEOPLE} people`
+                : `Needs ${MIN_SAMPLE.trend} days with check-ins`
               : trend === "none"
                 ? "No steady rise or fall"
                 : `Over the last ${MOOD_WINDOW_DAYS} days`
@@ -611,68 +623,61 @@ export function MoodTrackerClient() {
             ) : (
               <AmrBeside picture={AMR_NOTHING_YET}>
                 <p className="text-sm text-sub">
-                  No check-ins in the last {MOOD_WINDOW_DAYS} days.
+                  {summary.checkIns === 0
+                    ? `No check-ins in the last ${MOOD_WINDOW_DAYS} days.`
+                    : (shortfall ??
+                      `No day in the last ${MOOD_WINDOW_DAYS} has ${MIN_SAMPLE.anonymous} check-ins, so none is shown on its own.`)}
                 </p>
               </AmrBeside>
             )}
-            {summary.average === null && summary.checkIns > 0 && (
-              <NotEnoughData
-                // Amr already stands above when the last days have no check-ins.
-                amr={series.length > 0}
-                className="mt-3"
-                have={summary.checkIns}
-                need="average"
-                unit={["check-in", "check-ins"]}
-                action="Log"
-                what="the team's average"
-              />
-            )}
-            <AdvancedAnalysis className="mt-4" summary="Advanced analysis: shifts and the trend">
-              {enoughData(values.length, "changePoint") ? (
-                shifts.length > 0 ? (
-                  <ul className="space-y-1 text-sm text-text">
-                    {shifts.map((s) => (
-                      <li key={s.index}>
-                        The daily average {changeText(s)} around{" "}
-                        {series[s.index] ? shortDay(series[s.index].date) : "—"} (change-point
-                        test).
-                      </li>
-                    ))}
-                  </ul>
+            {!shortfall && (
+              <AdvancedAnalysis className="mt-4" summary="Advanced analysis: shifts and the trend">
+                {enoughData(values.length, "changePoint") ? (
+                  shifts.length > 0 ? (
+                    <ul className="space-y-1 text-sm text-text">
+                      {shifts.map((s) => (
+                        <li key={s.index}>
+                          The daily average {changeText(s)} around{" "}
+                          {series[s.index] ? shortDay(series[s.index].date) : "—"} (change-point
+                          test).
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-sub">
+                      No clear lasting shift in the daily average (change-point test).
+                    </p>
+                  )
                 ) : (
-                  <p className="text-sm text-sub">
-                    No clear lasting shift in the daily average (change-point test).
+                  <NotEnoughData
+                    have={values.length}
+                    need="changePoint"
+                    unit={["day with check-ins", "days with check-ins"]}
+                    action="Log"
+                    what="lasting shifts"
+                  />
+                )}
+                {mk ? (
+                  <p className="text-sm text-text">
+                    The daily average is{" "}
+                    {mk.significant
+                      ? mk.trend === "up"
+                        ? "rising"
+                        : "falling"
+                      : "not clearly moving"}{" "}
+                    (Mann-Kendall, {pText(mk.pValue, 3)}).
                   </p>
-                )
-              ) : (
-                <NotEnoughData
-                  have={values.length}
-                  need="changePoint"
-                  unit={["day with check-ins", "days with check-ins"]}
-                  action="Log"
-                  what="lasting shifts"
-                />
-              )}
-              {mk ? (
-                <p className="text-sm text-text">
-                  The daily average is{" "}
-                  {mk.significant
-                    ? mk.trend === "up"
-                      ? "rising"
-                      : "falling"
-                    : "not clearly moving"}{" "}
-                  (Mann-Kendall, {pText(mk.pValue, 3)}).
-                </p>
-              ) : (
-                <NotEnoughData
-                  have={values.length}
-                  need="trend"
-                  unit={["day with check-ins", "days with check-ins"]}
-                  action="Log"
-                  what="the trend (Mann-Kendall)"
-                />
-              )}
-            </AdvancedAnalysis>
+                ) : (
+                  <NotEnoughData
+                    have={values.length}
+                    need="trend"
+                    unit={["day with check-ins", "days with check-ins"]}
+                    action="Log"
+                    what="the trend (Mann-Kendall)"
+                  />
+                )}
+              </AdvancedAnalysis>
+            )}
           </SectionCard>
         )}
 

@@ -88,6 +88,8 @@ describe("tool.mood_tracker.list_state", () => {
     s.upsertMoodEntry(mood({ id: "m1", memberId: "alice", score: 5 }));
     s.upsertMoodEntry(mood({ id: "m2", memberId: "alice", score: 3, date: yesterday }));
     s.upsertMoodEntry(mood({ id: "m3", memberId: "bob", score: 4 }));
+    // A third person: a team average needs three.
+    s.upsertMoodEntry(mood({ id: "m5", memberId: "dan", score: 4 }));
     // placeholder — excluded from total/average/distribution
     s.upsertMoodEntry(mood({ id: "m4", memberId: "carol", score: 3, isPlaceholder: true }));
 
@@ -97,8 +99,8 @@ describe("tool.mood_tracker.list_state", () => {
       distribution: Record<string, number>;
       byMember: { memberId: string; name: string; average: number; count: number }[];
     };
-    expect(r.total).toBe(3); // placeholder excluded
-    expect(r.average).toBe(4); // (5+3+4)/3
+    expect(r.total).toBe(4); // placeholder excluded
+    expect(r.average).toBe(4); // (5+3+4+4)/4
     expect(r.distribution["5"]).toBe(1);
     expect(r.distribution["3"]).toBe(1); // placeholder's 3 not counted
     expect(r.byMember.find((m) => m.memberId === "alice")).toMatchObject({

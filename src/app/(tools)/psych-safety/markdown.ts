@@ -5,6 +5,8 @@ import {
   coveredLabel,
   questionLabel,
   roundResult,
+  splitLabel,
+  splitText,
 } from "@/lib/psych-safety/instrument";
 
 /** "18 Oct 2026" */
@@ -35,8 +37,8 @@ const SOURCE: Record<PsychSafetyRound["source"], string> = {
 /**
  * The survey as Markdown, for the team channel or a retro page: the
  * verdict, the round shown (each statement's score, reverse scoring
- * applied, against the round it is compared with), and every round's team
- * score. Counts and averages only: nothing per person.
+ * applied, and how many answered at each end, against the round it is
+ * compared with), and every round's team score. Counts and averages only: nothing per person.
  */
 export function toMarkdown(
   rounds: readonly PsychSafetyRound[],
@@ -74,17 +76,23 @@ export function toMarkdown(
     );
   } else {
     const covers = coveredLabel(result);
+    const split = splitText(result);
     lines.push(
       `**Team score:** ${num(result.teamScore)}/5 (the mean of the statements' scores${covers ? `, over ${covers}: the others are withheld` : ""}; the three worded negatively count 6 − the answer)`,
       "",
-      `| Statement | Reverse-scored | Answers | Mean answer | Score |${other ? ` vs ${cell(other.name)} |` : ""}`,
-      `|---|---|---:|---:|---:|${other ? "---:|" : ""}`,
+      `| Statement | Reverse-scored | Answers | Mean answer | Score | Safe / middle / unsafe end |${other ? ` vs ${cell(other.name)} |` : ""}`,
+      `|---|---|---:|---:|---:|---:|${other ? "---:|" : ""}`,
       ...result.perQuestion.map((q) => {
         const delta = cmp?.perQuestion.find((x) => x.id === q.id)?.delta;
         const score = q.adjusted === null ? "Withheld" : num(q.adjusted);
-        return `| ${questionLabel(q.id)}. ${cell(q.text)} | ${q.reversed ? "Yes" : "No"} | ${q.n} | ${num(q.mean)} | ${score} |${other ? ` ${signed(delta)} |` : ""}`;
+        const ends = q.ends ? `${q.ends.safe} / ${q.ends.middle} / ${q.ends.unsafe}` : "—";
+        return `| ${questionLabel(q.id)}. ${cell(q.text)} | ${q.reversed ? "Yes" : "No"} | ${q.n} | ${num(q.mean)} | ${score} | ${ends} |${other ? ` ${signed(delta)} |` : ""}`;
       })
     );
+    // The verdict above already says it of the latest round.
+    if (split && !(verdict && round === rounds[rounds.length - 1])) {
+      lines.push("", `${split[0].toUpperCase()}${split.slice(1)}.`);
+    }
     if (cmp?.anomaly) {
       lines.push(
         "",
@@ -101,8 +109,8 @@ export function toMarkdown(
     "|---|---|---:|---:|",
     ...rounds.map((r) => {
       const res = roundResult(r);
-      const covers = coveredLabel(res);
-      return `| ${cell(r.name)} | ${cell(r.date)} | ${r.responses} | ${res ? `${num(res.teamScore)}${covers ? ` (${covers})` : ""}` : "—"} |`;
+      const notes = [coveredLabel(res), splitLabel(res)].filter(Boolean).join("; ");
+      return `| ${cell(r.name)} | ${cell(r.date)} | ${r.responses} | ${res ? `${num(res.teamScore)}${notes ? ` (${notes})` : ""}` : "—"} |`;
     })
   );
   return `${lines.join("\n")}\n`;

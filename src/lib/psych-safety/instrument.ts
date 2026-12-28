@@ -87,6 +87,14 @@ export const PSYCH_SAFETY_SCALE: VoteScale = {
 /** Answers a round needs before any result shows (and a question before its own). */
 export const PSYCH_SAFETY_MIN_RESPONSES = MIN_SAMPLE.psychSafety;
 
+/**
+ * The share of a statement's answers at each end, the safe one and the
+ * unsafe one, from which people read as far apart on it: a third. Four at
+ * each end average 3, exactly like eight in the middle, so the score alone
+ * hides it.
+ */
+export const SPLIT_SHARE = 1 / 3;
+
 /** A question's mean falling by more than this between two rounds is an anomaly. */
 export const ANOMALY_DROP = 0.5;
 
@@ -294,6 +302,16 @@ export function roundsOf(log: PsychSafetyLog | undefined | null): PsychSafetyRou
     .map(({ r }) => r);
 }
 
+/** A statement's answers by what they mean, reverse scoring applied. */
+export interface AnswerEnds {
+  /** Scored 4 or 5. */
+  safe: number;
+  /** Scored 3: neither agree nor disagree. */
+  middle: number;
+  /** Scored 1 or 2. */
+  unsafe: number;
+}
+
 export interface QuestionResult {
   id: PsychSafetyQuestionId;
   text: string;
@@ -304,6 +322,8 @@ export interface QuestionResult {
   mean: number | null;
   /** Mean score after reverse scoring (higher is safer); null when withheld. */
   adjusted: number | null;
+  /** How many answered at each end and between; null when withheld. */
+  ends: AnswerEnds | null;
 }
 
 export interface RoundResult {
@@ -321,6 +341,38 @@ export interface RoundResult {
   lowest: PsychSafetyQuestionId | null;
   /** Questions with too few answers to show. */
   withheld: PsychSafetyQuestionId[];
+  /** Questions people are far apart on (SPLIT_SHARE at each end). */
+  split: PsychSafetyQuestionId[];
+}
+
+/** Whether people are far apart on a statement: SPLIT_SHARE of the answers at each end. */
+export function isSplit(q: Pick<QuestionResult, "ends">): boolean {
+  if (!q.ends) return false;
+  const { safe, middle, unsafe } = q.ends;
+  // 2 of 6 is a third: a float a hair under it still counts.
+  const enough = (safe + middle + unsafe) * SPLIT_SHARE - 1e-9;
+  return safe >= enough && unsafe >= enough;
+}
+
+/**
+ * Where people are far apart, as every reader of a round says it after its
+ * score, or null: "people are far apart on 7 statements: half answered at
+ * the safe end and half at the unsafe end".
+ */
+export function splitText(result: Pick<RoundResult, "perQuestion" | "split">): string | null {
+  const { split } = result;
+  if (split.length === 0) return null;
+  const on =
+    split.length === 1
+      ? `“${questionMeta(split[0])?.text}”`
+      : `${split.length} statements${split.length < PSYCH_SAFETY_QUESTIONS.length ? ` (${split.map(questionLabel).join(", ")})` : ""}`;
+  const halves = result.perQuestion
+    .filter((q) => split.includes(q.id))
+    .every((q) => q.ends?.middle === 0 && q.ends.safe === q.ends.unsafe);
+  const share = halves
+    ? "half answered at the safe end and half at the unsafe end"
+    : "at least a third answered at the safe end and at least a third at the unsafe end";
+  return `people are far apart on ${on}: ${share}`;
 }
 
 /**
@@ -335,9 +387,19 @@ export function roundResult(r: PsychSafetyRound | null | undefined): RoundResult
     const c = r.counts?.[q.id];
     const n = countsTotal(c);
     if (!c || n < PSYCH_SAFETY_MIN_RESPONSES) {
-      return { id: q.id, text: q.text, reversed: q.reversed, n, mean: null, adjusted: null };
+      return {
+        id: q.id,
+        text: q.text,
+        reversed: q.reversed,
+        n,
+        mean: null,
+        adjusted: null,
+        ends: null,
+      };
     }
     const mean = c.reduce((sum, k, i) => sum + whole(k) * (i + 1), 0) / n;
+    const agree = whole(c[3]) + whole(c[4]);
+    const disagree = whole(c[0]) + whole(c[1]);
     return {
       id: q.id,
       text: q.text,
@@ -345,6 +407,11 @@ export function roundResult(r: PsychSafetyRound | null | undefined): RoundResult
       n,
       mean,
       adjusted: adjusted(mean, q.reversed),
+      ends: {
+        safe: q.reversed ? disagree : agree,
+        middle: whole(c[2]),
+        unsafe: q.reversed ? agree : disagree,
+      },
     };
   });
   const shown = perQuestion.filter((q) => q.adjusted !== null);
@@ -363,6 +430,7 @@ export function roundResult(r: PsychSafetyRound | null | undefined): RoundResult
     perQuestion,
     lowest: lowest?.id ?? null,
     withheld: perQuestion.filter((q) => q.adjusted === null).map((q) => q.id),
+    split: perQuestion.filter(isSplit).map((q) => q.id),
   };
 }
 
@@ -372,6 +440,12 @@ export function coveredLabel(
 ): string | null {
   if (!result || result.covered >= PSYCH_SAFETY_QUESTIONS.length) return null;
   return `${result.covered} of ${PSYCH_SAFETY_QUESTIONS.length} statements`;
+}
+
+/** "far apart on 7 statements" for a round where people are; null otherwise. */
+export function splitLabel(result: Pick<RoundResult, "split"> | null | undefined): string | null {
+  const n = result?.split.length ?? 0;
+  return n > 0 ? `far apart on ${n} ${n === 1 ? "statement" : "statements"}` : null;
 }
 
 /**

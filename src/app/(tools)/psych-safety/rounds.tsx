@@ -4,7 +4,12 @@ import { Trash2 } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
 import { fmt } from "@/lib/charts/chart-text";
 import type { PsychSafetyRound, Sprint } from "@/lib/stores/workspace-types";
-import { ROUND_NAME_MAX, roundDateProblem, roundResult } from "@/lib/psych-safety/instrument";
+import {
+  ROUND_NAME_MAX,
+  roundDateProblem,
+  roundResult,
+  splitLabel,
+} from "@/lib/psych-safety/instrument";
 import { DayField } from "../health-check/day-field";
 import { NameField } from "../health-check/name-field";
 
@@ -28,7 +33,8 @@ export interface RoundListProps {
 
 /**
  * Every round, newest first: its name and day edited in place, how it was
- * taken, how many answered, its team score (from five responses), and
+ * taken, how many answered, its team score (from five responses) and on how
+ * many statements people are far apart, and
  * Delete with Undo. The legacy round (the answer sheets kept before
  * rounds) is read-only. A day is kept when the field is left, not as it
  * is typed: the list is sorted by it, so a half-typed year would move the
@@ -69,7 +75,9 @@ export function RoundList({
                 {sprint ? ` · ${sprint.name}` : ""}
                 {" · "}
                 {result && result.teamScore !== null
-                  ? `team score ${fmt(result.teamScore)}/5`
+                  ? `team score ${fmt(result.teamScore)}/5${
+                      splitLabel(result) ? `, ${splitLabel(result)}` : ""
+                    }`
                   : "too few responses to show"}
               </p>
             </div>

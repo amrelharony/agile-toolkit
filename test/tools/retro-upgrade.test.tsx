@@ -602,10 +602,10 @@ describe("the facts as sentences", () => {
     ).toEqual(["goal", "sayDo", "burndown", "mood", "followThrough", "kudos"]);
   });
 
-  it("holds back an average mood below three check-ins", () => {
+  it("holds back an average mood below three people", () => {
     const few = { ...base, mood: { average: null, checkIns: 2, people: 2 } };
     expect(sentence(few, "mood")).toBe(
-      "Only 2 mood check-ins this sprint: 1 more before an average means much."
+      "2 mood check-ins this sprint, from two people: a team average needs three people."
     );
   });
 
@@ -997,7 +997,7 @@ describe("the facts panel", () => {
       "2 impediments raised during the sprint: 1 resolved by its last day, 1 still open."
     );
     expect(text).toContain(
-      "Only 2 mood check-ins this sprint: 1 more before an average means much."
+      "2 mood check-ins this sprint, from two people: a team average needs three people."
     );
     expect(text).toContain("1 of 2 actions from the last retro done (50%), 1 still open.");
     expect(text).toContain("2 kudos given during the sprint");
@@ -1011,7 +1011,7 @@ describe("the facts panel", () => {
     );
     // The export carries the sprint and the facts.
     expect(exported.markdown).toMatch(/^# Retro — Sprint 12 — /);
-    expect(exported.markdown).toContain("- **Mood:** Only 2 mood check-ins this sprint");
+    expect(exported.markdown).toContain("- **Mood:** 2 mood check-ins this sprint");
   });
 
   it("says a fact has no data rather than showing zeros", () => {

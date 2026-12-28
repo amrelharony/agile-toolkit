@@ -51,7 +51,7 @@ export function moodLine(mood: TeamMood): string {
   if (mood.average === null) {
     return mood.lowDays >= 3
       ? `The team's mood has been low for ${mood.lowDays} days in a row.`
-      : `Not enough Mood Tracker check-ins in the last ${MOOD_WINDOW_DAYS} days to go on: Amr picks a light card.`;
+      : `Fewer than three people have checked in on the Mood Tracker in the last ${MOOD_WINDOW_DAYS} days, so there is no team mood to go on: Amr picks a light card.`;
   }
   const rounded = Math.round(mood.average);
   const label = isMoodScore(rounded) ? MOOD_LABELS[rounded].toLowerCase() : "";
