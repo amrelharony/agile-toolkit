@@ -58,6 +58,7 @@ export const GUIDES: ToolGuide[] = [
       "Whenever the SLI misses its target, use Log a burn event: pick the SLO, the Date and the Error minutes, then click Log burn. If only some requests failed, set Share failing (%): 30 minutes at 20% uses 6 minutes of the budget. Delete a wrong entry in the Burn log, with Undo.",
       "Check the SLO snapshot for Budget, minutes consumed and % Remaining in the rolling window, the Burn rate, and when the budget runs out or comes back.",
       "Agree in advance what happens when a budget is at risk or burned, such as pausing risky releases until it recovers.",
+      "When one incident used a fifth of the budget or more, the snapshot names it. Review that incident, also while the budget lasts.",
     ],
     tips: [
       "Start with a target slightly below what you achieve today. 100% is never the right target.",
@@ -76,8 +77,15 @@ export const GUIDES: ToolGuide[] = [
       {
         name: "Budget status",
         values: [
-          { value: "Healthy", meaning: "50% or more of the budget left" },
-          { value: "At risk", meaning: "less than 50% left" },
+          { value: "Healthy", meaning: "half or more left, and at the last 7 days' pace it lasts" },
+          {
+            value: "Under half left",
+            meaning: "less than half left, but at the last 7 days' pace it lasts: no alert",
+          },
+          {
+            value: "At risk",
+            meaning: "at the last 7 days' pace it runs out, however much is left now",
+          },
           { value: "Budget burned", meaning: "nothing left" },
           { value: "No error budget", meaning: "a 100% target allows no errors" },
         ],

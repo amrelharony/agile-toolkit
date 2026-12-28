@@ -22,7 +22,13 @@ import { registry } from "../registry";
 import { countWords, detailLine, percentWords, quotedWords } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
-import { budgetMinutes, budgetState, windowOf, WINDOW_DAYS_MAX } from "@/lib/slo/budget";
+import {
+  budgetMinutes,
+  budgetState,
+  budgetStatus,
+  windowOf,
+  WINDOW_DAYS_MAX,
+} from "@/lib/slo/budget";
 import { latestCheckInDay } from "@/lib/okrs/progress";
 import { isIsoDate } from "@/lib/sprints/calendar";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -70,6 +76,8 @@ function summarize(doc: SloBuilder | null) {
       burnRateWindow: s.average.rate === null ? null : round2(s.average.rate),
       runsOutOn: s.runsOutOn,
       recoversOn: s.recoversOn,
+      status: budgetStatus(s).label,
+      largestIncident: s.biggest && { date: s.biggest.on, budgetPct: Math.round(s.biggest.pct) },
     };
   });
   return {
@@ -88,7 +96,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise SLOs + error-budget burn. Returns {exists, sloCount, burnCount, slos, perSlo: {sloId, name, target, windowDays, budgetMinutes, burnedMinutes, budgetRemainingMinutes, budgetBurnedPct, burnedMinutesAllTime, burnRate7d, burnRateWindow, runsOutOn, recoversOn}[]}. burnedMinutes counts the SLO's rolling window only (the last windowDays days), as the page does; burnedMinutesAllTime counts everything. A burn rate of 1 uses the whole budget in one window; runsOutOn is the date the budget runs out at the last 7 days' pace (null when it lasts), recoversOn the date a burned budget has room again with no new errors. budgetBurnedPct is burnedMinutes / budgetMinutes as a fraction (0.5 = half, above 1 = overspent); with a zero budget (target 1) it is 1 once any minute is burned, else 0.",
+    "Summarise SLOs + error-budget burn. Returns {exists, sloCount, burnCount, slos, perSlo: {sloId, name, target, windowDays, budgetMinutes, burnedMinutes, budgetRemainingMinutes, budgetBurnedPct, burnedMinutesAllTime, burnRate7d, burnRateWindow, runsOutOn, recoversOn, status, largestIncident}[]}. burnedMinutes counts the SLO's rolling window only (the last windowDays days), as the page does; burnedMinutesAllTime counts everything. A burn rate of 1 uses the whole budget in one window; runsOutOn is the date the budget runs out at the last 7 days' pace (null when it lasts), recoversOn the date a burned budget has room again with no new errors. status is the page's label ('At risk' only when the budget runs out at that pace); largestIncident is the biggest single entry in the window with its share of the budget in %: from 20 on it is worth a review of its own. budgetBurnedPct is burnedMinutes / budgetMinutes as a fraction (0.5 = half, above 1 = overspent); with a zero budget (target 1) it is 1 once any minute is burned, else 0.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserDoc()),
   mcpHandler: async (_params, ctx) => {

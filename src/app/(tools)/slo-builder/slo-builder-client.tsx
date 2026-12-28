@@ -30,6 +30,8 @@ import {
   budgetHistory,
   budgetMinutes,
   budgetState,
+  budgetStatus,
+  incidentText,
   minutesText,
   outlookText,
   rateText,
@@ -37,6 +39,7 @@ import {
   weeklyTrend,
   windowOf,
   WINDOW_DAYS_MAX,
+  type BudgetStatus,
 } from "@/lib/slo/budget";
 import { generateSloPrompts } from "@/lib/ai-prompts/slo-builder";
 import { useShallow } from "zustand/react/shallow";
@@ -71,6 +74,14 @@ interface SloState {
 }
 
 const DEFAULT_STATE: SloState = { slos: [], burns: [] };
+
+/** How each tone of an SLO's label looks (lib/slo/budget budgetStatus). */
+const TONE_LOOK: Record<BudgetStatus["tone"], { card: string; value: string; bar: string }> = {
+  danger: { card: "border-danger/40 bg-danger/5", value: "text-danger", bar: "bg-danger" },
+  warning: { card: "border-warning/40 bg-warning/5", value: "text-warning", bar: "bg-warning" },
+  good: { card: "border-border bg-surface", value: "text-success", bar: "bg-success" },
+  neutral: { card: "border-border bg-surface", value: "text-text", bar: "bg-accent" },
+};
 
 const SB_ID = "sloBuilder:current"; // MUST match SB_ID in slo-builder.ts.
 
@@ -432,10 +443,9 @@ export function SloBuilderClient() {
           budget: budget.budget,
           consumed: budget.used,
           remainingPct: budget.leftPct,
-          atRisk: !budget.noBudget && !budget.burned && budget.leftPct < 50,
-          burned: budget.burned,
-          noBudget: budget.noBudget,
+          status: budgetStatus(budget),
           outlook: outlookText(budget, formatDate),
+          incident: incidentText(budget, formatDate),
           trend: weeklyTrend(slo.id, state.burns, today),
         };
       }),
@@ -464,7 +474,7 @@ export function SloBuilderClient() {
     () => ({
       toolName: "SLO & Error Budget Builder",
       prompts: generateSloPrompts({
-        slos: sloRows.map(({ slo, budget, consumed, remainingPct, state: b, outlook }) => ({
+        slos: sloRows.map(({ slo, budget, consumed, remainingPct, state: b, ...r }) => ({
           name: slo.name,
           target: slo.target,
           windowDays: windowOf(slo),
@@ -472,7 +482,7 @@ export function SloBuilderClient() {
           consumedMinutes: consumed,
           remainingPct,
           burnRate: rateText(b.recent.rate),
-          outlook,
+          outlook: [r.outlook, r.incident].filter(Boolean).join(" ") || null,
           sliDescription: slo.sliDescription,
           description: slo.description,
         })),
@@ -481,7 +491,7 @@ export function SloBuilderClient() {
     [sloRows]
   );
 
-  const atRiskSlos = sloRows.filter((r) => r.atRisk || r.burned || r.noBudget);
+  const alerts = sloRows.filter((r) => r.status.alert);
 
   return (
     <ToolPageWrapper
@@ -526,17 +536,21 @@ export function SloBuilderClient() {
         />
       </ActionRow>
 
-      {atRiskSlos.length > 0 && (
-        <CalloutAlert tone="danger" icon={null} className="mb-4">
+      {alerts.length > 0 && (
+        <CalloutAlert
+          tone={alerts.some((r) => r.status.tone === "danger") ? "danger" : "warning"}
+          icon={null}
+          className="mb-4"
+        >
           <AmrBeside picture={AMR_RISK_SIGN} size="xs">
             <strong>Error budget alert:</strong>{" "}
-            {atRiskSlos
-              .map(({ slo, remainingPct, burned, noBudget }) =>
-                burned
+            {alerts
+              .map(({ slo, remainingPct, state: b }) =>
+                b.burned
                   ? `${slo.name} (BURNED)`
-                  : noBudget
-                    ? `${slo.name} (no error budget)`
-                    : `${slo.name} (${remainingPct.toFixed(0)}% remaining)`
+                  : b.runsOutOn
+                    ? `${slo.name} (${remainingPct.toFixed(0)}% left, runs out around ${formatDate(b.runsOutOn)})`
+                    : `${slo.name} (no error budget)`
               )
               .join(", ")}
           </AmrBeside>
@@ -719,20 +733,10 @@ export function SloBuilderClient() {
         <SectionCard title="SLO snapshot" icon={Target} titleSize="lg" className="mt-6">
           <div ref={sloListRef} className="space-y-3">
             {sloRows.map((row, at) => {
-              const { slo, budget, consumed, remainingPct, atRisk, burned, noBudget } = row;
+              const { slo, budget, consumed, remainingPct, status } = row;
               const { recent, average } = row.state;
               const fast = recent.rate !== null && recent.rate >= 1;
-              const tone: "danger" | "warning" | "default" = burned
-                ? "danger"
-                : atRisk || noBudget
-                  ? "warning"
-                  : "default";
-              const cardCls =
-                tone === "danger"
-                  ? "border-danger/40 bg-danger/5"
-                  : tone === "warning"
-                    ? "border-warning/40 bg-warning/5"
-                    : "border-border bg-surface";
+              const look = TONE_LOOK[status.tone];
               if (editing === slo.id) {
                 return (
                   <SloEditor
@@ -744,7 +748,7 @@ export function SloBuilderClient() {
                 );
               }
               return (
-                <div key={slo.id} className={`rounded-lg border p-3 ${cardCls}`}>
+                <div key={slo.id} className={`rounded-lg border p-3 ${look.card}`}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium text-text break-words">{slo.name}</div>
@@ -798,26 +802,8 @@ export function SloBuilderClient() {
                     </div>
                     <div>
                       <div className="text-sub uppercase tracking-wider">Remaining</div>
-                      <div
-                        className={`font-data ${
-                          tone === "danger"
-                            ? "text-danger"
-                            : tone === "warning"
-                              ? "text-warning"
-                              : "text-success"
-                        }`}
-                      >
-                        {remainingPct.toFixed(1)}%
-                      </div>
-                      <div className="text-sub">
-                        {burned
-                          ? "Budget burned"
-                          : noBudget
-                            ? "No error budget"
-                            : atRisk
-                              ? "At risk"
-                              : "Healthy"}
-                      </div>
+                      <div className={`font-data ${look.value}`}>{remainingPct.toFixed(1)}%</div>
+                      <div className="text-sub">{status.label}</div>
                     </div>
                     <div>
                       <div className="text-sub uppercase tracking-wider">Burn rate</div>
@@ -835,23 +821,23 @@ export function SloBuilderClient() {
                       </div>
                     </div>
                   </div>
-                  {(row.outlook || row.trend) && (
+                  {(row.outlook || row.trend || row.incident) && (
                     <p className="mt-3 text-xs text-text">
-                      {row.outlook}
-                      {row.trend &&
-                        ` Error minutes a week are ${row.trend === "up" ? "rising" : "falling"}.`}
+                      {[
+                        row.outlook,
+                        row.trend
+                          ? `Error minutes a week are ${row.trend === "up" ? "rising" : "falling"}.`
+                          : null,
+                        row.incident,
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
                     </p>
                   )}
                   {/* Progress bar for visual scan. */}
                   <div className="mt-3 h-1.5 rounded-full bg-bg overflow-hidden">
                     <div
-                      className={`h-full ${
-                        tone === "danger"
-                          ? "bg-danger"
-                          : tone === "warning"
-                            ? "bg-warning"
-                            : "bg-success"
-                      }`}
+                      className={`h-full ${look.bar}`}
                       style={{ width: `${Math.max(0, Math.min(100, 100 - remainingPct))}%` }}
                       aria-hidden="true"
                     />
