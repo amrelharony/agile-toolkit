@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { nanoid } from "nanoid";
 import {
@@ -26,6 +26,8 @@ import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -39,7 +41,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PI_PLANNING_ACTIONS } from "@/lib/history/event-actions";
 import { AMR_BOARD } from "@/lib/mascot/pictures/board";
 import { AMR_OVER_CAPACITY } from "@/lib/mascot/pictures/over-capacity";
-import { CONFIDENCE_MAX, HISTORY_MAX } from "@/lib/pi-planning/model";
+import { CONFIDENCE_MAX, HISTORY_MAX, ipIterationOf } from "@/lib/pi-planning/model";
 import type { DependencyStatus } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
 import { SelectField } from "../dependency-map/fields";
@@ -173,6 +175,7 @@ export function PiPlanningClient() {
   // Where a moved item went, for screen readers (it re-renders in another cell).
   const [announcement, setAnnouncement] = useState("");
   const { refFor, returnTo } = useReturnFocus();
+  const ipSwitchId = useId();
 
   /** Close the board's editor and put focus back on what opened it. */
   const closeEditor = () => {
@@ -205,7 +208,13 @@ export function PiPlanningClient() {
 
   const addTeam = (v: TeamValues) => {
     const team: PiTeam = { id: nanoid(6), ...v };
-    update((s) => ({ ...s, teams: [...s.teams, team] }));
+    update((s) => ({
+      ...s,
+      // A board's first team starts it with the IP iteration kept free. One
+      // with teams keeps the capacity it was planned against.
+      ...(s.teams.length === 0 && s.ipIteration === undefined ? { ipIteration: true } : {}),
+      teams: [...s.teams, team],
+    }));
     log(PI_PLANNING_ACTIONS.TEAM_ADDED, {
       teamId: team.id,
       name: team.name,
@@ -594,7 +603,9 @@ export function PiPlanningClient() {
       const base = withoutExample(s);
       return {
         ...base,
-        iterations: base.teams.length === 0 ? ex.iterations : base.iterations,
+        ...(base.teams.length === 0
+          ? { iterations: ex.iterations, ipIteration: ex.ipIteration }
+          : {}),
         teams: [...base.teams, ...ex.teams],
         items: [...base.items, ...items],
         objectives: [...(base.objectives ?? []), ...(ex.objectives ?? [])],
@@ -614,6 +625,7 @@ export function PiPlanningClient() {
 
   /* ── Derived ── */
 
+  const ip = ipIterationOf(state);
   const over = overloads(state);
   const loads = state.teams.map((t) => teamLoad(state, t));
   const planned = tidyPoints(loads.reduce((a, l) => a + l.planned, 0));
@@ -644,10 +656,11 @@ export function PiPlanningClient() {
         teams: state.teams,
         items: state.items,
         iterations: state.iterations,
+        ipIteration: ip === null ? undefined : ip + 1,
         overloads: over,
       }),
     }),
-    [state, over]
+    [state, over, ip]
   );
 
   const csvData = {
@@ -720,7 +733,7 @@ export function PiPlanningClient() {
                 ? "no velocity set"
                 : noVelocity > 0
                   ? `${plural(noVelocity, "team")} without a velocity`
-                  : `of ${capacity} capacity`
+                  : `of ${capacity} capacity${ip === null ? "" : ", IP iteration left out"}`
             }
           />
           <StatCard
@@ -792,6 +805,26 @@ export function PiPlanningClient() {
                   value={String(state.iterations)}
                   onChange={(v) => setIterations(Number(v))}
                 />
+                {state.iterations > 1 && (
+                  <div className="flex max-w-xl items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <Label htmlFor={ipSwitchId} className="text-sm text-text">
+                        Keep the last iteration for innovation and planning (IP)
+                      </Label>
+                      <p id={`${ipSwitchId}-hint`} className="text-xs text-sub">
+                        {ip === null
+                          ? `Off: all ${state.iterations} iterations count as capacity.`
+                          : `Capacity counts ${ip} of the ${state.iterations} iterations; a feature in iteration ${ip + 1} is flagged.`}
+                      </p>
+                    </div>
+                    <Switch
+                      id={ipSwitchId}
+                      checked={ip !== null}
+                      onCheckedChange={(on) => update((s) => ({ ...s, ipIteration: on }))}
+                      aria-describedby={`${ipSwitchId}-hint`}
+                    />
+                  </div>
+                )}
                 {legacy.length > 0 && (
                   <CalloutAlert tone="info">
                     <p>

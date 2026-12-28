@@ -209,10 +209,10 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Under Add a team, add each team with its name and Velocity (points per iteration).",
-      "Under Board, set Iterations in the PI. Five is SAFe's usual four development iterations plus one for innovation and planning.",
+      "Under Board, set Iterations in the PI. Five is SAFe's usual four development iterations plus one for innovation and planning. Keep the last iteration for innovation and planning (IP) leaves that one out of the capacity: it is on for a new board and off for one saved before.",
       "Click Add item in a team's iteration and choose its Kind: Feature, Dependency or Risk. Only features count toward the team's load.",
       "For a dependency, pick the team it Waits on and, if it has a deadline, the date it's Due: it goes on the Dependency Map, and its status shows on the card. Use Move to put any item in another cell.",
-      "Watch each cell's planned / velocity points. A cell over capacity turns red: cut scope or move work to a later iteration. Load vs capacity charts every team.",
+      "Watch each cell's planned / velocity points. A cell over capacity turns red: cut scope or move work to a later iteration. A feature in the IP iteration turns it red too. Load vs capacity charts every team.",
       "Under PI objectives, add each team's objectives as Committed or Uncommitted, and score Business value once the business owners have.",
       "Under Risks: ROAM, sort each risk as Resolved, Owned, Accepted or Mitigated, with an owner and a note, and log owned or mitigated ones in the Risk Register. Suggest ROAM asks Amr; Suggest from keywords needs no AI.",
       "Under Confidence vote, ask the train or one team how sure they are, from 1 to 5, on phones or by a count, and talk through every vote under 3 before you commit.",

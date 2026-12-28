@@ -182,13 +182,21 @@ export function TeamCard({
                 <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                   <h4 className="whitespace-nowrap text-xs font-medium uppercase tracking-wider text-sub">
                     Iteration {it + 1}
+                    {cell.ip && " · IP"}
                   </h4>
                   <span className="whitespace-nowrap font-mono text-xs text-text">
                     {cell.planned}
-                    {cell.capacity !== null && ` / ${cell.capacity}`} pts
+                    {cell.capacity !== null && !cell.ip && ` / ${cell.capacity}`} pts
                   </span>
                 </div>
-                {cell.over && (
+                {cell.ip && (
+                  <p className={cn("text-xs", cell.over ? "text-danger" : "text-sub")}>
+                    {cell.over
+                      ? "Kept for innovation and planning: move its features to an earlier iteration."
+                      : "Kept for innovation and planning."}
+                  </p>
+                )}
+                {cell.over && !cell.ip && (
                   <p className="text-xs text-danger">
                     Over capacity by {pts(tidyPoints(cell.planned - (cell.capacity as number)))}
                   </p>
