@@ -14,6 +14,8 @@
  * installs and every reader reports "no input yet".
  */
 
+import { eventOrigin } from "@/lib/utils/deep-active";
+
 /** A keystroke or input in an editable field within this window counts as typing. */
 export const TYPING_WINDOW_MS = 2500;
 
@@ -61,14 +63,14 @@ const onPointerDown = () => {
 const onKeyDown = (e: KeyboardEvent) => {
   const t = now();
   lastInputAt = t;
-  if (isEditableTarget(e.target)) lastTypingAt = t;
+  if (isEditableTarget(eventOrigin(e))) lastTypingAt = t;
 };
 const onInput = (e: Event) => {
   const t = now();
   lastInputAt = t;
   // Any input event (a checkbox too) keeps haptics out of the way briefly.
   lastEditAt = t;
-  if (isEditableTarget(e.target)) lastTypingAt = t;
+  if (isEditableTarget(eventOrigin(e))) lastTypingAt = t;
 };
 const onScroll = () => {
   const t = now();

@@ -58,6 +58,7 @@ import {
 } from "./interactions/sensors";
 import { isPhoneViewport } from "@/lib/layout/breakpoints";
 import { APP_RAIL_VAR } from "@/lib/layout/amr-sheet";
+import { deepActiveElement } from "@/lib/utils/deep-active";
 import { CONTROL_SELECTOR, controlsUnder } from "../mascot-nudge";
 
 export interface SensesOptions {
@@ -263,7 +264,7 @@ export function installSenses(opts: SensesOptions): () => void {
             !!opts.gyroBusy?.() ||
             companyOnStage() !== null ||
             m.holds.some((h) => h !== "tipLeft" && h !== "tipRight" && h !== "whoa") ||
-            !!document.activeElement?.matches("input,textarea,select,[contenteditable=true]")
+            !!deepActiveElement()?.matches("input,textarea,select,[contenteditable=true]")
           );
         },
         hold,

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { rectUnion, type Rect, type Vec2 } from "@/lib/geometry/bbox";
 import { panRectIntoView } from "@/lib/whiteboard/canvas-transform";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { eventOrigin } from "@/lib/utils/deep-active";
 import {
   extractImageFiles,
   fileToImage,
@@ -229,7 +230,7 @@ export function useCanvasImports(params: {
   useEffect(() => {
     if (readOnly) return;
     const onPaste = (e: ClipboardEvent) => {
-      const t = e.target as HTMLElement | null;
+      const t = eventOrigin(e) as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       const active =
         typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;

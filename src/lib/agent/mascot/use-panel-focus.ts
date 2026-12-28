@@ -30,7 +30,10 @@
  * <body> (a control that removed itself, say) goes to the plate, unless a
  * pointer put it there (a click on nothing, inside the panel or out). Chrome
  * reports the fall as a focusout; Firefox, Safari and jsdom report nothing,
- * so a removal is also caught from the panel's own DOM changes.
+ * so a removal is also caught from the panel's own DOM changes. Focus that
+ * falls inside a custom element still standing (the online chat turns its Send
+ * off as it sends) goes to that element's own resting place instead, so the
+ * answer comes where the visitor is.
  *
  * React and the DOM only, so the mascot chunk carries it at no cost.
  */
@@ -112,6 +115,8 @@ interface FocusState {
   pointerNow: boolean;
   /** Focus is inside the panel, as far as the events said. */
   inside: boolean;
+  /** What held it there last. */
+  last: Element | null;
 }
 
 export function usePanelFocus(options: PanelFocusOptions): PanelFocus {
@@ -123,6 +128,7 @@ export function usePanelFocus(options: PanelFocusOptions): PanelFocus {
     reason: null,
     pointerNow: false,
     inside: false,
+    last: null,
   });
 
   // What the effects call, made once: everything reads refs.
@@ -157,6 +163,12 @@ export function usePanelFocus(options: PanelFocusOptions): PanelFocus {
     /** The safety net: focus fell from inside the panel to the page. */
     const rescue = () => {
       if (!s.live || !s.inside || !onPage(document.activeElement)) return;
+      if (s.last?.isConnected) {
+        s.last.shadowRoot
+          ?.querySelector<HTMLElement>('[tabindex="-1"]')
+          ?.focus({ preventScroll: true });
+        if (!onPage(document.activeElement)) return;
+      }
       toPlate();
     };
 
@@ -209,6 +221,7 @@ export function usePanelFocus(options: PanelFocusOptions): PanelFocus {
     s.reason = null;
     s.pointerNow = false;
     s.inside = false;
+    s.last = null;
 
     let rescueTimer: number | undefined;
     let pointerTimer: number | undefined;
@@ -233,7 +246,8 @@ export function usePanelFocus(options: PanelFocusOptions): PanelFocus {
       }, 0);
     };
     const onFocusIn = (e: FocusEvent) => {
-      s.inside = e.target instanceof Node && root.contains(e.target);
+      s.inside = e.target instanceof Element && root.contains(e.target);
+      if (s.inside) s.last = e.target as Element;
     };
     const onFocusOut = (e: FocusEvent) => {
       if (e.relatedTarget) return; // to another element: its focusin says where
@@ -264,6 +278,7 @@ export function usePanelFocus(options: PanelFocusOptions): PanelFocus {
 
     return () => {
       s.live = false;
+      s.last = null;
       document.removeEventListener("pointerdown", onPointer, true);
       document.removeEventListener("mousedown", onPointer, true);
       document.removeEventListener("focusin", onFocusIn, true);
