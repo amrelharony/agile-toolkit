@@ -6,6 +6,7 @@ import { ServiceWorker } from "@/components/pwa/service-worker";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useSaveTypingOnLeave } from "@/hooks/use-save-typing-on-leave";
 import { NotifyProvider } from "@/lib/notify/provider";
+import { watchComposingKeys } from "@/lib/utils/composing-keys";
 import { watchDateBoxes } from "@/lib/utils/date-box-typing";
 import { watchNumberBoxes } from "@/lib/utils/number-box-typing";
 import { watchScriptedFocus } from "@/lib/utils/scripted-focus";
@@ -20,6 +21,7 @@ import { ThemeRestore } from "./theme-restore";
  */
 export function DocumentBody({ children }: { children: ReactNode }) {
   useSaveTypingOnLeave();
+  useEffect(watchComposingKeys, []);
   useEffect(watchNumberBoxes, []);
   useEffect(watchDateBoxes, []);
   useEffect(watchScriptedFocus, []);
