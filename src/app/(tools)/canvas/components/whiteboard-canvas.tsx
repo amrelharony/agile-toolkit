@@ -127,7 +127,7 @@ import { WetInkLayer, type WetInkApi } from "./wet-ink-layer";
 import { LaserLayer } from "./laser-layer";
 import { useEraser } from "../hooks/use-eraser";
 import { useLaserPointer, useLaserStore, usePeerLasers } from "../hooks/use-laser";
-import { drawsOverObjects, isSweepTool, resetToolAfterUse } from "../lib/tool-catalog";
+import { drawsOverObjects, PEN_KIT, resetToolAfterUse } from "../lib/tool-catalog";
 import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { frameToRead } from "../lib/frame-to-read";
 import { useCanvasTouchGestures } from "../hooks/use-canvas-touch-gestures";
@@ -1506,13 +1506,14 @@ export function WhiteboardCanvas({
     onObjectDoubleTap: (id, world) => objectDoubleTapRef.current(id, world),
     onFingersTap: (fingers) => fingersTapRef.current(fingers),
     // Bare board: fit into the safe rect (an empty board goes home). Not
-    // with an editor's Eraser or Laser on (isSweepTool): their taps erase
-    // or point, and two of them move nothing. A finger's Pen, Highlighter,
-    // Line or Arrow still fits, as before: a tap of theirs draws nothing.
+    // with an editor's Pen, Highlighter, Eraser or Laser on (PEN_KIT):
+    // their taps leave a dot, erase or point, and two of them (the dots of
+    // an umlaut) move nothing. A finger's Line or Arrow still fits, as
+    // before: a tap of theirs draws nothing.
     // In a frame it fits that frame first: read a section, then go back.
     fit: (world) => {
       const { tool: armed, camera: at } = useCanvasStore.getState();
-      if (!readOnly && isSweepTool(armed)) return;
+      if (!readOnly && PEN_KIT.includes(armed)) return;
       const frame = frameToRead(objectsRef.current, world, at, size);
       if (frame) boardView.fitRect(frame, 0.1, 1.5);
       else if (objectsRef.current.length === 0) setCamera({ x: 0, y: 0, zoom: 1 });

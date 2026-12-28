@@ -1,6 +1,7 @@
 import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { spotOn, takesPin } from "@/lib/whiteboard/comment-pin";
 import { wbId } from "@/lib/whiteboard/clipboard";
+import { resetOnLocalDataReplaced } from "@/lib/utils/local-data-resets";
 
 /**
  * Comment threads as they start: a pin with nothing said in it yet.
@@ -14,6 +15,10 @@ import { wbId } from "@/lib/whiteboard/clipboard";
 
 /** Threads this screen started: only those are its to take away. */
 const startedHere = new Set<string>();
+
+// This browser's data was cleared or a backup put in its place, and the page
+// reloads: a pin taken away as it goes would write the old data over the new.
+resetOnLocalDataReplaced(() => startedHere.clear());
 
 /** A new thread at `at`, on the object `on` that's there, if any, with no comments yet. */
 export function startCommentThread(

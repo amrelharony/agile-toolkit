@@ -10,7 +10,7 @@
  * card's story takes it, and another column's status moves the card there.
  */
 
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { CalendarDays, Columns3, Hash, User } from "lucide-react";
 import type { WhiteboardCard } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { useBoardPeopleStore } from "../../lib/board-people";
 import { dayFromNow, dueDay, dueFromDay, dueLabel, isOverdue } from "../../lib/card-due";
 import { CARD_COLOR } from "../../lib/create-object";
+import { ASSIGNEE_MAX, ASSIGNEE_TOO_LONG } from "../../lib/word-limits";
 import {
   PAINT_COLORS,
   PaletteRow,
@@ -192,6 +193,10 @@ function AssigneePicker({
   const team = useWorkspaceStore((s) => s.teamMembers);
   const people = useBoardPeopleStore((s) => s.people);
   const [typed, setTyped] = useState("");
+  // An Assign stopped at a name that is too long: said until it is cut.
+  const [refused, setRefused] = useState(false);
+  const tooLong = refused && typed.trim().length > ASSIGNEE_MAX;
+  const errorId = useId();
   const names = useMemo(() => {
     const seen = new Map<string, string>();
     const all = [
@@ -213,7 +218,9 @@ function AssigneePicker({
     e.preventDefault();
     const name = typed.trim();
     // A teammate's name typed any way is that teammate's.
-    if (name) onPick(names.find((n) => n.toLowerCase() === q) ?? name);
+    const teammate = names.find((n) => n.toLowerCase() === q);
+    if (!teammate && name.length > ASSIGNEE_MAX) setRefused(true);
+    else if (name) onPick(teammate ?? name);
   };
   return (
     <>
@@ -222,7 +229,8 @@ function AssigneePicker({
           type="text"
           aria-label="Assignee name"
           placeholder="Name"
-          maxLength={60}
+          aria-invalid={tooLong || undefined}
+          aria-describedby={tooLong ? errorId : undefined}
           enterKeyHint="done"
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
@@ -232,6 +240,11 @@ function AssigneePicker({
           Assign
         </button>
       </form>
+      {tooLong && (
+        <p id={errorId} role="alert" className="text-xs text-danger">
+          {ASSIGNEE_TOO_LONG}
+        </p>
+      )}
       {found.length > 0 && (
         <ul aria-label="People" className="flex flex-col">
           {found.map((n) => (

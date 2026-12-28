@@ -547,6 +547,26 @@ describe("the ⋯ menu", () => {
     );
   });
 
+  it("says when a tag typed is too long, and keeps it to be cut", async () => {
+    const onPatch = renderBar([stickyFixture({ tags: undefined })], { actions: actionsMock() });
+    fireEvent.click(within(openMore()).getByRole("menuitem", { name: /Tags/ }));
+    const popover = await screen.findByRole("dialog", { name: "Tags" });
+    const input = within(popover).getByRole("textbox", { name: "Add tag" });
+    expect(input).not.toHaveAttribute("maxlength");
+    fireEvent.change(input, { target: { value: "t".repeat(25) } });
+    expect(within(popover).queryByRole("alert")).toBeNull();
+    fireEvent.submit(input.closest("form")!);
+    expect(within(popover).getByRole("alert")).toHaveTextContent("Keep a tag to 24 characters.");
+    expect(input).toHaveValue("t".repeat(25));
+    expect(onPatch).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "t".repeat(24) } });
+    expect(within(popover).queryByRole("alert")).toBeNull();
+    fireEvent.submit(input.closest("form")!);
+    expect(onPatch).toHaveBeenCalledWith([
+      expect.objectContaining({ patch: { tags: ["t".repeat(24)] } }),
+    ]);
+  });
+
   /**
    * The bar in a stand-in board (role="application", where the board's
    * unmodified shortcuts listen), whose selection the actions change.

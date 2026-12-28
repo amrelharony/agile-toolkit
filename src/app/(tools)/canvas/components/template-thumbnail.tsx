@@ -206,6 +206,8 @@ export function drawObject(o: WhiteboardObject, i: number): ReactElement | null 
           fill="none"
           stroke={o.stroke}
           strokeWidth={Math.max(2, o.strokeWidth)}
+          // A pen's dot is a line of no length: its round ends are all of it.
+          strokeLinecap="round"
         />
       );
     case "connector":

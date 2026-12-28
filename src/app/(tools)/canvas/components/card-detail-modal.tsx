@@ -28,8 +28,17 @@ import { X, User, Calendar, Hash, Activity, Tag } from "lucide-react";
 import type { WhiteboardCard, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
+import { focusFirstInvalid } from "@/lib/utils/form";
 import { latinCommas } from "@/lib/utils/typed-list";
 import { BOARD_Z } from "../lib/layers";
+import {
+  ASSIGNEE_MAX,
+  ASSIGNEE_TOO_LONG,
+  TAGS_MAX,
+  TAG_MAX,
+  TAG_TOO_LONG,
+  cleanTag,
+} from "../lib/word-limits";
 import { useBackdropClose } from "@/hooks/use-backdrop-close";
 import { DIALOG_MAX_H, HEADER_END } from "./board-dialog-frame";
 
@@ -64,6 +73,15 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
   const [titleError, setTitleError] = useState<string | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const titleErrorId = useId();
+  // Saves stopped at a name or a tag that is too long: from the first one on,
+  // the fields say it until it is put right.
+  const [stopped, setStopped] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
+  const assigneeErrorId = useId();
+  const tagsErrorId = useId();
+  useEffect(() => {
+    if (stopped > 0) focusFirstInvalid(formRef.current);
+  }, [stopped]);
 
   // R10-deferred: open-snapshot for per-field merge. We compare the
   // form's eventual values back to THIS snapshot (not the current
@@ -186,10 +204,40 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
   // `document.contains` guard against triggers unmounted while the
   // modal was open).
 
+  const tags = Array.from(
+    new Set(
+      latinCommas(tagsInput)
+        .split(",")
+        .map(cleanTag)
+        .filter((t) => t.length > 0)
+    )
+  );
+  const assigneeError =
+    assignee !== openSnapshotRef.current.assignee &&
+    assignee.trim().length > ASSIGNEE_MAX &&
+    !assigneeSuggestions.includes(assignee.trim())
+      ? ASSIGNEE_TOO_LONG
+      : null;
+  // What the card had already is no reason to stop: an import's tags may be
+  // longer, and more.
+  const had = new Set((card.tags ?? []).map(cleanTag));
+  const tagsError =
+    tagsInput === openSnapshotRef.current.tagsInput
+      ? null
+      : tags.some((t) => t.length > TAG_MAX && !had.has(t))
+        ? TAG_TOO_LONG
+        : tags.length > Math.max(TAGS_MAX, had.size)
+          ? `Keep it to ${TAGS_MAX} tags.`
+          : null;
+
   const onSave = () => {
     if (linkNote && title !== openSnapshotRef.current.title && !title.trim()) {
       setTitleError("A story needs a title. Type one, or Cancel to keep the old one.");
       titleRef.current?.focus();
+      return;
+    }
+    if (assigneeError || tagsError) {
+      setStopped((n) => n + 1);
       return;
     }
     // Explicit parse path — `Number(" ")` is 0 (not NaN) so the trim
@@ -200,24 +248,6 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
       parsedPoints !== undefined && Number.isFinite(parsedPoints) && parsedPoints >= 0
         ? parsedPoints
         : undefined;
-    // Strip zero-width / invisible chars before lowercase + slice so
-    // "auth​" and "auth" dedupe correctly. Covers ZWSP, ZWNJ,
-    // ZWJ, Word Joiner (U+2060), ZWNBSP/BOM, soft hyphen, and emoji
-    // Variation Selector-16 (U+FE0F) — the last is critical because
-    // pasted emoji often carries a trailing VS16 that hashes differently
-    // from a typed emoji.
-    const cleanTags = latinCommas(tagsInput)
-      .split(",")
-      .map((t) =>
-        t
-          .trim()
-          .toLowerCase()
-          .replace(/[​-‍⁠﻿­️]/g, "")
-          .slice(0, 24)
-      )
-      .filter((t) => t.length > 0)
-      .slice(0, 8);
-    const dedup = Array.from(new Set(cleanTags));
     // Persist `due` as a midnight-UTC ISO string so the date-only input
     // round-trips through `due.slice(0, 10)` without timezone drift.
     // (Constructing from a `YYYY-MM-DD` string via `new Date()` would
@@ -241,7 +271,7 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
     if (due !== snap.due) patch.due = dueISO;
     if (points !== snap.points) patch.points = validPoints;
     if (status !== snap.status) patch.status = status.trim() || undefined;
-    if (tagsInput !== snap.tagsInput) patch.tags = dedup.length > 0 ? dedup : undefined;
+    if (tagsInput !== snap.tagsInput) patch.tags = tags.length > 0 ? tags : undefined;
     // Only fire onPatch if SOMETHING actually changed — avoids a
     // spurious broadcast + history event when the user opened the
     // modal, looked, and closed without editing.
@@ -300,6 +330,7 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
         </div>
 
         <form
+          ref={formRef}
           className="p-4 space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
@@ -350,29 +381,37 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
           </label>
 
           <div className="grid grid-cols-2 gap-3">
-            <label className="text-xs text-sub flex flex-col gap-1">
-              <span className="flex items-center gap-1">
-                <User className="w-3 h-3" />
-                Assignee
-              </span>
-              <input
-                type="text"
-                value={assignee}
-                onChange={(e) => {
-                  touchedRef.current.assignee = true;
-                  setAssignee(e.target.value);
-                }}
-                list="card-assignee-suggestions"
-                maxLength={60}
-                className="bg-surface-deep border border-border rounded px-2 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
-                placeholder="Unassigned"
-              />
-              <datalist id="card-assignee-suggestions">
-                {assigneeSuggestions.map((name) => (
-                  <option key={name} value={name} />
-                ))}
-              </datalist>
-            </label>
+            <div className="flex min-w-0 flex-col gap-1">
+              <label className="text-xs text-sub flex flex-col gap-1">
+                <span className="flex items-center gap-1">
+                  <User className="w-3 h-3" />
+                  Assignee
+                </span>
+                <input
+                  type="text"
+                  value={assignee}
+                  onChange={(e) => {
+                    touchedRef.current.assignee = true;
+                    setAssignee(e.target.value);
+                  }}
+                  list="card-assignee-suggestions"
+                  aria-invalid={stopped > 0 && assigneeError ? true : undefined}
+                  aria-describedby={stopped > 0 && assigneeError ? assigneeErrorId : undefined}
+                  className="bg-surface-deep border border-border rounded px-2 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
+                  placeholder="Unassigned"
+                />
+                <datalist id="card-assignee-suggestions">
+                  {assigneeSuggestions.map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
+              </label>
+              {stopped > 0 && assigneeError && (
+                <p id={assigneeErrorId} className="text-xs text-danger" role="alert">
+                  {assigneeError}
+                </p>
+              )}
+            </div>
 
             <label className="text-xs text-sub flex flex-col gap-1">
               <span className="flex items-center gap-1">
@@ -467,23 +506,31 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
             </label>
           </div>
 
-          <label className="text-xs text-sub flex flex-col gap-1">
-            <span className="flex items-center gap-1">
-              <Tag className="w-3 h-3" />
-              Tags (comma separated)
-            </span>
-            <input
-              type="text"
-              value={tagsInput}
-              onChange={(e) => {
-                touchedRef.current.tagsInput = true;
-                setTagsInput(e.target.value);
-              }}
-              maxLength={200}
-              className="bg-surface-deep border border-border rounded px-2 py-1.5 text-sm text-text focus:outline-none focus:border-accent font-mono"
-              placeholder="auth, blocker, q1-launch"
-            />
-          </label>
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-sub flex flex-col gap-1">
+              <span className="flex items-center gap-1">
+                <Tag className="w-3 h-3" />
+                Tags (comma separated)
+              </span>
+              <input
+                type="text"
+                value={tagsInput}
+                onChange={(e) => {
+                  touchedRef.current.tagsInput = true;
+                  setTagsInput(e.target.value);
+                }}
+                aria-invalid={stopped > 0 && tagsError ? true : undefined}
+                aria-describedby={stopped > 0 && tagsError ? tagsErrorId : undefined}
+                className="bg-surface-deep border border-border rounded px-2 py-1.5 text-sm text-text focus:outline-none focus:border-accent font-mono"
+                placeholder="auth, blocker, q1-launch"
+              />
+            </label>
+            {stopped > 0 && tagsError && (
+              <p id={tagsErrorId} className="text-xs text-danger" role="alert">
+                {tagsError}
+              </p>
+            )}
+          </div>
 
           <div className="flex gap-2 pt-2">
             <button

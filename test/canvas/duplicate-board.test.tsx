@@ -80,6 +80,28 @@ describe("a board's copy", () => {
     expect(c).toMatchObject({ fromId: s1.id, toId: s2.id });
   });
 
+  it("asks its votes again, and leaves the original's as they are", () => {
+    const vote = thing({
+      id: "v",
+      type: "voting",
+      question: "Where to next?",
+      options: ["Cairo", "Aswan"],
+      votes: { bo: "Cairo", me: "Aswan" },
+      revealed: true,
+      round: 3,
+    });
+    const [made] = copy([vote]).objects;
+    expect(made).toMatchObject({
+      question: "Where to next?",
+      options: ["Cairo", "Aswan"],
+      votes: {},
+      revealed: false,
+    });
+    // A new vote's first round, not the original's fourth.
+    expect(made).not.toHaveProperty("round");
+    expect(vote).toMatchObject({ votes: { bo: "Cairo", me: "Aswan" }, revealed: true, round: 3 });
+  });
+
   it("leaves the session and teammates' private notes on the original", () => {
     const made = copyOfBoard(
       board("wb_a", "Retro", { template: "retro", session: { owner: "bo" } as never }),

@@ -333,7 +333,7 @@ function UndoRedo({ boardId }: { boardId: string | null }) {
         onMouseDown={keepBoardFocus}
         disabled={!history || !canRedo}
         aria-label="Redo"
-        title={`Redo (${shortcutLabel("Mod+Shift+Z")})`}
+        title={`Redo (${shortcutLabel("Mod+Shift+Z")} or ${shortcutLabel("Ctrl+Y")})`}
         className={BAR_BUTTON}
       >
         <Redo2 className="h-4 w-4" aria-hidden="true" />

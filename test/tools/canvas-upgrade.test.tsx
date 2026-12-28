@@ -1258,7 +1258,7 @@ describe("TemplateGallery: Live boards", () => {
       createdAt: T0,
     });
     render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: /Our sprint wall/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Our sprint wall (custom)" }));
     const applied1 = boardObjects();
     // Only the board: it fills itself from the sprint.
     expect(applied1).toHaveLength(1);
@@ -1278,7 +1278,7 @@ describe("TemplateGallery: Live boards", () => {
       createdAt: T0,
     });
     render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: /Our sprint wall/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Our sprint wall (custom)" }));
     expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Added Our sprint wall");
     // The board fills itself from the sprint (useLiveBoards), after the apply.
     act(() => useWorkspaceStore.getState().upsertWhiteboardObjects(settle(boardObjects())));

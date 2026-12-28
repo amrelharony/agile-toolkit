@@ -91,7 +91,12 @@ import {
   type EdgeRect,
 } from "../lib/edge-auto-pan";
 import { fingerOnlyPans, ignoresTouch, inPalmWindow, notePenOnBoard } from "../lib/palm-rejection";
-import { appendStrokeSamples, samplePressure, strokeSamples } from "../lib/freehand-sampling";
+import {
+  appendStrokeSamples,
+  finishedStroke,
+  samplePressure,
+  strokeSamples,
+} from "../lib/freehand-sampling";
 import { straightStroke } from "../lib/straight-stroke";
 import { nearestThinStroke } from "../lib/thin-stroke-hit";
 import { isStylusEraser } from "../lib/eraser";
@@ -168,6 +173,11 @@ const SPACING_MAX_PX = 400;
 
 /** Ctrl or Cmd held: a line's end goes where it's put and sticks to nothing. */
 const letsGo = (e: { ctrlKey: boolean; metaKey: boolean }) => e.ctrlKey || e.metaKey;
+
+/** A menu or a flyout open over the board, which a press on the board closes. */
+const OPEN_MENU = ["menu", "dialog"]
+  .map((role) => `[data-radix-popper-content-wrapper] [role="${role}"][data-state="open"]`)
+  .join(", ");
 
 /** Frames are being presented: the camera stays on the current one. */
 const isPresenting = () => useCanvasStore.getState().presentationFrameIndex !== null;
@@ -518,6 +528,9 @@ export function useCanvasPointerMachine(params: {
   // What draws the drawing in progress (its pointerType): a pinch takes
   // a finger's back, not a pen's.
   const drawingPointerRef = useRef<string | null>(null);
+  // The stroke's press closed a menu that was open (OPEN_MENU): a click that
+  // only closes it leaves no dot.
+  const closedMenuRef = useRef(false);
   // Snap candidate index built at drag-start.
   const dragSnapIndexRef = useRef<SpatialIndex | null>(null);
   // What the drag is spaced out with, gathered on its first move.
@@ -1273,8 +1286,9 @@ export function useCanvasPointerMachine(params: {
       }
 
       // The right button opens the board's menu as it's let go: it draws
-      // and places nothing.
-      if (e.button === 2 || isMacContextClick(e)) return;
+      // and places nothing. Nor do a mouse's Back and Forward (3 and 4),
+      // which are the browser's.
+      if ((e.button >= 2 && e.button <= 4) || isMacContextClick(e)) return;
 
       const world = clientToWorld(e.clientX, e.clientY);
 
@@ -1295,6 +1309,7 @@ export function useCanvasPointerMachine(params: {
       // ─── Drag-to-draw: line / arrow / freehand ───────────────────────
       if (tool === "line" || tool === "arrow" || tool === "freehand" || tool === "highlighter") {
         drawingPointerRef.current = e.pointerType;
+        closedMenuRef.current = document.querySelector(OPEN_MENU) !== null;
       }
       // New objects come from lib/create-object: this board, the next z,
       // their maker, and the tool's style as last picked.
@@ -2872,14 +2887,17 @@ export function useCanvasPointerMachine(params: {
         const isTrivial =
           drawing.type === "line" || drawing.type === "arrow"
             ? Math.hypot(drawing.w, drawing.h) < 4
-            : drawing.type === "freehand"
-              ? drawing.points.length < 6
+            : // A click or a tap leaves a dot, but not one the browser took, or
+              // one that closed a menu.
+              drawing.type === "freehand"
+              ? drawing.points.length < 6 && (e.type === "pointercancel" || closedMenuRef.current)
               : false;
         drawingPointerRef.current = null;
         if (!isTrivial && !readOnly) {
           pushSnapshot();
           // Ink drawn in a frame is in it (lib/frame-membership).
-          upsert(withFrameId(drawing, objects));
+          const made = drawing.type === "freehand" ? finishedStroke(drawing) : drawing;
+          upsert(withFrameId(made, objects));
           log(CANVAS_ACTIONS.OBJECT_ADDED, { id: drawing.id, type: drawing.type });
           // An armed Pen, Line or Arrow (touch and pen) leaves its stroke
           // unselected, so the next stroke starts on bare board.

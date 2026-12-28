@@ -124,6 +124,25 @@ describe("the bar's card chips", () => {
     expect(find("one").assignee).toBeUndefined();
   });
 
+  it("says when a name typed is too long, and keeps it to be cut", () => {
+    renderBoard([one], ["one"]);
+    fireEvent.click(chip("Assignee: none"));
+    const field = popover("assignee").getByRole("textbox", { name: "Assignee name" });
+    expect(field).not.toHaveAttribute("maxlength");
+    fireEvent.change(field, { target: { value: "m".repeat(61) } });
+    expect(popover("assignee").queryByRole("alert")).toBeNull();
+    fireEvent.submit(field);
+    expect(popover("assignee").getByRole("alert")).toHaveTextContent(
+      "Keep the name to 60 characters."
+    );
+    expect(field).toHaveValue("m".repeat(61));
+    expect(find("one").assignee).toBeUndefined();
+    fireEvent.change(field, { target: { value: "m".repeat(60) } });
+    expect(popover("assignee").queryByRole("alert")).toBeNull();
+    fireEvent.submit(field);
+    expect(find("one").assignee).toBe("m".repeat(60));
+  });
+
   it("sets a due date, and its points", () => {
     renderBoard([one], ["one"]);
     fireEvent.click(chip("Due date: none"));
