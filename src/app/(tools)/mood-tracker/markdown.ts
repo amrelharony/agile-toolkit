@@ -38,15 +38,22 @@ export function toMarkdown({
   if (summary.checkIns === 0) return `${title}\n\nNo check-ins in the last ${days} days.\n`;
   const lines = [title, ""];
   if (verdict) lines.push(verdict, "");
+  const anon = summary.anonymous ? `, ${summary.anonymous} of them anonymous` : "";
+  const how = mode === "anonymous" ? "the team checks in anonymously" : "people check in by name";
   lines.push(
-    `**Average:** ${num(summary.average)} out of 5 over the last ${days} days (${summary.checkIns} check-ins${
-      summary.anonymous ? `, ${summary.anonymous} of them anonymous` : ""
-    }; ${mode === "anonymous" ? "the team checks in anonymously" : "people check in by name"}).`,
-    "",
-    "| Face | Check-ins |",
-    "|---|---:|",
-    ...MOOD_SCORES.map((s) => `| ${s} ${MOOD_LABELS[s]} | ${summary.distribution[s]} |`)
+    summary.average === null
+      ? `**Check-ins:** ${summary.checkIns} in the last ${days} days${anon} (${how}).`
+      : `**Average:** ${num(summary.average)} out of 5 over the last ${days} days (${summary.checkIns} check-ins${anon}; ${how}).`
   );
+  // In the anonymous mode, one or two people's faces would say who feels what.
+  if (summary.average !== null || mode === "named") {
+    lines.push(
+      "",
+      "| Face | Check-ins |",
+      "|---|---:|",
+      ...MOOD_SCORES.map((s) => `| ${s} ${MOOD_LABELS[s]} | ${summary.distribution[s]} |`)
+    );
+  }
   if (streak) {
     lines.push(
       "",

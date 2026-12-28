@@ -21,6 +21,7 @@ import {
 import {
   LOW_MOOD,
   LOW_MOOD_DAYS,
+  MOOD_MIN_PEOPLE,
   MOOD_LABELS,
   MOOD_WINDOW_DAYS,
   moodSummary,
@@ -161,7 +162,7 @@ describe("the pulse guides quote the minimums", () => {
     const text = allText(mood);
     expect(mood.summary).toContain(`from ${MOOD_LABELS[1]} to ${MOOD_LABELS[5]}`);
     expect(text).toContain(`${MOOD_WINDOW_DAYS}-day average`);
-    expect(text).toContain(`from ${MIN_SAMPLE.average} check-ins`);
+    expect(text).toContain(`it needs check-ins from ${MOOD_MIN_PEOPLE} people`);
     expect(text).toContain(`from ${MIN_SAMPLE.trend} days with check-ins`);
     expect(text).toContain(`once ${MIN_SAMPLE.anonymous} have answered`);
     expect(text).toContain(

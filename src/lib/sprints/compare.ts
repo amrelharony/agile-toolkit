@@ -16,7 +16,7 @@
  *                    or left after day 0 as a share of the commitment
  *                    (lib/sprints/trends).
  *   Team Happiness   prefilled from Mood Tracker check-ins during the sprint
- *                    (1–5 mapped onto 1–10), from MIN_SAMPLE.average of them.
+ *                    (1–5 mapped onto 1–10), from three people or more.
  *   Quality          prefilled from the Squad Health Check taken for the
  *                    sprint: the share of health over the code and release
  *                    dimensions (yellow counts half).
@@ -41,7 +41,7 @@ import type {
 import { HEALTH_CHECK_ID } from "@/lib/stores/workspace-types";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { QUALITY_DIMENSIONS, healthCheckFor, healthShare } from "@/lib/health-check/score";
-import { moodDuring } from "@/lib/team/mood";
+import { moodDuring, moodShortfall } from "@/lib/team/mood";
 import { DEFAULT_CADENCE, comparableDays, type CeremonyCadence } from "./cadence";
 import { GOAL_OUTCOME_LABEL, goalDocId } from "./goal-doc";
 import { SAY_DO_GRADE_LABEL, countsForVelocity, sayDoRatio, sprintsByEndDate } from "./metrics";
@@ -439,9 +439,10 @@ function happinessScore(
     return {
       missing: "mood" as const,
       basis:
-        mood.checkIns === 0
-          ? "No Mood Tracker check-ins during the sprint."
-          : `Only ${mood.checkIns} Mood Tracker check-in${mood.checkIns === 1 ? "" : "s"} during the sprint (needs ${MIN_SAMPLE.average}).`,
+        moodShortfall(
+          mood,
+          `${mood.checkIns} Mood Tracker check-in${mood.checkIns === 1 ? "" : "s"} during the sprint`
+        ) ?? "No Mood Tracker check-ins during the sprint.",
     };
   }
   return {

@@ -77,7 +77,7 @@ export interface RetroFacts {
     escalated: number;
   };
   mood: {
-    /** Mean score (1–5), quoted from MIN_SAMPLE.average check-ins; else null. */
+    /** Mean score (1–5), quoted from three people or more; else null. */
     average: number | null;
     /** Named check-ins plus anonymous pulse answers. */
     checkIns: number;

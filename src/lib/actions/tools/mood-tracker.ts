@@ -16,7 +16,7 @@
  *
  * Every number comes from lib/team/mood, which the page, the retro's facts
  * and Sprint Comparison share: named check-ins and pulse answers count the
- * same, the average shows from MIN_SAMPLE.average check-ins (null, never 0,
+ * same, the average shows from MOOD_MIN_PEOPLE people (null, never 0,
  * below that), and a streak is the team's, never a person's. In the
  * anonymous mode nothing per person is returned or recorded.
  */
@@ -149,7 +149,11 @@ async function listState(store: MoodStore, days: number) {
     people: summary.people,
     anonymous: summary.anonymous ?? 0,
     daysWithCheckIns: summary.days,
-    distribution: summary.distribution,
+    // One or two people's faces would say how they feel, where the team checks in anonymously.
+    distribution:
+      mode === "anonymous" && summary.average === null && summary.checkIns > 0
+        ? null
+        : summary.distribution,
     byMember,
     pulses: pulsesInWindow.map((p) => ({
       id: p.id,
@@ -168,7 +172,7 @@ registry.register({
   toolId: "tool.mood_tracker",
   name: "list_state",
   category: "read",
-  description: `Summarise team mood over the last days, as the page shows it. Params: {days?: 1-90 (default ${MOOD_WINDOW_DAYS})}. Returns {mode: named|anonymous, window: {start, end, days}, average: 1-5 to one decimal | null (null below 3 check-ins; never 0), checkIns (named check-ins plus anonymous pulse answers), total (= checkIns), people (who checked in by name), anonymous (pulse answers), daysWithCheckIns, distribution: {1..5 counts}, byMember: {memberId, name, average, count}[] (named mode only; [] when anonymous), pulses: {id, date, counts, source}[], streak: {start, end, runStart (its first low day, which may be before the window), days, average, checkIns} | null (the team's current run of days averaging 2.5 or less, from 3 such days, each with 3 or more check-ins), streakSent (already raised at the retro: a sent streak overlaps the run)}. Placeholder and example rows are left out.`,
+  description: `Summarise team mood over the last days, as the page shows it. Params: {days?: 1-90 (default ${MOOD_WINDOW_DAYS})}. Returns {mode: named|anonymous, window: {start, end, days}, average: 1-5 to one decimal | null (null from fewer than 3 different people, however often they checked in; one pulse of 3 answers is 3 people; never 0), checkIns (named check-ins plus anonymous pulse answers), total (= checkIns), people (who checked in by name), anonymous (pulse answers), daysWithCheckIns, distribution: {1..5 counts} | null (anonymous mode, fewer than 3 people), byMember: {memberId, name, average, count}[] (named mode only; [] when anonymous), pulses: {id, date, counts, source}[], streak: {start, end, runStart (its first low day, which may be before the window), days, average, checkIns} | null (the team's current run of days averaging 2.5 or less, from 3 such days, each with 3 or more check-ins), streakSent (already raised at the retro: a sent streak overlaps the run)}. Placeholder and example rows are left out.`,
   paramsSchema: z.object({ days: z.number().int().min(1).max(90).optional() }),
   handler: (params) => listState(browserStore, params.days ?? MOOD_WINDOW_DAYS),
   mcpHandler: (params, ctx) => listState(serverStore(ctx.userId), params.days ?? MOOD_WINDOW_DAYS),

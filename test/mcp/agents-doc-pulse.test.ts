@@ -31,6 +31,7 @@ import {
 } from "@/lib/psych-safety/instrument";
 import {
   LOW_MOOD,
+  MOOD_MIN_PEOPLE,
   MOOD_WINDOW_DAYS,
   moodDuring,
   moodSummary,
@@ -186,7 +187,7 @@ describe("MCP-AGENTS.md: the pulse tools' minimums", () => {
 
   it("Mood Tracker: the window, the average and the streak", () => {
     expect(MOOD).toContain(`default ${MOOD_WINDOW_DAYS}`);
-    expect(MOOD).toContain(`null below ${MIN_SAMPLE.average} check-ins`);
+    expect(MOOD).toContain(`null from fewer than ${MOOD_MIN_PEOPLE} different people`);
     expect(MOOD).toContain(`averaging ${LOW_MOOD} or less`);
     expect(MOOD).toContain(`at least ${MIN_SAMPLE.anonymous} answers`);
   });

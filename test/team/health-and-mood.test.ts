@@ -99,11 +99,11 @@ describe("moodDuring", () => {
     ...over,
   });
 
-  it("averages the window's check-ins from MIN_SAMPLE.average, without placeholders or examples", () => {
+  it("averages the window's check-ins from three people, without placeholders or examples", () => {
     const entries = [
       mood("m1", "a", "2026-10-05", 4),
       mood("m2", "b", "2026-10-06", 2),
-      mood("m3", "a", "2026-10-07", 3),
+      mood("m3", "e", "2026-10-07", 3),
       mood("m4", "c", "2026-10-08", 5, { isPlaceholder: true }),
       mood("example-m", "d", "2026-10-08", 1),
       mood("m5", "a", "2026-11-01", 1),
@@ -111,7 +111,7 @@ describe("moodDuring", () => {
     expect(moodDuring(entries, "2026-10-05", "2026-10-16")).toEqual({
       average: 3,
       checkIns: 3,
-      people: 2,
+      people: 3,
     });
     expect(moodDuring(entries.slice(0, 2), "2026-10-05", "2026-10-16")).toEqual({
       average: null,

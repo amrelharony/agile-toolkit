@@ -1,7 +1,11 @@
 import { fmt } from "@/lib/charts/chart-text";
-import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import type { MannKendallResult } from "@/lib/analytics/trend-test";
-import type { LowMoodStreak, MoodMode, MoodSummary } from "@/lib/team/mood";
+import {
+  moodShortfall,
+  type LowMoodStreak,
+  type MoodMode,
+  type MoodSummary,
+} from "@/lib/team/mood";
 
 /** "24 Oct" for a YYYY-MM-DD day. */
 export function shortDay(day: string): string {
@@ -49,6 +53,8 @@ export function moodTrend(test: MannKendallResult | null): MoodTrend | null {
  *    worth raising at the retro."
  *   "Team mood averaged 3.6 out of 5 over the last 14 days, from 42
  *    check-ins (18 anonymous)."
+ *   "3 check-ins in the last 14 days, all from one person: a team average
+ *    needs three people."
  */
 export function moodVerdict(
   summary: MoodSummary,
@@ -63,10 +69,12 @@ export function moodVerdict(
   if (streak) {
     return `Team mood has been low for ${streak.days} check-in days (${fmt(streak.average)} on average, ${streakSpan(streak)}): worth raising at the retro.`;
   }
-  if (summary.average === null) {
-    return `Only ${summary.checkIns} ${summary.checkIns === 1 ? "check-in" : "check-ins"} in the last ${days} days: an average needs ${MIN_SAMPLE.average}.`;
-  }
+  const short = moodShortfall(
+    summary,
+    `${summary.checkIns} ${summary.checkIns === 1 ? "check-in" : "check-ins"} in the last ${days} days`
+  );
+  if (short) return short;
   const anon = summary.anonymous ? ` (${summary.anonymous} anonymous)` : "";
   const moving = !trend ? "" : trend === "none" ? ", with no clear trend" : `, and ${trend}`;
-  return `Team mood averaged ${fmt(summary.average)} out of 5 over the last ${days} days, from ${summary.checkIns} check-ins${anon}${moving}.`;
+  return `Team mood averaged ${fmt(summary.average ?? 0)} out of 5 over the last ${days} days, from ${summary.checkIns} check-ins${anon}${moving}.`;
 }

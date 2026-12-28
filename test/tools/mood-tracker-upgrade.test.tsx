@@ -151,16 +151,16 @@ describe("mood, one number everywhere", () => {
       people: 2,
     });
     expect(
-      moodDuring(entries, "2026-10-19", "2026-10-25", [pulse("p", "2026-10-22", { 5: 1, 3: 1 })])
+      moodDuring(entries, "2026-10-19", "2026-10-25", [pulse("p", "2026-10-22", { 5: 1, 3: 2 })])
     ).toEqual({
-      average: 3.5,
-      checkIns: 4,
+      average: 3.4,
+      checkIns: 5,
       people: 2,
-      anonymous: 2,
+      anonymous: 3,
     });
   });
 
-  it("the summary has no average below 3 check-ins, never a 0", () => {
+  it("the summary has no average without check-ins, never a 0", () => {
     const empty = moodSummary([], [], "2026-10-13", TODAY);
     expect(empty).toMatchObject({ average: null, checkIns: 0, days: 0 });
     const s = moodSummary(
@@ -663,18 +663,18 @@ describe("review fixes", () => {
       entry("e1", "m1", "2026-10-25", 2, { note: "Tired" }),
       entry("old", "m1", "2026-09-01", 5),
     ];
-    const pulses = [pulse("p1", "2026-10-25", { 4: 2 }), pulse("p0", "2026-09-02", { 5: 3 })];
+    const pulses = [pulse("p1", "2026-10-25", { 4: 3 }), pulse("p0", "2026-09-02", { 5: 3 })];
     const summary = moodSummary(named, pulses, days[0], TODAY);
     const byName = moodPromptData(named, pulses, days, summary, "named");
     expect(byName.overallAvg).toBe(summary.average);
-    expect(byName.overallAvg).toBeCloseTo(3.3);
+    expect(byName.overallAvg).toBeCloseTo(3.5);
     // Only the window: the September rows are out.
-    expect(byName.entries.map((e) => e.date)).toEqual(["2026-10-25", "2026-10-25", "2026-10-25"]);
+    expect(byName.entries.map((e) => e.date)).toEqual(Array(4).fill("2026-10-25"));
     expect(byName.entries[0]).toMatchObject({ memberId: "m1", note: "Tired" });
     const anon = moodPromptData(named, pulses, days, summary, "anonymous");
     expect(anon.entries.every((e) => e.memberId === "team" && !("note" in e))).toBe(true);
-    expect(anon.entries).toHaveLength(3);
-    // Too few check-ins for an average: no prompt, as the page shows "—".
+    expect(anon.entries).toHaveLength(4);
+    // Too few people for an average: no prompt, as the page shows "—".
     const thin = moodSummary([named[0]], [], days[0], TODAY);
     expect(moodPromptData([named[0]], [], days, thin, "named").entries).toEqual([]);
   });

@@ -1,0 +1,106 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { registry } from "@/lib/actions/registry";
+import { addDays } from "@/lib/impediments/model";
+import { todayLocalISO } from "@/lib/utils/formatters";
+import type { MoodEntry, MoodTrackerDoc } from "@/lib/stores/workspace-types";
+
+/** The Mood Tracker page and its agent action when fewer than three people checked in. */
+
+const exported = vi.hoisted(() => ({ markdown: "" }));
+vi.mock("@/components/layout/tool-page-wrapper", () => ({
+  ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+vi.mock("@/components/shared/export-button", () => ({
+  ExportButton: ({ markdown }: { markdown: string }) => {
+    exported.markdown = markdown;
+    return null;
+  },
+}));
+vi.mock("@/lib/history/use-history-logger", () => ({
+  useHistoryLogger: () => ({ log: () => {} }),
+}));
+vi.mock("@/app/(tools)/mood-tracker/charts", () => ({
+  DailyMoodChart: () => <div data-testid="daily-chart" />,
+}));
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+);
+
+import { MoodTrackerClient } from "@/app/(tools)/mood-tracker/mood-tracker-client";
+import "@/lib/actions/tools/mood-tracker";
+
+const TODAY = todayLocalISO();
+const WHY =
+  "3 check-ins in the last 14 days, all from one person: a team average needs three people.";
+const checkIns = (ids: string[]): MoodEntry[] =>
+  ids.map((memberId, i) => ({
+    id: `m${i}`,
+    memberId,
+    date: addDays(TODAY, -i)!,
+    score: 1,
+  }));
+const setup = (moodEntries: MoodEntry[], mode: MoodTrackerDoc["mode"]) => {
+  useWorkspaceStore.setState({
+    teamMembers: ["ana", "ben", "cy"].map((id) => ({ id, name: id })),
+    moodEntries,
+    moodPulses: [],
+    moodTrackerDocs: [{ id: "moodTracker:current", mode }],
+  });
+  render(
+    <TooltipProvider>
+      <MoodTrackerClient />
+    </TooltipProvider>
+  );
+};
+const state = () =>
+  registry
+    .get("tool.mood_tracker.list_state")!
+    .handler({}, { userId: "u", source: "agent", squadProfileIds: [] }) as Promise<
+    Record<string, unknown>
+  >;
+
+beforeEach(() => {
+  exported.markdown = "";
+});
+
+describe("fewer than three people", () => {
+  it.each(["named", "anonymous"] as const)("%s: no average anywhere, and why", async (mode) => {
+    setup(checkIns(["ana", "ana", "ana"]), mode);
+    expect(screen.getByTestId("mood-verdict")).toHaveTextContent(WHY);
+    // The average and the trend alike.
+    expect(screen.getAllByText("Needs 3 people")).toHaveLength(2);
+    // The daily "team average" would be that person's face, day by day.
+    expect(screen.queryByTestId("daily-chart")).toBeNull();
+    expect(screen.queryByText(/No check-ins in the last/)).toBeNull();
+    expect(exported.markdown).toContain(WHY);
+    expect(exported.markdown).not.toContain("out of 5");
+    expect(exported.markdown).not.toContain("Team average");
+    expect(await state()).toMatchObject({ average: null, checkIns: 3, people: 1 });
+  });
+
+  it("anonymous: the faces picked aren't counted out either", async () => {
+    setup(checkIns(["ana", "ana", "ana"]), "anonymous");
+    expect(exported.markdown).not.toContain("Rough");
+    expect(await state()).toMatchObject({ distribution: null });
+  });
+
+  it("three people, one check-in each: as before", async () => {
+    setup(checkIns(["ana", "ben", "cy"]), "named");
+    expect(screen.getByTestId("mood-verdict")).toHaveTextContent(
+      "Team mood averaged 1 out of 5 over the last 14 days, from 3 check-ins."
+    );
+    expect(await screen.findByTestId("daily-chart")).toBeInTheDocument();
+    expect(exported.markdown).toContain("| 1 Rough | 3 |");
+    expect(await state()).toMatchObject({ average: 1, distribution: { 1: 3 } });
+  });
+});

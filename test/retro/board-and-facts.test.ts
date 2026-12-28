@@ -288,7 +288,7 @@ describe("retro facts", () => {
       moodEntries: [
         { id: "m1", memberId: "a", date: "2026-10-13", score: 4 },
         { id: "m2", memberId: "b", date: "2026-10-14", score: 3 },
-        { id: "m3", memberId: "a", date: "2026-10-20", score: 2 },
+        { id: "m3", memberId: "c", date: "2026-10-20", score: 2 },
         { id: "m4", memberId: "b", date: "2026-10-20", score: 5, isPlaceholder: true },
       ],
       retroBoards: [previous],
@@ -324,7 +324,7 @@ describe("retro facts", () => {
       fromStories: true,
       ended: true,
       impediments: { raised: 2, resolvedInSprint: 1, stillOpen: 1, escalated: 1 },
-      mood: { average: 3, checkIns: 3, people: 2 },
+      mood: { average: 3, checkIns: 3, people: 3 },
       followThrough: { boardId: "retro:prev", agreed: 2, done: 1, open: 1 },
     });
     expect(facts.kudos.map((k) => k.id)).toEqual(["k1"]);

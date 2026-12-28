@@ -19,8 +19,8 @@ const whole = (n: unknown) => (typeof n === "number" && Number.isInteger(n) && n
 
 /**
  * What the AI prompt is given, so it quotes the page's numbers: the
- * headline's own average (`summary`, the window's, from MIN_SAMPLE.average
- * check-ins), and the check-ins that average counts, by day: named ones and
+ * headline's own average (`summary`, the window's, from three people or
+ * more), and the check-ins that average counts, by day: named ones and
  * pulse answers alike, in either mode. In the anonymous mode they carry no
  * name or note, and only days with enough check-ins to be team level are
  * listed. Below the minimum there is no average to interpret, so no prompt

@@ -643,7 +643,8 @@ describe("kudos", () => {
 describe("one-on-one", () => {
   const mood = (id: string, date: string, score: MoodEntry["score"]): MoodEntry => ({
     id,
-    memberId: "m1",
+    // Someone else each time: a team average needs three people.
+    memberId: `m-${id}`,
     date,
     score,
   });
