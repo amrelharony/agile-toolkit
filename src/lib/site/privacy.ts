@@ -365,10 +365,10 @@ export function processors(): Processor[] {
   ];
 }
 
-/** The others, who take part only where a row of the table says so. */
+/** Optional services used by tools and the separate chat panel. */
 export function otherProcessors(): string {
   const ai = visitorAiEnabled() ? ", Amr's own AI server and Z.AI, which answer Amr's AI" : "";
-  return `Others take part only where the table above says so: Open-Meteo for the weather${ai}, and the AI provider whose key you add.`;
+  return `Other services include Open-Meteo for the weather${ai}, and the AI provider whose key you add. In the separate chat panel, Z.ai may generate an answer with your consent for that question. Optional dictation and read-aloud may use your browser's speech provider.`;
 }
 
 /** The Lighthouse accessibility gate, read from lighthouserc.json. */
@@ -421,9 +421,9 @@ export function securityChecks(): LabelledLine[] {
     },
     {
       label: "See it in the Network tab",
-      text: `Open your browser's developer tools, choose Network, then use a tool and type something. No request carries what you typed. Amr's one question to the server, /api/mascot/weather, has no body.${
+      text: `Open your browser's developer tools and choose Network. Typing in a tool does not send its contents to chat. The weather check at /api/mascot/weather has no body. In the separate chat panel, confirming and sending shares only your current question, language, consent and the previous public topic ID, if any, with /api/ask-amr on this site. Earlier messages are excluded. With your consent for that question, the site may send Z.ai your question or a matching public topic title, the selected language and relevant public excerpts. If AI is unavailable, the chat uses a prepared answer. Suggestions from /_ask-amr/hints.json are matched locally. Rating an answer sends only a one-use ID and your vote to /api/ask-amr/feedback. Voice features need separate approval and may send audio or answer text to your browser's speech provider. This site's chat service saves no transcript. It keeps aggregate statistics for 30 days and an in-memory IP rate counter for up to one minute.${
         visitorAiEnabled()
-          ? " Pressing Ask Amr in a tool is the one exception: it sends the content it names to /api/ai/tool/visitor."
+          ? " The separate Ask Amr button in a tool sends the content it names to /api/ai/tool/visitor."
           : ""
       }`,
     },
