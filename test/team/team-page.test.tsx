@@ -6,8 +6,7 @@ import { TOUCH_ROW, TOUCH_ROW_LINK } from "@/components/ui/touch-target";
 
 /**
  * Team page: one roster for every tool. Add, edit and remove members, with
- * Undo on remove that brings the member back but leaves the owner links the
- * store cleared.
+ * Undo on remove. What happens to their work is in team-owned-work.test.tsx.
  */
 
 const undo = vi.hoisted(() => ({
@@ -227,7 +226,7 @@ describe("Team page — remove with Undo", () => {
     owner: "m1",
   };
 
-  it("removes the member; Undo brings them back once, but their owner links stay cleared", () => {
+  it("removes the member; Undo brings them and their owner links back once", () => {
     const ana: TeamMember = { id: "m1", name: "Ana", role: "Developer", capacityPct: 50 };
     useWorkspaceStore.setState({
       teamMembers: [ana, { id: "m2", name: "Ben" }],
@@ -235,24 +234,26 @@ describe("Team page — remove with Undo", () => {
     });
     render(<TeamClient />);
     fireEvent.click(screen.getByRole("button", { name: "Remove Ana" }));
+    // The open story points at them by id: the page asks who gets it, here nobody new.
+    const ask = screen.getByRole("dialog", { name: "Remove Ana from the team?" });
+    fireEvent.click(within(ask).getByRole("button", { name: "Remove Ana" }));
 
     expect(roster().map((m) => m.id)).toEqual(["m2"]);
-    expect(useWorkspaceStore.getState().stories[0].owner).toBeUndefined();
+    expect(useWorkspaceStore.getState().stories[0].owner).toBe("Ana");
     expect(screen.queryByRole("button", { name: "Remove Ana" })).toBeNull();
     expect(undo.calls).toHaveLength(1);
     expect(undo.calls[0].label).toBe("Removed “Ana”");
-    expect(undo.calls[0].description).toMatch(/stay unassigned/);
 
     act(() => undo.calls[0].revert());
     expect(roster()).toEqual([{ id: "m2", name: "Ben" }, ana]);
-    expect(useWorkspaceStore.getState().stories[0].owner).toBeUndefined();
+    expect(useWorkspaceStore.getState().stories[0].owner).toBe("m1");
     expect(screen.getByRole("button", { name: "Remove Ana" })).toBeInTheDocument();
 
     act(() => undo.calls[0].revert());
     expect(roster()).toHaveLength(2);
   });
 
-  it("has no owner-link note when the member owned nothing", () => {
+  it("asks and notes nothing when the member owned nothing", () => {
     useWorkspaceStore.setState({ teamMembers: [{ id: "m1", name: "Ana" }] });
     render(<TeamClient />);
     fireEvent.click(screen.getByRole("button", { name: "Remove Ana" }));
