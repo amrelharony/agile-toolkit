@@ -127,7 +127,7 @@ const section = (name: string) =>
   screen.getByRole("heading", { name }).closest(".panel") as HTMLElement;
 /** The paragraph or list line whose whole text is this: a name in it has its own element. */
 const saying = (text: RegExp) => (_: string, el: Element | null) =>
-  (el?.matches("p, li > span") ?? false) && text.test(el?.textContent ?? "");
+  (el?.matches("p, li span") ?? false) && text.test(el?.textContent ?? "");
 const logged = (action: string) => logs.calls.filter(([a]) => a === action).map(([, p]) => p);
 
 beforeEach(() => {
@@ -555,6 +555,28 @@ describe("Confidence vote", () => {
     expect(stored().confidence?.[0]).toMatchObject({ scope: "t1", scopeName: `${long}rea one` });
     fireEvent.click(screen.getByRole("button", { name: "Save counted round" }));
     expect(stored().confidence?.[1]).toMatchObject({ scope: "t2", scopeName: `${long}rea two` });
+  });
+
+  it("files a round by its question when the team's id doesn't fit the round's", async () => {
+    seedBoard(
+      board({
+        teams: [
+          { id: "t1", name: "Checkout" },
+          { id: "team two", name: "Payments" },
+        ],
+      })
+    );
+    renderBoard();
+    await screen.findByRole("button", { name: "Save counted round" });
+    fireEvent.change(screen.getByLabelText(/^Who votes/), { target: { value: "team two" } });
+    const asked = panel.props!.questionnaire!;
+    // No team in the id, but still marked as a PI round.
+    expect(asked.id).toBe("qv:confidence:pi-");
+    fireEvent.change(screen.getByLabelText(/^Who votes/), { target: { value: "t1" } });
+    act(() => {
+      panel.props!.onSave(panel.resultOf(asked, [0, 0, 1, 2, 1], 4));
+    });
+    expect(stored().confidence?.[0]).toMatchObject({ scope: "team two", scopeName: "Payments" });
   });
 
   it("keeps a team's votes when the team goes, under the name they were saved with", async () => {

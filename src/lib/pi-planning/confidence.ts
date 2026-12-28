@@ -5,8 +5,9 @@
  * below 3 on average, rework the plan and vote again; at 3 or more, hear
  * every vote under 3 first.
  *
- * Pure and server-safe: the page, its Markdown and Amr's
- * `tool.pi_planning.list_state` all read a vote with it, so they say the same.
+ * Pure and server-safe: the page, its Markdown, the round's results in the
+ * vote kit and Amr's `tool.pi_planning.list_state` all read a vote with it,
+ * so they say the same.
  */
 
 import { NO_VALUE, plural } from "@/lib/charts/chart-text";
@@ -15,6 +16,12 @@ import { CONFIDENCE_POINTS, type PiConfidenceVote, type PiState } from "./model"
 /** The scope of a vote by the whole train (any other scope is a team id). */
 export const TRAIN_SCOPE = "train";
 export const TRAIN_SCOPE_NAME = "Whole train";
+
+/** Marks a PI round, and its scope, in the round's questionnaire id: "qv:confidence:pi-train". */
+export const SCOPE_MARK = ":pi-";
+
+/** Whether a confidence round's questionnaire id is a PI's, not Quick Vote's own. */
+export const isPiRoundId = (id: string): boolean => id.includes(SCOPE_MARK);
 
 const TRAIN_QUESTION = "How confident are you that we'll meet this PI's objectives?";
 const TEAM_BEFORE = "How confident are you that ";

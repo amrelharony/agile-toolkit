@@ -5,6 +5,8 @@ import {
   questionSummary,
   resultsVerdict,
 } from "@/components/collab/vote-room/vote-results";
+import { confidenceRound } from "@/app/(tools)/pi-planning/confidence-vote";
+import { confidenceQuestion, confidenceRule } from "@/lib/pi-planning/confidence";
 import { presetById } from "@/lib/quick-vote/presets";
 import type { Questionnaire } from "@/lib/realtime/vote-room/protocol";
 import { QUESTIONNAIRE } from "../realtime/vote-room-fixtures";
@@ -120,6 +122,48 @@ describe("VoteResults", () => {
     };
     expect(questionSummary([2, 0, 0, 2, 3], confidence, 7)).toBe(
       "2 votes under 3, hear them before you commit. Most chose 5 (3 of 7, 43%)."
+    );
+  });
+
+  it("leads a PI confidence round with the sentence its saved vote gets (RO-11)", () => {
+    const asked = (scope: string) =>
+      confidenceRound(confidenceQuestion(), scope)?.questionnaire as Questionnaire;
+    const card = (counts: number[], q: Questionnaire) =>
+      questionSummary(
+        counts,
+        q,
+        counts.reduce((a, c) => a + c, 0)
+      );
+    const failed = [4, 6, 3, 1, 0];
+    const line =
+      "Below 3 on average: rework the plan and vote again. Most chose 2: Not very (6 of 14, 43%).";
+    expect(card(failed, asked("train"))).toBe(line);
+    // A team id the kit's ids can't hold: still a PI round.
+    expect(card(failed, asked("team one"))).toBe(line);
+    for (const counts of [
+      failed,
+      [1, 0, 23, 1, 0],
+      [1, 1, 1, 1, 1],
+      [0, 1, 3, 5, 2],
+      [0, 0, 4, 3, 1],
+    ]) {
+      const said = card(counts, asked("train"));
+      expect(said.startsWith(`${confidenceRule(counts)} `)).toBe(true);
+      expect(said).not.toContain("before you commit");
+    }
+    // What the host and every phone in the room see.
+    render(
+      <VoteResults
+        questionnaire={asked("train")}
+        revealed={[{ responses: 14, distribution: failed }]}
+        minN={3}
+        ballots={14}
+      />
+    );
+    expect(screen.getByRole("figure")).toHaveAccessibleDescription(line);
+    // Quick Vote's own confidence vote, about a sprint, keeps its sentence.
+    expect(card(failed, { ...asked("train"), id: "qv:confidence" })).toBe(
+      "10 votes under 3, hear them before you commit. Most chose 2: Not very (6 of 14, 43%)."
     );
   });
 

@@ -21,6 +21,7 @@ import { nanoid } from "nanoid";
 import { VoteRoundPanel } from "@/components/collab/vote-room";
 import { PI_PLANNING_ACTIONS } from "@/lib/history/event-actions";
 import {
+  SCOPE_MARK,
   TRAIN_SCOPE,
   TRAIN_SCOPE_NAME,
   confidenceQuestion,
@@ -49,16 +50,15 @@ type Update = (fn: (s: PiState) => PiState) => void;
 
 const PRESET = presetById("confidence");
 
-/** Marks the scope in a round's questionnaire id: "qv:confidence:pi-train". */
-const SCOPE_MARK = ":pi-";
-
 /**
  * The round the kit runs for `question`, checked as Quick Vote checks its
  * own drafts: the confidence format with the PI's question. With `scope`,
  * its questionnaire id also names the scope (as Quick Vote's own ids name
  * a backlog item), so a saved round says whom it asked even when two
  * questions read the same or the host picked another scope while the room
- * was open. Null when the format is missing or the question can't run.
+ * was open. A scope the kit's ids can't hold is left out, but the id still
+ * says it's a PI round, so the kit's results read it by the PI's rule. Null
+ * when the format is missing or the question can't run.
  */
 export function confidenceRound(
   question: string,
@@ -68,10 +68,10 @@ export function confidenceRound(
   const v = validateRoundDraft({ ...draftFromPreset(PRESET), question });
   const round = v.ok ? roundFor(v.values) : null;
   if (round?.kind !== "scale") return null;
-  const scoped = scope ? `${round.questionnaire.id}${SCOPE_MARK}${scope}` : "";
-  const questionnaire =
-    scoped && ID_RE.test(scoped) ? { ...round.questionnaire, id: scoped } : round.questionnaire;
-  return { questionnaire, minN: round.minN };
+  if (!scope) return { questionnaire: round.questionnaire, minN: round.minN };
+  const marked = `${round.questionnaire.id}${SCOPE_MARK}`;
+  const id = ID_RE.test(marked + scope) ? marked + scope : marked;
+  return { questionnaire: { ...round.questionnaire, id }, minN: round.minN };
 }
 
 /** The scope a saved round's questionnaire id names, or null when it names none. */

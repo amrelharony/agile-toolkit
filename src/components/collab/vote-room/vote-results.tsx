@@ -15,6 +15,7 @@ import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { NO_VALUE, fmt, listAnd } from "@/lib/charts/chart-text";
+import { confidenceRule, isPiRoundId } from "@/lib/pi-planning/confidence";
 import { blockLine } from "@/lib/quick-vote/results";
 import { readSheetId } from "@/lib/quick-vote/sheets";
 import {
@@ -48,7 +49,9 @@ function pct(share: number | null): string {
  * of 8)." Quick Vote's fist of five (`qv:fist-of-five`) with anyone under 3
  * leads with its blocks and votes under 3, "1 block · 2 full support.", so
  * a block is never just one bar under a headline of support; its confidence
- * vote leads with its votes under 3 in the same way.
+ * vote leads with its votes under 3 in the same way. PI Planning's round of
+ * that format leads with the PI's rule instead, as its saved vote does: below
+ * 3 on average, the plan is reworked, so nobody is told to commit.
  */
 export function questionSummary(d: readonly number[], q: Questionnaire, responses: number): string {
   const top = Math.max(...d);
@@ -58,7 +61,9 @@ export function questionSummary(d: readonly number[], q: Questionnaire, response
     leaders.length === 1
       ? `Most chose ${leaders[0]} (${top} of ${responses}, ${pct(top / responses)}).`
       : `Split between ${listAnd(leaders)} (${top} each, of ${responses}).`;
-  const block = blockLine(readSheetId(q.id).presetId, q.scale.points, d);
+  const { presetId } = readSheetId(q.id);
+  if (presetId === "confidence" && isPiRoundId(q.id)) return `${confidenceRule(d)} ${most}`;
+  const block = blockLine(presetId, q.scale.points, d);
   return block ? `${block}. ${most}` : most;
 }
 
