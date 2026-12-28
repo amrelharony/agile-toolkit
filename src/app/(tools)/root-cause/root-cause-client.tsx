@@ -393,8 +393,7 @@ function AnalysisView({
           <label htmlFor={`rca-problem-${id}`} className="mb-1 block text-xs font-medium text-sub">
             What happened, as a fact
           </label>
-          {/* Grows with the fact (field-sizing where the browser has it; three
-              rows where it doesn't), so no line shows cut in half. */}
+          {/* Grows with the fact, so no line shows cut in half. */}
           <BlurTextarea
             id={`rca-problem-${id}`}
             rows={3}
