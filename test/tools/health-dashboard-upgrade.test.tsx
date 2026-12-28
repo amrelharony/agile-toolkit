@@ -668,7 +668,7 @@ describe("overall, verdict and export", () => {
       today: TODAY,
     });
     expect(md).toContain(
-      "Overall: 75% (Needs attention), the average of 6 of 6 KPIs. Not On track, because a critical impediment is open: “The payment gateway is down”."
+      "Overall: 75% (Needs attention), the average of 6 of 6 KPIs. Not “On track”, because a critical impediment is open: “The payment gateway is down”."
     );
   });
 
