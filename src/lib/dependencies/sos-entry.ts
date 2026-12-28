@@ -6,11 +6,12 @@
  */
 
 import { meetingDay } from "@/app/(tools)/scrum-of-scrums/agenda";
+import { localDay } from "@/lib/sprints/series";
 import { exampleId, isExampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import type { DependencyEdge, HandoffRef, SosEntry } from "@/lib/stores/workspace-types";
 import { edgeStatus, withEdgeStatus } from "./edges";
-import { findLinkedEdge, type MapGraph } from "./linked-edge";
+import { findLinkedEdge, sameRef, type MapGraph, type WaitSides } from "./linked-edge";
 
 /**
  * Nodes and edges that example entries put on the Dependency Map ("Add
@@ -39,7 +40,8 @@ const raisedAt = (e: SosEntry): string | undefined => e.loggedAt || meetingDay(e
  * An entry resolved in its own data stays resolved: no borrowed edge is
  * matched to it, so a later dependency between the same two teams can't
  * drag it back onto the agenda. `asOpen` asks which edge it would show once
- * reopened, so Reopen can reopen that one too.
+ * reopened, so Reopen can reopen that one too: also one resolved with the
+ * entry on a day before it was logged.
  */
 export function edgeForEntry(
   map: MapGraph,
@@ -47,30 +49,27 @@ export function edgeForEntry(
   { asOpen = false }: { asOpen?: boolean } = {}
 ): DependencyEdge | undefined {
   if (entry.kind !== "dependency") return undefined;
-  const borrow = asOpen || entry.status !== "resolved";
-  return findLinkedEdge(
-    map,
-    entryRef(entry),
-    borrow ? { from: entry.team, to: entry.blockedBy ?? "", since: raisedAt(entry) } : undefined,
-    scopeOf(entry)
+  const linked = (sides?: WaitSides) => findLinkedEdge(map, entryRef(entry), sides, scopeOf(entry));
+  if (!asOpen && entry.status === "resolved") return linked();
+  const sides = { from: entry.team, to: entry.blockedBy ?? "" };
+  return (
+    linked({ ...sides, since: raisedAt(entry) }) ??
+    (asOpen && entry.resolvedAt ? linked({ ...sides, since: entry.resolvedAt }) : undefined)
   );
 }
 
 /**
- * When a dependency said to be resolved on `day` was: noon of an earlier
- * day, which is that day in the time zones around too; now for today, for no
- * day and for one that can't be read.
+ * What an edge resolved on `day` stores: an earlier day as it was given,
+ * which is that day in every time zone; now for today, for no day and for
+ * one that can't be read.
  */
-function momentOf(day: string | undefined): Date {
-  const now = new Date();
-  if (!day || day === todayLocalISO(now)) return now;
-  const at = new Date(/^\d{4}-\d{2}-\d{2}$/.test(day) ? `${day}T12:00:00` : day);
-  return Number.isNaN(at.getTime()) ? now : at;
-}
+const stampOf = (day: string | undefined): string =>
+  !day || day === todayLocalISO() || !localDay(day) ? new Date().toISOString() : day;
 
 /**
  * The map once `entry` is resolved, on the day `on` when that is known, or
- * reopened: its edge follows, as on the page. Null when nothing on the map
+ * reopened: its edge follows, as on the page, and one it drew that is
+ * resolved already takes the day given. Null when nothing on the map
  * changes. `entry` is the row as it was before: one already resolved closes
  * only an edge it drew itself, never a later dependency between the same two
  * teams.
@@ -82,7 +81,14 @@ export function mapWithEntry<M extends MapGraph>(
   on?: string
 ): M | null {
   const edge = map && edgeForEntry(map, entry, { asOpen: !resolved });
-  if (!map || !edge || (edgeStatus(edge) === "resolved") === resolved) return null;
-  const next = withEdgeStatus(edge, resolved ? "resolved" : "open", momentOf(on));
+  if (!map || !edge) return null;
+  if ((edgeStatus(edge) === "resolved") === resolved) {
+    const day = localDay(on);
+    const moves = resolved && day && day !== localDay(edge.resolvedAt);
+    if (!moves || !sameRef(edge.sourceRef, entryRef(entry))) return null;
+  }
+  const next: DependencyEdge = resolved
+    ? { ...edge, status: "resolved", resolvedAt: stampOf(on) }
+    : withEdgeStatus(edge, "open");
   return { ...map, edges: map.edges.map((e) => (e.id === edge.id ? next : e)) };
 }

@@ -356,6 +356,89 @@ describe.each(["tab", "mcp"] as const)("a dependency on the Dependency Map (%s)"
     }
   });
 
+  const entryNow = () =>
+    transport === "tab"
+      ? useWorkspaceStore.getState().sosEntries?.find((e) => e.id === "dep")
+      : (rows.get("workspace:sosEntry/dep") as SosEntry);
+  /** The day the page, the minutes and the CSV give, from the entry and its own edge. */
+  const dayShown = () => resolvedDay(entryNow()!, edgeNow("e1"));
+  const update = (patch: Partial<SosEntry>) =>
+    run("workspace.sos_entry.update", { id: "dep", patch });
+
+  it("reopened on the map, takes the day it is resolved again, not its old one", async () => {
+    const old: SosEntry = { ...waits, status: "resolved", resolvedAt: "2026-12-12" };
+    put(old, [edge("e1", own)]);
+    await run("tool.scrum_of_scrums.mark_resolved", { id: "dep", resolvedAt: "2026-12-20" });
+    expect([dayShown(), entryNow()?.resolvedAt]).toEqual(["2026-12-20", "2026-12-20"]);
+
+    put(old, [edge("e1", own)]);
+    await markResolved();
+    expect(dayShown()).toBe(todayLocalISO());
+
+    put(old, [edge("e1", own)]);
+    await update({ status: "resolved" });
+    expect(dayShown()).toBe(todayLocalISO());
+  });
+
+  it("a corrected day moves its edge's day too, and resolves nothing by itself", async () => {
+    const done: SosEntry = { ...waits, status: "resolved", resolvedAt: "2026-12-14" };
+    const delivered = () =>
+      edge("e1", { ...own, status: "resolved", resolvedAt: "2026-12-14T10:00:00.000Z" });
+    put(done, [delivered()]);
+    await update({ resolvedAt: "2026-12-11" });
+    expect(dayShown()).toBe("2026-12-11");
+
+    put(done, [delivered()]);
+    await update({ status: "resolved", resolvedAt: "2026-12-11" });
+    expect(dayShown()).toBe("2026-12-11");
+
+    // Sent back as it is stored, or resolved once more, it keeps its day.
+    put(done, [delivered()]);
+    await update({ ...done, text: "The new API" });
+    await update({ status: "resolved" });
+    await markResolved();
+    expect(edgeNow("e1")).toEqual(delivered());
+
+    // The map has it open again: a date isn't a resolve.
+    put(done, [edge("e1", own)]);
+    await update({ resolvedAt: "2026-12-11" });
+    expect(edgeNow("e1")?.status).toBe("open");
+  });
+
+  it("reopens another tool's edge, resolved on the day it was logged or before", async () => {
+    const pi = { sourceRef: { tool: "pi-planning", id: "f1" } } as Partial<DependencyEdge>;
+    for (const resolvedAt of ["2026-12-10", "2026-12-08"]) {
+      put(waits, [edge("pi", pi)]);
+      await run("tool.scrum_of_scrums.mark_resolved", { id: "dep", resolvedAt });
+      expect(edgeNow("pi")?.status).toBe("resolved");
+      await update({ status: "open" });
+      expect(edgeNow("pi")?.status, resolvedAt).toBe("open");
+    }
+  });
+
+  it("keeps the day given as that day, whatever the reader's time zone", async () => {
+    put(waits, [edge("e1", own)]);
+    await run("tool.scrum_of_scrums.mark_resolved", { id: "dep", resolvedAt: "2026-12-14" });
+    expect(edgeNow("e1")?.resolvedAt).toBe("2026-12-14");
+  });
+
+  it("list_state gives the day the page shows, and none while it is open", async () => {
+    const items = async () =>
+      ((await run("tool.scrum_of_scrums.list_state", {})) as { items: SosEntry[] }).items;
+    const resolvedAt = "2026-12-20T10:00:00.000Z";
+    put(waits, [edge("e1", { ...own, status: "resolved", resolvedAt })]);
+    expect(await items()).toMatchObject([{ status: "resolved", resolvedAt: "2026-12-20" }]);
+
+    const old: SosEntry = { ...waits, status: "resolved", resolvedAt: "2026-12-12" };
+    put(old, [edge("e1", { ...own, status: "resolved", resolvedAt })]);
+    expect(await items()).toMatchObject([{ status: "resolved", resolvedAt: "2026-12-20" }]);
+
+    put(old, [edge("e1", own)]);
+    const [open] = await items();
+    expect(open.status).toBe("open");
+    expect(open).not.toHaveProperty("resolvedAt");
+  });
+
   it("list_state gives it the status the page shows", async () => {
     put(waits, [
       edge("e1", { ...own, status: "resolved", resolvedAt: "2026-12-12T10:00:00.000Z" }),

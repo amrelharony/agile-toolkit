@@ -33,7 +33,7 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { DependencyMap, SosEntry } from "@/lib/stores/workspace-types";
-import { statusOf } from "@/app/(tools)/scrum-of-scrums/agenda";
+import { resolvedDay, statusOf } from "@/app/(tools)/scrum-of-scrums/agenda";
 import { edgeForEntry, mapWithEntry } from "@/lib/dependencies/sos-entry";
 import { DEPENDENCY_MAP_ID, currentDependencyMap } from "@/lib/handoffs/targets/dependency";
 import { isoDayNumber } from "@/lib/sprints/calendar";
@@ -65,10 +65,14 @@ function ageDays(e: SosEntry, today: string): number | null {
  *  Shared by the browser and MCP paths so both return an identical shape —
  *  drift would mean an agent gets different shapes from chat vs MCP. */
 function summarize(stored: SosEntry[], map: DependencyMap | null | undefined, today: string) {
-  // Each entry with the status the page shows, its edge's on the map included.
+  // Each entry as the page shows it: one on the map with its edge's status and day.
   const items = stored.map((e) => {
-    const status = statusOf(e, map ? edgeForEntry(map, e) : undefined) ?? e.status;
-    return status === e.status ? e : { ...e, status };
+    const edge = map ? edgeForEntry(map, e) : undefined;
+    if (!edge) return e;
+    const { resolvedAt: _own, ...rest } = e;
+    void _own;
+    const on = resolvedDay(e, edge);
+    return { ...rest, status: statusOf(e, edge) ?? e.status, ...(on ? { resolvedAt: on } : {}) };
   });
   const byKind: Record<SosEntry["kind"], number> = {
     blocker: 0,
@@ -99,7 +103,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "List all Scrum of Scrums entries with a summary. Returns {total, byKind: {blocker, dependency, decision, update}, byStatus: {open, resolved}, staleBlockers: SosEntry[] (open blockers ≥3 days old), items: SosEntry[]}. A dependency on the Dependency Map has its edge's status there, as on the page.",
+    "List all Scrum of Scrums entries with a summary. Returns {total, byKind: {blocker, dependency, decision, update}, byStatus: {open, resolved}, staleBlockers: SosEntry[] (open blockers ≥3 days old), items: SosEntry[]}. A dependency on the Dependency Map has its edge's status and resolvedAt there, as on the page.",
   paramsSchema: z.object({}),
   handler: async () => summarize(ws().sosEntries ?? [], currentDependencyMap(), todayLocalISO()),
   mcpHandler: async (_params, ctx) => {
@@ -111,13 +115,23 @@ registry.register({
   },
 });
 
-/** The day `entry` was resolved: the one it has already, else the one given. */
-const resolveDay = (entry: SosEntry, given: string | undefined) =>
-  (entry.status === "resolved" ? entry.resolvedAt : undefined) ?? given;
-
-/** Nothing to write: resolved, and either its day is stored or none is known. */
-const isSettled = (entry: SosEntry, on: string | undefined) =>
-  entry.status === "resolved" && (Boolean(entry.resolvedAt) || !on);
+/**
+ * The day to resolve `entry` on: the one given, else today. The page follows
+ * the edge, so an entry resolved in its own data only is open there, and is
+ * resolved anew. Undefined when there is nothing to write: it is resolved
+ * there too, and either its day is stored or none is known.
+ */
+function resolveDay(
+  entry: SosEntry,
+  map: DependencyMap | null | undefined,
+  given: string | undefined,
+  today: string
+): string | undefined {
+  const edge = map ? edgeForEntry(map, entry) : undefined;
+  if ((statusOf(entry, edge) ?? entry.status) !== "resolved") return given ?? today;
+  if (entry.status === "resolved" && entry.resolvedAt) return undefined;
+  return resolvedDay(entry, edge) ?? given;
+}
 
 // ──────── tool.scrum_of_scrums.mark_resolved ────────
 // Convenience over workspace.sos_entry.update — resolving is the single
@@ -140,37 +154,29 @@ registry.register({
   handler: async (params) => {
     const current = (ws().sosEntries ?? []).find((e) => e.id === params.id);
     if (!current) return { updated: false };
-    // Before the early return: the page follows the edge, so an entry resolved
-    // on its own data only still shows as open there.
-    const on = resolveDay(current, params.resolvedAt);
-    const map = mapWithEntry(currentDependencyMap(), current, true, on);
-    if (map) ws().upsertDependencyMap(map);
-    if (isSettled(current, on)) return { updated: true };
-    ws().upsertSosEntry({
-      ...current,
-      status: "resolved",
-      resolvedAt: on ?? todayLocalISO(),
-    });
+    const map = currentDependencyMap();
+    const on = resolveDay(current, map, params.resolvedAt, todayLocalISO());
+    if (!on) return { updated: true };
+    const next = mapWithEntry(map, current, true, on);
+    if (next) ws().upsertDependencyMap(next);
+    ws().upsertSosEntry({ ...current, status: "resolved", resolvedAt: on });
     return { updated: true };
   },
   mcpHandler: async (params, ctx) => {
     const current = await serverGetEntity<SosEntry>(ctx.userId, KIND_SOS, params.id);
     if (!current) return { updated: false };
-    const on = resolveDay(current, params.resolvedAt);
-    const map = mapWithEntry(
+    const map =
       current.kind === "dependency"
         ? await serverGetEntity<DependencyMap>(ctx.userId, KIND_DEPMAP, DEPENDENCY_MAP_ID)
-        : null,
-      current,
-      true,
-      on
-    );
-    if (map) await serverUpsertEntity<DependencyMap>(ctx.userId, KIND_DEPMAP, map);
-    if (isSettled(current, on)) return { updated: true };
+        : null;
+    const on = resolveDay(current, map, params.resolvedAt, todayUTC());
+    if (!on) return { updated: true };
+    const next = mapWithEntry(map, current, true, on);
+    if (next) await serverUpsertEntity<DependencyMap>(ctx.userId, KIND_DEPMAP, next);
     await serverUpsertEntity<SosEntry>(ctx.userId, KIND_SOS, {
       ...current,
       status: "resolved",
-      resolvedAt: on ?? todayUTC(),
+      resolvedAt: on,
     });
     return { updated: true };
   },
