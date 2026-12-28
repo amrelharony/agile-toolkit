@@ -41,6 +41,9 @@ vi.mock("@/components/agent/mascot/mascot-sprite", async () => {
 
 import ScenesTab, {
   COMPANION_TITLES,
+  NEEDS_FLOOR,
+  NEEDS_WALL,
+  NO_FLOOR,
   SCENES_ANNOUNCE_MS,
 } from "@/components/agent/mascot/scenes-tab";
 import { SEARCH_ANNOUNCE_MS } from "@/components/agent/mascot/visitor-guide";
@@ -49,6 +52,13 @@ import { MascotAssistant } from "@/components/agent/mascot/mascot-assistant";
 import { PANEL_SUBTITLE } from "@/components/agent/mascot/panel-chrome";
 import { EXPANSION_SHEETS } from "@/components/agent/mascot/engine/expansion-table";
 import { EXPANSION_TITLES } from "@/components/agent/mascot/engine/expansion-titles";
+import { ALBUM_THUMB_INDEX, ALBUM_TITLES } from "@/components/agent/mascot/engine/album-thumbs";
+import {
+  __resetCompanyForTests,
+  mountCompany,
+} from "@/components/agent/mascot/engine/company/gate";
+import { friendOf } from "@/components/agent/mascot/engine/company/scripts";
+import { APP_RAIL_VAR } from "@/lib/layout/amr-sheet";
 import { SCENE_THUMBS, THUMB_INDEX } from "@/components/agent/mascot/engine/scene-thumbs";
 import { COMPANION_SCENES, SCENES, galleryScene } from "@/components/agent/mascot/engine/scenes";
 import { useMascotStore } from "@/lib/agent/mascot/store";
@@ -62,6 +72,16 @@ const FAMILY_HEADINGS: Array<[string, string]> = [
   ["guides", "Guides"],
   ["play", "Play"],
 ];
+
+/** What the album brought: scenes with friends, games, and his own new moves. */
+const ALBUM_HEADINGS = [
+  "Friends who drop in",
+  "Two friends and Amr watching",
+  "Everybody together",
+  "Play with Amr",
+  "Amr by himself",
+];
+const ALBUM_SCENE_COUNT = Object.keys(ALBUM_THUMB_INDEX).length;
 
 /** The scene buttons in one family's list, by their labels. */
 const labelsIn = (list: HTMLElement) =>
@@ -103,9 +123,10 @@ describe("the companion stories' titles", () => {
 });
 
 describe("the Scenes tab", () => {
-  it("lists the companion stories, then each expansion family in turn", () => {
+  it("lists what the album brought, the companion stories, then each expansion family", () => {
     render(<ScenesTab onPlay={() => {}} />);
     expect(screen.getAllByRole("heading").map((el) => el.textContent)).toEqual([
+      ...ALBUM_HEADINGS,
       "Companion stories",
       ...FAMILY_HEADINGS.map(([, title]) => title),
     ]);
@@ -121,7 +142,7 @@ describe("the Scenes tab", () => {
     }
     expect(
       countLine(
-        `${COMPANION_SCENES.play.length + EXPANSION_SHEETS.length} scenes. Tap one and Amr acts it out, just for fun.`
+        `${ALBUM_SCENE_COUNT + COMPANION_SCENES.play.length + EXPANSION_SHEETS.length} scenes. Tap one and Amr acts it out, just for fun.`
       )
     ).toBeInTheDocument();
   });
@@ -237,6 +258,72 @@ describe("the Scenes tab", () => {
     fireEvent.click(play("AI Reviewer"));
     expect(useMascotStore.getState().reactionQueue).toEqual(["scene:reviewer"]);
     expect(onPlay).toHaveBeenCalledTimes(3);
+  });
+
+  describe("where he has no floor, or no edge", () => {
+    const calls: unknown[] = [];
+    let unmount = () => {};
+    beforeEach(() => {
+      calls.length = 0;
+      unmount = mountCompany({
+        call: (c) => calls.push(c) > 0,
+        onStage: () => null,
+        ready: () => true,
+      });
+    });
+    afterEach(() => {
+      unmount();
+      __resetCompanyForTests();
+      document.documentElement.style.removeProperty(APP_RAIL_VAR);
+    });
+    const friend = () =>
+      screen.getAllByRole("button", { name: new RegExp(`, with ${friendOf("duck").name}$`) })[0];
+
+    it("sends for a friend from a bottom corner, once the panel has closed", () => {
+      const order: string[] = [];
+      render(<ScenesTab onPlay={() => order.push("closed")} />);
+      fireEvent.click(friend());
+      expect(order).toEqual(["closed"]);
+      expect(calls).toEqual([{ scene: expect.stringMatching(/^a\d{3}$/), asked: true }]);
+    });
+
+    it("says why nobody comes to a top corner, though he's docked below in a phone's sheet", () => {
+      const onPlay = vi.fn();
+      useMascotStore.getState().setCorner("topRight");
+      useMascotStore.getState().setPlacement({ side: "right", edge: "bottom" }, 0);
+      render(<ScenesTab onPlay={onPlay} />);
+      fireEvent.click(friend());
+      expect(countLine(NO_FLOOR)).toBeInTheDocument();
+      expect(onPlay).not.toHaveBeenCalled();
+      expect(calls).toEqual([]);
+      // Looking for something else, the count is what's wanted again.
+      fireEvent.change(screen.getByLabelText("Find a scene"), { target: { value: "zzqx" } });
+      expect(countLine("No scenes match “zzqx”.")).toBeInTheDocument();
+      // And moved to the floor, they come.
+      fireEvent.change(screen.getByLabelText("Find a scene"), { target: { value: "" } });
+      act(() => useMascotStore.getState().setCorner("bottomRight"));
+      fireEvent.click(friend());
+      expect(calls).toHaveLength(1);
+    });
+
+    it("keeps the moves that need the screen's edge for where he has it", () => {
+      const onPlay = vi.fn();
+      const popsUp = ALBUM_TITLES.a150;
+      const peeks = ALBUM_TITLES.a149;
+      useMascotStore.getState().setCorner("topLeft");
+      render(<ScenesTab onPlay={onPlay} />);
+      fireEvent.click(play(popsUp));
+      expect(countLine(NEEDS_FLOOR)).toBeInTheDocument();
+      // On the left, from md, the app's rail stands where the edge would be.
+      act(() => useMascotStore.getState().setCorner("bottomLeft"));
+      document.documentElement.style.setProperty(APP_RAIL_VAR, "64px");
+      fireEvent.click(play(peeks));
+      expect(countLine(NEEDS_WALL)).toBeInTheDocument();
+      expect(useMascotStore.getState().reactionQueue).toEqual([]);
+      fireEvent.click(play(popsUp));
+      expect(useMascotStore.getState().reactionQueue).toEqual(["scene:a150"]);
+      expect(onPlay).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("shows each scene's picture from the one atlas, scaled to fit", () => {
