@@ -124,6 +124,30 @@ describe("readPastSprints", () => {
     expect(readPastSprints("Sprint 1, 18", base).rows[0]).toMatchObject({ completed: 18 });
   });
 
+  it.each([
+    ["a tab and a decimal comma", "Sprint 1\t20,5", 20.5],
+    ["a semicolon and a decimal comma", "Sprint 1;20,5", 20.5],
+    ["a comma for thousands", "Sprint 1\t1,200 pts", 1200],
+    ["Arabic digits", "Sprint 1\t٣٤", 34],
+    ["an Arabic comma between them", "Sprint 1، ٣٤", 34],
+  ])("reads one row with no header, parted by %s", (_, text, points) => {
+    const { rows } = readPastSprints(text, base);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ name: "Sprint 1", completed: points });
+    expect(rows[0].error).toBeUndefined();
+  });
+
+  it("reads a table typed on an Arabic keyboard, dates included", () => {
+    const { rows } = readPastSprints(
+      "Sprint 1، ٢٠٢٦-١١-٠٢، ٢٠٢٦-١١-١٣، ٢٠، ١٨\nSprint 2، ٢٠٢٦-١١-١٦، ٢٠٢٦-١١-٢٧، ٢٠، ٢٥",
+      base
+    );
+    expect(rows).toMatchObject([
+      { name: "Sprint 1", start: "2026-11-02", end: "2026-11-13", committed: 20, completed: 18 },
+      { name: "Sprint 2", start: "2026-11-16", end: "2026-11-27", committed: 20, completed: 25 },
+    ]);
+  });
+
   it("asks when the dates read both ways, and settles them when one row says", () => {
     const text = "Sprint,Start,End,Completed\nS1,01/02/2026,05/02/2026,9";
     const read = readPastSprints(text, base);

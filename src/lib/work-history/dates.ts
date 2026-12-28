@@ -27,6 +27,8 @@
  * noon, so no zone change can push it onto the next day. Pure.
  */
 
+import { latinDigits } from "@/lib/utils/typed-number";
+
 /** How a file writes 3 April: "dmy" is 03/04, "mdy" is 04/03. */
 export type DateOrder = "dmy" | "mdy";
 
@@ -168,7 +170,7 @@ function numericParts(
 
 /** Whether a cell is a date whose day and month could be either of its numbers. */
 export function dependsOnOrder(raw: string): boolean {
-  const parts = numericParts(raw.trim());
+  const parts = numericParts(latinDigits(raw).trim());
   return parts !== null && !parts.dots;
 }
 
@@ -177,7 +179,9 @@ export function dependsOnOrder(raw: string): boolean {
  * "03/04/2026"; every other format ignores it.
  */
 export function readTrackerDate(raw: string, order: DateOrder): Date | null {
-  const text = raw.replace(/[\u00a0\u202f]/g, " ").trim();
+  const text = latinDigits(raw)
+    .replace(/[\u00a0\u202f]/g, " ")
+    .trim();
   if (!text) return null;
 
   const iso = ISO.exec(text);

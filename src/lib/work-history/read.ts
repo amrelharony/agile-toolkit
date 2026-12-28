@@ -35,6 +35,7 @@
  */
 
 import { headerKey, parseCsvRows, sniffDelimiter } from "@/lib/utils/csv";
+import { numberText } from "@/lib/utils/typed-number";
 import type { WorkType } from "@/lib/stores/workspace-types";
 import { detectDateOrder, readTrackerDate, type DateOrder, type OrderFound } from "./dates";
 
@@ -437,10 +438,10 @@ function ownNames(
 }
 
 function readPoints(raw: string): number | undefined | null {
-  const text = raw.trim();
+  const text = numberText(raw);
   if (!text) return undefined;
-  if (!/^\d+(?:[.,]\d+)?$/.test(text)) return null;
-  const n = Number(text.replace(",", "."));
+  if (!/^\d+(?:\.\d+)?$/.test(text)) return null;
+  const n = Number(text);
   return Number.isFinite(n) ? n : null;
 }
 

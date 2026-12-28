@@ -180,12 +180,17 @@ export function padRows(rows: readonly (readonly string[])[]): string[][] {
  * one-column file). As in `parseCsvRows`, a quote opens a quoted part only
  * at the start of a cell (the line's start, or right after one of the
  * three), so a stray inch mark doesn't hide the delimiters after it.
+ *
+ * Except that a line with a tab in it was copied from a spreadsheet, and a
+ * comma between two digits beside semicolons is a decimal one: "Sprint 1",
+ * a tab and "20,5" was read as a sprint called "Sprint 1 20" with 5 points.
  */
 export function sniffDelimiter(input: string): CsvDelimiter {
   const s = typeof input === "string" ? input.replace(/^﻿/, "") : "";
   const first = s.split(/\r\n|\n|\r/).find((l) => l.trim().length > 0) ?? "";
   const counts = new Map<CsvDelimiter, number>(DELIMITERS.map((d) => [d, 0]));
   let inQuotes = false;
+  let decimalCommas = 0;
   for (let i = 0; i < first.length; i++) {
     const ch = first[i];
     if (inQuotes) {
@@ -198,8 +203,11 @@ export function sniffDelimiter(input: string): CsvDelimiter {
       inQuotes = true;
     } else if (counts.has(ch as CsvDelimiter)) {
       counts.set(ch as CsvDelimiter, (counts.get(ch as CsvDelimiter) ?? 0) + 1);
+      if (ch === "," && /^\d,\d$/.test(first.slice(i - 1, i + 2))) decimalCommas += 1;
     }
   }
+  if (counts.get("\t")) return "\t";
+  if (counts.get(";") && counts.get(",") === decimalCommas) return ";";
   let best: CsvDelimiter = ",";
   for (const d of DELIMITERS) if ((counts.get(d) ?? 0) > (counts.get(best) ?? 0)) best = d;
   return best;

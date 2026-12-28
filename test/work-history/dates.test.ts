@@ -21,6 +21,9 @@ describe("readTrackerDate", () => {
     ["01/Eki/26 9:00 AM", local(2026, 10, 1, 9, 0)],
     // A spreadsheet's date saved as the number it is.
     ["46308", local(2026, 10, 13)],
+    // Typed on an Arabic keyboard.
+    ["٢٠٢٦-١٢-١٣", local(2026, 12, 13)],
+    ["١٣/١٢/٢٠٢٦ ١٦:٢١", local(2026, 12, 13, 16, 21)],
   ])("reads %s", (raw, at) => {
     expect(read(raw)).toBe(at);
   });

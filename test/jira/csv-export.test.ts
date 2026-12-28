@@ -194,6 +194,14 @@ describe("readJiraCsv: rows it can't read", () => {
     expect(read.rows).toBe(8);
   });
 
+  it("reads points as the text boxes do, commas and Arabic digits included", () => {
+    const read = readJiraCsv(
+      'Issue key,Summary,Story Points\nA-1,One,"2,5"\nA-2,Two,"1,200"\nA-3,Three,٨\nA-4,Four,'
+    );
+    expect(read.errors).toEqual([]);
+    expect(read.issues.map((i) => i.storyPoints)).toEqual([2.5, 1200, 8, undefined]);
+  });
+
   it("refuses points too long to be a number, which would be saved as nothing", () => {
     const huge = "9".repeat(400);
     const read = readJiraCsv(`Issue key,Summary,Story Points\nA-1,One,${huge}\nA-2,Two,8`);

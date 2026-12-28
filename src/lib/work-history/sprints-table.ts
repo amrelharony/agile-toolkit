@@ -16,6 +16,8 @@ import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
 import { localDay, statusFromDates } from "@/lib/sprints/series";
 import type { Sprint } from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
+import { latinCommas } from "@/lib/utils/typed-list";
+import { numberText } from "@/lib/utils/typed-number";
 import { detectDateOrder, readTrackerDate, type DateOrder, type OrderFound } from "./dates";
 import { byNumbers } from "./windows";
 
@@ -103,13 +105,21 @@ export interface PastSprintsOptions {
 
 const nameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 
-/** "34", "34.5", "34,5", "34 pts"; null when it isn't a number of points. */
+/** "34", "34.5", "34,5", "1,200", "٣٤", "34 pts"; null when it isn't a number of points. */
 function readPoints(cell: string): number | null {
-  const m = /^(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:pts?|points?|sp)?\.?$/i.exec(cell.trim());
-  if (!m) return null;
-  const n = Number(m[1].replace(",", "."));
-  return Number.isFinite(n) && n <= POINTS_MAX ? n : null;
+  const m = /^(.+?)\s*(?:pts?|points?|sp)?\.?$/i.exec(cell.trim());
+  const text = m ? numberText(m[1]) : "";
+  if (!/^\d{1,6}(?:\.\d{1,2})?$/.test(text)) return null;
+  const n = Number(text);
+  return n <= POINTS_MAX ? n : null;
 }
+
+/** A row typed on an Arabic keyboard is parted by "،": read as commas where nothing else parts it. */
+const partedRows = (text: string) =>
+  text
+    .split(/(\r\n|\n|\r)/)
+    .map((line) => (/[\t,;]/.test(line) ? line : latinCommas(line)))
+    .join("");
 
 const looksLikeDate = (cell: string) =>
   readTrackerDate(cell, "dmy") !== null || readTrackerDate(cell, "mdy") !== null;
@@ -151,7 +161,8 @@ function countsDown(names: readonly string[]): boolean {
 export function readPastSprints(text: string, options: PastSprintsOptions): PastSprintsRead {
   const { today, lastDay, existing } = options;
   if (!text.trim()) return EMPTY(null);
-  const all = parseCsvRows(text, sniffDelimiter(text));
+  const table = partedRows(text);
+  const all = parseCsvRows(table, sniffDelimiter(table));
   if (all.length === 0) return EMPTY(null);
 
   const keys = all[0].cells.map(headerKey);

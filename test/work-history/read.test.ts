@@ -306,6 +306,15 @@ describe("readWorkHistory: any table, and its limits", () => {
     expect([r.sizeNotNumber, r.sizeExample]).toEqual([2, "M"]);
   });
 
+  it("reads points as the number boxes do: 1,200 was saved as 1.2", () => {
+    const r = readWorkHistory(
+      'Title,Done,Points\nA,2026-11-09,"1,200"\nB,2026-11-09,"2,5"\nC,2026-11-09,٨\nD,2026-11-09,\nE,2026-11-09,-3',
+      { now }
+    );
+    expect(r.items.map((i) => i.points)).toEqual([1200, 2.5, 8, undefined, undefined]);
+    expect([r.sizeNotNumber, r.sizeExample]).toEqual([1, "-3"]);
+  });
+
   it("leaves out a start after the finish, and says how many", () => {
     const r = readWorkHistory("Title,Started,Done\nA,2026-11-12,2026-11-09", { now });
     expect(r.items[0].startedAt).toBeUndefined();
