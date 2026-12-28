@@ -5,6 +5,7 @@
  * colours here ignored the theme (white-on-white "No data" in light mode).
  */
 
+import type { OverallHealth } from "@/lib/health-dashboard/kpis";
 import type { TrafficStatus } from "@/lib/health-dashboard/settings";
 
 export const STATUS_LABEL: Record<TrafficStatus, string> = {
