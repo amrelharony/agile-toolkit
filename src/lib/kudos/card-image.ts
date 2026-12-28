@@ -3,7 +3,7 @@
  * to download or hand to their phone's share sheet. Browser only.
  */
 
-import { toCanvas, toSvg } from "html-to-image";
+import { getFontEmbedCSS, toCanvas, toSvg } from "html-to-image";
 import { drawPicture } from "@/lib/utils/draw-picture";
 
 /** A 1×1 transparent GIF, drawn in place of a panel that couldn't be fetched. */
@@ -267,7 +267,7 @@ export async function cardImage(
   try {
     const canvas = await drawPicture(
       card,
-      { toCanvas, toSvg },
+      { getFontEmbedCSS, toCanvas, toSvg },
       {
         pixelRatio: 2,
         backgroundColor: "#ffffff",
