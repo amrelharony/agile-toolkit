@@ -48,7 +48,6 @@ import type {
 import { nameKey } from "@/lib/team/names";
 import { standupPlaces } from "@/lib/team-time/sun";
 import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
-import { editedOver } from "@/lib/utils/edited-over";
 import { copyToClipboard } from "@/lib/utils/export";
 import { sameStored } from "@/lib/utils/put-back";
 import { toast } from "@/lib/utils/toast";
@@ -69,13 +68,12 @@ import {
   NO_ONE_AWAY,
   awayOn,
   csvRows,
-  editedEntry,
   emptyDraft,
-  entryValues,
   longDay,
   personKey,
   postedEntry,
   sameEntryText,
+  savedEdit,
   shuffledOn,
   shuffledOrder,
   speakingOrder,
@@ -408,9 +406,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
     // so is a part of the update changed since in another tab, unless it was
     // edited here too.
     const fresh = currentEntries().find((e) => e.id === entry.id) ?? entry;
-    upsertStandupEntry(
-      editedEntry(fresh, editedOver(entryValues(fresh), entryValues(entry), values))
-    );
+    upsertStandupEntry(savedEdit(fresh, entry, values));
     announce(`Saved ${entry.member}'s update`);
   };
 

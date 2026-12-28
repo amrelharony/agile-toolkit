@@ -66,18 +66,18 @@ export function BlockerDri({ entry }: { entry: Pick<StandupEntry, "blockerDri"> 
 /**
  * "Send to… Impediment" for an open blocker. `entry` is the copy that was
  * sent, if one was: a blocker sent on Monday reads as sent on Tuesday too.
- * `dri` is who can clear it, named on any day.
+ * `dri` is who can clear it, as the row shows it: never the sent copy's own.
  */
 export function BlockerSendTo({
   entry,
   since = entry.date,
-  dri = entry.blockerDri,
+  dri,
   onLinksChange,
 }: {
   entry: StandupEntry;
   /** The day it was first said. */
   since?: string;
-  dri?: string;
+  dri: string | undefined;
   onLinksChange: (id: string, update: LinksUpdate) => void;
 }) {
   return (
@@ -218,7 +218,8 @@ export function EntryCard({
 
       {editing ? (
         <EntryEditor
-          entry={entry}
+          // The name the card shows, which an earlier day may have given.
+          entry={entry.mode === "async" && dri ? { ...entry, blockerDri: dri } : entry}
           today={today}
           onSave={(opened, values) => closeEditor(() => actions.onSave(opened, values))}
           onCancel={() => closeEditor(actions.onCancelEdit)}

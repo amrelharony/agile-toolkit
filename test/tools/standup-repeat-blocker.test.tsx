@@ -218,6 +218,84 @@ describe("one blocker said on three days", () => {
     expect(screen.queryByText("DRI:")).toBeNull();
   });
 
+  describe("a name an earlier day gave", () => {
+    const card = () => screen.getByRole("article", { name: "Ana's update" });
+    const shown = () => within(card()).queryByText("DRI:")?.parentElement?.textContent;
+    const today = () =>
+      (useWorkspaceStore.getState().standupEntries ?? []).find((e) => e.id === "w")!;
+    const field = (label: RegExp) => within(card()).getByLabelText(label);
+    const edit = (label: RegExp, value: string) => {
+      fireEvent.click(within(card()).getByRole("button", { name: "Edit Ana's update" }));
+      fireEvent.change(field(label), { target: { value } });
+    };
+    const save = () => fireEvent.click(within(card()).getByRole("button", { name: "Save" }));
+
+    beforeEach(() => {
+      useWorkspaceStore.setState({
+        standupEntries: [
+          entry("m", day(-1), { mode: "async", blockerDri: "Bo" }),
+          entry("w", TODAY, { mode: "async" }),
+        ],
+      });
+      renderStandup();
+    });
+
+    it("stays when today's update left it blank, and an edit of other words leaves it", () => {
+      expect(shown()).toBe("DRI: Bo");
+      edit(/^Today/, "Pairing");
+      expect(field(/^Who can clear it/)).toHaveValue("Bo");
+      save();
+      expect(shown()).toBe("DRI: Bo");
+      expect(today()).toMatchObject({ today: "Pairing" });
+      expect(today()).not.toHaveProperty("blockerDri");
+    });
+
+    it("can be taken away in the editor, and stays away after the next edits", () => {
+      edit(/^Who can clear it/, "");
+      save();
+      expect(shown()).toBeUndefined();
+      edit(/^Today/, "Pairing");
+      expect(field(/^Who can clear it/)).toHaveValue("");
+      save();
+      expect(shown()).toBeUndefined();
+      edit(/^Blockers/, "waiting for the test keys.");
+      save();
+      expect(shown()).toBeUndefined();
+      edit(/^Who can clear it/, "Cy");
+      save();
+      expect(shown()).toBe("DRI: Cy");
+    });
+
+    it("goes with the words it is shown beside when those are edited", () => {
+      edit(/^Blockers/, "Waiting for the staging keys");
+      save();
+      expect(shown()).toBe("DRI: Bo");
+      expect(today().blockerDri).toBe("Bo");
+    });
+  });
+
+  it("the copy that was sent doesn't bring back a name taken away since", async () => {
+    // Its impediment was deleted, so it can be sent again.
+    const link = { route: "impediment" as const, targetId: "gone", at: `${day(-1)}T09:00:00.000Z` };
+    useWorkspaceStore.setState({
+      standupEntries: [
+        entry("m", day(-1), { mode: "async", blockerDri: "Bo", sentTo: [link] }),
+        entry("w", TODAY, { mode: "async", blockerDri: "" }),
+      ],
+    });
+    renderStandup();
+    openTab(/^Blockers/);
+    const list = screen.getByRole("region", { name: /open blockers/i });
+    expect(within(list).queryByText("DRI:")).toBeNull();
+    fireEvent.pointerDown(within(list).getByRole("button", { name: /^Send to…/ }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /impediment/i }));
+    expect(useWorkspaceStore.getState().impediments).toHaveLength(1);
+    expect(useWorkspaceStore.getState().impediments[0].owner).toBeUndefined();
+  });
+
   it("a copy sent to Impediments counts for the whole blocker", () => {
     useWorkspaceStore.setState({
       standupEntries: [

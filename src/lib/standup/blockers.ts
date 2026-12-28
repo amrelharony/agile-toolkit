@@ -72,18 +72,16 @@ function lastOf<T>(list: readonly T[], match: (x: T) => boolean): T | undefined 
 }
 
 /**
- * Who can clear the blocker, as of one of its copies: the name on the last
- * async copy up to it. Only an async update asks for one, so one that names
- * nobody took the name away, and a live one leaves it as it was.
+ * Who can clear the blocker, as of one of its copies: what the last copy up
+ * to it that has the field says. An empty name was taken away in the editor;
+ * a copy without the field says nothing (a new post starts blank, and a live
+ * one never asks), so the name stays as it was.
  */
 export function driOn(
   { copies }: Pick<StandupBlocker, "copies">,
   entry: StandupEntry
 ): string | undefined {
-  const by = lastOf(
-    copies,
-    (e) => byDay(e, entry) <= 0 && (e.mode === "async" || Boolean(e.blockerDri?.trim()))
-  );
+  const by = lastOf(copies, (e) => byDay(e, entry) <= 0 && typeof e.blockerDri === "string");
   return by?.blockerDri?.trim() || undefined;
 }
 

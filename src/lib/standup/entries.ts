@@ -191,6 +191,7 @@ export function postedEntry(
       ? { blockerResolvedAt: existing!.blockerResolvedAt }
       : {}),
     ...(sameBlocker && existing!.sentTo ? { sentTo: existing!.sentTo } : {}),
+    ...(sameBlocker && existing!.blockerDri === "" ? { blockerDri: "" } : {}),
     ...formatFields(post, blockers),
   };
 }

@@ -2722,7 +2722,8 @@ export interface StandupEntry {
    */
   /** Absent: classic (yesterday, today, blockers). */
   format?: StandupFormat;
-  /** Who is directly responsible for the blocker (at most 120 characters). */
+  /** Who is directly responsible for the blocker (at most 120 characters).
+   *  Empty: taken away. Absent: not said, so an earlier day's name stands. */
   blockerDri?: string;
   /** A hand-over to the next time zone (at most 4,000 characters). */
   handoff?: string;

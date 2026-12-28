@@ -273,7 +273,8 @@ describe("the form", () => {
     });
     fireEvent.click(within(editor).getByRole("button", { name: "Save" }));
     expect(stored()[0]).toMatchObject({ format: "ppp", blockers: "Keys" });
-    expect(stored()[0]).not.toHaveProperty("blockerDri");
+    // Taken away, not just unsaid: an earlier day's name must not come back.
+    expect(stored()[0].blockerDri).toBe("");
     expect(stored()[0]).not.toHaveProperty("handoff");
   });
 });

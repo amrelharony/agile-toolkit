@@ -306,6 +306,16 @@ describe("digest: formats, DRIs, hand-overs and places", () => {
     expect(md).toContain("- **Priya (PM)**, London office → Sydney: Go");
   });
 
+  it("a post again the same day leaves a DRI taken away, unless it names one", () => {
+    const post = { member: "Ana", date: "2026-10-20", yesterday: "", today: "t", blockers: "Keys" };
+    const gone = { ...postedEntry(undefined, post, "async", "e1", 1), blockerDri: "" };
+    expect(postedEntry(gone, post, "async", "x", 2).blockerDri).toBe("");
+    expect(postedEntry(gone, { ...post, dri: "Cy" }, "async", "x", 2).blockerDri).toBe("Cy");
+    expect(postedEntry(gone, { ...post, blockers: "VPN" }, "async", "x", 2)).not.toHaveProperty(
+      "blockerDri"
+    );
+  });
+
   it("posts the new fields only when set: the DRI only with a blocker, a classic post as before", () => {
     const base = { member: "Al", date: "2026-10-23", yesterday: "y", today: "t" };
     expect(postedEntry(undefined, base, "async", "id1", 5)).toEqual({

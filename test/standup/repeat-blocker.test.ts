@@ -47,16 +47,22 @@ const entry = (
 describe("who can clear it", () => {
   const dri = (mode: "live" | "async", blockerDri?: string) => ({
     mode,
-    ...(blockerDri ? { blockerDri } : {}),
+    ...(blockerDri === undefined ? {} : { blockerDri }),
   });
   const said = (...days: Partial<StandupEntry>[]) =>
     openBlockers(days.map((d, i) => entry(`e${i}`, "Ana", [MON, TUE, WED][i], "Keys", d)))[0];
 
-  it("is whoever the last update that asks for it names, or nobody", () => {
-    expect(said(dri("async", "Bo"), dri("async")).dri).toBeUndefined();
+  it("is whoever the last update that says so names", () => {
     expect(said(dri("async", "Bo"), dri("async", "Cy")).dri).toBe("Cy");
-    // A live update has no such field, so it takes nobody's name away.
+    // The form for a new update starts blank: left blank, it says nothing.
+    expect(said(dri("async", "Bo"), dri("async")).dri).toBe("Bo");
     expect(said(dri("async", "Bo"), dri("live")).dri).toBe("Bo");
+  });
+
+  it("is nobody once an update took the name away", () => {
+    expect(said(dri("async", "Bo"), dri("async", "")).dri).toBeUndefined();
+    expect(said(dri("async", "Bo"), dri("async", ""), dri("async")).dri).toBeUndefined();
+    expect(said(dri("async", "Bo"), dri("async", ""), dri("async", "Cy")).dri).toBe("Cy");
   });
 
   it("on an earlier day's card is who was named by then", () => {

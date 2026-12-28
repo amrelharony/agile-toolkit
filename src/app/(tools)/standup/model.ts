@@ -11,6 +11,7 @@
  */
 
 import type { StandupEntry, StandupFormat, StandupMode } from "@/lib/stores/workspace-types";
+import { editedOver } from "@/lib/utils/edited-over";
 import type { Validation } from "@/lib/utils/form";
 import { addDays, dayOf } from "@/lib/impediments/model";
 import { BLOCKER_DRI_MAX, formatFields, hasBlocker } from "@/lib/standup/entries";
@@ -119,16 +120,17 @@ const sameBlocker = (a: string | undefined, b: string | undefined) =>
 
 /**
  * What a blocker's follow-up state carries over to a new version of the
- * entry: whether it was resolved and where it was sent, but only while the
- * blocker text is unchanged. A re-post reporting a NEW blocker must not be
+ * entry: whether it was resolved, where it was sent and that its DRI was
+ * taken away, but only while the blocker text is unchanged. A re-post reporting a NEW blocker must not be
  * born resolved (it would vanish from Open blockers) or look already sent.
  */
 function carriedBlockerState(
   prev: StandupEntry | undefined,
   blockers: string
-): Pick<StandupEntry, "blockerResolved" | "blockerResolvedAt" | "sentTo"> {
+): Pick<StandupEntry, "blockerResolved" | "blockerResolvedAt" | "sentTo" | "blockerDri"> {
   if (!prev || !sameBlocker(prev.blockers, blockers)) return {};
   return {
+    ...(prev.blockerDri === "" ? { blockerDri: "" } : {}),
     ...(prev.blockerResolved ? { blockerResolved: true } : {}),
     ...(prev.blockerResolvedAt ? { blockerResolvedAt: prev.blockerResolvedAt } : {}),
     ...(prev.sentTo ? { sentTo: prev.sentTo } : {}),
@@ -191,6 +193,27 @@ export function editedEntry(entry: StandupEntry, values: EntryValues): StandupEn
     ...(blockerDri ? { blockerDri } : {}),
     ...(handoff ? { handoff } : {}),
   };
+}
+
+/**
+ * What saving the editor writes: `fresh`, the update as it is now, with what
+ * was changed since the editor opened on `opened`. That one has the name the
+ * card shows, which an earlier day may have given, so a name taken away is
+ * kept as an empty one, or the earlier day's would show again; and one left
+ * beside other words is saved with them.
+ */
+export function savedEdit(
+  fresh: StandupEntry,
+  opened: StandupEntry,
+  values: EntryValues
+): StandupEntry {
+  const was = entryValues(opened);
+  const next = editedEntry(fresh, editedOver(entryValues(fresh), was, values));
+  const touched = (was.dri ?? "") !== (values.dri ?? "");
+  const reworded = !sameBlocker(opened.blockers, values.blockers);
+  const kept = reworded ? (fresh.blockerDri ?? was.dri) : undefined;
+  const dri = touched ? (values.dri ?? "") : kept;
+  return dri === undefined || !hasBlocker(next) ? next : { ...next, blockerDri: dri };
 }
 
 /** An entry's text as its editor saves it when nothing is changed. */

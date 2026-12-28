@@ -4068,7 +4068,9 @@ const StandupEntrySchema = z.object({
     .string()
     .max(120)
     .optional()
-    .describe("Who is directly responsible for the blocker."),
+    .describe(
+      "Who is directly responsible for the blocker. Leave it out to keep the name an earlier day gave; empty takes it away."
+    ),
   handoff: z.string().max(4000).optional().describe("A hand-over to the next time zone."),
 }) as unknown as z.ZodType<StandupEntry>;
 
