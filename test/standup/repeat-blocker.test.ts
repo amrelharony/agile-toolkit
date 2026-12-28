@@ -1,0 +1,165 @@
+import { describe, expect, it } from "vitest";
+import type { StandupEntry } from "@/lib/stores/workspace-types";
+import { blockerCopies, openBlockers, resolvedBlockers } from "@/lib/standup/blockers";
+import { allStandupEntries, standupDigest } from "@/lib/standup/entries";
+import { digestFallback, digestInput } from "@/lib/standup/digest-ai";
+import { countBlockers } from "@/lib/health-dashboard/kpis";
+import { standupVerdict } from "@/app/(tools)/standup/verdict";
+import { toMarkdown, weeklyMarkdown } from "@/app/(tools)/standup/markdown";
+
+/**
+ * The same words from the same person on three days are one blocker, as old
+ * as the first day, on every page that counts standup blockers. Closing any
+ * day's copy closes it: before, three copies read "3 open blockers" on
+ * Standup while the Team Dashboard said one, and Resolve closed one of them.
+ */
+
+const MON = "2026-12-14";
+const TUE = "2026-12-15";
+const WED = "2026-12-16";
+const THU = "2026-12-17";
+
+let clock = 0;
+const entry = (
+  id: string,
+  member: string,
+  date: string,
+  blockers: string,
+  extra: Partial<StandupEntry> = {}
+): StandupEntry => ({
+  id,
+  member,
+  date,
+  yesterday: "y",
+  today: "t",
+  blockers,
+  timestamp: Date.parse(`${date}T09:00:00Z`) + clock++,
+  ...extra,
+});
+
+const threeDays = () => [
+  entry("w", "Ana", WED, "Waiting for the test keys"),
+  entry("m", "Ana", MON, "Waiting for the test keys"),
+  entry("t", "ana", TUE, "waiting for the  test keys."),
+];
+
+describe("the same blocker on several days", () => {
+  it("is one blocker, as old as its first day", () => {
+    const open = openBlockers(threeDays());
+    expect(open).toHaveLength(1);
+    expect(open[0].since).toBe(MON);
+    expect(open[0].days).toBe(3);
+    // Its latest words, and every copy, oldest first.
+    expect(open[0].entry.id).toBe("w");
+    expect(open[0].copies.map((e) => e.id)).toEqual(["m", "t", "w"]);
+  });
+
+  it("stays two blockers for two people, or for different words", () => {
+    expect(
+      openBlockers([
+        entry("a", "Ana", MON, "Waiting for the test keys"),
+        entry("b", "Bo", MON, "Waiting for the test keys"),
+      ])
+    ).toHaveLength(2);
+    expect(
+      openBlockers([
+        entry("a", "Ana", MON, "Waiting for the test keys"),
+        entry("b", "Ana", TUE, "Waiting for a review"),
+      ])
+    ).toHaveLength(2);
+    // "None" is no blocker, however often it is said.
+    expect(openBlockers([entry("a", "Ana", MON, "None"), entry("b", "Ana", TUE, "n/a")])).toEqual(
+      []
+    );
+  });
+
+  it("is over when a later day's copy was resolved, also in entries saved before", () => {
+    // What Resolve left behind until now: only the pressed copy was marked.
+    const saved = [
+      entry("m", "Ana", MON, "Waiting for the test keys"),
+      entry("t", "Ana", TUE, "Waiting for the test keys"),
+      entry("w", "Ana", WED, "Waiting for the test keys", { blockerResolved: true }),
+    ];
+    const read = allStandupEntries(saved, []);
+    expect(openBlockers(read)).toEqual([]);
+    expect(resolvedBlockers(read)).toHaveLength(1);
+    // The stored rows are read, not changed.
+    expect(saved[0].blockerResolved).toBeUndefined();
+  });
+
+  it("starts again when it is said after being resolved", () => {
+    const read = allStandupEntries(
+      [
+        entry("m", "Ana", MON, "Waiting for the test keys", { blockerResolved: true }),
+        entry("w", "Ana", WED, "Waiting for the test keys"),
+      ],
+      []
+    );
+    const open = openBlockers(read);
+    expect(open).toHaveLength(1);
+    expect(open[0].since).toBe(WED);
+    expect(blockerCopies(read, read[1]).map((e) => e.id)).toEqual(["m", "w"]);
+  });
+
+  it("hands back the same list when nothing needs settling", () => {
+    const one = entry("m", "Ana", MON, "Waiting for the test keys");
+    expect(allStandupEntries([one], [])[0]).toBe(one);
+  });
+});
+
+describe("every page says the same", () => {
+  it("the Standup sentence", () => {
+    expect(standupVerdict({ entries: threeDays(), expected: ["Ana"], today: WED })).toBe(
+      "Everyone has posted; 1 open blocker, 2 days old."
+    );
+  });
+
+  it("the Team Dashboard", () => {
+    expect(countBlockers(threeDays(), [], WED, 7).recent).toBe(1);
+  });
+
+  it("the day's digest, with its age as of that day", () => {
+    expect(standupDigest(threeDays(), WED)).toContain(
+      "## Blockers\n- **Ana** (2 days old): Waiting for the test keys\n"
+    );
+    expect(standupDigest(threeDays(), TUE)).toContain("- **ana** (1 day old): ");
+    // Said for the first time that day: as before.
+    expect(standupDigest(threeDays(), MON)).toContain("- **Ana**: Waiting for the test keys");
+  });
+
+  it("the digest's summary: one open blocker, not one today and two older", () => {
+    const input = digestInput({ entries: threeDays(), date: WED, notPosted: [] });
+    expect(input.olderBlockers).toEqual([]);
+    expect(input.entries[0]).toMatchObject({ member: "Ana", problemDays: 2 });
+    const out = digestFallback(input);
+    expect(out.headline).toBe("1 update posted; 1 blocker open");
+    expect(out.summary).toContain("The oldest open blocker is Ana's, 2 days old: Waiting for");
+  });
+
+  it("the digest's summary keeps one said on earlier days only, once", () => {
+    const input = digestInput({
+      entries: [...threeDays(), entry("b", "Bo", THU, "")],
+      date: THU,
+      notPosted: [],
+    });
+    expect(input.olderBlockers).toEqual([
+      { member: "Ana", text: "Waiting for the test keys", ageDays: 3 },
+    ]);
+  });
+
+  it("the day's Markdown and the weekly note", () => {
+    const now = new Date(2026, 11, 16, 12);
+    expect(toMarkdown(threeDays(), now)).toContain("1 update, 1 open blocker.");
+    const week = weeklyMarkdown(threeDays(), now);
+    expect(week).toContain("; 1 blocker raised, 1 still open.");
+    expect(week).toContain("- **Ana** (2 days old): Waiting for the test keys");
+  });
+
+  it("the weekly note counts the age from before its week too", () => {
+    const old = [
+      entry("a", "Ana", "2026-12-04", "Waiting for the test keys"),
+      entry("w", "Ana", WED, "Waiting for the test keys"),
+    ];
+    expect(weeklyMarkdown(old, new Date(2026, 11, 16, 12))).toContain("- **Ana** (12 days old):");
+  });
+});

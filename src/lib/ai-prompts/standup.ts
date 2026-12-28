@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { hasBlocker } from "@/lib/standup/entries";
+import { blockerKey, hasBlocker } from "@/lib/standup/blockers";
 import { buildPreamble, truncateData, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
 
 interface StandupData {
@@ -42,8 +42,11 @@ export function generateStandupPrompts(data: StandupData): PromptDefinition[] {
       .join("\n\n")
   );
 
+  // One blocker said on several days counts once, as on the page.
   const allBlockers = data.entries.filter(hasBlocker);
-  const unresolvedBlockers = allBlockers.filter((e) => !data.resolvedBlockers.includes(e.id));
+  const distinct = (list: typeof allBlockers) => new Set(list.map(blockerKey)).size;
+  const total = distinct(allBlockers);
+  const unresolved = distinct(allBlockers.filter((e) => !data.resolvedBlockers.includes(e.id)));
 
   return [
     {
@@ -55,7 +58,7 @@ export function generateStandupPrompts(data: StandupData): PromptDefinition[] {
           "Daily Standup",
           `The team has ${data.members.length} members. Showing entries from ${latestDate}.`
         ) +
-        `## Standup Entries\n\n${entryText}\n\n## Blocker Summary\n\nTotal blockers reported: ${allBlockers.length}\nUnresolved: ${unresolvedBlockers.length}\nResolved: ${data.resolvedBlockers.length}\n\n## Questions\n\n1. Categorize the blockers: which are technical, which are organizational, which are external?\n2. For each unresolved blocker, suggest a specific resolution path and who should own it.\n3. Which blockers need escalation to management? Draft a brief escalation message.\n4. Are there patterns in blocker frequency — do they cluster around certain people, areas, or times?\n5. What systemic changes would prevent the most common blocker types from recurring?`,
+        `## Standup Entries\n\n${entryText}\n\n## Blocker Summary\n\nTotal blockers reported: ${total}\nUnresolved: ${unresolved}\nResolved: ${total - unresolved}\n\n## Questions\n\n1. Categorize the blockers: which are technical, which are organizational, which are external?\n2. For each unresolved blocker, suggest a specific resolution path and who should own it.\n3. Which blockers need escalation to management? Draft a brief escalation message.\n4. Are there patterns in blocker frequency — do they cluster around certain people, areas, or times?\n5. What systemic changes would prevent the most common blocker types from recurring?`,
     },
     {
       id: "standup-alignment",

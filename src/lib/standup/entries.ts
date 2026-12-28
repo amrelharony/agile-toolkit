@@ -19,7 +19,16 @@ import type {
 import { nameKey } from "@/lib/team/names";
 import { sunOrder, type StandupPlace } from "@/lib/team-time/sun";
 import { offsetMinutes } from "@/lib/team-time/zones";
-import { saysNoBlocker } from "./no-blocker";
+import {
+  ageLabel,
+  blockerAge,
+  hasBlocker,
+  hasOpenBlocker,
+  openBlockersOn,
+  settleBlockers,
+} from "./blockers";
+
+export { hasBlocker, hasOpenBlocker };
 
 /** A blocker's DRI, as the page and the agent take it. */
 export const BLOCKER_DRI_MAX = 120;
@@ -54,7 +63,8 @@ export function fromAsyncUpdate(u: AsyncUpdate): StandupEntry {
 
 /**
  * Every standup entry: the stored ones, then the old async updates that no
- * entry has replaced (an entry with the same id wins).
+ * entry has replaced (an entry with the same id wins). A blocker resolved on
+ * a later day reads as resolved on the days before too (`settleBlockers`).
  */
 export function allStandupEntries(
   entries: readonly StandupEntry[] | undefined,
@@ -63,7 +73,7 @@ export function allStandupEntries(
   const list = [...(entries ?? [])];
   const ids = new Set(list.map((e) => e.id));
   for (const u of asyncUpdates ?? []) if (!ids.has(u.id)) list.push(fromAsyncUpdate(u));
-  return list;
+  return settleBlockers(list);
 }
 
 /** Whether `id` is an old async update that no entry has replaced yet. */
@@ -181,14 +191,6 @@ export function postedEntry(
     ...formatFields(post, blockers),
   };
 }
-
-/** Whether an update names a blocker: "None", "n/a" and the like don't (`saysNoBlocker`). */
-export const hasBlocker = (e: Pick<StandupEntry, "blockers">) =>
-  (e.blockers ?? "").trim().length > 0 && !saysNoBlocker(e.blockers);
-
-/** A blocker still in the way: one the team marked resolved isn't. */
-export const hasOpenBlocker = (e: Pick<StandupEntry, "blockers" | "blockerResolved">): boolean =>
-  hasBlocker(e) && !e.blockerResolved;
 
 /** The words each format gives an update's three parts. */
 export const FORMAT_LABELS: Record<
@@ -309,7 +311,8 @@ const driSuffix = (e: Pick<StandupEntry, "blockerDri">) =>
  *
  *   - Progress/Plans/Problems updates print under those words; the
  *     blockers' heading is "Problems" only when every update is one.
- *   - A blocker with a DRI ends " (DRI: Bo)".
+ *   - A blocker with a DRI ends " (DRI: Bo)", and one already said on an
+ *     earlier day has its age beside the name: "**Ana** (2 days old)".
  *   - One marked resolved leaves the blockers and stays under its person,
  *     ending " (resolved)".
  *   - "## Hand-overs" follows the blockers when anyone left one, from their
@@ -318,7 +321,7 @@ const driSuffix = (e: Pick<StandupEntry, "blockerDri">) =>
  *   - With two shifts or more known, people go in the order the day
  *     reaches them; anyone with no place keeps their order, after them.
  *
- * Without those fields or places, the text is what it always was.
+ * Without those, the text is what it always was.
  */
 export function standupDigest(
   entries: readonly StandupEntry[],
@@ -331,11 +334,15 @@ export function standupDigest(
   const chain = shiftChain(places, date);
   const placeOf = (member: string) => places?.get(nameKey(member));
   const lines: string[] = [`# Standup — ${date}`, ""];
-  const blocked = day.filter(hasOpenBlocker);
+  const blocked = openBlockersOn(entries, date);
   if (blocked.length > 0) {
     lines.push(day.every((e) => formatOf(e) === "ppp") ? "## Problems" : "## Blockers");
-    for (const e of blocked) {
-      lines.push(`- **${e.member}**: ${singleLine(e.blockers)}${driSuffix(e)}`);
+    for (const { entry: e, since, dri } of blocked) {
+      const age = blockerAge(since, date);
+      const old = age > 0 ? ` (${ageLabel(age)} old)` : "";
+      lines.push(
+        `- **${e.member}**${old}: ${singleLine(e.blockers)}${driSuffix({ blockerDri: dri })}`
+      );
     }
     lines.push("");
   }

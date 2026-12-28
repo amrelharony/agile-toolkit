@@ -44,7 +44,8 @@ import {
 import { checksByDate, entryShare } from "@/lib/health-check/score";
 import { isExampleId } from "@/lib/utils/example-id";
 import { impedimentAgeDays, impedimentSummary, isResolved } from "@/lib/impediments/model";
-import { allStandupEntries, hasBlocker } from "@/lib/standup/entries";
+import { blockerKey, hasOpenBlocker } from "@/lib/standup/blockers";
+import { allStandupEntries } from "@/lib/standup/entries";
 import {
   addDays,
   cardItems,
@@ -411,9 +412,6 @@ function impedimentKpis(
 
 /* ── Standup blockers ───────────────────────────────────────────────── */
 
-const blockerKey = (e: StandupEntry) =>
-  `${(e.member ?? "").trim().toLowerCase()}|${(e.blockers ?? "").trim().toLowerCase().replace(/\s+/g, " ")}`;
-
 const raisedAsImpediment = (e: StandupEntry) =>
   Array.isArray(e.sentTo) && e.sentTo.some((l) => l?.route === "impediment");
 
@@ -451,7 +449,7 @@ export function countBlockers(
   // and repeated on another is the impediment's now.
   const raised = new Set<string>();
   for (const e of entries) {
-    if (!hasBlocker(e) || e.blockerResolved) continue;
+    if (!hasOpenBlocker(e)) continue;
     const key = blockerKey(e);
     if (raisedAsImpediment(e)) raised.add(key);
     if ((e.date ?? "") >= from) recent.add(key);

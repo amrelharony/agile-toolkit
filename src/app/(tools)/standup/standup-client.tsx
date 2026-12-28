@@ -20,10 +20,16 @@ import { useHistoryStore } from "@/lib/history/history-store";
 import { selectEvents } from "@/lib/history/selectors";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import {
+  blockerCopies,
+  blockerKey,
+  openBlockers,
+  openBlockersOn,
+  withResolved,
+} from "@/lib/standup/blockers";
+import {
   allStandupEntries,
   entryFor,
   hasBlocker,
-  hasOpenBlocker,
   nextPlace,
   notPostedYet,
   previousEntry,
@@ -450,14 +456,37 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
     });
   };
 
+  // A blocker said on several days is one blocker (lib/standup/blockers):
+  // Resolve and Reopen take every day's copy. With more than the pressed one
+  // changed, a toast says so and its Undo puts back exactly those.
   const setResolved = (entry: StandupEntry, resolved: boolean) => {
-    const cur = currentEntries().find((e) => e.id === entry.id);
+    const all = currentEntries();
+    const cur = all.find((e) => e.id === entry.id);
     if (!cur) return;
-    const next: StandupEntry = { ...cur };
-    if (resolved) next.blockerResolved = true;
-    else delete next.blockerResolved;
-    upsertStandupEntry(next);
-    announce(`${resolved ? "Resolved" : "Reopened"} ${entry.member}'s blocker`);
+    const changed = blockerCopies(all, cur).filter((e) => Boolean(e.blockerResolved) !== resolved);
+    const apply = () => {
+      for (const e of changed) upsertStandupEntry(withResolved(e, resolved));
+    };
+    const done = `${resolved ? "Resolved" : "Reopened"} ${shortName(entry.member)}'s blocker`;
+    const days = new Set(changed.map((e) => e.date)).size;
+    if (days < 2) {
+      apply();
+      announce(done);
+      return;
+    }
+    undoable({
+      label: `${done} on ${days === 2 ? "both" : `all ${days}`} days`,
+      kind: "success",
+      apply,
+      revert: () => {
+        for (const was of changed) {
+          // One edited or deleted since stays as it is now.
+          const now = currentEntries().find((e) => e.id === was.id);
+          if (now && blockerKey(now) === blockerKey(was))
+            upsertStandupEntry(withResolved(now, !resolved));
+        }
+      },
+    });
   };
 
   // Where a blocker was sent. Reads the entry fresh, so an edit made since
@@ -550,7 +579,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
   );
   const weekly = useMemo(() => weeklyMarkdown(entries), [entries]);
   const csvData = useMemo(() => ({ headers: CSV_HEADERS, rows: csvRows(entries) }), [entries]);
-  const openCount = entries.filter((e) => hasBlocker(e) && !e.blockerResolved).length;
+  const openCount = openBlockers(entries).length;
 
   const promptConfig = useMemo(() => {
     if (isAsync) {
@@ -589,7 +618,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
     log(ASYNC_STANDUP_ACTIONS.DIGEST_GENERATED, {
       date: today,
       updateCount: day.length,
-      blockerCount: day.filter(hasOpenBlocker).length,
+      blockerCount: openBlockersOn(day, today).length,
     });
     return ok;
   };
@@ -640,7 +669,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
       date: today,
       source,
       updateCount: day.length,
-      blockerCount: day.filter(hasOpenBlocker).length,
+      blockerCount: openBlockersOn(day, today).length,
     });
   };
 

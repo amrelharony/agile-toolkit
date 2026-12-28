@@ -13,6 +13,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { addDays } from "@/lib/impediments/model";
+import { ageLabel, blockerAge, openBlockers } from "@/lib/standup/blockers";
 import { fromAsyncUpdate } from "@/lib/standup/entries";
 import { resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useDockTimer, type DockedTimer } from "@/lib/timer/dock-timer";
@@ -71,14 +72,11 @@ import { toMarkdown, weeklyMarkdown } from "@/app/(tools)/standup/markdown";
 import { standupVerdict } from "@/app/(tools)/standup/verdict";
 import {
   CSV_HEADERS,
-  ageLabel,
   ageTone,
   awayOn,
-  blockerAgeDays,
   csvRows,
   editedEntry,
   emptyDraft,
-  openBlockers,
   participation,
   postedEntry,
   sameEntryText,
@@ -298,9 +296,9 @@ describe("blockers, people and participation", () => {
       entry("c", "C", { blockers: "done", blockerResolved: true }, day(-5)),
       entry("d", "D", { blockers: "  " }),
     ];
-    expect(openBlockers(list).map((e) => e.id)).toEqual(["b", "a"]);
-    expect(blockerAgeDays(list[1], TODAY)).toBe(3);
-    expect(blockerAgeDays(entry("f", "F", {}, day(2)), TODAY)).toBe(0);
+    expect(openBlockers(list).map((b) => b.entry.id)).toEqual(["b", "a"]);
+    expect(blockerAge(openBlockers(list)[0].since, TODAY)).toBe(3);
+    expect(blockerAge(day(2), TODAY)).toBe(0);
     expect([0, 1, 4].map(ageLabel)).toEqual(["today", "1 day", "4 days"]);
     expect([0, 2, 3].map(ageTone)).toEqual(["fresh", "ageing", "stale"]);
   });

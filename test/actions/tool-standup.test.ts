@@ -142,3 +142,38 @@ describe("tool.standup.resolve_blocker", () => {
     expect(r.updated).toBe(false);
   });
 });
+
+describe("tool.standup — one blocker said on several days", () => {
+  const YESTERDAY = todayLocalISO(new Date(Date.now() - 24 * 60 * 60 * 1000));
+  const words = { member: "Ana", blockers: "Waiting for the test keys" };
+  const open = () =>
+    (useWorkspaceStore.getState().standupEntries ?? [])
+      .filter((e) => !e.blockerResolved)
+      .map((e) => e.id)
+      .sort();
+  beforeEach(() => {
+    useWorkspaceStore.setState({
+      standupEntries: [seed({ id: "y1", ...words, date: YESTERDAY }), seed({ id: "t1", ...words })],
+      asyncUpdates: [],
+      teamMembers: [],
+    });
+  });
+
+  it("list_state gives it once, with the day it was first raised", async () => {
+    const r = (await registry.get("tool.standup.list_state")!.handler({}, ctx())) as {
+      openBlockers: (StandupEntry & { raisedOn: string })[];
+    };
+    expect(r.openBlockers.map((e) => [e.id, e.raisedOn])).toEqual([["t1", YESTERDAY]]);
+  });
+
+  it("resolve_blocker closes and reopens every day's copy, from any of them", async () => {
+    const resolve = registry.get("tool.standup.resolve_blocker")!;
+    expect(await resolve.handler({ id: "y1" }, ctx())).toEqual({ updated: true, days: 2 });
+    expect(open()).toEqual([]);
+    expect(await resolve.handler({ id: "t1", resolved: false }, ctx())).toEqual({
+      updated: true,
+      days: 2,
+    });
+    expect(open()).toEqual(["t1", "y1"]);
+  });
+});

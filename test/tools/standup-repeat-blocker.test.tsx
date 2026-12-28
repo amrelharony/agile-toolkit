@@ -1,0 +1,146 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { StandupEntry } from "@/lib/stores/workspace-types";
+import { todayLocalISO } from "@/lib/utils/formatters";
+import { addDays } from "@/lib/impediments/model";
+
+/** One blocker said on three days: one row, and one Resolve closes it. */
+
+type ToastOptions = { action?: { label: string; onClick: () => void } };
+const toastSpy = vi.hoisted(() =>
+  Object.assign(
+    vi.fn<(label: string, opts?: ToastOptions) => string>(() => "toast-1"),
+    { dismiss: vi.fn(), success: vi.fn(), error: vi.fn() }
+  )
+);
+vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
+vi.mock("@/components/layout/tool-page-wrapper", () => ({
+  ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }));
+
+import { StandupClient } from "@/app/(tools)/standup/standup-client";
+
+const TODAY = todayLocalISO();
+const day = (n: number) => addDays(TODAY, n);
+const entry = (id: string, date: string, extra: Partial<StandupEntry> = {}): StandupEntry => ({
+  id,
+  member: "Ana",
+  date,
+  yesterday: "y",
+  today: "t",
+  blockers: "Waiting for the test keys",
+  timestamp: Date.now(),
+  ...extra,
+});
+
+const openIds = () =>
+  (useWorkspaceStore.getState().standupEntries ?? [])
+    .filter((e) => !e.blockerResolved)
+    .map((e) => e.id)
+    .sort();
+
+function renderStandup() {
+  render(
+    <LiveAnnouncerProvider>
+      <TooltipProvider>
+        <StandupClient />
+      </TooltipProvider>
+    </LiveAnnouncerProvider>
+  );
+}
+const openTab = (name: RegExp) =>
+  fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+
+beforeEach(() => {
+  toastSpy.mockClear();
+  localStorage.clear();
+  useWorkspaceStore.setState({
+    teamMembers: [],
+    asyncUpdates: [],
+    sprints: [],
+    stories: [],
+    impediments: [],
+    standupEntries: [entry("m", day(-2)), entry("t", day(-1)), entry("w", TODAY)],
+  });
+});
+
+describe("one blocker said on three days", () => {
+  it("is one row, two days old, and says on how many days it came up", () => {
+    renderStandup();
+    expect(screen.getByText(/1 open blocker, 2 days old\./)).toBeInTheDocument();
+    // Today's card gives the blocker's age, not today's.
+    const card = screen.getByRole("article", { name: "Ana's update" });
+    expect(within(card).getByText("2 days old")).toBeInTheDocument();
+
+    openTab(/^Blockers/);
+    const list = screen.getByRole("region", { name: /open blockers/i });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(list).getByText("Said on 3 days")).toBeInTheDocument();
+  });
+
+  it("Resolve closes every copy, and Undo opens exactly those again", () => {
+    renderStandup();
+    fireEvent.click(screen.getByRole("button", { name: "Mark resolved: Ana's blocker" }));
+    expect(openIds()).toEqual([]);
+    expect(screen.getByText(/no open blockers\./)).toBeInTheDocument();
+    const [label, opts] = toastSpy.mock.calls.at(-1)!;
+    expect(label).toBe("Resolved Ana's blocker on all 3 days");
+    act(() => opts?.action?.onClick());
+    expect(openIds()).toEqual(["m", "t", "w"]);
+  });
+
+  it("Undo leaves a copy alone that was changed since", () => {
+    renderStandup();
+    fireEvent.click(screen.getByRole("button", { name: "Mark resolved: Ana's blocker" }));
+    const opts = toastSpy.mock.calls.at(-1)![1];
+    act(() => {
+      const s = useWorkspaceStore.getState();
+      const t = s.standupEntries!.find((e) => e.id === "t")!;
+      s.upsertStandupEntry({ ...t, blockers: "Something else" });
+    });
+    act(() => opts?.action?.onClick());
+    expect(openIds()).toEqual(["m", "w"]);
+  });
+
+  it("Reopen brings the whole blocker back", () => {
+    renderStandup();
+    openTab(/^Blockers/);
+    fireEvent.click(screen.getByRole("button", { name: "Resolve Ana's blocker" }));
+    const done = screen.getByRole("region", { name: /^resolved$/i });
+    expect(within(done).getAllByRole("listitem")).toHaveLength(1);
+    fireEvent.click(within(done).getByRole("button", { name: "Reopen Ana's blocker" }));
+    expect(openIds()).toEqual(["m", "t", "w"]);
+  });
+
+  it("a copy sent to Impediments counts for the whole blocker", () => {
+    useWorkspaceStore.setState({
+      standupEntries: [
+        entry("m", day(-1), {
+          sentTo: [{ route: "impediment", targetId: "imp-1", at: "2026-12-14T09:00:00.000Z" }],
+        }),
+        entry("w", TODAY),
+      ],
+      impediments: [
+        {
+          id: "imp-1",
+          title: "Waiting for the test keys",
+          description: "",
+          severity: "high",
+          status: "open",
+          raisedAt: day(-1),
+        } as never,
+      ],
+    });
+    renderStandup();
+    const card = screen.getByRole("article", { name: "Ana's update" });
+    expect(
+      within(card).getByRole("button", { name: /^Send to… Waiting for the test keys \(sent\)/ })
+    ).toBeInTheDocument();
+  });
+});

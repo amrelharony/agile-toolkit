@@ -117,7 +117,7 @@ export const CORE_GUIDES: ToolGuide[] = [
       "Each turn shows that person's stories by status, the blocked ones flagged, and what they planned last time. Click Next speaker, or Skip for now if they're not here yet (they come round again after everyone else). Click End standup to finish.",
       "Type their update in Today's Standup as they talk. Yesterday is filled in from their last plan, and Today is required. Click Submit Standup, or press Ctrl/⌘+Enter.",
       "Someone on leave? Click Not in today's standup next to their name. It lasts for today in this browser and the team stays as it is; Back in returns them.",
-      "In the Blockers tab, Open blockers are listed oldest first with their age. Send to… then Impediment raises one; Resolve closes it and Reopen brings it back.",
+      "In the Blockers tab, Open blockers are listed oldest first with their age; the same words from the same person on several days are one blocker. Send to… then Impediment raises one; Resolve closes it on all its days and Reopen brings it back.",
       "History shows past days by day or person; the Export menus next to Day digest and Week copy that summary or save it as Markdown.",
     ],
     tips: [

@@ -1,8 +1,14 @@
 import type { StandupEntry } from "@/lib/stores/workspace-types";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import {
+  ageLabel,
+  blockerAge,
+  blockerKey,
+  openBlockers,
+  openBlockersOn,
+} from "@/lib/standup/blockers";
 import { FORMAT_LABELS, formatOf, hasBlocker } from "@/lib/standup/entries";
 import { addDays } from "@/lib/impediments/model";
-import { ageLabel, blockerAgeDays, openBlockers } from "./model";
 
 /** "18 Oct 2026" */
 function mdDate(d: Date): string {
@@ -29,7 +35,8 @@ const heading = (e: StandupEntry) =>
   `### ${oneLine(e.member)}${e.mode === "async" ? " (async)" : ""}`;
 
 /** " (DRI: Bo)" after a blocker that names who can clear it. */
-const dri = (e: StandupEntry) => (oneLine(e.blockerDri) ? ` (DRI: ${oneLine(e.blockerDri)})` : "");
+const dri = (e: Pick<StandupEntry, "blockerDri">) =>
+  oneLine(e.blockerDri) ? ` (DRI: ${oneLine(e.blockerDri)})` : "";
 
 /** The words for an entry's parts: Yesterday/Today, or Progress/Plans. */
 const words = (e: StandupEntry) => FORMAT_LABELS[formatOf(e)];
@@ -54,7 +61,7 @@ export function toMarkdown(
   }
 
   const withBlocker = todays.filter(hasBlocker);
-  const open = withBlocker.filter((e) => !e.blockerResolved);
+  const open = openBlockersOn(entries, day);
   const resolved = withBlocker.filter((e) => e.blockerResolved);
 
   const lines = [
@@ -67,7 +74,12 @@ export function toMarkdown(
   if (waiting) lines.push("", waiting);
   lines.push("", "## Blockers", "");
   if (withBlocker.length === 0) lines.push("No blockers.");
-  for (const e of open) lines.push(`- **${oneLine(e.member)}:** ${oneLine(e.blockers)}${dri(e)}`);
+  for (const { entry: e, dri: who, since } of open) {
+    const age = blockerAge(since, day);
+    lines.push(
+      `- **${oneLine(e.member)}${age > 0 ? ` (${ageLabel(age)} old)` : ""}:** ${oneLine(e.blockers)}${dri({ blockerDri: who })}`
+    );
+  }
   for (const e of resolved) {
     lines.push(`- **${oneLine(e.member)}:** ~~${oneLine(e.blockers)}~~ (resolved)`);
   }
@@ -110,23 +122,27 @@ export function weeklyMarkdown(
     a.localeCompare(b)
   );
   const dayCount = new Set(inRange.map((e) => e.date)).size;
-  const raised = inRange.filter(hasBlocker);
-  const open = openBlockers(inRange);
+  // One blocker said on five days was raised once; one from before these
+  // days that was said in them keeps its full age.
+  const raised = new Set(inRange.filter(hasBlocker).map(blockerKey)).size;
+  const open = openBlockers(entries.filter((e) => e.date <= end)).filter(
+    (b) => b.entry.date >= start
+  );
   const lines = [
     title,
     "",
     `${inRange.length} ${inRange.length === 1 ? "update" : "updates"} from ${people.length} ${
       people.length === 1 ? "person" : "people"
-    } over ${dayCount} ${dayCount === 1 ? "day" : "days"}; ${raised.length} ${
-      raised.length === 1 ? "blocker" : "blockers"
+    } over ${dayCount} ${dayCount === 1 ? "day" : "days"}; ${raised} ${
+      raised === 1 ? "blocker" : "blockers"
     } raised, ${open.length} still open.`,
   ];
   if (open.length > 0) {
     lines.push("", "## Open blockers", "");
-    for (const e of open) {
-      const age = blockerAgeDays(e, end);
+    for (const { entry: e, dri: who, since } of open) {
+      const age = blockerAge(since, end);
       lines.push(
-        `- **${oneLine(e.member)}** (${age === 0 ? "raised today" : `${ageLabel(age)} old`}): ${oneLine(e.blockers)}${dri(e)}`
+        `- **${oneLine(e.member)}** (${age === 0 ? "raised today" : `${ageLabel(age)} old`}): ${oneLine(e.blockers)}${dri({ blockerDri: who })}`
       );
     }
   }

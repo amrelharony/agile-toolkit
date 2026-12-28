@@ -32,6 +32,7 @@ const input = z.object({
         done: z.string().max(M.field),
         next: z.string().max(M.field),
         problem: z.string().max(M.field),
+        problemDays: z.number().int().min(1).max(M.ageDays).optional(),
         dri: z.string().trim().min(1).max(M.dri).optional(),
         handoff: z.string().max(M.handoff).optional(),
         notes: z.string().max(M.notes).optional(),
