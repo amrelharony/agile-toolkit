@@ -50,14 +50,14 @@ beforeEach(() => {
 describe("AI Red-Team: a finding resolved by mistake", () => {
   it("reopens with everything it held, and counts as open again", () => {
     render(<AIRedTeamClient />);
-    expect(count("Critical open")).toBe("0");
+    expect(count("Of those, critical")).toBe("0");
     fireEvent.click(screen.getByRole("button", { name: "Reopen: prompt injection" }));
     const { resolvedAt: _resolvedAt, ...open } = finding;
     void _resolvedAt;
     expect(stored()).toEqual(open);
     expect(stored()).not.toHaveProperty("resolvedAt");
-    expect(count("Open")).toBe("1");
-    expect(count("Critical open")).toBe("1");
+    expect(count("Attacks that still work")).toBe("1");
+    expect(count("Of those, critical")).toBe("1");
     expect(h.log).toHaveBeenCalledWith("finding_reopened", { id: "f1" });
     expect(screen.queryByRole("button", { name: /^Reopen/ })).toBeNull();
   });
