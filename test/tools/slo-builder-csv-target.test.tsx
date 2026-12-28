@@ -97,7 +97,7 @@ describe("SLO builder CSV target (E08)", () => {
       errorBudgetMinutes: 0.4,
       consumedMinutes: 0,
       remainingPct: 100,
-      status: "Healthy",
+      status: "Healthy" as const,
       sliDescription: "2xx",
     });
     const prompts = generateSloPrompts({
