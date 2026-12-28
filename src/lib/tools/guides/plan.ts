@@ -272,7 +272,7 @@ export const GUIDES: ToolGuide[] = [
       "Each team sends one representative, who shares what the team did that affects others, what's next, and what is blocking them or might block another team.",
       "Under Meeting, set New meeting on and click Start a meeting, or use Show meeting to open an earlier one. Open items carry forward to the new meeting.",
       "Under Log an entry, set the Meeting date and Team, pick a Kind (Blocker, Dependency, Decision or Update), write the Details and click Log entry. A dependency names the team it Waits on.",
-      "Start the Agenda with Carried forward: the open blockers and dependencies from earlier meetings. Resolve one when it's closed; it resolves everywhere.",
+      "Start the Agenda with Carried forward: the open blockers and dependencies from earlier meetings. Resolve one when it's closed; it resolves everywhere. The meetings it was on keep it, with the day it was resolved.",
       "Click Raise impediment on a blocker that needs action beyond the room, and Add dependency on a dependency to track it on the Dependency Map.",
       "Any blocker open for 3 days or more is flagged at the top, so start there.",
     ],

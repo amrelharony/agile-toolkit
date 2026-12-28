@@ -8,11 +8,16 @@
  * the day it was raised. Updates and decisions are records, not tasks: they
  * have no open or resolved state and never carry forward.
  *
+ * A past meeting's agenda is what stood on it that day: an item resolved
+ * since stays on it, with the day it was resolved, and ages count to the
+ * meeting. Without that, solving a blocker rewrote the earlier minutes.
+ *
  * Pure, so the page, the minutes export and the tests agree.
  */
 
 import type { DependencyEdge, ISODateString, SosEntry } from "@/lib/stores/workspace-types";
 import { edgeStatus } from "@/lib/dependencies/edges";
+import { localDay } from "@/lib/sprints/series";
 import { daysBetween, parseDay } from "../dependency-map/format";
 
 export type EntryKind = SosEntry["kind"];
@@ -47,6 +52,28 @@ export function statusOf(entry: SosEntry, edge?: DependencyEdge): TrackedStatus 
   }
   return entry.status === "resolved" ? "resolved" : "open";
 }
+
+/**
+ * The local day a blocker or dependency was resolved, or null while it is
+ * open or when nothing recorded the day. A dependency on the map takes its
+ * edge's, as its status does.
+ */
+export function resolvedDay(entry: SosEntry, edge?: DependencyEdge): ISODateString | null {
+  if (statusOf(entry, edge) !== "resolved") return null;
+  return (
+    localDay(entry.kind === "dependency" ? edge?.resolvedAt : undefined) ??
+    localDay(entry.resolvedAt)
+  );
+}
+
+/** How the page and the minutes read a resolve day; the page's also looks at the map. */
+export type ResolvedDay = (e: SosEntry) => ISODateString | null;
+
+const ownResolvedDay: ResolvedDay = (e) => resolvedDay(e);
+
+/** The day a meeting's ages count to: its own once it is past, else today. */
+export const asOfMeeting = (date: ISODateString, today: ISODateString): ISODateString =>
+  date < today ? date : today;
 
 const isDay = (d: string | undefined): d is string => Boolean(parseDay(d));
 
@@ -96,18 +123,22 @@ export function entriesOn(
 }
 
 /**
- * Blockers and dependencies raised before `date` and still open: they stay
- * on the agenda. One with no readable meeting date belongs to no meeting,
+ * Blockers and dependencies raised before `date` and still open when that
+ * meeting came: they were on its agenda, and stay on it once resolved. One
+ * resolved before the meeting isn't carried, nor is one resolved on a day
+ * nobody recorded. One with no readable meeting date belongs to no meeting,
  * so it carries into every one rather than staying open out of sight.
  */
 export function carriedForward(
   entries: readonly SosEntry[],
   date: ISODateString,
-  status: (e: SosEntry) => TrackedStatus | null
+  status: (e: SosEntry) => TrackedStatus | null,
+  resolvedOn: ResolvedDay = ownResolvedDay
 ): SosEntry[] {
   return entries
     .filter((e) => {
-      if (!isTracked(e.kind) || status(e) !== "open") return false;
+      if (!isTracked(e.kind)) return false;
+      if (status(e) !== "open" && (resolvedOn(e) ?? "") < date) return false;
       const day = meetingDay(e);
       return !day || day < date;
     })
