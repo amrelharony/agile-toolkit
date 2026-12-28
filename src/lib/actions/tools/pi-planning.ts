@@ -48,7 +48,7 @@ import {
   type PiState,
 } from "@/lib/pi-planning/model";
 import { ROAM_GROUPS, roamGroups, roamVerdict } from "@/lib/pi-planning/roam";
-import { latestVote, scopeLabel, voteAverage } from "@/lib/pi-planning/confidence";
+import { confidenceRule, latestVote, scopeLabel, shownAverage } from "@/lib/pi-planning/confidence";
 import {
   historyAverage,
   piPredictability,
@@ -72,8 +72,6 @@ async function registerIds(s: PiState, store: RiskStore): Promise<ReadonlySet<st
   if (!s.items.some((i) => findLink(i.sentTo, "risk"))) return new Set();
   return new Set((await store.list()).records.map((r) => r.id));
 }
-
-const round1 = (n: number | null) => (n === null ? null : Math.round(n * 10) / 10);
 
 function stateSummary(s: PiState, inRegister: ReadonlySet<string>) {
   const team = (id: string) => s.teams.find((t) => t.id === id)?.name ?? "";
@@ -123,9 +121,10 @@ function stateSummary(s: PiState, inRegister: ReadonlySet<string>) {
       ? {
           scope: vote.scope,
           scopeName: scopeLabel(s, vote.scope, vote.scopeName),
-          average: round1(voteAverage(vote.counts)),
+          average: shownAverage(vote.counts),
           counts: vote.counts,
           ballots: vote.ballots,
+          verdict: confidenceRule(vote.counts),
           at: vote.at,
         }
       : null,
@@ -157,7 +156,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "PI Planning's board: {name, example, iterations, ipIteration (the iteration, from 1, kept for innovation and planning: not capacity, and a feature in it is flagged; null when every iteration counts), teams {id, name, velocity}[], items {feature, dependency, risk} each {id, title, team, iteration (from 1), points?, waitsOn?}[], objectives {id, team, title, committed, businessValue, actualBusinessValue}[], roam {resolved, owned, accepted, mitigated} each {id, title, team, owner?, note?, sentToRiskRegister (true while the risk it was sent as is still in the Risk Register; one deleted there can be sent again)}[], toSort (the risks with no ROAM status yet), roamVerdict, latestConfidence {scope ('train' or a team id), scopeName, average (1–5), counts (votes per point 1–5), ballots, at} | null}. Read-only: ROAM, actual values, votes and closing a PI are set on the page.",
+    "PI Planning's board: {name, example, iterations, ipIteration (the iteration, from 1, kept for innovation and planning: not capacity, and a feature in it is flagged; null when every iteration counts), teams {id, name, velocity}[], items {feature, dependency, risk} each {id, title, team, iteration (from 1), points?, waitsOn?}[], objectives {id, team, title, committed, businessValue, actualBusinessValue}[], roam {resolved, owned, accepted, mitigated} each {id, title, team, owner?, note?, sentToRiskRegister (true while the risk it was sent as is still in the Risk Register; one deleted there can be sent again)}[], toSort (the risks with no ROAM status yet), roamVerdict, latestConfidence {scope ('train' or a team id), scopeName, average (1–5), counts (votes per point 1–5), ballots, verdict (the sentence the page shows: below 3 on average, rework the plan and vote again; at 3 or more, hear the votes under 3 first), at} | null}. Read-only: ROAM, actual values, votes and closing a PI are set on the page.",
   paramsSchema: z.object({}),
   handler: async () => {
     const s = await readBoard();

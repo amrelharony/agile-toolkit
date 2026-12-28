@@ -172,7 +172,7 @@ function confidenceLines(state: PiState): string[] {
   return [
     "## Confidence vote",
     "",
-    "| Saved | For | Votes | Average | 1 | 2 | 3 | 4 | 5 | Under 3 |",
+    "| Saved | For | Votes | Average | 1 | 2 | 3 | 4 | 5 | Result |",
     "|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
     ...[...votes]
       .reverse()

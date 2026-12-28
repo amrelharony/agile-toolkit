@@ -79,6 +79,13 @@ describe("Plan guides match their pages", () => {
     }
   });
 
+  it("PI Planning gives both halves of the confidence vote's rule", () => {
+    const step =
+      guide("pi-planning").steps.find((s) => s.startsWith("Under Confidence vote")) ?? "";
+    expect(step).toMatch(/Below 3 on average, rework the plan and vote again/);
+    expect(step).toMatch(/hear (every vote|votes) under 3 first/);
+  });
+
   it("Epic Roadmap puts the schedule on the Epics rows and Fit to epics after a view change", () => {
     const { steps } = guide("epic-roadmap");
     const epics = steps.find((s) => s.startsWith("Under Epics")) ?? "";
