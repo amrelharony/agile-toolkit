@@ -4051,6 +4051,10 @@ const StandupEntrySchema = z.object({
   blockers: z.string(),
   timestamp: z.number(),
   blockerResolved: z.boolean().optional(),
+  blockerResolvedAt: z
+    .string()
+    .optional()
+    .describe("When it was resolved (ISO); tool.standup.resolve_blocker sets it."),
   sentTo: z.array(HandoffLinkSchema).optional(),
   mode: z.enum(["live", "async"]).optional(),
   description: z.string().optional(),

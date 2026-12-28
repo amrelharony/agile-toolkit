@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { StandupEntry } from "@/lib/stores/workspace-types";
-import { blockerCopies, openBlockers, resolvedBlockers } from "@/lib/standup/blockers";
+import {
+  copiesToReopen,
+  copiesToResolve,
+  openBlockers,
+  resolvedBlockers,
+} from "@/lib/standup/blockers";
 import { allStandupEntries, standupDigest } from "@/lib/standup/entries";
 import { digestFallback, digestInput } from "@/lib/standup/digest-ai";
 import { countBlockers } from "@/lib/health-dashboard/kpis";
@@ -98,7 +103,45 @@ describe("the same blocker on several days", () => {
     const open = openBlockers(read);
     expect(open).toHaveLength(1);
     expect(open[0].since).toBe(WED);
-    expect(blockerCopies(read, read[1]).map((e) => e.id)).toEqual(["m", "w"]);
+    expect(copiesToResolve(read, read[1]).map((e) => e.id)).toEqual(["w"]);
+    expect(copiesToResolve(read, read[0])).toEqual([]);
+  });
+
+  it("reads an older copy as closed by the first resolve after it, not the last", () => {
+    const read = allStandupEntries(
+      [
+        entry("m", "Ana", MON, "Waiting for the test keys"),
+        entry("t", "Ana", TUE, "Waiting for the test keys", {
+          blockerResolved: true,
+          blockerResolvedAt: "2026-12-15T10:00:00.000Z",
+        }),
+        entry("h", "Ana", THU, "Waiting for the test keys", {
+          blockerResolved: true,
+          blockerResolvedAt: "2026-12-17T10:00:00.000Z",
+        }),
+      ],
+      []
+    );
+    expect(resolvedBlockers(read).map((b) => b.copies.map((e) => e.id))).toEqual([
+      ["h"],
+      ["m", "t"],
+    ]);
+    expect(copiesToReopen(read, read[2]).map((e) => e.id)).toEqual(["h"]);
+    expect(copiesToReopen(read, read[1]).map((e) => e.id)).toEqual(["m", "t", "h"]);
+  });
+
+  it("reopens only the pressed copy and later ones where no resolve was noted", () => {
+    // Saved before a resolve said when it was: nothing tells the two apart.
+    const read = allStandupEntries(
+      [
+        entry("m", "Ana", MON, "Waiting for the test keys", { blockerResolved: true }),
+        entry("h", "Ana", THU, "Waiting for the test keys", { blockerResolved: true }),
+      ],
+      []
+    );
+    expect(resolvedBlockers(read)).toHaveLength(1);
+    expect(copiesToReopen(read, read[1]).map((e) => e.id)).toEqual(["h"]);
+    expect(copiesToReopen(read, read[0]).map((e) => e.id)).toEqual(["m", "h"]);
   });
 
   it("hands back the same list when nothing needs settling", () => {

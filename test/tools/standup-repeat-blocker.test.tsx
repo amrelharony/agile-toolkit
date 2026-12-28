@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
@@ -116,6 +116,79 @@ describe("one blocker said on three days", () => {
     expect(within(done).getAllByRole("listitem")).toHaveLength(1);
     fireEvent.click(within(done).getByRole("button", { name: "Reopen Ana's blocker" }));
     expect(openIds()).toEqual(["m", "t", "w"]);
+  });
+
+  /** Said and resolved, then said again and resolved again, both on the page. */
+  const twice = () => {
+    useWorkspaceStore.setState({ standupEntries: [entry("old", day(-19))] });
+    renderStandup();
+    openTab(/^Blockers/);
+    fireEvent.click(screen.getByRole("button", { name: "Resolve Ana's blocker" }));
+    act(() => useWorkspaceStore.getState().upsertStandupEntry(entry("new", TODAY)));
+    fireEvent.click(screen.getByRole("button", { name: "Resolve Ana's blocker" }));
+    expect(openIds()).toEqual([]);
+  };
+  const done = () => screen.getByRole("region", { name: /^resolved$/i });
+
+  it("Reopen opens what one Resolve closed, not the time before it", () => {
+    twice();
+    // Two blockers, a row each, the latest first.
+    const rows = within(done()).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(within(done()).queryByText(/said on/i)).toBeNull();
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "Reopen Ana's blocker" }));
+    expect(openIds()).toEqual(["new"]);
+    expect(screen.getByText(/1 open blocker, raised today\./)).toBeInTheDocument();
+    expect(within(done()).getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("Reopen on the first time opens the later one too: a later resolve covers it", () => {
+    twice();
+    const rows = within(done()).getAllByRole("listitem");
+    fireEvent.click(within(rows[1]).getByRole("button", { name: "Reopen Ana's blocker" }));
+    expect(openIds()).toEqual(["new", "old"]);
+    // Undo closes each as its own Resolve had.
+    act(() => toastSpy.mock.calls.at(-1)![1]?.action?.onClick());
+    expect(openIds()).toEqual([]);
+    expect(within(done()).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("Reopen moves focus to the open row the copy joins", async () => {
+    useWorkspaceStore.setState({
+      standupEntries: [entry("m", day(-2), { blockerResolved: true }), entry("w", TODAY)],
+    });
+    renderStandup();
+    openTab(/^Blockers/);
+    fireEvent.click(within(done()).getByRole("button", { name: "Reopen Ana's blocker" }));
+    expect(openIds()).toEqual(["m", "w"]);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Resolve Ana's blocker" })
+      )
+    );
+  });
+
+  it("sends the DRI any day named, as the row shows it", async () => {
+    useWorkspaceStore.setState({
+      standupEntries: [
+        entry("m", day(-1), { mode: "async", blockerDri: "Bo" }),
+        entry("w", TODAY, { mode: "live" }),
+      ],
+    });
+    renderStandup();
+    // Today's card, whose own copy names nobody, says who too.
+    const card = screen.getByRole("article", { name: "Ana's update" });
+    expect(within(card).getByText("DRI:").parentElement?.textContent).toBe("DRI: Bo");
+    openTab(/^Blockers/);
+    const list = screen.getByRole("region", { name: /open blockers/i });
+    fireEvent.pointerDown(within(list).getByRole("button", { name: /^Send to…/ }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /impediment/i }));
+    expect(useWorkspaceStore.getState().impediments).toMatchObject([
+      { title: "Waiting for the test keys", owner: "Bo" },
+    ]);
   });
 
   it("a copy sent to Impediments counts for the whole blocker", () => {

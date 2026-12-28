@@ -35,10 +35,14 @@ import {
 } from "../server-store";
 import type { AsyncUpdate, StandupEntry, TeamMember } from "@/lib/stores/workspace-types";
 import {
-  blockerCopies,
+  copiesToReopen,
+  copiesToResolve,
   hasBlocker,
+  openBlockers,
   openBlockersOn,
-  withResolved,
+  reopenedEntry,
+  resolvedBlockers,
+  resolvedEntry,
   type StandupBlocker,
 } from "@/lib/standup/blockers";
 import {
@@ -127,17 +131,29 @@ registry.register({
 });
 
 /**
- * What resolving (or reopening) entry `id` writes: every day's copy of its
- * blocker, as the page's Resolve and Reopen do. `days` is how many days it
- * was said on.
+ * What resolving (or reopening) entry `id` writes: the copies the page's
+ * Resolve and Reopen take. `days` is how many days it was said on.
  */
 function resolveCopies(entries: readonly StandupEntry[], id: string, resolved: boolean) {
   const entry = entries.find((e) => e.id === id);
   if (!entry) return { result: { updated: false as const }, writes: [] };
-  const copies = hasBlocker(entry) ? blockerCopies(entries, entry) : [entry];
+  const at = new Date().toISOString();
+  const daysOf = (list: readonly StandupEntry[]) => new Set(list.map((e) => e.date)).size;
+  if (Boolean(entry.blockerResolved) === resolved) {
+    const own = [...openBlockers(entries), ...resolvedBlockers(entries)].find((b) =>
+      b.copies.includes(entry)
+    );
+    return { result: { updated: true as const, days: own?.days ?? 1 }, writes: [] };
+  }
+  // An entry with no blocker has no copies: it alone is marked, as before.
+  const copies = !hasBlocker(entry)
+    ? [entry]
+    : resolved
+      ? copiesToResolve(entries, entry)
+      : copiesToReopen(entries, entry);
   return {
-    result: { updated: true as const, days: new Set(copies.map((e) => e.date)).size },
-    writes: copies.map((e) => withResolved(e, resolved)).filter((e, i) => e !== copies[i]),
+    result: { updated: true as const, days: daysOf(copies) },
+    writes: copies.map((e) => (resolved ? resolvedEntry(e, at) : reopenedEntry(e))),
   };
 }
 
@@ -154,7 +170,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Mark a standup entry's blocker resolved (blockerResolved=true), live or async, or reopen it with resolved=false, as the page's Resolve and Reopen do: the same words from the same person on several days are one blocker, so any of its entry ids takes all of them. Idempotent. Returns {updated: true, days (how many days it was said on)}, or {updated: false} when the id is unknown.",
+    "Mark a standup entry's blocker resolved (blockerResolved=true), live or async, or reopen it with resolved=false, as the page's Resolve and Reopen do: the same words from the same person on several days are one blocker, so any of its entry ids takes all of them. Said again after a resolve it is another blocker: reopening takes what one resolve closed and any later one, never an earlier one. Idempotent. Returns {updated: true, days (how many days it was said on)}, or {updated: false} when the id is unknown.",
   paramsSchema: z.object({
     id: z.string(),
     resolved: z.boolean().optional().describe("false reopens the blocker. Defaults to true."),

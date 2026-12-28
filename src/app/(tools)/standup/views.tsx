@@ -23,6 +23,7 @@ import { part } from "@/components/shared/page-part";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
 import {
   blockerAge,
+  blockerKey,
   openBlockers,
   openBlockersByEntry,
   resolvedBlockers,
@@ -381,7 +382,8 @@ function SaidOn({ blocker }: { blocker: StandupBlocker }) {
 /**
  * Every open blocker, oldest first with its age, and the resolved ones (to
  * reopen). One said on several days is one row, and Resolve and Reopen take
- * all its days together.
+ * all its days together; one that came back after a Resolve is a row of its
+ * own each time.
  */
 export function BlockersView({
   entries,
@@ -402,7 +404,7 @@ export function BlockersView({
   };
   const reopen = (e: StandupEntry) => {
     actions.onReopen(e);
-    focusSoon(byFocusKey(`blocker-resolve:${e.id}`));
+    focusSoon(byFocusKey(`blocker-resolve:${blockerKey(e)}`));
   };
 
   return (
@@ -454,6 +456,7 @@ export function BlockersView({
                   <BlockerSendTo
                     entry={b.sent}
                     since={b.since}
+                    dri={b.dri}
                     onLinksChange={actions.onLinksChange}
                   />
                   <Button
@@ -461,7 +464,7 @@ export function BlockersView({
                     size="sm"
                     variant="ghost"
                     aria-label={`Resolve ${b.entry.member}'s blocker`}
-                    data-focus-key={`blocker-resolve:${b.entry.id}`}
+                    data-focus-key={`blocker-resolve:${b.key}`}
                     onClick={() => resolve(b.entry)}
                     className="gap-1.5 text-xs text-success hover:bg-success/10 hover:text-success"
                   >

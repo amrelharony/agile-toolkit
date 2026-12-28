@@ -107,13 +107,19 @@ const serverStore = (userId: string): AsyncStore => ({
   latestDay: () => latestCheckInDay(todayUTC(), true),
 });
 
-const asyncOnly = (entries: StandupEntry[]) => entries.filter((e) => standupMode(e) === "async");
+type DigestModes = "all" | "async" | "live";
 
-/** Build the {total, today, todaysCount, todaysBlockers, byDate} response.
- *  Shared by the browser + MCP paths so both return an identical shape. */
-function listState(items: StandupEntry[], today: string) {
+/** The blockers said on `date` in `mode`'s updates; each as old as its first day in either mode. */
+const blockersOn = (all: readonly StandupEntry[], date: string, mode: DigestModes) =>
+  openBlockersOn(all, date).filter((b) => mode === "all" || standupMode(b.entry) === mode);
+
+/** Build the {total, today, todaysCount, todaysBlockers, byDate} response
+ *  from every entry, both modes. Shared by the browser + MCP paths so both
+ *  return an identical shape. */
+function listState(all: StandupEntry[], today: string) {
+  const items = all.filter((e) => standupMode(e) === "async");
   const todays = items.filter((u) => u.date === today);
-  const todaysBlockers = openBlockersOn(items, today).map((b) => ({
+  const todaysBlockers = blockersOn(all, today, "async").map((b) => ({
     ...b.entry,
     raisedOn: b.since,
   }));
@@ -125,23 +131,25 @@ function listState(items: StandupEntry[], today: string) {
   return { total: items.length, today, todaysCount: todays.length, todaysBlockers, byDate };
 }
 
-function digest(items: StandupEntry[], date: string, places: StandupPlaces) {
-  const day = items.filter((u) => u.date === date);
+function digest(
+  all: StandupEntry[],
+  date: string,
+  places: StandupPlaces,
+  mode: DigestModes = "all"
+) {
+  const day = all.filter((e) => e.date === date && (mode === "all" || standupMode(e) === mode));
   return {
     date,
-    markdown: standupDigest(items, date, { places }),
+    markdown: standupDigest(all, date, { places, ...(mode === "all" ? {} : { mode }) }),
     updateCount: day.length,
-    blockerCount: openBlockersOn(items, date).length,
+    blockerCount: blockersOn(all, date, mode).length,
     handoffCount: day.filter((u) => (u.handoff ?? "").trim()).length,
   };
 }
 
-async function digestOf(
-  store: AsyncStore,
-  params: { date?: string; mode?: "all" | "async" | "live" }
-) {
+async function digestOf(store: AsyncStore, params: { date?: string; mode?: DigestModes }) {
   const all = await store.list();
-  return digest(byMode(all, params.mode), params.date ?? store.today(), await store.places(all));
+  return digest(all, params.date ?? store.today(), await store.places(all), params.mode);
 }
 
 const PostParams = z.object({
@@ -202,9 +210,6 @@ const DigestMode = z
   .optional()
   .describe("Which entries: all (default, as the page's digest), async or live.");
 
-const byMode = (entries: StandupEntry[], mode: "all" | "async" | "live" | undefined) =>
-  !mode || mode === "all" ? entries : entries.filter((e) => standupMode(e) === mode);
-
 // ──────── tool.async_standup.list_state ────────
 registry.register({
   id: "tool.async_standup.list_state",
@@ -212,12 +217,12 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise async standup activity (async-mode standup entries, older async updates included). Returns {total, today (YYYY-MM-DD; over MCP the server's (UTC) day), todaysCount, todaysBlockers: StandupEntry[] (still open, each with raisedOn, the first day the same person said the same words), byDate: {date, count}[] (newest day first)}.",
+    "Summarise async standup activity (async-mode standup entries, older async updates included). Returns {total, today (YYYY-MM-DD; over MCP the server's (UTC) day), todaysCount, todaysBlockers: StandupEntry[] (still open, each with raisedOn, the first day the same person said the same words, in either mode), byDate: {date, count}[] (newest day first)}.",
   paramsSchema: z.object({}),
-  handler: async () => listState(asyncOnly(await browserStore.list()), browserStore.today()),
+  handler: async () => listState(await browserStore.list(), browserStore.today()),
   mcpHandler: async (_params, ctx) => {
     const store = serverStore(ctx.userId);
-    return listState(asyncOnly(await store.list()), store.today());
+    return listState(await store.list(), store.today());
   },
 });
 

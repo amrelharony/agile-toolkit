@@ -66,15 +66,18 @@ export function BlockerDri({ entry }: { entry: Pick<StandupEntry, "blockerDri"> 
 /**
  * "Send to… Impediment" for an open blocker. `entry` is the copy that was
  * sent, if one was: a blocker sent on Monday reads as sent on Tuesday too.
+ * `dri` is who can clear it, named on any day.
  */
 export function BlockerSendTo({
   entry,
   since = entry.date,
+  dri = entry.blockerDri,
   onLinksChange,
 }: {
   entry: StandupEntry;
   /** The day it was first said. */
   since?: string;
+  dri?: string;
   onLinksChange: (id: string, update: LinksUpdate) => void;
 }) {
   return (
@@ -84,7 +87,7 @@ export function BlockerSendTo({
         title: entry.blockers,
         raisedBy: entry.member,
         // The DRI owns clearing it: the impediment keeps them as its owner.
-        ...(entry.blockerDri?.trim() ? { owner: entry.blockerDri.trim() } : {}),
+        ...(dri?.trim() ? { owner: dri.trim() } : {}),
         description: `Raised at the standup on ${shortDay(since)}${
           entry.today.trim() ? `. Working on: ${entry.today.trim()}` : ""
         }`,
@@ -274,7 +277,7 @@ export function EntryCard({
               >
                 {entry.blockers}
               </p>
-              <BlockerDri entry={entry} />
+              <BlockerDri entry={{ blockerDri: blocker?.dri ?? entry.blockerDri }} />
               <div className="flex flex-wrap items-center gap-2">
                 {resolved ? (
                   <Button
@@ -306,6 +309,7 @@ export function EntryCard({
                     <BlockerSendTo
                       entry={blocker?.sent ?? entry}
                       since={blocker?.since}
+                      dri={blocker?.dri}
                       onLinksChange={actions.onLinksChange}
                     />
                   </>

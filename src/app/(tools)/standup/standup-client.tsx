@@ -20,11 +20,13 @@ import { useHistoryStore } from "@/lib/history/history-store";
 import { selectEvents } from "@/lib/history/selectors";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import {
-  blockerCopies,
+  copiesToReopen,
+  copiesToResolve,
   blockerKey,
   openBlockers,
   openBlockersOn,
-  withResolved,
+  reopenedEntry,
+  resolvedEntry,
 } from "@/lib/standup/blockers";
 import {
   allStandupEntries,
@@ -457,15 +459,19 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
   };
 
   // A blocker said on several days is one blocker (lib/standup/blockers):
-  // Resolve and Reopen take every day's copy. With more than the pressed one
-  // changed, a toast says so and its Undo puts back exactly those.
+  // Resolve takes every open copy, and Reopen what one Resolve closed. With
+  // more than the pressed one changed, a toast says so and its Undo puts
+  // back exactly those, each as it was.
   const setResolved = (entry: StandupEntry, resolved: boolean) => {
     const all = currentEntries();
     const cur = all.find((e) => e.id === entry.id);
     if (!cur) return;
-    const changed = blockerCopies(all, cur).filter((e) => Boolean(e.blockerResolved) !== resolved);
+    const changed = resolved ? copiesToResolve(all, cur) : copiesToReopen(all, cur);
+    const at = new Date().toISOString();
     const apply = () => {
-      for (const e of changed) upsertStandupEntry(withResolved(e, resolved));
+      for (const e of changed) {
+        upsertStandupEntry(resolved ? resolvedEntry(e, at) : reopenedEntry(e));
+      }
     };
     const done = `${resolved ? "Resolved" : "Reopened"} ${shortName(entry.member)}'s blocker`;
     const days = new Set(changed.map((e) => e.date)).size;
@@ -482,8 +488,10 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
         for (const was of changed) {
           // One edited or deleted since stays as it is now.
           const now = currentEntries().find((e) => e.id === was.id);
-          if (now && blockerKey(now) === blockerKey(was))
-            upsertStandupEntry(withResolved(now, !resolved));
+          if (!now || blockerKey(now) !== blockerKey(was)) continue;
+          upsertStandupEntry(
+            resolved ? reopenedEntry(now) : resolvedEntry(now, was.blockerResolvedAt)
+          );
         }
       },
     });

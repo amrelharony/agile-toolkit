@@ -126,10 +126,11 @@ const sameBlocker = (a: string | undefined, b: string | undefined) =>
 function carriedBlockerState(
   prev: StandupEntry | undefined,
   blockers: string
-): Pick<StandupEntry, "blockerResolved" | "sentTo"> {
+): Pick<StandupEntry, "blockerResolved" | "blockerResolvedAt" | "sentTo"> {
   if (!prev || !sameBlocker(prev.blockers, blockers)) return {};
   return {
     ...(prev.blockerResolved ? { blockerResolved: true } : {}),
+    ...(prev.blockerResolvedAt ? { blockerResolvedAt: prev.blockerResolvedAt } : {}),
     ...(prev.sentTo ? { sentTo: prev.sentTo } : {}),
   };
 }
@@ -177,6 +178,7 @@ export function editedEntry(entry: StandupEntry, values: EntryValues): StandupEn
     blockers: values.blockers,
   };
   delete next.blockerResolved;
+  delete next.blockerResolvedAt;
   delete next.sentTo;
   delete next.description;
   delete next.blockerDri;

@@ -8,7 +8,7 @@
  *      {updated:false} for an unknown id
  */
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { StandupEntry, TeamMember } from "@/lib/stores/workspace-types";
@@ -140,6 +140,38 @@ describe("tool.standup.resolve_blocker", () => {
     const action = registry.get("tool.standup.resolve_blocker");
     const r = (await action!.handler({ id: "nope" }, ctx())) as { updated: boolean };
     expect(r.updated).toBe(false);
+  });
+});
+
+describe("tool.standup.resolve_blocker — said again after it was resolved", () => {
+  it("reopens the last time only", async () => {
+    const EARLIER = todayLocalISO(new Date(Date.now() - 19 * 24 * 60 * 60 * 1000));
+    const words = { member: "Ana", blockers: "Waiting for review" };
+    useWorkspaceStore.setState({
+      standupEntries: [seed({ id: "old", ...words, date: EARLIER })],
+      asyncUpdates: [],
+      teamMembers: [],
+    });
+    const resolve = registry.get("tool.standup.resolve_blocker")!;
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    try {
+      await resolve.handler({ id: "old" }, ctx());
+      vi.setSystemTime(Date.now() + 60_000);
+      useWorkspaceStore.getState().upsertStandupEntry(seed({ id: "new", ...words }));
+      expect(await resolve.handler({ id: "new" }, ctx())).toEqual({ updated: true, days: 1 });
+      expect(await resolve.handler({ id: "new", resolved: false }, ctx())).toEqual({
+        updated: true,
+        days: 1,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    const open = (useWorkspaceStore.getState().standupEntries ?? []).filter(
+      (e) => !e.blockerResolved
+    );
+    expect(open.map((e) => e.id)).toEqual(["new"]);
+    // Nothing of the resolve is left on it.
+    expect("blockerResolvedAt" in open[0]).toBe(false);
   });
 });
 

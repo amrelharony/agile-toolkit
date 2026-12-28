@@ -2707,6 +2707,9 @@ export interface StandupEntry {
   /** True once this entry's blocker has been marked resolved. Folds in the
    *  old standalone resolvedBlockers[] list from the isolated store. */
   blockerResolved?: boolean;
+  /** When that was (ISO). The copies one Resolve closed share it; absent on
+   *  one resolved before this was kept. */
+  blockerResolvedAt?: string;
   /** Where this entry's blocker was sent (e.g. raised as an impediment). */
   sentTo?: HandoffLink[];
   /** Absent: live (every entry from before async posts moved here). */

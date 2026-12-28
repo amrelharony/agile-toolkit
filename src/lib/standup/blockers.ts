@@ -10,9 +10,11 @@
  *     have one each.
  *   - It is as old as the first day it was said since it was last resolved.
  *   - Resolving any day's copy resolves the ones before it. Resolve writes
- *     that on every copy; in updates saved before it did, only the pressed
- *     copy carries the mark, and `settleBlockers` reads the older ones as
- *     resolved too.
+ *     that on every copy, with one time for all of them; in updates saved
+ *     before it did, only the pressed copy carries the mark, and
+ *     `settleBlockers` reads the older ones as resolved too.
+ *   - Said again after that it is another blocker. That time tells the two
+ *     apart once both are resolved, so Reopen takes the last one only.
  */
 
 import type { StandupEntry } from "@/lib/stores/workspace-types";
@@ -64,10 +66,13 @@ function lastOf<T>(list: readonly T[], match: (x: T) => boolean): T | undefined 
   return undefined;
 }
 
-function grouped(entries: readonly StandupEntry[]): StandupBlocker[] {
+function grouped(
+  entries: readonly StandupEntry[],
+  keyOf: (e: StandupEntry) => string = blockerKey
+): StandupBlocker[] {
   const groups = new Map<string, StandupEntry[]>();
   for (const e of entries) {
-    const key = blockerKey(e);
+    const key = keyOf(e);
     const list = groups.get(key);
     if (list) list.push(e);
     else groups.set(key, [e]);
@@ -93,11 +98,12 @@ export function openBlockers(entries: readonly StandupEntry[]): StandupBlocker[]
   return grouped(entries.filter(hasOpenBlocker)).sort((a, b) => byDay(a.copies[0], b.copies[0]));
 }
 
-/** The resolved ones, each once, the latest first. */
+/** The resolved ones, each once for every time it was resolved, the latest first. */
 export function resolvedBlockers(entries: readonly StandupEntry[]): StandupBlocker[] {
-  return grouped(entries.filter((e) => hasBlocker(e) && e.blockerResolved)).sort((a, b) =>
-    byDay(b.entry, a.entry)
-  );
+  return grouped(
+    entries.filter((e) => hasBlocker(e) && e.blockerResolved),
+    (e) => `${blockerKey(e)}|${e.blockerResolvedAt ?? ""}`
+  ).sort((a, b) => byDay(b.entry, a.entry));
 }
 
 /** Each open copy's blocker, by the copy's id: what a day's card shows. */
@@ -123,43 +129,71 @@ export function openBlockersOn(entries: readonly StandupEntry[], date: string): 
   return Array.from(said);
 }
 
-/** Every copy of `entry`'s blocker, resolved or not, oldest first; none without a blocker. */
-export function blockerCopies(
-  entries: readonly StandupEntry[],
-  entry: Pick<StandupEntry, "member" | "blockers">
-): StandupEntry[] {
-  if (!hasBlocker(entry)) return [];
+/** Every copy of `entry`'s blocker, open or resolved, oldest first. */
+function copiesOf(entries: readonly StandupEntry[], entry: StandupEntry): StandupEntry[] {
   const key = blockerKey(entry);
   return entries.filter((e) => hasBlocker(e) && blockerKey(e) === key).sort(byDay);
 }
 
-/** The entry with its blocker resolved, or reopened; the same object when it already is. */
-export function withResolved(entry: StandupEntry, resolved: boolean): StandupEntry {
-  if (Boolean(entry.blockerResolved) === resolved) return entry;
-  if (resolved) return { ...entry, blockerResolved: true };
-  const { blockerResolved, ...rest } = entry;
+/** What Resolve on `entry` closes: every open copy; none when it is resolved already. */
+export function copiesToResolve(
+  entries: readonly StandupEntry[],
+  entry: StandupEntry
+): StandupEntry[] {
+  return hasOpenBlocker(entry) ? copiesOf(entries, entry).filter(hasOpenBlocker) : [];
+}
+
+/**
+ * What Reopen on `entry` opens: the copies the same Resolve closed, and any
+ * resolved later (a blocker closed on a later day can't be open on this
+ * one). Those of an earlier Resolve stay closed: that was another time.
+ * With no time noted only `entry` itself is sure to belong.
+ */
+export function copiesToReopen(
+  entries: readonly StandupEntry[],
+  entry: StandupEntry
+): StandupEntry[] {
+  if (!hasBlocker(entry) || !entry.blockerResolved) return [];
+  const closed = copiesOf(entries, entry).filter((e) => e.blockerResolved);
+  const at = entry.blockerResolvedAt;
+  const from = (at && closed.find((e) => e.blockerResolvedAt === at)?.date) || entry.date;
+  return closed.filter((e) => e.date >= from);
+}
+
+/** The entry with its blocker resolved at `at` (ISO); the same object when it already is. */
+export function resolvedEntry(entry: StandupEntry, at: string | undefined): StandupEntry {
+  if (entry.blockerResolved) return entry;
+  return { ...entry, blockerResolved: true, ...(at ? { blockerResolvedAt: at } : {}) };
+}
+
+/** The entry with its blocker open again; the same object when it already is. */
+export function reopenedEntry(entry: StandupEntry): StandupEntry {
+  if (!entry.blockerResolved) return entry;
+  const { blockerResolved, blockerResolvedAt, ...rest } = entry;
   void blockerResolved;
+  void blockerResolvedAt;
   return rest;
 }
 
 /**
- * The entries with every copy said up to a resolved one read as resolved.
- * One said again after that day is a new blocker and stays open. The same
- * list comes back when there is nothing to settle.
+ * The entries with every copy said up to a resolved one read as resolved,
+ * by the first resolve after it. One said again after the last is a new
+ * blocker and stays open. The same list comes back when there is nothing
+ * to settle.
  */
 export function settleBlockers(entries: StandupEntry[]): StandupEntry[] {
-  const closed = new Map<string, string>();
+  const closed = new Map<string, StandupEntry[]>();
   for (const e of entries) {
     if (!e.blockerResolved || !hasBlocker(e)) continue;
     const key = blockerKey(e);
-    const day = closed.get(key);
-    if (day === undefined || e.date > day) closed.set(key, e.date);
+    closed.set(key, [...(closed.get(key) ?? []), e]);
   }
   if (closed.size === 0) return entries;
+  closed.forEach((list) => list.sort(byDay));
   return entries.map((e) => {
     if (!hasOpenBlocker(e)) return e;
-    const day = closed.get(blockerKey(e));
-    return day !== undefined && e.date <= day ? withResolved(e, true) : e;
+    const by = closed.get(blockerKey(e))?.find((c) => c.date >= e.date);
+    return by ? resolvedEntry(e, by.blockerResolvedAt) : e;
   });
 }
 

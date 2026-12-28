@@ -187,6 +187,9 @@ export function postedEntry(
     mode,
     ...(description ? { description } : {}),
     ...(sameBlocker && existing!.blockerResolved ? { blockerResolved: true } : {}),
+    ...(sameBlocker && existing!.blockerResolvedAt
+      ? { blockerResolvedAt: existing!.blockerResolvedAt }
+      : {}),
     ...(sameBlocker && existing!.sentTo ? { sentTo: existing!.sentTo } : {}),
     ...formatFields(post, blockers),
   };
@@ -320,21 +323,26 @@ const driSuffix = (e: Pick<StandupEntry, "blockerDri">) =>
  *     clock are one shift).
  *   - With two shifts or more known, people go in the order the day
  *     reaches them; anyone with no place keeps their order, after them.
+ *   - `mode` takes only that mode's updates; a blocker is as old as the
+ *     first day it was said in either.
  *
  * Without those, the text is what it always was.
  */
 export function standupDigest(
   entries: readonly StandupEntry[],
   date: string,
-  opts: { places?: StandupPlaces } = {}
+  opts: { places?: StandupPlaces; mode?: StandupMode } = {}
 ): string {
-  const day = entries.filter((e) => e.date === date);
+  const { mode } = opts;
+  const day = entries.filter((e) => e.date === date && (!mode || standupMode(e) === mode));
   if (day.length === 0) return `# Standup — ${date}\n\nNo updates posted.`;
   const places = opts.places;
   const chain = shiftChain(places, date);
   const placeOf = (member: string) => places?.get(nameKey(member));
   const lines: string[] = [`# Standup — ${date}`, ""];
-  const blocked = openBlockersOn(entries, date);
+  const blocked = openBlockersOn(entries, date).filter(
+    (b) => !mode || standupMode(b.entry) === mode
+  );
   if (blocked.length > 0) {
     lines.push(day.every((e) => formatOf(e) === "ppp") ? "## Problems" : "## Blockers");
     for (const { entry: e, since, dri } of blocked) {

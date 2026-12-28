@@ -102,6 +102,41 @@ describe("tool.async_standup.list_state", () => {
   });
 });
 
+describe("a blocker first said in the live standup", () => {
+  const YESTERDAY = todayLocalISO(new Date(Date.now() - 24 * 60 * 60 * 1000));
+  const said = (id: string, date: string, mode: "live" | "async"): StandupEntry => ({
+    id,
+    member: "Ana",
+    date,
+    yesterday: "y",
+    today: "t",
+    blockers: "Waiting for the test keys",
+    timestamp: 1,
+    mode,
+  });
+
+  it("is as old as that day in list_state and in the async digest", async () => {
+    useWorkspaceStore.setState({
+      asyncUpdates: [],
+      standupEntries: [said("y", YESTERDAY, "live"), said("t", TODAY, "async")],
+    });
+    const r = await registry.get("tool.async_standup.list_state")!.handler({}, ctx());
+    expect(r).toMatchObject({ total: 1, todaysBlockers: [{ id: "t", raisedOn: YESTERDAY }] });
+    const d = await registry.get("tool.async_standup.digest")!.handler({ mode: "async" }, ctx());
+    expect(d).toMatchObject({ updateCount: 1, blockerCount: 1 });
+    expect((d as { markdown: string }).markdown).toContain("- **Ana** (1 day old): Waiting");
+  });
+
+  it("isn't an async blocker while today's update is a live one", async () => {
+    useWorkspaceStore.setState({
+      asyncUpdates: [],
+      standupEntries: [said("y", YESTERDAY, "async"), said("t", TODAY, "live")],
+    });
+    const r = await registry.get("tool.async_standup.list_state")!.handler({}, ctx());
+    expect(r).toMatchObject({ total: 1, todaysCount: 0, todaysBlockers: [] });
+  });
+});
+
 describe("a blocker marked resolved", () => {
   afterEach(() => useWorkspaceStore.setState({ standupEntries: [] }));
 
