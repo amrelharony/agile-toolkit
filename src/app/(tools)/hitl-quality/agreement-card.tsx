@@ -95,7 +95,7 @@ export function AgreementCard({
         when even the low end of its likely range is, so a few good reviews aren&apos;t enough. None
         is judged on fewer than {MIN_REVIEWS} reviews.
       </p>
-      <div className="mb-3 grid max-w-md grid-cols-2 gap-3">
+      <div className="mb-3 grid max-w-md gap-3 sm:grid-cols-2">
         <Field label="Reviews from">
           {(control) => (
             <select
