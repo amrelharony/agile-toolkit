@@ -141,7 +141,9 @@ describe("Team page — a new name", () => {
     expect(ask).toHaveTextContent("1 action in Retro Actions");
     fireEvent.click(within(ask).getByRole("button", { name: "Rename 1 item" }));
     expect(undo.calls[0].label).toBe("Renamed 1 item to “Priya Kapoor”");
-    expect(ws().retroBoards.map((b) => b.cards[0].assignee)).toEqual(Array(3).fill("Priya Kapoor"));
+    expect(ws().retroBoards?.map((b) => b.cards[0].assignee)).toEqual(
+      Array(3).fill("Priya Kapoor")
+    );
   });
 
   it("says so when none of the items are open", () => {
