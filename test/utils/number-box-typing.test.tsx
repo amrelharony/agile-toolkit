@@ -256,8 +256,17 @@ describe("letters in a number box (Firefox lets them in)", () => {
     const el = box();
     type(el, "about 38 pts");
     expect(el.value).toBe("38");
-    type(el, "e5");
+    type(el, "x5");
     expect(el.value).toBe("385");
+  });
+
+  it("but the e of 2e6 stays: 26 would be another number", () => {
+    const el = box();
+    type(el, "2e6");
+    expect(el.value).toBe("2e6");
+    const empty = box();
+    type(empty, "e5");
+    expect(empty.value).toBe("5");
   });
 
   it("are left to the browser when pasted, so the field can say it isn't a number", () => {

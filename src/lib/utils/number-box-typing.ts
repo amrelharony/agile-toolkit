@@ -12,7 +12,8 @@
  *
  * Firefox lets letters in ("about 38", "eight"), and the box then has no value
  * at all: its field hears nothing, or takes the number for cleared. A letter
- * typed goes nowhere here, as in the other browsers.
+ * typed goes nowhere here. Only the "e" of 2e6 is let in after a number: that
+ * is one too, and without it the box would say 26.
  *
  * One watch on the document, mounted by DocumentBody, serves every tool's
  * boxes. The text goes in through `execCommand("insertText")`, as typed text
@@ -25,8 +26,10 @@ import { commaCouldBeEither, latinDigits, numberText } from "./typed-number";
 const NUMBER = /^[-+]?(?:\d+(?:\.\d+)?|\.\d+)$/;
 /** What the browser would drop or misread: commas (, ، ٫ ٬) and the digits ٠-٩ and ۰-۹. */
 const MARKS = /[,\u060C\u066B\u066C\u0660-\u0669\u06F0-\u06F9]/;
-/** What no number typed on this site has: a letter ("e" for powers of ten too), a space, a unit. */
+/** What no number has: a letter, a space, a unit. */
 const NO_NUMBER = /[^\d.+-]/;
+/** Powers of ten, "2e6": after a number only. (With an "e" the box has no value until a digit follows.) */
+const POWER = /^e$/i;
 /** One typed comma, Latin or Arabic: decimal or thousands, by what follows. */
 const COMMA = /^[,\u060C]$/;
 
@@ -203,7 +206,7 @@ export function watchNumberBoxes(): () => void {
       e.preventDefault();
       insert(box, text);
     } else if (e.inputType === "insertText" && text.length === 1 && NO_NUMBER.test(text)) {
-      e.preventDefault();
+      if (!POWER.test(text) || box.value === "") e.preventDefault();
     }
   };
 
