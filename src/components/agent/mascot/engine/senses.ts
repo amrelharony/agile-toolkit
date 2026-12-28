@@ -40,6 +40,9 @@ import {
   mayDropIn,
 } from "./company/gate";
 import { drawnReady } from "./drawn-ready";
+import type { Occasion } from "./outing/acts";
+import { callOuting, mayAnswer, outingOn } from "./outing/gate";
+import { installOccasions } from "./outing/occasions";
 import { COMPANION_SCENES, sceneReaction } from "./scenes";
 import { clipPacks, shippedScene, type AheadMoment } from "./sprite-poses";
 import { createDirector } from "./director";
@@ -82,6 +85,12 @@ const HELLO_MS = 1600;
 
 /** Asleep this long, with everyone he knows about to nod off beside him. */
 const NAP_MS = 8000;
+/** The share of idle moments that are spent out on the page (outing/gate.ts); the rest, a friend drops in. */
+const ON_THE_PAGE = 0.65;
+/** What a visitor about to type does: that isn't typing yet. */
+const AT_A_FIELD: readonly Occasion[] = ["focus", "search", "private", "box-empty"];
+/** Nobody comes out at what the visitor does in the first moments of a visit: they came for something. */
+const SETTLED_IN_MS = 20_000;
 /** One photo with everybody, this long after the visit begins, every fifth day of them. */
 const PHOTO = { days: 5, ms: 25_000 } as const;
 
@@ -167,7 +176,10 @@ const NEWS: readonly MascotReaction[] = [
 export function installSenses(opts: SensesOptions): () => void {
   const mascot = () => useMascotStore.getState();
   const mind = getMind();
+  const came = Date.now();
   let lastKeyAt = -Infinity;
+  /** The last key that writes something, or may. */
+  let lastTextAt = -Infinity;
   let lastInputAt = -Infinity;
   const typing = () => Date.now() - lastKeyAt < TYPING_MS;
   let intent: IntentSenses | null = null;
@@ -185,7 +197,7 @@ export function installSenses(opts: SensesOptions): () => void {
     mascot().setHold(h, on);
 
   /** A friend's here, up and about: he has eyes for them. */
-  const visited = () => companyOnStage() === "visit";
+  const visited = () => companyOnStage() === "visit" || outingOn();
   const disposePage = installPageSenses({
     act: (r) => {
       if (visited() && !NEWS.includes(r)) return;
@@ -263,6 +275,7 @@ export function installSenses(opts: SensesOptions): () => void {
             !!m.reactionQueue.length ||
             !!opts.gyroBusy?.() ||
             companyOnStage() !== null ||
+            outingOn() ||
             m.holds.some((h) => h !== "tipLeft" && h !== "tipRight" && h !== "whoa") ||
             !!deepActiveElement()?.matches("input,textarea,select,[contenteditable=true]")
           );
@@ -302,6 +315,7 @@ export function installSenses(opts: SensesOptions): () => void {
       m.drag !== null ||
       // A friend is here (one that's come to nap with him is no reason to wake up).
       companyOnStage() === "visit" ||
+      outingOn() ||
       // Waiting on the visitor's decision, or settled because they chose Quiet:
       // nothing unprompted (a pastime, a yawn) takes that moment over.
       m.holds.some((h) => h.startsWith("scene:"))
@@ -354,16 +368,39 @@ export function installSenses(opts: SensesOptions): () => void {
     pastimes,
   });
 
-  /** Somebody from the book drops in on him, if the moment's right for it; or he's on his own. */
+  /** Out onto the page's own buttons and cards, or somebody from the book drops in on him, if
+   *  the moment's right for it; or he's on his own. */
   const passTheTime = (): boolean => {
-    const theirs =
+    const free =
       mayDropIn({ reducedMotion: opts.reducedMotion }) && director.allow("company", GAP_MS);
+    if (!free) return context.play();
     // Nobody could come after all (no room beside him, say): the moment is still his, if the
     // visitor hasn't come back to the page by the time that's known.
     const [instead, since] = [() => context.play(true), lastInputAt];
-    const otherwise = () => void (since === lastInputAt && instead());
-    return theirs ? callCompany({ otherwise }) || instead() : context.play();
+    const still = (next: () => unknown) => () => void (since === lastInputAt && next());
+    const theirs = () => callCompany({ otherwise: still(instead) }) || instead();
+    return Math.random() < ON_THE_PAGE
+      ? callOuting({ otherwise: still(theirs) }) || theirs()
+      : theirs();
   };
+
+  // What the visitor does on the page may bring one of them out to it, now and then.
+  const disposeOccasions = installOccasions({
+    open: () =>
+      Date.now() - came > SETTLED_IN_MS &&
+      mayAnswer() &&
+      !document.hidden &&
+      companyWelcome(opts.reducedMotion),
+    on: (occasion, el) => {
+      // On the way to a field the Tab key isn't typing; a letter in it is.
+      const writing = Date.now() - lastTextAt < TYPING_MS && occasion !== "box-empty";
+      if (busy() || writing || (typing() && !AT_A_FIELD.includes(occasion))) return;
+      if (!mayDropIn({ reducedMotion: opts.reducedMotion, gap: 0 })) return;
+      if (mascot().acting || mascot().reactionQueue.length) return;
+      // It counts as something he did only if somebody goes.
+      if (callOuting({ on: occasion, el })) director.allow("outing", 0, true);
+    },
+  });
   // Long asleep, he isn't alone: they've all sat down against each other.
   let napTimer: ReturnType<typeof setTimeout> | undefined;
   const nap = (on: boolean) => {
@@ -401,8 +438,9 @@ export function installSenses(opts: SensesOptions): () => void {
     idle.input();
   };
   INPUTS.forEach((e) => window.addEventListener(e, onInput, { passive: true }));
-  const onKey = () => {
+  const onKey = (e: KeyboardEvent) => {
     lastKeyAt = Date.now();
+    if (!["Tab", "Shift", "Control", "Alt", "Meta"].includes(e.key)) lastTextAt = lastKeyAt;
   };
   window.addEventListener("keydown", onKey, { passive: true });
 
@@ -471,6 +509,7 @@ export function installSenses(opts: SensesOptions): () => void {
 
   return () => {
     disposePage();
+    disposeOccasions();
     clearTimeout(helloTimer);
     clearTimeout(photoTimer);
     clearTimeout(napTimer);
