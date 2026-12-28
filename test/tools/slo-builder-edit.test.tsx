@@ -180,6 +180,14 @@ describe("SLO builder: editing an SLO", () => {
     expect(doc().burns[1]).toMatchObject({ sloId: "a", errorMinutes: 0.9 });
   });
 
+  it("reads 99,999 as five nines, not as ninety-nine thousand", () => {
+    render(<SloBuilderClient />);
+    const form = edit("checkout");
+    type(form, /^Target/, "99,999");
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(doc().slos[0].target).toBeCloseTo(0.99999, 8);
+  });
+
   it("opens on the name, and hands the focus back to the pencil", async () => {
     render(<SloBuilderClient />);
     const form = edit("search");
