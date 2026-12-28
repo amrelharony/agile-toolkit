@@ -7,8 +7,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useSaveTypingOnLeave } from "@/hooks/use-save-typing-on-leave";
 import { NotifyProvider } from "@/lib/notify/provider";
 import { watchDateBoxes } from "@/lib/utils/date-box-typing";
-import { watchKeyFocus } from "@/lib/utils/key-focus";
 import { watchNumberBoxes } from "@/lib/utils/number-box-typing";
+import { watchScriptedFocus } from "@/lib/utils/scripted-focus";
 import { AppShell } from "./app-shell";
 import { AppToaster } from "./app-toaster";
 import { ThemeRestore } from "./theme-restore";
@@ -22,7 +22,7 @@ export function DocumentBody({ children }: { children: ReactNode }) {
   useSaveTypingOnLeave();
   useEffect(watchNumberBoxes, []);
   useEffect(watchDateBoxes, []);
-  useEffect(watchKeyFocus, []);
+  useEffect(watchScriptedFocus, []);
   return (
     <>
       <InkDefs />
