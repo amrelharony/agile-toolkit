@@ -252,6 +252,7 @@ import {
   impedimentLinkOf,
   isActiveRisk,
   isHighRisk,
+  planGap,
   riskDaysOverdue,
   riskLevelOf,
   riskScore,
@@ -4419,6 +4420,44 @@ const RULES: Record<string, NextStepRule<object>> = {
               : `${n} high or critical risks have no owner, starting with ${quote(top.title, "an untitled risk")} at ${rating}. Name who watches each one and acts on its plan.`,
           href: "/risk-register",
         });
+      }
+      // Without a plan and its day the risk can't become overdue above.
+      for (const gap of ["plan", "day"] as const) {
+        const without = active
+          .filter((r) => planGap(r) === gap)
+          .sort((a, b) => riskScore(b) - riskScore(a));
+        const [worst] = without;
+        if (!worst) continue;
+        const n = without.length;
+        const name = quote(worst.title, n === 1 ? "An untitled risk" : "an untitled risk");
+        const rating = `${riskScore(worst)} (${riskLevelOf(worst)})`;
+        steps.push(
+          gap === "plan"
+            ? {
+                id: "risk-register-plan",
+                label:
+                  n === 1
+                    ? "Write a plan for the high risk"
+                    : `Write a plan for the ${n} high risks`,
+                detail:
+                  n === 1
+                    ? `${name} scores ${rating} and has no mitigation plan. Write what you'll do about it and by which day, or accept it.`
+                    : `${n} high or critical risks have no mitigation plan, starting with ${name} at ${rating}. Write what you'll do about each and by which day, or accept it.`,
+                href: "/risk-register",
+              }
+            : {
+                id: "risk-register-due",
+                label:
+                  n === 1
+                    ? "Give the high risk's plan a due day"
+                    : `Give the ${n} high risks' plans a due day`,
+                detail:
+                  n === 1
+                    ? `${name} scores ${rating} and its plan has no due day, so it can never show as overdue.`
+                    : `${n} plans have no due day, starting with ${name} at ${rating}. Without one a plan can never show as overdue.`,
+                href: "/risk-register",
+              }
+        );
       }
       return steps;
     },

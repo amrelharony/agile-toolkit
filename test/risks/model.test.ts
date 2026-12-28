@@ -29,6 +29,7 @@ import {
   riskLevel,
   riskLevelOf,
   riskScore,
+  planGap,
   riskSummary,
   riskTimeToClose,
   riskVerdict,
@@ -247,12 +248,17 @@ describe("riskSummary and riskVerdict", () => {
 
   it("leads with the overdue mitigation and names unowned high risks", () => {
     expect(riskVerdict(list, TODAY)).toBe(
-      "1 mitigation is overdue, “One developer knows checkout” by 5 days; 3 active risks, 2 high or critical; 1 high or critical risk has no owner."
+      "1 mitigation is overdue, “One developer knows checkout” by 5 days; 3 active risks, 2 high or critical; 1 high or critical risk has no owner and 2 have no plan."
     );
   });
 
   it("without an overdue one, names the top active risk", () => {
-    const calm = list.map((r) => ({ ...r, mitigationDueAt: undefined, owner: "Ana" }));
+    const calm = list.map((r) => ({
+      ...r,
+      mitigation: "Agree it with the vendor.",
+      mitigationDueAt: "2026-11-30",
+      owner: "Ana",
+    }));
     expect(riskVerdict(calm, TODAY)).toBe(
       "3 active risks, 2 high or critical; the top one, “Payment sandbox outage”, scores 16 (critical)."
     );
@@ -275,7 +281,63 @@ describe("riskSummary and riskVerdict", () => {
     });
     expect(riskSummary(list, TODAY, opts)).toMatchObject({ total: 6, active: 4, exposure: 58 });
     expect(riskVerdict([list[5]], TODAY, opts)).toBe(
-      "1 active risk, 1 high or critical; the top one, “Vendor API rate limits”, scores 25 (critical); 1 high or critical risk has no owner."
+      "1 active risk, 1 high or critical; the top one, “Vendor API rate limits”, scores 25 (critical); 1 high or critical risk has no owner and 1 has no plan."
+    );
+  });
+});
+
+/**
+ * RI-6: the top risk, at 25 (critical), had no plan and no due day, so it
+ * could never become overdue, and nothing said so.
+ */
+describe("a high risk without a plan or a due day (RI-6)", () => {
+  const move = (extra: Partial<Risk> = {}) =>
+    risk({ id: "m", title: "Data centre move", probability: 5, impact: 5, owner: "Ana", ...extra });
+
+  it("is said until it has both", () => {
+    expect(planGap(move())).toBe("plan");
+    expect(riskVerdict([move()], TODAY)).toBe(
+      "1 active risk, 1 high or critical; the top one, “Data centre move”, scores 25 (critical); 1 high or critical risk has no plan."
+    );
+    const planned = move({ mitigation: "Move one service at a time." });
+    expect(planGap(planned)).toBe("day");
+    expect(riskVerdict([planned], TODAY)).toMatch(
+      /; 1 high or critical risk has a plan but no due day\.$/
+    );
+    const managed = { ...planned, mitigationDueAt: "2026-11-30" };
+    expect(planGap(managed)).toBeNull();
+    expect(riskVerdict([managed], TODAY)).toMatch(/scores 25 \(critical\)\.$/);
+  });
+
+  it("a due day alone is no plan, nor is a blank one", () => {
+    expect(planGap(move({ mitigationDueAt: "2026-11-30" }))).toBe("plan");
+    expect(planGap(move({ mitigation: "  " }))).toBe("plan");
+    expect(planGap(move({ mitigation: "Move.", mitigationDueAt: "soon" }))).toBe("day");
+  });
+
+  it("is never said of a low or medium risk, or one that is closed or accepted", () => {
+    for (const [p, i] of [
+      [1, 1],
+      [2, 2],
+      [3, 3],
+      [2, 4],
+    ] as const) {
+      const r = move({ probability: p, impact: i });
+      expect(planGap(r)).toBeNull();
+      expect(riskVerdict([r], TODAY)).not.toMatch(/plan|due day/);
+    }
+    expect(planGap(move({ status: "closed" }))).toBeNull();
+    expect(planGap(move({ status: "accepted" }))).toBeNull();
+  });
+
+  it("counts what is missing in one list", () => {
+    const list = [
+      move({ owner: undefined }),
+      move({ id: "n", mitigation: "Rent a second line." }),
+      move({ id: "o", mitigation: "Buy spares." }),
+    ];
+    expect(riskVerdict(list, TODAY)).toMatch(
+      /; 1 high or critical risk has no owner, 1 has no plan and 2 have a plan but no due day\.$/
     );
   });
 });

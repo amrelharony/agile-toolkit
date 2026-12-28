@@ -241,6 +241,21 @@ export function compareRisks(a: Risk, b: Risk, today: string): number {
   return (a.title ?? "").localeCompare(b.title ?? "");
 }
 
+/**
+ * What a high or critical active risk still needs before anyone can act on
+ * it or be late with it: "plan" while no mitigation is written, "day" while
+ * the plan has no due day; null when it has both, and for every other risk.
+ * Without a day it could never become overdue, so the least-managed risk
+ * was the one nothing raised.
+ */
+export function planGap(
+  r: RatedRisk & Pick<Risk, "status" | "mitigation" | "mitigationDueAt">
+): "plan" | "day" | null {
+  if (!isActiveRisk(r) || !isHighRisk(r)) return null;
+  if (!textOf(r.mitigation)) return "plan";
+  return dayOf(r.mitigationDueAt) ? null : "day";
+}
+
 /* ── Summary and verdict ───────────────────────────────────────────────── */
 
 /**
@@ -321,6 +336,12 @@ export function riskSummary(
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** "a, b and c" */
+const listAnd = (parts: readonly string[]) =>
+  parts.length < 2
+    ? parts.join("")
+    : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+
 /** A title for a sentence: trimmed, one line, cut at 60. */
 function quote(title: string): string {
   const t = (title ?? "").replace(/\s+/g, " ").trim() || "Untitled risk";
@@ -339,7 +360,8 @@ export const isClosedUndated = (r: Pick<Risk, "status" | "resolvedAt">): boolean
 /**
  * One sentence on the register, examples left out unless included: overdue
  * mitigations lead (the longest overdue named), else the top active risk;
- * high or critical risks with no owner are called out.
+ * high or critical risks with no owner, no plan or no due day are called
+ * out.
  */
 export function riskVerdict(
   risks: readonly Risk[],
@@ -358,11 +380,18 @@ export function riskVerdict(
   }
   const active = real.filter(isActiveRisk).sort((a, b) => compareRisks(a, b, today));
   const counts = `${plural(s.active, "active risk")}, ${s.high} high or critical`;
-  const unownedHigh = active.filter((r) => isHighRisk(r) && !r.owner?.trim()).length;
-  const owners =
-    unownedHigh > 0
-      ? `; ${plural(unownedHigh, "high or critical risk has", "high or critical risks have")} no owner`
-      : "";
+  const lacking = [
+    { n: active.filter((r) => isHighRisk(r) && !r.owner?.trim()).length, what: "no owner" },
+    { n: active.filter((r) => planGap(r) === "plan").length, what: "no plan" },
+    { n: active.filter((r) => planGap(r) === "day").length, what: "a plan but no due day" },
+  ]
+    .filter((x) => x.n > 0)
+    .map(({ n, what }, i) =>
+      i === 0
+        ? `${plural(n, "high or critical risk has", "high or critical risks have")} ${what}`
+        : `${n} ${n === 1 ? "has" : "have"} ${what}`
+    );
+  const lacks = lacking.length > 0 ? `; ${listAnd(lacking)}` : "";
   if (s.overdue > 0) {
     const worst = active.reduce((w, r) =>
       riskDaysOverdue(r, today) > riskDaysOverdue(w, today) ? r : w
@@ -370,13 +399,13 @@ export function riskVerdict(
     const days = riskDaysOverdue(worst, today);
     return `${plural(s.overdue, "mitigation is", "mitigations are")} overdue, ${quote(
       worst.title
-    )} by ${plural(days, "day")}; ${counts}${owners}.`;
+    )} by ${plural(days, "day")}; ${counts}${lacks}.`;
   }
   const top = active[0];
   const score = riskScore(top);
   return `${counts}; the top one, ${quote(top.title)}, scores ${score} (${riskLevel(
     score
-  )})${owners}.`;
+  )})${lacks}.`;
 }
 
 /* ── Time to close ─────────────────────────────────────────────────────── */

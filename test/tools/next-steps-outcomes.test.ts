@@ -811,9 +811,10 @@ describe("risk-register", () => {
   });
 
   it("gives the high and critical risks an owner", () => {
+    const planned = { mitigation: "Agree it with the vendor.", mitigationDueAt: "2026-11-30" };
     const risks = [
-      risk("r1", { probability: 4, impact: 3, owner: undefined }),
-      risk("r2", { probability: 4, impact: 4, owner: " " }),
+      risk("r1", { probability: 4, impact: 3, owner: undefined, ...planned }),
+      risk("r2", { probability: 4, impact: 4, owner: " ", ...planned }),
       // Medium (3 × 3): not high.
       risk("r3", { owner: undefined }),
     ];
@@ -826,6 +827,34 @@ describe("risk-register", () => {
         href: "/risk-register",
       },
     ]);
+  });
+
+  it("asks for a plan and its day while a high risk has neither (RI-6)", () => {
+    const top: Partial<Risk> = { probability: 5, impact: 5, title: "Data centre move" };
+    const one = steps("risk-register", { risks: [risk("r1", top), risk("r2")] });
+    expect(one).toEqual([
+      {
+        id: "risk-register-plan",
+        label: "Write a plan for the high risk",
+        detail:
+          "“Data centre move” scores 25 (critical) and has no mitigation plan. Write what you'll do about it and by which day, or accept it.",
+        href: "/risk-register",
+      },
+    ]);
+    const planned: Partial<Risk> = { ...top, mitigation: "Move one service at a time." };
+    const risks = [risk("r1", planned), risk("r2", { ...planned, title: "Later", impact: 4 })];
+    expect(steps("risk-register", { risks })).toEqual([
+      {
+        id: "risk-register-due",
+        label: "Give the 2 high risks' plans a due day",
+        detail:
+          "2 plans have no due day, starting with “Data centre move” at 25 (critical). Without one a plan can never show as overdue.",
+        href: "/risk-register",
+      },
+    ]);
+    expect(
+      steps("risk-register", { risks: [risk("r1", { ...planned, mitigationDueAt: "2026-11-30" })] })
+    ).toEqual([]);
   });
 
   it("ignores example risks", () => {

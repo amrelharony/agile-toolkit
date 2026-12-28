@@ -328,7 +328,7 @@ export const CORE_GUIDES: ToolGuide[] = [
     steps: [
       "Press New risk, name it and pick its Likelihood and Impact (1–5); nothing is saved until both are rated. Add an Owner from the team, the Raised on day (backdate it if spotted earlier), a Mitigation plan, a Mitigation due day and, if you know it, the rating After mitigation. Press Add risk (or Enter).",
       "Edit any risk in place: click its title to rename it or add More about it, and change its Likelihood, Impact, Status (Closed asks for the Closed on day), Owner, Raised on or Mitigation due. The list keeps its order until you press Re-sort.",
-      "Watch the badges (“Mitigation 3 days overdue”, “Now 16 → after 6”) and the verdict over the cards: Active, High or critical, Overdue, No owner, Exposure and Median time to mitigate.",
+      "Watch the badges (“Mitigation 3 days overdue”, “Now 16 → after 6”) and the verdict over the cards: Active, High or critical, Overdue, No owner, Exposure and Median time to mitigate. The verdict also names high and critical risks with no plan or no due day.",
       "Switch the Likelihood × impact matrix between Now and After mitigation to see where the plans take the risks.",
       "When a risk happens, press Raise as impediment: it goes to the Impediments log, critical when its impact is 4 or 5. Once that impediment is resolved, the row offers Close the risk.",
       "Delete a risk with the bin button; Undo in the toast brings it back.",
