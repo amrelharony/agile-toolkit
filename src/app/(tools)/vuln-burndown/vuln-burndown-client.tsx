@@ -43,6 +43,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VULN_ACTIONS } from "@/lib/history/event-actions";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
 import { tint } from "@/lib/utils/theme-color";
+import { pressedByKeyboard } from "@/lib/utils/focus-soon";
 import { putBack } from "@/lib/utils/put-back";
 import { typedNumber } from "@/lib/utils/typed-number";
 import { keptNote } from "@/lib/utils/undo-note";
@@ -555,7 +556,7 @@ export function VulnBurndownClient() {
                   onUse={() => {
                     slaOverriddenRef.current.delete(severity);
                     setSlaDraft(String(suggested));
-                    document.getElementById("vuln-sla")?.focus();
+                    if (pressedByKeyboard()) document.getElementById("vuln-sla")?.focus();
                   }}
                 />
               )}

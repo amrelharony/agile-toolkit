@@ -40,7 +40,7 @@ import type { AiRunResult } from "@/components/shared/ai-run-panel";
 import { markedToFit } from "@/lib/llm/ending";
 import { toast } from "@/lib/utils/toast";
 import { useIsOwner } from "@/lib/auth/use-is-owner";
-import { focusSoon } from "@/lib/utils/focus-soon";
+import { focusSoon, pressedByKeyboard } from "@/lib/utils/focus-soon";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { themed, tint } from "@/lib/utils/theme-color";
 import { formatDate, savedDay } from "@/lib/utils/formatters";
@@ -161,6 +161,7 @@ export function HallucinationLogClient() {
   function replaceWithRerun() {
     if (!shownRerun) return;
     const before = actual;
+    const byKeyboard = pressedByKeyboard();
     undoable({
       label: "Actual response replaced by the rerun",
       apply: () => {
@@ -174,7 +175,12 @@ export function HallucinationLogClient() {
         setRerun((now) => now ?? shownRerun);
       },
     });
-    focusSoon(() => actualRef.current);
+    if (!byKeyboard) return;
+    focusSoon(() => {
+      // From its start: a long answer would show only its last lines.
+      actualRef.current?.setSelectionRange(0, 0);
+      return actualRef.current;
+    });
   }
 
   const needs = useRequiredBoxes(

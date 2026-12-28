@@ -218,8 +218,20 @@ describe("HITL Quality: agreement per feature against the team's bar (AI-15)", (
     expect(screen.queryByRole("alert")).toBeNull();
     set("100");
     expect(screen.getByRole("alert")).toBeInTheDocument();
+    // It goes as soon as something is typed, the bar in use included.
+    fireEvent.change(box(), { target: { value: "9" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    set("90");
+    expect(screen.queryByRole("alert")).toBeNull();
     set("85");
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(box().value).toBe("85");
+    // "80-90": the browser's box has no value for it, and says only that it is bad.
+    Object.defineProperty(box(), "validity", { value: { badInput: true }, configurable: true });
+    fireEvent.blur(box());
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "A whole number from 1 to 99. What you typed wasn't saved."
+    );
     expect(box().value).toBe("85");
   });
 

@@ -5,7 +5,7 @@
  */
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Vulnerability } from "@/lib/stores/workspace-types";
@@ -78,6 +78,8 @@ beforeEach(() => {
   toastSpy.mockClear();
   useWorkspaceStore.setState({ vulnBurndowns: [] });
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("logging one", () => {
   it("keeps the day it was found, and an exploited one gets less time", () => {
@@ -270,6 +272,14 @@ describe("a row", () => {
   });
 });
 
+/** Whether buttons are reached by keyboard, which jsdom can't tell: it draws no focus ring. */
+function ring(shown: boolean) {
+  const matches = Element.prototype.matches;
+  vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, s: string) {
+    return s === ":focus-visible" ? shown : matches.call(this, s);
+  });
+}
+
 describe("a deadline when the risk changes", () => {
   const edit = (cve: string) => {
     render(<VulnBurndownClient />);
@@ -325,6 +335,7 @@ describe("a deadline when the risk changes", () => {
   });
 
   it("stays as typed, with the suggestion and a button beside it", () => {
+    ring(true);
     seed(vuln("CVE-C", { slaTargetDays: 10 }));
     const form = edit("CVE-C");
     flip(form, "Known to be exploited");
@@ -373,7 +384,17 @@ describe("a deadline when the risk changes", () => {
     }
   });
 
+  it("a tap on the button leaves the box alone: a phone would open its keyboard", () => {
+    ring(false);
+    render(<VulnBurndownClient />);
+    fireEvent.change(sla(screen), { target: { value: "20" } });
+    press(screen, "Use 30 days");
+    expect(sla(screen)).toHaveValue("30");
+    expect(sla(screen)).not.toHaveFocus();
+  });
+
   it("shows the suggestion beside one typed in the add form too", () => {
+    ring(true);
     render(<VulnBurndownClient />);
     fireEvent.change(sla(screen), { target: { value: "20" } });
     press(screen, "Add vuln");

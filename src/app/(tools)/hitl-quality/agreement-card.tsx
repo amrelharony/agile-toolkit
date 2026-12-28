@@ -71,8 +71,13 @@ export function AgreementCard({
   onBar: (bar: number) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
-  /** The bar refused last, and which one it was: a new key puts the box back to the bar in use. */
-  const [refused, setRefused] = useState({ n: 0, typed: "" });
+  /** Bars refused so far (a new key puts the box back to the bar in use), and why the last one was. */
+  const [refused, setRefused] = useState({ n: 0, why: "" });
+  const refuse = (what: string) =>
+    setRefused(({ n }) => ({
+      n: n + 1,
+      why: what && `A whole number from 1 to 99. ${what} wasn't saved.`,
+    }));
   const { features, reviewers } = useMemo(() => {
     const recent = reviewsWithin(reviews, days);
     return {
@@ -104,33 +109,32 @@ export function AgreementCard({
             </select>
           )}
         </Field>
-        <Field
-          label="Your bar (%)"
-          hint="A whole number, 1 to 99"
-          error={
-            refused.typed
-              ? `A whole number from 1 to 99. “${shortText(refused.typed, 12)}” wasn't saved.`
-              : undefined
-          }
-        >
+        <Field label="Your bar (%)" hint="A whole number, 1 to 99" error={refused.why || undefined}>
           {(control) => (
-            <BlurInput
-              key={refused.n}
-              {...control}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={99}
-              step={1}
-              value={String(bar)}
-              onCommit={(text) => {
-                const next = validBar(text);
-                if (next !== null) onBar(next);
-                setRefused(({ n }) =>
-                  next === null ? { n: n + 1, typed: text.trim() } : { n, typed: "" }
-                );
+            <div
+              // Said once: typing again takes it away, so a second refusal is read out too.
+              onChange={() => setRefused((r) => (r.why ? { ...r, why: "" } : r))}
+              // "80-90" reaches no onCommit: the box can't read it, and puts itself back.
+              onBlurCapture={(e) => {
+                if ((e.target as HTMLInputElement).validity?.badInput) refuse("What you typed");
               }}
-            />
+            >
+              <BlurInput
+                key={refused.n}
+                {...control}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={99}
+                step={1}
+                value={String(bar)}
+                onCommit={(text) => {
+                  const next = validBar(text);
+                  if (next !== null) onBar(next);
+                  else refuse(text.trim() && `“${shortText(text.trim(), 12)}”`);
+                }}
+              />
+            </div>
           )}
         </Field>
       </div>

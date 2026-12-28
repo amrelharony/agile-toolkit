@@ -24,6 +24,7 @@ import { plural } from "@/lib/charts/chart-text";
 import { dayNumber } from "@/lib/flow/days";
 import type { Vulnerability, VulnSeverity } from "@/lib/stores/workspace-types";
 import { ageDays, isActive, suggestedSla } from "@/lib/vulns/burndown";
+import { pressedByKeyboard } from "@/lib/utils/focus-soon";
 import { typedNumber } from "@/lib/utils/typed-number";
 
 /**
@@ -278,7 +279,7 @@ export function VulnEditor({
             days={suggested}
             onUse={() => {
               setTypedSla(null);
-              slaInput.current?.focus();
+              if (pressedByKeyboard()) slaInput.current?.focus();
             }}
           />
         )}

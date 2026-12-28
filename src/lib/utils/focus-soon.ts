@@ -10,6 +10,13 @@ export function focusSoon(find: () => HTMLElement | null | undefined): void {
 }
 
 /**
+ * Whether the button being pressed was reached by keyboard. After a tap,
+ * focus in a text box would open the phone's keyboard over the page.
+ */
+export const pressedByKeyboard = (): boolean =>
+  document.activeElement?.matches(":focus-visible") ?? false;
+
+/**
  * Call as the row `row` is deleted: focus goes to the first control of the
  * row after it, else of the one before it, else to what `empty` returns.
  */
