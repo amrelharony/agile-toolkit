@@ -141,9 +141,14 @@ export function SavedVotes({ state, update }: { state: PiState; update: Update }
           <h3 className="text-sm font-semibold text-text">Earlier votes</h3>
           <ul className="divide-y divide-border">
             {earlier.map((v) => (
-              <li key={v.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
-                <span className="min-w-0 flex-1 basis-56 text-sm text-text">{voteLine(v)}</span>
-                <span className="text-xs text-sub">{confidenceRule(v.counts)}</span>
+              <li key={v.id} className="flex items-center gap-x-3 py-1.5">
+                {/* The words wrap among themselves, so the button always keeps its place. */}
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="min-w-0 flex-1 basis-56 text-sm text-text">{voteLine(v)}</span>
+                  <span className="min-w-0 flex-1 basis-56 text-xs text-sub">
+                    {confidenceRule(v.counts)}
+                  </span>
+                </div>
                 <IconButton
                   label={deleteLabel(v)}
                   icon={<Trash2 className="h-4 w-4" />}

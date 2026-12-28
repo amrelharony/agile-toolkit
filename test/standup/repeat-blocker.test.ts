@@ -7,10 +7,15 @@ import {
   openBlockers,
   resolvedBlockers,
 } from "@/lib/standup/blockers";
-import { allStandupEntries, standupDigest } from "@/lib/standup/entries";
+import {
+  allStandupEntries,
+  postedEntry as agentPosted,
+  standupDigest,
+} from "@/lib/standup/entries";
 import { digestFallback, digestInput } from "@/lib/standup/digest-ai";
 import { generateStandupPrompts } from "@/lib/ai-prompts/standup";
 import { countBlockers } from "@/lib/health-dashboard/kpis";
+import { editedEntry, entryValues, postedEntry as pagePosted } from "@/app/(tools)/standup/model";
 import { standupVerdict } from "@/app/(tools)/standup/verdict";
 import { toMarkdown, weeklyMarkdown } from "@/app/(tools)/standup/markdown";
 
@@ -68,6 +73,92 @@ describe("who can clear it", () => {
   it("on an earlier day's card is who was named by then", () => {
     const b = said(dri("async", "Bo"), dri("async", "Cy"), dri("live"));
     expect(b.copies.map((e) => driOn(b, e))).toEqual(["Bo", "Cy", "Cy"]);
+  });
+});
+
+/** Posting again the same day replaces that day's update; both ways to post follow one rule. */
+describe.each([
+  [
+    "the page",
+    (was: StandupEntry, blockers: string, dri?: string, mode: "live" | "async" = "async") =>
+      pagePosted(
+        { member: "Ana", date: TUE, yesterday: "", today: "t", notes: "", blockers, dri },
+        mode,
+        was,
+        2
+      ),
+  ],
+  [
+    "an agent",
+    (was: StandupEntry, blockers: string, dri?: string, mode: "live" | "async" = "async") =>
+      agentPosted(
+        was,
+        { member: "Ana", date: TUE, yesterday: "", today: "t", blockers, dri },
+        mode,
+        "new",
+        2
+      ),
+  ],
+])("posted again the same day by %s", (_who, again) => {
+  const monday = entry("m", "Ana", MON, "Test keys", { mode: "async", blockerDri: "Bo" });
+  const tuesday = (extra: Partial<StandupEntry>) =>
+    entry("t", "Ana", TUE, "Test keys", { mode: "async", ...extra });
+  const dri = (e: StandupEntry) => openBlockers([monday, e])[0].dri;
+
+  it("with the name left blank, keeps the one given earlier that day", () => {
+    expect(dri(again(tuesday({ blockerDri: "Cy" }), "Test keys"))).toBe("Cy");
+    expect(dri(again(tuesday({ blockerDri: "Cy" }), "test  keys."))).toBe("Cy");
+    // The live form never asks who.
+    expect(dri(again(tuesday({ blockerDri: "Cy" }), "Test keys", undefined, "live"))).toBe("Cy");
+    expect(dri(again(tuesday({ blockerDri: "Cy" }), "Test keys", "Di"))).toBe("Di");
+    // One that said nothing still says nothing: Monday's name stands.
+    expect(again(tuesday({}), "Test keys")).not.toHaveProperty("blockerDri");
+    expect(dri(again(tuesday({}), "Test keys"))).toBe("Bo");
+  });
+
+  it("leaves a name taken away, however the same words are typed", () => {
+    for (const words of ["Test keys", "test keys", "Test  keys", "Test keys."]) {
+      expect(dri(again(tuesday({ blockerDri: "" }), words)), words).toBeUndefined();
+    }
+  });
+
+  it("keeps where it was sent and that it was resolved, however the same words are typed", () => {
+    const state = {
+      blockerResolved: true,
+      blockerResolvedAt: `${TUE}T10:00:00.000Z`,
+      sentTo: [{ route: "impediment" as const, targetId: "i1", at: `${TUE}T09:30:00.000Z` }],
+    };
+    expect(again(tuesday(state), "test keys.")).toMatchObject(state);
+  });
+
+  it("starts afresh with another blocker, or with none", () => {
+    const was = tuesday({ blockerDri: "Cy", blockerResolved: true });
+    for (const words of ["Staging is down", "None", ""]) {
+      const next = again(was, words);
+      expect(next, words).not.toHaveProperty("blockerDri");
+      expect(next, words).not.toHaveProperty("blockerResolved");
+    }
+    const none = tuesday({ blockers: "None", blockerDri: "Cy" });
+    expect(again(none, "none")).not.toHaveProperty("blockerDri");
+  });
+});
+
+describe("the editor", () => {
+  const was = entry("t", "Ana", TUE, "Test keys", {
+    mode: "async",
+    blockerDri: "Cy",
+    blockerResolved: true,
+  });
+
+  it("takes a name away when it is cleared, and keeps the rest while the words are the same", () => {
+    const { dri, ...values } = entryValues(was);
+    expect(dri).toBe("Cy");
+    const next = editedEntry(was, { ...values, blockers: "test keys." });
+    expect(next.blockerDri).toBe("");
+    expect(next.blockerResolved).toBe(true);
+    const other = editedEntry(was, { ...values, blockers: "Staging is down" });
+    expect(other).not.toHaveProperty("blockerDri");
+    expect(other).not.toHaveProperty("blockerResolved");
   });
 });
 

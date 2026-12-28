@@ -14,7 +14,13 @@ import type { StandupEntry, StandupFormat, StandupMode } from "@/lib/stores/work
 import { editedOver } from "@/lib/utils/edited-over";
 import type { Validation } from "@/lib/utils/form";
 import { addDays, dayOf } from "@/lib/impediments/model";
-import { BLOCKER_DRI_MAX, formatFields, hasBlocker } from "@/lib/standup/entries";
+import { sameBlocker } from "@/lib/standup/blockers";
+import {
+  BLOCKER_DRI_MAX,
+  carriedBlockerState,
+  formatFields,
+  hasBlocker,
+} from "@/lib/standup/entries";
 import { hashSeed } from "@/lib/utils/random";
 
 /** Matches people across entries and the roster: trimmed, case-insensitive. */
@@ -114,34 +120,11 @@ export function validateEntry(d: EntryDraft, today: string): Validation<EntryVal
   };
 }
 
-/** Same blocker text, ignoring surrounding whitespace. */
-const sameBlocker = (a: string | undefined, b: string | undefined) =>
-  (a ?? "").trim() === (b ?? "").trim();
-
-/**
- * What a blocker's follow-up state carries over to a new version of the
- * entry: whether it was resolved, where it was sent and that its DRI was
- * taken away, but only while the blocker text is unchanged. A re-post reporting a NEW blocker must not be
- * born resolved (it would vanish from Open blockers) or look already sent.
- */
-function carriedBlockerState(
-  prev: StandupEntry | undefined,
-  blockers: string
-): Pick<StandupEntry, "blockerResolved" | "blockerResolvedAt" | "sentTo" | "blockerDri"> {
-  if (!prev || !sameBlocker(prev.blockers, blockers)) return {};
-  return {
-    ...(prev.blockerDri === "" ? { blockerDri: "" } : {}),
-    ...(prev.blockerResolved ? { blockerResolved: true } : {}),
-    ...(prev.blockerResolvedAt ? { blockerResolvedAt: prev.blockerResolvedAt } : {}),
-    ...(prev.sentTo ? { sentTo: prev.sentTo } : {}),
-  };
-}
-
 /**
  * The entry a post writes. One entry per person per day across both modes:
  * replacing `existing` keeps its id and first timestamp (blocker ages count
  * from when it was first raised), takes the new post's mode, and keeps the
- * blocker's state only when the blocker is unchanged.
+ * blocker's state, who can clear it included, while it is the same blocker.
  */
 export function postedEntry(
   values: EntryValues,
@@ -169,8 +152,8 @@ export function postedEntry(
  * `entry` edited in place: same id, person, day, mode, format and
  * timestamp. An old async update comes in as an async entry
  * (lib/standup/entries), so saving it writes a StandupEntry under its id,
- * which replaces it from then on. A DRI or hand-over cleared in the editor
- * is gone after the save.
+ * which replaces it from then on. A hand-over cleared in the editor is gone
+ * after the save; so is a DRI, which the same blocker keeps as an empty name.
  */
 export function editedEntry(entry: StandupEntry, values: EntryValues): StandupEntry {
   const next: StandupEntry = {
@@ -186,10 +169,13 @@ export function editedEntry(entry: StandupEntry, values: EntryValues): StandupEn
   delete next.blockerDri;
   delete next.handoff;
   const { blockerDri, handoff } = formatFields(values, values.blockers);
+  const carried = carriedBlockerState(entry, values.blockers);
+  // The editor shows the name, so one left blank was taken away.
+  if (carried.blockerDri) carried.blockerDri = "";
   return {
     ...next,
     ...(values.notes ? { description: values.notes } : {}),
-    ...carriedBlockerState(entry, values.blockers),
+    ...carried,
     ...(blockerDri ? { blockerDri } : {}),
     ...(handoff ? { handoff } : {}),
   };

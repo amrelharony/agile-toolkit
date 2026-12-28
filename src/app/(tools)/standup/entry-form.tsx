@@ -78,6 +78,7 @@ function TextFields({
   onSubmit,
   format = "classic",
   asyncMode = false,
+  askDri = asyncMode,
   handoff,
 }: {
   draft: EntryDraft;
@@ -87,6 +88,8 @@ function TextFields({
   onSubmit: () => void;
   format?: StandupFormat;
   asyncMode?: boolean;
+  /** Ask who can clear a blocker; as async mode does unless given. */
+  askDri?: boolean;
   handoff?: HandoffOffer;
 }) {
   const suggested = Boolean(suggestion && draft.yesterday.trim() === suggestion.text.trim());
@@ -161,7 +164,7 @@ function TextFields({
           />
         )}
       </Field>
-      {asyncMode && blocked && (
+      {askDri && blocked && (
         <PersonPicker
           label="Who can clear it?"
           hint="The DRI: the one person who owns clearing it."
@@ -377,6 +380,8 @@ export function EntryEditor({
         onSubmit={() => form.submit()}
         format={formatOf(entry)}
         asyncMode={isAsync}
+        // A live update may have kept a name from the async one it replaced.
+        askDri={isAsync || Boolean(opened.blockerDri)}
         handoff={{ show: isAsync, to: null }}
       />
     </ItemForm>

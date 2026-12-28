@@ -30,15 +30,21 @@ export const hasBlocker = (e: Pick<StandupEntry, "blockers">) =>
 export const hasOpenBlocker = (e: Pick<StandupEntry, "blockers" | "blockerResolved">): boolean =>
   hasBlocker(e) && !e.blockerResolved;
 
-/** The same for every copy of a blocker: who said it, and its words. */
-export function blockerKey(e: Pick<StandupEntry, "member" | "blockers">): string {
-  const words = (e.blockers ?? "")
+/** A blocker's words as they are compared: no capitals, extra spaces or closing full stop. */
+const wordsOf = (blockers: string | undefined): string =>
+  (blockers ?? "")
     .trim()
     .toLowerCase()
     .replace(/\s+/g, " ")
     .replace(/[\s.!…]+$/, "");
-  return `${nameKey(e.member)}|${words}`;
-}
+
+/** The same for every copy of a blocker: who said it, and its words. */
+export const blockerKey = (e: Pick<StandupEntry, "member" | "blockers">): string =>
+  `${nameKey(e.member)}|${wordsOf(e.blockers)}`;
+
+/** Whether one person's two texts name the same blocker (`blockerKey`). */
+export const sameBlocker = (a: string | undefined, b: string | undefined): boolean =>
+  wordsOf(a) === wordsOf(b);
 
 /** The same for every copy of one time it was in the way: still open, or closed by one Resolve. */
 export const timeKey = (

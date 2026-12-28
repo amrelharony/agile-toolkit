@@ -44,6 +44,11 @@ describe("edge status", () => {
     const reopened = withEdgeStatus(resolved, "open");
     expect(reopened.status).toBe("open");
     expect("resolvedAt" in reopened).toBe(false);
+    // What it was resolved with goes too: the next resolve is another one.
+    const ref = { tool: "scrum-of-scrums", id: "s1" };
+    for (const status of ["open", "at-risk"] as const) {
+      expect(withEdgeStatus({ ...resolved, resolvedWith: ref }, status)).toEqual(edge({ status }));
+    }
   });
 
   it("is overdue only when unresolved and due before today", () => {

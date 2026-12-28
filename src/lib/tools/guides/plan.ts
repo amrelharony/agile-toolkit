@@ -215,7 +215,7 @@ export const GUIDES: ToolGuide[] = [
       "Watch each cell's planned / velocity points. A cell over capacity turns red: cut scope or move work to a later iteration. Load vs capacity charts every team.",
       "Under PI objectives, add each team's objectives as Committed or Uncommitted, and score Business value once the business owners have.",
       "Under Risks: ROAM, sort each risk as Resolved, Owned, Accepted or Mitigated, with an owner and a note, and log owned or mitigated ones in the Risk Register. Suggest ROAM asks Amr; Suggest from keywords needs no AI.",
-      "Under Confidence vote, ask the train or one team how sure they are, from 1 to 5, on phones or by a count, and talk through every vote under 3 before you commit.",
+      "Under Confidence vote, the train or a team votes 1 to 5, by phone or count. Below 3 on average, rework the plan and vote again; if not, hear votes under 3 first.",
       "At the end, score each objective's Actual value under Predictability, then Close this PI to keep its predictability in the history.",
     ],
     tips: [

@@ -221,7 +221,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Post one member's live standup entry for a day (default today, never in the future; over MCP the server's (UTC) day): yesterday, today (required), optional blockers and notes. One entry per person per day, either mode: posting again replaces that day's entry under its id, keeping its blocker's resolution and hand-offs while the blocker text is unchanged. Returns {posted: true, id, replaced} or {posted: false, reason: 'future_date'}.",
+    "Post one member's live standup entry for a day (default today, never in the future; over MCP the server's (UTC) day): yesterday, today (required), optional blockers and notes. One entry per person per day, either mode: posting again replaces that day's entry under its id, keeping its blocker's resolution, hand-offs and DRI while the blocker is the same (capitals, spaces and a closing full stop don't count). Returns {posted: true, id, replaced} or {posted: false, reason: 'future_date'}.",
   paramsSchema: PostParams,
   handler: async (params) => {
     const s = ws();
