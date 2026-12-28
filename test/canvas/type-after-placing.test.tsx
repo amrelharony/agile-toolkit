@@ -25,6 +25,7 @@ import { isTypingKey } from "@/app/(tools)/canvas/hooks/use-type-after-placing";
 import { useCanvasStore, type CanvasTool } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { forgetLocalDataInMemory } from "@/lib/utils/local-data-resets";
 
 const BOARD = "board-typing";
 let restoreLayout: () => void;
@@ -173,6 +174,34 @@ describe("a new comment", () => {
     place("comment");
     fireEvent.click(screen.getByRole("button", { name: "Close thread" }));
     expect(threads()).toHaveLength(0);
+  });
+
+  it.each(["beforeunload", "pagehide"])(
+    "goes with its pin as the page does, by a reload or a closed tab: %s",
+    (event) => {
+      place("comment");
+      act(() => void window.dispatchEvent(new Event(event)));
+      expect(threads()).toHaveLength(0);
+      // One with unsent text stays, its text kept for it.
+      place("comment");
+      fireEvent.change(field(), { target: { value: "Half a thou" } });
+      act(() => void window.dispatchEvent(new Event(event)));
+      expect(threads()).toHaveLength(1);
+      expect(field()).toHaveValue("Half a thou");
+      // And a teammate's.
+      const theirs = { id: "theirs", boardId: BOARD, x: 5, y: 5, comments: [] };
+      act(() => useWorkspaceStore.getState().upsertWhiteboardCommentThread(theirs));
+      act(() => useBoardChromeStore.getState().openCommentThread("theirs"));
+      act(() => void window.dispatchEvent(new Event(event)));
+      expect(threads()).toHaveLength(2);
+    }
+  );
+
+  it("writes nothing as a page whose data was cleared or restored goes", () => {
+    place("comment");
+    act(() => forgetLocalDataInMemory("restored"));
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    expect(threads()).toHaveLength(1);
   });
 
   it("stays with unsent text in it, and so does a teammate's empty pin", () => {
