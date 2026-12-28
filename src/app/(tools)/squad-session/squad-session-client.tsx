@@ -215,7 +215,12 @@ export function SquadSessionClient({
     setActions((list) => [...list.filter((a) => !isExampleId(a.id)), ...buildExample()]);
     router.push(`${SQUAD_SESSION_PATH}?ep=${EXAMPLE_EP}`);
   };
-  const clearExample = () => setActions((list) => list.filter((a) => !isExampleId(a.id)));
+  const clearExample = () =>
+    removeWithUndo<SquadAction>({
+      label: "Cleared the example",
+      update: setActions,
+      match: (a) => isExampleId(a.id),
+    });
 
   // ── Actions ───────────────────────────────────────────────
   const form = useItemForm<ActionDraft, ActionDraft, keyof ActionDraft>({

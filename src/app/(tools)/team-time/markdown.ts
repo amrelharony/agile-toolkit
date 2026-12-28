@@ -176,7 +176,7 @@ export function teamTimeMarkdown(i: TeamTimeMarkdownInput): string {
         .filter(Boolean)
         .join(", ");
       lines.push(
-        `- ${inline(g.label)}: ${days || "nobody in"}. Anchor day: ${g.anchorDays.length > 0 ? g.anchorDays.map((d) => WEEKDAY_LABEL[d]).join(" or ") : "none yet"}.`
+        `- ${inline(g.label)}: ${days || "nobody in"}. ${g.anchorDays.length > 0 ? `Anchor day: ${g.anchorDays.map((d) => WEEKDAY_LABEL[d]).join(" or ")}` : "No shared office day yet"}.`
       );
     }
     lines.push("");

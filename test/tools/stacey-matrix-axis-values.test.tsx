@@ -36,6 +36,7 @@ vi.mock("next/dynamic", () => ({
     },
 }));
 
+import { DotTooltip } from "@/app/(tools)/stacey-matrix/charts";
 import { StaceyMatrixClient } from "@/app/(tools)/stacey-matrix/stacey-matrix-client";
 
 const items = () => useWorkspaceStore.getState().staceyItems ?? [];
@@ -192,5 +193,35 @@ describe("Stacey Matrix: the name, and a delete", () => {
     plot("One", "0.5", "0.5");
     fireEvent.click(screen.getByRole("button", { name: "Remove One" }));
     await waitFor(() => expect(field("Item or problem")).toHaveFocus());
+  });
+});
+
+describe("Stacey Matrix: Enter and the dot's tooltip", () => {
+  it("plots the item on Enter, but not on the Enter that ends a composed word", () => {
+    render(<StaceyMatrixClient />);
+    fireEvent.change(field("Item or problem"), { target: { value: "تسعير" } });
+    fireEvent.keyDown(field("Item or problem"), { key: "Enter", isComposing: true });
+    expectNothingPlotted();
+    fireEvent.keyDown(field("Item or problem"), { key: "Enter" });
+    expect(items().map((i) => i.title)).toEqual(["تسعير"]);
+    // From a number's box too, and an item without a name still says so.
+    fireEvent.keyDown(field(CERTAINTY), { key: "Enter" });
+    expect(items()).toHaveLength(1);
+    expect(messageFor("Item or problem")).toBe("Name the item or problem.");
+  });
+
+  it("names the dot's item, and each one plotted at the same place", () => {
+    const data = [
+      { title: "Pricing page", x: 0.7, y: 0.2 },
+      { title: "Old database", x: 0.1, y: 0.9 },
+      { title: "New market", x: 0.7, y: 0.2 },
+    ];
+    const { container, rerender } = render(<DotTooltip data={data} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<DotTooltip active payload={[{ payload: data[0] }]} data={data} />);
+    expect(screen.getByText("Pricing page")).toBeInTheDocument();
+    expect(screen.getByText("New market")).toBeInTheDocument();
+    expect(screen.queryByText("Old database")).toBeNull();
+    expect(container).toHaveTextContent("Agreement 0.2 · Certainty 0.7");
   });
 });

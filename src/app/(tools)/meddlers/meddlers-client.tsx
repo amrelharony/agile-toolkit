@@ -25,7 +25,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Group, Plus, Radio, Trash2, X } from "lucide-react";
+import { Group, Pencil, Plus, Radio, Trash2, X } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import type { LiveVoteRoom } from "@/components/collab/vote-room/vote-round-panel";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -70,6 +70,7 @@ import type { MeddlersGame } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
+import { DetailsForm } from "./details-form";
 import { SELECT_CLASS } from "./fields";
 import type { GameHandle, GameWrite } from "./game-handle";
 import { GameOutcome } from "./game-outcome";
@@ -92,6 +93,8 @@ const GAME_INDEPENDENT =
   "This game is independent and not endorsed by Management 3.0. Its cards and words are our own.";
 /** Said when the challenge a round asked about went while it ran. */
 const CHALLENGE_GONE = "That challenge was removed, so the result wasn't saved.";
+/** Its words are locked here while the round is on, but not in another tab. */
+const CHALLENGE_REWORDED = "That challenge was changed in another tab, so the result wasn't saved.";
 
 /** The rating panel, and the vote kit with it, load on "Rate on phones". */
 const RateLive = dynamic(
@@ -188,7 +191,15 @@ export function MeddlersClient() {
   const startRef = useRef<HTMLDivElement>(null);
   const newRef = useRef<HTMLButtonElement>(null);
   const rateRef = useRef<HTMLDivElement>(null);
-  const focus = useRef<"shown" | "start" | "new" | "rate" | null>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const focus = useRef<"shown" | "start" | "new" | "rate" | "edit" | null>(null);
+  /** The game whose title and context are being edited, and why the last save was refused. */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editProblem, setEditProblem] = useState<string | null>(null);
+  const closeDetails = () => {
+    setEditingId(null);
+    focus.current = "edit";
+  };
 
   /* ── The rating round on phones ────────────────────────────────── */
   /** The game and challenge the rating panel is open on; null when it's closed. */
@@ -214,6 +225,8 @@ export function MeddlersClient() {
   // Pin what shows: with nothing picked the newest game shows, and it stays
   // shown whatever another tab or Amr changes.
   if (hydrated && selected && selected.id !== selectedId) setSelectedId(selected.id);
+  // The form goes with its game: an Undo that brings the game back doesn't open it again.
+  if (editingId !== null && editingId !== selected?.id) setEditingId(null);
   const example = hasExampleItems(games);
   /** Whether showing `id` would take the live room's game away. */
   const leaves = useCallback(
@@ -228,8 +241,8 @@ export function MeddlersClient() {
     const target =
       want === "start"
         ? startRef.current?.querySelector<HTMLElement>("input, button")
-        : want === "new"
-          ? newRef.current
+        : want === "new" || want === "edit"
+          ? (want === "new" ? newRef : editRef).current
           : want === "rate"
             ? // The button that opens the rating, or, once it's open, the challenge to rate.
               (rateRef.current?.querySelector<HTMLElement>("[data-rate-open]") ??
@@ -400,7 +413,8 @@ export function MeddlersClient() {
       (c) => c.id === challengeId && (!snap || cardKey(c.text) === cardKey(snap.challengeText))
     );
     if (!game || !challenge) {
-      setRateNote(CHALLENGE_GONE);
+      const reworded = game?.challenges.some((c) => c.id === challengeId);
+      setRateNote(reworded ? CHALLENGE_REWORDED : CHALLENGE_GONE);
       return false;
     }
     const asked = snap?.structureIds ?? result.questions.map((q) => q.id);
@@ -595,22 +609,53 @@ export function MeddlersClient() {
                           {selected.title}
                         </span>
                       </h2>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="min-touch-coarse gap-1 text-danger"
-                        onClick={() =>
-                          guard(liveRef.current?.gameId === selected.id, "delete", () =>
-                            remove(selected)
-                          )
-                        }
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        Delete game
-                      </Button>
+                      <div className="flex flex-wrap gap-2">
+                        {editingId !== selected.id && (
+                          <Button
+                            ref={editRef}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="min-touch-coarse gap-1"
+                            onClick={() => {
+                              setEditProblem(null);
+                              setEditingId(selected.id);
+                            }}
+                          >
+                            <Pencil className="h-4 w-4" aria-hidden="true" />
+                            Edit details
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="min-touch-coarse gap-1 text-danger"
+                          onClick={() =>
+                            guard(liveRef.current?.gameId === selected.id, "delete", () =>
+                              remove(selected)
+                            )
+                          }
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          Delete game
+                        </Button>
+                      </div>
                     </div>
-                    {selected.context && (
+                    {editingId === selected.id && (
+                      <DetailsForm
+                        key={`${selected.id}-details`}
+                        game={selected}
+                        problem={editProblem}
+                        onSave={(edit) => {
+                          const w = handleFor(selected).write(edit);
+                          if (w.ok || !w.message) closeDetails();
+                          else setEditProblem(w.message);
+                        }}
+                        onCancel={closeDetails}
+                      />
+                    )}
+                    {selected.context && editingId !== selected.id && (
                       <p className="whitespace-pre-wrap break-words text-sm text-sub">
                         {selected.context}
                       </p>

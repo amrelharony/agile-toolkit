@@ -1464,6 +1464,67 @@ describe("motivators", () => {
     expect(screen.getByLabelText("A change to sort against (optional)")).toHaveValue("");
   });
 
+  it("brings an unsaved sort back with Undo after New sort or Open, and says nothing when all is saved", async () => {
+    useWorkspaceStore.setState({ motivatorSorts: [mot("mot_a", { person: "Ana" })] });
+    await renderPage({ boards: false });
+    await openTab("Motivators", /^My sort/);
+    const who = () => screen.getByLabelText("Whose sort (optional)");
+    const change = () => screen.getByLabelText("A change to sort against (optional)");
+    const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+    // Nothing in the form yet, then a sort opened and left as it is: nothing to lose.
+    press("New sort");
+    press(/^Open: Ana/);
+    press("New sort");
+    expect(toastSpy).not.toHaveBeenCalled();
+    fireEvent.change(who(), { target: { value: "Sam" } });
+    press("Move Honour up");
+    press("New sort");
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Started a new sort");
+    expect(who()).toHaveValue("");
+    undoLast();
+    expect(who()).toHaveValue("Sam");
+    await waitFor(() => expect(change()).toHaveFocus());
+    press(/^Open: Ana/);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toMatch(/^Opened “Ana, /);
+    expect(who()).toHaveValue("Ana");
+    // Typed on since: the first one comes back whole, and this one has its own Undo.
+    fireEvent.change(change(), { target: { value: "A new team" } });
+    undoLast();
+    expect([(who() as HTMLInputElement).value, (change() as HTMLInputElement).value]).toEqual([
+      "Sam",
+      "",
+    ]);
+    press("Save sort");
+    expect(ws().motivatorSorts).toHaveLength(2);
+    expect(ws().motivatorSorts?.find((x) => x.person === "Sam")?.order[0]).toBe("honour");
+    undoLast();
+    // Back on Ana's sort, so a save goes there.
+    press("Save changes");
+    expect(ws().motivatorSorts?.find((x) => x.id === "mot_a")).toMatchObject({
+      person: "Ana",
+      change: "A new team",
+    });
+    // Saved again: nothing to lose.
+    toastSpy.mockClear();
+    press("New sort");
+    expect(toastSpy).not.toHaveBeenCalled();
+  });
+
+  it("brings what was changed on a deleted sort back with it", async () => {
+    useWorkspaceStore.setState({ motivatorSorts: [mot("mot_a", { person: "Ana" })] });
+    await renderPage({ boards: false });
+    await openTab("Motivators", /^My sort/);
+    fireEvent.click(screen.getByRole("button", { name: /^Open: Ana/ }));
+    const change = () => screen.getByLabelText("A change to sort against (optional)");
+    fireEvent.change(change(), { target: { value: "A new team" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Delete sort: Ana/ }));
+    expect(change()).toHaveValue("");
+    undoLast();
+    expect(change()).toHaveValue("A new team");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(ws().motivatorSorts).toMatchObject([{ id: "mot_a", change: "A new team" }]);
+  });
+
   it("compares two saved sorts side by side, each card's change in place", async () => {
     useWorkspaceStore.setState({
       motivatorSorts: [
@@ -1658,6 +1719,21 @@ describe("values", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Matters less" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(ws().valuesSorts?.[0].top).toEqual([]);
+  });
+
+  it("brings an unsaved values sort back with Undo after New sort", async () => {
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    fireEvent.click(screen.getByRole("button", { name: "New sort" }));
+    expect(toastSpy).not.toHaveBeenCalled();
+    openMenu("Move to…: Openness");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Matters most" }));
+    fireEvent.click(screen.getByRole("button", { name: "New sort" }));
+    expect(screen.queryByRole("button", { name: "Move to…: Top five: Openness" })).toBeNull();
+    undoLast();
+    expect(screen.getByRole("button", { name: "Move to…: Top five: Openness" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Save sort" }));
+    expect(ws().valuesSorts?.[0].piles).toEqual({ openness: "most" });
   });
 
   it("goes back to a new sort when Clear example takes away the example sort it shows", async () => {

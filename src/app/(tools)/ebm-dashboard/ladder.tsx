@@ -26,7 +26,8 @@ export function LadderCard({
   onSave,
 }: {
   ladder: GoalLadder;
-  onSave: (values: { goal?: string; why?: string }) => void;
+  /** Why it wasn't saved, or null: a refused goal stays in its form, under the reason. */
+  onSave: (values: { goal?: string; why?: string }) => string | null;
 }) {
   const [editing, setEditing] = useState(false);
   const goalRef = useRef<HTMLDivElement>(null);
@@ -43,8 +44,9 @@ export function LadderCard({
           <StrategicForm
             initial={{ goal: ladder.strategic?.goal ?? "", why: ladder.strategic?.why ?? "" }}
             onSave={(v) => {
-              onSave(v);
-              show(false);
+              const refused = onSave(v);
+              if (!refused) show(false);
+              return refused;
             }}
             onCancel={() => show(false)}
           />
@@ -97,13 +99,14 @@ function StrategicForm({
   onCancel,
 }: {
   initial: StrategicDraft;
-  onSave: (values: { goal?: string; why?: string }) => void;
+  onSave: (values: { goal?: string; why?: string }) => string | null;
   onCancel: () => void;
 }) {
+  const [refused, setRefused] = useState<string | null>(null);
   const form = useItemForm<StrategicDraft, { goal?: string; why?: string }, keyof StrategicDraft>({
     initial,
     validate: validateStrategicGoal,
-    onSave,
+    onSave: (values) => setRefused(onSave(values)),
     resetOnSave: false,
   });
   const { draft, update, errors } = form;
@@ -131,6 +134,11 @@ function StrategicForm({
           />
         )}
       </Field>
+      {refused && (
+        <p role="alert" className="text-sm text-danger">
+          {refused}
+        </p>
+      )}
     </ItemForm>
   );
 }

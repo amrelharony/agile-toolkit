@@ -20,6 +20,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { OODA_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { formatDate, savedDay, savedTime } from "@/lib/utils/formatters";
+import { onEnter } from "@/lib/utils/on-enter";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 
 /**
@@ -203,6 +204,7 @@ export function OodaLoopClient() {
                 aria-label="Topic / situation"
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
+                onKeyDown={onEnter(start)}
                 aria-invalid={topicError ? true : undefined}
                 aria-describedby={topicError ? `${uid}-topic-error` : undefined}
               />

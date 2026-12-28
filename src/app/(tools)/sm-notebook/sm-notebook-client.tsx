@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { nanoid } from "nanoid";
 import { CalendarDays, Lock, NotebookPen } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
@@ -44,6 +44,7 @@ import type { NotebookEntry } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { followUntouched } from "@/lib/utils/follow-untouched";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { sameStored } from "@/lib/utils/put-back";
 import { undoable } from "@/lib/utils/undoable";
 import { buildExample } from "./example";
 import {
@@ -54,6 +55,7 @@ import {
   type NoteDraft,
   type NoteValues,
 } from "./form";
+import { LostEdit } from "./lost-edit";
 import { notebookToMarkdown } from "./markdown";
 import { FORM_HIDDEN_WHILE_PRESENTING, type NoteCardProps } from "./note-card";
 import { NewNoteCard, NoteForm } from "./note-form";
@@ -92,6 +94,22 @@ export function SmNotebookClient() {
   // Notes being edited, as typed over the note as it was then, by id: a card
   // goes with its tab, week or search.
   const openEdits = useRef(new Map<string, { draft: NoteDraft; over: NoteDraft }>());
+  // Those of them with something typed whose note was deleted elsewhere, by id.
+  const [lost, setLost] = useState<readonly string[]>([]);
+  useEffect(() => {
+    const here = new Set(notes.map((n) => n.id));
+    setLost((was) => {
+      const now: string[] = [];
+      openEdits.current.forEach(({ draft, over }, id) => {
+        if (!here.has(id) && (was.includes(id) || !sameStored(draft, over))) now.push(id);
+      });
+      return sameStored(was, now) ? was : now;
+    });
+  }, [notes]);
+  const closeLost = (id: string) => {
+    openEdits.current.delete(id);
+    setLost((was) => was.filter((x) => x !== id));
+  };
   // Amr's read of a week, open in the Week tab, with the changes made to it.
   const openRead = useRef<OpenRead | null>(null);
   const presenting = usePresentation((s) => s.presenting);
@@ -338,6 +356,32 @@ export function SmNotebookClient() {
             </div>
           </NewNoteCard>
         </div>
+
+        {lost.map((id) => {
+          const open = openEdits.current.get(id);
+          return (
+            open && (
+              <LostEdit
+                key={id}
+                draft={open.draft}
+                today={day}
+                knownTags={knownTags}
+                hidden={presenting}
+                onDraft={(draft) => {
+                  openEdits.current.set(id, { ...open, draft });
+                }}
+                onSave={(values) => {
+                  add(values);
+                  closeLost(id);
+                }}
+                onCancel={() => {
+                  closeLost(id);
+                  focusCapture();
+                }}
+              />
+            )
+          );
+        })}
 
         {notes.length === 0 ? (
           hydrated && (

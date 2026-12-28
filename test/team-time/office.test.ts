@@ -37,6 +37,16 @@ describe("officeGroups", () => {
     expect(cairo.anchorDays).toEqual([0, 3]);
   });
 
+  it("gives no anchor day when no two people are in on the same day", () => {
+    const people = [inLondon("a", [1, 2]), inLondon("b", [5])];
+    const [g] = officeGroups(people);
+    expect(g.anchorDays).toEqual([]);
+    expect(g.inOn[5]).toEqual(["b"]);
+    expect(g.neverMeet).toEqual([["a", "b"]]);
+    // So the charter's template and the note never get a day one person is in alone.
+    expect(anchorDaysBySite(people)).toEqual([]);
+  });
+
   it("names the pairs who never share an office day, and who is never in", () => {
     const [g] = officeGroups([
       inLondon("a", [1]),
