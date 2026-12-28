@@ -128,7 +128,7 @@ function resolveDay(
   today: string
 ): string | undefined {
   const edge = map ? edgeForEntry(map, entry) : undefined;
-  if ((statusOf(entry, edge) ?? entry.status) !== "resolved") return given ?? today;
+  if ((statusOf(entry, edge) ?? entry.status) !== "resolved") return given || today;
   if (entry.status === "resolved" && entry.resolvedAt) return undefined;
   return resolvedDay(entry, edge) ?? given;
 }

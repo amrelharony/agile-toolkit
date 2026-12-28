@@ -40,6 +40,7 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 });
 
 import { registry } from "@/lib/actions/registry";
+import { edgeForEntry } from "@/lib/dependencies/sos-entry";
 import { resolvedDay } from "@/app/(tools)/scrum-of-scrums/agenda";
 import { localDay } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -253,13 +254,14 @@ describe.each(["tab", "mcp"] as const)("a dependency on the Dependency Map (%s)"
     ...over,
   });
 
+  const teams = [
+    { id: "co", label: "Checkout" },
+    { id: "pay", label: "Payments" },
+  ];
   const put = (entry: SosEntry, edges: DependencyEdge[]) => {
     const map: DependencyMap = {
       id: MAP_ID,
-      nodes: [
-        { id: "co", label: "Checkout" },
-        { id: "pay", label: "Payments" },
-      ],
+      nodes: teams,
       edges,
     };
     if (transport === "tab") {
@@ -414,6 +416,46 @@ describe.each(["tab", "mcp"] as const)("a dependency on the Dependency Map (%s)"
       await update({ status: "open" });
       expect(edgeNow("pi")?.status, resolvedAt).toBe("open");
     }
+  });
+
+  it("reopening leaves an earlier dependency of the same two teams delivered", async () => {
+    // Resolved on the day the entry was logged and resolved, but not with it.
+    const done: SosEntry = { ...waits, status: "resolved", resolvedAt: "2026-12-10" };
+    const other = { tool: "scrum-of-scrums", id: "other" } as const;
+    const pi = { tool: "pi-planning", id: "f1" } as const;
+    for (const earlier of [
+      edge("a", { sourceRef: other, status: "resolved", resolvedAt: "2026-12-10T08:00:00.000Z" }),
+      edge("a", { sourceRef: other, status: "resolved", resolvedAt: "2026-12-10" }),
+      edge("a", { sourceRef: pi, status: "resolved", resolvedAt: "2026-12-10T08:00:00.000Z" }),
+    ]) {
+      put(done, [earlier]);
+      expect(edgeForEntry({ nodes: teams, edges: [earlier] }, done, { asOpen: true })).toBe(
+        undefined
+      );
+      await update({ status: "open" });
+      expect(entryNow()?.status).toBe("open");
+      expect(edgeNow("a")).toEqual(earlier);
+    }
+  });
+
+  it("an empty day is no day: it is resolved today", async () => {
+    put(waits, [edge("e1", own)]);
+    await run("tool.scrum_of_scrums.mark_resolved", { id: "dep", resolvedAt: "" });
+    expect(entryNow()).toMatchObject({ status: "resolved", resolvedAt: todayLocalISO() });
+    expect(edgeNow("e1")?.status).toBe("resolved");
+  });
+
+  it("stores a day written another way as a day, so it can be compared", async () => {
+    put(waits, [edge("e1", own)]);
+    await run("tool.scrum_of_scrums.mark_resolved", { id: "dep", resolvedAt: "14 Dec 2026" });
+    expect(edgeNow("e1")?.resolvedAt).toBe("2026-12-14");
+
+    // Reopening still finds the edge that was resolved with it.
+    put(waits, [edge("pi", { sourceRef: { tool: "pi-planning", id: "f1" } })]);
+    await run("tool.scrum_of_scrums.mark_resolved", { id: "dep", resolvedAt: "8 Dec 2026" });
+    expect(edgeNow("pi")).toMatchObject({ status: "resolved", resolvedAt: "2026-12-08" });
+    await update({ status: "open" });
+    expect(edgeNow("pi")?.status).toBe("open");
   });
 
   it("keeps the day given as that day, whatever the reader's time zone", async () => {

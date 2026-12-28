@@ -41,7 +41,8 @@ const raisedAt = (e: SosEntry): string | undefined => e.loggedAt || meetingDay(e
  * matched to it, so a later dependency between the same two teams can't
  * drag it back onto the agenda. `asOpen` asks which edge it would show once
  * reopened, so Reopen can reopen that one too: also one resolved with the
- * entry on a day before it was logged.
+ * entry on a day before it was logged, which holds that very day (`stampOf`).
+ * One that only happens to be resolved around then was delivered earlier.
  */
 export function edgeForEntry(
   map: MapGraph,
@@ -49,22 +50,32 @@ export function edgeForEntry(
   { asOpen = false }: { asOpen?: boolean } = {}
 ): DependencyEdge | undefined {
   if (entry.kind !== "dependency") return undefined;
-  const linked = (sides?: WaitSides) => findLinkedEdge(map, entryRef(entry), sides, scopeOf(entry));
-  if (!asOpen && entry.status === "resolved") return linked();
+  const linked = (on: MapGraph, sides?: WaitSides) =>
+    findLinkedEdge(on, entryRef(entry), sides, scopeOf(entry));
+  if (!asOpen && entry.status === "resolved") return linked(map);
   const sides = { from: entry.team, to: entry.blockedBy ?? "" };
+  const day = asOpen ? localDay(entry.resolvedAt) : null;
   return (
-    linked({ ...sides, since: raisedAt(entry) }) ??
-    (asOpen && entry.resolvedAt ? linked({ ...sides, since: entry.resolvedAt }) : undefined)
+    linked(map, { ...sides, since: raisedAt(entry) }) ??
+    (day
+      ? linked({ ...map, edges: map.edges.filter(withIt(day)) }, { ...sides, since: day })
+      : undefined)
   );
 }
 
+/** Whether an edge was resolved together with an entry on `day`: none that another entry drew. */
+const withIt = (day: string) => (e: DependencyEdge) =>
+  e.resolvedAt === day && e.sourceRef?.tool !== "scrum-of-scrums";
+
 /**
- * What an edge resolved on `day` stores: an earlier day as it was given,
- * which is that day in every time zone; now for today, for no day and for
- * one that can't be read.
+ * What an edge resolved on `day` stores: an earlier day as YYYY-MM-DD, which
+ * is that day in every time zone; now for today, for no day and for one that
+ * can't be read.
  */
-const stampOf = (day: string | undefined): string =>
-  !day || day === todayLocalISO() || !localDay(day) ? new Date().toISOString() : day;
+function stampOf(day: string | undefined): string {
+  const given = localDay(day);
+  return given && given !== todayLocalISO() ? given : new Date().toISOString();
+}
 
 /**
  * The map once `entry` is resolved, on the day `on` when that is known, or
