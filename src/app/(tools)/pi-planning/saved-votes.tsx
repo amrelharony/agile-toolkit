@@ -143,7 +143,9 @@ export function SavedVotes({ state, update }: { state: PiState; update: Update }
             {earlier.map((v) => (
               <li key={v.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
                 <span className="min-w-0 flex-1 basis-56 text-sm text-text">{voteLine(v)}</span>
-                <span className="text-xs text-sub">{confidenceRule(v.counts)}</span>
+                <span className="min-w-0 flex-1 basis-56 text-xs text-sub">
+                  {confidenceRule(v.counts)}
+                </span>
                 <IconButton
                   label={deleteLabel(v)}
                   icon={<Trash2 className="h-4 w-4" />}
