@@ -24,6 +24,7 @@ import { installOccasions, occasionOf } from "@/components/agent/mascot/engine/o
 import {
   __resetCompanyForTests,
   mayDropIn,
+  noteVisit,
   mountCompany,
 } from "@/components/agent/mascot/engine/company/gate";
 import { installSenses } from "@/components/agent/mascot/engine/senses";
@@ -132,6 +133,40 @@ describe("listening to the page", () => {
       ["box-empty", field],
       ["slide-end", slider],
     ]);
+  });
+
+  it("hears the site's own slider let go of, if it was moved", () => {
+    const root = page(`<span data-orientation="horizontal"><span></span>
+      <span><span role="slider" aria-valuenow="20" tabindex="0"></span></span></span>`);
+    const knob = root.querySelector("[role='slider']")!;
+    const pointer = (type: string, el: Element) =>
+      el.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    listen();
+    pointer("pointerdown", knob);
+    pointer("pointerup", knob);
+    vi.advanceTimersByTime(500);
+    expect(heard).toEqual([]);
+    pointer("pointerdown", root.firstElementChild!);
+    knob.setAttribute("aria-valuenow", "80");
+    pointer("pointerup", root);
+    vi.advanceTimersByTime(500);
+    expect(heard).toEqual([["slide-end", knob]]);
+  });
+
+  it("knows that nothing came of a greyed-out button, and a missed field from the way there", () => {
+    const off = page(`<button aria-disabled="true">Save</button>`);
+    listen();
+    off.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    vi.advanceTimersByTime(100);
+    press(off);
+    vi.advanceTimersByTime(500);
+    expect(heard).toEqual([["disabled", off]]);
+    const field = page(`<input type="text" required />`) as HTMLInputElement;
+    field.checkValidity();
+    field.focus();
+    vi.advanceTimersByTime(500);
+    expect(heard[1]).toEqual(["box-empty", field]);
+    expect(heard).toHaveLength(2);
   });
 
   it("takes the message that came of it, and the dialog that opened, over the press", () => {
@@ -275,6 +310,8 @@ describe("listening to the page", () => {
 
 describe("how often", () => {
   const calls: OutingCall[] = [];
+  /** Those the visitor brought on; the time that passes may bring one of its own in between. */
+  const answers = () => calls.filter((c) => c.on);
   const answer = (yes: boolean) =>
     mountOuting({
       call: (c) => {
@@ -311,7 +348,41 @@ describe("how often", () => {
     settle(25_000);
     button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     vi.advanceTimersByTime(500);
-    expect(calls).toEqual([{ on: "press", el: button }]);
+    expect(answers()).toEqual([{ on: "press", el: button }]);
+  });
+
+  it("isn't put off by his own small answer to a box ticked, only by a bigger one", () => {
+    const box = page(`<input type="checkbox" />`) as HTMLInputElement;
+    answer(true);
+    install();
+    settle(25_000);
+    useMascotStore.setState({ acting: "cheer" });
+    box.click();
+    vi.advanceTimersByTime(500);
+    expect(answers()).toEqual([]);
+    useMascotStore.setState({ acting: "weigh", reactionQueue: [] });
+    box.click();
+    box.click();
+    vi.advanceTimersByTime(500);
+    expect(answers()).toEqual([{ on: "tick", el: box }]);
+    useMascotStore.setState({ acting: null });
+  });
+
+  it("sends nobody right after a friend was here", () => {
+    const button = page(`<button>Start</button>`);
+    answer(true);
+    install();
+    settle(25_000);
+    noteVisit();
+    const click = () => {
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      vi.advanceTimersByTime(500);
+    };
+    click();
+    expect(answers()).toEqual([]);
+    settle(151_000);
+    click();
+    expect(answers()).toHaveLength(1);
   });
 
   it("leaves them be in the first moments of a visit, and while they write", () => {
@@ -322,19 +393,19 @@ describe("how often", () => {
     settle(5000);
     button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     vi.advanceTimersByTime(500);
-    expect(calls).toEqual([]);
+    expect(answers()).toEqual([]);
     settle(20_000);
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "b" }));
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
     field.focus();
     vi.advanceTimersByTime(500);
-    expect(calls).toEqual([]);
+    expect(answers()).toEqual([]);
     field.blur();
     settle(9000);
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
     field.focus();
     vi.advanceTimersByTime(500);
-    expect(calls).toEqual([{ on: "focus", el: field }]);
+    expect(answers()).toEqual([{ on: "focus", el: field }]);
   });
 
   it("doesn't look again at once where there was no room, and his own answers aren't held up", () => {
@@ -342,17 +413,16 @@ describe("how often", () => {
     answer(false);
     install();
     settle(25_000);
-    const asked = () => calls.filter((c) => c.on);
     const click = () => {
       button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       vi.advanceTimersByTime(500);
     };
     click();
     click();
-    expect(asked()).toHaveLength(1);
+    expect(answers()).toHaveLength(1);
     settle(MISSED_MS);
     click();
-    expect(asked()).toHaveLength(2);
+    expect(answers()).toHaveLength(2);
   });
 
   it("does without them when their code doesn't come", () => {
@@ -375,13 +445,13 @@ describe("how often", () => {
     install();
     button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     vi.advanceTimersByTime(500);
-    expect(calls).toEqual([]);
+    expect(answers()).toEqual([]);
     dispose();
     level("lively");
     install(true);
     button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     vi.advanceTimersByTime(500);
-    expect(calls).toEqual([]);
+    expect(answers()).toEqual([]);
   });
 
   it("keeps its distance, by how lively they want him", () => {

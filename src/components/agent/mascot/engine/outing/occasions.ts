@@ -77,6 +77,14 @@ const isCheckbox = (el: Element): boolean =>
 const isSlider = (el: Element): boolean =>
   el.getAttribute("role") === "slider" || (el as HTMLInputElement).type === "range";
 
+/** The knob of the site's own slider that's pressed, on itself or on its track. */
+const knobOf = (target: EventTarget | null): Element | null =>
+  target instanceof Element
+    ? (target.closest("span[data-orientation]")?.querySelector("[role='slider']") ?? null)
+    : null;
+/** What only follows from a field left empty: the browser takes the visitor there. */
+const FOLLOWS: ReadonlySet<Occasion> = new Set<Occasion>(["focus", "search", "private"]);
+
 /** Whether a link leads off this page: whoever came out to it would be left behind. */
 function leaves(el: Element): boolean {
   const link = el.closest<HTMLAnchorElement>("a[href]");
@@ -99,6 +107,9 @@ export function installOccasions(hooks: OccasionHooks): () => void {
   let held = false;
   let over: Element | null = null;
   let slid = false;
+  /** The site's own slider tells nobody: what it stood at when it was taken hold of. */
+  let knob: { el: Element; at: string | null } | null = null;
+  let next: Occasion | null = null;
 
   const control = (target: EventTarget | null): Element | null => {
     const el = target instanceof Element ? target.closest(CONTROL_SELECTOR) : null;
@@ -112,6 +123,8 @@ export function installOccasions(hooks: OccasionHooks): () => void {
 
   /** Once the page has settled: what came of it counts for more than the press itself. */
   const later = (occasion: Occasion, el: Element | null) => {
+    if (settle !== undefined && next === "box-empty" && FOLLOWS.has(occasion)) return;
+    next = occasion;
     // A field that takes the focus as its dialog opens is still the press that opened it.
     if (settle === undefined)
       before = { toasts: count(TOAST), dialogs: count(DIALOG), path: location.pathname };
@@ -146,6 +159,9 @@ export function installOccasions(hooks: OccasionHooks): () => void {
     if (!hooks.open()) return;
     const el = control(e.target);
     if (!el || isSlider(el) || leaves(el)) return;
+    // Greyed out and still to be pressed: nothing comes of it.
+    const off = el.closest("[aria-disabled='true']");
+    if (off) return later("disabled", off);
     if (isCheckbox(el)) {
       const on = el.getAttribute("aria-checked") ?? String((el as HTMLInputElement).checked);
       // A native box has changed by now, one of the site's own hasn't.
@@ -159,10 +175,16 @@ export function installOccasions(hooks: OccasionHooks): () => void {
   };
   const onUp = () => {
     held = false;
+    const was = knob;
+    knob = null;
+    if (was?.el.isConnected && was.el.getAttribute("aria-valuenow") !== was.at && hooks.open())
+      later("slide-end", was.el);
   };
   const onDown = (e: Event) => {
     clearTimeout(rest);
     held = true;
+    const el = knobOf(e.target);
+    knob = el && { el, at: el.getAttribute("aria-valuenow") };
     const off =
       e.target instanceof Element
         ? e.target.closest("button:disabled,[aria-disabled='true']")

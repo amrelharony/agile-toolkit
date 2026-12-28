@@ -41,7 +41,7 @@ import {
 } from "./company/gate";
 import { drawnReady } from "./drawn-ready";
 import type { Occasion } from "./outing/acts";
-import { callOuting, mayAnswer, outingOn } from "./outing/gate";
+import { answerGap, callOuting, mayAnswer, outingOn } from "./outing/gate";
 import { installOccasions } from "./outing/occasions";
 import { COMPANION_SCENES, sceneReaction } from "./scenes";
 import { clipPacks, shippedScene, type AheadMoment } from "./sprite-poses";
@@ -89,6 +89,10 @@ const NAP_MS = 8000;
 const ON_THE_PAGE = 0.65;
 /** What a visitor about to type does: that isn't typing yet. */
 const AT_A_FIELD: readonly Occasion[] = ["focus", "search", "private", "box-empty"];
+/** One scroll in so many is answered: on a phone it's most of what a visitor does. */
+const SCROLLS = 3;
+/** His own small answers to a box ticked or left empty: whoever comes out waits for them to end. */
+const SMALL: readonly MascotReaction[] = ["weigh", "consider", "concerned"];
 /** Nobody comes out at what the visitor does in the first moments of a visit: they came for something. */
 const SETTLED_IN_MS = 20_000;
 /** One photo with everybody, this long after the visit begins, every fifth day of them. */
@@ -395,8 +399,10 @@ export function installSenses(opts: SensesOptions): () => void {
       // On the way to a field the Tab key isn't typing; a letter in it is.
       const writing = Date.now() - lastTextAt < TYPING_MS && occasion !== "box-empty";
       if (busy() || writing || (typing() && !AT_A_FIELD.includes(occasion))) return;
-      if (!mayDropIn({ reducedMotion: opts.reducedMotion, gap: 0 })) return;
-      if (mascot().acting || mascot().reactionQueue.length) return;
+      if (!mayDropIn({ reducedMotion: opts.reducedMotion, gap: answerGap() })) return;
+      const { acting, reactionQueue } = mascot();
+      if ([acting, ...reactionQueue].some((r) => r && !SMALL.includes(r))) return;
+      if (occasion === "scroll" && Math.random() * SCROLLS >= 1) return;
       // It counts as something he did only if somebody goes.
       if (callOuting({ on: occasion, el })) director.allow("outing", 0, true);
     },

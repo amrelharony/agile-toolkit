@@ -91,11 +91,14 @@ export function noteOuting(on: boolean, now: number = Date.now()): void {
 /** Somebody's out on the page now, or about to be. */
 export const outingOn = (): boolean => host?.out() ?? false;
 
+/** How long after somebody was here what the visitor does may bring the next one. */
+export const answerGap = (): number =>
+  ANSWER_GAP_MS[effectiveCelebrationLevel(getNotificationPrefsSnapshot())];
+
 /** Whether something the visitor just did may bring somebody out. Cheap: it's asked at every press. */
 export function mayAnswer(now: number = Date.now()): boolean {
   if (outingOn() || waiting || now - missedAt < MISSED_MS) return false;
-  const level = effectiveCelebrationLevel(getNotificationPrefsSnapshot());
-  return now - lastAt >= ANSWER_GAP_MS[level];
+  return now - lastAt >= answerGap();
 }
 
 /** Send somebody out. True when they're going (or their code is on its way). */
@@ -120,6 +123,7 @@ export function callOuting(c: OutingCall = {}): boolean {
   need();
   return true;
 }
+
 /** Somebody was sent for and didn't go after all. */
 export function noteMissed(now: number = Date.now()): void {
   missedAt = now;
