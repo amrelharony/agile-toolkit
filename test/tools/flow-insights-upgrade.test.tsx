@@ -441,7 +441,7 @@ describe("the read", () => {
     expect(
       (
         await screen.findAllByText(
-          /^1 item finished (over the last \d+ weeks? and )?this week so far/
+          /^1 item finished (over the last (?:\d+ weeks|week) and )?this week so far/
         )
       )[0].tagName
     ).toBe("P");
