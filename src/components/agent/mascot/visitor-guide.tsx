@@ -1,7 +1,6 @@
 "use client";
 
-import { createElement, useEffect, useMemo, useRef, useState } from "react";
-import Script from "next/script";
+import { useEffect, useMemo, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { usePathname } from "next/navigation";
 import { ArrowRight, ChevronDown, KeyRound, Search } from "lucide-react";
@@ -16,8 +15,9 @@ import { JOBS } from "@/lib/constants/jobs";
 import { isVipHidden } from "@/lib/tools/catalog";
 import { getGuide, type ToolGuide } from "@/lib/tools/guides";
 import { useVipHint } from "@/lib/vip/use-vip-hint";
-import { useMascotStore, type MascotReaction } from "@/lib/agent/mascot/store";
+import { useMascotStore } from "@/lib/agent/mascot/store";
 import { closeAmrSheet } from "@/lib/layout/amr-sheet";
+import { AskAmrChat } from "./ask-amr-chat";
 import { DOCK_END_FULL, useAmrPanel } from "./panel-context";
 
 /** A search with no match, left alone this long, gets a shrug from Amr. */
@@ -84,7 +84,7 @@ function useToolGuide(toolId: string | undefined): ToolGuide | null {
  *
  * A task search, how to run the current tool's method (its guide), the common
  * jobs as tiles, and the bring-your-own-key AI settings that power every
- * tool's built-in prompts. The separate online panel handles its own consent.
+ * tool's built-in prompts. The online chat (ask-amr-chat) handles its own consent.
  *
  * The search is a `role=search` form. Enter (the phone keyboard's Search key)
  * moves focus to the first result, which drops the keyboard and lets a screen
@@ -101,54 +101,6 @@ function useToolGuide(toolId: string | undefined): ToolGuide | null {
  * and its icons come with it.
  */
 export function VisitorGuide({ onNavigate }: { onNavigate?: () => void }) {
-  const online = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const chat = online.current;
-    if (!chat) return;
-    let owner = -1;
-    let pose: MascotReaction | null = null;
-    const release = () => {
-      const state = useMascotStore.getState();
-      if (owner !== -1 && !pose) state.setTalking(false);
-      if (owner === state.interrupt && pose) {
-        // Release only our own cue. Preserve any subsequent tool or touch reaction.
-        if (state.acting === pose || state.reactionQueue[0] === pose) {
-          useMascotStore.setState({
-            interrupt: state.interrupt + 1,
-            playedNow: null,
-            reactionQueue: state.acting === pose ? state.reactionQueue : state.reactionQueue.slice(1),
-          });
-        }
-      }
-      owner = -1;
-      pose = null;
-    };
-    const react = (event: Event) => {
-      if (!(event instanceof CustomEvent)) return;
-      release();
-      const state = useMascotStore.getState();
-      if (state.talking || state.awaiting || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      // The chat panel is on the inside of the docked figure.
-      switch (event.detail) {
-        case "welcome": pose = "palmHello"; break;
-        case "thinking": pose = "consider"; break;
-        case "point": pose = state.placed.side === "right" ? "pointUpLeft" : "pointUpRight"; break;
-        case "encourage": pose = "thumbsUp"; break;
-        case "unsure": pose = "shrug"; break;
-        case "listening": pose = "listening"; break;
-        case "speaking":
-        case "explain": state.setTalking(true); break;
-        default: return;
-      }
-      if (pose) state.playNow(pose);
-      owner = useMascotStore.getState().interrupt;
-    };
-    chat.addEventListener("ask-amr-gesture", react);
-    return () => {
-      chat.removeEventListener("ask-amr-gesture", react);
-      release();
-    };
-  }, []);
   const pathname = usePathname();
   const vip = useVipHint();
   const onPath = pathname ? getToolByPath(pathname) : undefined;
@@ -284,8 +236,7 @@ export function VisitorGuide({ onNavigate }: { onNavigate?: () => void }) {
           ))}
       </section>
 
-      <Script type="module" src="/_ask-amr/widget.js" referrerPolicy="no-referrer" />
-      {createElement("ask-amr-chat", { ref: online, "data-ai": "", "data-title": "Agile Toolkit" })}
+      <AskAmrChat />
 
       {current && (
         <section aria-label="This tool" className="panel px-3 py-2.5">
