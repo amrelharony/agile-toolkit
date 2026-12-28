@@ -8,6 +8,10 @@
  * composition first and sends its Return after, `isComposing` false already,
  * and only `keyCode` 229 still tells.
  *
+ * `isComposing` alone says too much. A phone's keyboard composes plain English
+ * and Arabic words as well, and its Enter, with a `keyCode` of its own, is
+ * meant for the page while the word is still underlined.
+ *
  * One watch on the window for the page's text boxes, mounted by DocumentBody,
  * ahead of every handler of the page. The browser and the input method get the
  * key as before. The Canvas's text editor, no box of a form, looks for itself.
@@ -21,7 +25,7 @@ const TAKEN_BY_INPUT_METHOD = 229;
 function onKeyDown(e: KeyboardEvent) {
   if (!STEERING.has(e.key)) return;
   if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) return;
-  if (e.isComposing || e.keyCode === TAKEN_BY_INPUT_METHOD) e.stopPropagation();
+  if (e.keyCode === TAKEN_BY_INPUT_METHOD) e.stopPropagation();
 }
 
 /** Starts the watch; returns how to stop it. */
