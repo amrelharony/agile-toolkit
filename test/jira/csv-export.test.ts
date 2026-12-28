@@ -200,6 +200,9 @@ describe("readJiraCsv: rows it can't read", () => {
     );
     expect(read.errors).toEqual([]);
     expect(read.issues.map((i) => i.storyPoints)).toEqual([2.5, 1200, 8, undefined]);
+    // A file parted by semicolons writes the point as a comma.
+    const semi = readJiraCsv("Issue key;Summary;Story Points\nA-1;Fix, this;3,0\nA-2;B;1,125");
+    expect(semi.issues.map((i) => i.storyPoints)).toEqual([3, 1.125]);
   });
 
   it("refuses points too long to be a number, which would be saved as nothing", () => {

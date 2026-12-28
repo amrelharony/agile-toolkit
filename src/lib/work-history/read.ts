@@ -35,7 +35,7 @@
  */
 
 import { headerKey, parseCsvRows, sniffDelimiter } from "@/lib/utils/csv";
-import { numberText } from "@/lib/utils/typed-number";
+import { cellNumberText } from "@/lib/utils/typed-number";
 import type { WorkType } from "@/lib/stores/workspace-types";
 import { detectDateOrder, readTrackerDate, type DateOrder, type OrderFound } from "./dates";
 
@@ -437,8 +437,8 @@ function ownNames(
   );
 }
 
-function readPoints(raw: string): number | undefined | null {
-  const text = numberText(raw);
+function readPoints(raw: string, delimiter: string): number | undefined | null {
+  const text = cellNumberText(raw, delimiter);
   if (!text) return undefined;
   if (!/^\d+(?:\.\d+)?$/.test(text)) return null;
   const n = Number(text);
@@ -468,7 +468,8 @@ export function readWorkHistory(text: string, options: ReadOptions = {}): Histor
     };
   }
   const now = options.now ?? new Date();
-  const table = parseCsvRows(text, sniffDelimiter(text));
+  const delimiter = sniffDelimiter(text);
+  const table = parseCsvRows(text, delimiter);
   if (table.length === 0) return EMPTY;
   const header = table[0].cells;
   const keys = header.map(headerKey);
@@ -605,7 +606,7 @@ export function readWorkHistory(text: string, options: ReadOptions = {}): Histor
       continue;
     }
     const pointsCell = pointColumns.map((i) => cell(cells, i)).find(Boolean) ?? "";
-    const size = readPoints(pointsCell);
+    const size = readPoints(pointsCell, delimiter);
     // "M" is a size, only not one that adds up: the work still counts.
     const points = size ?? undefined;
 

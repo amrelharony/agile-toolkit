@@ -313,6 +313,12 @@ describe("readWorkHistory: any table, and its limits", () => {
     );
     expect(r.items.map((i) => i.points)).toEqual([1200, 2.5, 8, undefined, undefined]);
     expect([r.sizeNotNumber, r.sizeExample]).toEqual([1, "-3"]);
+    // Parted by semicolons, a comma is always the point: 1,125 was saved as 1125.
+    const semi = readWorkHistory(
+      "Title;Done;Effort\nA;13.11.2026;1,125\nB;13.11.2026;3,000\nC;13.11.2026;0,500",
+      { now }
+    );
+    expect(semi.items.map((i) => i.points)).toEqual([1.125, 3, 0.5]);
   });
 
   it("leaves out a start after the finish, and says how many", () => {

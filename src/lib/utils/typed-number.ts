@@ -65,6 +65,14 @@ export const commaCouldBeEither = (raw: string): boolean =>
   /^[-+]?[1-9]\d{0,2},\d{3}$/.test(latin(raw));
 
 /**
+ * `numberText` for a cell of a file. In one parted by semicolons the comma is
+ * always the point, or it would have parted the cells: "1,125" there is a
+ * little over one.
+ */
+export const cellNumberText = (raw: string, delimiter: string): string =>
+  delimiter === ";" && commaCouldBeEither(raw) ? latin(raw).replace(",", ".") : numberText(raw);
+
+/**
  * `raw` as a number of at most `most`: a comma that would read as thousands
  * above it is the point, "1,200" with a most of 10.
  */

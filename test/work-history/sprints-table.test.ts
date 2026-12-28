@@ -130,6 +130,9 @@ describe("readPastSprints", () => {
     ["a comma for thousands", "Sprint 1\t1,200 pts", 1200],
     ["Arabic digits", "Sprint 1\t٣٤", 34],
     ["an Arabic comma between them", "Sprint 1، ٣٤", 34],
+    ["an Arabic comma and a decimal one", "Sprint 1، 20,5", 20.5],
+    ["Arabic semicolons and decimal commas", "Sprint 1؛ ٢٢،٥؛ ٢٠،٥", 20.5],
+    ["Arabic semicolons and Latin decimal commas", "Sprint 1؛ 22,5؛ 20,5", 20.5],
   ])("reads one row with no header, parted by %s", (_, text, points) => {
     const { rows } = readPastSprints(text, base);
     expect(rows).toHaveLength(1);
@@ -146,6 +149,37 @@ describe("readPastSprints", () => {
       { name: "Sprint 1", start: "2026-11-02", end: "2026-11-13", committed: 20, completed: 18 },
       { name: "Sprint 2", start: "2026-11-16", end: "2026-11-27", committed: 20, completed: 25 },
     ]);
+  });
+
+  it("keeps a comma table whole when a name holds a semicolon, a tab or a comma", () => {
+    const one = (text: string) => {
+      const { name, committed, completed } = readPastSprints(text, base).rows[0];
+      return [name, committed, completed];
+    };
+    expect(one("Release 3; Sprint 41,2026-11-02,2026-11-15,30,27")).toEqual([
+      "Release 3; Sprint 41",
+      30,
+      27,
+    ]);
+    expect(one("1.\tSprint 1, 20, 18")).toEqual(["1. Sprint 1", 20, 18]);
+    expect(one("Sprint 1, Q4;21,5;20,5")).toEqual(["Sprint 1, Q4", 21.5, 20.5]);
+    expect(one("الفريق، أ,20,18")).toEqual(["الفريق، أ", 20, 18]);
+  });
+
+  it("takes a comma for the point in a file parted by semicolons, whatever follows it", () => {
+    const { rows } = readPastSprints("Sprint;Committed;Completed\nS1;20,125;18,5", base);
+    expect(rows[0]).toMatchObject({ completed: 18.5 });
+    expect(rows[0].committed).toBeUndefined();
+    expect(rows[0].error).toBe("“20,125” isn't a number of points");
+  });
+
+  it("finds the newest sprint first by numbers in Arabic digits too", () => {
+    const read = readPastSprints("سبرنت ٤٢، ٣٠، ٢٧\nسبرنت ٤١، ٢٨، ٢٥\nسبرنت ٤٠، ٢٥، ٢٥", {
+      ...base,
+      lastDay: "2026-12-13",
+    });
+    expect(read.newestFirst).toBe(true);
+    expect(read.rows.map((r) => r.end)).toEqual(["2026-12-13", "2026-11-29", "2026-11-15"]);
   });
 
   it("asks when the dates read both ways, and settles them when one row says", () => {

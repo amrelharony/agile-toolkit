@@ -17,6 +17,8 @@
  * tells which. Pure; server-safe.
  */
 
+import { latinDigits } from "./typed-number";
+
 /**
  * Excel and Sheets run a cell that starts with one of these as a formula:
  * =CMD, =HYPERLINK, =WEBSERVICE, "-1+2". Sheets skips spaces in front of
@@ -174,6 +176,30 @@ export function padRows(rows: readonly (readonly string[])[]): string[][] {
   );
 }
 
+/** "20,5", "٢٠,٥" or "20,5 pts" alone in a cell: the comma there is the decimal point. */
+export const isDecimalCell = (cell: string): boolean =>
+  /^\s*[-+]?\d+,\d+[^\d,]*$/.test(latinDigits(cell));
+
+/** `line` without its quoted parts; a stray inch mark opens none, as in `parseCsvRows`. */
+function outsideQuotes(line: string): string {
+  let out = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch !== '"') continue;
+      // A doubled quote is a literal one; a single one ends the quoted part.
+      if (line[i + 1] === '"') i += 1;
+      else inQuotes = false;
+    } else if (ch === '"' && (i === 0 || /[,;\t]/.test(line[i - 1]))) {
+      inQuotes = true;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
 /**
  * The delimiter of the first non-blank line: the one of comma, tab and
  * semicolon that occurs most outside quotes; a comma when none does (a
@@ -181,35 +207,20 @@ export function padRows(rows: readonly (readonly string[])[]): string[][] {
  * at the start of a cell (the line's start, or right after one of the
  * three), so a stray inch mark doesn't hide the delimiters after it.
  *
- * Except that a line with a tab in it was copied from a spreadsheet, and a
- * comma between two digits beside semicolons is a decimal one: "Sprint 1",
- * a tab and "20,5" was read as a sprint called "Sprint 1 20" with 5 points.
+ * Decimal commas aren't counted: "Sprint 1", a tab and "20,5" was read as a
+ * sprint called "Sprint 1 20" with 5 points. One is known by its cell, which
+ * holds nothing else, so "Release 3; Sprint 41,30,27" is still parted by commas.
  */
 export function sniffDelimiter(input: string): CsvDelimiter {
   const s = typeof input === "string" ? input.replace(/^﻿/, "") : "";
-  const first = s.split(/\r\n|\n|\r/).find((l) => l.trim().length > 0) ?? "";
-  const counts = new Map<CsvDelimiter, number>(DELIMITERS.map((d) => [d, 0]));
-  let inQuotes = false;
-  let decimalCommas = 0;
-  for (let i = 0; i < first.length; i++) {
-    const ch = first[i];
-    if (inQuotes) {
-      if (ch === '"') {
-        // A doubled quote is a literal one; a single one ends the quoted part.
-        if (first[i + 1] === '"') i += 1;
-        else inQuotes = false;
-      }
-    } else if (ch === '"' && (i === 0 || counts.has(first[i - 1] as CsvDelimiter))) {
-      inQuotes = true;
-    } else if (counts.has(ch as CsvDelimiter)) {
-      counts.set(ch as CsvDelimiter, (counts.get(ch as CsvDelimiter) ?? 0) + 1);
-      if (ch === "," && /^\d,\d$/.test(first.slice(i - 1, i + 2))) decimalCommas += 1;
-    }
+  const line = outsideQuotes(s.split(/\r\n|\n|\r/).find((l) => l.trim().length > 0) ?? "");
+  const count = (d: CsvDelimiter) => line.split(d).length - 1;
+  for (const d of ["\t", ";"] as const) {
+    const decimals = line.split(d).filter(isDecimalCell).length;
+    if (count(d) > 0 && decimals > 0 && count(d) >= count(",") - decimals) return d;
   }
-  if (counts.get("\t")) return "\t";
-  if (counts.get(";") && counts.get(",") === decimalCommas) return ";";
   let best: CsvDelimiter = ",";
-  for (const d of DELIMITERS) if ((counts.get(d) ?? 0) > (counts.get(best) ?? 0)) best = d;
+  for (const d of DELIMITERS) if (count(d) > count(best)) best = d;
   return best;
 }
 
