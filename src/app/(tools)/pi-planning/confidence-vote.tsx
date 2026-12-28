@@ -25,7 +25,7 @@ import {
   TRAIN_SCOPE_NAME,
   confidenceQuestion,
   countsFrom,
-  voteAverage,
+  shownAverage,
 } from "@/lib/pi-planning/confidence";
 import {
   CONFIDENCE_MAX,
@@ -82,8 +82,6 @@ export function scopeFromRoundId(id: string): string | null {
 
 /** A scope's question, fitted to the vote kit's cap. */
 const questionFor = (teamName?: string) => confidenceQuestion(teamName, QUESTION_MAX);
-
-const round1 = (n: number | null) => (n === null ? null : Math.round(n * 10) / 10);
 
 export function ConfidenceVote({
   state,
@@ -159,7 +157,7 @@ export function ConfidenceVote({
       voteId: vote.id,
       scope: vote.scope === TRAIN_SCOPE ? "train" : "team",
       votes: vote.ballots,
-      average: round1(voteAverage(counts)),
+      average: shownAverage(counts),
     });
     return () =>
       update((s) => ({

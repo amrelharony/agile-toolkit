@@ -223,7 +223,19 @@ describe("list_state", () => {
       average: 3.7,
       counts: [0, 1, 3, 5, 2],
       ballots: 11,
+      verdict: "The average is above the usual line of 3, but hear the 1 vote under 3 first.",
       at: "2026-11-20T10:00:00Z",
+    });
+  });
+
+  it("says a vote below 3 on average failed, with an average that agrees", async () => {
+    const vote = { ...BOARD.confidence[1], counts: [1, 0, 23, 1, 0], ballots: 25 };
+    blob.value = { ...BOARD, confidence: [vote] };
+    const out = await runMcp("list_state");
+    expect(out.latestConfidence).toMatchObject({
+      average: 2.96,
+      counts: [1, 0, 23, 1, 0],
+      verdict: "Below 3 on average: rework the plan and vote again.",
     });
   });
 

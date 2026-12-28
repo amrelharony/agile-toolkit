@@ -436,7 +436,9 @@ describe("Confidence vote", () => {
       within(card).getByText(saying(/Whole train · .* · 11 votes · average 3\.7 of 5/))
     ).toBeInTheDocument();
     expect(
-      within(card).getByText("1 vote under 3: talk it through before you commit.")
+      within(card).getByText(
+        "The average is above the usual line of 3, but hear the 1 vote under 3 first."
+      )
     ).toBeInTheDocument();
     expect(logged(PI_PLANNING_ACTIONS.CONFIDENCE_SAVED)).toEqual([
       { voteId: expect.any(String), scope: "train", votes: 11, average: 3.7 },
@@ -444,6 +446,36 @@ describe("Confidence vote", () => {
 
     act(() => panel.undo?.());
     expect(stored().confidence).toEqual([]);
+  });
+
+  it("says a vote below 3 on average means rework, on the page and in the export (RO-11)", async () => {
+    const vote = (id: string, counts: number[]) => ({
+      id,
+      at: "2026-11-20T09:00:00.000Z",
+      scope: "train",
+      scopeName: "Whole train",
+      counts,
+      ballots: counts.reduce((a, c) => a + c, 0),
+      source: "facilitator" as const,
+    });
+    // An earlier vote well below 3, then one that one decimal would round up to 3.
+    const kept = [vote("v1", [4, 6, 3, 1, 0]), vote("v2", [1, 0, 23, 1, 0])];
+    seedBoard(board({ confidence: kept }));
+    renderBoard();
+    const card = section("Confidence vote");
+    expect(
+      await within(card).findByText(saying(/Whole train · .* · 25 votes · average 2\.96 of 5/))
+    ).toBeInTheDocument();
+    expect(
+      within(card).getByText(saying(/Whole train · .* · 14 votes · average 2\.1 of 5/))
+    ).toBeInTheDocument();
+    const again = "Below 3 on average: rework the plan and vote again.";
+    expect(within(card).getAllByText(again)).toHaveLength(2);
+    const md = toMarkdown(stored(), { nodes: [], edges: [] }, "2026-11-23");
+    expect(md).toContain(`| Whole train | 25 | 2.96 | 1 | 0 | 23 | 1 | 0 | ${again} |`);
+    expect(md).toContain(`| Whole train | 14 | 2.1 | 4 | 6 | 3 | 1 | 0 | ${again} |`);
+    // The votes themselves stay as they were saved.
+    expect(stored().confidence).toEqual(kept);
   });
 
   it("saves a 21st vote over the cap, and Undo brings back the one the cap dropped", async () => {
@@ -1017,7 +1049,7 @@ describe("example and Markdown", () => {
     );
     expect(md).toContain("## Confidence vote");
     expect(md).toContain(
-      "| Whole train | 11 | 3.7 | 0 | 1 | 3 | 5 | 2 | 1 vote under 3: talk it through before you commit. |"
+      "| Whole train | 11 | 3.7 | 0 | 1 | 3 | 5 | 2 | The average is above the usual line of 3, but hear the 1 vote under 3 first. |"
     );
     expect(md).toContain("## Predictability");
     expect(md).toContain(

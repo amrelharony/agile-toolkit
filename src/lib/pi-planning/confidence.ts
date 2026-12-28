@@ -1,15 +1,15 @@
 /**
  * The PI confidence vote, as the board keeps it: totals per point of the
  * 1–5 scale (never anyone's answer), for the whole train or one team. The
- * question each scope asks, the average, and the one rule the vote kit's
- * confidence format gives: talk through every vote under 3 before you
- * commit.
+ * question each scope asks, the average, and the usual rule for reading it:
+ * below 3 on average, rework the plan and vote again; at 3 or more, hear
+ * every vote under 3 first.
  *
- * Pure and server-safe: Amr's `tool.pi_planning.list_state` reads the
- * latest vote with it.
+ * Pure and server-safe: the page, its Markdown and Amr's
+ * `tool.pi_planning.list_state` all read a vote with it, so they say the same.
  */
 
-import { fmt, plural } from "@/lib/charts/chart-text";
+import { NO_VALUE, plural } from "@/lib/charts/chart-text";
 import { CONFIDENCE_POINTS, type PiConfidenceVote, type PiState } from "./model";
 
 /** The scope of a vote by the whole train (any other scope is a team id). */
@@ -75,21 +75,53 @@ export function voteAverage(counts: readonly number[]): number | null {
   return counts.reduce((a, c, i) => a + c * (i + 1), 0) / n;
 }
 
-/** The average to one decimal, as the page and Markdown show it. */
-export const averageText = (counts: readonly number[]): string => {
+/** The usual line: below it on average, the plan is reworked and voted on again. */
+export const CONFIDENCE_LINE = 3;
+
+/** More decimals than any vote needs, so the search for enough of them ends. */
+const MAX_DECIMALS = 12;
+
+/**
+ * The average as it's shown: one decimal, or as many as it takes not to
+ * read as the line of 3 when it isn't. 2.96 stays 2.96: "3" beside "Below 3
+ * on average" would contradict it.
+ */
+export function shownAverage(counts: readonly number[]): number | null {
   const avg = voteAverage(counts);
-  return avg === null ? "—" : fmt(avg, 1);
-};
+  if (avg === null) return null;
+  const to = (decimals: number) => Math.round(avg * 10 ** decimals) / 10 ** decimals;
+  let decimals = 1;
+  while (avg !== CONFIDENCE_LINE && to(decimals) === CONFIDENCE_LINE && decimals < MAX_DECIMALS) {
+    decimals++;
+  }
+  return to(decimals);
+}
+
+/** The shown average as text, for the page and Markdown. */
+export const averageText = (counts: readonly number[]): string =>
+  String(shownAverage(counts) ?? NO_VALUE);
 
 /** Votes of 1 or 2. */
 export const votesUnderThree = (counts: readonly number[]): number =>
   (counts[0] ?? 0) + (counts[1] ?? 0);
 
-/** The format's rule: every vote under 3 is talked through before the train commits. */
+/**
+ * What a vote means by the usual rule, decided from the unrounded average.
+ * Below 3, the plan is reworked and voted on again. At 3 or more, it says so
+ * and has the votes under 3 heard first; it never calls the plan accepted,
+ * which is for the train to say.
+ */
 export function confidenceRule(counts: readonly number[]): string {
+  const avg = voteAverage(counts);
+  if (avg === null) return "No votes yet.";
+  if (avg < CONFIDENCE_LINE) {
+    return `Below ${CONFIDENCE_LINE} on average: rework the plan and vote again.`;
+  }
+  const side = avg === CONFIDENCE_LINE ? "at" : "above";
   const low = votesUnderThree(counts);
-  if (low === 0) return "Nobody voted under 3.";
-  return `${plural(low, "vote")} under 3: talk ${low === 1 ? "it" : "them"} through before you commit.`;
+  return `The average is ${side} the usual line of ${CONFIDENCE_LINE}, ${
+    low === 0 ? "and nobody voted under 3" : `but hear the ${plural(low, "vote")} under 3 first`
+  }.`;
 }
 
 /** The board's votes, newest last (as stored). */

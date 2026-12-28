@@ -24,6 +24,7 @@ import {
   latestVote,
   scopeInText,
   scopeLabel,
+  shownAverage,
   voteAverage,
 } from "@/lib/pi-planning/confidence";
 import { QUESTION_MAX, cleanLine } from "@/lib/quick-vote/draft";
@@ -151,16 +152,87 @@ describe("the confidence vote", () => {
     );
   });
 
-  it("averages to one decimal and says how many voted under 3", () => {
+  it("averages to one decimal", () => {
     const counts = [0, 1, 3, 5, 2];
     expect(voteAverage(counts)).toBeCloseTo(41 / 11);
+    expect(shownAverage(counts)).toBe(3.7);
     expect(averageText(counts)).toBe("3.7");
-    expect(confidenceRule(counts)).toBe("1 vote under 3: talk it through before you commit.");
-    expect(confidenceRule([2, 1, 0, 3, 0])).toBe(
-      "3 votes under 3: talk them through before you commit."
-    );
-    expect(confidenceRule([0, 0, 4, 3, 1])).toBe("Nobody voted under 3.");
     expect(voteAverage([0, 0, 0, 0, 0])).toBeNull();
+    expect(shownAverage([0, 0, 0, 0, 0])).toBeNull();
+    expect(averageText([0, 0, 0, 0, 0])).toBe("—");
+  });
+
+  it("says to rework the plan and vote again when the average is below 3 (RO-11)", () => {
+    const again = "Below 3 on average: rework the plan and vote again.";
+    expect(confidenceRule([4, 6, 3, 1, 0])).toBe(again);
+    // Most people at 3 or more (4 of 7), and still below 3 on average.
+    expect(confidenceRule([3, 0, 0, 4, 0])).toBe(again);
+    expect(confidenceRule([1, 0, 0, 0, 0])).toBe(again);
+  });
+
+  it("names the line of 3 above it and at it, and has the low votes heard first", () => {
+    expect(confidenceRule([0, 1, 3, 5, 2])).toBe(
+      "The average is above the usual line of 3, but hear the 1 vote under 3 first."
+    );
+    expect(confidenceRule([1, 1, 0, 0, 4])).toBe(
+      "The average is above the usual line of 3, but hear the 2 votes under 3 first."
+    );
+    expect(confidenceRule([0, 0, 4, 3, 1])).toBe(
+      "The average is above the usual line of 3, and nobody voted under 3."
+    );
+    // Exactly 3 is at the line, not below it.
+    expect(confidenceRule([1, 1, 1, 1, 1])).toBe(
+      "The average is at the usual line of 3, but hear the 2 votes under 3 first."
+    );
+    expect(confidenceRule([0, 0, 5, 0, 0])).toBe(
+      "The average is at the usual line of 3, and nobody voted under 3."
+    );
+  });
+
+  it("never shows an average that contradicts the sentence", () => {
+    // 74 over 25 votes is 2.96: one decimal would read "3" beside "Below 3".
+    expect(averageText([1, 0, 23, 1, 0])).toBe("2.96");
+    expect(confidenceRule([1, 0, 23, 1, 0])).toMatch(/^Below 3 on average/);
+    // 76 over 25 is 3.04: one decimal would read "3" beside "above".
+    expect(averageText([0, 1, 22, 2, 0])).toBe("3.04");
+    expect(confidenceRule([0, 1, 22, 2, 0])).toMatch(/is above the usual line/);
+    expect(averageText([0, 1, 999, 0, 0])).toBe("2.999");
+    expect(averageText([1, 1, 1, 1, 1])).toBe("3");
+    // Every way up to 12 people can vote, and one vote either side of 3 in larger trains.
+    const votes: number[][] = [];
+    for (let n = 1; n <= 12; n++) {
+      for (let a = 0; a <= n; a++) {
+        for (let b = 0; a + b <= n; b++) {
+          for (let c = 0; a + b + c <= n; c++) {
+            for (let d = 0; a + b + c + d <= n; d++) votes.push([a, b, c, d, n - a - b - c - d]);
+          }
+        }
+      }
+    }
+    for (let n = 13; n <= 400; n++) votes.push([0, 1, n - 1, 0, 0], [0, 0, n - 1, 1, 0]);
+    const wrong = votes.filter((counts) => {
+      const total = counts.reduce((sum, c, i) => sum + c * (i + 1), 0);
+      const side = Math.sign(total - 3 * counts.reduce((sum, c) => sum + c, 0));
+      const said = confidenceRule(counts);
+      const saidSide = said.startsWith("Below 3 on average:")
+        ? -1
+        : said.includes(" above ")
+          ? 1
+          : 0;
+      return saidSide !== side || Math.sign(Number(averageText(counts)) - 3) !== side;
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  it("never calls a plan accepted", () => {
+    for (const counts of [
+      [0, 0, 0, 0, 9],
+      [0, 0, 5, 0, 0],
+      [0, 1, 3, 5, 2],
+      [5, 0, 0, 0, 0],
+    ]) {
+      expect(confidenceRule(counts)).not.toMatch(/accept|pass|approv/i);
+    }
   });
 
   it("keeps a round's totals, or nothing when the kit held them back", () => {
