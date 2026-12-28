@@ -34,6 +34,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useStableOrder } from "@/hooks/use-stable-order";
 import { useReturnFocus } from "@/hooks/use-return-focus";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { useToday } from "@/hooks/use-today";
 import { useInlineEdit } from "@/components/shared/inline-item-editor";
 import { usePersisted } from "@/lib/utils/use-persisted";
@@ -163,6 +164,12 @@ export function OneOnOneClient() {
   const [expandedPast, setExpandedPast] = useState<Set<string>>(new Set());
   // Opening a past 1:1 moves focus to it; closing it returns to its row.
   const { refFor, returnTo } = useReturnFocus();
+  // Where focus goes once the last row of a list is deleted.
+  const activeSection = useRef<HTMLElement>(null);
+  const startSection = useRef<HTMLDivElement>(null);
+  const activeHeading = () => activeSection.current?.querySelector<HTMLElement>("h3");
+  const startButton = () =>
+    startSection.current?.querySelector<HTMLElement>('button[type="submit"]');
 
   const activeMeeting = meetings.find((m) => m.id === activeMeetingId) ?? null;
 
@@ -527,11 +534,14 @@ export function OneOnOneClient() {
       )}
 
       <SectionCard title="Start a new 1:1" icon={Plus} className="mb-4">
-        <StartForm today={today} onStart={startMeeting} offerAddToRoster={!preview} />
+        <div ref={startSection}>
+          <StartForm today={today} onStart={startMeeting} offerAddToRoster={!preview} />
+        </div>
       </SectionCard>
 
       {activeMeeting && (
         <section
+          ref={activeSection}
           aria-label="Active 1:1"
           className="rounded-lg border border-accent/40 bg-accent/5 p-4 mb-4"
         >
@@ -615,7 +625,13 @@ export function OneOnOneClient() {
                   offerAddToRoster={!preview}
                   onStatus={(status) => setStatus(activeMeeting, a, status)}
                   onPatch={(patch) => patchItem(activeMeeting.id, a.id, patch)}
-                  onDelete={() => removeAgendaItem(activeMeeting, a)}
+                  onDelete={(button) =>
+                    removeFocusedRow(
+                      button,
+                      () => removeAgendaItem(activeMeeting, a),
+                      activeHeading
+                    )
+                  }
                 />
               ))}
             </ul>
@@ -656,93 +672,107 @@ export function OneOnOneClient() {
           <div className="space-y-2">
             <div className="text-xs uppercase tracking-wider text-sub">Past meetings</div>
             <ResortChip isStale={isStale} onResort={resort} what="Dates" />
-            {pastMeetings.map((m) => {
-              const expanded = expandedPast.has(m.id);
-              return (
-                <div key={m.id} className="rounded-lg border border-border bg-surface">
-                  {/* The disclosure toggle and the row actions are siblings:
+            <ul className="space-y-2" aria-label="Past meetings">
+              {pastMeetings.map((m) => {
+                const expanded = expandedPast.has(m.id);
+                return (
+                  <li key={m.id} className="rounded-lg border border-border bg-surface">
+                    {/* The disclosure toggle and the row actions are siblings:
                       buttons can't nest inside the toggle button. */}
-                  <div className="w-full flex items-center justify-between gap-2 hover:bg-bg/40">
-                    <button
-                      type="button"
-                      onClick={() => togglePastExpanded(m.id)}
-                      className="flex flex-1 items-center gap-2 min-w-0 py-3 pl-3 text-left"
-                      aria-expanded={expanded}
-                    >
-                      {expanded ? (
-                        <ChevronDown className="w-3.5 h-3.5 shrink-0 text-sub" aria-hidden="true" />
-                      ) : (
-                        <ChevronRight
-                          className="w-3.5 h-3.5 shrink-0 text-sub"
-                          aria-hidden="true"
-                        />
-                      )}
-                      {/* Wraps on a phone rather than cut the report's name off; one
+                    <div className="w-full flex items-center justify-between gap-2 hover:bg-bg/40">
+                      <button
+                        type="button"
+                        onClick={() => togglePastExpanded(m.id)}
+                        className="flex flex-1 items-center gap-2 min-w-0 py-3 pl-3 text-left"
+                        aria-expanded={expanded}
+                      >
+                        {expanded ? (
+                          <ChevronDown
+                            className="w-3.5 h-3.5 shrink-0 text-sub"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <ChevronRight
+                            className="w-3.5 h-3.5 shrink-0 text-sub"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {/* Wraps on a phone rather than cut the report's name off; one
                           line, cut short, from sm up where there's room: the whole
                           line is its title. */}
-                      <span
-                        className="min-w-0 break-words text-sm text-text sm:truncate"
-                        title={`${m.date || "No date"} · ${m.manager} ↔ ${m.report}`}
-                      >
-                        {m.date || "No date"} · <bdi>{m.manager}</bdi> ↔ <bdi>{m.report}</bdi>
-                      </span>
-                      <span className="text-xs text-sub shrink-0">
-                        {m.agenda.length} item{m.agenda.length === 1 ? "" : "s"}
-                      </span>
-                    </button>
-                    <div className="flex items-center gap-1 shrink-0 pr-3">
-                      <Button
-                        ref={refFor(`open:${m.id}`)}
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          // This row leaves the list: focus goes to the opened 1:1.
-                          returnTo("active");
-                          setActiveMeetingId(m.id);
-                          setEditingDetails(false);
-                        }}
-                        className="text-xs text-sub hover:text-accent"
-                        aria-label={`Open 1:1 from ${m.date || "no date"}`}
-                      >
-                        Open
-                      </Button>
-                      <IconButton
-                        label={`Remove 1:1 from ${m.date || "no date"}`}
-                        icon={<Trash2 className="w-3.5 h-3.5" />}
-                        className="h-7 w-7 text-sub hover:text-danger"
-                        onClick={() => removeMeeting(m)}
-                      />
-                    </div>
-                  </div>
-                  {expanded && (
-                    <div className="px-3 pb-3 space-y-1.5">
-                      {m.description && (
-                        <div className="text-xs text-sub whitespace-pre-wrap">{m.description}</div>
-                      )}
-                      {m.agenda.map((a) => (
-                        <div
-                          key={a.id}
-                          className={`rounded-md border p-2 text-xs ${STATUS_TONE[a.status]}`}
+                        <span
+                          className="min-w-0 break-words text-sm text-text sm:truncate"
+                          title={`${m.date || "No date"} · ${m.manager} ↔ ${m.report}`}
                         >
-                          <span className="text-xs uppercase tracking-wider mr-2 font-data text-sub">
-                            {STATUS_LABELS[a.status]}
-                          </span>
-                          <span className="text-text">{a.text}</span>
-                          {followUpText(a) && (
-                            <div className="text-xs mt-1 text-sub">→ {followUpText(a)}</div>
-                          )}
-                        </div>
-                      ))}
-                      {m.notes && (
-                        <div className="text-xs text-sub whitespace-pre-wrap pt-2 border-t border-border">
-                          {m.notes}
-                        </div>
-                      )}
+                          {m.date || "No date"} · <bdi>{m.manager}</bdi> ↔ <bdi>{m.report}</bdi>
+                        </span>
+                        <span className="text-xs text-sub shrink-0">
+                          {m.agenda.length} item{m.agenda.length === 1 ? "" : "s"}
+                        </span>
+                      </button>
+                      <div className="flex items-center gap-1 shrink-0 pr-3">
+                        <Button
+                          ref={refFor(`open:${m.id}`)}
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            // This row leaves the list: focus goes to the opened 1:1.
+                            returnTo("active");
+                            setActiveMeetingId(m.id);
+                            setEditingDetails(false);
+                          }}
+                          className="text-xs text-sub hover:text-accent"
+                          aria-label={`Open 1:1 from ${m.date || "no date"}`}
+                        >
+                          Open
+                        </Button>
+                        <IconButton
+                          label={`Remove 1:1 from ${m.date || "no date"}`}
+                          icon={<Trash2 className="w-3.5 h-3.5" />}
+                          className="h-7 w-7 text-sub hover:text-danger"
+                          data-remove-row
+                          onClick={(e) =>
+                            removeFocusedRow(
+                              e.currentTarget,
+                              () => removeMeeting(m),
+                              () => activeHeading() ?? startButton()
+                            )
+                          }
+                        />
+                      </div>
                     </div>
-                  )}
-                </div>
-              );
-            })}
+                    {expanded && (
+                      <div className="px-3 pb-3 space-y-1.5">
+                        {m.description && (
+                          <div className="text-xs text-sub whitespace-pre-wrap">
+                            {m.description}
+                          </div>
+                        )}
+                        {m.agenda.map((a) => (
+                          <div
+                            key={a.id}
+                            className={`rounded-md border p-2 text-xs ${STATUS_TONE[a.status]}`}
+                          >
+                            <span className="text-xs uppercase tracking-wider mr-2 font-data text-sub">
+                              {STATUS_LABELS[a.status]}
+                            </span>
+                            <span className="text-text">{a.text}</span>
+                            {followUpText(a) && (
+                              <div className="text-xs mt-1 text-sub">→ {followUpText(a)}</div>
+                            )}
+                          </div>
+                        ))}
+                        {m.notes && (
+                          <div className="text-xs text-sub whitespace-pre-wrap pt-2 border-t border-border">
+                            {m.notes}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         )
       )}

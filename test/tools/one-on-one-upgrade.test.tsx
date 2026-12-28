@@ -727,6 +727,47 @@ describe("1:1 page", () => {
     expect(stored()[0].agenda.map((a) => a.id)).toEqual(["a", "b"]);
   });
 
+  it("keeps the keyboard's place when a 1:1 or an agenda item is deleted", async () => {
+    seed([
+      meeting("m1", "Raj", 9, {
+        agenda: [
+          { id: "a", text: "One", status: "open" },
+          { id: "b", text: "Two", status: "open" },
+        ],
+      }),
+      meeting("m2", "Lee", 3),
+      meeting("m3", "Omar", 1),
+    ]);
+    renderPage();
+    const press = (name: string) => {
+      const button = screen.getByRole("button", { name });
+      act(() => button.focus());
+      fireEvent.click(button);
+    };
+    const at = (name: string) => screen.getByRole("button", { name });
+    const past = screen.getByRole("list", { name: "Past meetings" });
+    expect(within(past).getAllByRole("button", { name: /^Remove 1:1/ })).toHaveLength(3);
+
+    press(`Remove 1:1 from ${ago(3)}`);
+    await waitFor(() => expect(at(`Remove 1:1 from ${ago(9)}`)).toHaveFocus());
+
+    fireEvent.click(at(`Open 1:1 from ${ago(9)}`));
+    press("Remove agenda item: One");
+    await waitFor(() => expect(at("Remove agenda item: Two")).toHaveFocus());
+    press("Remove agenda item: Two");
+    const open = within(screen.getByRole("region", { name: "Active 1:1" }));
+    await waitFor(() => expect(open.getByRole("heading")).toHaveFocus());
+
+    fireEvent.click(open.getByRole("button", { name: "Close" }));
+    press(`Remove 1:1 from ${ago(9)}`);
+    await waitFor(() => expect(at(`Remove 1:1 from ${ago(1)}`)).toHaveFocus());
+    const focus = vi.spyOn(at("Start meeting"), "focus");
+    press(`Remove 1:1 from ${ago(1)}`);
+    await waitFor(() => expect(at("Start meeting")).toHaveFocus());
+    // A click, as jsdom sees it: the page stays by what was pressed.
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
   it("clears everything only after a confirm, with Undo", async () => {
     seed([meeting("m1", "Raj", 9)], { raj: 14 });
     renderPage();
