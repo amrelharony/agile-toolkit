@@ -3,6 +3,7 @@
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { WEEKDAY_LABEL, isTime, worksOn, type CeremonyCadence } from "@/lib/sprints/cadence";
+import type { CadenceChange } from "@/lib/sprints/use-ceremony-cadence";
 import {
   SELECT_CLASS,
   TeamCalendarFields,
@@ -21,7 +22,7 @@ export function CadenceForm({
   onChange,
 }: {
   cadence: CeremonyCadence;
-  onChange: (patch: Partial<CeremonyCadence>) => void;
+  onChange: (change: CadenceChange) => void;
 }) {
   const time = (key: "dailyTime" | "planningTime" | "reviewTime" | "retroTime") => ({
     type: "time" as const,

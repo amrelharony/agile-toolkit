@@ -23,6 +23,7 @@ import {
   type WorkingCalendar,
 } from "@/lib/sprints/calendar";
 import { sprintDates } from "@/lib/sprints/hub-view";
+import type { CadenceChange } from "@/lib/sprints/use-ceremony-cadence";
 import { undoable } from "@/lib/utils/undoable";
 
 export const SELECT_CLASS =
@@ -115,7 +116,7 @@ export function TeamCalendarFields({
   onChange,
 }: {
   cadence: CeremonyCadence;
-  onChange: (patch: Partial<CeremonyCadence>) => void;
+  onChange: (change: CadenceChange) => void;
 }) {
   const calendar = useMemo(() => cadenceCalendar(cadence), [cadence]);
   const picked = pickedSprintLength(cadence);
@@ -165,7 +166,9 @@ export function TeamCalendarFields({
       />
       <HolidayFields
         calendar={calendar}
-        onChange={(holidays) => onChange({ holidays: [...holidays] })}
+        onChange={(change) =>
+          onChange((now) => ({ holidays: change(cadenceCalendar(now).holidays) }))
+        }
       />
     </>
   );
@@ -177,7 +180,8 @@ function HolidayFields({
   onChange,
 }: {
   calendar: WorkingCalendar;
-  onChange: (holidays: readonly string[]) => void;
+  /** The list as it is by then, changed: an Undo comes after other days were added or removed. */
+  onChange: (change: (holidays: readonly string[]) => string[]) => void;
 }) {
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
@@ -214,7 +218,7 @@ function HolidayFields({
       if (result.first) firstRef.current?.focus();
       return;
     }
-    onChange([...calendar.holidays, ...result.days]);
+    onChange((now) => [...now, ...result.days]);
     announce(
       `Added ${breakText({ from: first, to: last || first })}, ${workingDaysOff(result.days.length)} off.`
     );
@@ -225,11 +229,11 @@ function HolidayFields({
   };
 
   const remove = (gone: HolidayBreak, index: number) => {
-    const before = [...calendar.holidays];
+    const without = (now: readonly string[]) => now.filter((day) => !gone.days.includes(day));
     undoable({
       label: `Removed ${breakText(gone)} from the holidays`,
-      apply: () => onChange(before.filter((day) => !gone.days.includes(day))),
-      revert: () => onChange(before),
+      apply: () => onChange(without),
+      revert: () => onChange((now) => [...without(now), ...gone.days]),
     });
     // The row goes: focus the one that takes its place, else the last, else the field.
     requestAnimationFrame(() => {

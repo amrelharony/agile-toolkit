@@ -13,6 +13,7 @@ import {
   type CeremonyCadence,
   type CeremonyOccurrence,
 } from "@/lib/sprints/cadence";
+import type { CadenceChange } from "@/lib/sprints/use-ceremony-cadence";
 import type { Sprint } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { CadenceForm } from "@/components/sprints/cadence-form";
@@ -43,7 +44,7 @@ export function NextCeremony({
   /** The sprint's length in days, which sets the planning, review and retro timeboxes. */
   sprintLengthDays: number;
   /** Absent in a read-only preview. */
-  onCadence?: (patch: Partial<CeremonyCadence>) => void;
+  onCadence?: (change: CadenceChange) => void;
   /** A row under the ceremony and its form, inside the card. */
   children?: React.ReactNode;
 }) {

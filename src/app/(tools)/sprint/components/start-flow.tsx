@@ -14,6 +14,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TeamMember } from "@/lib/stores/workspace-types";
 import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
 import type { CeremonyCadence } from "@/lib/sprints/cadence";
+import type { CadenceChange } from "@/lib/sprints/use-ceremony-cadence";
 import { undoable } from "@/lib/utils/undoable";
 import type { Validation } from "@/lib/utils/form";
 import { CadenceForm } from "@/components/sprints/cadence-form";
@@ -192,7 +193,7 @@ export function StartFlow({
   onCreate: () => void;
   onExample: () => void;
   cadence: CeremonyCadence;
-  onCadence: (patch: Partial<CeremonyCadence>) => void;
+  onCadence: (change: CadenceChange) => void;
 }) {
   const headingId = useId();
   const roster = useTeamRoster();
