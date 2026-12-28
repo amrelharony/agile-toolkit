@@ -50,6 +50,9 @@ describe("a card's words", () => {
     words = 90;
     render(view(card()));
     expect(sizeOf(drawn())).toBe(1);
+    // Read once and never set: that lays the board out again, card by card.
+    expect(tries).toHaveBeenCalledTimes(1);
+    expect(drawn().style.getPropertyValue("zoom")).toBe("");
   });
 
   it("are set smaller, no more than it takes, when they run out of the box", () => {
@@ -66,11 +69,13 @@ describe("a card's words", () => {
 
   it("get their size back in a taller box or with a shorter title, and a move measures nothing", () => {
     words = 200;
-    const o = card({ title: "A long title" });
+    const o = card({ title: "A long title", tags: ["wallet", "checkout"] });
     const { rerender } = render(view(o));
     const small = sizeOf(drawn());
     tries.mockClear();
     rerender(view({ ...o, x: o.x + 40, version: 2 }));
+    // The same tags in a new list, as another tab's save gives them.
+    rerender(view({ ...o, x: o.x + 40, tags: [...(o.tags ?? [])], version: 2 }));
     expect(tries).not.toHaveBeenCalled();
     expect(sizeOf(drawn())).toBe(small);
     room = 220;

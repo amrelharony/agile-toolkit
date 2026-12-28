@@ -20,8 +20,9 @@ import { largestFitting } from "../../lib/fit-text";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-/** The smallest a card's words go, in hundredths of their size (an export's too: cardWordsSvg). */
-const WORDS_LEAST = 30;
+/** The sizes a card's words go through, in twentieths (an export's too: cardWordsSvg). */
+const WORDS_FULL = 20;
+const WORDS_LEAST = 6;
 
 /**
  * Keeps a card's words on the card. A long title with many details is set
@@ -29,21 +30,22 @@ const WORDS_LEAST = 30;
  * out of the box and over what stands under it. The box keeps the size it
  * has, as a kanban stacks its cards by it and arrows end on it. `deps`: what
  * the words and the box depend on, never the card's place, so a drag
- * measures nothing.
+ * measures nothing. Words that fit, as most do, are only read: setting a size
+ * lays the board out again, card by card, as a big one opens.
  */
 function useWordsFit(ref: RefObject<HTMLElement>, deps: readonly unknown[]) {
   useIsomorphicLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const setAt = (size: number) => {
-      el.style.setProperty("zoom", String(size / 100));
+      el.style.setProperty("zoom", String(size / WORDS_FULL));
     };
-    const size = largestFitting(WORDS_LEAST, 100, (n) => {
-      setAt(n);
+    const size = largestFitting(WORDS_LEAST, WORDS_FULL, (n) => {
+      if (n < WORDS_FULL || el.style.getPropertyValue("zoom")) setAt(n);
       // A pixel over is rounding.
       return el.scrollHeight <= el.clientHeight + 1;
     });
-    setAt(size ?? WORDS_LEAST);
+    if (size !== WORDS_FULL) setAt(size ?? WORDS_LEAST);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 }
@@ -88,7 +90,8 @@ function CardObjectImpl({
     o.points,
     o.status,
     statusLabel,
-    o.tags,
+    // By what they say: another tab's save gives every card a new list.
+    o.tags?.join(),
     o.w,
     o.h,
     editing,
@@ -111,6 +114,8 @@ function CardObjectImpl({
         transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
         width: o.w,
         height: o.h,
+        // Its box is its own: fitting its words lays out this card alone.
+        contain: "layout size style",
         background: "var(--wb-card, #1e293b)",
         borderLeft: `4px solid ${accentColor}`,
         borderTop: "1px solid var(--wb-line, #475569)",
