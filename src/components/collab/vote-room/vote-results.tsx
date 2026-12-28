@@ -47,7 +47,8 @@ function pct(share: number | null): string {
  * "Most chose Green (5 of 8)." or "Split between Green and Yellow (3 each,
  * of 8)." Quick Vote's fist of five (`qv:fist-of-five`) with anyone under 3
  * leads with its blocks and votes under 3, "1 block · 2 full support.", so
- * a block is never just one bar under a headline of support.
+ * a block is never just one bar under a headline of support; its confidence
+ * vote leads with its votes under 3 in the same way.
  */
 export function questionSummary(d: readonly number[], q: Questionnaire, responses: number): string {
   const top = Math.max(...d);

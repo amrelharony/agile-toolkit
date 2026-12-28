@@ -1031,6 +1031,18 @@ describe("carry over", () => {
     const copy = boardOf(RETRO_CURRENT_ID)?.cards.find((c) => c.carriedFrom === "l1");
     expect(copy).toBeTruthy();
     expect(toastLabels()).toContain("Carried “Pair on the flaky tests” over to the current retro");
+    // It was due on 15 October: carrying it over doesn't make it on time (RE-7).
+    expect(copy?.dueDate).toBe("2026-10-15");
+    const current = screen.getByRole("region", { name: "Current retro" });
+    expect(
+      within(current)
+        .getByText(/^Overdue/)
+        .closest("li")
+    ).toHaveTextContent("Overdue · Carried over, from the retro closed on 5 Oct · This retro");
+    expect(screen.getByText(/^4 actions open, 1 overdue; /)).toBeInTheDocument();
+    expect(toastSpy.mock.calls.at(-1)?.[1]).toMatchObject({
+      description: "Still overdue until you set a new date.",
+    });
     undoLast();
     expect(boardOf(RETRO_CURRENT_ID)?.cards.some((c) => c.carriedFrom === "l1")).toBe(false);
     expect(screen.getAllByText("Pair on the flaky tests")).toHaveLength(1);

@@ -109,6 +109,18 @@ describe("VoteResults", () => {
       "3 people answered, but no question has the 3 answers it needs to show."
     );
     expect(questionSummary([0, 0, 0], QUESTIONNAIRE, 0)).toBe("No answers.");
+    // Quick Vote's confidence vote: the low votes are heard before the top answer.
+    const confidence: Questionnaire = {
+      ...QUESTIONNAIRE,
+      id: "qv:confidence",
+      scale: {
+        id: "qv:confidence",
+        points: [1, 2, 3, 4, 5].map((value) => ({ value, label: String(value) })),
+      },
+    };
+    expect(questionSummary([2, 0, 0, 2, 3], confidence, 7)).toBe(
+      "2 votes under 3, hear them before you commit. Most chose 5 (3 of 7, 43%)."
+    );
   });
 
   it("leads Quick Vote's fist of five with its blocks and votes under 3 (T121)", () => {
