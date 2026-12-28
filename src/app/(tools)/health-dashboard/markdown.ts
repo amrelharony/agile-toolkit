@@ -1,7 +1,7 @@
 import { lastOf } from "@/lib/charts/chart-text";
 import type { HealthKpi, OverallHealth } from "@/lib/health-dashboard/kpis";
 import { limitText, type HealthSettings } from "@/lib/health-dashboard/settings";
-import { STATUS_LABEL } from "./status-config";
+import { overallNote, STATUS_LABEL } from "./status-config";
 
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
@@ -39,11 +39,14 @@ export function toMarkdown({
   settings: HealthSettings;
   today: string;
 }): string {
+  const note = overallNote(overall);
   const lines = [`# Team health — ${today}`, "", `**${md(verdict)}**`, ""];
   lines.push(
     overall.score === null
       ? "Overall: no KPI has a light yet."
-      : `Overall: ${overall.score}% (${STATUS_LABEL[overall.status!]}), the average of ${overall.counted} of ${overall.total} KPIs.`,
+      : `Overall: ${overall.score}% (${STATUS_LABEL[overall.status!]}), the average of ${overall.counted} of ${overall.total} KPIs.${
+          note ? ` ${md(note)}` : ""
+        }`,
     "",
     "| KPI | Value | Status | Green | Amber | Based on |",
     "|---|---:|---|---|---|---|",

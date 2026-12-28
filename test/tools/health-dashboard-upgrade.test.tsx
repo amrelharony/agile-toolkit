@@ -86,6 +86,7 @@ import {
   type HealthKpi,
 } from "@/lib/health-dashboard/kpis";
 import { healthVerdict, kpiReading } from "@/lib/health-dashboard/verdict";
+import { overallNote } from "@/app/(tools)/health-dashboard/status-config";
 
 const TODAY = todayIso();
 const ago = (n: number) => addDays(TODAY, -n) as string;
@@ -617,6 +618,68 @@ describe("overall, verdict and export", () => {
     });
     // open 1 (amber) and critical 1 (red): (1 + 0) / 4.
     expect(overallHealth(kpis)).toMatchObject({ score: 25, status: "red", counted: 2 });
+  });
+
+  it("is amber at best with a critical impediment open, and names it (FL-18)", () => {
+    const green = (id: string): HealthKpi => ({
+      ...kpiOf({ stories: [1, 2, 3, 4, 5].map((i) => story(`s${i}`, 3, 2)) }, "cycle-time-p85"),
+      id: id as HealthKpi["id"],
+    });
+    const impediment = (title: string, daysAgo: number, severity = "critical") =>
+      ({ id: title, title, severity, raisedAt: ago(daysAgo) }) as Impediment;
+    const read = (impediments: Impediment[]) => {
+      const all = dashboardKpis({ today: TODAY, impediments });
+      return [
+        green("predictability"),
+        green("team-health"),
+        green("open-blockers"),
+        green("cycle-time-p85"),
+        ...all.filter((k) => k.id === "open-impediments" || k.id === "critical-impediments"),
+      ];
+    };
+    const kpis = read([impediment("The payment gateway is down", 1)]);
+    // 4 green, 1 amber, 1 red: (8 + 1 + 0) / 12, on the green side of the cut.
+    expect(overallHealth(kpis)).toEqual({
+      score: 75,
+      status: "amber",
+      counted: 6,
+      total: 6,
+      critical: "a critical impediment is open: “The payment gateway is down”",
+      heldBack: true,
+    });
+    // Longest open first, two of them by name.
+    expect(
+      overallHealth(
+        read([impediment("New", 1), impediment("Oldest", 9), impediment("Middle", 5)]).map((k) =>
+          k.id === "open-impediments" ? { ...k, status: "green" as const } : k
+        )
+      ).critical
+    ).toBe("3 critical impediments are open: “Oldest”, “Middle” and 1 more");
+
+    const calm = read([]).map((k) => ({ ...k, status: "green" as const }));
+    expect(overallHealth(calm)).toEqual({ score: 100, status: "green", counted: 6, total: 6 });
+    // Below the cut the average gave the light by itself; the impediment is still named.
+    const low = dashboardKpis({ today: TODAY, impediments: [impediment("Down", 1)] });
+    expect(overallHealth(low)).toEqual({
+      score: 25,
+      status: "red",
+      counted: 2,
+      total: 6,
+      critical: "a critical impediment is open: “Down”",
+    });
+    expect(overallNote(overallHealth(low))).toBe("A critical impediment is open: “Down”.");
+    expect(overallNote(overallHealth(calm))).toBeNull();
+
+    const md = toMarkdown({
+      kpis,
+      overall: overallHealth(kpis),
+      verdict: healthVerdict(kpis),
+      settings: settingsOf(null),
+      today: TODAY,
+    });
+    expect(md).toContain(
+      "Overall: 75% (Needs attention), the average of 6 of 6 KPIs. Not “On track”, because a critical impediment is open: “The payment gateway is down”."
+    );
   });
 
   it("names the worst KPIs against their limits", () => {

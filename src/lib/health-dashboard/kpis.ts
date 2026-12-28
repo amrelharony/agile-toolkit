@@ -43,8 +43,9 @@ import {
 } from "@/lib/sprints/metrics";
 import { checksByDate, entryShare } from "@/lib/health-check/score";
 import { isExampleId } from "@/lib/utils/example-id";
-import { impedimentSummary } from "@/lib/impediments/model";
-import { allStandupEntries, hasBlocker } from "@/lib/standup/entries";
+import { impedimentAgeDays, impedimentSummary, isResolved } from "@/lib/impediments/model";
+import { blockerKey, hasOpenBlocker } from "@/lib/standup/blockers";
+import { allStandupEntries } from "@/lib/standup/entries";
 import {
   addDays,
   cardItems,
@@ -145,6 +146,8 @@ export interface HealthKpi {
   source: { label: string; href: string };
   /** Open standup blockers dated before the window (shown as "+N older"). */
   olderOpen?: number;
+  /** The unresolved critical impediments by title, longest open first. */
+  titles?: string[];
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -399,14 +402,15 @@ function impedimentKpis(
     basis: has
       ? `Unresolved impediments at Critical severity, of ${plural(unresolved, "unresolved one")}.`
       : "No impediments logged yet.",
+    titles: list
+      .filter((i) => i.severity === "critical" && !isResolved(i))
+      .sort((a, b) => (impedimentAgeDays(b, today) ?? 0) - (impedimentAgeDays(a, today) ?? 0))
+      .map((i) => (i.title ?? "").trim() || "Untitled impediment"),
   });
   return [open, critical];
 }
 
 /* ── Standup blockers ───────────────────────────────────────────────── */
-
-const blockerKey = (e: StandupEntry) =>
-  `${(e.member ?? "").trim().toLowerCase()}|${(e.blockers ?? "").trim().toLowerCase().replace(/\s+/g, " ")}`;
 
 const raisedAsImpediment = (e: StandupEntry) =>
   Array.isArray(e.sentTo) && e.sentTo.some((l) => l?.route === "impediment");
@@ -445,7 +449,7 @@ export function countBlockers(
   // and repeated on another is the impediment's now.
   const raised = new Set<string>();
   for (const e of entries) {
-    if (!hasBlocker(e) || e.blockerResolved) continue;
+    if (!hasOpenBlocker(e)) continue;
     const key = blockerKey(e);
     if (raisedAsImpediment(e)) raised.add(key);
     if ((e.date ?? "") >= from) recent.add(key);
@@ -559,9 +563,41 @@ export interface OverallHealth {
   /** KPIs with a light. */
   counted: number;
   total: number;
+  /** "a critical impediment is open: “DB down”", while one is open past the team's limit. */
+  critical?: string;
+  /** Set when that alone keeps the light from green. */
+  heldBack?: true;
 }
 
-/** The average of the KPIs that have a light, each counting the same; null with none. */
+/** Critical impediments named beside the light; the rest are counted. */
+const TITLES_SHOWN = 2;
+
+/** "a critical impediment is open: “DB down”", or undefined while the team's own limit is met. */
+function criticalOpen(kpis: readonly HealthKpi[]): string | undefined {
+  const k = kpis.find((x) => x.id === "critical-impediments");
+  if (!k || !k.value || k.status === "green") return undefined;
+  const titles = k.titles ?? [];
+  const named = titles
+    .slice(0, TITLES_SHOWN)
+    .map((t) => `“${t.length > 80 ? `${t.slice(0, 79).trimEnd()}…` : t}”`);
+  if (titles.length > TITLES_SHOWN) named.push(`${titles.length - TITLES_SHOWN} more`);
+  const list =
+    named.length > 1
+      ? `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`
+      : named.join("");
+  const head =
+    k.value === 1 ? "a critical impediment is open" : `${k.value} critical impediments are open`;
+  return list ? `${head}: ${list}` : head;
+}
+
+/**
+ * The average of the KPIs that have a light, each counting the same; null
+ * with none. An average lets good numbers hide the one thing that needs
+ * action today: four greens beside a critical impediment came to 75%, "On
+ * track". While one is open past the team's limit the light is amber at
+ * best, and it is named whatever the light (`overallNote`); the score
+ * itself stays the average.
+ */
 export function overallHealth(kpis: readonly HealthKpi[]): OverallHealth {
   const lit = kpis.filter((k) => k.status !== null);
   if (lit.length === 0) return { score: null, status: null, counted: 0, total: kpis.length };
@@ -569,5 +605,14 @@ export function overallHealth(kpis: readonly HealthKpi[]): OverallHealth {
   const score = Math.round((sum / (lit.length * 2)) * 100);
   const status: TrafficStatus =
     score >= OVERALL_CUTS.green ? "green" : score >= OVERALL_CUTS.amber ? "amber" : "red";
-  return { score, status, counted: lit.length, total: kpis.length };
+  const critical = criticalOpen(kpis);
+  const heldBack = status === "green" && critical !== undefined;
+  return {
+    score,
+    status: heldBack ? "amber" : status,
+    counted: lit.length,
+    total: kpis.length,
+    ...(critical ? { critical } : {}),
+    ...(heldBack ? { heldBack } : {}),
+  };
 }

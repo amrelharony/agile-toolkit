@@ -811,9 +811,10 @@ describe("risk-register", () => {
   });
 
   it("gives the high and critical risks an owner", () => {
+    const planned = { mitigation: "Agree it with the vendor.", mitigationDueAt: "2026-11-30" };
     const risks = [
-      risk("r1", { probability: 4, impact: 3, owner: undefined }),
-      risk("r2", { probability: 4, impact: 4, owner: " " }),
+      risk("r1", { probability: 4, impact: 3, owner: undefined, ...planned }),
+      risk("r2", { probability: 4, impact: 4, owner: " ", ...planned }),
       // Medium (3 × 3): not high.
       risk("r3", { owner: undefined }),
     ];
@@ -825,6 +826,49 @@ describe("risk-register", () => {
           "2 high or critical risks have no owner, starting with “Risk r2” at 16 (critical). Name who watches each one and acts on its plan.",
         href: "/risk-register",
       },
+    ]);
+  });
+
+  it("asks for a plan and its day while a high risk has neither (RI-6)", () => {
+    const top: Partial<Risk> = { probability: 5, impact: 5, title: "Data centre move" };
+    const one = steps("risk-register", { risks: [risk("r1", top), risk("r2")] });
+    expect(one).toEqual([
+      {
+        id: "risk-register-plan",
+        label: "Write a plan for the high risk",
+        detail:
+          "“Data centre move” scores 25 (critical) and has no mitigation plan. Write what you'll do about it and by which day, or accept it.",
+        href: "/risk-register",
+      },
+    ]);
+    const planned: Partial<Risk> = { ...top, mitigation: "Move one service at a time." };
+    const risks = [risk("r1", planned), risk("r2", { ...planned, title: "Later", impact: 4 })];
+    expect(steps("risk-register", { risks })).toEqual([
+      {
+        id: "risk-register-due",
+        label: "Give the 2 high risks' plans a due day",
+        detail:
+          "2 plans have no due day, starting with “Data centre move” at 25 (critical). Without one a plan can never show as overdue.",
+        href: "/risk-register",
+      },
+    ]);
+    expect(
+      steps("risk-register", { risks: [risk("r1", { ...planned, mitigationDueAt: "2026-11-30" })] })
+    ).toEqual([]);
+  });
+
+  it("puts the step about the worst risk first: the page shows one", () => {
+    const top: Partial<Risk> = { probability: 5, impact: 5, title: "Data centre move" };
+    const late: Partial<Risk> = { probability: 1, impact: 2, mitigation: "Tidy up." };
+    const risks = [risk("r1", top), risk("r2", { ...late, mitigationDueAt: "2026-10-17" })];
+    expect(ids("risk-register", { risks })).toEqual([
+      "risk-register-plan",
+      "risk-register-overdue",
+    ]);
+    // The same risk in two steps: its owner before its plan.
+    expect(ids("risk-register", { risks: [risk("r1", { ...top, owner: undefined })] })).toEqual([
+      "risk-register-owner",
+      "risk-register-plan",
     ]);
   });
 

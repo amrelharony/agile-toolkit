@@ -19,11 +19,12 @@ import type { ChartText } from "@/lib/charts/chart-text";
 import { RICE_ACTIONS } from "@/lib/history/event-actions";
 import { AMR_BRICK_TOWER } from "@/lib/mascot/pictures/brick-tower";
 import { RICE } from "@/lib/prioritization/methods";
-import { toChoice, toNumber } from "@/lib/prioritization/methods/fields";
+import { toNumber } from "@/lib/prioritization/methods/fields";
 import {
-  REACH_PERIODS,
   REACH_PERIOD_LABEL,
+  reachPeopleText,
   reachPerQuarter,
+  reachRule,
 } from "@/lib/prioritization/methods/rice";
 import type { RankedRow } from "@/lib/prioritization/rank";
 import { leadSentence, leaders, sameRank } from "@/lib/prioritization/ties";
@@ -159,17 +160,18 @@ function RicePanels({ rows }: { rows: readonly RankedRow[] }) {
  */
 function csvRow(r: RankedRow): (string | number)[] {
   const reach = toNumber(r.values.reach);
-  const period = toChoice(REACH_PERIODS, r.values.reachPeriod) ?? "quarter";
+  const { period, people } = reachRule(r.values);
   return [
     r.rank ?? "",
     r.row.title,
     reach ?? "",
     REACH_PERIOD_LABEL[period],
-    reach === undefined ? "" : csvNumber(reachPerQuarter(reach, period), 1),
+    reach === undefined ? "" : csvNumber(reachPerQuarter(reach, period, people), 1),
     r.values.impact ?? "",
     r.values.confidence ?? "",
     r.values.effort ?? "",
     r.result.score === null ? "" : csvNumber(r.result.score, 1 + r.extraPlaces),
+    reachPeopleText(people, period),
   ];
 }
 
@@ -184,7 +186,7 @@ export const RICE_TOOL: MethodToolConfig = {
   toolId: "rice-scoring",
   title: "RICE Scoring Calculator",
   description:
-    "Score initiatives by Reach × Impact × Confidence ÷ Effort. Reach counts per week, month, quarter or year and is compared per quarter.",
+    "Score initiatives by Reach × Impact × Confidence ÷ Effort. Reach counts per week, month, quarter or year and is compared per quarter, with people who come back counted once.",
   icon: Calculator,
   picture: AMR_BRICK_TOWER,
   noun: { one: "initiative", many: "initiatives" },
@@ -211,6 +213,7 @@ export const RICE_TOOL: MethodToolConfig = {
       "Confidence %",
       "Effort (person-months)",
       "RICE",
+      "Who comes",
     ],
     rows: rows.map(csvRow),
   }),

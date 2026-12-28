@@ -20,10 +20,18 @@ import { useHistoryStore } from "@/lib/history/history-store";
 import { selectEvents } from "@/lib/history/selectors";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import {
+  copiesToReopen,
+  copiesToResolve,
+  blockerKey,
+  openBlockers,
+  openBlockersOn,
+  reopenedEntry,
+  resolvedEntry,
+} from "@/lib/standup/blockers";
+import {
   allStandupEntries,
   entryFor,
   hasBlocker,
-  hasOpenBlocker,
   nextPlace,
   notPostedYet,
   previousEntry,
@@ -40,7 +48,6 @@ import type {
 import { nameKey } from "@/lib/team/names";
 import { standupPlaces } from "@/lib/team-time/sun";
 import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
-import { editedOver } from "@/lib/utils/edited-over";
 import { copyToClipboard } from "@/lib/utils/export";
 import { sameStored } from "@/lib/utils/put-back";
 import { toast } from "@/lib/utils/toast";
@@ -61,13 +68,12 @@ import {
   NO_ONE_AWAY,
   awayOn,
   csvRows,
-  editedEntry,
   emptyDraft,
-  entryValues,
   longDay,
   personKey,
   postedEntry,
   sameEntryText,
+  savedEdit,
   shuffledOn,
   shuffledOrder,
   speakingOrder,
@@ -400,9 +406,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
     // so is a part of the update changed since in another tab, unless it was
     // edited here too.
     const fresh = currentEntries().find((e) => e.id === entry.id) ?? entry;
-    upsertStandupEntry(
-      editedEntry(fresh, editedOver(entryValues(fresh), entryValues(entry), values))
-    );
+    upsertStandupEntry(savedEdit(fresh, entry, values));
     announce(`Saved ${entry.member}'s update`);
   };
 
@@ -450,14 +454,43 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
     });
   };
 
+  // A blocker said on several days is one blocker (lib/standup/blockers):
+  // Resolve takes every open copy, and Reopen what one Resolve closed. With
+  // more than the pressed one changed, a toast says so and its Undo puts
+  // back exactly those, each as it was.
   const setResolved = (entry: StandupEntry, resolved: boolean) => {
-    const cur = currentEntries().find((e) => e.id === entry.id);
+    const all = currentEntries();
+    const cur = all.find((e) => e.id === entry.id);
     if (!cur) return;
-    const next: StandupEntry = { ...cur };
-    if (resolved) next.blockerResolved = true;
-    else delete next.blockerResolved;
-    upsertStandupEntry(next);
-    announce(`${resolved ? "Resolved" : "Reopened"} ${entry.member}'s blocker`);
+    const changed = resolved ? copiesToResolve(all, cur) : copiesToReopen(all, cur);
+    const at = new Date().toISOString();
+    const apply = () => {
+      for (const e of changed) {
+        upsertStandupEntry(resolved ? resolvedEntry(e, at) : reopenedEntry(e));
+      }
+    };
+    const done = `${resolved ? "Resolved" : "Reopened"} ${shortName(entry.member)}'s blocker`;
+    const days = new Set(changed.map((e) => e.date)).size;
+    if (days < 2) {
+      apply();
+      announce(done);
+      return;
+    }
+    undoable({
+      label: `${done} on ${days === 2 ? "both" : `all ${days}`} days`,
+      kind: "success",
+      apply,
+      revert: () => {
+        for (const was of changed) {
+          // One edited or deleted since stays as it is now.
+          const now = currentEntries().find((e) => e.id === was.id);
+          if (!now || blockerKey(now) !== blockerKey(was)) continue;
+          upsertStandupEntry(
+            resolved ? reopenedEntry(now) : resolvedEntry(now, was.blockerResolvedAt)
+          );
+        }
+      },
+    });
   };
 
   // Where a blocker was sent. Reads the entry fresh, so an edit made since
@@ -550,7 +583,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
   );
   const weekly = useMemo(() => weeklyMarkdown(entries), [entries]);
   const csvData = useMemo(() => ({ headers: CSV_HEADERS, rows: csvRows(entries) }), [entries]);
-  const openCount = entries.filter((e) => hasBlocker(e) && !e.blockerResolved).length;
+  const openCount = openBlockers(entries).length;
 
   const promptConfig = useMemo(() => {
     if (isAsync) {
@@ -589,7 +622,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
     log(ASYNC_STANDUP_ACTIONS.DIGEST_GENERATED, {
       date: today,
       updateCount: day.length,
-      blockerCount: day.filter(hasOpenBlocker).length,
+      blockerCount: openBlockersOn(day, today).length,
     });
     return ok;
   };
@@ -640,7 +673,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
       date: today,
       source,
       updateCount: day.length,
-      blockerCount: day.filter(hasOpenBlocker).length,
+      blockerCount: openBlockersOn(day, today).length,
     });
   };
 

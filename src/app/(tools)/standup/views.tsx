@@ -21,6 +21,14 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { part } from "@/components/shared/page-part";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
+import {
+  blockerAge,
+  blockerKey,
+  openBlockers,
+  openBlockersByEntry,
+  resolvedBlockers,
+  type StandupBlocker,
+} from "@/lib/standup/blockers";
 import { standupDigest, type StandupPlaces } from "@/lib/standup/entries";
 import type { StandupEntry, StandupMode } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
@@ -38,14 +46,7 @@ import {
 } from "./entry-card";
 import { byFocusKey, focusSoon } from "./focus";
 import { weeklyMarkdown } from "./markdown";
-import {
-  ageTone,
-  blockerAgeDays,
-  openBlockers,
-  personKey,
-  resolvedBlockers,
-  shortDay,
-} from "./model";
+import { ageTone, personKey, shortDay } from "./model";
 import { ParticipationChart } from "./participation-chart";
 
 // The async digest's summary, with the AI kit, loads once today has updates
@@ -68,21 +69,27 @@ function Stat({ value, label, tone }: { value: number | string; label: string; t
 
 function EntryGrid({
   entries,
+  all,
   today,
   editingId,
   actions,
 }: {
+  /** The updates to show. */
   entries: readonly StandupEntry[];
+  /** Every update: a blocker's age counts the days it was said before. */
+  all: readonly StandupEntry[];
   today: string;
   editingId: string | null;
   actions: EntryCardActions;
 }) {
+  const blockers = useMemo(() => openBlockersByEntry(all), [all]);
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
       {entries.map((e) => (
         <EntryCard
           key={e.id}
           entry={e}
+          blocker={blockers.get(e.id)}
           today={today}
           editing={editingId === e.id}
           actions={actions}
@@ -215,7 +222,13 @@ export function TodayView({
             : `No updates for ${shortDay(today)} yet. Post the first one above.`}
         </EmptyState>
       ) : (
-        <EntryGrid entries={todays} today={today} editingId={editingId} actions={actions} />
+        <EntryGrid
+          entries={todays}
+          all={entries}
+          today={today}
+          editingId={editingId}
+          actions={actions}
+        />
       )}
 
       {/* Async mode has its own "Who hasn't posted" panel. */}
@@ -338,7 +351,13 @@ export function HistoryView({
       </div>
 
       {shown.length > 0 ? (
-        <EntryGrid entries={shown} today={today} editingId={editingId} actions={actions} />
+        <EntryGrid
+          entries={shown}
+          all={entries}
+          today={today}
+          editingId={editingId}
+          actions={actions}
+        />
       ) : (
         <div className="flex items-center justify-center gap-3 py-8">
           <AmrStill picture={AMR_NO_MATCH_FILTER} size="sm" decorative />
@@ -354,7 +373,18 @@ export function HistoryView({
   );
 }
 
-/** Every open blocker, oldest first with its age, and the resolved ones (to reopen). */
+/** "Said on 3 days" for a blocker that came up on more than one; nothing for one day. */
+function SaidOn({ blocker }: { blocker: StandupBlocker }) {
+  if (blocker.days < 2) return null;
+  return <span className="text-xs text-sub">Said on {blocker.days} days</span>;
+}
+
+/**
+ * Every open blocker, oldest first with its age, and the resolved ones (to
+ * reopen). One said on several days is one row, and Resolve and Reopen take
+ * all its days together; one that came back after a Resolve is a row of its
+ * own each time.
+ */
 export function BlockersView({
   entries,
   today,
@@ -374,7 +404,7 @@ export function BlockersView({
   };
   const reopen = (e: StandupEntry) => {
     actions.onReopen(e);
-    focusSoon(byFocusKey(`blocker-resolve:${e.id}`));
+    focusSoon(byFocusKey(`blocker-resolve:${blockerKey(e)}`));
   };
 
   return (
@@ -401,32 +431,41 @@ export function BlockersView({
           </div>
         ) : (
           <ul className="space-y-3">
-            {open.map((e) => (
+            {open.map((b) => (
               <li
-                key={e.id}
-                className={cn("rounded-lg border p-4", AGE_BOX[ageTone(blockerAgeDays(e, today))])}
+                key={b.key}
+                className={cn(
+                  "rounded-lg border p-4",
+                  AGE_BOX[ageTone(blockerAge(b.since, today))]
+                )}
               >
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <User className="h-3.5 w-3.5 shrink-0 text-sub" aria-hidden="true" />
-                  <span className="min-w-0 text-sm font-medium text-text">{e.member}</span>
-                  <span className="text-xs text-sub font-data">{shortDay(e.date)}</span>
+                  <span className="min-w-0 text-sm font-medium text-text">{b.entry.member}</span>
+                  <span className="text-xs text-sub font-data">{shortDay(b.since)}</span>
+                  <SaidOn blocker={b} />
                   <span className="ml-auto">
-                    <BlockerAge entry={e} today={today} />
+                    <BlockerAge since={b.since} today={today} />
                   </span>
                 </div>
                 <p className="mt-2 whitespace-pre-wrap break-words text-sm text-text">
-                  {e.blockers}
+                  {b.entry.blockers}
                 </p>
-                <BlockerDri entry={e} />
+                <BlockerDri entry={{ blockerDri: b.dri }} />
                 <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
-                  <BlockerSendTo entry={e} onLinksChange={actions.onLinksChange} />
+                  <BlockerSendTo
+                    entry={b.sent}
+                    since={b.since}
+                    dri={b.dri}
+                    onLinksChange={actions.onLinksChange}
+                  />
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
-                    aria-label={`Resolve ${e.member}'s blocker`}
-                    data-focus-key={`blocker-resolve:${e.id}`}
-                    onClick={() => resolve(e)}
+                    aria-label={`Resolve ${b.entry.member}'s blocker`}
+                    data-focus-key={`blocker-resolve:${b.key}`}
+                    onClick={() => resolve(b.entry)}
                     className="gap-1.5 text-xs text-success hover:bg-success/10 hover:text-success"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -451,25 +490,26 @@ export function BlockersView({
             </h3>
           </div>
           <ul className="space-y-2">
-            {resolved.map((e) => (
+            {resolved.map((b) => (
               <li
-                key={e.id}
+                key={b.key}
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border p-3"
               >
-                <span className="min-w-0 text-sm font-medium text-sub">{e.member}</span>
+                <span className="min-w-0 text-sm font-medium text-sub">{b.entry.member}</span>
                 <div className="min-w-0 flex-1">
-                  <p className="break-words text-sm text-sub line-through">{e.blockers}</p>
-                  <BlockerDri entry={e} />
+                  <p className="break-words text-sm text-sub line-through">{b.entry.blockers}</p>
+                  <BlockerDri entry={{ blockerDri: b.dri }} />
                 </div>
-                <span className="text-xs text-sub font-data">{shortDay(e.date)}</span>
+                <span className="text-xs text-sub font-data">{shortDay(b.entry.date)}</span>
+                <SaidOn blocker={b} />
                 <Button
                   type="button"
                   size="sm"
                   variant="ghost"
                   className="gap-1 text-xs"
-                  aria-label={`Reopen ${e.member}'s blocker`}
-                  data-focus-key={`blocker-reopen:${e.id}`}
-                  onClick={() => reopen(e)}
+                  aria-label={`Reopen ${b.entry.member}'s blocker`}
+                  data-focus-key={`blocker-reopen:${b.entry.id}`}
+                  onClick={() => reopen(b.entry)}
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   Reopen

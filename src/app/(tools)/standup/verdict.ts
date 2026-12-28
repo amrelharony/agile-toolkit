@@ -1,6 +1,6 @@
 import type { StandupEntry } from "@/lib/stores/workspace-types";
+import { ageLabel, blockerAge, openBlockers } from "@/lib/standup/blockers";
 import { notPostedYet } from "@/lib/standup/entries";
-import { ageLabel, blockerAgeDays, openBlockers } from "./model";
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -24,7 +24,7 @@ function postedPart(todays: readonly StandupEntry[], expected: readonly string[]
 function blockerPart(entries: readonly StandupEntry[], today: string) {
   const open = openBlockers(entries);
   if (open.length === 0) return "no open blockers";
-  const oldest = blockerAgeDays(open[0], today);
+  const oldest = blockerAge(open[0].since, today);
   if (open.length === 1) {
     return `1 open blocker, ${oldest === 0 ? "raised today" : `${ageLabel(oldest)} old`}`;
   }
@@ -36,7 +36,8 @@ function blockerPart(entries: readonly StandupEntry[], today: string) {
 /**
  * The one-sentence answer above the standup: who has posted today (of the
  * people expected: the team, minus anyone out today) and what is still
- * blocked, with the oldest blocker's age so a stuck one stands out.
+ * blocked, with the oldest blocker's age so a stuck one stands out. The
+ * same words from the same person on several days are one blocker.
  *
  *   "5 of 6 have posted; 2 open blockers, the oldest 3 days."
  */

@@ -35,10 +35,19 @@ import {
 } from "../server-store";
 import type { AsyncUpdate, StandupEntry, TeamMember } from "@/lib/stores/workspace-types";
 import {
+  blockerRow,
+  copiesToReopen,
+  copiesToResolve,
+  hasBlocker,
+  openBlockers,
+  openBlockersOn,
+  reopenedEntry,
+  resolvedBlockers,
+  resolvedEntry,
+} from "@/lib/standup/blockers";
+import {
   allStandupEntries,
   entryFor,
-  fromAsyncUpdate,
-  hasBlocker,
   notPostedYet,
   postedEntry,
   standupMode,
@@ -63,7 +72,7 @@ function todayUTC(): string {
 function summarize(entries: StandupEntry[], memberNames: string[], date: string) {
   const todays = entries.filter((e) => e.date === date);
   const submitted = new Set(todays.map((e) => e.member));
-  const openBlockers = todays.filter((e) => hasBlocker(e) && !e.blockerResolved);
+  const openBlockers = openBlockersOn(entries, date).map(blockerRow);
   const resolvedBlockers = todays.filter((e) => hasBlocker(e) && e.blockerResolved);
   return {
     date,
@@ -88,7 +97,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the standup for a day (default today; over MCP the server's (UTC) day), live and async entries together. Returns {date, total, todaysCount, byMode: {live, async}, submittedToday: string[], missingMembers: string[] (roster members with no entry), openBlockers, resolvedBlockers, todaysEntries (each with mode: live | async)}.",
+    "Summarise the standup for a day (default today; over MCP the server's (UTC) day), live and async entries together. Returns {date, total, todaysCount, byMode: {live, async}, submittedToday: string[], missingMembers: string[] (roster members with no entry), openBlockers (said that day and still open; the same words from the same person on several days are one blocker, raisedOn is the first of those days, and blockerDri and sentTo may come from an earlier one), resolvedBlockers, todaysEntries (each with mode: live | async)}.",
   paramsSchema: z.object({
     date: z
       .string()
@@ -118,20 +127,39 @@ registry.register({
   },
 });
 
-/** The entry with its blocker resolved, or reopened; the same object when it already is. */
-function withResolved(entry: StandupEntry, resolved: boolean): StandupEntry {
-  if (Boolean(entry.blockerResolved) === resolved) return entry;
-  if (resolved) return { ...entry, blockerResolved: true };
-  const { blockerResolved, ...rest } = entry;
-  void blockerResolved;
-  return rest;
+/**
+ * What resolving (or reopening) entry `id` writes: the copies the page's
+ * Resolve and Reopen take. `days` is how many days it was said on.
+ */
+function resolveCopies(entries: readonly StandupEntry[], id: string, resolved: boolean) {
+  const entry = entries.find((e) => e.id === id);
+  if (!entry) return { result: { updated: false as const }, writes: [] };
+  const at = new Date().toISOString();
+  const daysOf = (list: readonly StandupEntry[]) => new Set(list.map((e) => e.date)).size;
+  if (Boolean(entry.blockerResolved) === resolved) {
+    const own = [...openBlockers(entries), ...resolvedBlockers(entries)].find((b) =>
+      b.copies.includes(entry)
+    );
+    return { result: { updated: true as const, days: own?.days ?? 1 }, writes: [] };
+  }
+  // An entry with no blocker has no copies: it alone is marked, as before.
+  const copies = !hasBlocker(entry)
+    ? [entry]
+    : resolved
+      ? copiesToResolve(entries, entry)
+      : copiesToReopen(entries, entry);
+  return {
+    result: { updated: true as const, days: daysOf(copies) },
+    writes: copies.map((e) => (resolved ? resolvedEntry(e, at) : reopenedEntry(e))),
+  };
 }
 
 // ──────── tool.standup.resolve_blocker ────────
 // Convenience over workspace.standup_entry.update for the single most-
 // common transition. requiresConfirmation:false — flagging a blocker
-// resolved doesn't destroy data. An old async update is written as an
-// async entry under its id, with the blocker resolved.
+// resolved doesn't destroy data. A blocker said on several days is resolved
+// on all of them. An old async update is written as an async entry under
+// its id, with the blocker resolved.
 registry.register({
   id: "tool.standup.resolve_blocker",
   toolId: "tool.standup",
@@ -139,31 +167,33 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Mark a standup entry's blocker resolved (blockerResolved=true), live or async, or reopen it with resolved=false, as the page's Resolve and Reopen do. Idempotent. Returns {updated: false} when the id is unknown.",
+    "Mark a standup entry's blocker resolved (blockerResolved=true), live or async, or reopen it with resolved=false, as the page's Resolve and Reopen do: the same words from the same person on several days are one blocker, so any of its entry ids takes all of them. Said again after a resolve it is another blocker: reopening takes what one resolve closed and any later one, never an earlier one. Idempotent. Returns {updated: true, days (how many days it was said on)}, or {updated: false} when the id is unknown.",
   paramsSchema: z.object({
     id: z.string(),
     resolved: z.boolean().optional().describe("false reopens the blocker. Defaults to true."),
   }),
   handler: async (params) => {
     const s = ws();
-    const stored = (s.standupEntries ?? []).find((e) => e.id === params.id);
-    const legacy = stored ? undefined : (s.asyncUpdates ?? []).find((u) => u.id === params.id);
-    const current = stored ?? (legacy ? fromAsyncUpdate(legacy) : undefined);
-    if (!current) return { updated: false };
-    const next = withResolved(current, params.resolved ?? true);
-    if (next !== current) s.upsertStandupEntry(next);
-    return { updated: true };
+    const { result, writes } = resolveCopies(
+      allStandupEntries(s.standupEntries, s.asyncUpdates),
+      params.id,
+      params.resolved ?? true
+    );
+    for (const e of writes) s.upsertStandupEntry(e);
+    return result;
   },
   mcpHandler: async (params, ctx) => {
-    let current = await serverGetEntity<StandupEntry>(ctx.userId, KIND_STANDUP, params.id);
-    if (!current) {
-      const legacy = await serverGetEntity<AsyncUpdate>(ctx.userId, KIND_ASYNC, params.id);
-      current = legacy ? fromAsyncUpdate(legacy) : null;
-    }
-    if (!current) return { updated: false };
-    const next = withResolved(current, params.resolved ?? true);
-    if (next !== current) await serverUpsertEntity<StandupEntry>(ctx.userId, KIND_STANDUP, next);
-    return { updated: true };
+    const [entries, updates] = await Promise.all([
+      serverListEntities<StandupEntry>(ctx.userId, KIND_STANDUP),
+      serverListEntities<AsyncUpdate>(ctx.userId, KIND_ASYNC),
+    ]);
+    const { result, writes } = resolveCopies(
+      allStandupEntries(entries, updates),
+      params.id,
+      params.resolved ?? true
+    );
+    for (const e of writes) await serverUpsertEntity<StandupEntry>(ctx.userId, KIND_STANDUP, e);
+    return result;
   },
 });
 

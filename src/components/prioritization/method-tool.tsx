@@ -55,6 +55,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { IconButton } from "@/components/ui/icon-button";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import { useStableOrder } from "@/hooks/use-stable-order";
 import { removeRowWithUndo } from "@/lib/stores/remove-row";
@@ -68,6 +69,7 @@ import { cutText } from "@/lib/utils/cut-text";
 import { undoable } from "@/lib/utils/undoable";
 import { hasExampleItems, isExampleId } from "@/lib/utils/example-id";
 import type { FormErrors, Validation } from "@/lib/utils/form";
+import { sameStored } from "@/lib/utils/put-back";
 import { linkNewRow, saveMethodRow } from "@/lib/prioritization/backlog-links";
 import { linkedItem, methodRow } from "@/lib/prioritization/binding";
 import { editedInputs } from "@/lib/prioritization/edited-inputs";
@@ -896,18 +898,28 @@ export function MethodTool({ config }: { config: MethodToolConfig }) {
     () => (pending && m.fromBacklog ? m.fromBacklog(pending) : undefined),
     [pending, m]
   );
+  // The saved rows are in the browser only. The first render has to match the
+  // server's page, so what they remember lands in the render right after it.
+  const hydrated = useHydrated();
+  const settled = useRef(hydrated);
   const form = useItemForm<MethodDraft, MethodDraft, string>({
     // Called again on every reset, so a remembered input follows the last add.
     initial: () => {
       const s = useWorkspaceStore.getState();
-      return startDraft(m, config, s.prioritizations ?? NO_ROWS, s.backlogItems ?? NO_ITEMS);
+      const rows = hydrated ? s.prioritizations : undefined;
+      return startDraft(m, config, rows ?? NO_ROWS, s.backlogItems ?? NO_ITEMS);
     },
+    // Only then, and only a form nothing has filled yet (a "Score with…" link does).
+    follow: settled.current ? false : (draft, was, now) => (sameStored(draft, was) ? now : draft),
     validate: (d) => checkDraft(config, m, d, { keep: held }),
     onSave: (values) => {
       actions.add(withClears(m, values), backlog.pending?.id);
       backlog.clear();
     },
   });
+  useEffect(() => {
+    settled.current = hydrated;
+  }, [hydrated]);
   formRef.current = form;
 
   // The order on screen holds while a row is being edited; "Re-sort"

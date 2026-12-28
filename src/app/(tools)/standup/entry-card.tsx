@@ -17,18 +17,12 @@ import { IconButton } from "@/components/ui/icon-button";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import type { StandupEntry } from "@/lib/stores/workspace-types";
+import { ageLabel, blockerAge, driOn, type StandupBlocker } from "@/lib/standup/blockers";
 import { FORMAT_LABELS, formatOf, hasBlocker } from "@/lib/standup/entries";
 import { cn } from "@/lib/utils";
 import { EntryEditor } from "./entry-form";
 import { focusSoon } from "./focus";
-import {
-  ageLabel,
-  ageTone,
-  blockerAgeDays,
-  shortDay,
-  type AgeTone,
-  type EntryValues,
-} from "./model";
+import { ageTone, shortDay, type AgeTone, type EntryValues } from "./model";
 
 /** An open blocker can be raised as an impediment (workspace.impediments). */
 export const BLOCKER_ROUTES = ["impediment"] as const;
@@ -47,9 +41,9 @@ export const AGE_BOX: Record<AgeTone, string> = {
 
 export type LinksUpdate = (links: readonly HandoffLink[] | undefined) => HandoffLink[];
 
-/** The blocker's age as a small clock line: "Raised today", "3 days old". */
-export function BlockerAge({ entry, today }: { entry: StandupEntry; today: string }) {
-  const days = blockerAgeDays(entry, today);
+/** The age of a blocker first said on `since`, as a small clock line: "Raised today", "3 days old". */
+export function BlockerAge({ since, today }: { since: string; today: string }) {
+  const days = blockerAge(since, today);
   const tone = ageTone(days);
   return (
     <span className={cn("inline-flex items-center gap-1 text-xs font-data", AGE_TEXT[tone])}>
@@ -69,12 +63,21 @@ export function BlockerDri({ entry }: { entry: Pick<StandupEntry, "blockerDri"> 
   );
 }
 
-/** "Send to… Impediment" for an open blocker. */
+/**
+ * "Send to… Impediment" for an open blocker. `entry` is the copy that was
+ * sent, if one was: a blocker sent on Monday reads as sent on Tuesday too.
+ * `dri` is who can clear it, as the row shows it: never the sent copy's own.
+ */
 export function BlockerSendTo({
   entry,
+  since = entry.date,
+  dri,
   onLinksChange,
 }: {
   entry: StandupEntry;
+  /** The day it was first said. */
+  since?: string;
+  dri: string | undefined;
   onLinksChange: (id: string, update: LinksUpdate) => void;
 }) {
   return (
@@ -84,8 +87,8 @@ export function BlockerSendTo({
         title: entry.blockers,
         raisedBy: entry.member,
         // The DRI owns clearing it: the impediment keeps them as its owner.
-        ...(entry.blockerDri?.trim() ? { owner: entry.blockerDri.trim() } : {}),
-        description: `Raised at the standup on ${shortDay(entry.date)}${
+        ...(dri?.trim() ? { owner: dri.trim() } : {}),
+        description: `Raised at the standup on ${shortDay(since)}${
           entry.today.trim() ? `. Working on: ${entry.today.trim()}` : ""
         }`,
         // One tool, both modes: the impediment links back to the standup.
@@ -110,11 +113,14 @@ export interface EntryCardActions {
 /** One person's update: what they did, what's next, the blocker and its state. */
 export function EntryCard({
   entry,
+  blocker,
   today,
   editing,
   actions,
 }: {
   entry: StandupEntry;
+  /** The open blocker this update is one copy of: its age and where it was sent are the blocker's. */
+  blocker?: StandupBlocker;
   today: string;
   editing: boolean;
   actions: EntryCardActions;
@@ -122,6 +128,7 @@ export function EntryCard({
   const blocked = hasBlocker(entry);
   const resolved = blocked && Boolean(entry.blockerResolved);
   const who = entry.member;
+  const dri = blocker ? driOn(blocker, entry) : entry.blockerDri;
   const words = FORMAT_LABELS[formatOf(entry)];
   const ppp = formatOf(entry) === "ppp";
 
@@ -211,7 +218,8 @@ export function EntryCard({
 
       {editing ? (
         <EntryEditor
-          entry={entry}
+          // The name the card shows, which an earlier day may have given.
+          entry={entry.mode === "async" && dri ? { ...entry, blockerDri: dri } : entry}
           today={today}
           onSave={(opened, values) => closeEditor(() => actions.onSave(opened, values))}
           onCancel={() => closeEditor(actions.onCancelEdit)}
@@ -261,7 +269,7 @@ export function EntryCard({
                 <p className="text-xs uppercase tracking-wider text-sub">
                   {ppp ? "Problem" : "Blocker"}
                 </p>
-                {!resolved && <BlockerAge entry={entry} today={today} />}
+                {!resolved && <BlockerAge since={blocker?.since ?? entry.date} today={today} />}
               </div>
               <p
                 className={cn(
@@ -271,7 +279,7 @@ export function EntryCard({
               >
                 {entry.blockers}
               </p>
-              <BlockerDri entry={entry} />
+              <BlockerDri entry={{ blockerDri: dri }} />
               <div className="flex flex-wrap items-center gap-2">
                 {resolved ? (
                   <Button
@@ -300,7 +308,12 @@ export function EntryCard({
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                       Mark resolved
                     </Button>
-                    <BlockerSendTo entry={entry} onLinksChange={actions.onLinksChange} />
+                    <BlockerSendTo
+                      entry={blocker?.sent ?? entry}
+                      since={blocker?.since}
+                      dri={dri}
+                      onLinksChange={actions.onLinksChange}
+                    />
                   </>
                 )}
               </div>

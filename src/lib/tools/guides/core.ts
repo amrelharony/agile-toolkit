@@ -117,7 +117,7 @@ export const CORE_GUIDES: ToolGuide[] = [
       "Each turn shows that person's stories by status, the blocked ones flagged, and what they planned last time. Click Next speaker, or Skip for now if they're not here yet (they come round again after everyone else). Click End standup to finish.",
       "Type their update in Today's Standup as they talk. Yesterday is filled in from their last plan, and Today is required. Click Submit Standup, or press Ctrl/⌘+Enter.",
       "Someone on leave? Click Not in today's standup next to their name. It lasts for today in this browser and the team stays as it is; Back in returns them.",
-      "In the Blockers tab, Open blockers are listed oldest first with their age. Send to… then Impediment raises one; Resolve closes it and Reopen brings it back.",
+      "In the Blockers tab, Open blockers are listed oldest first with their age; the same words from the same person on several days are one blocker. Send to… then Impediment raises one; Resolve closes it on all its days and Reopen brings it back.",
       "History shows past days by day or person; the Export menus next to Day digest and Week copy that summary or save it as Markdown.",
     ],
     tips: [
@@ -213,7 +213,7 @@ export const CORE_GUIDES: ToolGuide[] = [
     whenToUse: ["Comparing product ideas or features with a data-informed estimate of value."],
     steps: [
       "Type the Initiative title, or use Import from backlog: an item RICE already scored opens its row to edit instead.",
-      "Enter Reach and pick its Reach period (per week, month, quarter or year). The form starts on the period you used last; for any other period than a quarter, a line under Reach shows it per quarter.",
+      "Enter Reach and pick its Reach period (per week, month, quarter or year). The form starts on the period you used last; for a week or a month it asks who comes each time: the same people count once a quarter, new ones every time. For any other period than a quarter, a line under Reach shows it per quarter.",
       "Pick Impact (3x massive to 0.25x minimal) and Confidence (100%, 80% or 50%). How sure? See examples helps you pick.",
       "Enter Effort in person-months, 0.5 or more, then click Add & score.",
       "The list ranks by RICE, unscored initiatives last. Use Edit or Delete (with Undo) on a row; a row linked to the backlog saves to the backlog item too.",
@@ -328,7 +328,7 @@ export const CORE_GUIDES: ToolGuide[] = [
     steps: [
       "Press New risk, name it and pick its Likelihood and Impact (1–5); nothing is saved until both are rated. Add an Owner from the team, the Raised on day (backdate it if spotted earlier), a Mitigation plan, a Mitigation due day and, if you know it, the rating After mitigation. Press Add risk (or Enter).",
       "Edit any risk in place: click its title to rename it or add More about it, and change its Likelihood, Impact, Status (Closed asks for the Closed on day), Owner, Raised on or Mitigation due. The list keeps its order until you press Re-sort.",
-      "Watch the badges (“Mitigation 3 days overdue”, “Now 16 → after 6”) and the verdict over the cards: Active, High or critical, Overdue, No owner, Exposure and Median time to mitigate.",
+      "Watch the badges (“Mitigation 3 days overdue”, “Now 16 → after 6”) and the verdict over the cards: Active, High or critical, Overdue, No owner, Exposure and Median time to mitigate. The verdict also names high and critical risks with no plan or no due day.",
       "Switch the Likelihood × impact matrix between Now and After mitigation to see where the plans take the risks.",
       "When a risk happens, press Raise as impediment: it goes to the Impediments log, critical when its impact is 4 or 5. Once that impediment is resolved, the row offers Close the risk.",
       "Delete a risk with the bin button; Undo in the toast brings it back.",

@@ -161,10 +161,10 @@ export const GUIDES: ToolGuide[] = [
       "Agreeing as a team where each light should turn amber and red.",
     ],
     steps: [
-      "With no data yet, start in one of the tools listed (Sprint Cockpit, Health Check, Impediments, Standup or Kanban), or click Load an example; nothing in it is saved.",
+      "With no data yet, start in one of the tools listed, or click Load an example; nothing in it is saved.",
       "Read the sentence at the top: the KPIs that need attention, worst first, each with its green limit.",
       "Check each card. It says where its number comes from and shows its green and amber limits; one without enough data says what to add, such as how many more pointed sprints to close. Its link (Velocity, Health Check, Impediments, Standup or Cycle Time) opens that tool.",
-      "Traffic lights shows each KPI's light and the Overall score: the average of the KPIs with a light, counting green 100, amber 50 and red 0.",
+      "Traffic lights shows each KPI's light and the Overall score: the average of the KPIs with a light, counting green 100, amber 50 and red 0. A critical impediment open past your limit holds the light at amber.",
       "Under Thresholds and windows, set each KPI's Green and Amber limits, and the Windows: Sprints predictability reads, Days a standup blocker stays recent and Days of finished work for cycle time. Click Save thresholds; Undo puts the old ones back. Reset thresholds asks first, goes back to the defaults and offers Undo.",
       "Open Advanced analysis for trend tests on predictability and team health, and for cross-tool signals.",
       "Click Export to copy or download the Markdown report for a review or a status update.",

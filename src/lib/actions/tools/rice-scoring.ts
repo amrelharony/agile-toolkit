@@ -32,7 +32,11 @@
 import { z } from "zod";
 import { registry } from "../registry";
 import { method } from "@/lib/prioritization/methods";
-import { LEGACY_REACH_PERIOD, REACH_PERIODS } from "@/lib/prioritization/methods/rice";
+import {
+  LEGACY_REACH_PERIOD,
+  REACH_PEOPLE,
+  REACH_PERIODS,
+} from "@/lib/prioritization/methods/rice";
 import type { Values } from "@/lib/prioritization/methods";
 import {
   candidateId,
@@ -58,7 +62,13 @@ const RiceFieldsSchema = z.object({
     .enum(REACH_PERIODS)
     .optional()
     .describe(
-      "The period reach counts over: week, month, quarter or year. The score normalises reach to per quarter (week ×13, month ×3, year ÷4). Left out: a persist keeps the existing row's period (a linked row's is its backlog item's; a new row linked to an item takes the item's), and a new row or a compute counts per quarter."
+      "The period reach counts over: week, month, quarter or year. The score normalises reach to per quarter (week ×13, month ×3 unless reachPeople is same, year ÷4). Left out: a persist keeps the existing row's period (a linked row's is its backlog item's; a new row linked to an item takes the item's), and a new row or a compute counts per quarter."
+    ),
+  reachPeople: z
+    .enum(REACH_PEOPLE)
+    .optional()
+    .describe(
+      "Who a weekly or monthly reach counts: same (the same people come back, so they count once a quarter, never ×13 or ×3) or new (new people each time, or events). Ask when you don't know. Left out: a persist keeps the existing row's answer; else it counts as new. Ignored for a quarter or a year."
     ),
   impact: z
     .number()
@@ -102,6 +112,7 @@ const RiceItemInputSchema = z.object({
 const valuesOf = (f: RiceFields): Values => ({
   reach: f.reach,
   reachPeriod: f.reachPeriod,
+  reachPeople: f.reachPeople,
   impact: f.impact,
   confidence: f.confidencePct,
   effort: f.effort,
@@ -110,9 +121,15 @@ const valuesOf = (f: RiceFields): Values => ({
 /**
  * A persist that leaves the period out keeps the row's (a linked row's is
  * its item's; a new linked row takes the item's), as the page's editor
- * prefills it. Only a new unlinked row starts per quarter.
+ * prefills it. Only a new unlinked row starts per quarter. Who a weekly or
+ * monthly reach counts is kept the same way, and may be left out: agents
+ * called this before it was asked.
  */
-const PERSIST = { keep: ["reachPeriod"], fallback: { reachPeriod: LEGACY_REACH_PERIOD } };
+const PERSIST = {
+  keep: ["reachPeriod", "reachPeople"],
+  fallback: { reachPeriod: LEGACY_REACH_PERIOD },
+  mayOmit: ["reachPeople"],
+};
 
 const FORMULA = "(Reach per quarter * Impact * Confidence%) / Effort";
 
@@ -124,7 +141,7 @@ registry.register({
   name: "compute_score",
   category: "read",
   description:
-    "Compute the RICE score (Reach per quarter × Impact × Confidence%) ÷ Effort for a single candidate, as the RICE page scores it. Confidence is a percentage 0-100, not a 0-1 fraction; reach is normalised from its reachPeriod to per quarter. Returns {score, formula, reachPerQuarter, missing, warnings}: score is null (Not scored) for an effort of 0; an effort under 0.5 counts as 0.5 with a warning. Pure — no persistence.",
+    "Compute the RICE score (Reach per quarter × Impact × Confidence%) ÷ Effort for a single candidate, as the RICE page scores it. Confidence is a percentage 0-100, not a 0-1 fraction; reach is normalised from its reachPeriod to per quarter, the same people coming back counted once (reachPeople). Returns {score, formula, reachPerQuarter, missing, warnings}: score is null (Not scored) for an effort of 0; an effort under 0.5 counts as 0.5 with a warning. Pure — no persistence.",
   paramsSchema: RiceFieldsSchema,
   handler: async (params) => {
     const r = RICE.evaluate(valuesOf(params));

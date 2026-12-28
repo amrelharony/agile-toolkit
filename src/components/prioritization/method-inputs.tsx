@@ -53,10 +53,13 @@ const formatFor = (input: MethodInput): ((v: number) => string) =>
       ? (v) => `${v}x`
       : String;
 
-/** The inputs to render, in order. */
-function shown(method: PrioritizationMethod, only?: readonly string[]) {
+/** The inputs to render, in order, each as this draft asks it (`forDraft`). */
+function shown(method: PrioritizationMethod, draft: Values, only?: readonly string[]) {
   const byKey = new Map(method.inputs.map((i) => [i.key, i]));
-  return only ? only.map((k) => byKey.get(k)).filter((i): i is MethodInput => !!i) : method.inputs;
+  const inputs = only ? only.map((k) => byKey.get(k)) : method.inputs;
+  return inputs
+    .map((i) => (i?.forDraft ? i.forDraft(draft) : i))
+    .filter((i): i is MethodInput => !!i);
 }
 
 export function MethodInputs({
@@ -73,7 +76,7 @@ export function MethodInputs({
 }: MethodInputsProps) {
   return (
     <div className={cn("grid grid-cols-1 gap-4", className)}>
-      {shown(method, only).map((input) => (
+      {shown(method, draft, only).map((input) => (
         <MethodInputControl
           key={input.key}
           input={input}

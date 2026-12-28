@@ -9,18 +9,19 @@ import type { Values } from "./methods/types";
 
 /**
  * Inputs that only read right together. A reach of 900 typed beside "per
- * quarter" is not 900 per month, and a date moved under Fixed date is lost
+ * quarter" is not 900 per month, who comes each week says nothing about
+ * another period, and a date moved under Fixed date is lost
  * under another profile.
  */
 const TOGETHER: readonly (readonly string[])[] = [
-  ["reach", "reachPeriod"],
+  ["reach", "reachPeriod", "reachPeople"],
   ["urgency", "fixedDate"],
 ];
 
 /**
  * The inputs as they read `now`, with what the form changed since it
  * `opened` written over them. Where the form changed one of TOGETHER's
- * inputs, both go as it shows them.
+ * inputs, all of them go as it shows them.
  */
 export function editedInputs<T extends Values>(now: T, opened: T, edited: T): T {
   const out = editedOver(now, opened, edited);

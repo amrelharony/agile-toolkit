@@ -9,10 +9,10 @@
 import { describe, expect, it } from "vitest";
 import { standupVerdict } from "@/app/(tools)/standup/verdict";
 import { toMarkdown, weeklyMarkdown } from "@/app/(tools)/standup/markdown";
-import { openBlockers } from "@/app/(tools)/standup/model";
 import { generateAsyncStandupPrompts } from "@/lib/ai-prompts/async-standup";
 import { generateStandupPrompts } from "@/lib/ai-prompts/standup";
 import { countBlockers } from "@/lib/health-dashboard/kpis";
+import { openBlockers } from "@/lib/standup/blockers";
 import { digestInput } from "@/lib/standup/digest-ai";
 import { hasBlocker, postedEntry, standupDigest } from "@/lib/standup/entries";
 import { saysNoBlocker } from "@/lib/standup/no-blocker";

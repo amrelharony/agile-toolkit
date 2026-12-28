@@ -78,7 +78,7 @@ describe("generateRiskRegisterPrompts", () => {
       "3 active risks (open or mitigating), 2 high or critical, 1 mitigation overdue, 1 with no owner. Exposure (sum of active scores) 38 now, 27 after mitigation (2 of 3 rated for after). Median time to mitigate: — (shows once 3 are closed; 1 so far)."
     );
     expect(mitigation.prompt).toContain(
-      "Verdict: 1 mitigation is overdue, “Vendor outage” by 7 days; 3 active risks, 2 high or critical; 1 high or critical risk has no owner."
+      "Verdict: 1 mitigation is overdue, “Vendor outage” by 7 days; 3 active risks, 2 high or critical; 1 high or critical risk has no owner and 1 has no plan."
     );
   });
 

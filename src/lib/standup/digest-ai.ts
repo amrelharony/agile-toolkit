@@ -14,11 +14,11 @@
 
 import type { StandupEntry, StandupFormat } from "@/lib/stores/workspace-types";
 import { TOOL_AI_BODY_BUDGET } from "@/lib/ai/contract";
-import { isoDayNumber } from "@/lib/sprints/calendar";
 import { nameKey } from "@/lib/team/names";
 import type { StandupPlace } from "@/lib/team-time/sun";
 import { jsonBytes } from "@/lib/utils/json-bytes";
-import { hasBlocker, shiftChain, shiftIndex } from "./entries";
+import { blockerAge, openBlockers, openBlockersOn } from "./blockers";
+import { shiftChain, shiftIndex } from "./entries";
 
 /** The task's caps, input and output. */
 export const DIGEST_MAX = {
@@ -63,6 +63,8 @@ export interface DigestEntryInput {
   next: string;
   /** The open blocker, or Problems; "" for none. */
   problem: string;
+  /** How many days old the problem is, when they said it on earlier days too. */
+  problemDays?: number;
   /** Who can clear the problem. */
   dri?: string;
   handoff?: string;
@@ -74,7 +76,7 @@ export interface DigestInput {
   date: string;
   entries: DigestEntryInput[];
   notPosted: string[];
-  /** Blockers raised on earlier days and still open, oldest first. */
+  /** Blockers said on earlier days only and still open, oldest first. */
   olderBlockers: { member: string; text: string; ageDays: number; dri?: string }[];
   /** The team's shifts, east to west: the places on one clock are one shift. */
   shifts: string[];
@@ -96,16 +98,12 @@ export const cutText = (s: string | undefined, max: number): string => {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 };
 
-const daysApart = (from: string, to: string) => {
-  const a = isoDayNumber(from);
-  const b = isoDayNumber(to);
-  return a === null || b === null ? 0 : b - a;
-};
-
 /**
  * The summary's facts for `date`: the day's updates (open problems first,
  * then east to west, those with no known place last), who hasn't posted,
- * the older blockers still open (oldest first) and the team's shifts.
+ * the older blockers still open (oldest first) and the team's shifts. A
+ * blocker said again that day is that day's, with its age, and not an older
+ * one as well.
  */
 export function digestInput({
   entries,
@@ -124,18 +122,24 @@ export function digestInput({
     const at = shiftOf(member);
     return at < 0 ? chain.length : at;
   };
+  const open = openBlockersOn(entries, date);
+  const blockerOf = new Map(open.flatMap((b) => b.copies.map((e) => [e.id, b] as const)));
   const day = entries
     .filter((e) => e.date === date)
-    .map((e, i) => ({ e, i, open: hasBlocker(e) && !e.blockerResolved }))
+    .map((e, i) => ({ e, i, open: blockerOf.get(e.id) }))
     .sort(
-      (a, b) => Number(b.open) - Number(a.open) || rank(a.e.member) - rank(b.e.member) || a.i - b.i
+      (a, b) =>
+        Number(Boolean(b.open)) - Number(Boolean(a.open)) ||
+        rank(a.e.member) - rank(b.e.member) ||
+        a.i - b.i
     )
     .slice(0, DIGEST_MAX.entries)
     .map(({ e, open }): DigestEntryInput => {
       // The shift's label, so a hand-over's next place is read from `shifts`.
       const site = chain[shiftOf(e.member)]?.label;
       const problem = open ? cutText(e.blockers, DIGEST_MAX.field) : "";
-      const dri = problem ? cutText(e.blockerDri, DIGEST_MAX.dri) : "";
+      const dri = problem ? cutText(open?.dri, DIGEST_MAX.dri) : "";
+      const days = open ? Math.min(DIGEST_MAX.ageDays, blockerAge(open.since, date)) : 0;
       const handoff = cutText(e.handoff, DIGEST_MAX.handoff);
       const notes = cutText(e.description, DIGEST_MAX.notes);
       return {
@@ -145,21 +149,21 @@ export function digestInput({
         done: cutText(e.yesterday, DIGEST_MAX.field),
         next: cutText(e.today, DIGEST_MAX.field),
         problem,
+        ...(problem && days > 0 ? { problemDays: days } : {}),
         ...(dri ? { dri } : {}),
         ...(handoff ? { handoff } : {}),
         ...(notes ? { notes } : {}),
       };
     })
     .filter((e) => e.member);
-  const olderBlockers = entries
-    .filter((e) => e.date < date && hasBlocker(e) && !e.blockerResolved)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.timestamp - b.timestamp)
-    .map((e) => {
-      const dri = cutText(e.blockerDri, DIGEST_MAX.dri);
+  const olderBlockers = openBlockers(entries.filter((e) => e.date <= date))
+    .filter((b) => b.entry.date < date)
+    .map(({ entry: e, since, dri: who }) => {
+      const dri = cutText(who, DIGEST_MAX.dri);
       return {
         member: cutText(e.member, DIGEST_MAX.member),
         text: cutText(e.blockers, DIGEST_MAX.olderText),
-        ageDays: Math.min(DIGEST_MAX.ageDays, Math.max(1, daysApart(e.date, date))),
+        ageDays: Math.min(DIGEST_MAX.ageDays, Math.max(1, blockerAge(since, date))),
         ...(dri ? { dri } : {}),
       };
     })
@@ -278,7 +282,14 @@ export function digestFallback(input: DigestInput): DigestOutput {
     // Not "nobody is blocked": a blocker from an earlier day may follow.
     parts.push("No open blockers in today's updates.");
   }
-  const oldest = input.olderBlockers[0];
+  // Said on earlier days, whether or not it came up again today.
+  const carried = [
+    ...input.olderBlockers,
+    ...blocked.map((e) => ({ member: e.member, text: e.problem, ageDays: e.problemDays ?? 0 })),
+  ]
+    .filter((b) => b.ageDays > 0)
+    .sort((a, b) => b.ageDays - a.ageDays);
+  const oldest = carried[0];
   if (oldest) {
     const what = cutText(oldest.text, 160).replace(/[.!?…]+$/, "");
     parts.push(
@@ -292,7 +303,7 @@ export function digestFallback(input: DigestInput): DigestOutput {
     who: cutText(e.dri || e.member, DIGEST_MAX.member),
     text: cutText(e.problem, DIGEST_MAX.askText),
   }));
-  const risks = input.olderBlockers
+  const risks = carried
     .filter((b) => b.ageDays >= DIGEST_RISK_DAYS)
     .slice(0, DIGEST_MAX.risks)
     .map((b) =>

@@ -1,17 +1,19 @@
 /**
  * The Standup page's pure pieces, shared by both of its modes (/standup is
  * the live Daily Scrum, /async-standup the written one): the entry form's
- * draft and checks, how a post or an edit becomes a stored entry, the open
- * blockers and their age, the speaking order (and the day's shuffle of it)
- * and who is out today.
+ * draft and checks, how a post or an edit becomes a stored entry, a
+ * blocker's age tone, the speaking order (and the day's shuffle of it) and
+ * who is out today.
  *
  * The entity helpers every reader shares (the agent actions included) live
- * in lib/standup/entries; this file only adds what the page needs.
+ * in lib/standup/entries, and its blockers in lib/standup/blockers; this
+ * file only adds what the page needs.
  */
 
 import type { StandupEntry, StandupFormat, StandupMode } from "@/lib/stores/workspace-types";
+import { editedOver } from "@/lib/utils/edited-over";
 import type { Validation } from "@/lib/utils/form";
-import { addDays, dayOf, daysBetween } from "@/lib/impediments/model";
+import { addDays, dayOf } from "@/lib/impediments/model";
 import { BLOCKER_DRI_MAX, formatFields, hasBlocker } from "@/lib/standup/entries";
 import { hashSeed } from "@/lib/utils/random";
 
@@ -118,17 +120,19 @@ const sameBlocker = (a: string | undefined, b: string | undefined) =>
 
 /**
  * What a blocker's follow-up state carries over to a new version of the
- * entry: whether it was resolved and where it was sent, but only while the
- * blocker text is unchanged. A re-post reporting a NEW blocker must not be
+ * entry: whether it was resolved, where it was sent and that its DRI was
+ * taken away, but only while the blocker text is unchanged. A re-post reporting a NEW blocker must not be
  * born resolved (it would vanish from Open blockers) or look already sent.
  */
 function carriedBlockerState(
   prev: StandupEntry | undefined,
   blockers: string
-): Pick<StandupEntry, "blockerResolved" | "sentTo"> {
+): Pick<StandupEntry, "blockerResolved" | "blockerResolvedAt" | "sentTo" | "blockerDri"> {
   if (!prev || !sameBlocker(prev.blockers, blockers)) return {};
   return {
+    ...(prev.blockerDri === "" ? { blockerDri: "" } : {}),
     ...(prev.blockerResolved ? { blockerResolved: true } : {}),
+    ...(prev.blockerResolvedAt ? { blockerResolvedAt: prev.blockerResolvedAt } : {}),
     ...(prev.sentTo ? { sentTo: prev.sentTo } : {}),
   };
 }
@@ -176,6 +180,7 @@ export function editedEntry(entry: StandupEntry, values: EntryValues): StandupEn
     blockers: values.blockers,
   };
   delete next.blockerResolved;
+  delete next.blockerResolvedAt;
   delete next.sentTo;
   delete next.description;
   delete next.blockerDri;
@@ -188,6 +193,27 @@ export function editedEntry(entry: StandupEntry, values: EntryValues): StandupEn
     ...(blockerDri ? { blockerDri } : {}),
     ...(handoff ? { handoff } : {}),
   };
+}
+
+/**
+ * What saving the editor writes: `fresh`, the update as it is now, with what
+ * was changed since the editor opened on `opened`. That one has the name the
+ * card shows, which an earlier day may have given, so a name taken away is
+ * kept as an empty one, or the earlier day's would show again; and one left
+ * beside other words is saved with them.
+ */
+export function savedEdit(
+  fresh: StandupEntry,
+  opened: StandupEntry,
+  values: EntryValues
+): StandupEntry {
+  const was = entryValues(opened);
+  const next = editedEntry(fresh, editedOver(entryValues(fresh), was, values));
+  const touched = (was.dri ?? "") !== (values.dri ?? "");
+  const reworded = !sameBlocker(opened.blockers, values.blockers);
+  const kept = reworded ? (fresh.blockerDri ?? was.dri) : undefined;
+  const dri = touched ? (values.dri ?? "") : kept;
+  return dri === undefined || !hasBlocker(next) ? next : { ...next, blockerDri: dri };
 }
 
 /** An entry's text as its editor saves it when nothing is changed. */
@@ -223,36 +249,12 @@ export function sameEntryText(entry: StandupEntry, values: EntryValues): boolean
 /*  Blockers                                                                  */
 /* -------------------------------------------------------------------------- */
 
-/** Whole days since the entry's day: 0 for a blocker raised today. */
-export function blockerAgeDays(e: Pick<StandupEntry, "date">, today: string): number {
-  return dayOf(e.date) ? Math.max(0, daysBetween(e.date, today)) : 0;
-}
-
-/** "today", "1 day", "4 days". */
-export function ageLabel(days: number): string {
-  if (days <= 0) return "today";
-  return days === 1 ? "1 day" : `${days} days`;
-}
-
 export type AgeTone = "fresh" | "ageing" | "stale";
 
 /** Raised today, one or two days ago, or three days and more. */
 export function ageTone(days: number): AgeTone {
   if (days <= 0) return "fresh";
   return days < 3 ? "ageing" : "stale";
-}
-
-/** Blockers no one has resolved yet, oldest first. */
-export function openBlockers(entries: readonly StandupEntry[]): StandupEntry[] {
-  return entries
-    .filter((e) => hasBlocker(e) && !e.blockerResolved)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.timestamp - b.timestamp);
-}
-
-export function resolvedBlockers(entries: readonly StandupEntry[]): StandupEntry[] {
-  return entries
-    .filter((e) => hasBlocker(e) && e.blockerResolved)
-    .sort((a, b) => b.date.localeCompare(a.date) || b.timestamp - a.timestamp);
 }
 
 /* -------------------------------------------------------------------------- */

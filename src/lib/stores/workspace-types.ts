@@ -2707,6 +2707,9 @@ export interface StandupEntry {
   /** True once this entry's blocker has been marked resolved. Folds in the
    *  old standalone resolvedBlockers[] list from the isolated store. */
   blockerResolved?: boolean;
+  /** When that was (ISO). The copies one Resolve closed share it; absent on
+   *  one resolved before this was kept. */
+  blockerResolvedAt?: string;
   /** Where this entry's blocker was sent (e.g. raised as an impediment). */
   sentTo?: HandoffLink[];
   /** Absent: live (every entry from before async posts moved here). */
@@ -2719,7 +2722,8 @@ export interface StandupEntry {
    */
   /** Absent: classic (yesterday, today, blockers). */
   format?: StandupFormat;
-  /** Who is directly responsible for the blocker (at most 120 characters). */
+  /** Who is directly responsible for the blocker (at most 120 characters).
+   *  Empty: taken away. Absent: not said, so an earlier day's name stands. */
   blockerDri?: string;
   /** A hand-over to the next time zone (at most 4,000 characters). */
   handoff?: string;
@@ -2990,6 +2994,15 @@ export const REACH_PERIODS = [
 ] as const satisfies readonly ReachPeriod[];
 
 /**
+ * Who a weekly or monthly RICE reach counts: the same people coming back
+ * each time (they count once a quarter), or new ones every time (they count
+ * every time, as events do).
+ */
+export type ReachPeople = "same" | "new";
+
+export const REACH_PEOPLE = ["same", "new"] as const satisfies readonly ReachPeople[];
+
+/**
  * A backlog item scored across the prioritizer's four embedded methods
  * (MoSCoW, WSJF, RICE, Value vs Effort).
  *
@@ -3025,6 +3038,9 @@ export interface BacklogItem {
   /** The period `reach` counts over; absent: per quarter (what the hub's
    *  Reach always meant). */
   reachPeriod?: ReachPeriod;
+  /** Who a weekly or monthly `reach` counts; absent: new people each time,
+   *  the only way it counted before it was asked. */
+  reachPeople?: ReachPeople;
   /** RICE impact. The steps are 3 massive, 2 high, 1 medium, 0.5 low and
    *  0.25 minimal; an exact custom value is kept (no snapping). */
   impact?: number;

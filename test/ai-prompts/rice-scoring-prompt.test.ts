@@ -48,7 +48,7 @@ describe("generateRicePrompts", () => {
   it("states reach per period and per quarter, and RICE as the rows show it", () => {
     // 100 a week is 1,300 a quarter: 1,300 × 2 × 50% ÷ 1 = 1,300.
     expect(p.prompt).toContain(
-      "| 1 | Weekly reach | 100 per week | 1,300 | 2 | 50% | 1 | 1,300 | — |"
+      "| 1 | Weekly reach | 100 per week, new each week | 1,300 | 2 | 50% | 1 | 1,300 | — |"
     );
   });
 

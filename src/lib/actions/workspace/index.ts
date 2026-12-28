@@ -132,6 +132,7 @@ import {
   QUIZ_BANK_TOOL_IDS,
   QUIZ_RUN_MODES,
   RACI_ID,
+  REACH_PEOPLE,
   REACH_PERIODS,
   RETEAMING_MAX,
   RETEAMING_PATTERNS,
@@ -4050,6 +4051,10 @@ const StandupEntrySchema = z.object({
   blockers: z.string(),
   timestamp: z.number(),
   blockerResolved: z.boolean().optional(),
+  blockerResolvedAt: z
+    .string()
+    .optional()
+    .describe("When it was resolved (ISO); tool.standup.resolve_blocker sets it."),
   sentTo: z.array(HandoffLinkSchema).optional(),
   mode: z.enum(["live", "async"]).optional(),
   description: z.string().optional(),
@@ -4063,7 +4068,9 @@ const StandupEntrySchema = z.object({
     .string()
     .max(120)
     .optional()
-    .describe("Who is directly responsible for the blocker."),
+    .describe(
+      "Who is directly responsible for the blocker. Leave it out to keep the name an earlier day gave; empty takes it away."
+    ),
   handoff: z.string().max(4000).optional().describe("A hand-over to the next time zone."),
 }) as unknown as z.ZodType<StandupEntry>;
 
@@ -4235,6 +4242,12 @@ const BacklogItemSchema = z.object({
     .enum(REACH_PERIODS)
     .optional()
     .describe("The period reach counts over; absent: per quarter."),
+  reachPeople: z
+    .enum(REACH_PEOPLE)
+    .optional()
+    .describe(
+      "Who a weekly or monthly reach counts: same (the same people come back, counted once a quarter) or new; absent: new."
+    ),
   impact: z.number().optional().describe("RICE impact: 3, 2, 1, 0.5 or 0.25 (exact value kept)."),
   confidence: z.number().optional().describe("RICE confidence, percent: 100, 80 or 50."),
   effort: z.number().optional().describe("RICE effort, person-months (minimum 0.5)."),

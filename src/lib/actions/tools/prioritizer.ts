@@ -27,7 +27,7 @@
 import { z } from "zod";
 import { registry } from "../registry";
 import type { BacklogItem, PrioritizationItem } from "@/lib/stores/workspace-types";
-import { REACH_PERIODS } from "@/lib/stores/workspace-types";
+import { REACH_PEOPLE, REACH_PERIODS } from "@/lib/stores/workspace-types";
 import { applyItemPatch } from "@/lib/prioritization/binding";
 import { createBacklogItem } from "@/lib/prioritization/frameworks";
 import { readBacklogItem, savedByEngine } from "@/lib/prioritization/defaults";
@@ -164,6 +164,12 @@ const AddItemSchema = z.object({
   jobSize: FibonacciPart.describe(`WSJF job size, Fibonacci ${FIB}`),
   reach: z.number().min(0).optional().describe("RICE reach per reachPeriod"),
   reachPeriod: z.enum(REACH_PERIODS).optional().describe("RICE reach period (default quarter)"),
+  reachPeople: z
+    .enum(REACH_PEOPLE)
+    .optional()
+    .describe(
+      "Who a weekly or monthly reach counts: same (the same people come back: once a quarter) or new (new each time; the default)"
+    ),
   impact: z
     .number()
     .positive()

@@ -21,7 +21,7 @@ import {
   withLegacyLinks,
   type MethodScore,
 } from "@/lib/prioritization/methods";
-import { REACH_PERIOD_LABEL } from "@/lib/prioritization/methods/rice";
+import { reachPeriodText } from "@/lib/prioritization/methods/rice";
 import { extraPlaces, rankByMethod } from "@/lib/prioritization/rank";
 import type { PrioritizationItem } from "@/lib/stores/workspace-types";
 import type { BacklogItem } from "../types";
@@ -100,7 +100,10 @@ export function RICETab({
         ) : (
           <span className="font-data text-sub">
             {r.item.reach.toLocaleString("en-US")}{" "}
-            {REACH_PERIOD_LABEL[r.item.reachPeriod ?? "quarter"]}
+            {reachPeriodText({
+              reachPeriod: r.item.reachPeriod,
+              reachPeople: r.item.reachPeople,
+            })}
           </span>
         ),
       sortValue: (r) => {

@@ -67,7 +67,8 @@ import {
   openDuring,
   sortImpediments,
 } from "@/lib/impediments/model";
-import { allStandupEntries, hasBlocker } from "@/lib/standup/entries";
+import { openBlockersOn } from "@/lib/standup/blockers";
+import { allStandupEntries } from "@/lib/standup/entries";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { RETRO_CURRENT_ID, collectRetroActions, type RetroAction } from "@/lib/retro/actions";
 import { retroFor } from "@/lib/retro/board";
@@ -1058,7 +1059,7 @@ export function gatherCockpitData(src: CockpitSources): CockpitData {
     (e) => e.date === today
   );
   const posted = new Set(todayEntries.map((e) => nameKey(e.member)).filter(Boolean)).size;
-  const blockers = todayEntries.filter((e) => hasBlocker(e) && !e.blockerResolved).length;
+  const blockers = openBlockersOn(todayEntries, today).length;
 
   const inWindow = sprintImpediments(impediments, sprint, today);
   const retro = retroFor(retroBoards, sprint, src.sprints ?? [sprint], today);
