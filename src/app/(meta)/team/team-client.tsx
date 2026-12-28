@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent, KeyboardEvent } from "react";
+import type { FormEvent, KeyboardEvent, RefObject } from "react";
 import Link from "@/components/motion/transition-link";
 import { Pencil, Share2, Trash2, UserPlus, Users } from "lucide-react";
 import { InkArt } from "@/components/ink/ink-art";
@@ -16,6 +16,15 @@ import { getToolById } from "@/lib/constants/tools";
 import { useFollowedDraft } from "@/hooks/use-followed-draft";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TeamMember } from "@/lib/stores/workspace-types";
+import {
+  handOver,
+  ownedWork,
+  renameOwner,
+  undoOwners,
+  type Handover,
+  type OwnedWork,
+  type OwnerMoves,
+} from "@/lib/team/owned-work";
 import { nameKey, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { latinCommas } from "@/lib/utils/typed-list";
@@ -23,6 +32,7 @@ import { firstChars } from "@/lib/utils/first-chars";
 import { cn } from "@/lib/utils";
 import { ROSTER_TOOLS } from "./roster-tools";
 import { TeamCharter } from "./charter";
+import { LeaveDialog, RenameWorkDialog, items } from "./work-questions";
 import { teamArt } from "@/lib/ink/drawings/sections/team";
 import { AMR_NO_TEAM } from "@/lib/mascot/pictures/no-team";
 
@@ -116,16 +126,15 @@ function initials(name: string): string {
   );
 }
 
-/** Whether removing the member clears an owner or assignee link somewhere. */
-function ownsItems(id: string): boolean {
-  const s = useWorkspaceStore.getState();
-  return (
-    (s.stories ?? []).some((st) => st.owner === id) ||
-    (s.okrs ?? []).some((o) => o.owner === id) ||
-    (s.impediments ?? []).some((i) => i.owner === id) ||
-    (s.whiteboardObjects ?? []).some((o) => o.type === "card" && o.assignee === id)
+/** Whether removing the member unassigns a Canvas card, which Undo doesn't put back. */
+function hasCanvasCards(id: string): boolean {
+  return (useWorkspaceStore.getState().whiteboardObjects ?? []).some(
+    (o) => o.type === "card" && o.assignee === id
   );
 }
+
+const putOwnersBack = (moves: OwnerMoves) =>
+  useWorkspaceStore.setState((s) => undoOwners(s, moves));
 
 /* -------------------------------------------------------------------------- */
 /*  Member form (add and edit)                                                */
@@ -269,20 +278,19 @@ function MemberForm({
 
 function MemberRow({
   member,
-  focusEdit,
+  editedRef,
   onEdit,
   onRemove,
 }: {
   member: TeamMember;
-  /** Focus the Edit button on mount: the row just replaced its edit form. */
-  focusEdit: boolean;
+  /** For the row that just replaced its edit form: takes its Edit button, which gets focus. */
+  editedRef?: RefObject<HTMLButtonElement>;
   onEdit: () => void;
   onRemove: () => void;
 }) {
-  const editRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (focusEdit) editRef.current?.focus();
-  }, [focusEdit]);
+    editedRef?.current?.focus();
+  }, [editedRef]);
   const name = member.name.trim() || "Unnamed member";
   const details = [
     member.role?.trim(),
@@ -316,7 +324,7 @@ function MemberRow({
         {/* Plain Buttons, not IconButton: the a11y lint rule can't see
             IconButton's `label` prop as an accessible name. */}
         <Button
-          ref={editRef}
+          ref={editedRef}
           type="button"
           variant="ghost"
           size="icon"
@@ -368,6 +376,14 @@ export function TeamClient() {
     setEditingId(null);
     setClosedEditId(id);
   };
+  // What to ask about someone's work: a new name just saved, or who is leaving.
+  const [renamed, setRenamed] = useState<{ from: string; to: string; work: OwnedWork } | null>(
+    null
+  );
+  const [leaving, setLeaving] = useState<{ member: TeamMember; work: OwnedWork } | null>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  // The Edit button of the member whose form just closed.
+  const editedRef = useRef<HTMLButtonElement>(null);
 
   const namesExcept = (id?: string) =>
     new Set(members.filter((m) => m.id !== id).map((m) => nameKey(m.name)));
@@ -377,29 +393,71 @@ export function TeamClient() {
     setAddKey((k) => k + 1);
   };
 
+  /** The work under a name, unless someone else on the team has that name too: then it's theirs. */
+  const workOf = (member: TeamMember, id?: string): OwnedWork | null =>
+    namesExcept(member.id).has(nameKey(member.name))
+      ? null
+      : ownedWork(useWorkspaceStore.getState(), { name: member.name, id });
+
   const saveMember = (member: TeamMember, values: MemberValues) => {
     upsertTeamMember(withValues(member, values));
     closeEdit(member.id);
+    // Tools match names without their capitals, so new capitals lose nobody's items.
+    if (nameKey(values.name) === nameKey(member.name)) return;
+    const work = workOf(member);
+    if (work && work.open + work.finished > 0) {
+      setRenamed({ from: member.name, to: values.name, work });
+    }
+  };
+
+  const renameWork = (from: string, to: string) => {
+    const { patch, moves } = renameOwner(useWorkspaceStore.getState(), from, to);
+    undoable({
+      label: `Renamed ${items(moves.size)} to “${shortName(to)}”`,
+      kind: "success",
+      apply: () => useWorkspaceStore.setState(patch),
+      revert: () => putOwnersBack(moves),
+    });
   };
 
   const removeMember = (member: TeamMember) => {
-    const clearsLinks = ownsItems(member.id);
+    const work = workOf(member, member.id);
+    if (work && work.open > 0) setLeaving({ member, work });
+    else removeWith(member, { to: "stay" }, 0);
+  };
+
+  const removeWith = (member: TeamMember, handover: Handover, open: number) => {
+    const { patch, moves } = handOver(useWorkspaceStore.getState(), member, handover);
+    const theirs = `Their ${items(open, "open ")}`;
+    const one = open === 1;
+    const said = [
+      open > 0 &&
+        (handover.to === "person"
+          ? `${theirs} ${one ? "is" : "are"} ${shortName(handover.name)}'s now.`
+          : handover.to === "nobody"
+            ? `${theirs} ${one ? "has" : "have"} no owner now.`
+            : `${theirs} ${one ? "stays" : "stay"} under their name.`),
+      hasCanvasCards(member.id) && "Undo leaves their Canvas cards unassigned.",
+    ].filter(Boolean);
     undoable({
       label: `Removed “${shortName(member.name) || "Unnamed member"}”`,
-      description: clearsLinks
-        ? "Undo adds them back, but the items they owned stay unassigned."
-        : undefined,
-      apply: () => removeTeamMember(member.id),
+      description: said.length > 0 ? said.join(" ") : undefined,
+      apply: () => {
+        // First, or removeTeamMember clears the items that point at their id.
+        useWorkspaceStore.setState(patch);
+        removeTeamMember(member.id);
+      },
       // Undo restores the member with the same id, so mood entries and kudos
-      // that point at that id link up again. It does NOT restore the owner
-      // references removeTeamMember cleared (stories, OKRs and impediments
-      // owned by them, canvas cards assigned to them): those stay unassigned.
-      // The member comes back at the end of the list, since upsert appends.
+      // that point at that id link up again, and the owners as they were.
+      // Canvas cards assigned to that id stay unassigned. The member comes
+      // back at the end of the list, since upsert appends.
       revert: () => {
         const back = (useWorkspaceStore.getState().teamMembers ?? []).some(
           (m) => m.id === member.id
         );
-        if (!back) upsertTeamMember(member);
+        if (back) return;
+        upsertTeamMember(member);
+        putOwnersBack(moves);
       },
     });
   };
@@ -446,7 +504,12 @@ export function TeamClient() {
             icon={Users}
             padding="xl"
             action={
-              <Button variant="toolkit" onClick={() => setAdding(true)} className="gap-1.5">
+              <Button
+                ref={addRef}
+                variant="toolkit"
+                onClick={() => setAdding(true)}
+                className="gap-1.5"
+              >
                 <UserPlus aria-hidden="true" />
                 Add your first member
               </Button>
@@ -468,6 +531,7 @@ export function TeamClient() {
             actions={
               !adding && (
                 <Button
+                  ref={addRef}
                   size="sm"
                   variant="toolkit"
                   onClick={() => setAdding(true)}
@@ -504,7 +568,7 @@ export function TeamClient() {
                     ) : (
                       <MemberRow
                         member={m}
-                        focusEdit={closedEditId === m.id}
+                        editedRef={closedEditId === m.id ? editedRef : undefined}
                         onEdit={() => startEdit(m.id)}
                         onRemove={() => removeMember(m)}
                       />
@@ -550,6 +614,26 @@ export function TeamClient() {
         <div className="mt-4">
           <TeamCharter />
         </div>
+      )}
+
+      {renamed && (
+        <RenameWorkDialog
+          from={shortName(renamed.from)}
+          work={renamed.work}
+          onRename={() => renameWork(renamed.from, renamed.to)}
+          onClose={() => setRenamed(null)}
+          fallbackFocus={() => (editedRef.current ? [editedRef.current] : [])}
+        />
+      )}
+      {leaving && (
+        <LeaveDialog
+          name={shortName(leaving.member.name)}
+          work={leaving.work}
+          others={members.filter((m) => m.id !== leaving.member.id && m.name.trim())}
+          onRemove={(handover) => removeWith(leaving.member, handover, leaving.work.open)}
+          onClose={() => setLeaving(null)}
+          fallbackFocus={() => (addRef.current ? [addRef.current] : [])}
+        />
       )}
     </div>
   );
