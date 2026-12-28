@@ -4,7 +4,9 @@
  * to harm, each with three signals a coach may see or hear. Answered by
  * one person alone (`respondent: "self"`), about the situation, never in a
  * room; it is read as a ladder from the top: the highest level whose
- * signals show at least "Now and then" is where the conflict has reached.
+ * signals show at least "Now and then" is where the conflict has reached,
+ * and one sign of harm seen often is enough
+ * (lib/team-assessments/conflict.ts names those signals by id).
  *
  * Not `sensitive` in the engine's sense (that flag means a team check with
  * a floor of 5): its privacy rules are the tool's own (it never opens a

@@ -150,6 +150,15 @@ describe("the finished step", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("says that no commitment was recorded, never “of 0 committed”", () => {
+    useWorkspaceStore.setState({ sprints: [{ ...S2, pointsPlanned: 0 }, S3] });
+    open();
+    const dlg = closeIt();
+    expect(dlg).toHaveTextContent(
+      "13 points done; no commitment was recorded. Velocity, Release Planner and the dashboard now count it."
+    );
+  });
+
   it("asks the goal question, and saves the answer and its note to the goal document", () => {
     const { onOpenChange } = open();
     const dlg = closeIt();

@@ -174,13 +174,68 @@ export interface PulseMove {
   to: number;
   /** `to - from`, one decimal. */
   change: number;
+  /** The answers behind `from` and `to`. */
+  answers: [number, number];
+  /**
+   * More than who happened to answer explains: at least CLEAR_ERRORS
+   * standard errors. Members come and go between two pulses, and with five
+   * answers one person's can move a mean by half a point. When every member
+   * answered both times nobody was missing, so any move is their own.
+   */
+  clear: boolean;
+}
+
+/** How many standard errors a move needs before it is called one. */
+const CLEAR_ERRORS = 2;
+/** Answers are taken to vary at least this much: three equal ones don't make a mean certain. */
+const LEAST_VARIANCE = 0.5;
+
+/** A statement's mean, not rounded, and its squared standard error. */
+function meanAndError(counts: readonly number[]): { mean: number; error2: number } {
+  const n = counts.reduce((a, b) => a + b, 0);
+  const mean = counts.reduce((a, c, i) => a + c * (i + 1), 0) / n;
+  const squares = counts.reduce((a, c, i) => a + c * (i + 1 - mean) ** 2, 0);
+  return { mean, error2: Math.max(LEAST_VARIANCE, squares / (n - 1)) / n };
+}
+
+/**
+ * How far an average of `n` answers can be from the earlier ones while no
+ * member changed their view: those who didn't answer before all sit at the
+ * end of the scale, and with them the answers from before nearest to it.
+ */
+function furthestUnchanged(
+  before: readonly number[],
+  n: number,
+  members: number,
+  lower: boolean
+): number {
+  const steps = before.map((count, i) => ({ step: i + 1, count }));
+  if (!lower) steps.reverse();
+  let left = n;
+  let sum = 0;
+  const take = (step: number, count: number) => {
+    const taken = Math.min(left, Math.max(0, count));
+    left -= taken;
+    sum += taken * step;
+  };
+  take(steps[0].step, members - before.reduce((a, b) => a + b, 0));
+  for (const { step, count } of steps) take(step, count);
+  return sum / n;
 }
 
 /**
  * How each statement moved from `earlier` to `later`, or null when either
  * pulse had fewer than PULSE_MIN_N answers (then no change line shows).
+ * `members` is how many the community has. While there are no more answers
+ * than that, a move is clear when no choice of who answered can explain it:
+ * with 8 members, 7 of the 8 earlier answers can't average less than their
+ * lowest seven.
  */
-export function pulseMoves(earlier: CommunityPulse, later: CommunityPulse): PulseMove[] | null {
+export function pulseMoves(
+  earlier: CommunityPulse,
+  later: CommunityPulse,
+  members: number
+): PulseMove[] | null {
   if (earlier.responses < PULSE_MIN_N || later.responses < PULSE_MIN_N) return null;
   const before = pulseLines(earlier);
   const after = pulseLines(later);
@@ -188,12 +243,23 @@ export function pulseMoves(earlier: CommunityPulse, later: CommunityPulse): Puls
   for (const a of after) {
     const b = before.find((x) => x.id === a.id);
     if (!b || a.mean === null || b.mean === null) continue;
+    const was = meanAndError(earlier.counts[a.id]);
+    const is = meanAndError(later.counts[a.id]);
+    const lower = is.mean < was.mean;
+    const furthest = furthestUnchanged(earlier.counts[a.id], a.answers, members, lower);
+    const beyondWhoAnswered =
+      Math.max(b.answers, a.answers) <= members &&
+      (lower ? is.mean < furthest - 1e-9 : is.mean > furthest + 1e-9);
     out.push({
       id: a.id,
       text: a.text,
       from: b.mean,
       to: a.mean,
       change: Math.round((a.mean - b.mean) * 10) / 10,
+      answers: [b.answers, a.answers],
+      clear:
+        beyondWhoAnswered ||
+        Math.abs(is.mean - was.mean) >= CLEAR_ERRORS * Math.sqrt(is.error2 + was.error2),
     });
   }
   return out;

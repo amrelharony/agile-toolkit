@@ -491,13 +491,30 @@ describe("tool.retro_actions", () => {
         },
       ],
     });
-    const r = await call<{
-      done: number;
-      open: number;
-      followThrough: { agreed: number; done: number; rate: number }[];
-    }>("tool.retro_actions.list");
+    const list = () =>
+      call<{
+        done: number;
+        open: number;
+        followThrough: { agreed: number; done: number; rate: number | null }[];
+      }>("tool.retro_actions.list");
+    const r = await list();
     expect(r).toMatchObject({ done: 1, open: 1 });
-    expect(r.followThrough).toEqual([expect.objectContaining({ agreed: 2, done: 1, rate: 0.5 })]);
+    // The newest retro is still being followed up: counted, not rated, as on the page.
+    expect(r.followThrough).toEqual([
+      expect.objectContaining({ agreed: 2, done: 1, rate: null, notRatedYet: true }),
+    ]);
+    // Once the next retro starts it is rated.
+    useWorkspaceStore.setState((s) => ({
+      retroBoards: [
+        ...(s.retroBoards ?? []),
+        { ...s.retroBoards![0], id: "retro:current", archivedAt: undefined, cards: [] },
+      ],
+    }));
+    const [rated] = (await list()).followThrough;
+    expect(rated).toMatchObject({ agreed: 2, done: 1, rate: 0.5 });
+    // Counts for the reader, not the days they were worked out from.
+    expect(Object.keys(rated)).not.toEqual(expect.arrayContaining(["doneAfter"]));
+    expect(rated).not.toHaveProperty("notRatedYet");
   });
 
   it("list counts an action done when the story it became is done, and open again once that story is deleted", async () => {

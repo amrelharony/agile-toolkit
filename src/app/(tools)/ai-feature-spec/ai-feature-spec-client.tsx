@@ -111,7 +111,7 @@ const FIELDS: Array<{
   {
     key: "rolloutPlan",
     label: "Rollout plan",
-    placeholder: "1% canary 7 days → 10% 7 days → 100%",
+    placeholder: "Small canary until enough answers are judged → 10% → 100%",
     rows: 2,
   },
   {

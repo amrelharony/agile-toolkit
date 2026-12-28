@@ -3,12 +3,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Play, Square, Copy, Check, RotateCcw, AlertCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { MAX_OUTPUT_TOKENS, useLlmStore } from "@/lib/stores/llm-store";
+import { useLlmStore } from "@/lib/stores/llm-store";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { getAdapter, PROVIDER_META } from "@/lib/llm/registry";
-import { estimateCostUsd, estimateInputTokens, findModel, formatCostUsd } from "@/lib/llm/pricing";
-import type { LlmStopReason, ProviderId } from "@/lib/llm/types";
+import {
+  estimateCostUsd,
+  estimateInputTokens,
+  findModel,
+  formatCostUsd,
+  outputLimitFor,
+  PRICE_LISTS,
+} from "@/lib/llm/pricing";
+import { longDate, modelRefusedText } from "@/lib/llm/model-status";
+import { pricesAreOld } from "@/lib/llm/price-note";
+import { RUN_PREFIX, runCost } from "@/lib/token-cost/spend";
+import type { AnswerEnding, ProviderId } from "@/lib/llm/types";
 import { isLlmError } from "@/lib/llm/types";
+import { endingNote, type EndingNote } from "@/lib/llm/ending";
+import { answeringModel, type AnsweringModel } from "@/lib/llm/model-name";
 import { withRetry } from "@/lib/llm/retry";
 import { copyToClipboard } from "@/lib/utils/export";
 import { toast } from "@/lib/utils/toast";
@@ -32,10 +44,38 @@ export interface ProviderOverride {
   apiKey: string;
 }
 
+/**
+ * What a completed run hands to the tool around the panel. The model fields say
+ * which model answered; the owner's gateway doesn't name one.
+ */
+export interface AiRunResult extends Partial<AnsweringModel> {
+  /** The full streamed text; "" when the model wrote none. */
+  text: string;
+  /** The prompt this answers: the panel's `prompt` can change while the answer comes in. */
+  prompt: string;
+  /** The provider's own counts; -1 means it didn't report one. */
+  usage: { inputTokens: number; outputTokens: number };
+  /** Why the answer ended, when the provider said. */
+  ending?: AnswerEnding;
+  /**
+   * Set when the text isn't a whole answer: what happened, as a sentence. A
+   * tool that keeps or grades the text shows it, so our limit isn't taken for
+   * the model's fault.
+   */
+  note?: string;
+}
+
 interface AiRunPanelProps {
   prompt: string;
   /** Optional short context hint passed as the `system` message. */
   toolName?: string;
+  /**
+   * Send the prompt alone, without that system message, for a run that must
+   * show what the model says to the text itself. `toolName` then only names
+   * the run in the spend log. Own-key runs only: the owner's gateway always
+   * adds a system message.
+   */
+  plain?: boolean;
   /** When set, use this provider instead of the active one from settings. */
   providerOverride?: ProviderOverride;
   /**
@@ -48,22 +88,24 @@ interface AiRunPanelProps {
   /** Compact mode for the A/B grid — drops the header bar, smaller padding. */
   compact?: boolean;
   /**
-   * Fires once when a run ends with an answer (NOT on abort, NOT on error,
-   * NOT when nothing came back). Receives the full streamed text plus the
-   * provider's exact usage payload, and `cut` when the answer stopped before
-   * its end. Used by tools that want to auto-fill a downstream form field —
-   * e.g. hallucination-log's "Actual response" textarea.
+   * Fires when a run starts. A tool that holds on to the last result lets go
+   * of it here: a run that is stopped or fails never gets to `onResult`.
+   */
+  onStart?: () => void;
+  /**
+   * Fires once when a run ends by itself (NOT on abort, NOT on error, NOT when
+   * the connection drops). Receives the full streamed text plus the provider's
+   * exact usage payload, and a `note` when the answer isn't whole. An empty
+   * answer comes too, as "" with a note: for a tool that grades answers, a
+   * refusal is one. Used by tools that want to auto-fill a downstream form
+   * field — e.g. hallucination-log's "Actual response" textarea.
    *
    * The callback should be wrapped in `useCallback` by the parent if
    * its identity matters; we deliberately do NOT add it to the `run`
    * useCallback's dep list (a fresh closure each render would tear down
    * the streaming run mid-flight).
    */
-  onResult?: (result: {
-    text: string;
-    usage: { inputTokens: number; outputTokens: number };
-    cut?: true;
-  }) => void;
+  onResult?: (result: AiRunResult) => void;
 }
 
 /**
@@ -87,9 +129,11 @@ interface AiRunPanelProps {
 export default function AiRunPanel({
   prompt,
   toolName,
+  plain = false,
   providerOverride,
   runTrigger,
   compact = false,
+  onStart,
   onResult,
 }: AiRunPanelProps) {
   const active = useActiveLlm();
@@ -98,12 +142,16 @@ export default function AiRunPanel({
   const [running, setRunning] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  /** The error is about the key or the model, so AI settings is where it's fixed. */
+  const [errorInSettings, setErrorInSettings] = useState(false);
   const [usage, setUsage] = useState<{ inputTokens: number; outputTokens: number } | null>(null);
   const [ttftMs, setTtftMs] = useState<number | null>(null);
   const [totalMs, setTotalMs] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
-  /** Says that the answer on screen stopped before its end, and what to do. */
-  const [cutNotice, setCutNotice] = useState<string | null>(null);
+  /** Set when the last answer isn't whole: cut off, declined, empty. */
+  const [endNote, setEndNote] = useState<EndingNote | null>(null);
+  /** Which model gave the last answer, and what that cost. */
+  const [answer, setAnswer] = useState<(AnsweringModel & ReturnType<typeof runCost>) | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Latest-onResult ref. The callback isn't in `run`'s dep list because we
@@ -111,6 +159,8 @@ export default function AiRunPanel({
   // ref lets `run` always invoke the *current* callback at completion.
   const onResultRef = useRef(onResult);
   onResultRef.current = onResult;
+  const onStartRef = useRef(onStart);
+  onStartRef.current = onStart;
 
   // The owner with no personal key ready runs on the owner's gateway.
   const serverRun = !providerOverride && !active.isReady && isOwner;
@@ -136,20 +186,28 @@ export default function AiRunPanel({
   // user switches model in settings without closing the drawer.
   const inputTokens = estimateInputTokens(prompt);
   const modelInfo = providerId && modelId ? findModel(providerId, modelId) : undefined;
+  // The limit this run really gets: some models take less than the user's own.
+  const outputLimit =
+    providerId && modelId ? outputLimitFor(providerId, modelId, maxOutputTokens) : maxOutputTokens;
+  // null: we have no price for this model.
   const estIn = providerId && modelId ? estimateCostUsd(providerId, modelId, inputTokens, 0) : 0;
   const estMaxOut =
-    providerId && modelId ? estimateCostUsd(providerId, modelId, 0, maxOutputTokens) : 0;
+    providerId && modelId
+      ? estimateCostUsd(providerId, modelId, 0, outputLimit, { promptTokens: inputTokens })
+      : 0;
 
   /** The owner's run on the gateway: the same panel states, the text streamed from the route. */
   const runOnServer = useCallback(async () => {
     abortRef.current?.abort();
+    onStartRef.current?.();
     setRunning(true);
     setError(null);
     setText("");
     setUsage(null);
     setTtftMs(null);
     setTotalMs(null);
-    setCutNotice(null);
+    setEndNote(null);
+    setAnswer(null);
     const controller = new AbortController();
     abortRef.current = controller;
     const startedAt = performance.now();
@@ -183,14 +241,14 @@ export default function AiRunPanel({
         }
         throw new Error(toolAiErrorText(code));
       }
-      let ending: string | null = null;
+      let broken = false;
       let ended = false;
       await pumpSseStream(res, controller.signal, ({ data }) => {
         if (data === "[DONE]") ended = true;
         const event = parsePromptRunEvent(data);
         if (!event) return;
         if ("error" in event) {
-          ending = event.error;
+          broken = true;
           return;
         }
         if (firstChunkAt === null) {
@@ -202,16 +260,23 @@ export default function AiRunPanel({
       });
       setTotalMs(Math.round(performance.now() - startedAt));
       // The route's last word is always [DONE]: without it, the stream broke off.
-      if (!ended) ending ??= "cut";
-      if (accumulated.trim() === "") {
-        throw new Error(ending ? toolAiErrorText("upstream_error") : noAnswerText(undefined, 0));
-      }
-      if (ending) setCutNotice(STOPPED_EARLY);
+      const ending: AnswerEnding = broken || !ended ? "stopped" : "finished";
+      const hasText = accumulated.trim() !== "";
+      if (ending === "stopped" && !hasText) throw new Error(toolAiErrorText("upstream_error"));
+      const note = endingNote(ending, {
+        hasText,
+        provider: "Amr's AI",
+        // The gateway sets its own limit, and never says it was that.
+        limit: maxOutputTokens,
+        userLimit: maxOutputTokens,
+      });
+      setEndNote(note);
       try {
         onResultRef.current?.({
           text: accumulated,
           usage: { inputTokens: -1, outputTokens: -1 },
-          ...(ending ? { cut: true } : {}),
+          prompt,
+          ...(note ? { ending, note: note.fact } : {}),
         });
       } catch {
         /* swallow — the run itself succeeded */
@@ -220,11 +285,11 @@ export default function AiRunPanel({
       if ((isLlmError(err) && err.code === "abort") || controller.signal.aborted) {
         // Stopped by the owner, or replaced by a fresh run.
       } else if (accumulated.trim() !== "") {
-        // The connection dropped part way: what came stays on screen, as cut.
-        setCutNotice(STOPPED_EARLY);
+        setEndNote(DROPPED);
       } else {
         const message = describeError(err);
         setError(message);
+        setErrorInSettings(false);
         toast.error(`AI run failed: ${message}`);
       }
     } finally {
@@ -233,7 +298,7 @@ export default function AiRunPanel({
         abortRef.current = null;
       }
     }
-  }, [prompt, toolName]);
+  }, [prompt, toolName, maxOutputTokens]);
 
   const run = useCallback(async () => {
     if (serverRun) {
@@ -252,13 +317,15 @@ export default function AiRunPanel({
     // newest could be stopped. Aborting first cancels the prior
     // adapter/SSE pump cleanly.
     abortRef.current?.abort();
+    onStartRef.current?.();
     setRunning(true);
     setError(null);
     setText("");
     setUsage(null);
     setTtftMs(null);
     setTotalMs(null);
-    setCutNotice(null);
+    setEndNote(null);
+    setAnswer(null);
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -314,9 +381,10 @@ export default function AiRunPanel({
           return adapter.call(
             {
               prompt,
-              system: safeToolName
-                ? `You are an expert Agile coach reviewing data from the "${safeToolName}" tool. Be specific and cite values.`
-                : undefined,
+              system:
+                safeToolName && !plain
+                  ? `You are an expert Agile coach reviewing data from the "${safeToolName}" tool. Be specific and cite values.`
+                  : undefined,
               signal: controller.signal,
               onChunk: (chunk) => {
                 if (firstChunkAt === null) {
@@ -335,27 +403,37 @@ export default function AiRunPanel({
         },
         { signal: controller.signal }
       );
-      const { stopped, ...tokens } = result;
-      const answered = accumulated.trim() !== "";
-      setUsage(tokens);
+      const { inputTokens: usedIn, outputTokens: usedOut, ending } = result;
+      setUsage({ inputTokens: usedIn, outputTokens: usedOut });
       setTotalMs(Math.round(performance.now() - startedAt));
-      if (answered) {
-        if (stopped) setCutNotice(cutAnswerText(stopped, maxOutputTokens));
-        // Fire the onResult hook on successful completion only. Wrapped in a
-        // try so a buggy parent callback can't break the panel's state.
-        try {
-          onResultRef.current?.({
-            text: accumulated,
-            usage: tokens,
-            ...(stopped ? { cut: true } : {}),
-          });
-        } catch {
-          /* swallow — the run itself succeeded */
-        }
+      const note = endingNote(ending, {
+        hasText: accumulated.trim().length > 0,
+        provider: PROVIDER_META[providerId].name,
+        limit: outputLimitFor(providerId, modelId, maxOutputTokens),
+        userLimit: maxOutputTokens,
+      });
+      setEndNote(note);
+      const answeredBy = answeringModel(modelId, result.model);
+      const cost = runCost(providerId, answeredBy.model, result);
+      setAnswer({ ...answeredBy, ...cost });
+      // Fire the onResult hook on successful completion only. Wrapped in a
+      // try so a buggy parent callback can't break the panel's state.
+      try {
+        onResultRef.current?.({
+          text: accumulated,
+          prompt,
+          usage: { inputTokens: usedIn, outputTokens: usedOut },
+          ending,
+          ...(note ? { note: note.fact } : {}),
+          ...answeredBy,
+        });
+      } catch {
+        /* swallow — the run itself succeeded */
       }
-      // Auto-log spend into token-cost-tracker. Every BYOK run anywhere in
-      // the app produces a TokenSpend row, so the cost dashboard reflects
-      // real usage without the user having to log anything manually.
+      // Auto-log spend into token-cost-tracker. Every finished BYOK run of
+      // this panel produces a TokenSpend row, so the cost dashboard reflects
+      // real usage without the user having to log anything manually. The
+      // checks in lib/kudos/llm don't come through here and leave none.
       //
       // Done OUTSIDE the React render loop via `getState().upsertTokenSpend`
       // so we don't subscribe AiRunPanel to the workspace store (which
@@ -366,32 +444,27 @@ export default function AiRunPanel({
         // Some adapters return -1 for tokens when the final SSE event
         // lacks a usage payload (Gemini and OpenAI in certain stream
         // shapes). Persisting -1 would yield a NEGATIVE cost row and
-        // silently understate the 30-day rollup in token-cost-tracker.
-        // Clamp to 0 so the spend row reads honestly: "unknown tokens,
-        // $0 estimated" rather than "phantom credit applied".
+        // silently understate the 30-day rollup in token-cost-tracker, so
+        // the row gets 0. `runCost` marks a cost that isn't known, for want
+        // of the tokens or of a price, so it doesn't pass for a free run.
         const inputTokens = Math.max(0, result.inputTokens);
         const outputTokens = Math.max(0, result.outputTokens);
-        const actualCost = Math.max(
-          0,
-          estimateCostUsd(providerId, modelId, inputTokens, outputTokens)
-        );
-        const feature = toolName?.trim() ? `BYOK: ${toolName.trim()}` : "BYOK: AI Run";
+        const feature = RUN_PREFIX + (toolName?.trim() || "AI Run");
         useWorkspaceStore.getState().upsertTokenSpend({
           id: crypto.randomUUID(),
           feature,
-          // Use the actual provider model id (gpt-5-mini, claude-haiku-4-7,
+          // The id of the model that answered (gpt-6-luna, claude-haiku-5-5,
           // etc.) so future analytics line up against MODELS_BY_PROVIDER.
-          model: modelId,
+          model: answeredBy.model,
+          ...(answeredBy.requestedModel ? { requestedModel: answeredBy.requestedModel } : {}),
           date: todayLocalISO(),
           inputTokens,
           outputTokens,
-          costUsd: actualCost,
+          ...cost,
         });
       } catch {
         /* spend recording is best-effort */
       }
-      // After the spend row: an answer that never came was still paid for.
-      if (!answered) throw new Error(noAnswerText(stopped, maxOutputTokens));
     } catch (err) {
       // AbortError is expected when the user hits Stop — don't surface it
       // as a red error toast. Also check the signal directly: an aborted
@@ -401,11 +474,15 @@ export default function AiRunPanel({
       if ((isLlmError(err) && err.code === "abort") || controller.signal.aborted) {
         // already torn down via the abort signal
       } else if (accumulated.trim() !== "") {
-        // The connection dropped part way: what came stays on screen, as cut.
-        setCutNotice(STOPPED_EARLY);
+        setEndNote(DROPPED);
       } else {
-        const message = describeError(err);
+        const code = isLlmError(err) ? err.code : null;
+        const message =
+          code === "model"
+            ? `${modelRefusedText(providerId, modelId)} Pick another model in AI settings.`
+            : describeError(err);
         setError(message);
+        setErrorInSettings(code === "model" || code === "auth" || code === "limit");
         toast.error(`AI run failed: ${message}`);
       }
     } finally {
@@ -429,6 +506,7 @@ export default function AiRunPanel({
     providerOverride,
     prompt,
     toolName,
+    plain,
     maxOutputTokens,
   ]);
 
@@ -486,8 +564,10 @@ export default function AiRunPanel({
             <>~{inputTokens.toLocaleString()} in · your gateway</>
           ) : (
             <>
-              ~{inputTokens.toLocaleString()} in · {formatCostUsd(estIn)} +{" "}
-              {formatCostUsd(estMaxOut)} max out
+              ~{inputTokens.toLocaleString()} in ·{" "}
+              {estIn === null || estMaxOut === null
+                ? "price unknown"
+                : `${formatCostUsd(estIn)} + ${formatCostUsd(estMaxOut)} max out`}
             </>
           )}
         </div>
@@ -546,9 +626,15 @@ export default function AiRunPanel({
         <span role="status" className="sr-only">
           {running
             ? "Generating response"
-            : text && !error
-              ? `Response ready${cutNotice ? `. ${cutNotice}` : ""}`
-              : ""}
+            : error
+              ? ""
+              : endNote
+                ? endNote.announce
+                : text
+                  ? answer?.requestedModel
+                    ? `Response ready, answered by ${answer.model}`
+                    : "Response ready"
+                  : ""}
         </span>
       </div>
 
@@ -565,7 +651,19 @@ export default function AiRunPanel({
           {error ? (
             <div className="flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span className="min-w-0">{error}</span>
+              <div className="flex min-w-0 flex-col items-start gap-2 break-words">
+                <span>{error}</span>
+                {errorInSettings && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={active.openSettings}
+                    className="border-border text-text"
+                  >
+                    Open AI settings
+                  </Button>
+                )}
+              </div>
             </div>
           ) : (
             text
@@ -573,13 +671,32 @@ export default function AiRunPanel({
         </div>
       )}
 
-      {cutNotice && !running && <p className="text-xs text-sub">{cutNotice}</p>}
+      {endNote && !running && !error && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-text">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
+          <p className="min-w-0">
+            {endNote.fact} {endNote.advice}
+          </p>
+          {endNote.inSettings && (
+            <Button size="sm" variant="outline" onClick={active.openSettings}>
+              Open AI settings
+            </Button>
+          )}
+        </div>
+      )}
 
-      {usage && usage.inputTokens >= 0 && usage.outputTokens >= 0 && providerId && modelId && (
+      {answer?.requestedModel && !running && !error && (
+        <p className="text-xs text-text [overflow-wrap:anywhere]">
+          Answered by {answer.model}. You asked for {answer.requestedModel}.
+        </p>
+      )}
+
+      {usage && answer && usage.inputTokens >= 0 && usage.outputTokens >= 0 && providerId && (
         <div className="text-xs text-sub font-mono text-right">
           Used {usage.inputTokens.toLocaleString()} in / {usage.outputTokens.toLocaleString()} out ·{" "}
-          {formatCostUsd(
-            estimateCostUsd(providerId, modelId, usage.inputTokens, usage.outputTokens)
+          {answer.costUnknown ? "cost unknown" : formatCostUsd(answer.costUsd)}
+          {!answer.costUnknown && pricesAreOld(providerId) && (
+            <> · prices checked on {longDate(PRICE_LISTS[providerId].checkedOn)}</>
           )}
           {ttftMs !== null && totalMs !== null && (
             <>
@@ -587,43 +704,15 @@ export default function AiRunPanel({
               · TTFT {ttftMs}ms · total {totalMs}ms
             </>
           )}
+          {answer.modelVersion && <> · {answer.modelVersion}</>}
         </div>
       )}
     </div>
   );
 }
 
-const STOPPED_EARLY = "The answer stopped early. Run it again for the rest.";
-
-/** How to get past the output limit; nothing once it is as high as it goes. */
-const raiseLimit = (limit: number) =>
-  limit < MAX_OUTPUT_TOKENS ? " Raise Max output tokens per call in AI settings." : "";
-
-/** What to say under an answer that isn't whole. */
-function cutAnswerText(stopped: LlmStopReason, limit: number): string {
-  switch (stopped) {
-    case "limit":
-      return `The answer was cut off at the limit of ${limit.toLocaleString()} tokens.${raiseLimit(limit)}`;
-    case "declined":
-      return "The provider's content filter stopped this answer before its end.";
-    case "interrupted":
-      return STOPPED_EARLY;
-  }
-}
-
-/** What to say when a run ended without a word of an answer. */
-function noAnswerText(stopped: LlmStopReason | undefined, limit: number): string {
-  switch (stopped) {
-    case "limit":
-      return `The model used its whole limit of ${limit.toLocaleString()} tokens before it answered.${raiseLimit(limit)}`;
-    case "declined":
-      return "The provider declined to answer this prompt.";
-    case "interrupted":
-      return "The provider broke off before it answered. Run it again.";
-    default:
-      return "The AI sent back an empty answer. Run it again.";
-  }
-}
+/** For an answer that a dropped connection broke off: what came stays on screen. */
+const DROPPED = endingNote("stopped", { hasText: true, provider: "", limit: 0, userLimit: 0 });
 
 function describeError(err: unknown): string {
   if (isLlmError(err)) {
@@ -640,6 +729,8 @@ function describeError(err: unknown): string {
         return err.status ? `Provider returned HTTP ${err.status}` : "Network error";
       case "abort":
         return "Aborted";
+      case "limit":
+        return `The provider refused a limit of ${err.limit.toLocaleString("en-US")} output tokens for this model. Lower it in AI settings and run again.`;
     }
   }
   if (err instanceof Error) return err.message.slice(0, 200);

@@ -41,8 +41,9 @@ import {
   MOSCOW_MEANING,
   MOSCOW_PRIORITY,
   MUST_BUDGET_SHARE,
-  moscowEffort,
+  moscowSizes,
   mustBudget,
+  type MoscowBudgetEntry,
   type MoscowBucket,
 } from "@/lib/prioritization/methods/moscow";
 import { toChoice } from "@/lib/prioritization/methods/fields";
@@ -85,7 +86,7 @@ const MoscowFieldsSchema = z.object({
     .min(0)
     .optional()
     .describe(
-      "Optional effort for the Must budget, for an item not on the backlog (a linked item's WSJF job size counts instead)"
+      "Optional effort in points for the Must budget. A linked item's WSJF job size counts instead once every item with a size has one, and while the row has no effort"
     ),
 });
 
@@ -97,7 +98,7 @@ const MoscowPersistFieldsSchema = MoscowFieldsSchema.extend({
     .nullable()
     .optional()
     .describe(
-      "Optional effort for the Must budget, for an item not on the backlog (a linked item's WSJF job size counts instead). Left out, an existing row keeps its effort; null clears it."
+      "Optional effort in points for the Must budget. A linked item's WSJF job size counts instead once every item with a size has one, and while the row has no effort. Left out, an existing row keeps its effort; null clears it."
     ),
 });
 
@@ -172,14 +173,14 @@ function groupByCategory(rows: readonly PrioritizationItem[], items: readonly Ba
     wont: [],
     unsorted: [],
   };
-  const entries: { bucket: CategoryId | null; effort: number | null }[] = [];
+  const entries: MoscowBudgetEntry[] = [];
   for (const row of rows) {
     const item = linkedItem(row, items);
     const fields = readThrough(row, item);
     const bucket = toChoice(MOSCOW_BUCKETS, MOSCOW.read(fields).bucket) ?? null;
     // The legacy mark is bookkeeping, not a field (as the page's export).
     grouped[bucket ?? "unsorted"].push({ ...row, fields: withoutLegacyMark(fields) });
-    entries.push({ bucket, effort: moscowEffort(fields, item) });
+    entries.push({ bucket, ...moscowSizes(fields, item) });
   }
   // Sort each bucket newest-first; ties keep insertion order (stable
   // sort). Agents fetching the list usually want "what did I just add"
@@ -187,8 +188,8 @@ function groupByCategory(rows: readonly PrioritizationItem[], items: readonly Ba
   for (const c of [...MOSCOW_BUCKETS, "unsorted"] as const) {
     grouped[c].sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
   }
-  // The registry's budget, as the page reads it: unsizedMusts and the
-  // share's bound included.
+  // The registry's budget, as the page reads it: unsizedMusts, the scale
+  // it counts in and the share's bound included.
   return {
     ...grouped,
     total: rows.length,
@@ -213,7 +214,7 @@ registry.register({
   // the budget, its bound and when to advise moving Musts down come first;
   // the stored rows' shape and their order after.
   description:
-    "List the workspace's MoSCoW scope items, grouped by bucket: { must, should, could, wont, unsorted, total, budget }; a row with no (or an unknown) bucket is under unsorted, never Must. budget = { mustEffort, plannedEffort, share, over, excess, sized, unsized, unsizedMusts, bound, limit }: Musts should take at most about 60% of the Must+Should+Could effort (a linked item's job size, else the row's effort); share is null below 3 sized items. The share counts sized items only; unsizedMusts counts the Musts with no effort (with every Must unsized it can't be judged at all). bound says what sizing the rest can do: final (nothing: all sized, or the share already sits at 0 or 1, where the unsized ones would push it), lower (only Musts unsized: the share can only rise, so over stays over), upper (only Shoulds or Coulds unsized: it can only fall, so inside stays inside), provisional (both: either way). Advise moving Musts down only when over with bound final or lower. The groups hold the stored rows (not the {values, score, rank} rows other methods list): the bucket is fields.bucket, and a row linked to a backlog item takes it from the item, while fields.effort is the row's own. Each group is sorted by recency (newest first). Filtered to framework='moscow' so other prioritization frameworks (WSJF, RICE…) don't leak through.",
+    "List the MoSCoW scope items by bucket: { must, should, could, wont, unsorted, total, budget }; no (or an unknown) bucket is unsorted, never Must. budget: Musts should take at most about 60% (limit) of the Must+Should+Could effort. share is null below 3 sized items. It counts sized items only, by scale: jobSize (every one has a backlog job size), effort (every one has points) or mixed. bound says what sizing the rest can do: final (nothing: all sized, or stuck at 0 or 1), lower (only Musts unsized: the share can only rise, so over stays over), upper (only Shoulds or Coulds unsized: it can only fall, so inside stays inside), provisional (both, or scale mixed: either way). Advise moving Musts down only when over with bound final or lower. When mixed, first ask for points on the byJobSize items or a job size on the noJobSize ones, whichever are fewer. With every Must unsized (unsizedMusts) the budget can't be judged at all. If typedShare (by the rows' own points) is on the other side of the limit, say so. typedShare is null unless scale is jobSize and every sized item has points too; job sizes stop at 20, so one very big item can count for too little. budget also has { mustEffort, plannedEffort, over, excess, sized, unsized }. The groups hold the stored rows (not the {values, score, rank} rows other methods list): the bucket is fields.bucket, and a row linked to a backlog item takes it from the item, while fields.effort is the row's own. Each group is sorted by recency (newest first). Filtered to framework='moscow' so other prioritization frameworks (WSJF, RICE…) don't leak through.",
   paramsSchema: z.object({}),
   handler: async () => listItems(clientStore()),
   mcpHandler: async (_params, ctx) => listItems(serverStore(ctx.userId)),

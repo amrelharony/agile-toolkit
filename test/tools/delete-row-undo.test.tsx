@@ -347,12 +347,12 @@ describe("a deleted row can be brought back", () => {
 
   it("in Model Migration: a step at its old place, ticked as it was", async () => {
     render(<ModelMigrationClient />);
-    press("Run eval suite on candidate model");
+    press("Run the eval suite on the new model with today's prompt");
     const steps = () => state().modelMigrations![0].steps;
     const before = steps();
-    press("Remove step Run eval suite on candidate model");
+    press("Remove step Run the eval suite on the new model with today's prompt");
     expect(steps()).toHaveLength(before.length - 1);
-    expect(said()).toBe("Deleted “Run eval suite on candidate model”");
+    expect(said()).toMatch(/^Deleted “Run the eval suite on the new model/);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: `Remove step ${before[2].text}` })).toHaveFocus()
     );

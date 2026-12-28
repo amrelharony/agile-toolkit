@@ -10,6 +10,7 @@
  */
 
 import type { Release } from "@/lib/stores/workspace-types";
+import { movePlan } from "@/lib/releases/plans";
 import { isIsoDate } from "@/lib/sprints/calendar";
 import { editedOver } from "@/lib/utils/edited-over";
 import type { FormErrors, Validation } from "@/lib/utils/form";
@@ -25,6 +26,8 @@ export interface ReleaseDraft {
   /** "YYYY-MM-DD", or "" until picked. */
   plannedDate: string;
   description: string;
+  /** The release it was an unplanned fix for, "" for none. Asked once it has gone out. */
+  fixes: string;
 }
 
 export type ReleaseField = keyof ReleaseDraft;
@@ -33,9 +36,15 @@ export interface ReleaseValues {
   name: string;
   plannedDate: string;
   description?: string;
+  fixes?: string;
 }
 
-export const EMPTY_RELEASE: ReleaseDraft = { name: "", plannedDate: "", description: "" };
+export const EMPTY_RELEASE: ReleaseDraft = {
+  name: "",
+  plannedDate: "",
+  description: "",
+  fixes: "",
+};
 
 /** One line, trimmed: pasted line breaks become spaces. */
 const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ").trim();
@@ -56,7 +65,12 @@ export function validateRelease(d: ReleaseDraft): Validation<ReleaseValues, Rele
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,
-    values: { name, plannedDate: d.plannedDate, ...(description ? { description } : {}) },
+    values: {
+      name,
+      plannedDate: d.plannedDate,
+      ...(description ? { description } : {}),
+      ...(d.fixes ? { fixes: d.fixes } : {}),
+    },
   };
 }
 
@@ -66,6 +80,7 @@ export function draftFrom(r: Release): ReleaseDraft {
     name: typeof r.name === "string" ? r.name : "",
     plannedDate: isIsoDate(r.plannedDate) ? r.plannedDate.slice(0, 10) : "",
     description: r.description ?? "",
+    fixes: r.fixes ?? "",
   };
 }
 
@@ -75,34 +90,45 @@ export function draftFrom(r: Release): ReleaseDraft {
  * a date that another tab had changed since.
  */
 export function editedRelease(now: Release, opened: ReleaseDraft, v: ReleaseValues): ReleaseValues {
-  const { description, ...rest } = editedOver<ReleaseDraft>(draftFrom(now), opened, {
+  const { description, fixes, ...rest } = editedOver<ReleaseDraft>(draftFrom(now), opened, {
     ...v,
     description: v.description ?? "",
+    fixes: v.fixes ?? "",
   });
-  return description ? { ...rest, description } : rest;
+  return { ...rest, ...(description ? { description } : {}), ...(fixes ? { fixes } : {}) };
 }
 
-/** A new release in planning, every gate open. */
-export function newRelease(v: ReleaseValues, id: string): Release {
-  return { id, status: "planning", gates: {}, ...v };
+/** A new release in planning, every gate open, its first plan dated `today`. */
+export function newRelease(v: ReleaseValues, id: string, today: string): Release {
+  return {
+    id,
+    status: "planning",
+    gates: {},
+    ...v,
+    plans: movePlan({ plannedDate: "", plans: [] }, v.plannedDate, today),
+  };
 }
 
-/** `r` with the editor's values; unchanged: the same object. */
-export function applyRelease(r: Release, v: ReleaseValues): Release {
+/** `r` with the editor's values, a new planned date logged on `today`; unchanged: the same object. */
+export function applyRelease(r: Release, v: ReleaseValues, today: string): Release {
   if (
     r.name === v.name &&
     r.plannedDate === v.plannedDate &&
-    (r.description ?? "") === (v.description ?? "")
+    (r.description ?? "") === (v.description ?? "") &&
+    (r.fixes ?? "") === (v.fixes ?? "")
   ) {
     return r;
   }
-  const { description, ...rest } = r;
+  const { description, fixes, ...rest } = r;
   void description;
+  void fixes;
   return {
     ...rest,
     name: v.name,
     plannedDate: v.plannedDate,
+    ...(r.plannedDate !== v.plannedDate ? { plans: movePlan(r, v.plannedDate, today) } : {}),
     ...(v.description ? { description: v.description } : {}),
+    ...(v.fixes ? { fixes: v.fixes } : {}),
   };
 }
 

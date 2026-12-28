@@ -1,4 +1,4 @@
-import type { Workspace } from "../stores/workspace-types";
+import type { Sprint, Workspace } from "../stores/workspace-types";
 import type { HistoryEvent } from "../history/types";
 
 export type Confidence = "low" | "medium" | "high";
@@ -6,25 +6,34 @@ export type Confidence = "low" | "medium" | "high";
 export interface PredictedValue<T> {
   value: T;
   confidence: Confidence;
-  source: string;       // human-readable: "Holt forecast over 6 sprints"
+  source: string; // human-readable: "Holt forecast over 6 sprints"
   ciLow?: T;
   ciHigh?: T;
 }
 
-export type PredictResult<T> = PredictedValue<T> | { value: T; confidence: "none"; source?: string };
+export type PredictResult<T> =
+  | PredictedValue<T>
+  | { value: T; confidence: "none"; source?: string };
 
 export interface PredictionContext {
   workspace: Workspace;
   history: HistoryEvent[];
+  /** The sprint the field belongs to, when it sits on one sprint's settings. */
+  sprint?: Sprint;
 }
 
 export type Predictor<T> = (ctx: PredictionContext) => PredictResult<T>;
 
-interface RegistryKey { toolId: string; field: string }
+interface RegistryKey {
+  toolId: string;
+  field: string;
+}
 
 const predictors = new Map<string, Predictor<unknown>>();
 
-function keyOf(k: RegistryKey): string { return `${k.toolId}:${k.field}`; }
+function keyOf(k: RegistryKey): string {
+  return `${k.toolId}:${k.field}`;
+}
 
 /**
  * Register a predictor for a (toolId, field) pair. Called once at app boot

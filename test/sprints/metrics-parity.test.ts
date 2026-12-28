@@ -55,20 +55,21 @@ describe("sprint status", () => {
       idealRemainingNow: number;
       gap: number;
       onTrack: boolean;
-      projectedCompletionDay: number | null;
-      willFinishOnTime: boolean;
     };
     expect(status.lengthDays).toBe(10);
     expect(status.idealRemaining).toBe(mcp.idealRemainingNow);
     expect(status.gap).toBe(mcp.gap);
     expect(status.onTrack).toBe(mcp.onTrack);
-    expect(status.projectedFinishDay).toBe(mcp.projectedCompletionDay);
-    expect(status.willFinishOnTime).toBe(mcp.willFinishOnTime);
+    // Without dates the action knows no day before its first reading, so its
+    // finish isn't this one; with the sprint's dates it is (below).
   });
 
   it("on the team's working days, matches tool.burndown.compute given the sprint's dates", async () => {
-    const status = sprintStatus(SPRINT, SERIES, { calendar: DEFAULT_CALENDAR });
-    const d = denseSeries(SPRINT, SERIES);
+    // Every day logged: the action has no way to say that one wasn't.
+    const days = [40, 37, 36, 35, 31].map((remaining, day) => ({ day, remaining }));
+    const series: SprintSeries = { id: "s1", days };
+    const status = sprintStatus(SPRINT, series, { calendar: DEFAULT_CALENDAR });
+    const d = denseSeries(SPRINT, series);
     const mcp = (await registry.get("tool.burndown.compute")!.handler(
       {
         totalPoints: SPRINT.pointsPlanned,

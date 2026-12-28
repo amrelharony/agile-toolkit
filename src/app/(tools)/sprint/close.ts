@@ -28,8 +28,10 @@ export interface ClosedSprint {
   movedTo?: Sprint;
   /** The next sprint, when closing created it. */
   created?: Sprint;
-  /** Stories that left the sprint (0 when they wait in Sprint Planning). */
+  /** Unfinished stories that left the sprint (0 when they wait in Sprint Planning). */
   moved: number;
+  /** Done stories sent back to the backlog for missing the Definition of Done. */
+  sentBack: number;
   /**
    * Record the team's answer to "Did we meet the sprint goal?" as part of
    * this close, on the sprint's goal document (the field the Sprint Goal
@@ -47,8 +49,20 @@ export interface ClosedSprint {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** What happens to the unfinished stories, in words, for the close toast. */
+/** What happens to the stories the close moves, in words, for its toast. */
 export function carryOverLine(plan: CarryOverPlan | undefined): string | undefined {
+  const back = plan?.sendBack?.length ?? 0;
+  const lines = [
+    unfinishedLine(plan),
+    back > 0
+      ? `${plural(back, "done story", "done stories")} went back to the backlog to meet the Definition of Done.`
+      : undefined,
+  ].filter(Boolean);
+  return lines.length > 0 ? lines.join(" ") : undefined;
+}
+
+/** Where the unfinished stories go, in words. */
+function unfinishedLine(plan: CarryOverPlan | undefined): string | undefined {
   const n = plan?.stories.length ?? 0;
   if (!plan || n === 0) return undefined;
   const stories = plural(n, "unfinished story", "unfinished stories");
@@ -68,8 +82,9 @@ export function carryOverLine(plan: CarryOverPlan | undefined): string | undefin
  * Close sprint `id` with `pointsCompleted` and carry its unfinished stories
  * over as `plan` says. The stories are read from the store as they are now
  * (one done since the dialog opened stays put). "Next sprint" uses the
- * planned sprint if it still exists, else creates the new one. Returns null
- * when the sprint is gone.
+ * planned sprint if it still exists, else creates the new one. Done stories
+ * the plan sends back (`sendBack`) leave the sprint for the backlog, not
+ * done any more. Returns null when the sprint is gone.
  */
 export function closeSprint(
   id: string,
@@ -82,6 +97,10 @@ export function closeSprint(
   const listed = new Set((plan?.stories ?? []).map((s) => s.id));
   const stories: Story[] = ws.stories.filter(
     (s) => listed.has(s.id) && s.sprintId === id && s.status !== "done"
+  );
+  const returned = new Set((plan?.sendBack ?? []).map((s) => s.id));
+  const undone = ws.stories.filter(
+    (s) => returned.has(s.id) && s.sprintId === id && s.status === "done"
   );
 
   const sprint = updateSprint(id, { status: "completed", pointsCompleted }) ?? before;
@@ -105,14 +124,18 @@ export function closeSprint(
     }
   }
   const moved = movedTo || plan?.target === "backlog" ? stories.length : 0;
+  for (const s of undone) {
+    setStorySprint(s.id, undefined, { carriedOver: true });
+    placeStory(liveWriter, s.id, undefined, "backlog");
+  }
   // As the store holds them now, for the Undo to tell what was changed since.
   const stored = (sprintId: string | undefined) =>
     useWorkspaceStore.getState().sprints.find((s) => s.id === sprintId);
   const savedSprint = stored(id) ?? sprint;
   const savedNext = stored(created?.id);
-  const undoMove = undoOfMove(liveWriter, moved > 0 ? stories : []);
+  const undoMove = undoOfMove(liveWriter, [...(moved > 0 ? stories : []), ...undone]);
 
-  let undone = false;
+  let reverted = false;
   // The answer the goal held before this close recorded one (usually none),
   // whether the goal document existed then or was made for the answer, and
   // the document as the answer last wrote it.
@@ -127,8 +150,9 @@ export function closeSprint(
     ...(movedTo ? { movedTo } : {}),
     ...(created ? { created } : {}),
     moved,
+    sentBack: undone.length,
     answerGoal: (values) => {
-      if (undone) return;
+      if (reverted) return;
       const now = useWorkspaceStore.getState();
       const current = now.sprints.find((s) => s.id === id);
       if (!current) return;
@@ -142,7 +166,7 @@ export function closeSprint(
       now.upsertSprintGoal(written);
     },
     revert: () => {
-      undone = true;
+      reverted = true;
       // Removed since: its stories have nowhere to go back to.
       const open = stored(id);
       if (!open) {

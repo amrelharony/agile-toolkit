@@ -41,6 +41,7 @@ import {
   clusterImpediment,
   clusterKey,
   clusterSideOf,
+  clustersToRaise,
   lastDays,
   openImpedimentFor,
   readBlockers,
@@ -451,52 +452,50 @@ export function BlockersSection({
 
             {read.pareto.clusters.length > 0 && (
               <ul className="space-y-2" aria-label="Clusters to raise">
-                {read.pareto.clusters
-                  .filter((c) => c.vital)
-                  .map((c) => {
-                    const open = openImpedimentFor(impediments, c.cluster);
-                    return (
-                      <li key={c.cluster} className="flex flex-wrap items-center gap-2 text-sm">
-                        <span className="min-w-0 break-words text-text">
-                          {c.cluster}{" "}
-                          <span className="text-xs text-sub">
-                            ({SIDE_LABEL[c.side].toLowerCase()}
-                            {byDays ? `, ${days(c.blockedDays)}` : `, ${c.impediments} raised`})
-                          </span>
+                {clustersToRaise(read.pareto).map((c) => {
+                  const open = openImpedimentFor(impediments, c.cluster);
+                  return (
+                    <li key={c.cluster} className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="min-w-0 break-words text-text">
+                        {c.cluster}{" "}
+                        <span className="text-xs text-sub">
+                          ({SIDE_LABEL[c.side].toLowerCase()}
+                          {byDays ? `, ${days(c.blockedDays)}` : `, ${c.impediments} raised`})
                         </span>
-                        {open && onShowImpediment ? (
-                          <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-sub">
-                            Raised as
-                            <Button
-                              type="button"
-                              variant="link"
-                              size="sm"
-                              className="h-auto max-w-full whitespace-normal px-1 text-left [overflow-wrap:anywhere] md-fine:h-auto"
-                              aria-label={`Open “${open.title}”`}
-                              data-raised={open.id}
-                              onClick={() => onShowImpediment(open.id)}
-                            >
-                              “{open.title}”
-                            </Button>
-                          </span>
-                        ) : open ? (
-                          <span className="min-w-0 text-xs text-sub">Raised as “{open.title}”</span>
-                        ) : (
-                          // A long cluster name wraps inside the button: it never pushes a phone sideways.
+                      </span>
+                      {open && onShowImpediment ? (
+                        <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-sub">
+                          Raised as
                           <Button
                             type="button"
-                            variant="outline"
+                            variant="link"
                             size="sm"
-                            className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
-                            onClick={() => raise(c.cluster)}
+                            className="h-auto max-w-full whitespace-normal px-1 text-left [overflow-wrap:anywhere] md-fine:h-auto"
+                            aria-label={`Open “${open.title}”`}
+                            data-raised={open.id}
+                            onClick={() => onShowImpediment(open.id)}
                           >
-                            <Plus aria-hidden="true" />
-                            Raise “{c.cluster}” as an impediment
+                            “{open.title}”
                           </Button>
-                        )}
-                      </li>
-                    );
-                  })}
+                        </span>
+                      ) : open ? (
+                        <span className="min-w-0 text-xs text-sub">Raised as “{open.title}”</span>
+                      ) : (
+                        // A long cluster name wraps inside the button: it never pushes a phone sideways.
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
+                          onClick={() => raise(c.cluster)}
+                        >
+                          <Plus aria-hidden="true" />
+                          Raise “{c.cluster}” as an impediment
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
 

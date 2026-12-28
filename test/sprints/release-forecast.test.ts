@@ -67,12 +67,13 @@ describe("simulateRelease with decimal velocities (CALC-01)", () => {
   });
 
   it("keeps the page's chance and its P85 promise in step", () => {
-    // 10 sprints of 14 days from 5 Jan end on 25 May.
+    // 10 sprints of 14 days from 5 Jan end on Sunday 24 May, their work on Friday the 22nd.
     const p = plan(101, [10.1, 10.1, 10.1, 10.1], "2026-05-25");
     expect(p.rows.map((r) => r.sprints)).toEqual([10, 10, 10, 10]);
     expect(p.target).toMatchObject({ sprints: 10, chance: 1, deliverable: { p85: 101 } });
-    // A day earlier, 9 sprints fit: no run finishes.
-    expect(plan(101, [10.1, 10.1, 10.1, 10.1], "2026-05-24").target?.chance).toBe(0);
+    expect(plan(101, [10.1, 10.1, 10.1, 10.1], "2026-05-22").target?.chance).toBe(1);
+    // A day before that Friday 9 sprints fit: no run finishes.
+    expect(plan(101, [10.1, 10.1, 10.1, 10.1], "2026-05-21").target?.chance).toBe(0);
   });
 
   it("gives the forecast action the same sprints", () => {

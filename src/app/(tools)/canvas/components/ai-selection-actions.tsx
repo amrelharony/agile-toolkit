@@ -258,6 +258,8 @@ export function AiSelectionActions({
             runTrigger={runTrigger}
             compact
             onResult={({ text }) => {
+              // The panel says why there is no answer.
+              if (!text.trim()) return;
               if (armed === "translate" || armed === "rewrite") {
                 const parsed = extractJson<Record<string, string>>(text, "{");
                 setUnread(!parsed);

@@ -25,6 +25,7 @@ import type { AssessmentRound } from "@/lib/stores/workspace-types";
 import {
   CONFLICT_QUESTIONS,
   conflictLevel,
+  conflictScore,
   conflictTrendLine,
   previousView,
 } from "@/lib/team-assessments/conflict";
@@ -48,7 +49,7 @@ export function conflictViewReading(
   view: AssessmentRound,
   views: readonly AssessmentRound[]
 ) {
-  const score = scoreRound(inst, view);
+  const score = conflictScore(inst, scoreRound(inst, view));
   const verdict = verdictLine(inst, score);
   const level = conflictLevel(inst, score);
   const before = previousView(view, views);
@@ -194,6 +195,9 @@ function ConflictView({
         <p className="break-words text-base font-medium text-text" data-testid="conflict-verdict">
           {reading.verdict.text}
         </p>
+        {reading.verdict.note && (
+          <p className="break-words text-sm text-warning">{reading.verdict.note}</p>
+        )}
         {reading.trend && <p className="text-sm text-text">{reading.trend}</p>}
       </div>
       <AssessmentResults instrument={instrument} score={reading.score} label={view.name} self />

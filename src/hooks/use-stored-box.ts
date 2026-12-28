@@ -6,7 +6,9 @@ import { useEffect, useRef, useState } from "react";
  * another tab. A box nobody typed in follows what is stored; without that,
  * Save wrote the first fix's day back over the second's.
  */
-export function useStoredBox<T extends string | boolean>(stored: T): [T, (value: T) => void] {
+export function useStoredBox<T extends string | boolean | null>(
+  stored: T
+): [T, (value: T) => void] {
   const [value, setValue] = useState<T>(stored);
   const shown = useRef(stored);
   useEffect(() => {

@@ -268,6 +268,28 @@ describe("Undo takes back only its own change", () => {
     undo("Reopened");
     expect(stored(before.id)).toEqual(before);
   });
+
+  it("undoing a reopen puts back the dates it was planned for and the release it fixed", () => {
+    const first = shipped({ id: "r0", name: "v0" });
+    const plannedDate = on(-12);
+    const before = shipped({
+      status: "rolled_back",
+      rolledBackAt: on(-9),
+      plannedDate,
+      plans: [
+        { date: on(-30), on: on(-40) },
+        { date: plannedDate, on: on(-31) },
+      ],
+      fixes: "r0",
+    });
+    seed([before, first], STORIES);
+    renderPage();
+    fireEvent.click(within(card(before.name)).getByRole("button", { name: /^Reopen/ }));
+    expect(stored(before.id)).toMatchObject({ status: "planning", plans: [] });
+    expect(stored(before.id)).not.toHaveProperty("fixes");
+    undo("Reopened");
+    expect(stored(before.id)).toEqual(before);
+  });
 });
 
 describe("writing the notes", () => {

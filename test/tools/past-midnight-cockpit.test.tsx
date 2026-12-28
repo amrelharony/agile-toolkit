@@ -165,12 +165,15 @@ describe("a sprint without dates, its form left open past midnight", () => {
 });
 
 describe("the New sprint dialog left open past midnight", () => {
-  it("keeps what was typed when the suggested start moves on", () => {
+  it("keeps what was typed when the suggestions move on", () => {
     const props = { open: true, onOpenChange: () => {}, onCreated: () => {} };
-    const { rerender } = render(<NewSprintDialog {...props} defaultStart="2026-10-22" />);
+    const { rerender } = render(<NewSprintDialog {...props} defaultPoints={20} />);
     const dialog = within(screen.getByRole("dialog"));
     fireEvent.change(dialog.getByLabelText(/^Name/), { target: { value: "Checkout" } });
-    rerender(<NewSprintDialog {...props} defaultStart="2026-10-23" />);
+    const start = dialog.getByLabelText<HTMLInputElement>(/^First day/).value;
+    vi.setSystemTime(new Date(2026, 9, 23, 9));
+    rerender(<NewSprintDialog {...props} defaultPoints={25} />);
+    expect(dialog.getByLabelText(/^First day/)).toHaveValue(start);
     expect(dialog.getByLabelText(/^Name/)).toHaveValue("Checkout");
   });
 });

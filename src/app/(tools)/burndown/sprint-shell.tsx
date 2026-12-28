@@ -225,12 +225,13 @@ export function SprintSettings({
   const length = sprintLengthDays(sprint);
   const working = sprintWorkingDays(sprint, calendar);
   const start = sprint.startDate.slice(0, 10);
-  // The velocity forecast for the next sprint, offered while the field is
-  // empty (Tab accepts it).
+  // What a sprint of this one's working days is likely to finish, offered
+  // while the field is empty (Tab accepts it).
   const prediction = usePredictedDefault<number>(
     "velocity",
     "nextSprintPlan",
-    sprint.pointsPlanned
+    sprint.pointsPlanned,
+    sprint
   );
 
   const commitPoints = (raw: string | number) => {
@@ -495,7 +496,6 @@ export function SprintToolShell({
       open={creating}
       onOpenChange={setCreating}
       defaultName={nextSprintName(sprints)}
-      defaultLengthDays={cadence.sprintLengthDays}
       onCreated={(sprint) => {
         select(sprint.id);
         showPreview(false);

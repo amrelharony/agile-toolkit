@@ -29,7 +29,7 @@ import {
   type Sprint,
   type Story,
 } from "@/lib/stores/workspace-types";
-import { weeklyReadings } from "@/lib/flow/weekly-readings";
+import { readingGap, weeklyReadings } from "@/lib/flow/weekly-readings";
 import { xmrLimits } from "@/lib/analytics/control-chart";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import {
@@ -227,7 +227,7 @@ registry.register({
   name: "compute",
   category: "read",
   description:
-    "Compute flow metrics from a CFD series the agent passes. Params: wip[] (in-progress count per point) and done[] (CUMULATIVE completed count per point), oldest first, equal length; dates? (YYYY-MM-DD per point, same length) so throughput is per elapsed day between uneven dates (without dates the points are taken as consecutive days). Returns {days (points), elapsedDays, avgWip, throughputPerDay, littlesLawCycleTimeDays (avgWip ÷ throughput; null without throughput), leadTimeDays (littlesLawCycleTimeDays + 1: the page's reading for WIP counted at the end of each day, where a same-day item is 1 day, as list_state's littlesLawDays; null without throughput), wipControlLimits {centerLine, ucl, lcl} | null, wipStable (every weekly count within the limits) | null}. As on the page: avgWip, throughput and Little's Law are null below 3 points; the control limits and wipStable read one count a week, the last one included, and are null below 8 weekly counts (day-to-day WIP is too alike for control limits). Pure.",
+    "Compute flow metrics from a CFD series the agent passes. Params: wip[] (in-progress count per point) and done[] (CUMULATIVE completed count per point), oldest first, equal length; dates? (YYYY-MM-DD per point, same length) so throughput is per elapsed day between uneven dates (without dates the points are taken as consecutive days). Returns {days (points), elapsedDays, avgWip, throughputPerDay, littlesLawCycleTimeDays (avgWip ÷ throughput; null without throughput), leadTimeDays (littlesLawCycleTimeDays + 1: the page's reading for WIP counted at the end of each day, where a same-day item is 1 day, as list_state's littlesLawDays; null without throughput), wipControlLimits {centerLine, ucl, lcl} | null, wipStable (every count read within the limits) | null, readingsApartDays (the days between the counts those two read)}. As on the page: avgWip, throughput and Little's Law are null below 3 points; the control limits and wipStable read one count a week, or one every two leadTimeDays in whole weeks when items stay longer, the last one included, and are null below 8 such counts (closer together, counts hold the same items and an even board breaks the limits). Pure.",
   paramsSchema: z
     .object({
       wip: z
@@ -259,8 +259,9 @@ registry.register({
     const law = enough ? littlesLaw(points) : null;
     const numbers = dates.map(isoDayNumber).filter((d): d is number => d !== null);
     const elapsedDays = numbers.length >= 2 ? Math.max(...numbers) - Math.min(...numbers) : 0;
-    // One count a week, as the page's control chart reads them.
-    const weekly = weeklyReadings(points).map((x) => x.wip);
+    // One count a week, or further apart, as the page's control chart reads them.
+    const apart = readingGap(law && sameDayLeadTime(law.leadTimeDays));
+    const weekly = weeklyReadings(points, apart).map((x) => x.wip);
     const limits = enoughData(weekly.length, "changePoint") ? xmrLimits(weekly, true) : null;
     return {
       days: n,
@@ -277,6 +278,7 @@ registry.register({
           }
         : null,
       wipStable: limits ? weekly.every((v) => v >= limits.lcl && v <= limits.ucl) : null,
+      readingsApartDays: apart,
     };
   },
 });

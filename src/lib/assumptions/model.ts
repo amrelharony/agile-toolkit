@@ -1,9 +1,12 @@
 /**
  * Riskiest assumptions: which one to test first, and which are settled.
  *
- * An assumption is ranked by risk × (6 − evidence), the score the page,
- * the guide and the AI prompt have always shown (high risk with little
- * evidence first). A rating starts unset: an unrated assumption is never
+ * An assumption is ranked by its box in the matrix (Test first, Monitor,
+ * Defer, Solid), then by risk × (6 − evidence), the score the page, the
+ * guide and the AI prompt show. The score alone put a well-proven risk
+ * (5, evidence 4: 10) above one still to test (3, evidence 3: 9), so the
+ * page said to test what its own matrix said to monitor. Only an assumption
+ * in Test first is ever named to test. A rating starts unset: an unrated assumption is never
  * ranked or placed in the matrix, so nothing lands in "Test first" by a
  * default. One that is tested leaves the ranking: its own status says
  * validated or invalidated, or the hypothesis it was sent to has that
@@ -86,8 +89,8 @@ export interface RankedAssumption {
 }
 
 /**
- * The ranking and the two lists that stay out of it. Ranked by score;
- * ties go to the higher risk, then the lower evidence, then the order the
+ * The ranking and the two lists that stay out of it. Ranked by box
+ * (QUADRANT_ORDER), then by score; ties go to the higher risk, then the lower evidence, then the order the
  * assumptions were added in. A tested assumption is listed as tested
  * whether or not it is rated. Example rows are kept (the page shows its
  * example); an agent's read leaves them out itself.
@@ -123,8 +126,15 @@ export function rankAssumptions(
       i,
     });
   });
+  const box = (c: { assumption: Assumption }) =>
+    QUADRANT_ORDER.indexOf(quadrantOf(c.assumption) as Quadrant);
   candidates.sort(
-    (x, y) => y.score - x.score || y.risk - x.risk || x.evidence - y.evidence || x.i - y.i
+    (x, y) =>
+      box(x) - box(y) ||
+      y.score - x.score ||
+      y.risk - x.risk ||
+      x.evidence - y.evidence ||
+      x.i - y.i
   );
   return {
     ranked: candidates.map((c, i) => ({ assumption: c.assumption, score: c.score, rank: i + 1 })),
@@ -134,6 +144,9 @@ export function rankAssumptions(
 }
 
 export type Quadrant = "test-first" | "monitor" | "defer" | "solid";
+
+/** The matrix's boxes in the order the ranking goes through them. */
+export const QUADRANT_ORDER: readonly Quadrant[] = ["test-first", "monitor", "defer", "solid"];
 
 /**
  * Where the matrix places it: Test first (risk ≥ 3, evidence ≤ 3),

@@ -5,10 +5,16 @@
  * Markdown export and the tests agree.
  */
 
-import type { KanbanColumnId, Sprint, Story, StoryStatus } from "@/lib/stores/workspace-types";
+import type {
+  DodCriterion,
+  KanbanColumnId,
+  Sprint,
+  Story,
+  StoryStatus,
+} from "@/lib/stores/workspace-types";
 import { completionPct } from "@/lib/sprints/metrics";
 import type { StoryProgress } from "@/lib/sprints/progress";
-import { meetsDod, type DodCriteria } from "@/lib/dod/model";
+import { checkedOf, heldTo, meetsDod, type DodCriteria, type HeldSprint } from "@/lib/dod/model";
 import { fmt } from "@/lib/charts/chart-text";
 import { DAY_MS } from "./flow-view";
 
@@ -100,7 +106,7 @@ export function columnEnteredAt(story: Story): string | null {
   const col = sprintColumnOf(story.status);
   const history = story.statusHistory ?? [];
   const last = history[history.length - 1];
-  if (last && last.status === story.status && valid(last.at)) return last.at;
+  if (last && last.status === story.status && valid(last.at)) return last.seen ? null : last.at;
   if (col === "done") return valid(story.doneAt) ? story.doneAt : null;
   if (col === "in_progress" || col === "review") {
     return valid(story.startedAt) ? story.startedAt : null;
@@ -187,10 +193,26 @@ export function moveMessage(
 /**
  * The done stories that miss a required criterion of the Definition of
  * Done, ticked on their cards (`meetsDod` from lib/dod/model, against the
- * criteria as they are today). None when nothing is required.
+ * criteria as they are today; on a closed sprint's board, those that applied
+ * when each was done: `heldTo`). None when nothing is required.
  */
-export function doneMissingDod(done: readonly Story[], dod: DodCriteria): Story[] {
-  return done.filter((s) => s.status === "done" && meetsDod(s, dod) === false);
+export function doneMissingDod(
+  done: readonly Story[],
+  dod: DodCriteria,
+  sprint: HeldSprint = {}
+): Story[] {
+  return done.filter((s) => s.status === "done" && meetsDod(s, heldTo(s, dod, sprint)) === false);
+}
+
+/** The criteria on a story's card: those `doneMissingDod` holds it to, and any it ticked. */
+export function cardCriteria(
+  story: Story,
+  dod: readonly DodCriterion[],
+  sprint: HeldSprint
+): DodCriterion[] {
+  const held = heldTo(story, { items: dod }, sprint).items;
+  const ticked = checkedOf(story);
+  return dod.filter((c) => held.includes(c) || ticked.has(c.id));
 }
 
 const pointsText = (n: number) => `${fmt(n)} ${n === 1 ? "point" : "points"}`;
@@ -198,8 +220,9 @@ const pointsText = (n: number) => `${fmt(n)} ${n === 1 ? "point" : "points"}`;
 /**
  * The header's one sentence: how far the sprint has come, then the one
  * thing that most needs the team's attention (blocked stories, a column
- * over its limit, done stories that miss the Definition of Done,
- * unestimated stories, nothing started). `dodMissing` is how many done
+ * over its limit, a story in work for too long (`late`, lib/kanban/late),
+ * done stories that miss the Definition of Done, unestimated stories,
+ * nothing started). `dodMissing` is how many done
  * stories miss a required DoD criterion (`doneMissingDod`); a sprint with
  * every story done still says so. A closed sprint's board is read-only, its
  * DoD checklists included, so there the caveat says how the sprint ended,
@@ -210,7 +233,8 @@ export function sprintBoardVerdict(
   sprint: Pick<Sprint, "name"> & Partial<Pick<Sprint, "status">>,
   progress: StoryProgress,
   breaches: readonly SprintBreach[],
-  dodMissing = 0
+  dodMissing = 0,
+  late: string | null = null
 ): string {
   const { count, doneCount, scope, done } = progress;
   const closed = isClosedSprint(sprint);
@@ -245,6 +269,8 @@ export function sprintBoardVerdict(
     caveat = closed
       ? `; ${flowing.label} ended over its WIP limit`
       : `; ${flowing.label} is over its WIP limit, so finish something before starting more`;
+  } else if (late && !closed) {
+    caveat = `; ${late}, so ask what it is waiting for`;
   } else if (dodMissing > 0) {
     const n = dodMissing;
     caveat = closed

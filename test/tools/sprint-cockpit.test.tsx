@@ -437,7 +437,7 @@ describe("with a sprint", () => {
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("radio", { name: /Back to the backlog/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: /Close sprint/ }));
-    expect(dialog).toHaveTextContent("8 points done. Velocity,");
+    expect(dialog).toHaveTextContent("8 points done; no commitment was recorded. Velocity,");
   });
 
   it("tells a closed or cancelled sprint to plan the next one, never to close it", () => {

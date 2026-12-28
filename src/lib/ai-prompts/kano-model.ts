@@ -5,6 +5,7 @@ import { buildWorkspaceContext } from "./cross-tool-context";
 import {
   KANO_CATEGORY_LABEL,
   KANO_CLASSES,
+  KANO_FEW_RESPONSES,
   KANO_MIN_RESPONSES,
 } from "../prioritization/methods/kano";
 import type { RankedRow } from "../prioritization/rank";
@@ -84,7 +85,7 @@ export function generateKanoPrompts(
         `2. Which 'Indifferent' items can be dropped to free capacity?\n` +
         `3. Are any 'Reverse' items dangerous to ship at all?\n` +
         `4. Identify the highest-ROI Attractive feature for delight.\n` +
-        `5. Which categories rest on too few answers (one person's, picked by hand, or under ${KANO_MIN_RESPONSES}), and what survey would confirm them?`,
+        `5. Which categories rest on too few answers (one person's, picked by hand, or under ${KANO_FEW_RESPONSES}) or barely lead the next one, and what survey would confirm them?`,
     },
   ];
 }

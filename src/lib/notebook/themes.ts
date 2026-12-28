@@ -4,6 +4,12 @@
  * tag fallback (`keywordTags`), the weekly read without AI and the next-step
  * rule all use these, so the page, Amr's actions and the fallbacks agree.
  *
+ * Good news is not a theme: "no blockers today", "nobody was stuck" and
+ * "Bugs: 0" say there was none (lib/standup/no-blocker keeps the words, in
+ * English only). That holds only for a word that is the trouble itself
+ * (`trouble`): "no sprint goal" or "no trust" is the problem. A tag typed by
+ * hand always counts.
+ *
  * Each theme may name the toolkit tool that helps with it. Those ids are
  * registry ids (src/lib/constants/tools.ts; test/notebook checks every one),
  * and the page still resolves them through getToolById (./tools) before it
@@ -11,6 +17,7 @@
  * in the browser bundle.
  */
 
+import { saysNone } from "@/lib/standup/no-blocker";
 import type { NotebookEntry } from "@/lib/stores/workspace-types";
 import { KIND_TAGS, eventLabel, normTag, normTags } from "./model";
 import { NOTE_TEMPLATES } from "./templates";
@@ -20,6 +27,11 @@ export interface NoteTheme {
   tag: string;
   /** Words in a note that point to it. */
   words: RegExp;
+  /**
+   * Which of the words are the trouble itself, so that "no …" is good news:
+   * all of them (true), or the ones this matches. Left out: none are.
+   */
+  trouble?: true | RegExp;
   /** The tool that helps with it, by registry id. */
   tool?: string;
   /** Why that tool, finishing "Try it: …" (one plain sentence, no full stop). */
@@ -31,6 +43,7 @@ export const NOTE_THEMES: readonly NoteTheme[] = [
   {
     tag: "blockers",
     words: /\b(block(?:ed|er|ers|ing)?|stuck|waiting (?:on|for)|impediments?)\b/i,
+    trouble: true,
     tool: "impediments",
     why: "the Impediment Tracker keeps each blocker visible and owned until it's gone",
   },
@@ -50,6 +63,7 @@ export const NOTE_THEMES: readonly NoteTheme[] = [
   {
     tag: "conflict",
     words: /\b(conflicts?|argu\w*|disagree\w*|tension|friction)\b/i,
+    trouble: true,
     tool: "working-agreement",
     why: "a working agreement gives the team its own rules for disagreeing well",
   },
@@ -57,6 +71,8 @@ export const NOTE_THEMES: readonly NoteTheme[] = [
     tag: "timebox",
     words:
       /\b(over ?ran|ran (?:long|over)|overtime|started late|late start|timebox\w*|too long)\b/i,
+    // No timebox is a trouble of its own.
+    trouble: /^(?!timebox)/i,
     tool: "ceremony-timer",
     why: "the Ceremony Timer keeps each part of an event to its timebox",
   },
@@ -69,6 +85,7 @@ export const NOTE_THEMES: readonly NoteTheme[] = [
   {
     tag: "interruptions",
     words: /\b(unplanned|interrupt(?:ion|ions|ed|s)?|urgent requests?|firefight\w*|ad[- ]hoc)\b/i,
+    trouble: true,
     tool: "interrupt-buffer",
     why: "an interrupt buffer plans room for unplanned work and shows how much arrives",
   },
@@ -81,6 +98,7 @@ export const NOTE_THEMES: readonly NoteTheme[] = [
   {
     tag: "wellbeing",
     words: /\b(tired|stress\w*|burn(?:ed|t)? ?out|overwork\w*|exhausted|morale|stretched)\b/i,
+    trouble: /^(?!morale)/i,
     tool: "mood-tracker",
     why: "the Mood Tracker shows how the team feels over the sprint, not just today",
   },
@@ -93,12 +111,14 @@ export const NOTE_THEMES: readonly NoteTheme[] = [
   {
     tag: "dependencies",
     words: /\b(dependenc\w*|other teams?|another team|hand-?offs?)\b/i,
+    trouble: /^dependenc/i,
     tool: "dependency-map",
     why: "the Dependency Map shows what waits on whom across teams",
   },
   {
     tag: "quality",
     words: /\b(bugs?|defects?|regressions?|flaky|incidents?|rework)\b/i,
+    trouble: true,
     tool: "dod-builder",
     why: "a shared Definition of Done says what finished means before work starts",
   },
@@ -117,6 +137,7 @@ export const NOTE_THEMES: readonly NoteTheme[] = [
   {
     tag: "meetings",
     words: /\b(too many meetings|meeting load|calendars? (?:is|are) full|back-to-back)\b/i,
+    trouble: true,
     tool: "meeting-audit",
     why: "a meeting audit weighs each recurring meeting's cost against its purpose",
   },
@@ -149,6 +170,7 @@ export const NOTE_THEMES: readonly NoteTheme[] = [
     tag: "recurring",
     words:
       /\b(again and again|keeps? happening|recurr\w*|root cause|same problem|third (?:day|time))\b/i,
+    trouble: /^(?!root cause)/i,
     tool: "root-cause",
     why: "Root Cause takes a problem that keeps coming back through 5 Whys",
   },
@@ -233,17 +255,51 @@ export function withoutPrompts(text: string): string {
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Whether `phrase` appears in `text` as whole words ("ux" in "the UX review", not in "luxury"). */
-function mentions(text: string, phrase: string): boolean {
-  if (!phrase) return false;
-  const re = new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(phrase)}($|[^\\p{L}\\p{N}])`, "iu");
-  return re.test(text);
+/** Whether one of the theme's words is a trouble of its own ("blocked"), so "no …" is good news. */
+const isTrouble = (theme: NoteTheme, word: string): boolean =>
+  theme.words.test(word) && (theme.trouble === true || (theme.trouble?.test(word) ?? false));
+
+/** Whether `every` (global) finds a word in `text` other than a trouble the note says there was none of. */
+function comesUp(text: string, every: RegExp, trouble: (word: string) => boolean): boolean {
+  every.lastIndex = 0;
+  for (let m = every.exec(text); m; m = every.exec(text)) {
+    if (!trouble(m[0]) || !saysNone(text, m.index, m.index + m[0].length)) return true;
+  }
+  return false;
 }
 
-/** The themes a note's words point to, by tag, in the themes' order. Template prompts don't count. */
+/** Each theme with its words as a pattern that finds every one of them in a note. */
+const THEME_WORDS = NOTE_THEMES.map((theme) => ({
+  theme,
+  every: new RegExp(theme.words.source, "gi"),
+}));
+
+/**
+ * Whether `phrase` comes up in `text` as whole words ("ux" in "the UX
+ * review", not in "luxury"), and not only to say there was none ("bugs" in
+ * "zero bugs").
+ */
+function mentions(text: string, phrase: string): boolean {
+  if (!phrase) return false;
+  const re = new RegExp(`${escapeRe(phrase)}(?![\\p{L}\\p{N}])`, "giu");
+  const trouble = NOTE_THEMES.some((t) => isTrouble(t, phrase));
+  const letter = new RegExp("[\\p{L}\\p{N}]$", "u");
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    if (letter.test(text.slice(0, m.index))) continue;
+    if (!trouble || !saysNone(text, m.index, m.index + m[0].length)) return true;
+  }
+  return false;
+}
+
+/**
+ * The themes a note's words point to, by tag, in the themes' order. Template
+ * prompts don't count, nor does a trouble the note says there was none of.
+ */
 export function keywordThemes(text: string): string[] {
   const words = withoutPrompts(text);
-  return NOTE_THEMES.filter((t) => t.words.test(words)).map((t) => t.tag);
+  return THEME_WORDS.filter(({ theme, every }) =>
+    comesUp(words, every, (word) => isTrouble(theme, word))
+  ).map(({ theme }) => theme.tag);
 }
 
 /**

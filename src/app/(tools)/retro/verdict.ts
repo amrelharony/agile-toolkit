@@ -1,5 +1,6 @@
 import { listAnd, plural } from "@/lib/charts/chart-text";
 import { retroVotes } from "@/lib/retro/board";
+import { votesWithGroup } from "@/lib/retro/cards";
 import type { RetroFacts } from "@/lib/retro/facts";
 import {
   currentTopic,
@@ -21,14 +22,17 @@ type Ranked = Pick<RetroCard, "text" | "votes">;
 const quote = (card: Pick<RetroCard, "text">) => `“${shortText(card.text)}”`;
 
 /**
- * The top-level cards with the most votes (several on a tie), and that
- * count. On a Lean Coffee board, its topics, each with the votes of the
- * cards grouped under it, as the runner below the sentence orders them.
+ * The top-level cards with the most votes, each with its group's (several on
+ * a tie), and that count. On a Lean Coffee board, its topics, as the runner
+ * below the sentence orders them.
  */
 function leaders(state: Pick<BoardState, "cards" | "format">): { top: Ranked[]; votes: number } {
+  const votesOf = votesWithGroup(state.cards);
   const tops: Ranked[] = isLeanCoffee(state)
     ? topicsByVotes(state.cards)
-    : state.cards.filter((c) => c.groupedWith === null);
+    : state.cards
+        .filter((c) => c.groupedWith === null)
+        .map((c) => ({ text: c.text, votes: votesOf(c) }));
   const votes = Math.max(0, ...tops.map((c) => c.votes));
   return { top: votes > 0 ? tops.filter((c) => c.votes === votes) : [], votes };
 }

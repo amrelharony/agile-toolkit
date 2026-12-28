@@ -52,6 +52,10 @@ export function statusText(d: Decision): string {
   return label;
 }
 
+/** The outcome written, cut to a cell: a reopened record's is last time's, and says so. */
+const outcomeText = (d: Decision) =>
+  `${d.status === "proposed" && d.reopenedAt ? "Last time: " : ""}${d.decision.trim().slice(0, 80)}`;
+
 /** How long a proposal has waited ("12 days", since it was raised or reopened); "—" otherwise. */
 export function waitingText(d: Decision, today: string): string {
   const days = daysWaiting(d, today);
@@ -59,7 +63,7 @@ export function waitingText(d: Decision, today: string): string {
 }
 
 /** The whole log, which the verdict and time to decide count over. */
-const wholeLog = (data: DecisionRecordsData) => data.all ?? data.decisions;
+export const wholeLog = (data: DecisionRecordsData) => data.all ?? data.decisions;
 
 /** True when the prompt lists one template's records out of a bigger log. */
 const listsPart = (data: DecisionRecordsData) => wholeLog(data).length > data.decisions.length;
@@ -93,12 +97,16 @@ export function partLine(data: DecisionRecordsData, template: DecisionTemplate):
 
 /**
  * What the listed records still need (lib/decisions decisionIssues, the
- * card's checks), one line per record that needs something: "" when none
- * does. A list, not a table column, so no message is cut short.
+ * card's checks against the whole `log`), one line per record that needs
+ * something: "" when none does. A list, not a table column, so no message is cut short.
  */
-export function needsSection(shown: readonly Decision[], today: string): string {
+export function needsSection(
+  shown: readonly Decision[],
+  today: string,
+  log: readonly Decision[]
+): string {
   const lines = shown.flatMap((d) => {
-    const issues = decisionIssues(d, today);
+    const issues = decisionIssues(d, today, log);
     return issues.length === 0
       ? []
       : [`- ${decisionLabel(d)}: ${issues.map((i) => i.message).join(" ")}`];
@@ -156,16 +164,16 @@ export function generateDecisionLogPrompts(
       d.date,
       d.decidedAt ?? "—",
       d.decider?.trim() || "—",
-      d.decision.trim() ? d.decision.slice(0, 80) : "Not written down",
+      d.decision.trim() ? outcomeText(d) : "Not written down",
       writtenUp(d),
     ])
   );
   // Titles, outcomes and names are user-typed, and the verdict counts them.
   const body = wrapUserContent(
-    `${logSummary(data, today)}\n\n${partLine(data, "adr")}${table}${note}${needsSection(shown, today)}`
+    `${logSummary(data, today)}\n\n${partLine(data, "adr")}${table}${note}${needsSection(shown, today, wholeLog(data))}`
   );
   const lifecycle =
-    "Each record is numbered in one sequence across the ADR, DACI and RAPID templates and moves through proposed → accepted → deprecated or superseded.";
+    "Each record is numbered in one sequence across the ADR, DACI and RAPID templates and moves through proposed → accepted, or rejected with the reason; an accepted one can be deprecated or superseded later.";
 
   return [
     {

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { WCAG_CRITERIA, criterionHint, criterionText, findCriterion } from "@/lib/a11y/wcag";
-import { a11ySummary, a11yVerdict, byUrgency, openByDay } from "@/lib/a11y/issues";
+import {
+  WCAG_CRITERIA,
+  countsForNoLevel,
+  criterionHint,
+  criterionText,
+  findCriterion,
+} from "@/lib/a11y/wcag";
+import { a11ySummary, a11yVerdict, byUrgency, missedHint, openByDay } from "@/lib/a11y/issues";
 import type { A11yIssue } from "@/lib/stores/workspace-types";
 
 const TODAY = "2026-06-30";
@@ -36,9 +42,29 @@ describe("WCAG 2.2 criteria", () => {
     (typed) => expect(findCriterion(typed)).toBeNull()
   );
 
+  it("reads all 86 by their official name, however it is typed", () => {
+    for (const c of WCAG_CRITERIA) {
+      expect(findCriterion(c.name)?.id, c.name).toBe(c.id);
+      expect(findCriterion(` SC ${c.name.toUpperCase()}, Level ${c.level} `)?.id).toBe(c.id);
+    }
+    expect(findCriterion("contrast minimum")?.id).toBe("1.4.3");
+    expect(findCriterion("WCAG 2.2 Reflow")?.id).toBe("1.4.10");
+    // Part of a name, or an axe rule's id, isn't one.
+    for (const typed of ["Contrast", "label", "color-contrast", "image-alt", "Level AA"])
+      expect(findCriterion(typed), typed).toBeNull();
+  });
+
+  it("tells a best practice and the removed 4.1.1 from a level nobody looked up", () => {
+    expect(["best-practice", "Best practice", "4.1.1", "wcag411"].every(countsForNoLevel)).toBe(
+      true
+    );
+    expect(["label", "Section 508", "1.4.3", "Reflow"].some(countsForNoLevel)).toBe(false);
+    expect(criterionHint("best practice")).toBe("A best practice, so it counts toward no level.");
+  });
+
   it("keeps what it can't read as typed, and says so", () => {
     expect(criterionText("  Section 508 ")).toBe("Section 508");
-    expect(criterionHint("Section 508")).toContain("Not a WCAG 2.2 criterion");
+    expect(criterionHint("Section 508")).toContain("its level isn't known");
     expect(criterionHint("4.1.1")).toContain("removed in WCAG 2.2");
     expect(criterionHint("1.4.3")).toBe("Contrast (Minimum), Level AA");
     expect(criterionHint(" ")).toBe("");
@@ -67,6 +93,35 @@ describe("where the log stands", () => {
     expect(a11yVerdict(s)).toBe(
       "Not at WCAG 2.2 Level AA: 2 criteria have an open issue (1 at A, 1 at AA). AA needs every one of them met, whatever the severity. In the last 4 weeks 6 came in and 1 was fixed, so the pile is growing."
     );
+  });
+
+  it("never reads issues it can't place as no open issue at A or AA", () => {
+    // What a scan's rule names say: 4.1.2, 1.4.3 and 1.1.1 underneath.
+    const scan = ["label", "color-contrast", "image-alt"].map((wcagCriterion, i) =>
+      issue(`s${i}`, { wcagCriterion, openedAt: "2025-01-01" })
+    );
+    const s = a11ySummary(scan, TODAY);
+    expect(s.noLevel).toBe(3);
+    expect(a11yVerdict(s)).toBe(
+      "3 open issues name no WCAG 2.2 criterion, so their level isn't known. Add it with Edit, or type best practice if none applies."
+    );
+    expect(missedHint(s)).toBe("3 open with no criterion");
+    expect(a11yVerdict(a11ySummary([scan[0]], TODAY))).toMatch(
+      /^1 open issue names no WCAG 2\.2 criterion, so its level isn't known\./
+    );
+
+    // Fixed ones, best practices and 4.1.1 leave nothing open to question.
+    const settled = [
+      { ...scan[0], status: "resolved" as const, resolvedAt: "2025-01-05" },
+      issue("bp", { wcagCriterion: "best-practice", openedAt: "2025-01-01" }),
+      issue("parsing", { wcagCriterion: "4.1.1", openedAt: "2025-01-01" }),
+    ];
+    expect(a11yVerdict(a11ySummary(settled, TODAY))).toMatch(/^No open issue at Level A or AA\./);
+
+    // Beside a missed criterion the sentence stays, and the tile counts them.
+    const both = a11ySummary([...scan, issue("known")], TODAY);
+    expect(a11yVerdict(both)).toMatch(/^Not at WCAG 2\.2 Level AA: 1 criterion has/);
+    expect(missedHint(both)).toBe("1.4.3; 3 open with no criterion");
   });
 
   it("never calls an empty backlog a pass", () => {

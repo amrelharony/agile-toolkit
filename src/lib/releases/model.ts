@@ -6,7 +6,9 @@
  */
 
 import type { Release, ReleaseReadiness } from "@/lib/stores/workspace-types";
+import { isoDayNumber } from "@/lib/sprints/calendar";
 import { gatesOf } from "./gates";
+import { planMoves } from "./plans";
 
 /**
  * Whether a release went out: shipped, or rolled back after shipping (it
@@ -20,10 +22,18 @@ export function wentOut(r: Pick<Release, "status" | "shippedDate">): boolean {
 export interface ShipEvent {
   releaseId: string;
   name: string;
+  /** The day it was planned for last. */
   plannedDate: string;
+  /** The day it was planned for first, and how often that moved (./plans). */
+  firstPlannedDate: string;
+  moves: number;
   shippedDate: string;
   rolledBack: boolean;
   rolledBackAt?: string;
+  /** It was an unplanned fix for this release (a hotfix). */
+  fixes?: string;
+  /** The first release that was an unplanned fix for it. */
+  fixedBy?: { releaseId: string; name: string; shippedDate: string };
   /** Gates still open when it shipped. */
   gatesOpen: number;
   gatesTotal: number;
@@ -31,7 +41,19 @@ export interface ShipEvent {
   skippedGateIds: string[];
 }
 
+/**
+ * Whether a ship failed in production: rolled back, or fixed by a later
+ * release. DORA counts both (https://dora.dev/guides/dora-metrics/); a team
+ * that fixes forward never rolls back, and read 0% failures with one in four
+ * releases needing a hotfix.
+ */
+export const shipFailed = (e: Pick<ShipEvent, "rolledBack" | "fixedBy">): boolean =>
+  e.rolledBack || e.fixedBy !== undefined;
+
 interface Ship {
+  plannedDate: string;
+  plans?: Release["plans"];
+  fixes?: string;
   shippedDate?: string;
   rolledBack: boolean;
   rolledBackAt?: string;
@@ -43,6 +65,10 @@ interface Ship {
 /** A release's ships: its earlier ones (kept when it was reopened), then its current one if it went out. */
 function shipsOf(r: Release): Ship[] {
   const ships: Ship[] = (r.previousShips ?? []).map((s) => ({
+    // Judged against its own plan: a re-plan for the next try isn't this one's.
+    plannedDate: s.plannedDate || r.plannedDate,
+    plans: s.plans,
+    fixes: s.fixes,
     shippedDate: s.shippedDate,
     rolledBack: Boolean(s.rolledBackAt),
     rolledBackAt: s.rolledBackAt,
@@ -52,6 +78,9 @@ function shipsOf(r: Release): Ship[] {
   }));
   if (wentOut(r)) {
     ships.push({
+      plannedDate: r.plannedDate,
+      plans: r.plans,
+      fixes: r.fixes,
       shippedDate: r.shippedDate,
       rolledBack: r.status === "rolled_back",
       rolledBackAt: r.rolledBackAt,
@@ -70,20 +99,35 @@ export function shipEvents(doc: ReleaseReadiness | undefined): ShipEvent[] {
     for (const ship of shipsOf(r)) {
       const defs = gatesOf({ status: "shipped", gateIds: ship.gateIds }, doc);
       const skipped = defs.filter((g) => !ship.gates[g.id]).map((g) => g.id);
+      const plan = planMoves(ship, ship.shippedDate);
       events.push({
         releaseId: r.id,
         name: r.name,
-        plannedDate: r.plannedDate,
+        plannedDate: ship.plannedDate,
+        firstPlannedDate: plan.first,
+        moves: plan.moves,
         shippedDate: ship.shippedDate as string,
         rolledBack: ship.rolledBack,
         ...(ship.rolledBackAt ? { rolledBackAt: ship.rolledBackAt } : {}),
+        ...(ship.fixes && ship.fixes !== r.id ? { fixes: ship.fixes } : {}),
         gatesOpen: ship.gatesOpenAtShip ?? skipped.length,
         gatesTotal: defs.length,
         skippedGateIds: skipped,
       });
     }
   }
-  return events.sort((a, b) => a.shippedDate.localeCompare(b.shippedDate));
+  events.sort((a, b) => a.shippedDate.localeCompare(b.shippedDate));
+  // A fix marks the last ship of the release it names, up to its own day.
+  for (const fix of events) {
+    if (!fix.fixes) continue;
+    const failed = events
+      .filter((e) => e.releaseId === fix.fixes && day(e.shippedDate) <= day(fix.shippedDate))
+      .pop();
+    if (failed && !failed.fixedBy) {
+      failed.fixedBy = { releaseId: fix.releaseId, name: fix.name, shippedDate: fix.shippedDate };
+    }
+  }
+  return events;
 }
 
 const day = (iso: string) => iso.slice(0, 10);
@@ -105,12 +149,34 @@ export interface OnTimeRate {
   onTime: number;
   /** Of them, rolled back. */
   rolledBack: number;
+  /** Not rolled back, but fixed by a later release (a hotfix). */
+  fixed: number;
+  /** Ships whose planned date moved. */
+  moved: number;
+  /** Ships that went out by the day they were first planned for. */
+  onTimeFirst: number;
+  /** Days late against that first day, on average over the ones late against it; null with none. */
+  avgDaysPastFirst: number | null;
 }
 
-/** "% on time" over every ship; a rolled-back ship still went out, so it counts. */
+/**
+ * "% on time" over every ship: against the date it had last, and beside it
+ * against the first one. A rolled-back ship still went out, so it counts.
+ */
 export function onTimeRate(events: readonly ShipEvent[]): OnTimeRate {
   const onTime = events.filter((e) => day(e.shippedDate) <= e.plannedDate).length;
+  const late = events
+    .map((e) => {
+      const from = isoDayNumber(e.firstPlannedDate);
+      const to = isoDayNumber(day(e.shippedDate));
+      return from === null || to === null ? 0 : to - from;
+    })
+    .filter((d) => d > 0);
   return {
+    fixed: events.filter((e) => !e.rolledBack && e.fixedBy).length,
+    moved: events.filter((e) => e.moves > 0).length,
+    onTimeFirst: events.length - late.length,
+    avgDaysPastFirst: late.length === 0 ? null : late.reduce((a, b) => a + b, 0) / late.length,
     pct: events.length === 0 ? null : (onTime / events.length) * 100,
     shipped: events.length,
     onTime,

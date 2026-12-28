@@ -34,14 +34,9 @@ describe("the forms", () => {
   it("New sprint: refuses a last day a year too far, then takes the right one", () => {
     const onCreated = vi.fn();
     render(
-      <NewSprintDialog
-        open
-        onOpenChange={() => {}}
-        onCreated={onCreated}
-        defaultName="Sprint 9"
-        defaultStart="2026-12-24"
-      />
+      <NewSprintDialog open onOpenChange={() => {}} onCreated={onCreated} defaultName="Sprint 9" />
     );
+    fireEvent.change(screen.getByLabelText(/First day/), { target: { value: "2026-12-24" } });
     const last = screen.getByLabelText(/Last day/);
     fireEvent.change(last, { target: { value: "2028-01-06" } });
     fireEvent.click(screen.getByRole("button", { name: "Create sprint" }));

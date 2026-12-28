@@ -6,7 +6,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
-const h = vi.hoisted(() => ({ answer: { text: "", cut: undefined as true | undefined } }));
+const h = vi.hoisted(() => ({ answer: { text: "", note: undefined as string | undefined } }));
 
 vi.mock("@/components/shared/ai-run-panel", () => ({
   default: ({ onResult }: { onResult: (r: unknown) => void }) => (
@@ -41,7 +41,7 @@ const members = [
 
 beforeEach(() => {
   window.localStorage.clear();
-  h.answer = { text: "Reviews are slow.", cut: undefined };
+  h.answer = { text: "Reviews are slow.", note: undefined };
   useLlmStore.setState({
     activeProvider: "openai",
     providers: { openai: { apiKey: "placeholder-not-a-key", model: "test-model" } },
@@ -73,10 +73,10 @@ describe("a cut answer on the board", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /summari[sz]e/i }));
     const finish = await screen.findByText("Finish the run");
-    h.answer = { text: "Reviews are", cut: true };
+    h.answer = { text: "Reviews are", note: "The answer stopped early." };
     fireEvent.click(finish);
     expect(onApply).not.toHaveBeenCalled();
-    h.answer = { text: "Reviews are slow.", cut: undefined };
+    h.answer = { text: "Reviews are slow.", note: undefined };
     fireEvent.click(finish);
     expect(onApply).toHaveBeenCalledWith(cluster, "Reviews are slow.");
   });
@@ -86,10 +86,10 @@ describe("a cut answer on the board", () => {
     expect(screen.getByText(/since your last visit/)).toHaveTextContent("1 event since");
     fireEvent.click(screen.getByRole("button", { name: "Catch me up" }));
     const finish = await screen.findByText("Finish the run");
-    h.answer = { text: "Two stickies", cut: true };
+    h.answer = { text: "Two stickies", note: "The answer stopped early." };
     fireEvent.click(finish);
     expect(screen.getByText(/since your last visit/)).toBeInTheDocument();
-    h.answer = { text: "Two stickies were added.", cut: undefined };
+    h.answer = { text: "Two stickies were added.", note: undefined };
     fireEvent.click(finish);
     expect(screen.getByText(/No new activity since your last catch-up/)).toBeInTheDocument();
   });

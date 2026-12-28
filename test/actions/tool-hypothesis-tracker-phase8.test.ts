@@ -20,6 +20,11 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
     serverUpsertEntity: vi.fn(async (_u: string, kind: string, entity: { id: string }) => {
       rows.set(`${kind}/${entity.id}`, entity);
     }),
+    serverListEntities: vi.fn(async (_u: string, kind: string) =>
+      Array.from(rows.entries())
+        .filter(([key]) => key.startsWith(`${kind}/`))
+        .map(([, row]) => row)
+    ),
   };
 });
 
@@ -81,6 +86,8 @@ const hyp = (
 });
 
 const base = { believe: "b", willDo: "w", toLearn: "l", successMetric: "m" };
+/** No measured result, and no A/B test on it. */
+const NOTHING_YET = { suggestedVerdict: null, abComparison: null, suggestion: null };
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -262,13 +269,13 @@ describe.each(TRANSPORTS)("%s", (path) => {
       // One line at a time: the other may stay blank while it is drafted.
       expect(
         await run(path, "update_hypothesis", { hypothesisId: "h", willDo: " Run it " })
-      ).toEqual({ updated: true, id: "h", missing: ["successMetric"], suggestedVerdict: null });
+      ).toEqual({ updated: true, id: "h", missing: ["successMetric"], ...NOTHING_YET });
       const r = await run(path, "update_hypothesis", {
         hypothesisId: "h",
         successMetric: "8% click",
         target: { direction: "increase", value: 8, unit: "%", baseline: 5 },
       });
-      expect(r).toEqual({ updated: true, id: "h", missing: [], suggestedVerdict: null });
+      expect(r).toEqual({ updated: true, id: "h", missing: [], ...NOTHING_YET });
       expect(stored(path)[0]).toEqual({
         ...hyp("h", "drafted"),
         willDo: "Run it",
@@ -431,6 +438,7 @@ describe.each(TRANSPORTS)("%s", (path) => {
         updated: true,
         actual: 7,
         suggestedVerdict: { verdict: "invalidated", met: false, margin: -2, moved: -2 },
+        abComparison: null,
         suggestion:
           "Target missed: 7 s against at most 5 s (down 2 from 9 s). Suggested verdict: invalidated.",
       });

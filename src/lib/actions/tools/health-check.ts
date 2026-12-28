@@ -55,6 +55,7 @@ import {
   emptyHealthCheck,
   entryShare,
   findDimension,
+  hiddenReds,
   isSplit,
   lightFromVotes,
   normalizeHealthCheck,
@@ -64,6 +65,7 @@ import {
   scoreOf,
   sharePct,
   storedLight,
+  talkDimensions,
   trendSince,
   trendsFor,
   unratedDimensions,
@@ -118,6 +120,7 @@ function entryRow(doc: HealthCheck, e: HealthCheckEntry) {
   const keys = allDimensions(doc).map((d) => d.key);
   const prev = previousSavedCheck(doc, { date: e.date, id: e.id }, { includeExamples: true });
   const reds = redDimensions(e, doc);
+  const sent = (key: string) => (scoreOf(e, key)?.sentTo ?? []).length > 0;
   return {
     id: e.id,
     label: checkLabel(e),
@@ -137,8 +140,11 @@ function entryRow(doc: HealthCheck, e: HealthCheckEntry) {
     reds: reds.map((d) => ({
       key: d.key,
       name: d.name,
-      sent: (scoreOf(e, d.key)?.sentTo ?? []).length > 0,
+      sent: sent(d.key),
     })),
+    hiddenReds: talkDimensions(e, doc).flatMap((d) =>
+      d.hidden ? [{ key: d.key, name: d.name, ...d.hidden, sent: sent(d.key) }] : []
+    ),
   };
 }
 
@@ -172,12 +178,19 @@ function summarize(raw: HealthCheck | null) {
     ),
     votes: Object.fromEntries(
       dims.flatMap((d) => {
-        const v = scoreOf(current, d.key)?.votes;
-        return v ? [[d.key, { ...v, total: votesTotal(v), split: isSplit(v) }]] : [];
+        const score = scoreOf(current, d.key);
+        const v = score?.votes;
+        const talk = lights[d.key] !== null && hiddenReds(score) !== null;
+        return v ? [[d.key, { ...v, total: votesTotal(v), split: isSplit(v), talk }]] : [];
       })
     ),
     // As the page says it: null when there is nothing to compare against.
-    trends: Object.fromEntries(dims.map((d) => [d.key, trendSince(prev, d.key, lights[d.key])])),
+    trends: Object.fromEntries(
+      dims.map((d) => [
+        d.key,
+        trendSince(prev, d.key, lights[d.key], scoreOf(current, d.key)?.votes),
+      ])
+    ),
     currentHealth: sharePct(draftShare(doc)),
     ratedCount: dims.length - unrated.length,
     unrated: unrated.map((d) => d.name),
@@ -201,7 +214,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the squad health check as the page shows it. Returns {exists, current: {sprintName, sprintId|null, date|null (the day it will be saved under; null = the day it is saved), scores (built-in name -> {light, trend, votes?, note?}; unrated dimensions hold a placeholder green, so read `lights`), customScores, rated: string[] (keys rated), source: room|facilitator|null, responses|null}, lights: {key -> green|yellow|red|null (null = not rated)}, notes: {key -> text}, votes: {key -> {green, yellow, red, total, split}}, trends: {key -> up|same|down|null} (derived against the previous saved check; null when the dimension isn't rated, or when there is nothing to compare against: no previous check (a first check) or no light for it in that check (a dimension added since); never report a null as 'same'), currentHealth: 0-100|null (rated dimensions only; green 1, yellow 1/2, red 0), ratedCount, unrated: string[] (dimension names still to rate), dimensions: {key, name, custom, description?}[] (built-in keys are their names; custom keys are ids), archivedDimensions: {key, name}[], checkCount, history: {id, label, sprintName, sprintId|null, date, scores (their stored trend reads 'same' where there was nothing to compare; quote trends instead), customScores, health (same rule), trends (key -> up|same|down|null, the same rule as above), source, responses, reds: {key, name, sent}[]}[] oldest first by date}.",
+    "Summarise the squad health check as the page shows it. Returns {exists, current: {sprintName, sprintId|null, date|null (the day it will be saved under; null = the day it is saved), scores (built-in name -> {light, trend, votes?, note?}; unrated dimensions hold a placeholder green, so read `lights`), customScores, rated: string[] (keys rated), source: room|facilitator|null, responses|null}, lights: {key -> green|yellow|red|null (null = not rated)}, notes: {key -> text}, votes: {key -> {green, yellow, red, total, split, talk}} (talk: a quarter or more, two people at least, voted red and the light isn't red, so a list of reds would leave it out), trends: {key -> up|same|down|null} (derived against the previous saved check: the light's direction, or the votes' where the light stayed and they moved clearly; null when the dimension isn't rated, or when there is nothing to compare against: no previous check (a first check) or no light for it in that check (a dimension added since); never report a null as 'same'), currentHealth: 0-100|null (rated dimensions only; green 1, yellow 1/2, red 0), ratedCount, unrated: string[] (dimension names still to rate), dimensions: {key, name, custom, description?}[] (built-in keys are their names; custom keys are ids), archivedDimensions: {key, name}[], checkCount, history: {id, label, sprintName, sprintId|null, date, scores (their stored trend reads 'same' where there was nothing to compare; quote trends instead), customScores, health (same rule), trends (key -> up|same|down|null, the same rule as above), source, responses, reds: {key, name, sent}[], hiddenReds: {key, name, red, total, sent}[] (the dimensions talk marks; the page sends them to the retro with the reds)}[] oldest first by date}.",
   paramsSchema: z.object({}),
   handler: async () => summarize(await browserStore.getDoc()),
   mcpHandler: async (_params, ctx) => summarize(await serverStore(ctx.userId).getDoc()),

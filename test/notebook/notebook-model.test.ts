@@ -38,6 +38,7 @@ import {
 import {
   NOTE_THEMES,
   keywordTags,
+  keywordThemes,
   noteThemes,
   themeCounts,
   themeOf,
@@ -347,6 +348,104 @@ describe("themes without AI", () => {
       { tag: "blockers", notes: 2, events: ["Daily Scrum", "Retrospective"] },
       { tag: "kudos", notes: 1, events: [] },
     ]);
+  });
+});
+
+// Three notes that nothing was blocked made "blockers" the week's theme and
+// gave the next step "Try Impediment Tracker".
+describe("good news isn't a theme", () => {
+  const calm = [
+    note("a", "2026-11-10", { body: "Daily Scrum: no blockers today, quick and focused." }),
+    note("b", "2026-11-11", { body: "No blockers again. Everyone spoke." }),
+    note("c", "2026-11-12", { body: "Nothing blocked, the board moved." }),
+  ];
+
+  it("gives no theme, next step or tool for notes that nothing was blocked", () => {
+    expect(themeCounts(calm)).toEqual([]);
+    expect(notebookNextSteps(calm, "2026-11-12")).toEqual([]);
+    const week = weeklyFallback(weeklyInput(calm, "2026-11-09")!);
+    expect(week.summary).toBe(
+      "3 notes in the week of 9 Nov 2026. No theme came up in more than one note."
+    );
+    expect(week.patterns).toEqual([]);
+    expect(week.tools).toEqual([]);
+  });
+
+  it.each([
+    "Zero bugs in the release, no incidents.",
+    "No conflict in planning.",
+    "No unplanned work this week.",
+    "Nobody was stuck, and the team isn't stressed.",
+    "Finished on time, without rework.",
+    "No impediments and no dependencies left.",
+    "Blockers: none. Bugs: 0.",
+  ])("reads no trouble in: %s", (body) => {
+    expect(keywordThemes(body)).toEqual([]);
+  });
+
+  it.each<[string, string]>([
+    ["Sandbox access still blocked, third day in a row.", "blockers"],
+    ["No one owns the blocker with the sandbox.", "blockers"],
+    ["Not only blocked by legal, also waiting for access.", "blockers"],
+    ["No answer from ops, so we are still blocked.", "blockers"],
+    ["No fix for the flaky tests yet.", "quality"],
+    ["No blockers, but two people argued about the estimate.", "conflict"],
+  ])("still reads the trouble in: %s", (body, theme) => {
+    expect(keywordThemes(body)).toContain(theme);
+  });
+
+  it("keeps the week's theme and next step when a “no” says it's worse than ever, or still there", () => {
+    const read = (bodies: string[]) => {
+      const notes = bodies.map((body, i) => note(`n${i}`, `2026-11-1${i}`, { body }));
+      return {
+        summary: weeklyFallback(weeklyInput(notes, "2026-11-09")!).summary,
+        next: notebookNextSteps(notes, "2026-11-12").map((s) => s.label),
+      };
+    };
+    expect(
+      read([
+        "The team has never been so stressed.",
+        "People have never been so tired.",
+        "We couldn't be more stretched.",
+      ])
+    ).toEqual({
+      summary: "3 notes in the week of 9 Nov 2026. What came up most: wellbeing (3 notes).",
+      next: ["Try Team Mood Tracker for “wellbeing”"],
+    });
+    expect(
+      read([
+        "Asked ops about the blocker - nothing yet.",
+        "Chased the blocker: nothing so far.",
+        "No blockers were removed this week.",
+      ])
+    ).toEqual({
+      summary: "3 notes in the week of 9 Nov 2026. What came up most: blockers (3 notes).",
+      next: ["Try Impediment Tracker for “blockers”"],
+    });
+  });
+
+  // The word isn't the trouble there; its absence is.
+  it.each<[string, string]>([
+    ["We had no sprint goal this sprint.", "sprint goal"],
+    ["There is no trust between dev and QA.", "safety"],
+    ["Stories came in with no acceptance criteria.", "refinement"],
+    ["No stakeholders came to the review.", "stakeholders"],
+    ["There was no timebox for the discussion.", "timebox"],
+    ["No morale left after the reorganisation.", "wellbeing"],
+    ["No root cause found yet.", "recurring"],
+    ["No hand-off between the shifts.", "dependencies"],
+  ])("keeps the theme when having none is the problem: %s", (body, theme) => {
+    expect(keywordThemes(body)).toContain(theme);
+  });
+
+  it("doesn't offer the notebook's own tag for a trouble there was none of, and always counts a typed one", () => {
+    const known = ["blockers", "bugs", "sprint goal"];
+    expect(keywordTags("No blockers today, zero bugs.", { known })).toEqual([]);
+    expect(keywordTags("No blockers in the morning, blocked by lunch.", { known })).toEqual([
+      "blockers",
+    ]);
+    expect(keywordTags("No sprint goal again.", { known })).toEqual(["sprint goal"]);
+    expect(noteThemes({ body: "No blockers today.", tags: ["blocker"] })).toEqual(["blockers"]);
   });
 });
 

@@ -1,8 +1,8 @@
 /**
- * The AI Safety Review Checklist's completion counts only its own twenty
- * items, as Amr's list_state does: keys written through the generic
+ * The AI Safety Review Checklist's completion counts only its own items, as
+ * Amr's list_state does: keys written through the generic
  * workspace.ai_safety_checklist.* CRUD that name no item can't take the
- * page past 20/20.
+ * page past 25/25.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,20 +31,25 @@ import "@/lib/actions/tools/ai-safety-checklist";
 
 const CHECKLIST_ID = "aiSafetyChecklist:current";
 
-/** The twenty items' ids, as the page and list_state list them. */
+/** The items' ids, as the page and list_state list them. */
 const ITEMS = [
   "pii-scrub",
   "data-retention",
   "logging-policy",
   "consent",
-  "prompt-injection",
+  "injection-harm",
   "jailbreak",
   "rate-limit",
   "secrets",
+  "output-checked",
+  "checked-sources",
+  "act-approval",
+  "retrieval-access",
   "content-policy",
   "harmful-content",
   "bias-tested",
   "kid-safety",
+  "answers-sourced",
   "fallback",
   "monitor",
   "incident-runbook",
@@ -77,21 +82,22 @@ describe("the checklist's completion", () => {
     expect(useWorkspaceStore.getState().aiSafetyChecklists).toHaveLength(1);
 
     render(<AISafetyChecklistClient />);
-    expect(screen.getByRole("heading", { name: "Completion: 2/20 (10%)" })).toBeInTheDocument();
-    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "10");
+    expect(screen.getByRole("heading", { name: "Completion: 2/25 (8%)" })).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "8");
     expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(2);
 
     const state = (await registry
       .get("tool.ai_safety_checklist.list_state")!
       .handler({}, makeContext("u", "agent"))) as { checkedCount: number; totalItems: number };
-    expect(state).toMatchObject({ checkedCount: 2, totalItems: 20 });
+    expect(state).toMatchObject({ checkedCount: 2, totalItems: 25 });
   });
 
-  it("never goes past 20/20, whatever else is stored", () => {
+  it("never goes past 25/25, whatever else is stored", () => {
     const checks = Object.fromEntries([...ITEMS, "stray-1", "stray-2"].map((id) => [id, true]));
     useWorkspaceStore.setState({ aiSafetyChecklists: [{ id: CHECKLIST_ID, checks }] });
     render(<AISafetyChecklistClient />);
-    expect(screen.getByRole("heading", { name: "Completion: 20/20 (100%)" })).toBeInTheDocument();
-    expect(screen.getAllByRole("checkbox")).toHaveLength(ITEMS.length);
+    expect(screen.getByRole("heading", { name: "Completion: 25/25 (100%)" })).toBeInTheDocument();
+    // One more than the items: the box that closes "If the AI can act or look things up".
+    expect(screen.getAllByRole("checkbox")).toHaveLength(ITEMS.length + 1);
   });
 });

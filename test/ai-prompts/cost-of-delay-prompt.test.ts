@@ -51,7 +51,7 @@ describe("generateCostOfDelayPrompts", () => {
     expect(prompt.prompt).toContain("CD3 = cost of delay per week ÷ duration in weeks");
     expect(prompt.prompt).toContain("| Wallet checkout | $8,000 | 4 | 2,000 | Standard: by CD3 |");
     expect(prompt.prompt).toMatch(
-      /\| Tax filing \| \$2,000 \| 2 \| 1,000 \| Fixed date: by latest start \| Start by 17 Nov to land by 1 Dec \|/
+      /\| Tax filing \| \$2,000 \| 2 \| 1,000 \| Fixed date: by the day it must land \| Start by 17 Nov to land by 1 Dec \|/
     );
     expect(prompt.prompt).toContain("Verdict: Start “Tax filing” by 17 Nov.");
   });
@@ -75,17 +75,41 @@ describe("generateCostOfDelayPrompts", () => {
       { today: TODAY }
     );
     const [p] = generateCostOfDelayPrompts({ rows: queue, today: TODAY }, null);
-    // Every heading the page shows, in its order, in the preamble; unscored last.
-    const headings = [...codGroups(queue).map((g) => g.label), "Not scored: add a duration"];
-    expect(headings).toContain("No urgency profile yet: by CD3");
-    const order = headings.map((h) => p.prompt.indexOf(h));
-    expect(order.every((at, i) => at > -1 && (i === 0 || at > order[i - 1]))).toBe(true);
+    // Each row carries its lane in the words the page heads it with.
+    for (const g of codGroups(queue).filter((x) => x.rows.length > 0))
+      expect(p.prompt).toContain(`| ${g.label} |`);
     expect(p.prompt).toContain("| Dark mode | $1,000 | 2 | 500 | No urgency profile yet: by CD3 |");
     expect(p.prompt).not.toContain("No profile |");
-    // The table lists the rows lane by lane, as the page does.
+    // The table lists the rows in the queue's order, as the page numbers them.
     const at = (title: string) => p.prompt.indexOf(`| ${title} |`);
     expect(at("Wallet checkout")).toBeLessThan(at("Dark mode"));
     expect(at("Dark mode")).toBeLessThan(at("Brand refresh"));
+  });
+
+  it("gives each row its place, and says a date can sit between standard work", () => {
+    // It used to say the lanes run first to last, over a table where they don't.
+    const queue = rankMethodRows(
+      "cost-of-delay",
+      [
+        row("d", "Tax filing", {
+          perWeekUsd: 2000,
+          durationWeeks: 2,
+          urgency: "fixed_date",
+          fixedDate: "2027-12-01",
+        }),
+        row("s", "Wallet checkout", { perWeekUsd: 8000, durationWeeks: 4, urgency: "standard" }),
+      ],
+      [],
+      { today: TODAY }
+    );
+    const [p] = generateCostOfDelayPrompts({ rows: queue, today: TODAY }, null);
+    expect(p.prompt).toContain("| # | Initiative |");
+    expect(p.prompt).toContain("| 1 | Wallet checkout |");
+    expect(p.prompt).toContain("| 2 | Tax filing |");
+    expect(p.prompt).toContain(
+      "# is the order to work in, one at a time: expedite first, then standard and intangible work by CD3, with each fixed date placed where it still lands in time."
+    );
+    expect(p.prompt).not.toContain("ordered in lanes");
   });
 
   it("keeps titles inside the untrusted block", () => {

@@ -8,14 +8,18 @@
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import type { Velocity } from "@/lib/sprints/metrics";
 import type { ResolvedScope } from "./scope-source";
-import type { VelocitySource } from "./velocity-source";
+import type { PaceChange, PlanStart, ReplayedSprints, VelocitySource } from "./velocity-source";
+import type { WorkingCalendar } from "@/lib/sprints/calendar";
 import {
   chanceWithin,
+  daysOffAhead,
   deliverableIn,
   effectiveScope,
   finishDate,
+  periodShares,
   simulateRelease,
   sprintsUntil,
+  type DaysOff,
   type Deliverable,
   type SimulationOptions,
   type SprintForecast,
@@ -26,6 +30,20 @@ export interface VelocitySample {
   points: number[];
   /** Sprint names, or "Sprint 1…" for typed numbers. */
   labels: string[];
+  /** Finished sprints on file, when only the latest of them are replayed. */
+  onFile?: number;
+  /** Set when the points were put on the plan's sprint length (velocity-source). */
+  at?: ReplayedSprints["at"];
+  /** With `at`: how often each one is drawn, its working days. */
+  weights?: ReplayedSprints["weights"];
+  /**
+   * From completed sprints: the lasting change in pace the Velocity card
+   * warns of, looked for in all of them; null when there is none. Typed
+   * numbers have only themselves to look in (advanced's paceChange).
+   */
+  change?: PaceChange | null;
+  /** The name of the first sprint at the new pace. */
+  changedAt?: string;
 }
 
 export interface ReleasePlanInput {
@@ -36,8 +54,14 @@ export interface ReleasePlanInput {
   /** The shared headline velocity (latest three sprints). */
   headline: Velocity;
   lengthDays: number;
-  lengthFrom: "user" | "cadence";
-  start: { date: string; from: "user" | "sprint" | "today" };
+  /** Typed, as the team's own sprints ran, or the cadence's. */
+  lengthFrom: "user" | "sprints" | "cadence";
+  start: PlanStart;
+  /**
+   * The team's working week and holidays: the day a sprint ends, and the days
+   * off ahead. Monday to Friday without it.
+   */
+  calendar?: WorkingCalendar;
   /** The target date, or "" when none is set. */
   targetDate: string;
   /** "legacy": derived from a version-0 target in sprints. */
@@ -82,12 +106,18 @@ export interface ReleasePlan extends ReleasePlanInput {
   forecast: SprintForecast | null;
   rows: ConfidenceRow[];
   target: TargetAnswer | null;
+  /** How much of a full sprint each one ahead is, the team's holidays out (release-forecast). */
+  shares: number[];
+  /** The holidays taken out, up to the last date answered here; null when none falls there. */
+  daysOff: DaysOff | null;
 }
 
 const PCTS = [50, 75, 85, 95] as const;
 
 /** The forecast and its answers, or the reason there aren't any yet. */
-export function planRelease(input: ReleasePlanInput, options: SimulationOptions = {}): ReleasePlan {
+export function planRelease(input: ReleasePlanInput, given: SimulationOptions = {}): ReleasePlan {
+  const shares = periodShares(input.start.date, input.lengthDays, input.calendar);
+  const options = { ...given, shares, weights: input.sample.weights };
   const effective = effectiveScope(input.scope.points, input.scopeChangePct);
   const n = input.sample.points.length;
   const blocked: Blocked | null =
@@ -114,7 +144,10 @@ export function planRelease(input: ReleasePlanInput, options: SimulationOptions 
           return {
             pct,
             sprints,
-            date: sprints === null ? "" : finishDate(input.start.date, sprints, input.lengthDays),
+            date:
+              sprints === null
+                ? ""
+                : finishDate(input.start.date, sprints, input.lengthDays, input.calendar),
           };
         })
       : [];
@@ -124,7 +157,12 @@ export function planRelease(input: ReleasePlanInput, options: SimulationOptions 
   // is still the answer to give.
   let target: TargetAnswer | null = null;
   if (input.targetDate && enoughData(n, MIN_SAMPLE.forecast)) {
-    const sprints = sprintsUntil(input.start.date, input.targetDate, input.lengthDays);
+    const sprints = sprintsUntil(
+      input.start.date,
+      input.targetDate,
+      input.lengthDays,
+      input.calendar
+    );
     target = {
       date: input.targetDate,
       sprints,
@@ -133,6 +171,8 @@ export function planRelease(input: ReleasePlanInput, options: SimulationOptions 
     };
   }
 
+  const dates = [...rows.map((r) => r.date), target?.date ?? ""].filter(Boolean).sort();
+  const until = dates[dates.length - 1];
   return {
     ...input,
     effective,
@@ -140,6 +180,8 @@ export function planRelease(input: ReleasePlanInput, options: SimulationOptions 
     forecast,
     rows,
     target,
+    shares,
+    daysOff: until ? daysOffAhead(input.start.date, until, input.calendar) : null,
   };
 }
 
@@ -150,13 +192,14 @@ export function planRelease(input: ReleasePlanInput, options: SimulationOptions 
 export function resolveTargetDate(
   config: { targetDate: string; sprintsToReleaseTarget?: string },
   start: string,
-  lengthDays: number
+  lengthDays: number,
+  calendar?: WorkingCalendar
 ): { date: string; from: "user" | "legacy" | null } {
   if (/^\d{4}-\d{2}-\d{2}$/.test(config.targetDate))
     return { date: config.targetDate, from: "user" };
   const n = Number(config.sprintsToReleaseTarget);
   if (config.sprintsToReleaseTarget && Number.isInteger(n) && n > 0) {
-    const date = finishDate(start, n, lengthDays);
+    const date = finishDate(start, n, lengthDays, calendar);
     if (date) return { date, from: "legacy" };
   }
   return { date: "", from: null };

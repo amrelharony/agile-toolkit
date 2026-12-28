@@ -6,7 +6,13 @@
 
 import "server-only";
 import { defineAiPrompt } from "../define-task";
-import { groupTopicsTask, overallThemesTask, surprisePlanTask } from "./retro";
+import { groupTopicsTask, overallThemesTask, surprisePlanTask, type SurpriseInput } from "./retro";
+
+/** Say/do of a sprint: with no commitment (0) there is none, only what was done. */
+const pointsLine = (s: NonNullable<SurpriseInput["sprint"]>) =>
+  s.committed > 0
+    ? `Points: ${s.completed} of ${s.committed} done (say/do ${s.sayDo})`
+    : `Points: ${s.completed > 0 ? `${s.completed} done; ` : ""}no commitment was recorded`;
 
 export const surprisePlanPrompt = defineAiPrompt(surprisePlanTask, {
   system: [
@@ -21,7 +27,7 @@ export const surprisePlanPrompt = defineAiPrompt(surprisePlanTask, {
         ? [
             `Sprint: ${sprint.name}`,
             `Sprint goal: ${sprint.goal}`,
-            `Points: ${sprint.completed} of ${sprint.committed} done (say/do ${sprint.sayDo})`,
+            pointsLine(sprint),
             `Mood: ${sprint.mood === null ? "not enough check-ins" : `${sprint.mood} of 5`}`,
             `Sprint over: ${sprint.ended ? "yes" : "no"}`,
             sprint.facts.length > 0

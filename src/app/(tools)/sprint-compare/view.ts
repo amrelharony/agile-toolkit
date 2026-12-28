@@ -15,6 +15,7 @@ import {
   isFinishedSprint,
   scoredCount,
   sprintScores,
+  teamPace,
   type CompareInput,
   type SprintScores,
 } from "@/lib/sprints/compare";
@@ -44,7 +45,7 @@ export const MIN_RATING = MIN_SCORE;
 export const MAX_RATING = MAX_SCORE;
 
 /** Everything a score is read from, apart from the sprint itself. */
-export type CompareSources = Omit<CompareInput, "sprint" | "sprints">;
+export type CompareSources = Omit<CompareInput, "sprint" | "sprints" | "pace">;
 
 export interface CompareRow {
   id: string;
@@ -61,7 +62,10 @@ export function scoresBySprint(
   sprints: readonly Sprint[],
   sources: CompareSources
 ): Map<string, SprintScores> {
-  return new Map(sprints.map((s) => [s.id, sprintScores({ ...sources, sprint: s, sprints })]));
+  const pace = teamPace(sprints, sources.cadence);
+  return new Map(
+    sprints.map((s) => [s.id, sprintScores({ ...sources, sprint: s, sprints, pace })])
+  );
 }
 
 const isoDay = (s: Sprint): string | null => {

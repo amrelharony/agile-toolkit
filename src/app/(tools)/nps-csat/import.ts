@@ -41,9 +41,9 @@ import {
 } from "@/lib/nps/score";
 import {
   headerKey,
+  ownRows,
   parseCsvRows,
   sniffDelimiter,
-  unguardFormula,
   type CsvDelimiter,
 } from "@/lib/utils/csv";
 import { isIsoDate, parseWallClock } from "@/lib/sprints/calendar";
@@ -51,6 +51,17 @@ import { RESPONDENT_MAX, VERBATIM_MAX } from "./form";
 
 /** Rows read per import; split a bigger file. */
 export const IMPORT_CAP = 1000;
+
+/** The page's own CSV export, which the import knows by them (lib/utils/csv `ownRows`). */
+export const NPS_CSV_HEADERS = [
+  "Date",
+  "Kind",
+  "Score",
+  "Category",
+  "Respondent",
+  "Verbatim",
+  "Tags",
+];
 
 export type ImportColumn = "date" | "kind" | "score" | "respondent" | "verbatim" | "tags";
 
@@ -185,7 +196,8 @@ export function previewImport(
 ): ImportPreview {
   if (!text.trim()) return EMPTY;
   const delimiter = sniffDelimiter(text);
-  const rows = parseCsvRows(text, delimiter);
+  const written = parseCsvRows(text, delimiter);
+  const rows = ownRows(written, NPS_CSV_HEADERS);
   if (rows.length === 0) return EMPTY;
   const cols = columnsOf(rows[0].cells);
   const width = filledLength(rows[0].cells);
@@ -199,7 +211,9 @@ export function previewImport(
     };
   }
   const data = rows.slice(1);
-  const read = data.slice(0, IMPORT_CAP);
+  const read = data
+    .slice(0, IMPORT_CAP)
+    .map((row, i) => ({ ...row, asWritten: written[i + 1].cells }));
   const needsKind = cols.kind === undefined;
   const base: ImportPreview = {
     ...EMPTY,
@@ -223,8 +237,7 @@ export function previewImport(
     const i = cols[col];
     return i === undefined ? "" : (cells[i] ?? "").trim();
   };
-  const textAt = (cells: string[], col: ImportColumn) => unguardFormula(at(cells, col)).trim();
-  for (const { line, cells } of read) {
+  for (const { line, cells, asWritten } of read) {
     const skip = (reason: string) => skipped.push({ line, reason });
     // First: in a row wider than its header every cell after the stray
     // delimiter sits in the wrong column, so nothing else about it is true.
@@ -263,19 +276,19 @@ export function previewImport(
       );
       continue;
     }
-    const rawTags = textAt(cells, "tags");
+    const rawTags = at(cells, "tags");
     const tagIssue = tagsProblem(rawTags);
     if (tagIssue) {
       skip(tagIssue);
       continue;
     }
     // The form's limits, so an imported row can be edited and saved as it is.
-    const respondent = textAt(cells, "respondent");
+    const respondent = at(cells, "respondent");
     if (respondent.length > RESPONDENT_MAX) {
       skip(`the respondent is longer than ${RESPONDENT_MAX} characters`);
       continue;
     }
-    const verbatim = textAt(cells, "verbatim");
+    const verbatim = at(cells, "verbatim");
     if (verbatim.length > VERBATIM_MAX) {
       skip(`the verbatim is longer than ${VERBATIM_MAX} characters`);
       continue;
@@ -289,11 +302,12 @@ export function previewImport(
       ...(verbatim ? { verbatim } : {}),
       ...(tags.length > 0 ? { tags } : {}),
     };
-    // The cells as written count as a copy too: a comment can be stored with
-    // an apostrophe of its own ("'- slow").
-    const key = [respondent, at(cells, "respondent")]
+    // The cells as written count as a copy too: an older import could store the
+    // export's apostrophe with the comment ("'- slow"), and an older export
+    // wrote such a comment as it was.
+    const key = [respondent, at(asWritten, "respondent")]
       .flatMap((r) =>
-        [verbatim, at(cells, "verbatim")].map((v) =>
+        [verbatim, at(asWritten, "verbatim")].map((v) =>
           responseKey({ ...response, respondent: r, verbatim: v })
         )
       )

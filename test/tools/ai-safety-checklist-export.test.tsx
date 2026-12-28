@@ -54,14 +54,15 @@ describe("AI Safety checklist: JSON export (E15)", () => {
     render(<AISafetyChecklistClient />);
     const json = exported.json as Export;
     expect(json.checkedCount).toBe(2);
-    expect(json.totalItems).toBe(20);
-    expect(json.completeness).toBe(0.1);
+    expect(json.totalItems).toBe(25);
+    expect(json.completeness).toBe(0.08);
     const items = json.sections.flatMap((s) => s.items);
-    expect(items).toHaveLength(20);
+    expect(items).toHaveLength(25);
     expect(items.find((i) => i.id === "pii-scrub")).toEqual({
       id: "pii-scrub",
       text: "PII is scrubbed or never sent to the model",
       checked: true,
+      risks: ["LLM02:2026 Sensitive Information Disclosure"],
     });
     expect(items.filter((i) => i.checked).map((i) => i.id)).toEqual(["pii-scrub", "nist-manage"]);
     expect(json.sections[0].title).toBe("Data Privacy");

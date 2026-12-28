@@ -18,6 +18,9 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import type { HitlReview, Workspace } from "@/lib/stores/workspace-types";
 import { generateHitlPrompts } from "@/lib/ai-prompts/hitl-quality";
+import { usePersistedLocal } from "@/lib/utils/use-persisted";
+import { DEFAULT_BAR, RECENT_DAYS, validBar } from "@/lib/hitl/agreement";
+import { AgreementCard } from "./agreement-card";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HITL_ACTIONS } from "@/lib/history/event-actions";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
@@ -39,6 +42,9 @@ const AiRunPanel = dynamic(
     ),
   }
 );
+
+/** The team's agreement bar, kept in this browser. */
+const BAR_KEY = "agile-toolkit:hitl-agreement-bar";
 
 // Recharts loads with the trend chart, not the page.
 const HitlMeanRatingChart = dynamic(
@@ -85,6 +91,9 @@ function reviewErrors(d: {
 
 export function HitlQualityClient() {
   const list = useWorkspaceStore((s) => s.hitlReviews ?? []);
+  const [storedBar, setBar] = usePersistedLocal<unknown>(BAR_KEY, DEFAULT_BAR);
+  const bar = validBar(storedBar) ?? DEFAULT_BAR;
+  const [days, setDays] = useState<number | null>(RECENT_DAYS);
   const upsert = useWorkspaceStore((s) => s.upsertHitlReview);
   const removeOne = useWorkspaceStore((s) => s.removeHitlReview);
   const { log } = useHistoryLogger("hitl-quality");
@@ -226,9 +235,9 @@ export function HitlQualityClient() {
       // R5: pass validList — the prompt should only see well-formed entries.
       // Mixing in malformed entries previously surfaced inconsistent stats
       // between prompt and on-screen KPIs.
-      prompts: generateHitlPrompts({ items: validList }, workspace),
+      prompts: generateHitlPrompts({ items: validList, bar, days }, workspace),
     }),
-    [validList, workspace]
+    [validList, bar, days, workspace]
   );
 
   const csvData = {
@@ -266,18 +275,21 @@ export function HitlQualityClient() {
           />
           <KPI label="Mean rating" value={meanRating === null ? NO_VALUE : meanRating.toFixed(2)} />
           {/* The share of reviews where the reviewer agreed with the model's
-              output, not agreement between reviewers. */}
+              output, not agreement between reviewers. No colour: it mixes
+              every feature, so it can hide one that fails (see below), and
+              it is over all time while the list below starts at 90 days. */}
           <KPI
             label="Reviewer–model agreement"
             value={agreementRate === null ? NO_VALUE : `${agreementRate}%`}
             detail={
               agreementRate === null
                 ? undefined
-                : `${agreedCount} of ${plural(agreementAnswered.length, "review")}`
+                : `All time, every feature: ${agreedCount} of ${plural(agreementAnswered.length, "review")}`
             }
-            tone={agreementRate !== null && agreementRate > 80 ? "ok" : "default"}
           />
         </div>
+
+        <AgreementCard reviews={validList} days={days} onDays={setDays} bar={bar} onBar={setBar} />
 
         {/* BYOK generate-first-pass — reviewer pastes the prompt-under-test,
             sees the streamed model output, then uses the existing Log review

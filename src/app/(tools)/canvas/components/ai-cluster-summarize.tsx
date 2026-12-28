@@ -6,6 +6,7 @@ import { part } from "@/components/shared/page-part";
 import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
+import { cutText } from "@/lib/utils/cut-text";
 import { summarizeClusterPrompt } from "@/lib/whiteboard/ai-actions";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { ClusterResult } from "@/lib/whiteboard/cluster-bridge";
@@ -40,7 +41,7 @@ function cleanSummary(text: string): string | null {
   s = s.replace(/^[-*•]\s+/, "");
   s = s.trim();
   if (!s) return null;
-  if (s.length > 500) s = s.slice(0, 500);
+  if (s.length > 500) s = `${cutText(s, 499)}…`;
   return s;
 }
 
@@ -93,10 +94,10 @@ export function AiClusterSummarize({
           toolName="canvas-cluster-summary"
           runTrigger={runTrigger}
           compact
-          onResult={({ text, cut }) => {
+          onResult={({ text, note }) => {
             // Half a summary would sit on the board as if it were whole. It
             // stays in the panel, which says why it stopped.
-            if (cut) return;
+            if (note) return;
             const cleaned = cleanSummary(text);
             if (cleaned) onApplySummary(cluster, cleaned);
           }}

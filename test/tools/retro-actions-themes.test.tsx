@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
 import { retroFormats } from "@/lib/constants/retro-formats";
+import { customFormatFrom } from "@/lib/retro/custom-format";
 import { VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION } from "@/lib/visitor-ai/consent";
 
 /**
@@ -127,9 +128,71 @@ describe("recurring themes", () => {
     expect(
       list.getByText(/Came back after done: “Fix staging data” was done on 10 Sep/)
     ).toBeInTheDocument();
-    expect(list.getByText(/1 came back after an action on it was marked done/)).toBeInTheDocument();
+    expect(list.getByText(/1 came back after the last action on it was done/)).toBeInTheDocument();
     expect(list.queryByText(/Lunch/)).toBeNull();
     expect(list.getByText("Waited two days for staging", { exact: false })).toBeInTheDocument();
+  });
+
+  it("flags one finished in the tool it was sent to, on its own day in every time zone", async () => {
+    // An impediment keeps a day, not a time: read as midnight UTC it was the day before in New York.
+    const [first, second, third] = BOARDS;
+    const sent = {
+      ...first.cards[1],
+      done: undefined,
+      doneAt: undefined,
+      sentTo: [{ route: "impediment" as const, targetId: "imp-1", at: "2026-09-02" }],
+    };
+    useWorkspaceStore.setState({
+      retroBoards: [{ ...first, cards: [first.cards[0], sent] }, second, third],
+      impediments: [
+        {
+          id: "imp-1",
+          title: "Staging data",
+          severity: "high",
+          raisedAt: "2026-09-02",
+          resolvedAt: "2026-09-12",
+        },
+      ],
+    });
+    const before = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    process.env.TZ = "America/New_York";
+    try {
+      await renderPage();
+      expect(
+        within(panel()).getByText(/Came back after done: “Fix staging data” was done on 12 Sep/)
+      ).toBeInTheDocument();
+    } finally {
+      process.env.TZ = before;
+    }
+  });
+
+  it("leaves thanks under a team's own “Went well” alone, on the page and in the export", async () => {
+    const format = customFormatFrom(
+      { name: "Ours", columns: ["Went well", "To improve", "Ideas"] },
+      "custom-ours"
+    );
+    const bad = { columnKey: "to-improve" };
+    useWorkspaceStore.setState({
+      retroBoards: [
+        past("retro:1", "2026-10-01", [card("a", "Flaky pipeline blocked the release", bad)]),
+        past("retro:2", "2026-10-15", [
+          card("b", "Pipeline is flaky again", bad),
+          card("fix", "Quarantine the flaky pipeline tests", {
+            ...bad,
+            isActionItem: true,
+            done: true,
+            doneAt: "2026-10-21T09:00:00.000Z",
+          }),
+        ]),
+        past("retro:3", "2026-10-29", [
+          card("c", "Pipeline was green all sprint, thank you Sam", { columnKey: "went-well" }),
+        ]),
+      ].map((b) => ({ ...b, format })),
+    });
+    await renderPage();
+    expect(within(panel()).getByText("pipeline")).toBeInTheDocument();
+    expect(within(panel()).queryByText(/came back after/i)).toBeNull();
+    expect(exported.markdown).toMatch(/^- \*\*pipeline\*\*: 3 retros \(.*\), 4 cards$/m);
   });
 
   it("puts the themes in the export", async () => {

@@ -1,8 +1,7 @@
 import type { BacklogItem } from "@/lib/stores/workspace-types";
-import { formatNumber } from "@/lib/prioritization/methods/fields";
 import { MOSCOW_BUCKETS, MOSCOW_LABEL } from "@/lib/prioritization/methods/moscow";
 import type { RankedRow } from "@/lib/prioritization/rank";
-import { bucketOf, budgetOf, effortOf } from "./budget";
+import { bucketOf, budgetOf, sizeText, sizesOf } from "./budget";
 import { bucketCounts, budgetLine, moscowVerdict } from "./verdict";
 
 /** "18 Oct 2026" */
@@ -17,8 +16,8 @@ function line(v: string): string {
 
 /**
  * The scope as Markdown, for a release page or a stakeholder thread: one
- * section per bucket with its count (each item with its effort and where
- * the effort came from), unsorted items last, then the Must budget and the
+ * section per bucket with its count (each item with its effort and its
+ * backlog job size), unsorted items last, then the Must budget and the
  * verdict. A linked row's bucket is its backlog item's, as on the page.
  */
 export function toMarkdown(
@@ -30,14 +29,8 @@ export function toMarkdown(
   if (rows.length === 0) return `${title}\n\nNothing sorted yet.\n`;
 
   const item = (r: RankedRow) => {
-    const { effort, source } = effortOf(r, items);
-    const size =
-      effort === null
-        ? ""
-        : ` (${formatNumber(effort, 2)} ${effort === 1 ? "point" : "points"}${
-            source === "backlog" ? ", backlog job size" : ""
-          })`;
-    return `- ${line(r.row.title)}${size}`;
+    const size = sizeText(sizesOf(r, items), ", ");
+    return `- ${line(r.row.title)}${size ? ` (${size})` : ""}`;
   };
   const section = (heading: string, list: readonly RankedRow[]) => [
     `## ${heading} (${list.length})`,

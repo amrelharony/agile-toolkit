@@ -3,7 +3,7 @@ import type { ReviewFacts } from "@/lib/sprints/review-doc";
 import { GOAL_OUTCOME_LABEL } from "@/lib/sprints/goal-doc";
 import { SAY_DO_GRADE_LABEL } from "@/lib/sprints/metrics";
 import { storyPoints } from "@/lib/sprints/plan";
-import { fmt } from "@/lib/charts/chart-text";
+import { fmt, listAnd } from "@/lib/charts/chart-text";
 import { CATEGORY_HEADINGS, FEEDBACK_CATEGORIES } from "./constants";
 import { demoLength, demoLengthText, demoMinutes } from "./doc";
 import {
@@ -51,6 +51,8 @@ export interface MarkdownContext {
   backlog?: BacklogProgress | null;
   /** The title of a story feedback was sent to, if it still exists. */
   storyTitle?: (id: string) => string | undefined;
+  /** Titles of done stories that miss the Definition of Done. */
+  missingDod?: readonly string[];
 }
 
 /**
@@ -61,7 +63,7 @@ export interface MarkdownContext {
  */
 export function toMarkdown(
   doc: SprintReview,
-  { sprint, facts, numbers, backlog, storyTitle }: MarkdownContext,
+  { sprint, facts, numbers, backlog, storyTitle, missingDod = [] }: MarkdownContext,
   now: Date = new Date()
 ): string {
   const name = sprint?.name ?? (oneLine(doc.sprintName) || null);
@@ -128,6 +130,9 @@ export function toMarkdown(
       lines.push(
         `${facts.unestimatedDone} done ${facts.unestimatedDone === 1 ? "story has" : "stories have"} no points.`
       );
+    }
+    if (missingDod.length > 0) {
+      lines.push(`Done but missing the Definition of Done: ${listAnd(missingDod.map(oneLine))}.`);
     }
   }
   if (numbers.source === "stories" && backlog && backlog.total > 0) {

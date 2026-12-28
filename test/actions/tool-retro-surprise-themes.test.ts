@@ -30,6 +30,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
 import { retroFormats, type RetroFormat } from "@/lib/constants/retro-formats";
 import { blankRetroBoard } from "@/lib/retro/board";
+import { customFormatFrom } from "@/lib/retro/custom-format";
 import { CLOSING_ACTIVITY_IDS, OPENING_ACTIVITY_IDS } from "@/lib/retro/surprise";
 
 import "@/lib/actions/tools/retro";
@@ -217,6 +218,82 @@ describe("tool.retro_actions.list_themes", () => {
       boardId: "retro:2",
     });
     expect(r.themes.some((t) => t.name.toLowerCase().startsWith("lunch"))).toBe(false);
+  });
+
+  it("doesn't flag thanks under a team's own column for good news", async () => {
+    const format = customFormatFrom(
+      { name: "Ours", columns: ["Went well", "To improve", "Ideas"] },
+      "custom-ours"
+    );
+    const boards = (last: string) => [
+      archived("retro:1", "2026-10-01", [card("a", "Pipeline blocked the release")], format),
+      archived(
+        "retro:2",
+        "2026-10-15",
+        [
+          card("fix", "Quarantine the flaky pipeline tests", {
+            isActionItem: true,
+            done: true,
+            doneAt: "2026-10-21T09:00:00.000Z",
+          }),
+        ],
+        format
+      ),
+      archived(
+        "retro:3",
+        "2026-10-29",
+        [card("c", "Pipeline was green all sprint, thank you Sam", { columnKey: last })],
+        format
+      ),
+    ];
+    const cameBack = async (last: string) => {
+      useWorkspaceStore.setState({ retroBoards: boards(last), impediments: [] });
+      const { themes } = await run<Themes>("tool.retro_actions.list_themes");
+      return themes.find((t) => t.name === "pipeline")!.cameBackAfterDone;
+    };
+    expect(await cameBack("went-well")).toBeNull();
+    expect(await cameBack("to-improve")).toMatchObject({ actionId: "fix", boardId: "retro:3" });
+  });
+
+  it("knows an action was finished in the tool it was sent to", async () => {
+    const boards = three().map((b) => ({
+      ...b,
+      cards: b.cards.map((c) =>
+        c.id === "a2"
+          ? {
+              ...c,
+              done: undefined,
+              doneAt: undefined,
+              sentTo: [{ route: "impediment" as const, targetId: "imp-1", at: "2026-09-02" }],
+            }
+          : c
+      ),
+    }));
+    const impediment = {
+      id: "imp-1",
+      title: "Staging data",
+      severity: "high" as const,
+      raisedAt: "2026-09-02",
+      resolvedAt: "2026-09-12",
+    };
+    const back = { actionId: "a2", doneAt: "2026-09-12", boardId: "retro:2" };
+    const named = (r: Themes) => r.themes.find((t) => t.name.toLowerCase() === "staging")!;
+    useWorkspaceStore.setState({ retroBoards: boards, impediments: [impediment] });
+    expect(
+      named(await run<Themes>("tool.retro_actions.list_themes")).cameBackAfterDone
+    ).toMatchObject(back);
+    useWorkspaceStore.setState({ impediments: [] });
+    expect(named(await run<Themes>("tool.retro_actions.list_themes")).cameBackAfterDone).toBeNull();
+    vi.mocked(serverStore.serverListEntities).mockImplementation(async (_user, kind) =>
+      kind === "workspace:retroBoard"
+        ? (boards as never)
+        : kind === "workspace:impediment"
+          ? ([impediment] as never)
+          : []
+    );
+    expect(
+      named(await runMcp<Themes>("tool.retro_actions.list_themes")).cameBackAfterDone
+    ).toMatchObject(back);
   });
 
   it("reads the user's boards on the MCP path", async () => {

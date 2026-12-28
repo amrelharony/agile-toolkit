@@ -21,7 +21,14 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { MoodEntry, Sprint, SprintGoal, SprintSeries } from "@/lib/stores/workspace-types";
+import {
+  CEREMONY_CADENCE_ID,
+  type MoodEntry,
+  type Sprint,
+  type SprintGoal,
+  type SprintSeries,
+} from "@/lib/stores/workspace-types";
+import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
 import { averageScore, isFinishedSprint, sprintScores } from "@/lib/sprints/compare";
 import { goalDocId } from "@/lib/sprints/goal-doc";
 import { sprintsNewestFirst } from "@/lib/sprints/series";
@@ -150,6 +157,7 @@ describe("tool.sprint_compare.list_state", () => {
       sprintGoals: GOALS,
       moodEntries: MOOD,
       healthChecks: [],
+      ceremonyCadences: [],
     });
   });
 
@@ -221,6 +229,66 @@ describe("tool.sprint_compare.list_state", () => {
     // A running sprint: nothing to compute yet, never a 0.
     expect(r.sprints[0].scores.Predictability).toMatchObject({ value: null, source: "none" });
     expect(r.sprints[0].average).toBeNull();
+  });
+
+  it.each(["agent", "mcp"] as const)(
+    "scores Velocity by the working day, holidays out, over %s",
+    async (source) => {
+      // The third sprint's second week was a holiday: 3 points a day in all three.
+      const day = (n: number) =>
+        new Date(Date.UTC(2026, 6, 6) + n * 86_400_000).toISOString().slice(0, 10);
+      const sprints = [30, 31, 15].map((points, i) => ({
+        ...sprint(i + 1, points),
+        startDate: day(i * 14),
+        endDate: day(i * 14 + 11),
+      }));
+      const cadence = {
+        ...DEFAULT_CADENCE,
+        id: CEREMONY_CADENCE_ID,
+        holidays: [35, 36, 37, 38, 39].map(day),
+      };
+      if (source === "mcp") {
+        rows.set("workspace:sprint", sprints);
+        rows.set("workspace:ceremonyCadence", [cadence]);
+      }
+      useWorkspaceStore.setState({
+        sprints: source === "mcp" ? [] : sprints,
+        ceremonyCadences: source === "mcp" ? [] : [cadence],
+      });
+      const action = registry.get("tool.sprint_compare.list_state")!;
+      const run = source === "mcp" ? action.mcpHandler! : action.handler;
+      const { scores } = ((await run({}, ctx(source))) as Listed).sprints[2];
+      expect(scores.Velocity).toEqual({
+        value: 9.7,
+        source: "computed",
+        from: "Velocity",
+        basis:
+          "15 points in 5 working days, 3 a day; the team's best is 3.1 a day (3 finished sprints)",
+        editable: false,
+      });
+    }
+  );
+
+  it("counts the team's working days once, however many sprints are asked for", async () => {
+    const readsPerSprint = async (count: number) => {
+      let reads = 0;
+      const sprints = Array.from({ length: count }, (_, i) => {
+        const [startDate, endDate] = [0, 11].map((n) =>
+          new Date(Date.UTC(2026, 0, 5 + i * 14 + n)).toISOString().slice(0, 10)
+        );
+        return Object.defineProperty({ ...sprint(i + 1, 30), startDate }, "endDate", {
+          get: () => {
+            reads++;
+            return endDate;
+          },
+        });
+      });
+      rows.set("workspace:sprint", sprints);
+      const { mcpHandler } = registry.get("tool.sprint_compare.list_state")!;
+      await mcpHandler!({ sprintIds: sprints.map((s) => s.id) }, ctx("mcp"));
+      return reads / count;
+    };
+    expect(await readsPerSprint(20)).toBeLessThan(2 * (await readsPerSprint(5)));
   });
 
   it("reads the same rows over MCP", async () => {

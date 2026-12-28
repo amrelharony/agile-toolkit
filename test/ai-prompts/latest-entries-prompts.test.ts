@@ -67,7 +67,9 @@ describe("the AI tools' prompts carry the latest entries", () => {
     );
     ws().upsertHitlReview({ id: "ok", rating: 5, agreedWithModel: true, loggedAt: at(20) });
     const [{ prompt }] = generateHitlPrompts({ items: ws().hitlReviews ?? [] });
-    expect(all(prompt, /- Feature (\d+)\./g)).toEqual(
+    // The table of features above it names all 14.
+    const recent = prompt.slice(prompt.indexOf("## Recent disagreements"));
+    expect(all(recent, /- Feature (\d+)\./g)).toEqual(
       Array.from({ length: 10 }, (_, i) => String(14 - i))
     );
     expect(prompt).toContain("(Showing the latest 10 of 14 disagreements)");

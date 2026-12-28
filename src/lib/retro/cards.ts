@@ -87,6 +87,23 @@ export function voteCount(votes: unknown): number {
 }
 
 /**
+ * How many votes each of `cards` brings to the talk: a top-level card's own
+ * and those of the cards grouped under it, since the team discusses them as
+ * one topic; a grouped card's own. Every card keeps its own count in
+ * storage, so taking a group apart gives each its votes back.
+ */
+export function votesWithGroup(
+  cards: readonly Pick<CountedCard, "id" | "groupedWith" | "votes">[]
+): (card: Pick<CountedCard, "id" | "groupedWith" | "votes">) => number {
+  const under = new Map<string, number>();
+  for (const c of cards) {
+    if (!c.groupedWith) continue;
+    under.set(c.groupedWith, (under.get(c.groupedWith) ?? 0) + voteCount(c.votes));
+  }
+  return (card) => voteCount(card.votes) + (isGrouped(card) ? 0 : (under.get(card.id) ?? 0));
+}
+
+/**
  * `cards` with the fields the page's card parts read filled in: a missing
  * or empty `groupedWith` as null and `votes` as its count (voteCount);
  * the same array when no card needs it. The page's card parts test

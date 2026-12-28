@@ -93,7 +93,11 @@ export function CodRowValues({ ranked }: { ranked: RankedRow }) {
         {duration === 1 ? "wk" : "wks"}
       </span>
       {start && (
-        <span className={cn(start.late ? "text-danger" : "text-sub")}>
+        <span
+          className={cn(
+            start.late ? "text-danger" : start.daysLate > 0 ? "text-warning" : "text-sub"
+          )}
+        >
           {startText(start, today)}
         </span>
       )}

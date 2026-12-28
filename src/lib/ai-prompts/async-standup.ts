@@ -1,4 +1,5 @@
 import type { PromptDefinition } from "./types";
+import { hasBlocker } from "@/lib/standup/entries";
 import { buildPreamble, formatTable, latestNote } from "./prompt-utils";
 
 interface AsyncUpdate {
@@ -17,6 +18,9 @@ interface AsyncUpdate {
   blockerResolved?: boolean;
 }
 
+/** "None" and "n/a" are answers, not blockers. */
+const blocked = (u: AsyncUpdate) => hasBlocker({ blockers: u.blockers ?? "" });
+
 const FORMAT_NOTE =
   "Updates come in two formats: Yesterday, Today and Blockers, or Progress, Plans and Problems (PPP). A DRI is the one person who owns clearing a blocker.";
 
@@ -31,16 +35,14 @@ export function generateAsyncStandupPrompts(data: { updates: AsyncUpdate[] }): P
       u.member,
       u.format === "ppp" ? "PPP" : "Classic",
       (u.today || "—").slice(0, 60),
-      `${(u.blockers || "—").slice(0, 60)}${u.blockers && u.blockerResolved ? " (resolved)" : ""}`,
-      u.blockers && u.blockerDri ? u.blockerDri.slice(0, 40) : "—",
+      `${(u.blockers || "—").slice(0, 60)}${blocked(u) && u.blockerResolved ? " (resolved)" : ""}`,
+      blocked(u) && u.blockerDri ? u.blockerDri.slice(0, 40) : "—",
     ])
   );
   const updateNote = latestNote(25, data.updates.length, "updates");
 
-  const blockerCount = data.updates.filter(
-    (u) => u.blockers && u.blockers.trim().length > 0
-  ).length;
-  const withDri = data.updates.filter((u) => u.blockers?.trim() && u.blockerDri?.trim()).length;
+  const blockerCount = data.updates.filter(blocked).length;
+  const withDri = data.updates.filter((u) => blocked(u) && u.blockerDri?.trim()).length;
   const memberCounts = new Map<string, number>();
   for (const u of data.updates) {
     memberCounts.set(u.member, (memberCounts.get(u.member) ?? 0) + 1);

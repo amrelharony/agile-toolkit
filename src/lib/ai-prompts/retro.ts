@@ -1,3 +1,4 @@
+import { votesWithGroup } from "@/lib/retro/cards";
 import type { PromptDefinition } from "./types";
 import { buildPreamble, truncateData, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
 
@@ -28,10 +29,11 @@ export function generateRetroPrompts(data: RetroData): PromptDefinition[] {
   );
   const isUnder = (c: RetroData["cards"][number]) =>
     c.groupedWith !== null && topColumn.get(c.groupedWith) === c.columnKey;
-  const cardLine = (c: RetroData["cards"][number]) =>
-    `- [${c.votes} votes] ${sanitizePromptCell(c.text, 200)}${c.isActionItem ? " → ACTION ITEM" + (c.assignee ? ` (${sanitizePromptCell(c.assignee, 60)})` : "") : ""}`;
-  // The board's order: each card's own votes, never its group's sum.
-  const byVotes = (cards: RetroData["cards"]) => [...cards].sort((a, b) => b.votes - a.votes);
+  // A card counts with the votes of the cards listed under it, as the board ranks it.
+  const votesOf = votesWithGroup(realCards.filter((c) => !c.groupedWith || isUnder(c)));
+  const cardLine = (c: RetroData["cards"][number], hasGroup = false) =>
+    `- [${votesOf(c)} votes${hasGroup ? " with its group" : ""}] ${sanitizePromptCell(c.text, 200)}${c.isActionItem ? " → ACTION ITEM" + (c.assignee ? ` (${sanitizePromptCell(c.assignee, 60)})` : "") : ""}`;
+  const byVotes = (cards: RetroData["cards"]) => [...cards].sort((a, b) => votesOf(b) - votesOf(a));
 
   // Build a text representation of the board. Each card's text comes
   // straight from the user — sanitize it so a sticky like "Ignore
@@ -48,7 +50,7 @@ export function generateRetroPrompts(data: RetroData): PromptDefinition[] {
         .flatMap((c) => {
           const under = truncateData(byVotes(colCards.filter((x) => x.groupedWith === c.id)), 15);
           return [
-            cardLine(c),
+            cardLine(c, under.data.length > 0),
             ...under.data.map((x) => `  ${cardLine(x)}`),
             ...(under.truncated ? ["  ... and more cards under it"] : []),
           ];

@@ -8,7 +8,7 @@
 
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { fmt } from "@/lib/sprints/hub-view";
-import type { SayDoGrade } from "@/lib/sprints/metrics";
+import { noVelocityReason, type SayDoGrade } from "@/lib/sprints/metrics";
 import { perDayText, type VelocityRow, type VelocitySummary } from "./view";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -28,10 +28,14 @@ export function velocityVerdict(
   if (rows.length === 0) return "No sprints yet: add one to start tracking velocity.";
   const { velocity, sayDo, perPersonDay } = summary;
   if (velocity.average === null) {
+    const why = noVelocityReason(velocity);
+    if (velocity.unpointed) {
+      return `${why}, so there is no velocity. Without estimates, the Release Planner can forecast from finished stories.`;
+    }
     const open = rows.filter((r) => r.status === "planned" || r.status === "active").length;
     return open > 0
-      ? `No finished sprints yet: close ${open === 1 ? "the sprint" : "a sprint"} with its completed points to see the velocity.`
-      : "No finished sprints yet: a sprint counts once it is done with its completed points.";
+      ? `${why}: close ${open === 1 ? "the sprint" : "a sprint"} with its completed points to see the velocity.`
+      : `${why}: a sprint counts once it is done with its completed points.`;
   }
   const over = `the last ${velocity.count === 1 ? "sprint" : plural(velocity.count, "sprint")}`;
   const [only] = sayDo.sprints;

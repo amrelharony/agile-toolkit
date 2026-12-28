@@ -35,9 +35,10 @@ import {
   a11yVerdict,
   byUrgency,
   issueLabel,
+  missedHint,
   openByDay,
 } from "@/lib/a11y/issues";
-import { criterionText, findCriterion } from "@/lib/a11y/wcag";
+import { countsForNoLevel, criterionText, findCriterion } from "@/lib/a11y/wcag";
 import { plural } from "@/lib/charts/chart-text";
 import { putBack } from "@/lib/utils/put-back";
 import { keptNote } from "@/lib/utils/undo-note";
@@ -122,6 +123,13 @@ const STATUS_OPTIONS: { value: Status; label: string }[] = [
   { value: "in_progress", label: "In Progress" },
   { value: "resolved", label: "Resolved" },
 ];
+
+/** " (AA)" after a criterion, or that its level isn't known; nothing for a best practice. */
+const levelText = (criterion: string): string => {
+  const known = findCriterion(criterion);
+  if (known) return ` (${known.level})`;
+  return countsForNoLevel(criterion) ? "" : " (level not known)";
+};
 
 /** Longer histories are read once a week (lib/analytics/backlog). */
 const isWeekly = (rows: { date: string }[]) =>
@@ -323,7 +331,9 @@ export function A11yTrackerClient() {
           wcagCriterion: i.wcagCriterion,
           severity: i.severity,
           status: i.status,
-          level: findCriterion(i.wcagCriterion)?.level,
+          level:
+            findCriterion(i.wcagCriterion)?.level ??
+            (countsForNoLevel(i.wcagCriterion) ? "none" : undefined),
           ageDays: ageDays(i, today),
           description: i.description,
         })),
@@ -403,8 +413,8 @@ export function A11yTrackerClient() {
         <StatCard
           variant="compact"
           label="A and AA criteria missed"
-          value={failing}
-          hint={[...summary.failing.A, ...summary.failing.AA].join(", ") || undefined}
+          value={failing === 0 && summary.noLevel > 0 ? "—" : failing}
+          hint={missedHint(summary)}
           tone={failing > 0 ? "danger" : "default"}
         />
         <StatCard
@@ -585,8 +595,7 @@ export function A11yTrackerClient() {
                   </Badge>
                   <span className="min-w-0 font-data text-xs text-text">
                     WCAG {i.wcagCriterion}
-                    {findCriterion(i.wcagCriterion) &&
-                      ` (${findCriterion(i.wcagCriterion)?.level})`}
+                    {levelText(i.wcagCriterion)}
                   </span>
                   <span className="text-text font-medium text-sm flex-1 basis-40 min-w-0 [overflow-wrap:anywhere]">
                     {i.component}

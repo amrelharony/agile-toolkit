@@ -8,6 +8,7 @@
  *
  * SSE payloads look like:
  *   data: {"choices":[{"delta":{"content":" hello"}}]}
+ *   data: {"choices":[{"delta":{},"finish_reason":"stop"}]}
  *   data: [DONE]
  *
  * Usage tokens arrive in the final non-[DONE] event when `stream_options:
@@ -18,18 +19,31 @@
  */
 
 import {
+  AnswerEnding,
   LlmAdapter,
   LlmAuthError,
   LlmCallParams,
   LlmCallResult,
+  LlmLimitError,
+  LlmModelError,
   LlmNetworkError,
   LlmRateLimitError,
-  LlmStopReason,
   ProviderConfig,
   ProviderId,
 } from "../types";
-import { DEFAULT_MODEL_BY_PROVIDER, MODELS_BY_PROVIDER } from "../pricing";
+import { DEFAULT_MODEL_BY_PROVIDER, MODELS_BY_PROVIDER, outputLimitFor } from "../pricing";
+import { refusesLimit } from "../limits";
 import { pumpSseStream, safeFetch } from "../stream-sse";
+
+/** `finish_reason`: OpenAI's, and the last two GLM's own. */
+const ENDINGS: Readonly<Record<string, AnswerEnding | undefined>> = {
+  stop: "finished",
+  length: "cut_off",
+  content_filter: "blocked",
+  model_context_window_exceeded: "stopped",
+  sensitive: "blocked",
+  network_error: "stopped",
+};
 
 function parseRetryAfter(h: Headers): number | null {
   const raw = h.get("retry-after");
@@ -39,19 +53,24 @@ function parseRetryAfter(h: Headers): number | null {
 }
 
 /**
- * OpenAI reasoning-class models (o1, o3, o4, o3-mini, o4-mini, gpt-5-*)
+ * OpenAI reasoning-class models (the o-series, and every GPT from gpt-5 on)
  * REJECT `max_tokens` with HTTP 400 — the API expects
  * `max_completion_tokens` instead. Older chat models (gpt-3.5, gpt-4,
  * gpt-4o, gpt-4-turbo) still expect `max_tokens` and reject the
  * `max_completion_tokens` field on some endpoints, so we have to send
  * exactly one based on the model id.
  *
+ * OpenAI's reference marks `max_tokens` as deprecated and says some reasoning
+ * models refuse it, without naming the GPT-6 ones, so they get the current
+ * field too.
+ *
  * Matches at the START of the model id so suffixed variants like
- * `o1-2024-12-17`, `o3-mini`, `gpt-5-mini-2025` all resolve correctly.
- * Plain `gpt-4-...` and `gpt-3.5-...` deliberately do NOT match because
- * those are not reasoning models.
+ * `o1-2024-12-17`, `o3-mini`, `gpt-5-mini-2025`, `gpt-6-luna` and
+ * `gpt-6.1-terra` all resolve correctly. Plain `gpt-4-...`, `gpt-4.1` and
+ * `gpt-3.5-...` deliberately do NOT match because those are not reasoning
+ * models.
  */
-const OPENAI_REASONING_MODEL_RE = /^(?:o1|o3|o4|gpt-5)(?:[-.]|$)/i;
+const OPENAI_REASONING_MODEL_RE = /^(?:o\d+|gpt-(?:[5-9]|\d{2,}))(?:[-.]|$)/i;
 
 function isReasoningModel(modelId: string): boolean {
   return OPENAI_REASONING_MODEL_RE.test(modelId);
@@ -67,15 +86,6 @@ function tokenLimitField(modelId: string, maxTokens: number): Record<string, num
     ? { max_completion_tokens: maxTokens }
     : { max_tokens: maxTokens };
 }
-
-/** `finish_reason` values that mean the answer isn't whole. The last three are GLM's. */
-const STOPPED_BY_FINISH_REASON: Record<string, LlmStopReason | undefined> = {
-  length: "limit",
-  content_filter: "declined",
-  model_context_window_exceeded: "limit",
-  sensitive: "declined",
-  network_error: "interrupted",
-};
 
 /**
  * AbortSignal.any() polyfill — older browsers (Safari < 17.5) lack it but
@@ -97,23 +107,68 @@ function combineSignals(a: AbortSignal, b: AbortSignal): AbortSignal {
   return controller.signal;
 }
 
-async function raiseHttpError(provider: string, response: Response): Promise<never> {
+/**
+ * The error codes that mean "no such model for this key". OpenAI sends
+ * "model_not_found", with a 404 or, for a project that may not use the model,
+ * a 403. Zhipu sends 1211 with a 400
+ * (https://docs.bigmodel.cn/cn/faq/api-code, read 2026-12-23).
+ */
+const MODEL_ERROR_CODES: ReadonlySet<string> = new Set(["model_not_found", "1211"]);
+
+/** The code in an error body shaped `{ "error": { "code": … } }`, or "". */
+function errorCode(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { error?: { code?: unknown } } | null;
+    return String(parsed?.error?.code ?? "");
+  } catch {
+    return "";
+  }
+}
+
+async function raiseHttpError(
+  provider: string,
+  response: Response,
+  model: string,
+  outputLimit: number
+): Promise<never> {
+  let body = "";
+  try {
+    body = await response.text();
+  } catch {
+    /* ignore */
+  }
+  // Before the 401/403 check: a project without the model gets a 403, and its
+  // key is fine.
+  if (response.status === 404 || MODEL_ERROR_CODES.has(errorCode(body))) {
+    throw new LlmModelError(model, `${provider} doesn't offer ${model} to this key`);
+  }
   if (response.status === 401 || response.status === 403) {
     throw new LlmAuthError(`${provider} rejected the API key`);
   }
   if (response.status === 429) {
     throw new LlmRateLimitError(parseRetryAfter(response.headers), `${provider} rate limited`);
   }
-  let body = "";
-  try {
-    body = (await response.text()).slice(0, 300);
-  } catch {
-    /* ignore */
+  if (response.status === 400 && refusesLimit(body)) {
+    throw new LlmLimitError(outputLimit, `${provider} refused the output limit`);
   }
   throw new LlmNetworkError(
-    `${provider} ${response.status}: ${body || response.statusText}`,
+    `${provider} ${response.status}: ${body.slice(0, 300) || response.statusText}`,
     response.status
   );
+}
+
+/**
+ * True for the 400 a reasoning model can give when it runs out of room before
+ * its first word, as on a 1-token probe. The key and the model are fine then.
+ * (Reported for OpenAI models on Azure; OpenAI's own pages don't mention it.)
+ */
+async function ranOutOfRoom(response: Response): Promise<boolean> {
+  if (response.status !== 400) return false;
+  try {
+    return /max_tokens or model output limit was reached/i.test(await response.clone().text());
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -142,6 +197,7 @@ function createOpenAiCompatible(
       if (params.system) messages.push({ role: "system", content: params.system });
       messages.push({ role: "user", content: params.prompt });
 
+      const outputLimit = outputLimitFor(providerId, cfg.model, maxOutputTokens);
       const response = await safeFetch(endpoint, {
         method: "POST",
         headers: {
@@ -154,21 +210,25 @@ function createOpenAiCompatible(
           // OpenAI returns usage in the final SSE event only when this flag
           // is set; GLM tolerates the flag and returns usage similarly.
           stream_options: { include_usage: true },
-          // o-series / gpt-5 reasoning models require `max_completion_tokens`
+          // Reasoning models (o-series, gpt-5 on) require `max_completion_tokens`
           // (the OpenAI API returns HTTP 400 for `max_tokens` on these
           // models). Older chat models still expect `max_tokens`. Pick at
           // request time so the same adapter handles both families.
-          ...tokenLimitField(cfg.model, maxOutputTokens),
+          ...tokenLimitField(cfg.model, outputLimit),
           messages,
         }),
         signal: params.signal,
       });
 
-      if (!response.ok) await raiseHttpError(displayName, response);
+      if (await ranOutOfRoom(response)) {
+        return { inputTokens: -1, outputTokens: -1, ending: "cut_off" };
+      }
+      if (!response.ok) await raiseHttpError(displayName, response, cfg.model, outputLimit);
 
       let inputTokens = -1;
       let outputTokens = -1;
-      let stopped: LlmStopReason | undefined;
+      let ending: AnswerEnding | undefined;
+      let model: string | undefined;
       let answered = false;
       let ended = false;
       // Thrown after the pump: a throw from its callback would leak the reader.
@@ -193,12 +253,13 @@ function createOpenAiCompatible(
         }
         if (!payload || typeof payload !== "object") return;
         const obj = payload as {
+          model?: string;
           choices?: Array<{ delta?: { content?: string }; finish_reason?: string | null }>;
           usage?: { prompt_tokens?: number; completion_tokens?: number };
           error?: { type?: string; code?: string | number; message?: string };
         };
         if (obj.error) {
-          stopped = "interrupted";
+          ending = "stopped";
           // Worth another try, as long as no text would be lost.
           if (!answered && /rate_limit|overloaded/.test(`${obj.error.type} ${obj.error.code}`)) {
             busy = new LlmRateLimitError(null, obj.error.message || `${displayName} rate limited`);
@@ -209,14 +270,17 @@ function createOpenAiCompatible(
           if (typeof obj.usage.completion_tokens === "number")
             outputTokens = obj.usage.completion_tokens;
         }
+        model = obj.model || model;
         const text = obj.choices?.[0]?.delta?.content;
         if (typeof text === "string" && text.length > 0) {
           answered = true;
           params.onChunk(text);
         }
         const reason = obj.choices?.[0]?.finish_reason;
-        if (reason) ended = true;
-        stopped = STOPPED_BY_FINISH_REASON[reason ?? ""] ?? stopped;
+        if (reason) {
+          ended = true;
+          ending = ENDINGS[reason];
+        }
       }).catch((err: unknown) => {
         // The `[DONE]` abort is expected — re-throw anything else.
         if (doneSignal.signal.aborted && !params.signal.aborted) return;
@@ -225,9 +289,9 @@ function createOpenAiCompatible(
 
       if (busy) throw busy;
       // The stream closed with neither a reason nor [DONE]: it broke off.
-      if (!ended) stopped ??= "interrupted";
+      if (!ended) ending ??= "stopped";
 
-      return { inputTokens, outputTokens, ...(stopped ? { stopped } : {}) };
+      return { inputTokens, outputTokens, ending, model };
     },
 
     async testKey(cfg: ProviderConfig): Promise<void> {
@@ -245,7 +309,8 @@ function createOpenAiCompatible(
           messages: [{ role: "user", content: "ping" }],
         }),
       });
-      if (!response.ok) await raiseHttpError(displayName, response);
+      if (await ranOutOfRoom(response)) return;
+      if (!response.ok) await raiseHttpError(displayName, response, cfg.model, 1);
       try {
         await response.text();
       } catch {

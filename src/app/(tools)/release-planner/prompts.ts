@@ -1,6 +1,8 @@
 import { generateReleasePlannerPrompts } from "@/lib/ai-prompts/release-planner";
 import type { PromptDefinition } from "@/lib/ai-prompts/types";
+import { coverageText } from "@/lib/analytics/min-sample";
 import { fmt } from "@/lib/charts/chart-text";
+import { daysOffLine, perSprintText } from "./describe";
 import type { ReleasePlan } from "./plan";
 
 const AVERAGE_LINE = /^Average Velocity: .*$/m;
@@ -14,7 +16,8 @@ const AVERAGE_LINE = /^Average Velocity: .*$/m;
  * shared definition (the latest three sprints): its "Average Velocity"
  * line is replaced with the page's number, so the prompt and the page
  * agree. (Passing the headline to the generator would be the clean fix;
- * it lives in lib/ai-prompts.)
+ * it lives in lib/ai-prompts.) What the page says about the forecast itself
+ * goes in below it: holidays taken out, and how little a short history shows.
  */
 export function releasePrompts(plan: ReleasePlan): PromptDefinition[] {
   const [p50, p75, p85, p95] = plan.rows.map((r) => r.sprints);
@@ -33,6 +36,13 @@ export function releasePrompts(plan: ReleasePlan): PromptDefinition[] {
   const { average, count } = plan.headline;
   if (average === null) return prompts;
   const over = count === 1 ? "the last sprint" : `the last ${count} sprints`;
-  const line = `Average Velocity: ${fmt(average)} pts/sprint (${over}, as the Release Planner shows it)`;
-  return prompts.map((p) => ({ ...p, prompt: p.prompt.replace(AVERAGE_LINE, line) }));
+  const at = plan.sample.at ? `, each counted as a ${perSprintText(plan.sample)}` : "";
+  const line = [
+    `Average Velocity: ${fmt(average)} pts/sprint (${over}${at}, as the Release Planner shows it)`,
+    daysOffLine(plan.daysOff),
+    results && coverageText(plan.sample.points.length, ["sprint", "sprints"]),
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return prompts.map((p) => ({ ...p, prompt: p.prompt.replace(AVERAGE_LINE, () => line) }));
 }

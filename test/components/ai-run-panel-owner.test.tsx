@@ -6,7 +6,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 
 const h = vi.hoisted(() => ({
   auth: null as { status: string; user: { id: string } | null } | null,
@@ -35,7 +36,7 @@ vi.mock("@/lib/llm/registry", async (importOriginal) => {
 import AiRunPanel from "@/components/shared/ai-run-panel";
 import { TOOL_AI_ERROR_TEXT } from "@/lib/ai/contract";
 import { PROVIDER_META } from "@/lib/llm/registry";
-import type { LlmStopReason } from "@/lib/llm/types";
+import type { AnswerEnding } from "@/lib/llm/types";
 import { useLlmStore } from "@/lib/stores/llm-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
@@ -91,6 +92,7 @@ describe("AiRunPanel for the owner without a personal key", () => {
       expect(onResult).toHaveBeenCalledWith({
         text: "Three themes stood out.",
         usage: { inputTokens: -1, outputTokens: -1 },
+        prompt: "Summarise this retro.",
       })
     );
   });
@@ -138,10 +140,10 @@ describe("AiRunPanel for the owner without a personal key", () => {
     const onResult = vi.fn();
     render(<AiRunPanel prompt="Summarise this retro." toolName="Retro" onResult={onResult} />);
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    expect(
-      await screen.findByText("The AI sent back an empty answer. Run it again.")
-    ).toBeInTheDocument();
-    expect(onResult).not.toHaveBeenCalled();
+    expect(await screen.findByText("The model sent no answer. Run it again.")).toBeInTheDocument();
+    expect(onResult).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "", note: "The model sent no answer." })
+    );
   });
 
   it("shows the route's refusal in plain words", async () => {
@@ -188,13 +190,74 @@ describe("AiRunPanel for the owner with a personal key", () => {
       expect(onResult).toHaveBeenCalledWith({
         text: "Own key answer.",
         usage: { inputTokens: 10, outputTokens: 4 },
+        prompt: "Summarise this retro.",
+        model: "test-model",
       })
     );
+  });
+
+  it("plain sends the prompt alone, and still names the run in the spend log", async () => {
+    useLlmStore.setState({
+      activeProvider: "openai",
+      providers: { openai: { apiKey: "placeholder-not-a-key", model: "test-model" } },
+    });
+    useWorkspaceStore.setState({ tokenSpend: [] });
+    const sent = async (panel: ReactElement) => {
+      const { unmount } = render(panel);
+      h.adapterCall.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Run" }));
+      await waitFor(() => expect(screen.getByText("Own key answer.")).toBeInTheDocument());
+      unmount();
+      const { prompt, system } = h.adapterCall.mock.calls[0][0];
+      return { prompt, system };
+    };
+    expect(await sent(<AiRunPanel prompt="A question?" toolName="Retro" />)).toEqual({
+      prompt: "A question?",
+      system: expect.stringContaining('reviewing data from the "Retro" tool'),
+    });
+    expect(await sent(<AiRunPanel prompt="A question?" toolName="Reproduce" plain />)).toEqual({
+      prompt: "A question?",
+      system: undefined,
+    });
+    expect(
+      useWorkspaceStore
+        .getState()
+        .tokenSpend!.map((s) => s.feature)
+        .sort()
+    ).toEqual(["BYOK: Reproduce", "BYOK: Retro"]);
+  });
+
+  it("says which prompt an answer is for, also when the prompt changed while it ran", async () => {
+    useLlmStore.setState({
+      activeProvider: "openai",
+      providers: { openai: { apiKey: "placeholder-not-a-key", model: "test-model" } },
+    });
+    let finish = () => {};
+    h.adapterCall.mockImplementation(
+      (params: { onChunk: (t: string) => void }) =>
+        new Promise((resolve) => {
+          finish = () => {
+            params.onChunk("Thirty days.");
+            resolve({ inputTokens: 1, outputTokens: 1 });
+          };
+        })
+    );
+    const onResult = vi.fn();
+    const view = render(<AiRunPanel prompt="Returning a laptop?" onResult={onResult} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await waitFor(() => expect(h.adapterCall).toHaveBeenCalledTimes(1));
+    view.rerender(<AiRunPanel prompt="Returning a phone?" onResult={onResult} />);
+    await act(async () => finish());
+    await waitFor(() => expect(onResult).toHaveBeenCalledTimes(1));
+    expect(onResult.mock.calls[0][0]).toMatchObject({
+      text: "Thirty days.",
+      prompt: "Returning a laptop?",
+    });
   });
 });
 
 describe("AiRunPanel with a personal key, when the answer isn't whole", () => {
-  const notice = /cut off at the limit|stopped early|content filter/;
+  const notice = /cut off at|stopped early|content filter/i;
 
   beforeEach(() => {
     useWorkspaceStore.setState({ tokenSpend: [] });
@@ -206,10 +269,10 @@ describe("AiRunPanel with a personal key, when the answer isn't whole", () => {
   });
   afterEach(() => useWorkspaceStore.setState({ tokenSpend: [] }));
 
-  function answer(text: string, stopped?: LlmStopReason) {
+  function answer(text: string, ending?: AnswerEnding) {
     h.adapterCall.mockImplementation(async (params: { onChunk: (t: string) => void }) => {
       if (text) params.onChunk(text);
-      return { inputTokens: 900, outputTokens: 1024, ...(stopped ? { stopped } : {}) };
+      return { inputTokens: 900, outputTokens: 1024, ...(ending ? { ending } : {}) };
     });
     const onResult = vi.fn();
     render(<AiRunPanel prompt="Summarise this retro." toolName="Retro" onResult={onResult} />);
@@ -218,29 +281,36 @@ describe("AiRunPanel with a personal key, when the answer isn't whole", () => {
   }
 
   it("says that the limit cut it off, and which setting raises it", async () => {
-    const onResult = answer("The top risk is", "limit");
-    const said =
-      "The answer was cut off at the limit of 1,024 tokens. Raise Max output tokens per call in AI settings.";
-    expect(await screen.findByText(said)).toBeInTheDocument();
+    const onResult = answer("The top risk is", "cut_off");
+    const note = "Cut off at your limit of 1,024 tokens.";
+    expect(
+      await screen.findByText(`${note} Raise it in AI settings and run again.`)
+    ).toBeInTheDocument();
     expect(screen.getByText("The top risk is")).toBeInTheDocument();
-    expect(screen.getByText(`Response ready. ${said}`)).toHaveAttribute("role", "status");
+    expect(screen.getByText("Response cut off at your limit of 1,024 tokens.")).toHaveAttribute(
+      "role",
+      "status"
+    );
     expect(onResult).toHaveBeenCalledWith({
       text: "The top risk is",
+      prompt: "Summarise this retro.",
       usage: { inputTokens: 900, outputTokens: 1024 },
-      cut: true,
+      ending: "cut_off",
+      note,
+      model: "test-model",
     });
   });
 
   it("doesn't send anyone to raise a limit that is as high as it goes", async () => {
-    useLlmStore.setState({ maxOutputTokens: 8192 });
-    answer("The top risk is", "limit");
+    useLlmStore.setState({ maxOutputTokens: 64_000 });
+    answer("The top risk is", "cut_off");
     expect(
-      await screen.findByText("The answer was cut off at the limit of 8,192 tokens.")
+      await screen.findByText("Cut off at your limit of 64,000 tokens. Ask for a shorter answer.")
     ).toBeInTheDocument();
   });
 
   it("keeps the text of an answer the provider broke off", async () => {
-    answer("The top risk is", "interrupted");
+    answer("The top risk is", "stopped");
     expect(
       await screen.findByText("The answer stopped early. Run it again for the rest.")
     ).toBeInTheDocument();
@@ -262,26 +332,27 @@ describe("AiRunPanel with a personal key, when the answer isn't whole", () => {
     expect(onResult).not.toHaveBeenCalled();
   });
 
-  it("a whole answer has no notice, and isn't marked cut", async () => {
+  it("a whole answer has no notice, on the page or for the tool", async () => {
     const onResult = answer("The top risk is the release.");
     await waitFor(() => expect(onResult).toHaveBeenCalled());
-    expect(onResult.mock.calls[0][0]).not.toHaveProperty("cut");
+    expect(onResult.mock.calls[0][0]).not.toHaveProperty("note");
     expect(screen.getByText("Response ready")).toBeInTheDocument();
     expect(screen.queryByText(notice)).toBeNull();
   });
 
-  it.each<[LlmStopReason | undefined, string]>([
+  it.each<[AnswerEnding | undefined, string, string]>([
     [
-      "limit",
-      "The model used its whole limit of 1,024 tokens before it answered. Raise Max output tokens per call in AI settings.",
+      "cut_off",
+      "The model used all 1,024 tokens for thinking and wrote no answer.",
+      " Raise the limit in AI settings and run again.",
     ],
-    ["declined", "The provider declined to answer this prompt."],
-    ["interrupted", "The provider broke off before it answered. Run it again."],
-    [undefined, "The AI sent back an empty answer. Run it again."],
-  ])("says so when nothing came back (%s), and still records the spend", async (stopped, said) => {
-    const onResult = answer("", stopped);
-    expect(await screen.findByText(said)).toBeInTheDocument();
-    expect(onResult).not.toHaveBeenCalled();
+    ["refused", "OpenAI declined to answer this prompt.", ""],
+    ["stopped", "The model sent no answer.", " Run it again."],
+    [undefined, "The model sent no answer.", " Run it again."],
+  ])("says so when nothing came back (%s), and records the spend", async (ending, note, advice) => {
+    const onResult = answer("", ending);
+    expect(await screen.findByText(note + advice)).toBeInTheDocument();
+    expect(onResult).toHaveBeenCalledWith(expect.objectContaining({ text: "", note }));
     expect(useWorkspaceStore.getState().tokenSpend).toHaveLength(1);
   });
 });

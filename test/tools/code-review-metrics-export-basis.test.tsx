@@ -5,6 +5,7 @@ import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { parseReviewCsv } from "@/lib/quality/review";
+import { csvCell } from "@/lib/utils/csv";
 import type { CodeReviewLog } from "@/lib/stores/workspace-types";
 
 /**
@@ -101,5 +102,16 @@ describe("Code Review Metrics exports say what working hours count (E05)", () =>
     const back = parseReviewCsv(text, { existing: [] });
     expect(back.errors).toEqual([]);
     expect(back.samples).toHaveLength(1);
+  });
+
+  it("is known as the page's own file, so a guarded text comes back as it was typed", () => {
+    const description = "- drops the users' cache";
+    const samples = [{ ...LOG.samples[0], description }];
+    useWorkspaceStore.setState({ codeReviewLogs: [{ ...LOG, samples }] });
+    renderPage();
+    const csv = exported.last!.csvData!;
+    const text = [csv.headers, ...csv.rows].map((r) => r.map(csvCell).join(",")).join("\n");
+    expect(text).toContain(`'${description}`);
+    expect(parseReviewCsv(text).samples[0].description).toBe(description);
   });
 });

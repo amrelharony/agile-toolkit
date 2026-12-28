@@ -513,7 +513,7 @@ function BurndownSprint({
 
   /* -- Render -------------------------------------------------------------- */
 
-  // Which forecast the finish tile is, and what it assumes about the scope.
+  // How the tile's day is worked out, and what it assumes about the scope.
   const forecast = forecastNote(burn, status, "finish");
   return (
     <div className="space-y-6">
@@ -572,7 +572,7 @@ function BurndownSprint({
         />
       </ChartCard>
 
-      <BurnAdvanced burn={burn} pick="remaining" />
+      <BurnAdvanced burn={burn} status={status} pick="remaining" />
 
       {burn.source === "stories" ? (
         <SectionCard

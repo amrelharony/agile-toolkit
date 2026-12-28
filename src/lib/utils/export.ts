@@ -1,6 +1,6 @@
 import { saveAs } from "file-saver";
 import { THEME_COLORS } from "@/lib/theme/boot-script";
-import { guardFormula } from "./csv";
+import { csvCell } from "./csv";
 import { BLANK_IMAGE, keepInExport } from "./export-skip";
 import { openForPicture } from "./open-for-picture";
 
@@ -44,31 +44,7 @@ export function exportToCSV(headers: string[], rows: (string | number)[][], file
   // Excel opens UTF-8 files incorrectly without a BOM; emoji, accents, and
   // Arabic characters come out as mojibake.  The ﻿ BOM makes it render
   // correctly while staying valid CSV for every other consumer.
-  const escapeCell = (cell: unknown): string => {
-    // Treat null/undefined as empty — stringifying them writes the literal
-    // "null" / "undefined" into the exported file, which then contaminates
-    // downstream analysis tools.
-    if (cell === null || cell === undefined) return "";
-    // CSV formula-injection defence: text starting with a formula-trigger
-    // character gets a leading single-quote so Excel/Sheets renders it as
-    // literal text. Without this, a user-supplied story title like
-    // `=cmd|'/C calc'!A0` becomes RCE when the CSV opens. A number can't be
-    // one, and with the quote a spreadsheet leaves it out of sums.
-    const str = Number.isFinite(cell) ? String(cell) : guardFormula(String(cell));
-    return str.includes(",") ||
-      str.includes('"') ||
-      str.includes("\n") ||
-      str.includes("\r") ||
-      str.includes("\t")
-      ? `"${str.replace(/"/g, '""')}"`
-      : str;
-  };
-
-  const csvContent =
-    "﻿" +
-    [headers.map(escapeCell).join(","), ...rows.map((row) => row.map(escapeCell).join(","))].join(
-      "\r\n"
-    );
+  const csvContent = "﻿" + [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
 
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8" });
   saveAs(blob, `${sanitizeFilename(filename)}.csv`);

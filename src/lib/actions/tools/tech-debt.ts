@@ -23,11 +23,11 @@
  * One store: workspace.techDebt since Phase 8. Every number comes from
  * lib/tech-debt/model, the page's own reading:
  *
- *     score = impact × 4 − effort + min(INTEREST_CAP, interestRate × ageSprints)
+ *     score = impact ÷ effort
  *
- * with the age in whole sprints of the team's cadence (calendar days ÷
- * sprintLengthDays, 14 when unset) and the interest term capped at 10, so
- * an old trivial item never outranks a fresh critical one. Reads include
+ * with ties to the higher impact, then what it costs a sprint, then the
+ * age in whole sprints of the team's cadence (calendar days ÷
+ * sprintLengthDays, 14 when unset). Reads include
  * the old Tech Debt blob's rows still waiting for the page's one-time move
  * (lib/tech-debt/legacy, from this browser's storage or the user's
  * user_state rows on the server); a write on such a row saves the merged
@@ -63,8 +63,6 @@ import {
 import { normalizeCadence } from "@/lib/sprints/cadence";
 import { isIsoDate } from "@/lib/sprints/calendar";
 import {
-  INTEREST_CAP,
-  INTEREST_RATE_MAX,
   UNASSIGNED_AREA,
   debtScale,
   debtScore,
@@ -74,6 +72,7 @@ import {
   debtVerdict,
   isOpenDebt,
   rankedDebt,
+  type DebtScore,
   type RankedDebt,
 } from "@/lib/tech-debt/model";
 import {
@@ -227,17 +226,25 @@ const latestDay = (today: string, onServer: boolean): string =>
 /* ── Rank tiers ──────────────────────────────────────────────────────── */
 
 /**
- * Tiers on the page's score (−1 to 29: a base of −1 to 19 plus up to
- * INTEREST_CAP of interest): must_fix from 16 (an impact-4 item that is
- * cheap, or one that has piled up interest), should_fix from 8, else defer.
+ * Tiers on the page's score, each an unbroken run of the page's order:
+ * must_fix gives at least twice its effort and slows the team most
+ * sprints or worse, should_fix is worth its effort, and the rest can wait.
  */
-function rankTier(total: number): "must_fix" | "should_fix" | "defer" {
-  if (total >= 16) return "must_fix";
-  if (total >= 8) return "should_fix";
+function rankTier({ impact, total }: DebtScore): "must_fix" | "should_fix" | "defer" {
+  if (total >= 2 && impact >= 3) return "must_fix";
+  if (total >= 1 && impact >= 2) return "should_fix";
   return "defer";
 }
 
-const FORMULA = `impact × 4 − effort + min(${INTEREST_CAP}, interestRate × ageSprints)`;
+const TIERS = "must_fix (score ≥ 2 and impact ≥ 3) | should_fix (score ≥ 1 and impact ≥ 2) | defer";
+
+const FORMULA = "impact ÷ effort";
+
+/** The score with its total to two decimals, as an agent reads it. */
+const scoreView = (score: DebtScore): DebtScore => ({
+  ...score,
+  total: Math.round(score.total * 100) / 100,
+});
 
 /* ── tool.tech_debt.compute_priority ─────────────────────────────────── */
 
@@ -248,26 +255,19 @@ registry.register({
   toolId: "tool.tech_debt",
   name: "compute_priority",
   category: "read",
-  description: `Compute the Tech Debt page's score and a rank tier (must_fix ≥ 16 | should_fix ≥ 8 | defer) for a hypothetical item. Pure — no persistence. Formula: ${FORMULA}, impact and effort 1–5, interestRate the score points it gains per sprint left unpaid (default 0), ageSprints its age in whole sprints (default 0); the interest term is capped at ${INTEREST_CAP}, so the score runs from −1 to 29. list_state ranks real items the same way. Returns {priority (the total), score: {base, interest, capped, total}, rank_tier, formula}.`,
+  description: `Compute the Tech Debt page's score and a rank tier for a hypothetical item. Pure — no persistence. Score: ${FORMULA}, each 1–5, so it runs from 0.2 to 5: how much relief the work buys. rank_tier: ${TIERS}. What an item costs a sprint and its age aren't in the score; list_state breaks ties with them. Returns {priority (the score), score: {impact, effort, total}, rank_tier, formula}.`,
   paramsSchema: z.object({
     impact: ScaleSchema.describe("How much it slows the team, 1–5"),
     effort: ScaleSchema.describe("How much work paying it down is, 1–5"),
-    interestRate: z
-      .number()
-      .min(0)
-      .max(INTEREST_RATE_MAX)
-      .optional()
-      .describe("Score points it gains per sprint left unpaid; defaults to 0"),
-    ageSprints: z
-      .number()
-      .int()
-      .min(0)
-      .optional()
-      .describe("Its age in whole sprints; defaults to 0 (raised this sprint)"),
   }),
   handler: async (params) => {
-    const score = debtScore(params, params.ageSprints ?? 0);
-    return { priority: score.total, score, rank_tier: rankTier(score.total), formula: FORMULA };
+    const score = debtScore(params);
+    return {
+      priority: scoreView(score).total,
+      score: scoreView(score),
+      rank_tier: rankTier(score),
+      formula: FORMULA,
+    };
   },
   // No mcpHandler — pure compute is identical server and client.
 });
@@ -281,8 +281,8 @@ function itemView(r: RankedDebt, stories: readonly Story[], pendingIds: readonly
     ...r.item,
     ageDays: r.ageDays,
     ageSprints: r.ageSprints,
-    score: r.score,
-    rank_tier: rankTier(r.score.total),
+    score: scoreView(r.score),
+    rank_tier: rankTier(r.score),
     open: isOpenDebt(r.item),
     inBacklog: story?.storyId ?? null,
     storyDone: story?.done ?? false,
@@ -352,7 +352,7 @@ registry.register({
   toolId: "tool.tech_debt",
   name: "list_state",
   category: "read",
-  description: `List the tech-debt items as the Tech Debt page ranks them: open before resolved, then score, then age, then title, including rows of the old page not moved in yet. Score: ${FORMULA} (interest capped at ${INTEREST_CAP}), age in whole sprints of the cadence. Params: today? (YYYY-MM-DD; default today). Returns {today, sprintLengthDays (the cadence's; 14 when unset), totalImpact, totalEffort, openCount, resolvedCount, byArea: Record<area, count> (these count every item, examples included; no area: '__unassigned'), items: TechDebtItem & {ageDays | null, ageSprints | null, score: {base, interest, capped, total}, rank_tier, open, inBacklog: storyId | null (its backlog story, while it exists), storyDone, example, pending}, openByArea, hotspot: {area, impact} | null (most impact points of open debt), interestPerSprint (open, estimated items), unestimated, oldestSprints | null, inBacklog (open items with a live story), verdict, timeToResolve: {resolved, medianDays | null} (the page's 'how long debt takes to pay down': the Kaplan-Meier median of days raised → resolved, open items counted as still waiting; null below 5 paid-down items or while fewer than half are), pending (old rows not moved yet), examples} — the keys after items leave example rows out.`,
+  description: `List the tech-debt items as the Tech Debt page ranks them: open before resolved, then score, then impact, then interestRate, then age, then title, including rows of the old page not moved in yet. Score: ${FORMULA}, each 1–5; rank_tier: ${TIERS}. interestRate is what the team says an item costs each sprint, in points of work; the age is in whole sprints of the cadence. Params: today? (YYYY-MM-DD; default today). Returns {today, sprintLengthDays (the cadence's; 14 when unset), totalImpact, totalEffort, openCount, resolvedCount, byArea: Record<area, count> (these count every item, examples included; no area: '__unassigned'), items: TechDebtItem & {ageDays | null, ageSprints | null, score: {impact, effort, total}, rank_tier, open, inBacklog: storyId | null (its backlog story, while it exists), storyDone, example, pending}, openByArea, hotspot: {area, impact} | null (most impact points of open debt), interestPerSprint (open, estimated items), unestimated, oldestSprints | null, inBacklog (open items with a live story), verdict, timeToResolve: {resolved, medianDays | null} (the page's 'how long debt takes to pay down': the Kaplan-Meier median of days raised → resolved, open items counted as still waiting; null below 5 paid-down items or while fewer than half are), pending (old rows not moved yet), examples} — the keys after items leave example rows out.`,
   paramsSchema: z.object({ today: DaySchema.optional() }),
   handler: async (params) => listState(browserTechDebtStore, params),
   mcpHandler: async (params, ctx) => listState(serverTechDebtStore(ctx.userId), params),

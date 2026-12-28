@@ -4,7 +4,7 @@ import { AIRedTeamClient } from "./ai-red-team-client";
 export const metadata: Metadata = {
   title: "AI Red-Team Session Log",
   description:
-    "Adversarial-prompt session record: attack vector, success rate, mitigation, retest date.",
+    "Adversarial-prompt session record: attack vectors, which still work, are fixed or were stopped.",
 };
 
 export default function Page() {

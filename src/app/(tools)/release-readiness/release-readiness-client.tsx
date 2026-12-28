@@ -39,7 +39,6 @@ import {
   shipRelease,
   storedGates,
   withRelease,
-  withShipPlans,
 } from "@/lib/releases/auto-gates";
 import { RELEASE_DOC_ID, teamGates } from "@/lib/releases/gates";
 import {
@@ -55,7 +54,8 @@ import { EPIC_ROADMAP_ID } from "@/lib/roadmap/epic-source";
 import type { AiSource } from "@/lib/ai/task-types";
 import { AMR_DORA } from "@/lib/mascot/pictures/dora";
 import { AMR_READY_TO_GO } from "@/lib/mascot/pictures/ready-to-go";
-import { releaseStats, shipEvents } from "@/lib/releases/model";
+import { releaseStats, shipEvents, wentOut } from "@/lib/releases/model";
+import { movePlan, planMoves } from "@/lib/releases/plans";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -94,8 +94,14 @@ import { toMarkdown } from "./markdown";
 import { ReleaseCard } from "./release-card";
 import { ReleaseNotesPanel } from "./release-notes";
 import { ReleaseFields } from "./release-fields";
-import { STATUS_LABEL, dayLabel, nameOf } from "./text";
-import { nextRelease, overallVerdict, releaseVerdict } from "./verdict";
+import { STATUS_LABEL, dayLabel, failedText, nameOf } from "./text";
+import {
+  nextRelease,
+  overallVerdict,
+  releaseVerdict,
+  storiesDoneText,
+  unfinishedText,
+} from "./verdict";
 
 // Recharts loads with the charts, not the page. Each chart sits in a
 // fixed-height box, so the placeholder fills it and the layout holds still.
@@ -155,6 +161,8 @@ const SHIP_FIELDS: readonly (keyof Release)[] = [
   "gates",
   "gatesOpenAtShip",
   "previousShips",
+  "fixes",
+  "plans",
 ];
 
 /** Focus what `find` returns once React has re-rendered (a deleted card took focus with it). */
@@ -236,10 +244,26 @@ export function ReleaseReadinessClient() {
       })),
     [doc, flags, dod, today, stories]
   );
-  // Every ship judged against the plan it went out against (withShipPlans).
-  const judged = useMemo(() => withShipPlans(doc), [doc]);
-  const stats = useMemo(() => releaseStats(judged), [judged]);
-  const events = useMemo(() => shipEvents(judged), [judged]);
+  const stats = useMemo(() => releaseStats(doc), [doc]);
+  const events = useMemo(() => shipEvents(doc), [doc]);
+  // What went out, newest first: the releases another one may have been a fix for.
+  const shippedList = useMemo(
+    () =>
+      doc.releases
+        .filter((r) => wentOut(r) || (r.previousShips ?? []).length > 0)
+        .map((r) => {
+          const days = [...(r.previousShips ?? []).map((s) => s.shippedDate), r.shippedDate ?? ""]
+            .filter(Boolean)
+            .map((d) => d.slice(0, 10));
+          const day = days[days.length - 1] ?? "";
+          const since = days.reduce((a, b) => (b < a ? b : a), day);
+          return { id: r.id, day, since, label: `${nameOf(r)} (${dayLabel(day)})` };
+        })
+        .sort((a, b) => b.day.localeCompare(a.day)),
+    [doc.releases]
+  );
+  /** The hotfix each failed release needed: its latest ship's. */
+  const fixedBy = new Map(events.map((e) => [e.releaseId, e.fixedBy] as const));
   const labels = useMemo(() => gateLabels(doc), [doc]);
   const labelOf = (id: string) => labels.get(id) ?? id;
   const skipped = useMemo(() => skippedRows(stats, (id) => labels.get(id) ?? id), [stats, labels]);
@@ -248,9 +272,15 @@ export function ReleaseReadinessClient() {
   const control = passControl(series);
   const trend = passTrend(series);
   const quotable = enoughData(stats.shipped, "average");
+  const failed = failedText(stats);
 
+  // With the stories its card lists (the example's are the notes panel's).
+  const withStories = (r: Release) => notesDoc.releases.find((x) => x.id === r.id) ?? r;
   const verdicts = new Map(
-    rows.map(({ release, results }) => [release.id, releaseVerdict(release, results, today)])
+    rows.map(({ release, results }) => [
+      release.id,
+      releaseVerdict(withStories(release), results, today, notesStories),
+    ])
   );
   const next = nextRelease(doc.releases);
   const verdict = overallVerdict({
@@ -261,12 +291,19 @@ export function ReleaseReadinessClient() {
   });
   // The verdict leads with the next release until enough have shipped: is it ready?
   const nextGates = quotable ? [] : (rows.find((x) => x.release.id === next?.id)?.results ?? []);
-  const nextReady = nextGates.length > 0 && nextGates.every((g) => g.passed);
+  const nextReady =
+    next !== undefined &&
+    nextGates.length > 0 &&
+    nextGates.every((g) => g.passed) &&
+    unfinishedText(withStories(next), notesStories) === null;
   const gates = storedGates(doc);
   const markdown = toMarkdown({
     today,
     verdict,
-    releases: rows,
+    releases: rows.map((x) => ({
+      ...x,
+      stories: storiesDoneText(withStories(x.release), notesStories),
+    })),
     stats,
     skipped,
     gates: teamGates(doc).map(describedGate),
@@ -320,12 +357,19 @@ export function ReleaseReadinessClient() {
       after,
       label,
       onApply,
-      (now) => (now.status === after.status ? putBack(now, before, now, SHIP_FIELDS) : now),
+      (now) => {
+        if (now.status !== after.status) return now;
+        const back = putBack(now, before, now, SHIP_FIELDS);
+        // A date planned since stays, as a move from the ones before it.
+        return now.plannedDate === before.plannedDate
+          ? back
+          : { ...back, plans: movePlan(before, now.plannedDate, today) };
+      },
       `release-status:${before.id}`
     );
 
   const add = (v: ReleaseValues) => {
-    const release = newRelease(v, crypto.randomUUID());
+    const release = newRelease(v, crypto.randomUUID(), today);
     write((d) => ({ ...d, releases: [release, ...d.releases] }));
     record(RELEASE_READINESS_ACTIONS.RELEASE_ADDED, {
       releaseId: release.id,
@@ -336,11 +380,11 @@ export function ReleaseReadinessClient() {
   };
 
   const save = (r: Release, v: ReleaseValues) => {
-    const nextRelease = applyRelease(r, v);
+    const nextRelease = applyRelease(r, v, today);
     if (nextRelease === r) return;
     write((d) => {
       const cur = currentOf(r.id, d);
-      return cur ? withRelease(d, applyRelease(cur, v)) : d;
+      return cur ? withRelease(d, applyRelease(cur, v, today)) : d;
     });
     record(RELEASE_READINESS_ACTIONS.RELEASE_UPDATED, { releaseId: r.id, name: v.name });
     announce(`Saved “${v.name}”`);
@@ -355,9 +399,9 @@ export function ReleaseReadinessClient() {
     announce(`${labelOf(gateId)} ${passed ? "passed" : "open again"} on ${nameOf(r)}`);
   };
 
-  const ship = (r: Release, day: string) => {
+  const ship = (r: Release, day: string, fixes?: string) => {
     if (r.status !== "planning") return;
-    const shipped = shipRelease(r, doc, releaseChecks(r, flags, dod, today, stories), day);
+    const shipped = shipRelease(r, doc, releaseChecks(r, flags, dod, today, stories), day, fixes);
     const open = shipped.gatesOpenAtShip ?? 0;
     move(
       r,
@@ -528,13 +572,14 @@ export function ReleaseReadinessClient() {
           gatesPassed: results.filter((g) => g.passed).length,
           gatesTotal: results.length,
           openGates: results.filter((g) => !g.passed).map((g) => g.label),
+          stories: storiesDoneText(notesDoc.releases.find((x) => x.id === r.id) ?? r, notesStories),
           description: r.description,
         })),
         stats,
         skipped,
       }),
     }),
-    [rows, stats, skipped]
+    [rows, stats, skipped, notesDoc, notesStories]
   );
 
   const csvData = {
@@ -548,6 +593,11 @@ export function ReleaseReadinessClient() {
       "Open gates",
       "Earlier ships",
       "Description",
+      "First planned date",
+      "Times moved",
+      "Unplanned fix for",
+      "Needed a hotfix",
+      "Stories",
     ],
     rows: rows.map(({ release: r, results }) => [
       nameOf(r),
@@ -562,6 +612,11 @@ export function ReleaseReadinessClient() {
         .join("; "),
       (r.previousShips ?? []).map((s) => s.shippedDate).join("; "),
       (r.description ?? "").replace(/\n/g, " "),
+      planMoves(r, r.shippedDate).first,
+      planMoves(r, r.shippedDate).moves,
+      r.fixes ? nameOf(doc.releases.find((x) => x.id === r.fixes) ?? { name: "" }) : "",
+      fixedBy.get(r.id)?.name ?? "",
+      storiesDoneText(withStories(r), notesStories) ?? "",
     ]),
   };
 
@@ -611,11 +666,7 @@ export function ReleaseReadinessClient() {
             icon={Rocket}
             label="Went out"
             value={stats.shipped}
-            hint={
-              stats.rolledBack > 0
-                ? `incl. ${stats.rolledBack} rolled back`
-                : plural(doc.releases.length, "release") + " tracked"
-            }
+            hint={failed ? `incl. ${failed}` : plural(doc.releases.length, "release") + " tracked"}
           />
           <StatCard
             variant="compact"
@@ -627,12 +678,15 @@ export function ReleaseReadinessClient() {
                 ? "no ships yet"
                 : !quotable
                   ? `shows after ${MIN_SAMPLE.average} ships (${stats.shipped} so far)`
-                  : stats.rolledBack > 0
-                    ? `of ${stats.shipped} shipped, incl. ${stats.rolledBack} rolled back`
-                    : `of ${stats.shipped} shipped`
+                  : stats.moved > 0
+                    ? `by the last date planned; ${stats.onTimeFirst} of ${stats.shipped} by the first`
+                    : stats.rolledBack > 0
+                      ? `of ${stats.shipped} shipped, incl. ${stats.rolledBack} rolled back`
+                      : `of ${stats.shipped} shipped`
             }
             tone={
-              !quotable || stats.pct === null
+              // Neither figure is the whole story when moving dates made the difference.
+              !quotable || stats.pct === null || stats.onTime !== stats.onTimeFirst
                 ? "default"
                 : stats.pct >= 80
                   ? "success"
@@ -708,7 +762,10 @@ export function ReleaseReadinessClient() {
                   release={release}
                   results={results}
                   verdict={verdicts.get(release.id) ?? ""}
+                  unfinished={unfinishedText(withStories(release), notesStories)}
                   linkedFlags={flags.filter((f) => f.releaseId === release.id)}
+                  fixable={shippedList.filter((x) => x.id !== release.id)}
+                  fixedBy={fixedBy.get(release.id)}
                   today={today}
                   preview={preview}
                   retroLinks={retroLinksOf(retroBoards, release.id)}

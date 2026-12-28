@@ -234,6 +234,29 @@ describe("add_questions", () => {
     expect(stored.updatedAt).not.toBe(AT);
   });
 
+  it("never adds a question about past pay or sick leave, and adds ones about a product for children or paying attention", async () => {
+    useWorkspaceStore.setState({ hiringPlans: [plan()] });
+    const forChildren = "Tell me about a product you shipped for children and what you learned.";
+    const attention = "What did your last company pay attention to when it judged a release?";
+    const sickLeave = "How many days of sick leave did you take last year?";
+    const out = await run<{ added: number; skipped: number }>(`${T}.add_questions`, {
+      planId: "hire_a",
+      competencyId: "c2",
+      questions: [
+        { text: "What is your current salary?", kind: "past", lookFor: ["x"] },
+        { text: sickLeave, kind: "past", lookFor: ["x"] },
+        { text: forChildren, kind: "past", lookFor: ["Tested with children"] },
+        { text: attention, kind: "past", lookFor: ["Names what they measured"] },
+      ],
+    });
+    expect(out).toMatchObject({ added: 2, skipped: 2 });
+    expect(
+      ws()
+        .hiringPlans![0].questions.slice(-2)
+        .map((q) => q.text)
+    ).toEqual([forChildren, attention]);
+  });
+
   it("refuses a locked plan, an example, an unknown competency and nothing new", async () => {
     useWorkspaceStore.setState({ hiringPlans: [plan(), lockedPlan(), examplePlan()] });
     const q = [{ text: "Tell me about a meeting you rescued.", kind: "past", lookFor: ["x"] }];

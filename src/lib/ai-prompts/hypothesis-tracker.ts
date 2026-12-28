@@ -1,8 +1,9 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
-import type { Hypothesis } from "../stores/workspace-types";
+import type { AbTest, Hypothesis } from "../stores/workspace-types";
 import { MIN_SAMPLE, enoughData } from "../analytics/min-sample";
-import { formatMetric, missingFields, suggestVerdict } from "../hypotheses/model";
+import { formatMetric, missingFields } from "../hypotheses/model";
+import { readSuggestion } from "../hypotheses/value";
 import { missingText, statusLabel, targetText } from "@/app/(tools)/hypothesis-tracker/view";
 
 /**
@@ -13,6 +14,8 @@ import { missingText, statusLabel, targetText } from "@/app/(tools)/hypothesis-t
  */
 interface HypothesisData {
   items: readonly Hypothesis[];
+  /** The A/B tests: a hypothesis's own is read with its measured result, as on the card. */
+  tests?: readonly AbTest[];
   /** validated ÷ decisive (lib/hypotheses validationRate), 0..1; null with no decisive result ("—", never 0%). */
   validationRate: number | null;
   /** Median days from raised to result, or null below the sample or while fewer than half have one. */
@@ -32,10 +35,21 @@ const MAX_ROWS = 20;
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** "validated (target met)", from the numbers; "—" without a target and a measured result. */
-function suggestedText(h: Hypothesis): string {
-  const s = suggestVerdict(h);
-  return s ? `${s.verdict} (target ${s.met ? "met" : "missed"})` : "—";
+/**
+ * "validated (target met)", from the numbers; "invalidated (A/B test, B
+ * against A)" when its test says so, and an earlier test that disagrees;
+ * "—" without any.
+ */
+function suggestedText(h: Hypothesis, tests: readonly AbTest[] | undefined): string {
+  const { own, compared, earlier } = readSuggestion(h, tests);
+  const said = [
+    own ? `${own.verdict} (target ${own.met ? "met" : "missed"})` : null,
+    compared?.verdict && compared.verdict !== own?.verdict
+      ? `${compared.verdict} (A/B test, B against A)`
+      : null,
+    earlier ? `${earlier.verdict} (an earlier A/B test)` : null,
+  ].filter(Boolean);
+  return said.join("; ") || "—";
 }
 
 /**
@@ -80,7 +94,7 @@ export function generateHypothesisTrackerPrompts(data: HypothesisData): PromptDe
         (h.successMetric ?? "").slice(0, 60) || "—",
         h.target ? targetText(h.target) : "No numeric target",
         typeof h.actual === "number" ? formatMetric(h.actual, h.target?.unit) : "—",
-        suggestedText(h),
+        suggestedText(h, data.tests),
         `${statusLabel(h.status)}${missing.length > 0 ? ` (needs ${missingText(missing)})` : ""}`,
         (h.outcome ?? "").slice(0, 60) || "—",
         (h.description ?? "").slice(0, 80) || "—",
@@ -92,7 +106,7 @@ export function generateHypothesisTrackerPrompts(data: HypothesisData): PromptDe
   const verdict = data.verdict ? `Verdict: ${sanitizePromptCell(data.verdict, 400)}\n\n` : "";
   // Every line of a hypothesis is user-typed.
   const body = wrapUserContent(`${verdict}${table}${more}`);
-  const context = `${rate} ${learn} A suggested verdict comes from the measured result against the target; the team decides whether to apply it.`;
+  const context = `${rate} ${learn} A suggested verdict comes from the measured result against the target, or from B against A when an A/B test measured it; the team decides whether to apply it.`;
 
   return [
     {

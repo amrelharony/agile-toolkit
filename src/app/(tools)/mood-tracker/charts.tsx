@@ -17,7 +17,7 @@ import { CausalLine, type CausalAnnotationData } from "@/components/charts/causa
 
 interface DailyMoodChartProps {
   data: { date: string; avg: number }[];
-  /** CUSUM shifts to mark; the page passes them only from MIN_SAMPLE.changePoint days. */
+  /** Lasting shifts to mark; the page passes them only from MIN_SAMPLE.changePoint days. */
   changepoints?: CausalAnnotationData[];
 }
 

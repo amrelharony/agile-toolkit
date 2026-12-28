@@ -5,6 +5,7 @@ import {
   reviewDocId,
   reviewFacts,
   reviewHasContent,
+  reviewNumbers,
 } from "@/lib/sprints/review-doc";
 import type { Sprint, SprintGoal, Story } from "@/lib/stores/workspace-types";
 
@@ -47,6 +48,43 @@ describe("review documents", () => {
         checklistItems: [{ id: "c", label: "x", checked: false }],
       })
     ).toBe(true);
+  });
+});
+
+describe("the numbers of a sprint nobody committed to", () => {
+  /** Brought in from a tracker, or closed here without a plan. */
+  const closed: Sprint = { ...sprint, status: "completed", pointsPlanned: 0, pointsCompleted: 10 };
+  const numbersOf = (s: Sprint, typed: { committed?: number; completed?: number } = {}) =>
+    reviewNumbers(
+      { ...blankReview(s), ...typed },
+      reviewFacts(s, [story("a", "done", 5), story("b", "done", 5)], undefined),
+      s
+    );
+
+  it("are the points it closed with, and no say/do", () => {
+    // They read as not recorded, and the review's prompt had 0 done of 0.
+    expect(numbersOf(closed)).toMatchObject({
+      source: "sprint",
+      committed: 0,
+      completed: 10,
+      sayDo: null,
+    });
+    // What the review types still counts first.
+    expect(numbersOf(closed, { committed: 12 })).toMatchObject({
+      source: "typed",
+      committed: 12,
+      completed: 10,
+      fromSprint: "completed",
+    });
+  });
+
+  it("stay unrecorded when no points were done or known either", () => {
+    for (const pointsCompleted of [0, undefined]) {
+      const none = { ...closed, pointsCompleted };
+      expect(
+        reviewNumbers(blankReview(none), reviewFacts(none, [], undefined), none)
+      ).toMatchObject({ source: "none", committed: 0, completed: null });
+    }
   });
 });
 

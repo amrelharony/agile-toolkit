@@ -270,6 +270,8 @@ describe("hiring-kit.draft_questions", () => {
   it("builds a prompt that keeps the plan's words as data and says what never to ask", () => {
     const system = buildTaskSystem(hiringDraftQuestionsTask, hiringDraftQuestionsPrompt);
     expect(system).toMatch(/Never ask about age, family/);
+    // What the page's own check drops from a draft, the prompt never asks for.
+    expect(system).toContain("what someone earns or has earned, arrests or a criminal record");
     const user = buildTaskUser(hiringDraftQuestionsPrompt, draft({ existing: ["Old question?"] }));
     expect(user).toContain("Role: Scrum Master, payments team");
     expect(user).toContain("Template: Scrum Master");

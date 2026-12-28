@@ -29,10 +29,13 @@ export function DetailsFields({
   form,
   hypotheses,
   metrics,
+  onLink,
 }: {
   form: ItemFormState<DetailsDraft, DetailsField>;
   hypotheses: readonly Hypothesis[];
   metrics: readonly ProductMetric[];
+  /** A hypothesis or a metric was picked: the plan takes the way it should move. */
+  onLink?: (link: Pick<DetailsDraft, "hypothesisId" | "metricId">) => void;
 }) {
   const { draft, update, errors } = form;
   // A link to a row that's gone stays selectable, so saving doesn't drop it silently.
@@ -84,7 +87,10 @@ export function DetailsFields({
               {...props}
               className={SELECT_CLASS}
               value={draft.metricId}
-              onChange={(e) => update({ metricId: e.target.value })}
+              onChange={(e) => {
+                update({ metricId: e.target.value });
+                onLink?.({ hypothesisId: draft.hypothesisId, metricId: e.target.value });
+              }}
             >
               <option value="">None</option>
               {lostMetric && <option value={draft.metricId}>Metric removed</option>}
@@ -102,7 +108,10 @@ export function DetailsFields({
               {...props}
               className={SELECT_CLASS}
               value={draft.hypothesisId}
-              onChange={(e) => update({ hypothesisId: e.target.value })}
+              onChange={(e) => {
+                update({ hypothesisId: e.target.value });
+                onLink?.({ hypothesisId: e.target.value, metricId: draft.metricId });
+              }}
             >
               <option value="">None</option>
               {lostHypothesis && <option value={draft.hypothesisId}>Hypothesis removed</option>}

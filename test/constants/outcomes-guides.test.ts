@@ -8,7 +8,7 @@ import { GUIDES as QUALITY } from "@/lib/tools/guides/quality";
 import type { ToolGuide } from "@/lib/tools/guides";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { CHECK_IN_STALE_DAYS } from "@/lib/okrs/progress";
-import { INTEREST_CAP } from "@/lib/tech-debt/model";
+import { debtScore, scoreParts } from "@/lib/tech-debt/model";
 import { FAILURE_SHARE_HIGH } from "@/lib/quality/cost";
 import { PYRAMID_SHAPE_LABEL, SHAPE_TOLERANCE } from "@/lib/quality/pyramid";
 import { FEW_RUNS, QUARANTINE_ALERT_DAYS } from "@/lib/quality/flaky";
@@ -55,7 +55,7 @@ describe("the Outcomes, quality & library guides describe the pages as they are 
     ["opportunity-tree", /Add Outcome|remove branches/],
     ["riskiest-assumption", /Generate test card|pair of 3s/i],
     ["risk-register", /avoid, reduce, transfer or accept/i],
-    // Interest is score points a sprint now: the page shows no velocity cost.
+    // Interest is points of work a sprint: the page shows no velocity cost.
     ["tech-debt", /New Debt|[Vv]elocity|Resolution survival curve/],
     ["quality-cost", /recalculate next period|Pick one period/i],
     ["test-pyramid", /Cost-of-quality figure|Inverted pyramid alert|% unit \(aim/i],
@@ -285,7 +285,6 @@ describe("the Outcomes, quality & library guides describe the pages as they are 
         "Interest per sprint",
         "Raised on",
         "Add debt",
-        "capped",
         "Add to backlog",
         "On the backlog",
         "Its backlog story is done",
@@ -417,8 +416,9 @@ describe("the guides quote the libraries' thresholds", () => {
     expect(text).toContain(`fewer than ${MIN_SAMPLE.surveyPeriod} answers`);
   });
 
-  it("Tech Debt: the interest stops at the cap", () => {
-    expect(allText(guide("tech-debt"))).toContain(`The interest part stops at ${INTEREST_CAP}`);
+  it("Tech Debt: the score's formula, as the row spells it out", () => {
+    expect(scoreParts(debtScore({ impact: 4, effort: 2 }))).toBe("impact 4 ÷ effort 2");
+    expect(allText(guide("tech-debt"))).toContain("its score, impact ÷ effort");
   });
 
   it("Cost of Quality: the failure-share flag", () => {

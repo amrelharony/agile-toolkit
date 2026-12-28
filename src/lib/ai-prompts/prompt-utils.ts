@@ -115,6 +115,23 @@ export function formatTable(headers: string[], rows: (string | number)[][]): str
 }
 
 /**
+ * A copy sorted by date, newest first. Logs grow at the end, so a prompt that
+ * cuts one has to sort before it cuts (several sent the start of a log as its
+ * "recent" part), and says so with `latestNote`. Two rows with the same date keep the
+ * later one first, and a row without a readable date goes last.
+ */
+export function newestFirst<T>(items: readonly T[], dateOf: (item: T) => string | undefined): T[] {
+  const time = (item: T) => {
+    const t = Date.parse(dateOf(item) ?? "");
+    return Number.isNaN(t) ? -Infinity : t;
+  };
+  return items
+    .map((item, i) => ({ item, i, t: time(item) }))
+    .sort((a, b) => (a.t === b.t ? b.i - a.i : b.t - a.t))
+    .map((x) => x.item);
+}
+
+/**
  * Limit data size for prompt embedding. Returns a slice and metadata.
  */
 export function truncateData<T>(
@@ -130,22 +147,6 @@ export function truncateData<T>(
     totalCount: items.length,
     truncated: items.length > n,
   };
-}
-
-/**
- * The latest entries first, for a log that is cut before it is sent: the
- * stores add to the end, so a cut from the front keeps the oldest entries.
- * On the same time (or no readable one) the entry added later counts as newer.
- */
-export function newestFirst<T>(items: readonly T[], at: (item: T) => string | undefined): T[] {
-  const time = (x: T) => {
-    const t = Date.parse(at(x) ?? "");
-    return Number.isFinite(t) ? t : -Infinity;
-  };
-  return items
-    .map((x, i) => ({ x, i, t: time(x) }))
-    .sort((a, b) => (a.t === b.t ? b.i - a.i : b.t - a.t))
-    .map(({ x }) => x);
 }
 
 /** "(Showing the latest 30 of 34 incidents)" on its own line, or "" when none are left out. */

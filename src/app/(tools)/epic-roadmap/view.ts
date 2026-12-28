@@ -3,6 +3,7 @@ import { isExampleId } from "@/components/tool-frame/example-data";
 import { sourcePath } from "@/lib/strategy-map/path";
 import { listAnd, plural } from "@/lib/charts/chart-text";
 import { EXAMPLE_STORIES } from "./example";
+import type { QuarterOutlook } from "@/lib/roadmap/outlook";
 import { epicColorKey, type EpicColorKey } from "@/lib/roadmap/palette";
 import {
   normalizeQuarter,
@@ -123,11 +124,53 @@ export function placementCounts(
 
 const named = (v: EpicView) => `“${epicName(v.epic)}”`;
 
+/** "12 May 2027" for a YYYY-MM-DD day. */
+function longDay(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+/** The stories of the epics that end this quarter, for `quarterOutlook`. */
+export function endingStories(views: readonly EpicView[]): Story[] {
+  return views.filter((v) => v.schedule === "ending").flatMap((v) => v.linked);
+}
+
 /**
- * The one sentence above the roadmap: what is late, else what ends this
- * quarter, else what finishes next. Progress is the rolled-up figure.
+ * "36 stories left and 1 working day to go", and the day the team's own
+ * pace needs when that is past the quarter.
  */
-export function roadmapVerdict(views: readonly EpicView[]): string {
+function outlookText(o: QuarterOutlook): string {
+  const days = o.daysLeft === 0 ? "no working days" : plural(o.daysLeft, "working day");
+  const late = o.until
+    ? ` At the team's pace ${o.storiesLeft === 1 ? "it takes" : "they take"} until about ${longDay(o.until)}, even with nothing else to do.`
+    : "";
+  return `${plural(o.storiesLeft, "story", "stories")} left and ${days} to go.${late}`;
+}
+
+/**
+ * Whose stories the outlook counts: "Together they have", or, when an epic
+ * has none linked, that first, since what it needs isn't in the count.
+ */
+function whoseWork(ending: readonly EpicView[]): string {
+  const bare = ending.filter((v) => v.linked.length === 0);
+  if (bare.length === 0) return "Together they have";
+  const rest = ending.length - bare.length === 1 ? "the other has" : "the others have";
+  return `${listAnd(bare.map(named))} ${bare.length === 1 ? "has" : "have"} no stories linked; ${rest}`;
+}
+
+/**
+ * The sentence above the roadmap: what is late, else what ends this quarter
+ * (with what it still needs, `outlook`), else what finishes next. Progress
+ * is the rolled-up figure.
+ */
+export function roadmapVerdict(
+  views: readonly EpicView[],
+  outlook: QuarterOutlook | null = null
+): string {
   if (views.length === 0) return "No epics on the roadmap yet.";
 
   const overdue = views.filter((v) => v.schedule === "overdue");
@@ -140,12 +183,15 @@ export function roadmapVerdict(views: readonly EpicView[]): string {
   }
 
   const ending = views.filter((v) => v.schedule === "ending");
-  if (ending.length === 1)
-    return `${named(ending[0])} ends this quarter at ${ending[0].rollup.pct}%.`;
+  if (ending.length === 1) {
+    const head = `${named(ending[0])} ends this quarter at ${ending[0].rollup.pct}%`;
+    return outlook ? `${head}: ${outlookText(outlook)}` : `${head}.`;
+  }
   if (ending.length > 1) {
-    return `${ending.length} epics end this quarter: ${listAnd(
+    const head = `${ending.length} epics end this quarter: ${listAnd(
       ending.map((v) => `${named(v)} at ${v.rollup.pct}%`)
     )}.`;
+    return outlook ? `${head} ${whoseWork(ending)} ${outlookText(outlook)}` : head;
   }
 
   const open = views.filter((v) => v.schedule !== "done");

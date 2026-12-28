@@ -29,7 +29,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { DependencyMap, DependencyNode, DependencyEdge } from "@/lib/stores/workspace-types";
 import { DEPENDENCY_STATUSES, edgeSummary, withEdgeStatus } from "@/lib/dependencies/edges";
-import { cleanEdges, detectCycles } from "@/lib/dependencies/graph";
+import { cleanEdges, dateClashes, detectCycles } from "@/lib/dependencies/graph";
 import { todayIso } from "@/lib/sprints/series";
 
 const KIND_DEPMAP = "workspace:dependencyMap";
@@ -55,6 +55,7 @@ function summarize(map: DependencyMap | null) {
       byKind: { blocks: 0, needs: 0, informs: 0 },
       byStatus: { open: 0, atRisk: 0, resolved: 0, overdue: 0 },
       hasCycle: false,
+      checkDates: [],
     };
   }
   // The edges the page trusts: both ends on the map, no self-edge, a known kind.
@@ -70,6 +71,13 @@ function summarize(map: DependencyMap | null) {
     // A circular wait among unresolved blocks/needs edges, read in delivery
     // order ("A needs B" means B delivers first), as the page finds it.
     hasCycle: detectCycles(map.nodes, edges).length > 0,
+    // As the page flags them: due before a link they wait on.
+    checkDates: dateClashes(edges).map(({ edge, waitsOn }) => ({
+      edgeId: edge.id,
+      due: edge.due,
+      waitsOnEdgeId: waitsOn.id,
+      waitsOnDue: waitsOn.due,
+    })),
   };
 }
 
@@ -80,7 +88,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the dependency graph as the Dependency Map shows it (edges with both ends on the map, no self-edges). Returns {exists, nodeCount, edgeCount, byKind: {blocks, needs, informs}, byStatus: {open, atRisk, resolved, overdue}, hasCycle (a circular wait among unresolved blocks/needs edges; 'A needs B' means B delivers first)}.",
+    "Summarise the dependency graph as the Dependency Map shows it (edges with both ends on the map, no self-edges). Returns {exists, nodeCount, edgeCount, byKind: {blocks, needs, informs}, byStatus: {open, atRisk, resolved, overdue}, hasCycle (a circular wait among unresolved blocks/needs edges; 'A needs B' means B delivers first), checkDates: {edgeId, due, waitsOnEdgeId, waitsOnDue}[] (open links due before one they wait on, soonest first: dates to agree again; two links another tool each sent for its own item aren't compared)}.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserMap()),
   mcpHandler: async (_params, ctx) => {

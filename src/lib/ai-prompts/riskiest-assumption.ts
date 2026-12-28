@@ -45,8 +45,8 @@ function named(list: readonly string[]): string {
 
 /**
  * The assumption prompts with the page's ranking (lib/assumptions
- * rankAssumptions, the order tool.riskiest_assumption gives): risk ×
- * (6 − evidence), ties to the higher risk, then the lower evidence, then
+ * rankAssumptions, the order tool.riskiest_assumption gives): by quadrant,
+ * then risk × (6 − evidence), ties to the higher risk, then the lower evidence, then
  * the order added. An assumption that is tested (its status, or its
  * hypothesis's validated or invalidated result) leaves the ranking and is
  * listed apart; an unrated one is never scored and is named as such. An
@@ -117,7 +117,7 @@ export function generateRiskiestAssumptionPrompts(
   const verdict = `Verdict: ${sanitizePromptCell(assumptionsVerdict(view), 400)}\n\n`;
   // Statements, test ideas, descriptions and the verdict that names them are user-typed.
   const body = wrapUserContent(`${verdict}${table}${more}${unrated}${tested}`);
-  const counts = `${assumptions.length} assumptions logged: ${view.ranked.length} ranked, ${view.unrated.length} not rated, ${view.tested.length} tested. ${view.untestedRisky} ranked with risk 4 or 5 and no test yet${
+  const counts = `${assumptions.length} assumptions logged: ${view.ranked.length} ranked, ${view.unrated.length} not rated, ${view.tested.length} tested. ${view.quadrants["test-first"].length} in Test first, ${view.untestedRisky} of them with risk 4 or 5 and no test yet${
     view.awaitingPlan > 0
       ? ` (${view.awaitingPlan} of them with a drafted hypothesis awaiting a test plan)`
       : ""
@@ -131,7 +131,7 @@ export function generateRiskiestAssumptionPrompts(
       prompt:
         buildPreamble(
           "Riskiest Assumption Canvas",
-          `${counts} Ranked by risk × (6 − evidence), each rated 1–5; ties go to the higher risk, then the lower evidence.`
+          `${counts} Ranked by quadrant (Test first, Monitor, Defer, Solid), then by risk × (6 − evidence), each rated 1–5; ties go to the higher risk, then the lower evidence. Only the ones in Test first (risk 3 or more, evidence 3 or less) are waiting for a test.`
         ) +
         `## Assumptions, riskiest first\n\n${body}${context}\n\n## Questions\n\n1. Are the top-3 ranked assumptions truly the riskiest, or has the team over-/under-rated specific items?\n2. Which assumptions look conflated (multiple risks bundled into one statement) and should be split?\n3. Are there obvious assumptions the team has missed (e.g. willingness to pay, channel viability, regulatory)?\n4. Recommend the next assumption to test and explain why it dominates the others.`,
     },

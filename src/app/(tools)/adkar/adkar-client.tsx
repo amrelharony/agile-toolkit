@@ -618,6 +618,7 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
             owner: i.owner,
             startDate: i.startDate,
             description: i.description,
+            groups: i.groups,
             ...(kotterChecked(i.kotter) ? { kotter: kotterSummaryText(i.kotter) } : {}),
             ...(i.leanChange ? { experiments: lensExperiments(i) } : {}),
             curve: (i.groups ?? []).flatMap((g) => {
@@ -627,12 +628,13 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
           })),
           perStage: counts,
           pctReinforcement: initiatives.length > 0 ? counts.reinforcement / initiatives.length : 0,
-          avgDaysPerStage: median.median,
+          medianDaysPerStage: median.median,
+          verdict,
         },
         workspace
       ),
     }),
-    [initiatives, counts, median.median, workspace]
+    [initiatives, counts, median.median, verdict, workspace]
   );
 
   if (!hydrated) {

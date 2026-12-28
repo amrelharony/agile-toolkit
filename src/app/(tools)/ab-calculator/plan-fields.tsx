@@ -27,6 +27,8 @@ import {
   countOf,
   countText,
   effectTable,
+  isUneven,
+  needText,
   planResult,
   validatePlan,
   type PlanDraft,
@@ -105,6 +107,10 @@ export function PlanFields({
     ...effects.map((e) => digitsFor([], e.absolute ?? 0))
   );
   const relative = draft.mdeMode === "relative";
+  // A rate that should fall (drop-off, churn) and an uneven split change
+  // the sample, and the result is read and checked by them.
+  const falls = draft.direction === "decrease";
+  const uneven = plan !== null && isUneven(plan);
 
   return (
     <div className="space-y-4">
@@ -115,7 +121,11 @@ export function PlanFields({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field
           label="Current conversion rate (%)"
-          hint="Of the people who see the step today, the share who convert."
+          hint={
+            falls
+              ? "Of the people who see the step today, the share the rate counts, e.g. those who drop off."
+              : "Of the people who see the step today, the share who convert."
+          }
           error={errors.baselinePct}
           required
           className="sm:row-span-2"
@@ -147,8 +157,8 @@ export function PlanFields({
           }
           hint={
             relative
-              ? "As a share of the current rate: 20 finds 10% → 12%."
-              : "In percentage points: 2 finds 10% → 12%."
+              ? `As a share of the current rate: 20 finds 10% → ${falls ? 8 : 12}%.`
+              : `In percentage points: 2 finds 10% → ${falls ? 8 : 12}%.`
           }
           error={errors.mde}
           required
@@ -187,23 +197,48 @@ export function PlanFields({
             { value: "one", label: "One-sided" },
           ]}
         />
+        <ToggleField
+          label="The rate should"
+          value={draft.direction}
+          onChange={(direction) => onChange({ direction })}
+          options={[
+            { value: "increase", label: "Rise" },
+            { value: "decrease", label: "Fall" },
+          ]}
+        />
       </div>
-      <Field
-        label="Visitors a day (optional)"
-        hint="Both versions together: it says how long the test runs."
-        error={errors.dailyTraffic}
-        className="max-w-xs"
-      >
-        {(props) => (
-          <Input
-            {...props}
-            inputMode="numeric"
-            value={draft.dailyTraffic}
-            placeholder="e.g. 800"
-            onChange={(e) => onChange({ dailyTraffic: e.target.value })}
-          />
-        )}
-      </Field>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field
+          label="Visitors a day (optional)"
+          hint="Both versions together: it says how long the test runs."
+          error={errors.dailyTraffic}
+        >
+          {(props) => (
+            <Input
+              {...props}
+              inputMode="numeric"
+              value={draft.dailyTraffic}
+              placeholder="e.g. 800"
+              onChange={(e) => onChange({ dailyTraffic: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field
+          label="A's share of visitors (%, optional)"
+          hint="Leave it blank for an even split. The result is checked against it."
+          error={errors.shareAPct}
+        >
+          {(props) => (
+            <Input
+              {...props}
+              inputMode="decimal"
+              value={draft.shareAPct}
+              placeholder="50"
+              onChange={(e) => onChange({ shareAPct: e.target.value })}
+            />
+          )}
+        </Field>
+      </div>
 
       <div className="rounded-md border border-border bg-surface-deep p-3" role="status">
         {!plan || !sized ? (
@@ -218,7 +253,7 @@ export function PlanFields({
         ) : (
           <div className="space-y-1 text-sm">
             <p className="font-medium text-text">
-              {countText(sized.perVariant)} people a version, {countText(sized.total)} in all
+              {needText(sized, true)}, {countText(sized.total)} in all
             </p>
             <p className="text-sub">
               From {rateText(plan.baseline, digits)} to {rateText(sized.treatment, digits)}
@@ -241,7 +276,7 @@ export function PlanFields({
                 Run for
               </th>
               <th scope="col" className="py-1 pr-3 text-right font-medium">
-                A version
+                {uneven ? "Visitors" : "A version"}
               </th>
               <th scope="col" className="py-1 font-medium">
                 Smallest effect
@@ -254,7 +289,9 @@ export function PlanFields({
                 <th scope="row" className="py-1 pr-3 text-left font-normal text-text">
                   {e.weeks} {e.weeks === 1 ? "week" : "weeks"}
                 </th>
-                <td className="py-1 pr-3 text-right tabular-nums">{countText(e.perVariant)}</td>
+                <td className="py-1 pr-3 text-right tabular-nums">
+                  {countText(uneven ? e.perVariant * 2 : e.perVariant)}
+                </td>
                 <td className="py-1 tabular-nums">
                   {e.absolute === null || e.relative === null
                     ? "Not enough people"

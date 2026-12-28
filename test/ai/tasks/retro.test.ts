@@ -36,6 +36,18 @@ describe("retro.surprise_plan", () => {
     expect(user).toContain("Formats used lately (not candidates): Start / Stop / Continue");
   });
 
+  it("doesn't give a sprint nobody committed to as one that promised 0", () => {
+    const pointsOf = (completed: number) =>
+      buildTaskUser(surprisePlanPrompt, {
+        ...sample,
+        sprint: { ...sample.sprint!, committed: 0, completed, sayDo: "unknown" },
+      })
+        .split("\n")
+        .find((line) => line.startsWith("Points:"));
+    expect(pointsOf(10)).toBe("Points: 10 done; no commitment was recorded");
+    expect(pointsOf(0)).toBe("Points: no commitment was recorded");
+  });
+
   it("says when there are no facts", () => {
     const user = buildTaskUser(surprisePlanPrompt, { ...sample, sprint: null, recent: [] });
     expect(user).toContain("No sprint facts.");

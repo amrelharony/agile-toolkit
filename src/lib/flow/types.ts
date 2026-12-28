@@ -41,6 +41,8 @@ export interface FlowMove {
   from?: string;
   /** When: an ISO timestamp, or a plain "YYYY-MM-DD" from a date-only write. */
   at: string;
+  /** Found there by an import at `at`: it entered at some time before. */
+  seen?: boolean;
 }
 
 /** A story or a card as the flow tools read it. */

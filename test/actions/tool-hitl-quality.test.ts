@@ -6,9 +6,17 @@
  *   2. list_state — averageRating, ratingDistribution, agreementRate,
  *      byReviewer rollup; out-of-range ratings excluded from the average.
  *   3. record_review — appends with auto id + default loggedAt.
+ *   4. list_state over MCP — the period and the bar reach the agreement list.
  */
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+
+const server = vi.hoisted(() => ({ reviews: [] as unknown[] }));
+vi.mock("@/lib/actions/server-store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/actions/server-store")>()),
+  serverListEntities: async () => server.reviews,
+}));
+
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HitlReview } from "@/lib/stores/workspace-types";
@@ -67,6 +75,57 @@ describe("tool.hitl_quality.list_state", () => {
     expect(r.agreementRate).toBe(0.67); // 2 of 3 agreed
     expect(r.byReviewer.alice).toEqual({ count: 2, avgRating: 4, agreementRate: 0.5 });
     expect(r.byReviewer.bob).toEqual({ count: 1, avgRating: 4, agreementRate: 1 });
+  });
+
+  it("leaves a review that doesn't say whether the reviewer agreed out of the rates, as the page does", async () => {
+    const about = { rating: 4 as const, feature: "Payouts", reviewer: "alice" };
+    useWorkspaceStore.setState({
+      hitlReviews: [
+        review({ ...about, id: "r1", agreedWithModel: true }),
+        review({ ...about, id: "r2", agreedWithModel: undefined as never }),
+      ],
+    });
+    const rate = { count: 2, avgRating: 4, agreementRate: 1 };
+    expect(await registry.get("tool.hitl_quality.list_state")!.handler({}, ctx())).toMatchObject({
+      total: 2,
+      agreementRate: 1,
+      byReviewer: { alice: rate },
+      byFeature: { Payouts: rate },
+    });
+  });
+});
+
+describe("tool.hitl_quality.list_state over MCP", () => {
+  it("counts agreement over the days asked for, against the bar asked for", async () => {
+    const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+    server.reviews = Array.from({ length: 60 }, (_, i) =>
+      review({
+        id: `r${i}`,
+        rating: 4,
+        feature: "Payouts",
+        // The last 30 days: 27 of 30 agreed. Before that: none of 30.
+        agreedWithModel: i < 27,
+        loggedAt: daysAgo(i < 30 ? 5 : 60),
+      })
+    );
+    const { mcpHandler, paramsSchema } = registry.get("tool.hitl_quality.list_state")!;
+    const agreement = async (params: { days?: number; bar?: number }) =>
+      (
+        (await mcpHandler!(paramsSchema.parse(params) as never, ctx())) as {
+          agreement: { days: number; bar: number; byFeature: unknown[] };
+        }
+      ).agreement;
+    expect(await agreement({})).toMatchObject({
+      days: 90,
+      bar: 80,
+      byFeature: [{ agreed: 27, total: 60, verdict: "below" }],
+    });
+    expect(await agreement({ days: 30, bar: 70 })).toMatchObject({
+      days: 30,
+      bar: 70,
+      byFeature: [{ agreed: 27, total: 30, verdict: "above" }],
+    });
+    expect(await agreement({ days: 30 })).toMatchObject({ byFeature: [{ verdict: "unclear" }] });
   });
 });
 

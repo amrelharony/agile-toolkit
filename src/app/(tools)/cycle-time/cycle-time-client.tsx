@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ImportHistoryButton } from "@/components/work-history/import-history-button";
 import { generateCycleTimePrompts } from "@/lib/ai-prompts/cycle-time";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { fmt, plural } from "@/lib/charts/chart-text";
@@ -51,6 +52,7 @@ import {
   boardRows,
   boardStages,
   cycleStats,
+  finishedWithoutStart,
   histogram,
   periodOptions,
   periodRange,
@@ -65,7 +67,7 @@ import {
   type CyclePeriod,
 } from "./helpers";
 import { analyseCycleTimes, trendSentence } from "./analysis";
-import { cycleTimeVerdict, daysOrDash } from "./verdict";
+import { cycleTimeVerdict, daysOrDash, noStartVerdict } from "./verdict";
 import { cycleTimeToMarkdown } from "./markdown";
 import { buildExample, type CycleTimeExample } from "./example";
 import { StatCard } from "./components/stat-card";
@@ -82,6 +84,7 @@ export const TOOL_ID = "cycle-time";
 const NO_STORIES: Story[] = [];
 const NO_CARDS: KanbanCard[] = [];
 const ALL_SOURCES: readonly CycleSource[] = ["story", "card", "typed"];
+const EVERY_SOURCE: ReadonlySet<CycleSource> = new Set(ALL_SOURCES);
 const FINISHED = ["finished item", "finished items"] as const;
 const dayCount = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 /** The unit beside a stat card's figure, as `daysOrDash` prints it. */
@@ -217,11 +220,19 @@ export function CycleTimeClient() {
       }),
     [ageing, rows, goalDays, boardStories, boardCards, sources, preview, range]
   );
+  // Finished work with no start day (a tracker's import) has no cycle time.
+  const withoutStart = useMemo(
+    () => finishedWithoutStart(boardStories, boardCards, sources, { includeExamples: preview }),
+    [boardStories, boardCards, sources, preview]
+  );
   const typedShown = rows.filter((r) => r.source === "typed").length;
   const showStages = rows.length > typedShown || stages.approximate > 0;
   const sle = { pct: targetPct, days: sleDays(rows, targetPct) };
   const analysis = useMemo(() => analyseCycleTimes(rows), [rows]);
-  const verdict = cycleTimeVerdict(stats, ageing, sle, read);
+  // No cycle time at all, in the period or before it: say what is missing.
+  const verdict =
+    noStartVerdict(stats.summary.count + read.earlier, withoutStart) ??
+    cycleTimeVerdict(stats, ageing, sle, read);
   const quoted = {
     median: stats.distributionQuoted ? stats.summary.median : null,
     p85,
@@ -245,11 +256,16 @@ export function CycleTimeClient() {
     goalDays,
     paces,
     ...(showStages ? { stages } : {}),
+    withoutStart,
   });
   // From every source and period, not the ones picked: switching the only
   // source with data off mustn't swap the page for the first-run state, chips
   // and all, and nor must a quiet quarter.
-  const empty = allRows.length === 0 && typedItems.length === 0 && allAgeing.length === 0;
+  const empty =
+    allRows.length === 0 &&
+    typedItems.length === 0 &&
+    allAgeing.length === 0 &&
+    finishedWithoutStart(boardStories, boardCards, EVERY_SOURCE) === 0;
 
   // A period picked in the example is the example's, not the next page's.
   const showExample = (next: CycleTimeExample | null) => {
@@ -461,7 +477,12 @@ export function CycleTimeClient() {
           <EmptyState
             picture={AMR_CYCLE_TIME}
             icon={Clock}
-            action={<LoadExampleButton onLoad={() => showExample(buildExample(today))} />}
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <ImportHistoryButton toolId={TOOL_ID} />
+                <LoadExampleButton onLoad={() => showExample(buildExample(today))} />
+              </div>
+            }
           >
             No finished work yet. Stories and cards that reach Done on the{" "}
             <Link href="/kanban" className="font-medium text-accent hover:underline">
@@ -529,6 +550,8 @@ export function CycleTimeClient() {
                 </select>
               </div>
               <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                {/* A tracker's cycle times come from importing again while work is in progress. */}
+                {!preview && <ImportHistoryButton toolId={TOOL_ID} variant="outline" />}
                 <AiPromptGenerator config={promptConfig} />
                 <ExportButton
                   filename="cycle-time"

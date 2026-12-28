@@ -16,6 +16,7 @@ import {
   validateCounts,
   type CountsDraft,
   type CountsField,
+  type ReadSettings,
 } from "@/lib/experiments/model";
 import { ResultView } from "./result-view";
 import { shownErrors } from "./plan-fields";
@@ -30,12 +31,15 @@ const FIELDS: { key: CountsField; label: string; placeholder: string }[] = [
 export function CountsFields({
   draft,
   plan,
+  settings,
   onChange,
   showAll,
 }: {
   draft: CountsDraft;
-  /** The plan as typed, when it checks out: its confidence, sides and sample read the result. */
+  /** The plan as typed, when it checks out: its sample and its change read the result. */
   plan: AbTestPlan | null;
+  /** The confidence, sides, direction and split picked, whatever else is blank. */
+  settings: ReadSettings;
   onChange: (patch: Partial<CountsDraft>) => void;
   showAll: boolean;
 }) {
@@ -45,7 +49,7 @@ export function CountsFields({
     draft as unknown as Record<CountsField, unknown>,
     showAll && countsTyped(draft)
   );
-  const reading = checked.ok ? readResult(plan, checked.values) : null;
+  const reading = checked.ok ? readResult(plan, checked.values, settings) : null;
   // Every count typed, and one doesn't check out: its field says why.
   const allTyped = FIELDS.every((f) => draft[f.key].trim() !== "");
   return (
@@ -65,6 +69,12 @@ export function CountsFields({
           </Field>
         ))}
       </div>
+      {settings.direction === "decrease" && (
+        <p className="text-xs text-sub">
+          This rate should fall: conversions here are the people it counts, e.g. those who dropped
+          off.
+        </p>
+      )}
       {reading ? (
         <ResultView reading={reading} live />
       ) : (

@@ -67,7 +67,7 @@ const rate = (releases: Release[]) => onTimeRate(shipEvents({ id: RELEASE_DOC_ID
 
 describe("Release Readiness % on time", () => {
   it("counts releases that shipped and were later rolled back", () => {
-    expect(rate(RELEASES)).toEqual({ pct: 50, shipped: 4, onTime: 2, rolledBack: 2 });
+    expect(rate(RELEASES)).toMatchObject({ pct: 50, shipped: 4, onTime: 2, rolledBack: 2 });
     // Before: only status "shipped" counted, so this read 1 of 2.
   });
 

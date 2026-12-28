@@ -19,6 +19,8 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => ({
   serverGetEntity: vi.fn(
     async (_u: string, kind: string, id: string) => server.rows.get(`${kind}/${id}`) ?? null
   ),
+  // list_state also reads the logged evals; none here.
+  serverListEntities: vi.fn(async () => []),
   serverUpsertEntity: vi.fn(async (_u: string, kind: string, e: { id: string }) => {
     server.rows.set(`${kind}/${e.id}`, e);
   }),
@@ -106,7 +108,7 @@ describe("tool.model_migration.set_details + add_step", () => {
     await registry.get("tool.model_migration.add_step")!.handler({ text: "Tell support" }, ctx());
     const [saved] = useWorkspaceStore.getState().modelMigrations ?? [];
     expect(saved.steps).toHaveLength(11);
-    expect(saved.steps[0].text).toBe("Run baseline eval suite on current model");
+    expect(saved.steps[0].text).toBe("Run the eval suite on the current model, as the baseline");
     expect(saved.steps[10].text).toBe("Tell support");
   });
 

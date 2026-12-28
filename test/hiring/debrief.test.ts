@@ -2,10 +2,12 @@
 import { describe, expect, it } from "vitest";
 import {
   SPREAD_TO_TALK,
+  apartText,
   compareRows,
   debriefGate,
   debriefOf,
   meanText,
+  weightedText,
 } from "@/lib/hiring/candidates/debrief";
 import type { HiringCandidate, HiringScorecard } from "@/lib/hiring/candidates/model";
 import type { HiringPlan } from "@/lib/stores/workspace-types";
@@ -15,8 +17,9 @@ import { buildExampleCandidates } from "@/app/(tools)/hiring-kit/candidates/exam
 /**
  * The debrief maths (lib/hiring/candidates/debrief): the gate (every
  * interviewer on the stages the candidate went through, drafts included,
- * named while missing), each interviewer's mean and the panel's, the
- * "Talk about this first" spread at 2 points, the weighted evidence over
+ * named while missing), each interviewer's mean and the panel's, the order
+ * by how far apart they are with "Talk about this first" at more than a
+ * point (at 2 it was hardly ever there), the weighted evidence over
  * the competencies scored, Compare's rows, and the example's two
  * candidates (one open with a spread, one waiting).
  */
@@ -130,7 +133,7 @@ describe("debriefOf", () => {
   const d = debriefOf(candidate([ana, ben]), plan);
 
   it("gives each interviewer's mean, the panel mean and the spread, furthest apart first", () => {
-    expect(SPREAD_TO_TALK).toBe(2);
+    expect(SPREAD_TO_TALK).toBe(1);
     const first = d.competencies[0];
     expect(first.competency.id).toBe("c1");
     expect(first.interviewers).toEqual([
@@ -193,6 +196,146 @@ describe("debriefOf", () => {
     expect(row.talkFirst).toBe(true);
   });
 
+  /** A debrief of one candidate: each competency's name with the interviewers' scores for its questions. */
+  const panelOf = (scores: Record<string, number[][]>) => {
+    const names = Object.keys(scores);
+    const people = ["Ben", "Cleo", "Dee", "Eli"].slice(0, scores[names[0]].length);
+    const p: HiringPlan = {
+      ...plan,
+      competencies: names.map((name) => ({ id: name, name, weight: 2 })),
+      questions: names.flatMap((name) =>
+        scores[name][0].map((_, k) => ({
+          id: `${name}-${k}`,
+          competencyId: name,
+          text: `Question ${k} about ${name}.`,
+          kind: "past" as const,
+          lookFor: ["a"],
+        }))
+      ),
+    };
+    const cards = people.map((interviewer, i) =>
+      card({
+        id: interviewer,
+        interviewer,
+        submittedAt: AT,
+        scores: Object.fromEntries(
+          names.flatMap((name) => scores[name][i].map((s, k) => [`${name}-${k}`, s]))
+        ) as HiringScorecard["scores"],
+      })
+    );
+    return debriefOf(candidate(cards), p).competencies.map((c) => ({
+      name: c.competency.name,
+      first: c.talkFirst,
+      quiet: apartText(c),
+    }));
+  };
+
+  it("lists the furthest apart first, marks more than a point, and says when it's one", () => {
+    expect(
+      panelOf({
+        Writing: [[3], [3]],
+        Facilitation: [
+          [2, 2, 2],
+          [3, 3, 3],
+        ],
+        "Handling conflict": [
+          [2, 1, 2],
+          [3, 4, 3],
+        ],
+      })
+    ).toEqual([
+      { name: "Handling conflict", first: true, quiet: "" },
+      {
+        name: "Facilitation",
+        first: false,
+        quiet: "One point apart: one sees gaps, the other clear evidence",
+      },
+      { name: "Writing", first: false, quiet: "" },
+    ]);
+  });
+
+  it("doesn't mark means exactly a point apart that floating point puts a hair over", () => {
+    // 7/3 − 4/3 is 1.0000000000000002 in JavaScript; the page shows 2.3 and 1.3.
+    expect(
+      panelOf({
+        Coaching: [
+          [2, 2, 3],
+          [1, 1, 2],
+        ],
+      })
+    ).toEqual([{ name: "Coaching", first: false, quiet: "One point apart" }]);
+    // A 3 and a 4 are a point apart and both clear evidence.
+    expect(panelOf({ Coaching: [[3], [4]] })[0].quiet).toBe("One point apart");
+    // 1.5 and 2.5: a 2 and a 3 average out halfway, which isn't clear evidence.
+    const halves = [
+      [1, 2],
+      [2, 3],
+    ];
+    expect(panelOf({ Coaching: halves })[0].quiet).toBe("One point apart");
+  });
+
+  it("marks only the two widest with three interviewers or more, and never one interviewer", () => {
+    const rows = panelOf({
+      A: [[2], [2], [3]],
+      B: [[1], [3], [2]],
+      C: [[1], [4], [2]],
+      D: [[4], [1], [2]],
+    });
+    expect(rows.map((r) => [r.name, r.first, r.quiet])).toEqual([
+      ["C", true, ""],
+      ["D", true, ""],
+      ["B", false, "2.0 points apart"],
+      ["A", false, "One point apart: some see gaps, others clear evidence"],
+    ]);
+    expect(panelOf({ A: [[1]], B: [[4]] }).map((r) => [r.name, r.first, r.quiet])).toEqual([
+      ["A", false, ""],
+      ["B", false, ""],
+    ]);
+  });
+
+  it("marks a third that is as far apart as the second, by the number shown", () => {
+    const first = (panel: Record<string, number[][]>) =>
+      panelOf(panel).map((r) => [r.name, r.first]);
+    // All three "2.0 points apart": the plan's order was the only difference.
+    expect(
+      first({
+        Facilitation: [[2], [4], [3]],
+        Coaching: [[4], [2], [2]],
+        Delivery: [[1], [3], [2]],
+        Writing: [[2], [3], [3]],
+      })
+    ).toEqual([
+      ["Facilitation", true],
+      ["Coaching", true],
+      ["Delivery", true],
+      ["Writing", false],
+    ]);
+    // 1.33 and 1.25 apart: the page shows 1.3 for both.
+    expect(
+      first({
+        A: [
+          [4, 4, 4, 4],
+          [1, 1, 1, 1],
+          [2, 2, 2, 2],
+        ],
+        B: [
+          [2, 3, 3],
+          [1, 1, 2],
+          [2, 2, 2],
+        ],
+        C: [
+          [2, 2, 2, 3],
+          [1, 1, 1, 1],
+          [2, 2, 2, 2],
+        ],
+      })
+    ).toEqual([
+      ["A", true],
+      ["B", true],
+      ["C", true],
+    ]);
+  });
+
   it("keeps one note per scorecard, with its stage, when a question sits in two stages", () => {
     const twoStages: HiringPlan = {
       ...plan,
@@ -244,6 +387,85 @@ describe("compareRows", () => {
     expect(rows.map((r) => r.candidate.id)).toEqual(["one", "three"]);
     expect(rows[0].panel).toEqual({ c1: 2.75, c2: 2, c3: null });
     expect(rows[1].weighted.value).toBe((4 * 3 + 2 * 1) / 4);
+  });
+
+  /** One interviewer's score per competency of the plan (weights 3, 1 and 2); null where there is none. */
+  const scored = (id: string, scores: (1 | 2 | 3 | 4 | null)[]) =>
+    candidate(
+      [
+        card({
+          id,
+          interviewer: "Ana",
+          submittedAt: AT,
+          scores: Object.fromEntries(
+            scores.flatMap((v, i) => (v === null ? [] : [[["q1", "q3", "q4"][i], v]]))
+          ),
+        }),
+      ],
+      { id, label: id, debriefOpenedAt: AT }
+    );
+  const view = (...candidates: HiringCandidate[]) =>
+    compareRows(candidates, plan).map((r) => [r.candidate.id, weightedText(r.weighted), r.thin]);
+
+  it("says how much of the plan an average rests on, and which rest on much less than another", () => {
+    expect(view(scored("all", [3, 3, 3]), scored("screen", [null, 4, null]))).toEqual([
+      ["all", "3.0 of 4", false],
+      ["screen", "4.0 of 4, 1 of 3 scored", true],
+    ]);
+    // Everybody on the same part of the plan: their averages can be sorted.
+    expect(view(scored("a", [3, 3, null]), scored("b", [2, 4, null]))).toEqual([
+      ["a", "3.0 of 4, 2 of 3 scored", false],
+      ["b", "2.5 of 4, 2 of 3 scored", false],
+    ]);
+    // Nothing scored at all: no number to qualify.
+    expect(view(scored("all", [3, 3, 3]), scored("none", [null, null, null]))).toEqual([
+      ["all", "3.0 of 4", false],
+      ["none", "", true],
+    ]);
+    expect(view(scored("none", [null, null, null]))).toEqual([["none", "", false]]);
+    // By weight, 3 + 1 of 6 is two thirds of the plan and 1 + 2 is half of it.
+    expect(
+      view(
+        scored("all", [3, 3, 3]),
+        scored("most", [4, 4, null]),
+        scored("half", [null, 4, 4]),
+        scored("top", [4, null, null])
+      )
+    ).toEqual([
+      ["all", "3.0 of 4", false],
+      ["most", "4.0 of 4, 2 of 3 scored", false],
+      ["half", "4.0 of 4, 2 of 3 scored", true],
+      ["top", "4.0 of 4, 1 of 3 scored", true],
+    ]);
+  });
+
+  it("names a low score on a weight-3 competency, by the number the page shows", () => {
+    const low = (c: HiringCandidate) =>
+      compareRows([c], plan)[0].low.map(
+        (l) => `${l.name} (weight ${l.weight}): ${meanText(l.mean)}`
+      );
+    expect(low(scored("a", [1, 4, 4]))).toEqual(["Ordering the backlog (weight 3): 1.0"]);
+    // A 2 is some evidence; a 1 on a lower weight isn't what matters most; and
+    // a competency nobody scored isn't low.
+    expect(low(scored("b", [2, 1, 1]))).toEqual([]);
+    expect(low(scored("c", [null, 1, 1]))).toEqual([]);
+    // Everybody gives 2 and 2 but the last, who gives 2 and 1. The panel's mean
+    // is 1.9 with five of them; with twelve it's 1.96, which the page shows as 2.0.
+    const panel = (size: number) =>
+      candidate(
+        Array.from({ length: size }, (_, i) =>
+          card({
+            id: `card-${i}`,
+            interviewer: `Interviewer ${i}`,
+            submittedAt: AT,
+            scores: { q1: 2, q2: i === size - 1 ? 1 : 2 },
+          })
+        ),
+        { debriefOpenedAt: AT }
+      );
+    expect(low(panel(5))).toEqual(["Ordering the backlog (weight 3): 1.9"]);
+    expect(meanText(compareRows([panel(12)], plan)[0].panel.c1!)).toBe("2.0");
+    expect(low(panel(12))).toEqual([]);
   });
 });
 

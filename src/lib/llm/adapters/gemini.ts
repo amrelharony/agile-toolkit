@@ -19,19 +19,37 @@
  */
 
 import {
+  AnswerEnding,
   LlmAdapter,
   LlmAuthError,
   LlmCallParams,
   LlmCallResult,
+  LlmLimitError,
+  LlmModelError,
   LlmNetworkError,
   LlmRateLimitError,
-  LlmStopReason,
   ProviderConfig,
 } from "../types";
-import { DEFAULT_MODEL_BY_PROVIDER, MODELS_BY_PROVIDER } from "../pricing";
+import { DEFAULT_MODEL_BY_PROVIDER, MODELS_BY_PROVIDER, outputLimitFor } from "../pricing";
+import { refusesLimit } from "../limits";
 import { pumpSseStream, safeFetch } from "../stream-sse";
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+
+/**
+ * `finishReason`, https://aistudio.google.com/api-reference/generate-content.
+ * Any other one means the answer ended early.
+ */
+const ENDINGS: Readonly<Record<string, AnswerEnding | undefined>> = {
+  STOP: "finished",
+  MAX_TOKENS: "cut_off",
+  SAFETY: "blocked",
+  RECITATION: "blocked",
+  LANGUAGE: "blocked",
+  BLOCKLIST: "blocked",
+  PROHIBITED_CONTENT: "blocked",
+  SPII: "blocked",
+};
 
 function buildUrl(model: string, action: "stream" | "test"): string {
   const path = action === "stream" ? `${model}:streamGenerateContent` : `${model}:generateContent`;
@@ -78,30 +96,17 @@ export function geminiPartsText(
   return out;
 }
 
-/** Why a chunk's `finishReason` leaves the answer unfinished, if it does. */
-function stoppedBy(finishReason: string | undefined): LlmStopReason | undefined {
-  switch (finishReason) {
-    case undefined:
-    case "STOP":
-    case "FINISH_REASON_UNSPECIFIED":
-      return undefined;
-    case "MAX_TOKENS":
-      return "limit";
-    case "SAFETY":
-    case "RECITATION":
-    case "LANGUAGE":
-    case "BLOCKLIST":
-    case "PROHIBITED_CONTENT":
-    case "SPII":
-      return "declined";
-    default:
-      return "interrupted";
-  }
-}
-
-async function raiseHttpError(response: Response): Promise<never> {
+async function raiseHttpError(
+  response: Response,
+  model: string,
+  outputLimit: number
+): Promise<never> {
   if (response.status === 401 || response.status === 403) {
     throw new LlmAuthError("Gemini rejected the API key");
+  }
+  // The model is part of the URL and the only part that varies.
+  if (response.status === 404) {
+    throw new LlmModelError(model, `Gemini doesn't offer ${model} to this key`);
   }
   if (response.status === 429) {
     throw new LlmRateLimitError(parseRetryAfter(response.headers), "Gemini rate limited");
@@ -111,6 +116,9 @@ async function raiseHttpError(response: Response): Promise<never> {
     body = (await response.text()).slice(0, 300);
   } catch {
     /* ignore */
+  }
+  if (response.status === 400 && refusesLimit(body)) {
+    throw new LlmLimitError(outputLimit, "Gemini refused the output limit");
   }
   throw new LlmNetworkError(
     `Gemini ${response.status}: ${body || response.statusText}`,
@@ -128,6 +136,7 @@ export const geminiAdapter: LlmAdapter = {
     cfg: ProviderConfig,
     maxOutputTokens: number
   ): Promise<LlmCallResult> {
+    const outputLimit = outputLimitFor("gemini", cfg.model, maxOutputTokens);
     const body: Record<string, unknown> = {
       contents: [
         {
@@ -135,7 +144,7 @@ export const geminiAdapter: LlmAdapter = {
           parts: [{ text: params.prompt }],
         },
       ],
-      generationConfig: { maxOutputTokens },
+      generationConfig: { maxOutputTokens: outputLimit },
     };
     if (params.system) {
       // Gemini accepts a top-level system instruction object instead of a
@@ -151,11 +160,12 @@ export const geminiAdapter: LlmAdapter = {
       signal: params.signal,
     });
 
-    if (!response.ok) await raiseHttpError(response);
+    if (!response.ok) await raiseHttpError(response, cfg.model, outputLimit);
 
     let inputTokens = -1;
     let outputTokens = -1;
-    let stopped: LlmStopReason | undefined;
+    let ending: AnswerEnding | undefined;
+    let model: string | undefined;
     let answered = false;
     let ended = false;
     // Thrown after the pump: a throw from its callback would leak the reader.
@@ -170,26 +180,35 @@ export const geminiAdapter: LlmAdapter = {
       }
       if (!payload || typeof payload !== "object") return;
       const obj = payload as {
+        modelVersion?: string;
         candidates?: Array<{
           content?: { parts?: Array<{ text?: string; thought?: boolean }> };
           finishReason?: string;
         }>;
         /** Set instead of candidates when the prompt itself is blocked. */
         promptFeedback?: { blockReason?: string };
-        usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+        usageMetadata?: {
+          promptTokenCount?: number;
+          candidatesTokenCount?: number;
+          thoughtsTokenCount?: number;
+        };
         error?: { code?: number; message?: string };
       };
       if (obj.error) {
-        stopped = "interrupted";
+        ending = "stopped";
         // Worth another try, as long as no text would be lost.
         if (!answered && (obj.error.code === 429 || obj.error.code === 503)) {
           busy = new LlmRateLimitError(null, obj.error.message || "Gemini rate limited");
         }
       }
-      if (obj.promptFeedback?.blockReason) stopped = "declined";
+      model = obj.modelVersion || model;
+      if (obj.promptFeedback?.blockReason) ending = "blocked";
       const reason = obj.candidates?.[0]?.finishReason;
-      if (reason) ended = true;
-      stopped = stoppedBy(reason) ?? stopped;
+      if (reason) {
+        ended = true;
+        // Google's "no value": the answer is over, and nothing says it was cut.
+        if (reason !== "FINISH_REASON_UNSPECIFIED") ending = ENDINGS[reason] ?? "stopped";
+      }
       const text = geminiPartsText(obj.candidates?.[0]?.content?.parts);
       if (text.length > 0) {
         answered = true;
@@ -199,17 +218,20 @@ export const geminiAdapter: LlmAdapter = {
         if (typeof obj.usageMetadata.promptTokenCount === "number") {
           inputTokens = obj.usageMetadata.promptTokenCount;
         }
-        if (typeof obj.usageMetadata.candidatesTokenCount === "number") {
-          outputTokens = obj.usageMetadata.candidatesTokenCount;
+        // Google counts the thinking apart from the answer, bills both as
+        // output, and leaves a count out when it is 0.
+        const { candidatesTokenCount: answer, thoughtsTokenCount: thinking } = obj.usageMetadata;
+        if (typeof answer === "number" || typeof thinking === "number") {
+          outputTokens = (answer ?? 0) + (thinking ?? 0);
         }
       }
     });
 
     if (busy) throw busy;
     // The stream closed without a word on why: it broke off.
-    if (!ended) stopped ??= "interrupted";
+    if (!ended) ending ??= "stopped";
 
-    return { inputTokens, outputTokens, ...(stopped ? { stopped } : {}) };
+    return { inputTokens, outputTokens, ending, model };
   },
 
   async testKey(cfg: ProviderConfig): Promise<void> {
@@ -222,7 +244,7 @@ export const geminiAdapter: LlmAdapter = {
         generationConfig: { maxOutputTokens: 1 },
       }),
     });
-    if (!response.ok) await raiseHttpError(response);
+    if (!response.ok) await raiseHttpError(response, cfg.model, 1);
     try {
       await response.text();
     } catch {

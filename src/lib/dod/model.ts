@@ -12,6 +12,9 @@
  *   - A story meets the DoD when every required criterion is ticked on its
  *     card (Story.dodChecks), against the criteria as they are today: an id
  *     no longer in the DoD is ignored, a new criterion starts unticked.
+ *   - What a closed sprint is told it missed is the exception (heldTo): its
+ *     stories aren't held to a criterion that became required after they
+ *     were done, such as the one its own retro added.
  *   - Adherence is the share of done stories that meet it. It is "—" (null)
  *     with no done stories, or with nothing required to meet.
  *   - The pre-Phase-6 team-level ticks (`done` on a criterion) and sprint
@@ -31,6 +34,8 @@ import type {
 import { DOD_DOC_ID, DOD_KIND } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { isExampleSprintId } from "@/lib/sprints/example";
+import { sprintsByEndDate } from "@/lib/sprints/metrics";
+import { hasSyntheticDates, localDay } from "@/lib/sprints/series";
 import { enoughData } from "@/lib/analytics/min-sample";
 
 export { DOD_DOC_ID, DOD_KIND };
@@ -85,12 +90,16 @@ function normalizeCriterion(raw: unknown, index: number): DodCriterion | null {
   const label = raw.label.trim();
   if (!label) return null;
   const description = typeof raw.description === "string" ? raw.description.trim() : "";
+  const required = raw.required === true;
   return {
     // Every stored criterion had an id; a hand-made blob might not.
     id: typeof raw.id === "string" && raw.id ? raw.id : `criterion-${index + 1}`,
     label,
     category: isCategory(raw.category) ? raw.category : "other",
-    required: raw.required === true,
+    required,
+    ...(required && typeof raw.since === "string" && Number.isFinite(Date.parse(raw.since))
+      ? { since: raw.since }
+      : {}),
     ...(description ? { description } : {}),
     ...(typeof raw.done === "boolean" ? { done: raw.done } : {}),
   };
@@ -145,6 +154,43 @@ export function requiredCriteria(doc: DodCriteria): DodCriterion[] {
 }
 
 /**
+ * `c` made required at `at`, or optional. The moment it became required
+ * (`since`) stays while it is, and goes when it no longer is. Every place
+ * that adds or edits a criterion sets `required` through this.
+ */
+export function withRequired(c: DodCriterion, required: boolean, at: string): DodCriterion {
+  if (c.required === required) return c;
+  return { ...unstamped(c), required, ...(required ? { since: at } : {}) };
+}
+
+function unstamped({ since: _since, ...c }: DodCriterion): DodCriterion {
+  void _since;
+  return c;
+}
+
+/**
+ * `next` as an agent saves it, the whole list at once: a required criterion
+ * sent without its `since` keeps the stored one, and gets `at` when it
+ * wasn't required before. An agent also sends back the moment it read, which
+ * is no longer true once the criterion is, or was, optional.
+ */
+export function withSince(
+  next: DefinitionOfDone,
+  current: DefinitionOfDone | undefined,
+  at: string
+): DefinitionOfDone {
+  const stored = new Map((current?.items ?? []).map((c) => [c.id, c]));
+  const items = next.items.map((c) => {
+    if (!c.required) return unstamped(c);
+    const was = stored.get(c.id);
+    if (was && !was.required) return { ...c, since: at };
+    const since = c.since ?? (was ? was.since : at);
+    return since ? { ...c, since } : c;
+  });
+  return { ...next, items };
+}
+
+/**
  * Whether the DoD still carries the team-level ticks from before stories
  * had their own (`done` on some criterion). Only then is there a tick to
  * read for a release that links no stories: a DoD written since has none,
@@ -170,6 +216,80 @@ export function openCriteria(story: Pick<Story, "dodChecks">, doc: DodCriteria):
 export function meetsDod(story: Pick<Story, "dodChecks">, doc: DodCriteria): boolean | null {
   if (requiredCriteria(doc).length === 0) return null;
   return openCriteria(story, doc).length === 0;
+}
+
+/** Whether a story's card has one of today's required criteria ticked. */
+function ticksDod(story: Pick<Story, "dodChecks">, doc: DodCriteria): boolean {
+  const checked = checkedOf(story);
+  return requiredCriteria(doc).some((c) => checked.has(c.id));
+}
+
+/** What says whether a sprint is over, and when it ended. */
+export type HeldSprint = Partial<Pick<Sprint, "status" | "startDate" | "endDate">>;
+
+/** A full time as a moment; NaN for a day alone, or none. */
+const momentOf = (time: string | undefined): number =>
+  time && time.length > 10 ? Date.parse(time) : Number.NaN;
+
+/**
+ * The criteria a story of `sprint` is held to. While the sprint is open, all
+ * of them. Once it is over, not one that became required after the story was
+ * done: its own retro adds those, and nobody could have met them. A story
+ * that doesn't say when it was done goes by the sprint's last day, and a
+ * criterion that doesn't say since when counts, as it always did.
+ */
+export function heldTo(
+  story: Pick<Story, "doneAt">,
+  doc: DodCriteria,
+  { status, startDate = "", endDate = "" }: HeldSprint
+): DodCriteria {
+  if (status !== "completed" && status !== "cancelled") return doc;
+  const done = momentOf(story.doneAt);
+  const lastDay =
+    localDay(story.doneAt) ??
+    (hasSyntheticDates({ startDate, endDate }) ? null : endDate.slice(0, 10));
+  return {
+    items: doc.items.filter(({ since }) => {
+      const from = momentOf(since);
+      if (Number.isFinite(from) && Number.isFinite(done)) return from <= done;
+      const day = localDay(since);
+      return day === null || lastDay === null || day <= lastDay;
+    }),
+  };
+}
+
+/**
+ * The done stories among a sprint's that miss a required criterion, for the
+ * moments it matters: closing the sprint, and its review (which gives
+ * `sprint`, so each story is held to what applied: heldTo). None for a team
+ * that doesn't tick its cards: with no required criterion ticked on any
+ * story of the sprint, every one of them would read as undone. A tick of an
+ * optional criterion, or of one the team has since removed, doesn't count.
+ */
+export function doneWithoutDod(
+  planned: readonly Story[],
+  doc: DodCriteria,
+  sprint: HeldSprint = {}
+): Story[] {
+  if (!planned.some((s) => ticksDod(s, heldTo(s, doc, sprint)))) return [];
+  return planned.filter(
+    (s) => s.status === "done" && meetsDod(s, heldTo(s, doc, sprint)) === false
+  );
+}
+
+/**
+ * Whether a sprint's stories can be held against the Definition of Done:
+ * while the sprint is open, and at the review of the last one to close. A
+ * criterion the team added at a later retro says nothing about the sprints
+ * before it.
+ */
+export function dodAppliesTo(
+  sprint: Pick<Sprint, "id" | "status">,
+  sprints: readonly Sprint[]
+): boolean {
+  if (sprint.status !== "completed") return true;
+  const closed = sprintsByEndDate(sprints.filter((s) => s.status === "completed"));
+  return closed.length === 0 || closed[closed.length - 1].id === sprint.id;
 }
 
 /**

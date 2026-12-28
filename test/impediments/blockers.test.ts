@@ -18,6 +18,7 @@ import {
   cleanClusterName,
   clusterImpediment,
   clusterPareto,
+  clustersToRaise,
   clusterSideOf,
   lastDays,
   readBlockers,
@@ -192,10 +193,10 @@ describe("the Pareto", () => {
     expect(p.measure).toBe("blocked_days");
     expect(p.clusters.map((c) => [c.cluster, c.blockedDays, c.vital])).toEqual([
       ["Another team", 7, true],
-      ["Waiting for a review", 2, true],
+      ["Waiting for a review", 2, false],
       ["Test or build environment", 1, false],
     ]);
-    expect(p.sentence).toBe("These 2 clusters hold 90% of blocked days.");
+    expect(p.sentence).toBe("This cluster holds 70% of blocked days: Another team.");
   });
 
   it("ranks by impediments raised while nothing has blocked days yet", () => {
@@ -216,8 +217,51 @@ describe("the Pareto", () => {
       ["Another team", 2],
       ["Waiting for a review", 1],
     ]);
-    expect(p.sentence).toMatch(/of impediments raised\.$/);
+    // Three impediments can't tell two clusters apart, and the page still offers both to raise.
+    expect(p.sentence).toBe(
+      "No cluster stands out yet: Another team leads with 2 of 3 impediments raised, and a gap that size can be chance."
+    );
+    expect(p.clusters.some((c) => c.vital)).toBe(false);
+    expect(clustersToRaise(p).map((c) => c.cluster)).toEqual([
+      "Another team",
+      "Waiting for a review",
+    ]);
     expect(readBlockers([], [], [imp("4")], WINDOW).unclustered).toHaveLength(1);
+  });
+
+  it("names no few clusters when the blocked days are level or fall off evenly", () => {
+    const days = (list: number[]) =>
+      clusterPareto(
+        blockerRows(
+          list.map((n, i) =>
+            story(`s${i}`, {
+              blockLog: [{ from: at(day(1), 0), to: at(day(1 + n), 0), cluster: `Cluster ${i}` }],
+            })
+          ),
+          [],
+          [],
+          WINDOW
+        )
+      );
+    const level = days([2, 2, 2, 2]);
+    expect(level.sentence).toBe("No few clusters stand out: all 4 are level.");
+    expect(level.clusters.some((c) => c.vital)).toBe(false);
+    expect(clustersToRaise(level)).toHaveLength(3);
+    const spread = days([6, 5, 4, 3]);
+    expect(spread.sentence).toBe(
+      "No few clusters stand out: the biggest, Cluster 0, holds 33% of blocked days."
+    );
+    // One cluster with half the days stands out, though none reach 80% with it.
+    const one = days([12, 3, 3, 3, 3]);
+    expect(one.sentence).toBe("This cluster holds 50% of blocked days: Cluster 0.");
+    expect(clustersToRaise(one).map((c) => c.cluster)).toEqual(["Cluster 0"]);
+    expect(days([6, 5, 1, 1]).sentence).toBe("These 2 clusters hold 85% of blocked days.");
+    // Two of three hold 90% here, but that is most of the clusters, not a few.
+    const most = days([5, 4, 1]);
+    expect(most.sentence).toBe(
+      "No few clusters stand out: the biggest, Cluster 0, holds 50% of blocked days."
+    );
+    expect(clustersToRaise(most)).toHaveLength(3);
   });
 
   it("keeps a cluster of impediments only once other clusters have blocked days", () => {

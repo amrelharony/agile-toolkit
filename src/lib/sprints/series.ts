@@ -127,7 +127,7 @@ export function hasSyntheticDates(sprint: Pick<Sprint, "startDate" | "endDate">)
  * sprint: a calendar was given, the dates are real, and the sprint holds at
  * least one working day. Otherwise the calendar-day convention applies.
  */
-function usesWorkingDays(
+export function usesWorkingDays(
   sprint: Pick<Sprint, "startDate" | "endDate">,
   calendar: WorkingCalendar | undefined
 ): calendar is WorkingCalendar {
@@ -217,6 +217,20 @@ export function dayForWorkingDay(
   if (!usesWorkingDays(sprint, calendar)) return workingDays;
   const date = addWorkingDays(sprint.startDate, workingDays, calendar);
   return (date === null ? null : dayForDate(sprint, date)) ?? workingDays;
+}
+
+/**
+ * The calendar day the work is finished on when it takes `workingDays`
+ * working days from the start: the day the last of them falls on, where
+ * `dayForWorkingDay` is the morning after it. Ten working days from Monday
+ * the 7th end on Friday the 18th, not on the Monday after.
+ */
+export function finishDayFor(
+  sprint: Pick<Sprint, "startDate" | "endDate">,
+  workingDays: number,
+  calendar?: WorkingCalendar
+): number {
+  return Math.max(0, Math.ceil(dayForWorkingDay(sprint, workingDays, calendar)) - 1);
 }
 
 /** Status a sprint should have on `today`, from its dates. */
