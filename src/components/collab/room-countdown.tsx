@@ -25,7 +25,9 @@ import { Switch } from "@/components/ui/switch";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ChimeToggle } from "@/components/timer/chime-toggle";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
+import { useAlarmPrefs } from "@/lib/celebrate/alarm-prefs";
 import { overtimeText, timesUp } from "@/lib/celebrate/chime";
+import { useChimeReady } from "@/lib/celebrate/chime-ready";
 import {
   ROOM_TIMER_PRESETS,
   addRoomTimerSeconds,
@@ -105,6 +107,8 @@ export function RoomCountdown({
     announce(what, "assertive");
     timesUp({ title: what });
   }, [alarm, timer, running, up, label, announce]);
+  const sound = useAlarmPrefs((s) => s.sound);
+  useChimeReady(alarm && sound);
 
   if (!timer) return null;
   const left = roomTimerLeft(timer, now);

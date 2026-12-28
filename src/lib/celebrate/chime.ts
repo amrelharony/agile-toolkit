@@ -15,20 +15,18 @@
  */
 
 import { useAlarmPrefs } from "./alarm-prefs";
+import { openChime } from "./chime-ready";
 
 /**
- * `beeps` short 880 Hz tones, 0.3 s apart, on a fresh AudioContext (so a
- * suspended shared engine can't swallow them), closed after the last one.
- * Browsers only play audio after a gesture; the person pressed Start.
+ * `beeps` short 880 Hz tones, 0.3 s apart, on the chime's own AudioContext
+ * (chime-ready.ts: a gesture got it ready), never on the sound engine's, which
+ * would swallow them while it is suspended.
  */
 export function playChime(beeps = 3): void {
-  if (typeof window === "undefined") return;
-  const Ctx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctx) return;
   try {
-    const ctx = new Ctx();
+    const chime = openChime();
+    if (!chime) return;
+    const { ctx } = chime;
     for (let i = 0; i < beeps; i++) {
       const offset = i * 0.3;
       const osc = ctx.createOscillator();
@@ -44,7 +42,7 @@ export function playChime(beeps = 3): void {
       osc.start(ctx.currentTime + offset);
       osc.stop(ctx.currentTime + offset + 0.2);
     }
-    setTimeout(() => void ctx.close().catch(() => undefined), beeps * 300 + 250);
+    setTimeout(chime.done, beeps * 300 + 250);
   } catch {
     /* No audio here (sandboxed iframe, blocked context): the screen still says it. */
   }

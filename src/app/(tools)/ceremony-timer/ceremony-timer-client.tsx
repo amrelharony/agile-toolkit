@@ -17,6 +17,7 @@ import {
   isExampleId,
 } from "@/components/tool-frame/example-data";
 import { CEREMONY_TIMER_ACTIONS } from "@/lib/history/event-actions";
+import { useChimeReady } from "@/lib/celebrate/chime-ready";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
 import { AMR_HOURGLASS } from "@/lib/mascot/pictures/hourglass";
@@ -226,6 +227,7 @@ export function CeremonyTimerClient() {
   const shareRuns = normalizeShareRuns(settings.shareRuns);
   const exportNames = settings.exportNames === true;
   const chime = settings.chime === true;
+  useChimeReady(chime);
   const agendas = useMemo(
     () => allAgendas(saved, sprintLength, layouts, named),
     [saved, sprintLength, layouts, named]
