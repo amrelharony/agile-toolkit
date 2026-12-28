@@ -9,6 +9,7 @@ import { clearRestoredBlob, isRestoredBlob } from "./restored-blobs";
 import {
   clearUnsyncedBlob,
   isUnsentBlob,
+  isUnsyncedBlob,
   markBlobReconciled,
   mergeBlobPayloads,
   needsBlobReconcile,
@@ -38,8 +39,8 @@ import { storableJson } from "@/lib/utils/well-formed";
  * owner's merge decision pending) are also written to a durable record
  * (unsynced-blobs.ts): the in-memory `dirty` flag doesn't survive a page
  * load. A recorded key is reconciled on its first pull/push of the page
- * session — the cloud row is fetched and `mergeBlobPayloads(local, cloud)`
- * pushed — instead of "remote wins" (a fresh load) or "local wins" (a
+ * session — the cloud row is fetched, merged with the local copy and the
+ * result pushed — instead of "remote wins" (a fresh load) or "local wins" (a
  * still-dirty tab), either of which loses one side's rows. A store that
  * follows this browser's tabs, in step, with nothing stored under its key
  * has no edits of its own left to merge: it takes the account's row as it
@@ -199,14 +200,23 @@ class BlobSyncAdapter implements SyncAdapter {
   private readonly sending = (): boolean =>
     this.pushInFlight || syncEngine.isPushScheduled(this.id);
 
-  markDirty(): void {
+  /** `before` reads the store as it was until this edit. */
+  markDirty(before?: () => unknown): void {
     if (this.suppressLocalChange) return;
+    const hadEdits = this.dirty;
     this.dirty = true;
     this.rev++;
     this.editedAt = Date.now();
     // Nothing will push this edit now, and `dirty` dies with the page:
     // record it so the next sync session merges it instead of losing it.
-    if (!syncEngine.isRunning()) recordUnsyncedBlob(this.storeKey);
+    if (!syncEngine.isRunning()) {
+      recordUnsyncedBlob(this.storeKey, () => {
+        // With an edit still to be sent in it, from here or another tab, or a
+        // restore's rows, the copy from before is none the account knows.
+        const known = !hadEdits && !this.unsentInAnotherTab() && !isRestoredBlob(this.storeKey);
+        return (known && JSON.stringify(before?.())) || null;
+      });
+    }
     syncEngine.scheduleFlush(this.id);
   }
 
@@ -475,6 +485,10 @@ class BlobSyncAdapter implements SyncAdapter {
       this.dirty = false;
       return;
     }
+    if (row.payload === undefined) {
+      this.readCutRow(row);
+      return;
+    }
     // A row this browser pushed: localStorage already holds it, or newer.
     if (this.tookBrowserCopy(row)) return;
     // Echo suppression: ignore rows we wrote ourselves.
@@ -502,6 +516,25 @@ class BlobSyncAdapter implements SyncAdapter {
     else this.applyRemote(row.payload, updatedAt);
   }
 
+  /**
+   * Realtime leaves the big fields out of a change over its size limit (1 MB,
+   * with the row from before it): the account has a newer row, and all that is
+   * told of it is when it was saved. Applied, it emptied the tool here; noted
+   * as the row last known, the next push went over changes nobody here had
+   * seen. So it is read.
+   */
+  private readCutRow(row: Record<string, unknown>): void {
+    const updatedAt = row.updated_at;
+    if (typeof updatedAt !== "string") return;
+    if (this.lastPushedUpdatedAt && compareIso(this.lastPushedUpdatedAt, updatedAt) >= 0) return;
+    // Our own on its way: the answer to the push tells of it.
+    const ours = row.client_id === syncEngine.getClientId() || this.isFromThisBrowser(row);
+    if (this.pushInFlight && ours) return;
+    this.behind = true;
+    // With edits here, the push that is due reads the row.
+    if (!this.dirty && !this.unsentInAnotherTab()) syncEngine.pullNow(this.id);
+  }
+
   /** Clear all cross-session LWW state. Called by the engine on stop() so
    *  a different user signing in on the same tab can't inherit the previous
    *  user's timestamps (which would suppress the new user's initial pull)
@@ -517,8 +550,8 @@ class BlobSyncAdapter implements SyncAdapter {
 
   /**
    * First sync of a key edited while sync was off: fetch the cloud row and
-   * leave the store holding `mergeBlobPayloads(local, cloud)`, dirty so the
-   * next flush pushes it (the push then clears the record). When the cloud
+   * leave the store holding both sides' changes (`mergeWith`), dirty so the
+   * next flush pushes them (the push then clears the record). When the cloud
    * already has everything local has, just take the cloud row. When nothing
    * is stored under the key (see `thisBrowser`), there is nothing local to
    * merge: take the cloud row as it is, if any, and clear the record. Edits
@@ -554,8 +587,7 @@ class BlobSyncAdapter implements SyncAdapter {
       this.dirty = true;
       return;
     }
-    if (syncWasOff) this.keepMerged(mergeBlobPayloads(this.getSnapshot(), data.payload), data);
-    else this.mergeWith(data, unsentNote(this.storeKey)?.base ?? null);
+    this.mergeWith(data, unsentNote(this.storeKey)?.base ?? null, syncWasOff);
   }
 
   /**
@@ -639,13 +671,22 @@ class BlobSyncAdapter implements SyncAdapter {
     return Date.parse(updatedAt) > at + (maybeMadeFromIt ? -CLOCKS_APART_MS : LATER_BY_MS);
   }
 
-  /** The edits here and another device's `row`, from the JSON of the copy both started from. */
-  private mergeWith(row: Record<string, unknown>, baseJson: string | null): void {
+  /**
+   * The edits here and the account's `row`, from the JSON of the copy both
+   * started from. `syncWasOff`: they were made then, and their note says when
+   * the first was, not the last, so only this page's own have a time.
+   */
+  private mergeWith(
+    row: Record<string, unknown>,
+    baseJson: string | null,
+    syncWasOff = false
+  ): void {
     const base: unknown = baseJson === null ? undefined : JSON.parse(baseJson);
     const merge = (first: unknown, second: unknown) =>
       base === undefined ? mergeBlobPayloads(first, second) : mergeChanges(base, first, second);
     const here = asJson(this.getSnapshot());
-    const theirsFirst = this.theirsIsLater(row.updated_at as string);
+    const timed = !syncWasOff || (base !== undefined && this.editedAt !== null);
+    const theirsFirst = timed && this.theirsIsLater(row.updated_at as string);
     this.keepMerged(theirsFirst ? merge(row.payload, here) : merge(here, row.payload), row);
   }
 
@@ -676,7 +717,7 @@ class BlobSyncAdapter implements SyncAdapter {
     this.behind = false;
     this.dirty = true;
     // From here on the edits are made to that row.
-    if (isUnsentBlob(this.storeKey)) this.noteUnsent();
+    if (isUnsentBlob(this.storeKey) || isUnsyncedBlob(this.storeKey)) this.noteUnsent();
   }
 
   /**

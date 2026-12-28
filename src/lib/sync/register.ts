@@ -41,8 +41,9 @@ interface RegisterBlobOptions {
   setSnapshot: (next: unknown) => void;
   /** Subscribe to local changes; the returned unsubscribe is wired by
    *  the sync provider. The subscribe callback should fire whenever
-   *  the snapshot might have changed — the adapter handles diffing. */
-  subscribe: (onChange: () => void) => () => void;
+   *  the snapshot might have changed — the adapter handles diffing.
+   *  `before` reads the snapshot as it was just before the change. */
+  subscribe: (onChange: (before?: () => unknown) => void) => () => void;
   /** The store follows this browser's other tabs (blob-adapter.ts). */
   thisBrowser?: { inStep: () => boolean; readStored: () => boolean; stored: () => boolean };
   /** Optional debounce. */
@@ -63,7 +64,7 @@ export function registerBlobStore(opts: RegisterBlobOptions): void {
     // `adapterDirty` map (idempotent — its Map.set just overwrites). Without
     // this, edits after a re-sign-in silently stopped scheduling pushes.
     // (The engine registration itself must NOT be repeated.)
-    opts.subscribe(() => existing.markDirty());
+    opts.subscribe((before) => existing.markDirty(before));
     return;
   }
   const adapter = makeBlobAdapter({
@@ -79,7 +80,7 @@ export function registerBlobStore(opts: RegisterBlobOptions): void {
   // Wire the local change subscription so mutations schedule a push.
   // The unsubscribe is intentionally not tracked — registrations live
   // for the lifetime of the process.
-  opts.subscribe(() => adapter.markDirty());
+  opts.subscribe((before) => adapter.markDirty(before));
 }
 
 interface RegisterEntityOptions<T extends { id: string }> {

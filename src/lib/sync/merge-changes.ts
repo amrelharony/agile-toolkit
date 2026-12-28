@@ -34,6 +34,16 @@ const idOf = (row: Row) => rowId(row) as RowId;
  */
 const AS_ONE = new Set(["away", "band", "cafe", "camera", "draft", "hosts", "plan", "progress"]);
 
+/**
+ * Fields that go together under the first one: a camera is a place on the
+ * board that is open, and who was drawn belongs to the list the wheel holds.
+ * With another board or list on each side, they come from one side.
+ */
+const TOGETHER = [
+  ["activeBoardId", "camera"],
+  ["source", "progress", "parked"],
+];
+
 const own = (o: Record<string, unknown>, k: string) =>
   Object.prototype.hasOwnProperty.call(o, k) && o[k] !== undefined;
 
@@ -65,7 +75,7 @@ const unsafe = (k: string) => k === "__proto__" || k === "constructor" || k === 
  * The two sides' lists as one, by key. `keep` says what an entry becomes
  * (undefined: it goes). The order is this device's, unless only the other
  * one moved things; an entry of the other list goes in after the one it
- * follows there.
+ * follows there, and after what was added at that place here.
  */
 function weave<T, K>(
   base: readonly T[],
@@ -85,12 +95,15 @@ function weave<T, K>(
 
   const order = first.map(keyOf);
   const placed = new Set(order);
+  const inSecond = new Set(second.map(keyOf));
   let after: K | undefined;
   for (const entry of second) {
     const k = keyOf(entry);
     if (!placed.has(k)) {
       placed.add(k);
-      order.splice(after === undefined ? 0 : order.indexOf(after) + 1, 0, k);
+      let at = after === undefined ? 0 : order.indexOf(after) + 1;
+      while (at < order.length && !b.has(order[at]) && !inSecond.has(order[at])) at++;
+      order.splice(at, 0, k);
     }
     after = k;
   }
@@ -106,21 +119,27 @@ function weave<T, K>(
 const goneOrKept = <T>(b: T | undefined, kept: T): T | undefined =>
   b !== undefined && sameJson(b, kept) ? undefined : kept;
 
-/** Whether a row with this id is anywhere inside `value`. */
-function holds(value: unknown, id: RowId): boolean {
-  if (Array.isArray(value)) return value.some((v) => holds(v, id));
-  if (!isPlainObject(value)) return false;
-  return rowId(value) === id || Object.values(value).some((v) => holds(v, id));
+/** The ids of the rows anywhere inside `value`. */
+function idsIn(value: unknown, into: Set<RowId> = new Set()): Set<RowId> {
+  if (Array.isArray(value)) value.forEach((v) => idsIn(v, into));
+  else if (isPlainObject(value)) {
+    const id = rowId(value);
+    if (id !== undefined) into.add(id);
+    Object.values(value).forEach((v) => idsIn(v, into));
+  }
+  return into;
 }
 
 function mergeRows(base: unknown, local: readonly Row[], remote: readonly Row[]): Row[] {
   // Gone from a list, and in another row of it now: moved (a cause grouped
   // under another), so a change on the other side doesn't bring it back here.
-  const keep = (b: Row | undefined, kept: Row, other: readonly Row[]) =>
-    b && holds(other, idOf(kept)) ? undefined : goneOrKept(b, kept);
+  const keep = (b: Row | undefined, kept: Row, inOther: ReadonlySet<RowId>) =>
+    b && inOther.has(idOf(kept)) ? undefined : goneOrKept(b, kept);
+  const inLocal = idsIn(local);
+  const inRemote = idsIn(remote);
   return weave<Row, RowId>(isRows(base) ? base : [], local, remote, idOf, (b, l, r) => {
-    if (l === undefined) return r && keep(b, r, local);
-    if (r === undefined) return keep(b, l, remote);
+    if (l === undefined) return r && keep(b, r, inLocal);
+    if (r === undefined) return keep(b, l, inRemote);
     return mergeItem(b, l, r);
   });
 }
@@ -228,6 +247,16 @@ function merge(base: unknown, local: unknown, remote: unknown, depth: number): u
           : merge(b, local[k], remote[k], depth + 1);
     } else v = goneOrKept(b, own(local, k) ? local[k] : remote[k]);
     if (v !== undefined) out[k] = v;
+  }
+  for (const group of TOGETHER) {
+    const [first] = group;
+    if (!own(local, first) || !own(remote, first)) continue;
+    if (sameJson(local[first], remote[first])) continue;
+    const side = group.every((k) => sameJson(from?.[k], local[k])) ? remote : local;
+    for (const k of group) {
+      if (own(side, k)) out[k] = side[k];
+      else delete out[k];
+    }
   }
   return out;
 }

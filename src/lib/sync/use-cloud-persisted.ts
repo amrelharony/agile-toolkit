@@ -53,7 +53,7 @@ const snapshots = new Map<string, unknown>();
 // Per-key adapter markDirty callback. The hook's write effect looks up
 // this single function rather than maintaining per-instance listener Sets
 // — that pattern previously captured a dead ref on first-hook unmount.
-const adapterDirty = new Map<string, () => void>();
+const adapterDirty = new Map<string, (before?: () => unknown) => void>();
 
 // Per-key registration flag so the registerBlobStore side-effect runs
 // exactly once even when many components mount the same key.
@@ -100,6 +100,19 @@ function followerFor(key: string): OtherTabsFollower {
     },
   });
   return follower;
+}
+
+/**
+ * An edit here. The adapter sends it, or records it durably while sync is off
+ * (signed out, a visitor, …): its dirty flag won't survive a reload, and the
+ * next sync session merges the edit with the cloud row instead of pulling the
+ * older row over it. Recorded here while no adapter is wired, as after a
+ * sign-out. `before` is what the key held until the edit.
+ */
+function edited(key: string, before: unknown): void {
+  const dirty = adapterDirty.get(key);
+  if (dirty) dirty(() => before);
+  else if (!syncEngine.isRunning()) recordUnsyncedBlob(key);
 }
 
 function notifySubs(key: string, next: unknown): void {
@@ -160,13 +173,10 @@ export function setCloudPersistedValue(key: string, value: unknown): void {
     reportStorageWriteFailure(key, stored);
   }
   followers.get(key)?.wrote(stored);
+  const before = snapshots.get(key);
   snapshots.set(key, value);
   notifySubs(key, value);
-  // Sync off (signed out, a visitor, …): remember the edit durably, so the
-  // next sync session merges it instead of pulling the cloud row over it.
-  if (!syncEngine.isRunning()) recordUnsyncedBlob(key);
-  const dirty = adapterDirty.get(key);
-  if (dirty) dirty();
+  edited(key, before);
 }
 
 export function useCloudPersisted<T>(key: string, initial: T): [T, Dispatch<SetStateAction<T>>] {
@@ -349,19 +359,14 @@ export function useCloudPersisted<T>(key: string, initial: T): [T, Dispatch<SetS
       reportStorageWriteFailure(key, stored);
     }
     followers.get(key)?.wrote(stored);
+    const before = snapshots.get(key);
     snapshots.set(key, state);
     // Notify other mounted hooks for this key (within the same tab) so
     // they re-render with the new value. They re-enter via `sub` which
     // sets their own remoteAppliedRef sentinel, suppressing echo.
     notifySubs(key, state);
-    // Sync off (signed out, a visitor, …): the adapter's dirty flag won't
-    // survive a reload (and after a sign-out the registry may not be wired
-    // at all), so record the edit durably — the next sync session merges it
-    // with the cloud row instead of pulling the older row over it.
-    if (!syncEngine.isRunning()) recordUnsyncedBlob(key);
-    // Trigger the adapter's debounced push.
-    const dirty = adapterDirty.get(key);
-    if (dirty) dirty();
+    // Trigger the adapter's debounced push, or record the edit.
+    edited(key, before);
   }, [key, state, hydratedKey]);
 
   return [state, setState];

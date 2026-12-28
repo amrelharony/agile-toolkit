@@ -40,7 +40,7 @@ const account = {
   ahead: 0,
   stamp: () => new Date(Date.now() + ++account.ahead).toISOString(),
 };
-let channelRow: ((row: Row & { store_key: string }) => void) | null = null;
+let channelRow: ((row: Partial<Row> & { store_key: string }) => void) | null = null;
 
 const offline = { data: null, error: { message: "Failed to fetch" } };
 
@@ -96,10 +96,12 @@ function client(closed: () => boolean): SupabaseClient {
   } as unknown as SupabaseClient;
 }
 
-/** The PC saves; `told`: this page hears of it. */
-function pcSaves(items: Item[], unit = "days", told = false) {
+/** The PC saves; `told`: this page hears of it ("cut": of a row too big for Realtime to carry). */
+function pcSaves(items: Item[], unit = "days", told: boolean | "cut" = false) {
   account.row = { payload: { items, unit }, updated_at: account.stamp(), client_id: "c_pc" };
-  if (told) channelRow?.({ ...clone(account.row), store_key: KEY });
+  const row: Partial<Row> & { store_key: string } = { ...clone(account.row), store_key: KEY };
+  if (told === "cut") delete row.payload;
+  if (told) channelRow?.(row);
 }
 
 const pages: { stop: () => void }[] = [];
@@ -126,6 +128,7 @@ async function openPage() {
         client(() => closed),
         "owner-1"
       ),
+    signOut: () => syncEngine.stop(),
     send: () => syncEngine.flushAllNow(),
     /** The page is closed; nothing it still had to do is done. */
     close: () => {
@@ -258,6 +261,114 @@ describe("an edit made before the page knows the account's row", () => {
     await phone.send();
     expect(inAccount().sort()).toEqual(["a, PC", "c", "pc", "phone"]);
     expect(phone.items().sort()).toEqual(["a, PC", "c", "pc", "phone"]);
+  });
+
+  // The owner check takes a second or two, and the tool is there at once.
+  it("goes beside them when made before sync runs", async () => {
+    const phone = await staleCopy();
+    phone.edit((items) => [...items, item("phone")]);
+    phone.edit((items) => items.map((i) => (i.id === "phone" ? item("phone", "phone 2") : i)));
+    await phone.signIn();
+    await phone.send();
+    expect(inAccount().sort()).toEqual(["a, PC", "c", "pc", "phone 2"]);
+    expect(phone.items().sort()).toEqual(["a, PC", "c", "pc", "phone 2"]);
+    expect(phone.unit()).toBe("days");
+    expect(Object.keys(localStorage).filter((k) => k.includes("sync:un"))).toEqual([]);
+  });
+
+  it("does so when the page was closed before sync ran", async () => {
+    const early = await staleCopy();
+    early.edit((items) => [...items.filter((i) => i.id !== "c"), item("phone")]);
+    early.close();
+    const phone = await openPage();
+    await phone.signIn();
+    await phone.send();
+    // c, deleted here, stays deleted, as b does.
+    expect(inAccount().sort()).toEqual(["a, PC", "pc", "phone"]);
+  });
+
+  it("does so over edits an earlier page never got through", async () => {
+    const first = await changedOutOfReach();
+    first.close();
+    pcSaves([item("a", "a, PC"), item("b"), item("c"), item("pc")]);
+    const phone = await openPage();
+    phone.edit((items) => [...items, item("early")]);
+    await phone.signIn();
+    await phone.send();
+    expect(inAccount().sort()).toEqual(["a, PC", "c, phone", "early", "pc", "phone"]);
+  });
+
+  it("keeps the PC's next change too when what was merged couldn't be sent", async () => {
+    const early = await staleCopy();
+    early.edit((items) => [...items, item("phone")]);
+    account.way = new Promise(() => {});
+    await early.signIn();
+    void early.send();
+    await tick();
+    account.way = undefined;
+    early.close();
+    pcSaves([item("a", "a, PC again"), item("c"), item("pc")]);
+    const phone = await openPage();
+    await phone.signIn();
+    await phone.send();
+    expect(inAccount().sort()).toEqual(["a, PC again", "c", "pc", "phone"]);
+  });
+
+  it.each([
+    ["cleared before the page opened", false],
+    ["cleared in another tab, with sync off", true],
+  ])("adds to the account from a browser that was %s", async (_, open) => {
+    const before = await openPage();
+    await before.signIn();
+    if (open) before.signOut();
+    else before.close();
+    localStorage.clear();
+    window.dispatchEvent(new StorageEvent("storage", { key: null, storageArea: localStorage }));
+    const phone = open ? before : await openPage();
+    expect(phone.items()).toEqual([]);
+    phone.edit((items) => [...items, item("phone")]);
+    await phone.signIn();
+    await phone.send();
+    expect(inAccount().sort()).toEqual(["a", "b", "c", "phone"]);
+  });
+});
+
+describe("a row too big for Realtime to carry", () => {
+  const saved = [item("a", "a, PC"), item("c"), item("pc")];
+
+  it("is read from the account", async () => {
+    const phone = await openPage();
+    await phone.signIn();
+    pcSaves(saved, "hours", "cut");
+    await vi.waitFor(() => expect(phone.items()).toEqual(["a, PC", "c", "pc"]));
+    expect(phone.unit()).toBe("hours");
+    phone.edit((items) => [...items, item("phone")]);
+    await phone.send();
+    expect(inAccount()).toEqual(["a, PC", "c", "pc", "phone"]);
+  });
+
+  it("goes together with an edit made here meanwhile", async () => {
+    const phone = await openPage();
+    await phone.signIn();
+    phone.edit((items) => [...items, item("phone")]);
+    pcSaves(saved, "days", "cut");
+    await tick();
+    expect(phone.items()).toContain("phone");
+    await phone.send();
+    expect(inAccount().sort()).toEqual(["a, PC", "c", "pc", "phone"]);
+  });
+
+  it("isn't read again when it is the one just sent from here", async () => {
+    const phone = await openPage();
+    await phone.signIn();
+    phone.edit((items) => [...items, item("phone")]);
+    await phone.send();
+    const { reads } = account;
+    const { updated_at, client_id } = account.row!;
+    channelRow?.({ store_key: KEY, updated_at, client_id });
+    await tick();
+    expect(account.reads).toBe(reads);
+    expect(phone.items()).toEqual(["a", "b", "c", "phone"]);
   });
 });
 

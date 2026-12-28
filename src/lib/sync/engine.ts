@@ -310,6 +310,12 @@ class SyncEngine {
     this.pushTimers.set(adapterId, timer);
   }
 
+  /** Read one adapter's rows now: the account has something this page wasn't told in full. */
+  pullNow(adapterId: string): void {
+    const adapter = this.adapters.get(adapterId);
+    if (adapter) void this.runOne(adapter, "pull");
+  }
+
   /** Force-flush every adapter immediately (e.g. on tab close). */
   async flushAllNow(): Promise<void> {
     // Paused too: the page unloading after a restore must not push the

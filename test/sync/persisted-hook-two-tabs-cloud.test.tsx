@@ -226,8 +226,8 @@ describe("a usePersisted tool open in two tabs, with cloud sync on", () => {
     expect(stored()).toEqual(["mine"]);
     // The edit used to go up over the phone's, and the phone then lost it too.
     await flush(a);
-    expect(cloudRow().payload).toEqual(["phone", "mine"]);
-    expect(a.value()).toEqual(["phone", "mine"]);
+    expect(cloudRow().payload).toEqual(["mine", "phone"]);
+    expect(a.value()).toEqual(["mine", "phone"]);
   });
 
   it("sends nothing over the account's row when another tab clears this browser's data", async () => {

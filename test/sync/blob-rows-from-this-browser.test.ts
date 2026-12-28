@@ -538,7 +538,10 @@ describe("a key recorded as edited while sync was off, with nothing stored under
     await tab.sync.flushAllNow();
     full.mockRestore();
     expect(cloudTitle()).toBe("Offline, full");
-    expect((cloudRow().payload as MixerState).hosts).toEqual(["Bo", "Ann"]);
+    // Hosts go by place, group by group: the two sides' aren't mixed. The size
+    // wasn't touched here, so it stays the phone's.
+    expect((cloudRow().payload as MixerState).hosts).toEqual(["Bo"]);
+    expect((cloudRow().payload as MixerState).size).toBe(6);
     expect(localStorage.getItem(UNSYNCED)).toBeNull();
   });
 

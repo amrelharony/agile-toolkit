@@ -72,7 +72,7 @@ describe("one item changed on both sides", () => {
       board({
         status: "done",
         doneAt: "2026-12-27",
-        cards: [item("one", "One"), item("three"), item("two")],
+        cards: [item("one", "One"), item("two"), item("three")],
       })
     );
   });
@@ -121,8 +121,8 @@ describe("a tool's whole value", () => {
   it("puts names together, and leaves numbers as this device has them", () => {
     expect(mergeChanges(["Mona", "Ali"], ["Mona", "Ali", "Sara"], ["Ali", "Omar"])).toEqual([
       "Ali",
-      "Omar",
       "Sara",
+      "Omar",
     ]);
     expect(mergeChanges([0.1, 0.2], [0.3, 0.2], [0.1, 0.9])).toEqual([0.3, 0.2]);
   });
@@ -174,7 +174,7 @@ describe("what a tool really holds", () => {
     const [mon, tue] = ["2026-12-28", "2026-12-29"];
     expect(
       mergeChanges(away(mon, "ann"), away(mon, "ann", "bob"), away(mon, "ann", "cat"))
-    ).toEqual(away(mon, "ann", "cat", "bob"));
+    ).toEqual(away(mon, "ann", "bob", "cat"));
     expect(mergeChanges(away(mon, "ann"), away(tue, "bob"), away(mon, "ann", "cat"))).toEqual(
       away(tue, "bob")
     );
@@ -190,7 +190,7 @@ describe("what a tool really holds", () => {
     const deck = (...cards: string[]) => [
       { id: "deck", title: "d", cards: cards.map((c) => item(c)) },
     ];
-    expect(mergeChanges([], deck("a", "phone"), deck("a", "pc"))).toEqual(deck("a", "pc", "phone"));
+    expect(mergeChanges([], deck("a", "phone"), deck("a", "pc"))).toEqual(deck("a", "phone", "pc"));
   });
 
   it("still puts maps together by their keys", () => {
@@ -200,6 +200,30 @@ describe("what a tool really holds", () => {
       { checks: { a: "no", c: "yes" } }
     );
     expect(merged).toEqual({ checks: { a: "no", b: "no", c: "yes" } });
+  });
+
+  it("keeps the camera with the board it looks at", () => {
+    const base = { activeBoardId: "A", camera: { x: 0, zoom: 1 }, showGrid: true };
+    const panned = { ...base, camera: { x: -5000, zoom: 2 } };
+    const moved = { ...base, activeBoardId: "B", camera: { x: 100, zoom: 0.5 }, showGrid: false };
+    expect(mergeChanges(base, panned, moved)).toEqual({ ...panned, showGrid: false });
+    expect(mergeChanges(base, moved, panned)).toEqual(moved);
+    // Another board opened on one side only, and nothing moved on the other.
+    expect(mergeChanges(base, { ...base, showGrid: false }, { ...moved, showGrid: true })).toEqual(
+      moved
+    );
+  });
+
+  it("keeps who was drawn with the list the wheel holds", () => {
+    const base = { source: "team", progress: { drawn: ["Ann"] }, parked: [] as unknown[] };
+    const drew = { ...base, progress: { drawn: ["Ann", "Bob"] } };
+    const other = {
+      source: "topics",
+      progress: { drawn: ["One"] },
+      parked: [{ source: "team", drawn: ["Ann"] }],
+    };
+    expect(mergeChanges(base, drew, other)).toEqual(drew);
+    expect(mergeChanges(base, other, drew)).toEqual(other);
   });
 
   it("doesn't list a card twice when one device grouped it and the other changed it", () => {

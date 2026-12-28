@@ -183,6 +183,32 @@ describe("blob tools edited while sync was off", () => {
     expect(current?.value).toEqual(merged);
   });
 
+  it("merges from the copy it was made to: what was only older here is the cloud's", async () => {
+    // Loading any tool's page writes to a list of recent tools before the
+    // owner check has answered: a star taken off elsewhere came back.
+    const key = freshKey();
+    localStorage.setItem(key, JSON.stringify([item("a"), item("b")]));
+    render(<Tool storeKey={key} />);
+    await waitFor(() => expect(current?.value).toEqual([item("a"), item("b")]));
+    act(() => current!.set([item("a"), item("b"), item("new")]));
+
+    const { client, pushes } = fakeSupabase({
+      [key]: {
+        payload: [item("a", "a, elsewhere")],
+        updated_at: "2026-10-13T10:00:00.000Z",
+        client_id: "other",
+      },
+    });
+    await act(async () => {
+      await syncEngine.start(client, "owner-1");
+      await syncEngine.flushAllNow();
+    });
+    const merged = [item("a", "a, elsewhere"), item("new")];
+    await waitFor(() => expect(pushes).toEqual([{ store_key: key, payload: merged }]));
+    expect(current?.value).toEqual(merged);
+    expect(Object.keys(localStorage).filter((k) => k.includes("sync:un"))).toEqual([]);
+  });
+
   it("still takes the cloud row on a plain load with no signed-out edits", async () => {
     const key = freshKey();
     localStorage.setItem(key, JSON.stringify([item("stale")]));
