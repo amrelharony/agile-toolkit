@@ -183,11 +183,11 @@ describe("mood, one number everywhere", () => {
   it("averages each day over everyone who checked in", () => {
     const d = dailyMood(
       [entry("a", "m1", "2026-10-20", 4)],
-      [pulse("q", "2026-10-20", { 2: 2 })],
+      [pulse("q", "2026-10-20", { 2: 3 })],
       ["2026-10-20", "2026-10-21"]
     );
     expect(d).toEqual([
-      { date: "2026-10-20", average: 8 / 3, n: 3 },
+      { date: "2026-10-20", average: 2.5, n: 4 },
       { date: "2026-10-21", average: null, n: 0 },
     ]);
   });

@@ -54,6 +54,7 @@ import {
   checkInFor,
   dailyMood,
   isMoodScore,
+  isTeamPulse,
   lastDays,
   lowMoodStreak,
   moodDateProblem,
@@ -352,11 +353,13 @@ export function MoodTrackerClient() {
         e.note ?? "",
       ]);
       // The page counts the pulses in this mode too: a row for each answer.
-      const byPulse = anon.flatMap((p) =>
-        MOOD_SCORES.flatMap((s) =>
-          Array.from({ length: p.counts[s] || 0 }, () => [p.date, "Anonymous", s, ""])
-        )
-      );
+      const byPulse = anon
+        .filter(isTeamPulse)
+        .flatMap((p) =>
+          MOOD_SCORES.flatMap((s) =>
+            Array.from({ length: p.counts[s] || 0 }, () => [p.date, "Anonymous", s, ""])
+          )
+        );
       return {
         headers: ["Date", "Member", "Score", "Note"],
         rows: [...byName, ...byPulse].sort((a, b) => String(a[0]).localeCompare(String(b[0]))),

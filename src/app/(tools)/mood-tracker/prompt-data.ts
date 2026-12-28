@@ -3,6 +3,7 @@ import { dayOf } from "@/lib/impediments/model";
 import {
   MOOD_SCORES,
   dailyMood,
+  isTeamPulse,
   teamLevelDays,
   type MoodMode,
   type MoodSummary,
@@ -51,7 +52,7 @@ export function moodPromptData(
       ? [{ memberId: e.memberId, date: day, score: e.score, ...(e.note ? { note: e.note } : {}) }]
       : [{ memberId: "team", date: day, score: e.score }];
   });
-  const fromPulses = pulses.flatMap((p): PromptEntry[] => {
+  const fromPulses = pulses.filter(isTeamPulse).flatMap((p): PromptEntry[] => {
     const day = dayOf(p.date);
     if (!keep(day)) return [];
     return MOOD_SCORES.flatMap((s) =>

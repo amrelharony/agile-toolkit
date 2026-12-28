@@ -1,8 +1,16 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { MoodEntry, MoodPulse, Sprint, Workspace } from "@/lib/stores/workspace-types";
 import { getNextStepRule, loadAllNextStepRules } from "@/lib/tools/next-steps";
-import { moodDuring, moodShortfall, moodSummary } from "@/lib/team/mood";
+import {
+  dailyMood,
+  lastDays,
+  lowMoodStreak,
+  moodDuring,
+  moodShortfall,
+  moodSummary,
+} from "@/lib/team/mood";
 import { sprintScores } from "@/lib/sprints/compare";
+import { moodPromptData } from "@/app/(tools)/mood-tracker/prompt-data";
 import { moodVerdict } from "@/app/(tools)/mood-tracker/verdict";
 import { moodLine, teamMood } from "@/app/(tools)/card-decks/mood";
 import { addDays } from "@/lib/impediments/model";
@@ -75,6 +83,41 @@ describe("a team's mood needs three people", () => {
     expect(
       moodDuring([], START, TODAY, [pulse({ 1: 2 }), pulse({ 1: 2 }, ago(3))]).average
     ).toBeNull();
+  });
+
+  it("a pulse of one or two answers is in no average, face or day", () => {
+    const small = pulse({ 1: 2 }, ago(3));
+    const five = pulse({ 2: 1, 3: 2, 4: 2 });
+    const days = lastDays(TODAY, 14);
+    // Else the faces less the bigger pulse's would be those two people's.
+    expect(moodSummary([], [five, small], START, TODAY)).toEqual(
+      moodSummary([], [five], START, TODAY)
+    );
+    expect(moodDuring(THREE, START, TODAY, [small])).toEqual(moodDuring(THREE, START, TODAY));
+    expect(dailyMood([], [five, small], days)).toEqual(dailyMood([], [five], days));
+    const summary = moodSummary(THREE, [small], START, TODAY);
+    const { entries } = moodPromptData(THREE, [small], days, summary, "named");
+    expect(entries).toHaveLength(3);
+    // One person's rough face beside it isn't a low day of three check-ins.
+    const low = [ago(2), ago(1), TODAY];
+    expect(
+      lowMoodStreak(
+        ONE,
+        low.map((d) => pulse({ 1: 2 }, d)),
+        TODAY
+      )
+    ).toBeNull();
+  });
+
+  it("alone, it is still said to be too few, and its faces aren't given", () => {
+    expect(moodSummary([], [pulse({ 1: 2 })], START, TODAY)).toEqual({
+      average: null,
+      checkIns: 2,
+      people: 0,
+      anonymous: 2,
+      days: 1,
+      distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+    });
   });
 
   it("says why", () => {

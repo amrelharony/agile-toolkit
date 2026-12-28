@@ -10,14 +10,15 @@ import type { MoodEntry, MoodPulse, MoodTrackerDoc } from "@/lib/stores/workspac
 
 /** The Mood Tracker page and its agent action when fewer than three people checked in. */
 
-const exported = vi.hoisted(() => ({ markdown: "" }));
+const exported = vi.hoisted(() => ({ markdown: "", rows: [] as unknown[][] }));
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
 vi.mock("@/components/shared/export-button", () => ({
-  ExportButton: ({ markdown }: { markdown: string }) => {
+  ExportButton: ({ markdown, csvData }: { markdown: string; csvData: { rows: unknown[][] } }) => {
     exported.markdown = markdown;
+    exported.rows = csvData.rows;
     return null;
   },
 }));
@@ -116,6 +117,11 @@ describe("fewer than three people", () => {
       expect(row(2)).not.toHaveTextContent("Rough");
       expect(row(3)).toHaveTextContent("3 answers · average 1 · counted by hand");
       expect(row(3)).toHaveTextContent("3 Rough");
+      // Nor can they be read elsewhere, or worked out from the totals.
+      expect(exported.markdown).toContain("| 1 Rough | 3 |");
+      expect(exported.markdown).toContain(`| ${TODAY} | 1 | 3 |`);
+      expect(exported.rows).toHaveLength(mode === "named" ? 3 : 1);
+      expect(await state()).toMatchObject({ checkIns: 3, distribution: { 1: 3 } });
       const { pulses } = (await state()) as { pulses: { id: string }[] };
       expect(pulses.find((p) => p.id === "two")).toMatchObject({ answers: 2, counts: null });
       expect(pulses.find((p) => p.id === "three")).toMatchObject({ answers: 3, counts: { 1: 3 } });

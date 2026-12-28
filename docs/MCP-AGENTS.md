@@ -639,9 +639,10 @@ Rounds of Edmondson's seven statements. A round is counts only: per statement, h
 
 Named check-ins and anonymous pulses (how many picked each face on a day) count alike, the same way on the page, in the retro's facts and in Sprint Comparison. In the anonymous mode these verbs return or record nothing per person.
 
-- **`list_state`** (read) `{days?}` (1–90, default 14) — `{mode, window {start, end, days}, average, checkIns, people, anonymous, daysWithCheckIns, distribution, byMember, pulses[{id, date, counts, source}], streak, streakSent}`.
+- **`list_state`** (read) `{days?}` (1–90, default 14) — `{mode, window {start, end, days}, average, checkIns, people, anonymous, daysWithCheckIns, distribution, byMember, pulses[{id, date, answers, counts, source}], streak, streakSent}`.
   - `average` (1–5) is over this window. It follows the rule the retro and Sprint Comparison use (named check-ins and pulse answers alike; null from fewer than 3 different people, however often they checked in, never 0), but they average over a sprint's dates, so it is usually a different number. For a sprint's mood, read `facts.mood` from `tool.retro.list_state` or Team Happiness from `tool.sprint_compare.list_state`. `checkIns` counts named check-ins plus pulse answers; `anonymous` counts the pulse answers.
   - `distribution` is null in the anonymous mode while fewer than 3 people checked in: one person's faces would say how they feel.
+  - A pulse of fewer than 3 answers (only an import or an agent can save one) has `counts: null` and is in no average or `distribution`; `checkIns` includes it only while `average` is null.
   - `byMember` averages the named check-ins per person, in the named mode only (`[]` when anonymous).
   - `streak` is the team's current run of at least 3 check-in days averaging 2.5 or less, each day counting only from 3 check-ins, so it is never one person's. `streakSent` says it is already on the retro.
 - **`record`** (write) `{memberId, score (1–5), note?, date?}` — one check-in per member per day: a second one for the same day replaces the first (`replaced: true`). The member must be on the roster; `date` is `YYYY-MM-DD`, a past day backfills, never a future one (default today; pass the user's local date over MCP). Refused in the anonymous mode.

@@ -101,6 +101,15 @@ export function realPulses(
   );
 }
 
+/**
+ * Whether a pulse has the answers a team average takes. The page never saves
+ * a smaller one, but an import or an agent can: its faces are one or two
+ * people's, so they are shown nowhere and counted in no total they could be
+ * worked out from.
+ */
+export const isTeamPulse = (p: Pick<MoodPulse, "counts">): boolean =>
+  pulseTotal(p) >= MOOD_MIN_PEOPLE;
+
 /** Sum and count of every check-in dated `start` to `end` (YYYY-MM-DD, both included). */
 function tally(
   entries: readonly MoodEntry[],
@@ -148,9 +157,30 @@ function tally(
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-/** The average a window quotes: none from fewer than MOOD_MIN_PEOPLE people. */
-const teamAverage = (t: ReturnType<typeof tally>): number | null =>
-  t.atLeast >= MOOD_MIN_PEOPLE ? round1(t.sum / t.n) : null;
+/**
+ * What a window quotes. No average from fewer than MOOD_MIN_PEOPLE people;
+ * then its check-ins include the pulses too small to count (`isTeamPulse`),
+ * so the page can say they are too few.
+ */
+function windowOf(
+  named: readonly MoodEntry[],
+  pulses: readonly MoodPulse[],
+  start: string,
+  end: string
+) {
+  const team = pulses.filter(isTeamPulse);
+  const t = tally(named, team, start, end);
+  const average = t.atLeast >= MOOD_MIN_PEOPLE ? round1(t.sum / t.n) : null;
+  const counted = average === null ? pulses : team;
+  const { n, anonymous } = tally(named, counted, start, end);
+  const quoted: MoodWindow = {
+    average,
+    checkIns: n,
+    people: t.people,
+    ...(anonymous > 0 ? { anonymous } : {}),
+  };
+  return { quoted, counted, distribution: t.distribution };
+}
 
 /**
  * Why a window with check-ins has no average, after how the page counts
@@ -179,13 +209,7 @@ export function moodDuring(
   end: string,
   pulses?: readonly MoodPulse[]
 ): MoodWindow {
-  const t = tally(realEntries(entries), realPulses(pulses), start, end);
-  return {
-    average: teamAverage(t),
-    checkIns: t.n,
-    people: t.people,
-    ...(t.anonymous > 0 ? { anonymous: t.anonymous } : {}),
-  };
+  return windowOf(realEntries(entries), realPulses(pulses), start, end).quoted;
 }
 
 export interface MoodSummary extends MoodWindow {
@@ -217,16 +241,9 @@ export function moodSummary(
     ? (entries ?? []).filter((m) => m && !m.isPlaceholder && isMoodScore(m.score))
     : realEntries(entries);
   const anon = realPulses(pulses, { includeExamples });
-  const t = tally(named, anon, start, end);
-  const daily = dailyMood(named, anon, windowDays(start, end));
-  return {
-    average: teamAverage(t),
-    checkIns: t.n,
-    people: t.people,
-    ...(t.anonymous > 0 ? { anonymous: t.anonymous } : {}),
-    distribution: t.distribution,
-    days: daily.filter((d) => d.n > 0).length,
-  };
+  const { quoted, counted, distribution } = windowOf(named, anon, start, end);
+  const days = windowDays(start, end).filter((d) => tally(named, counted, d, d).n > 0).length;
+  return { ...quoted, distribution, days };
 }
 
 /** Every day from `start` to `end`, oldest first (at most a year, so a typo can't hang a page). */
@@ -253,14 +270,14 @@ export interface DailyMood {
   n: number;
 }
 
-/** The team's mean mood per day (named and anonymous check-ins alike). */
+/** The team's mean mood per day (named and anonymous check-ins alike, `isTeamPulse`). */
 export function dailyMood(
   entries: readonly MoodEntry[] | undefined,
   pulses: readonly MoodPulse[] | undefined,
   days: readonly string[]
 ): DailyMood[] {
   const named = Array.isArray(entries) ? entries : [];
-  const anon = Array.isArray(pulses) ? pulses : [];
+  const anon = Array.isArray(pulses) ? pulses.filter(isTeamPulse) : [];
   return days.map((date) => {
     const t = tally(named, anon, date, date);
     return { date, average: t.n > 0 ? t.sum / t.n : null, n: t.n };
@@ -556,12 +573,9 @@ export function checkPulseCounts(
   return { ok: true, counts: out, total };
 }
 
-/**
- * A pulse's mean face, or null from fewer than MOOD_MIN_PEOPLE answers: the
- * page never saves such a pulse, but an import or an agent can.
- */
+/** A pulse's mean face, or null from too few answers (`isTeamPulse`). */
 export function pulseAverage(p: Pick<MoodPulse, "counts">): number | null {
+  if (!isTeamPulse(p)) return null;
   const n = pulseTotal(p);
-  if (n < MOOD_MIN_PEOPLE) return null;
   return MOOD_SCORES.reduce((sum, s) => sum + s * whole(p.counts[s]), 0) / n;
 }
