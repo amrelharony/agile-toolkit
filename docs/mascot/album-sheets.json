@@ -1,0 +1,5240 @@
+{
+  "about": "Amr's album, sheets A001-A250: 2,000 frames of him and the book's cast for the pauses between things (scripts/build-mascot-album.py builds them, engine/album-clips.ts and engine/company/ say when and how each plays). `kind`: solo is Amr alone, a pack like the others; walk, alive and you are a friend alone (coming in, standing there, answering the visitor); duo is Amr with a friend and `amr` the side he stands on; pair is two friends, group is more. `stance` is his height in the sheet's px, or what it would be. `pin`, `pins`, `refs`, `hold` and `shift` keep still what should stand still; `hair`, `size`, `scale`, `head`, `erase` and `retouch` put a drawing right. `air` lists the slots where he's off the floor on purpose (scripts/audit-mascot-heads.py). The art's own brief is private and isn't here.",
+  "sheets": [
+    {
+      "id": "A001",
+      "pack": "a001",
+      "title": "Every side of him",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "hair": [3, 4, 6, 7],
+      "sha256": "6c9f6b8b378f995e169798ae20874fc8beda0ed9b3de6bf9d3669496e1822f0f",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A002",
+      "pack": "a002",
+      "title": "He breathes",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "dd65f717d7356901c699b01a8edb8b0df5fd774207340619b9b4907a759ec9fd",
+      "shift": [
+        [0, 0],
+        [2, 0],
+        [1, 0],
+        [1, 0],
+        [1, 0],
+        [1, 0],
+        [1, 0],
+        [1, 0]
+      ]
+    },
+    {
+      "id": "A003",
+      "pack": "a003",
+      "title": "Walk to the right",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "pin": "walk",
+      "hair": [1, 2, 3, 4, 5, 6, 7, 8],
+      "sha256": "b4b297b4379dfdb772a024b9a0f5bf83554a26831487d93ee83035e4cff7d524",
+      "shift": [
+        [0, 0],
+        [-8, 0],
+        [6, 0],
+        [-2, 0],
+        [1, 0],
+        [-3, 0],
+        [3, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A004",
+      "pack": "a004",
+      "title": "Ahwa Cup walks in",
+      "kind": "walk",
+      "who": ["ahwa"],
+      "stance": 809.5,
+      "pin": "walk",
+      "sha256": "88b0dedd96a3e5e30aa71bef2ef597f95b46d460f1d0d99480b9c6e3887e5580",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [7, 0],
+        [14, 0],
+        [0, 0],
+        [4, 0],
+        [6, 0],
+        [10, 0]
+      ]
+    },
+    {
+      "id": "A005",
+      "pack": "a005",
+      "title": "Ahwa Cup is alive",
+      "kind": "alive",
+      "who": ["ahwa"],
+      "stance": 809.5,
+      "sha256": "6048cef6a308fe52c23caee54bf1509230c414694b2073ee836fa20e67140f04",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A006",
+      "pack": "a006",
+      "title": "Ahwa Cup and you",
+      "kind": "you",
+      "who": ["ahwa"],
+      "stance": 809.5,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "519012a61832a74940c4f69345b113e854bc07231779102af83657952458e5d1",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A007",
+      "pack": "a007",
+      "title": "A quiet minute together",
+      "kind": "duo",
+      "who": ["amr", "ahwa"],
+      "stance": 380,
+      "amr": "right",
+      "sha256": "9d5fde7bead86b3b7e86a725e04fe071dfba8503db5af55d4af1766e66ca4e28",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A008",
+      "pack": "a008",
+      "title": "The eyebrow conversation",
+      "kind": "duo",
+      "who": ["amr", "ahwa"],
+      "stance": 380,
+      "amr": "left",
+      "sha256": "7760d6231f6a88df76c1686199f05f424313be81a834a182a4b46dc0036e95a6",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [3, 0]
+      ]
+    },
+    {
+      "id": "A009",
+      "pack": "a009",
+      "title": "Wake up, the kettle is on",
+      "kind": "duo",
+      "who": ["amr", "ahwa"],
+      "stance": 380,
+      "amr": "right",
+      "sha256": "d511730d6f63cd6dc3cc5e62b387ecd52a5c0dd30de5f0d0215dabd8f1a12d92",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [9, 0],
+        [-7, 0],
+        [0, 0],
+        [-6, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A010",
+      "pack": "a010",
+      "title": "Sit down, get up",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "1cafa4c8d5dc0994227aec30c0959021664554bf2fa32aea4717bdd528d1a6d6",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A011",
+      "pack": "a011",
+      "title": "Weight from leg to leg",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "hold": { "3": [-7, 0], "4": [-16, 0], "7": [6, 0], "8": [14, 0] },
+      "sha256": "29a516aaa54a98e83e6ec2fc17c9fb1c55ae16de5d6c4280d5ea89cca839b8e3",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [-7, 0],
+        [-16, 0],
+        [-4, 0],
+        [0, 0],
+        [6, 0],
+        [14, 0]
+      ]
+    },
+    {
+      "id": "A012",
+      "pack": "a012",
+      "title": "Hands out of the pockets",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "retouch": {
+        "4": [
+          {
+            "as": "patch",
+            "at": [130, 282],
+            "outline": [
+              [147, 274],
+              [155, 270],
+              [158, 264],
+              [168, 265],
+              [168, 274],
+              [158, 275],
+              [157, 289],
+              [148, 289]
+            ]
+          }
+        ]
+      },
+      "sha256": "44cebc5e0286e5f7c389543a08ef21af574aeb4401cf15eaa550db7b8b7afad8",
+      "shift": [
+        [0, 0],
+        [-5, 0],
+        [0, 0],
+        [7, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A013",
+      "pack": "a013",
+      "title": "Heels and toes",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "ca24533d18bc97a17ed75e15f4ee082ffbeab60e3579515338f65b306a442bee",
+      "shift": [
+        [0, 0],
+        [4, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-12, 0],
+        [-15, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A014",
+      "pack": "a014",
+      "title": "Looks around the room",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "466bdf5a3cfa637375d5fb2122b8e529d3193410d0b18e4b177bb53e01dccedb",
+      "shift": [
+        [0, 0],
+        [1, 0],
+        [5, 0],
+        [2, 0],
+        [0, 0],
+        [0, 0],
+        [-1, 0],
+        [1, 0]
+      ]
+    },
+    {
+      "id": "A015",
+      "pack": "a015",
+      "title": "What time is it?",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "5acae119d700d01eac9d3a046c695c7e02d3f4ae3816047b226047465a403053",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A016",
+      "pack": "a016",
+      "title": "Neat and tidy",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "adf80f3bd38ae2b94181b024f717d2e55f4cd405a5f573887e0afc913c8e3bae",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [1, 0],
+        [-12, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A017",
+      "pack": "a017",
+      "title": "Loosen up",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "dcf16893a9c79a08080e53f711e8992d69bab3e4d8d9112cb21f6fa961da6ef7",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [4, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A018",
+      "pack": "a018",
+      "title": "The tiny visitor on his nose",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "hold": { "7": [-30, 0] },
+      "sha256": "de75ed71625bae421a2a3c51b7bc4c20d20707b9172ed9f00ab8c1828c557684",
+      "shift": [
+        [0, 0],
+        [-5, 0],
+        [0, 0],
+        [0, 0],
+        [-3, 0],
+        [0, 0],
+        [-30, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A019",
+      "pack": "a019",
+      "title": "Back to rest, one",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "efb56807f09c880a880caeb23fac1fbd760dea83e5b9eccfe659f1135d145793",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [3, 0]
+      ]
+    },
+    {
+      "id": "A020",
+      "pack": "a020",
+      "title": "Back to rest, two",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "hair": [5],
+      "hold": { "7": [-20, 0] },
+      "sha256": "fbc5db91ddf27f6613967b2deaed7f2bd06bad077bac4fe8e8bbbf2e91258e92",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-20, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A021",
+      "pack": "a021",
+      "title": "Up you go",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "pin": "neck",
+      "feet": "neck",
+      "sha256": "ffa0bd643257c8893c604bf9849eff3be5eb63bade6b60b9991fe70de0d56007",
+      "shift": [
+        [0, 0],
+        [4, 13],
+        [2, 20],
+        [3, 12],
+        [1, 24],
+        [18, 24],
+        [1, 50],
+        [-17, 61]
+      ]
+    },
+    {
+      "id": "A022",
+      "pack": "a022",
+      "title": "The view from up here",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "nudge": { "3": [-4, -36], "4": [0, -22], "8": [0, -8] },
+      "pin": "neck",
+      "feet": "neck",
+      "sha256": "dfe1f22b935d5fe50fb384549fc10245d4a06cbd3b8f95cb6a74161125e506cb",
+      "shift": [
+        [0, 0],
+        [-12, -11],
+        [-12, 4],
+        [5, 4],
+        [-16, -10],
+        [1, -11],
+        [3, -7],
+        [4, -11]
+      ]
+    },
+    {
+      "id": "A023",
+      "pack": "a023",
+      "title": "Swing left, swing right",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "pin": "neck",
+      "feet": "neck",
+      "sha256": "a0038a53117d7b601f1aa5483baeb5cb3882c38092d6c9f4fdff4d4af3e8d9ff",
+      "shift": [
+        [0, 0],
+        [-26, 9],
+        [-48, 15],
+        [-30, -2],
+        [20, 9],
+        [57, 4],
+        [76, -1],
+        [44, 9]
+      ]
+    },
+    {
+      "id": "A024",
+      "pack": "a024",
+      "title": "Running on air",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "pin": "walk",
+      "hair": [1, 2, 3, 4, 5, 6, 7, 8],
+      "feet": "mid",
+      "sha256": "5860eda3aa82e888826caf1aa58ddb85ae2066219aa0933e36b823a8bce15a92",
+      "shift": [
+        [0, 0],
+        [14, 0],
+        [18, 0],
+        [0, 0],
+        [0, 0],
+        [11, 0],
+        [15, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A025",
+      "pack": "a025",
+      "title": "Swimming through the page",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "pin": "neck",
+      "feet": "mid",
+      "scale": [1, 1],
+      "sha256": "2a143c87d03199ad132dda833fc87dff617fd963cf87ed4903cc90693522efc8",
+      "shift": [
+        [0, 0],
+        [6, -6],
+        [6, 10],
+        [-16, 34],
+        [-8, 15],
+        [-20, 9],
+        [-8, -14],
+        [-2, -9]
+      ]
+    },
+    {
+      "id": "A026",
+      "pack": "a026",
+      "title": "Shaken",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "nudge": { "7": [0, -24] },
+      "pin": "neck",
+      "feet": "neck",
+      "sha256": "f547283289e6bbad00af891a04df4e9d14c7e6fad58236962c7180ef116cd71d",
+      "shift": [
+        [0, 0],
+        [33, -1],
+        [72, 1],
+        [41, 0],
+        [16, 1],
+        [44, -1],
+        [5, 10],
+        [38, -2]
+      ]
+    },
+    {
+      "id": "A027",
+      "pack": "a027",
+      "title": "Falling with style",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "feet": "mid",
+      "pins": {
+        "2": "neck",
+        "3": "neck",
+        "4": "neck",
+        "5": "drawn",
+        "6": "drawn",
+        "7": "drawn",
+        "8": "drawn"
+      },
+      "sha256": "42d1fa6d62adbc86ae1a9132aba893683567ed7074f714e00fb424204dca3070",
+      "shift": [
+        [0, 0],
+        [-8, -21],
+        [-44, -35],
+        [-20, 7],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A028",
+      "pack": "a028",
+      "title": "Soft landing",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "c9ded60fa07ff560eb554e4937cf82abd2cfa29d94fa37d31123564032add91a",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A029",
+      "pack": "a029",
+      "title": "Hard landing",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "e9c81a7cd5f9b5b80258e49bc8f3fd5bff2a4ac4b1273181ab5ef462f4b99dad",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A030",
+      "pack": "a030",
+      "title": "The hero landing",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "retouch": {
+        "7": [
+          {
+            "as": "patch",
+            "at": [225, 262],
+            "outline": [
+              [213, 243],
+              [220, 239],
+              [234, 243],
+              [234, 252],
+              [222, 253],
+              [213, 251]
+            ]
+          }
+        ]
+      },
+      "air": [1],
+      "sha256": "e9465aaadc63684db9e9e28e578024260488fab28a2766aac3e3a0417cf291d3",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A031",
+      "pack": "a031",
+      "title": "Scope Creep Cat arrives",
+      "kind": "walk",
+      "who": ["cat"],
+      "stance": 727.3,
+      "pin": "walk",
+      "sha256": "8a87fda2be29e62d03fcc9fd874291628369f15f6ddedcea87289f40866e329e",
+      "shift": [
+        [0, 0],
+        [4, 0],
+        [2, 0],
+        [-9, 0],
+        [-10, 0],
+        [-1, 0],
+        [0, 0],
+        [-4, 0]
+      ]
+    },
+    {
+      "id": "A032",
+      "pack": "a032",
+      "title": "Scope Creep Cat is alive",
+      "kind": "alive",
+      "who": ["cat"],
+      "stance": 727.3,
+      "sha256": "a06fc3fa67115407edffdd204aefb13ebb602c1b7301e5ed4c2401ba3fc9d5a8",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-1, 0],
+        [-1, 0],
+        [-4, 0],
+        [-5, 0]
+      ]
+    },
+    {
+      "id": "A033",
+      "pack": "a033",
+      "title": "Scope Creep Cat and you",
+      "kind": "you",
+      "who": ["cat"],
+      "stance": 727.3,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "807485b15fd8032e3faac8194c1932d11a5bd0ab6f79d661f633af86589ac5b4",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-28, -45],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A034",
+      "pack": "a034",
+      "title": "Zombie Backlog arrives",
+      "kind": "walk",
+      "who": ["zombie"],
+      "stance": 571.4,
+      "pin": "walk",
+      "size": { "2": 0.92 },
+      "sha256": "91541c8eb8b43fc1847d7bc54c20a344159733035d89c659eabe5e031601f102",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [22, 0],
+        [46, 0],
+        [-6, 0],
+        [0, 0],
+        [29, 0],
+        [20, 0]
+      ]
+    },
+    {
+      "id": "A035",
+      "pack": "a035",
+      "title": "Zombie Backlog is alive",
+      "kind": "alive",
+      "who": ["zombie"],
+      "stance": 571.4,
+      "sha256": "e74c6b5676b04a0e36c6a47aeb182ad0554ad3392aee2f792b62aefc555ba486",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [5, 0],
+        [6, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A036",
+      "pack": "a036",
+      "title": "Zombie Backlog and you",
+      "kind": "you",
+      "who": ["zombie"],
+      "stance": 571.4,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "c0429e3984adb14242e7a6349907c3f65f6e5297acacc00b0f89d4cea32e84f3",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [14, -16],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A037",
+      "pack": "a037",
+      "title": "Asleep on his shoe",
+      "kind": "duo",
+      "who": ["amr", "cat"],
+      "stance": 340,
+      "amr": "right",
+      "sha256": "d65d9792fec7ababc471a4c029df72676ea3f5e8f627b003c7e6d92e3d399e34",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A038",
+      "pack": "a038",
+      "title": "Just one tiny change",
+      "kind": "duo",
+      "who": ["amr", "cat"],
+      "stance": 340,
+      "amr": "left",
+      "sha256": "54b0528431c15e9c1bb2e3b7a8d4768f35ed1ab4d9e824c8de6af130507002bd",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-11, 0],
+        [-12, 0]
+      ]
+    },
+    {
+      "id": "A039",
+      "pack": "a039",
+      "title": "The Zombie dance",
+      "kind": "duo",
+      "who": ["amr", "zombie"],
+      "stance": 340,
+      "amr": "right",
+      "sha256": "9876436ef08c692a78721cf950cc4844220b2b20f89b94fefdda2e0d77962b66",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A040",
+      "pack": "a040",
+      "title": "Who still needs me?",
+      "kind": "duo",
+      "who": ["amr", "zombie"],
+      "stance": 340,
+      "amr": "left",
+      "erase": { "6": [[294, 206, 311, 223]] },
+      "sha256": "09057631c42aa11b06d392ac36df111c9c6c8abd7a96dac6819643c9ab4a2a95",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A041",
+      "pack": "a041",
+      "title": "Off with the old, on with the new",
+      "kind": "pair",
+      "who": ["cat", "zombie"],
+      "stance": 400.0,
+      "sha256": "66e8cfeb317434b72d93dc66ee012ace964b4b7eb7d8bda7fe6e8ee828ecdc19",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [6, 0],
+        [6, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A042",
+      "pack": "a042",
+      "title": "Rubber Duck Analyst arrives",
+      "kind": "walk",
+      "who": ["duck"],
+      "stance": 755.6,
+      "pin": "walk",
+      "sha256": "dcf7753f6904c8c33666e53ccfb3b14583ace91acb81ff57f37f5fca94f38505",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [12, 0],
+        [16, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [2, 0]
+      ]
+    },
+    {
+      "id": "A043",
+      "pack": "a043",
+      "title": "Rubber Duck Analyst is alive",
+      "kind": "alive",
+      "who": ["duck"],
+      "stance": 755.6,
+      "sha256": "c6f54ac637c83406358ab89e5599ff81373f1221661d5477e85a6a019f78694a",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-5, 0],
+        [-31, 0],
+        [-2, 0]
+      ]
+    },
+    {
+      "id": "A044",
+      "pack": "a044",
+      "title": "Rubber Duck Analyst and you",
+      "kind": "you",
+      "who": ["duck"],
+      "stance": 755.6,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "ab981cda825e4234705895087bb4d301d99cad9dc45a78a9b2c3cb63f8c28028",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A045",
+      "pack": "a045",
+      "title": "Overengineering Octopus arrives",
+      "kind": "walk",
+      "who": ["octopus"],
+      "stance": 523.1,
+      "pin": "walk",
+      "sha256": "aee7d2d9017f3f57738d04c10294d497e183aba9e7d45e28c14c9281f53edbe9",
+      "shift": [
+        [0, 0],
+        [5, 0],
+        [6, 0],
+        [-2, 0],
+        [0, 0],
+        [6, 0],
+        [0, 0],
+        [-3, 0]
+      ]
+    },
+    {
+      "id": "A046",
+      "pack": "a046",
+      "title": "Overengineering Octopus is alive",
+      "kind": "alive",
+      "who": ["octopus"],
+      "stance": 523.1,
+      "sha256": "72caefc9ac7ac1207d230917fd57050f1897139462495f8b5b792ee59e52ca97",
+      "shift": [
+        [0, 0],
+        [-1, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-2, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A047",
+      "pack": "a047",
+      "title": "Overengineering Octopus and you",
+      "kind": "you",
+      "who": ["octopus"],
+      "stance": 523.1,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "9711a2f71ffacd185c31d285b6cd5dd8c6248b2a87348a40b39b93bddfd04f48",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-12, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A048",
+      "pack": "a048",
+      "title": "A duck for a hat",
+      "kind": "duo",
+      "who": ["amr", "duck"],
+      "stance": 380,
+      "amr": "right",
+      "hair": [3],
+      "sha256": "947a3b244aace19cf54c347bf235ea94ac1c9307e3a1e5fed8e051b98963d37d",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A049",
+      "pack": "a049",
+      "title": "Tell it to the Duck",
+      "kind": "duo",
+      "who": ["amr", "duck"],
+      "stance": 380,
+      "amr": "left",
+      "sha256": "2549a3553265d7326aae0c7e4065e5b9411219d9a8b224c8eb5a7a259e8f39b1",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [-13, 0],
+        [0, 0],
+        [-3, 0],
+        [0, 0],
+        [-10, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A050",
+      "pack": "a050",
+      "title": "Six high fives",
+      "kind": "duo",
+      "who": ["amr", "octopus"],
+      "stance": 340,
+      "amr": "right",
+      "sha256": "e5c0aed004c365ea7a12fe854e3749492cf032fddc987c780bfdc6e6f66f590b",
+      "shift": [
+        [0, 0],
+        [3, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A051",
+      "pack": "a051",
+      "title": "Six hands for one mug",
+      "kind": "duo",
+      "who": ["amr", "octopus"],
+      "stance": 340,
+      "amr": "left",
+      "sha256": "4d3440bd8531356089a3854dde8f234c6ffe323414f108768f74b520a44bdd89",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [3, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A052",
+      "pack": "a052",
+      "title": "One thing at a time",
+      "kind": "pair",
+      "who": ["duck", "octopus"],
+      "stance": 297.4,
+      "sha256": "16e927fe91aa9322e0ea16b543d178ed5677bebdafd3366f31a364f08dc52e90",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A053",
+      "pack": "a053",
+      "title": "Walk to the left",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "pin": "walk",
+      "hair": [1, 2, 3, 4, 5, 6, 7, 8],
+      "sha256": "9fbf673f6771b745f225395675a142fc66e6494e55c5f88e79d6ad4aa5a50472",
+      "shift": [
+        [0, 0],
+        [20, 0],
+        [11, 0],
+        [-7, 0],
+        [0, 0],
+        [17, 0],
+        [11, 0],
+        [-1, 0]
+      ]
+    },
+    {
+      "id": "A054",
+      "pack": "a054",
+      "title": "Walks toward us",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "pin": "walk",
+      "sha256": "a5fbcc92e6ffc0dcb119b4885e27ca324cd023f7695daba23f311c811863b2cd",
+      "shift": [
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [1, 0],
+        [-3, 0],
+        [2, 0],
+        [1, 0],
+        [1, 0]
+      ]
+    },
+    {
+      "id": "A055",
+      "pack": "a055",
+      "title": "Walks away",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "pin": "walk",
+      "sha256": "f91e226de4eb2f00877910df64487d8947a7a7c7cd7fb7a94c44ad82c3f7d5e2",
+      "shift": [
+        [0, 0],
+        [5, 0],
+        [6, 0],
+        [-2, 0],
+        [-1, 0],
+        [-3, 0],
+        [-5, 0],
+        [5, 0]
+      ]
+    },
+    {
+      "id": "A056",
+      "pack": "a056",
+      "title": "Sets off and stops, to the right",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "hair": [3, 4, 5],
+      "sha256": "647581a3ff7fe6093950947eb59a08aba8f31dc4f45c48c9a967ec5697ceace1",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [9, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A057",
+      "pack": "a057",
+      "title": "Sets off and stops, to the left",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "hair": [3, 4, 5],
+      "sha256": "1e6ebe01872d79514649bd4a4e9f2fce91746392f0db6391fd9d3448636137c5",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [26, 0]
+      ]
+    },
+    {
+      "id": "A058",
+      "pack": "a058",
+      "title": "Tiptoes to the right",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "pin": "walk",
+      "hair": [1, 2, 3, 4, 5, 6, 7, 8],
+      "sha256": "e4d014e9ba5a7297ac7b2dddb41edc0208b1ba777264b21fafc5d1d9c57e327b",
+      "shift": [
+        [0, 0],
+        [10, 0],
+        [3, 0],
+        [23, 0],
+        [-8, 0],
+        [7, 0],
+        [1, 0],
+        [20, 0]
+      ]
+    },
+    {
+      "id": "A059",
+      "pack": "a059",
+      "title": "Tiptoes to the left",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "pin": "walk",
+      "hair": [1, 2, 3, 4, 5, 6, 7, 8],
+      "sha256": "2f2a118b7fde4a75e1155a583ca957630a27b6b34498502e86bf6bc66935f549",
+      "shift": [
+        [0, 0],
+        [15, 0],
+        [-22, 0],
+        [-37, 0],
+        [-18, 0],
+        [-22, 0],
+        [-21, 0],
+        [-10, 0]
+      ]
+    },
+    {
+      "id": "A060",
+      "pack": "a060",
+      "title": "Jogs to the right",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "pin": "walk",
+      "hair": [1, 2, 3, 4, 5, 6, 7, 8],
+      "air": [4, 8],
+      "sha256": "a4d7f7bf9ec19fcef4abdc33b3d3c4fad72df300f27ef3dc5d78ab6738ef5c0b",
+      "shift": [
+        [0, 0],
+        [-4, 0],
+        [-3, 0],
+        [22, 0],
+        [-6, 0],
+        [3, 0],
+        [-6, 0],
+        [23, 0]
+      ]
+    },
+    {
+      "id": "A061",
+      "pack": "a061",
+      "title": "Jogs to the left",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "pin": "walk",
+      "hair": [1, 2, 3, 4, 5, 6, 7, 8],
+      "air": [4, 8],
+      "sha256": "039a6eece4a8aed205a8dd07fc97be1a7ecd43b1c2833cb0ff6b7eab7193b4bc",
+      "shift": [
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [-1, 0],
+        [4, 0],
+        [3, 0],
+        [6, 0],
+        [-3, 0]
+      ]
+    },
+    {
+      "id": "A062",
+      "pack": "a062",
+      "title": "Hop up!",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "air": [4, 5, 6],
+      "sha256": "62d6e5f9d8b1c848662483c1fe4e97ebe9a8fc185780ecb649c37b819f16acb0",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-11, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A063",
+      "pack": "a063",
+      "title": "Dinosaur arrives",
+      "kind": "walk",
+      "who": ["dinosaur"],
+      "stance": 300.0,
+      "pin": "walk",
+      "sha256": "ee892f7ab6ae690864dc268bb44d2519269d0480eb0c3b00df7fbac340ad0a04",
+      "shift": [
+        [0, 0],
+        [6, 0],
+        [1, 0],
+        [19, 0],
+        [5, 0],
+        [11, 0],
+        [0, 0],
+        [9, 0]
+      ]
+    },
+    {
+      "id": "A064",
+      "pack": "a064",
+      "title": "Dinosaur is alive",
+      "kind": "alive",
+      "who": ["dinosaur"],
+      "stance": 300.0,
+      "sha256": "61152f231b21e5755af61e3bbeaaf84b518ac910490f2265cd19238d52146de0",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        [2, 0],
+        [3, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A065",
+      "pack": "a065",
+      "title": "Dinosaur and you",
+      "kind": "you",
+      "who": ["dinosaur"],
+      "stance": 300.0,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "8379451c5de8b85088b28a825edf83792e148583a576c6063347285cebdb7448",
+      "shift": [
+        [0, 0],
+        [19, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [3, 46],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A066",
+      "pack": "a066",
+      "title": "Technical Debt Termite arrives",
+      "kind": "walk",
+      "who": ["termite"],
+      "stance": 833.3,
+      "pin": "walk",
+      "sha256": "c8a6247baa215b839b419daf4dabc843127efd2dc0eaceb6ce6d71428964cd0b",
+      "shift": [
+        [0, 0],
+        [3, 0],
+        [-5, 0],
+        [-6, 0],
+        [-2, 0],
+        [2, 0],
+        [-6, 0],
+        [-5, 0]
+      ]
+    },
+    {
+      "id": "A067",
+      "pack": "a067",
+      "title": "Technical Debt Termite is alive",
+      "kind": "alive",
+      "who": ["termite"],
+      "stance": 916.6,
+      "sha256": "05040a4b6e8c46e12e46b6de5c5676a55424e7753f6a6eb3a6ac632ca043892d",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [4, 0],
+        [9, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A068",
+      "pack": "a068",
+      "title": "Technical Debt Termite and you",
+      "kind": "you",
+      "who": ["termite"],
+      "stance": 833.3,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "ba58dfaead73fc8748b9e3a24725cce01950e84fcfdc9ec593657df69ed1abeb",
+      "shift": [
+        [0, 0],
+        [8, 0],
+        [0, 0],
+        [12, 0],
+        [0, 0],
+        [-23, -3],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A069",
+      "pack": "a069",
+      "title": "Measuring up",
+      "kind": "duo",
+      "who": ["amr", "dinosaur"],
+      "stance": 270,
+      "amr": "right",
+      "sha256": "a0fa949e28db32b5f286d9836b0daa0a9d9741e6850c4ed4af54016d1b22b44b",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [7, 0],
+        [0, 0],
+        [0, 0],
+        [9, 0]
+      ]
+    },
+    {
+      "id": "A070",
+      "pack": "a070",
+      "title": "Seen it before",
+      "kind": "duo",
+      "who": ["amr", "dinosaur"],
+      "stance": 270,
+      "amr": "left",
+      "sha256": "9e3094b51884afcc7dd4fca16a04f30fb749cfcd770298d8b6da5acc6cd7d8f9",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-7, 0],
+        [-7, 0]
+      ]
+    },
+    {
+      "id": "A071",
+      "pack": "a071",
+      "title": "Shorter and shorter",
+      "kind": "duo",
+      "who": ["amr", "termite"],
+      "stance": 380,
+      "amr": "right",
+      "sha256": "ab69842ed226abb1b528c8076f1388c654b9319076de6088a1348887766c9119",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A072",
+      "pack": "a072",
+      "title": "One more strip of tape",
+      "kind": "duo",
+      "who": ["amr", "termite"],
+      "stance": 380,
+      "amr": "left",
+      "sha256": "45490010158bde939d3a6e0a397b7cc3afe0f8be059be15ef863b987c8a3dc27",
+      "shift": [
+        [0, 0],
+        [-7, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A073",
+      "pack": "a073",
+      "title": "The old hand and the quick fix",
+      "kind": "pair",
+      "who": ["dinosaur", "termite"],
+      "stance": 275.6,
+      "erase": { "2": [[222, 184, 243, 201]] },
+      "sha256": "37522777c24250a22d75c86d9fd2de87ebd138f0556adb50d427c214dbab1f43",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A074",
+      "pack": "a074",
+      "title": "Firefighter Fox arrives",
+      "kind": "walk",
+      "who": ["fox"],
+      "stance": 584.6,
+      "pin": "walk",
+      "sha256": "d0a0e6e8d9c4ae5e69aa0fc9a77949d31b2a9f4d6cb9124cd253d9d1808b8217",
+      "shift": [
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [1, 0],
+        [-2, 0],
+        [2, 0],
+        [2, 0],
+        [1, 0]
+      ]
+    },
+    {
+      "id": "A075",
+      "pack": "a075",
+      "title": "Firefighter Fox is alive",
+      "kind": "alive",
+      "who": ["fox"],
+      "stance": 584.6,
+      "sha256": "3d5dd5de04ee84e821b55f21ab98f631231ca40285846716098287366f88d207",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [2, 0],
+        [3, 0],
+        [-3, 0],
+        [-8, 0],
+        [-4, 0],
+        [-10, 0]
+      ]
+    },
+    {
+      "id": "A076",
+      "pack": "a076",
+      "title": "Firefighter Fox and you",
+      "kind": "you",
+      "who": ["fox"],
+      "stance": 584.6,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "cf472e1d36b36feffffada7806cbec85d2652f3372c05aad39cb1ebc596f4fb6",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A077",
+      "pack": "a077",
+      "title": "Retrospective Turtle arrives",
+      "kind": "walk",
+      "who": ["turtle"],
+      "stance": 672.4,
+      "pin": "walk",
+      "sha256": "d481f1ae9d533f9d9f2a7a5e58eb68c79d5659d89743699cd7ce77f57a4679cd",
+      "shift": [
+        [0, 0],
+        [-14, 0],
+        [-5, 0],
+        [-1, 0],
+        [1, 0],
+        [0, 0],
+        [-5, 0],
+        [-3, 0]
+      ]
+    },
+    {
+      "id": "A078",
+      "pack": "a078",
+      "title": "Retrospective Turtle is alive",
+      "kind": "alive",
+      "who": ["turtle"],
+      "stance": 672.4,
+      "sha256": "d4c89ac8373916478fc72c12f9bdc13b750750029edced91775630590ddbfa1b",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [7, 0],
+        [3, 0],
+        [2, 0],
+        [-7, 0]
+      ]
+    },
+    {
+      "id": "A079",
+      "pack": "a079",
+      "title": "Retrospective Turtle and you",
+      "kind": "you",
+      "who": ["turtle"],
+      "stance": 672.4,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "3992ea17aedd2a4611c2d4483f28de51dc4b5b5d9f488cd1a774422fef4a3a50",
+      "shift": [
+        [0, 0],
+        [4, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-15, 10],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A080",
+      "pack": "a080",
+      "title": "Sit down for once",
+      "kind": "duo",
+      "who": ["amr", "fox"],
+      "stance": 340,
+      "amr": "right",
+      "sha256": "16004a8aefe9b0daacaae64ba62330dd34a70572129a219a36c16f5bd17cfc8e",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A081",
+      "pack": "a081",
+      "title": "False alarm",
+      "kind": "duo",
+      "who": ["amr", "fox"],
+      "stance": 340,
+      "amr": "left",
+      "retouch": {
+        "5": [
+          {
+            "as": "silver",
+            "outline": [
+              [158, 291],
+              [161, 288],
+              [176, 297],
+              [174, 303],
+              [160, 297]
+            ]
+          }
+        ]
+      },
+      "sha256": "c761e879c15d28bb3582707e7cfff547cd86eff04aca9b64b84dfd501472cf37",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [7, 0]
+      ]
+    },
+    {
+      "id": "A082",
+      "pack": "a082",
+      "title": "Slow, slower",
+      "kind": "duo",
+      "who": ["amr", "turtle"],
+      "stance": 340,
+      "amr": "right",
+      "retouch": {
+        "4": [
+          {
+            "as": "tint",
+            "from": [236, 160, 105],
+            "to": [172, 196, 80],
+            "outline": [
+              [33, 325],
+              [79, 325],
+              [79, 355],
+              [33, 355]
+            ]
+          },
+          {
+            "as": "tint",
+            "from": [236, 160, 105],
+            "to": [172, 196, 80],
+            "outline": [
+              [152, 327],
+              [197, 327],
+              [197, 355],
+              [152, 355]
+            ]
+          }
+        ],
+        "7": [
+          {
+            "as": "tint",
+            "from": [236, 160, 105],
+            "to": [172, 196, 80],
+            "outline": [
+              [32, 333],
+              [79, 333],
+              [79, 364],
+              [32, 364]
+            ]
+          }
+        ]
+      },
+      "sha256": "b56f4c9822016c373cedca82addf3e86ccbdf9608a404c6f9ad955d53a1cf2e2",
+      "shift": [
+        [0, 0],
+        [6, 0],
+        [5, 0],
+        [11, 0],
+        [0, 0],
+        [13, 0],
+        [11, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A083",
+      "pack": "a083",
+      "title": "Look back a little",
+      "kind": "duo",
+      "who": ["amr", "turtle"],
+      "stance": 340,
+      "amr": "left",
+      "sha256": "64a8bafc44c1ef2cd4e3b0c00596582c562a6fb230348981e9592c3a986f292f",
+      "shift": [
+        [0, 0],
+        [-2, 0],
+        [0, 0],
+        [0, 0],
+        [7, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A084",
+      "pack": "a084",
+      "title": "Who gets there first",
+      "kind": "pair",
+      "who": ["fox", "turtle"],
+      "stance": 400.0,
+      "retouch": {
+        "7": [
+          {
+            "as": "tint",
+            "from": [40, 80, 160],
+            "to": [205, 45, 48],
+            "outline": [
+              [157, 346],
+              [176, 338],
+              [176, 404],
+              [157, 404]
+            ]
+          }
+        ]
+      },
+      "sha256": "8db4eef726f2f5e9635813d81cbb0ccc126b6bc424bbc30147b90e6cd28c5a80",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A085",
+      "pack": "a085",
+      "title": "He sees you coming",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "86ec558841c65595848a6892ef5d9565974f5a559d12bc79ce184d7c8e0b59a8",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [-12, 0],
+        [0, 0],
+        [11, 0],
+        [16, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A086",
+      "pack": "a086",
+      "title": "A fingertip for you",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "726731a80446918b3df66e86addf20d9cfcb531743ea14a699641874e6666e2f",
+      "shift": [
+        [0, 0],
+        [2, 0],
+        [-35, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [8, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A087",
+      "pack": "a087",
+      "title": "Catch the cursor",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "scale": [1, 1],
+      "air": [3],
+      "sha256": "ace02bde644fcf7cd47980b57dc8577f9310934b1518b3b02d8d2be8588e1950",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A088",
+      "pack": "a088",
+      "title": "Knock knock",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "f5d842889e1e98ecdfaf7145e32d97ca5ea9cf95285474574c4711c2f3e87842",
+      "shift": [
+        [0, 0],
+        [-9, 0],
+        [0, 0],
+        [-10, 0],
+        [3, 0],
+        [-7, 0],
+        [-9, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A089",
+      "pack": "a089",
+      "title": "Fist bump",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "6c48f467e6297d298c21caf3c9b195070e44070a507737532015f4ad16bbaffd",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [-12, 0],
+        [23, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [12, 0]
+      ]
+    },
+    {
+      "id": "A090",
+      "pack": "a090",
+      "title": "High five, on time",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "d81c40b80dfc1ad5bc956e0cf6b10e7f1b10d6b38844eecf4502bca73290f629",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [7, 0],
+        [0, 0],
+        [12, 0]
+      ]
+    },
+    {
+      "id": "A091",
+      "pack": "a091",
+      "title": "High five, missed",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "8e77e9f28642b73f9a1a7cee3e538a3d65fac1fe60d69b2b533a8b63b13eaccb",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A092",
+      "pack": "a092",
+      "title": "Careful, I am ticklish",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "88727deb12f3099c86062fa5a59bfd042cafd1bb7ed9bc4f83ac421a08079a07",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A093",
+      "pack": "a093",
+      "title": "Seventh heaven",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "974e2ba7a259ec0ded21dfc9b63716baa5296005d7c7930f13a58c4bd4f5fbab",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A094",
+      "pack": "a094",
+      "title": "Copycat",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "scale": [1.08, 1.08],
+      "sha256": "87f804b31c02ca38700da38cfa2d1b07e3545a6d7a74b08196e4c5972b6857bf",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A095",
+      "pack": "a095",
+      "title": "Deadline Rabbit arrives",
+      "kind": "walk",
+      "who": ["rabbit"],
+      "stance": 645.2,
+      "pin": "walk",
+      "sha256": "899c4b0f6136f9f633b2bbb398b0b65900959db98d0d1065dd4723ba1ff56ada",
+      "shift": [
+        [0, 0],
+        [17, 0],
+        [0, 0],
+        [5, 0],
+        [-5, 0],
+        [15, 0],
+        [-2, 0],
+        [5, 0]
+      ]
+    },
+    {
+      "id": "A096",
+      "pack": "a096",
+      "title": "Deadline Rabbit is alive",
+      "kind": "alive",
+      "who": ["rabbit"],
+      "stance": 645.2,
+      "sha256": "bfbce0c30950ae4f7f3664ef430afa7c7508d331348101a5dafba009fd4a1988",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [0, 0],
+        [3, 0],
+        [-3, 0],
+        [-4, 0]
+      ]
+    },
+    {
+      "id": "A097",
+      "pack": "a097",
+      "title": "Deadline Rabbit and you",
+      "kind": "you",
+      "who": ["rabbit"],
+      "x": { "rabbit": 46 },
+      "stance": 645.2,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "ba71e2bdff04ba35c1220a11640c02c151427f885582bb8ceecd7c417059da97",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A098",
+      "pack": "a098",
+      "title": "Perfectionist Owl arrives",
+      "kind": "walk",
+      "who": ["owl"],
+      "stance": 727.3,
+      "pin": "walk",
+      "sha256": "3503f9abf2abd6f8a38c7e1483e4d44ca5d167ba509e5c72f57849b41f1ffa65",
+      "shift": [
+        [0, 0],
+        [5, 0],
+        [0, 0],
+        [3, 0],
+        [4, 0],
+        [6, 0],
+        [1, 0],
+        [4, 0]
+      ]
+    },
+    {
+      "id": "A099",
+      "pack": "a099",
+      "title": "Perfectionist Owl is alive",
+      "kind": "alive",
+      "who": ["owl"],
+      "stance": 727.3,
+      "sha256": "832ac7ac18ea348e089eafec2e7ee936a0fed32a9e94db050978ebef7faab259",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [2, 0],
+        [0, 0],
+        [2, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A100",
+      "pack": "a100",
+      "title": "Perfectionist Owl and you",
+      "kind": "you",
+      "who": ["owl"],
+      "stance": 727.3,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "9cdb9ddf4ea327915962d88e587bad3c1013049bb5462f5eca7fc5ea8a4f4133",
+      "shift": [
+        [0, 0],
+        [14, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A101",
+      "pack": "a101",
+      "title": "Breathe in, breathe out",
+      "kind": "duo",
+      "who": ["amr", "rabbit"],
+      "stance": 340,
+      "amr": "right",
+      "sha256": "e4859afa4cbbe7d07e1dc371dbf91b310f90bb67060fb6b61a4c25aa6a14fffb",
+      "shift": [
+        [0, 0],
+        [-6, 0],
+        [0, 0],
+        [0, 0],
+        [-6, 0],
+        [-6, 0],
+        [0, 0],
+        [-5, 0]
+      ]
+    },
+    {
+      "id": "A102",
+      "pack": "a102",
+      "title": "This way, faster!",
+      "kind": "duo",
+      "who": ["amr", "rabbit"],
+      "stance": 340,
+      "amr": "left",
+      "sha256": "e5a4a0beba4f6199f5be55f7fbfe8712379aa4eb94fca9e05a61292505672df2",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A103",
+      "pack": "a103",
+      "title": "Who blinks first",
+      "kind": "duo",
+      "who": ["amr", "owl"],
+      "stance": 340,
+      "amr": "right",
+      "sha256": "76a4a7920ae9a43a26cc5fdb6aefaf5991bdf4bc9ec782eaebbb4fc5bbc205cd",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [8, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A104",
+      "pack": "a104",
+      "title": "Almost straight",
+      "kind": "duo",
+      "who": ["amr", "owl"],
+      "stance": 340,
+      "amr": "left",
+      "sha256": "634f5302e88756eba714af6caf62d3bd4c46d1f9b5566181863d2815b02c37b5",
+      "shift": [
+        [0, 0],
+        [14, 0],
+        [14, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [2, 0]
+      ]
+    },
+    {
+      "id": "A105",
+      "pack": "a105",
+      "title": "Let go of it",
+      "kind": "pair",
+      "who": ["owl", "rabbit"],
+      "stance": 400.0,
+      "sha256": "a758e1865c62eeb1b4b131d6a156fb2fd855528b1bff5d462e52b456de10b00b",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A106",
+      "pack": "a106",
+      "title": "Experiment Mouse arrives",
+      "kind": "walk",
+      "who": ["mouse"],
+      "stance": 888.9,
+      "pin": "walk",
+      "sha256": "c27842e8cfbd61974bca06e587f0084d77ba5e38c2a6ffdd17f6495886945de0",
+      "shift": [
+        [0, 0],
+        [-4, 0],
+        [5, 0],
+        [10, 0],
+        [-4, 0],
+        [-9, 0],
+        [2, 0],
+        [5, 0]
+      ]
+    },
+    {
+      "id": "A107",
+      "pack": "a107",
+      "title": "Experiment Mouse is alive",
+      "kind": "alive",
+      "who": ["mouse"],
+      "stance": 888.9,
+      "sha256": "dea0604a44b1c01ff7d514e9761c19047c9e58d66e3d7d0ba6a102766329d22f",
+      "shift": [
+        [0, 0],
+        [-1, 0],
+        [-5, 0],
+        [-2, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A108",
+      "pack": "a108",
+      "title": "Experiment Mouse and you",
+      "kind": "you",
+      "who": ["mouse"],
+      "x": { "mouse": 32 },
+      "stance": 888.9,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "986adbaaafe09cf5ac57e94105957b7ce47f3f4856a18f974bda05a3df3398da",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A109",
+      "pack": "a109",
+      "title": "HiPPO arrives",
+      "kind": "walk",
+      "who": ["hippo"],
+      "stance": 400.0,
+      "pin": "walk",
+      "sha256": "ffd96827fd85d528ffc2e4abdcae85ce783df0c9b94135bcb28f6c87853fcf85",
+      "shift": [
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [9, 0],
+        [4, 0],
+        [-2, 0],
+        [0, 0],
+        [-1, 0]
+      ]
+    },
+    {
+      "id": "A110",
+      "pack": "a110",
+      "title": "HiPPO is alive",
+      "kind": "alive",
+      "who": ["hippo"],
+      "stance": 400.0,
+      "sha256": "ae29296cb04eddb728a0948771eed583bb87d3e7f39348454f9dba979db7d205",
+      "shift": [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+        [2, 0],
+        [8, 0],
+        [2, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A111",
+      "pack": "a111",
+      "title": "HiPPO and you",
+      "kind": "you",
+      "who": ["hippo"],
+      "stance": 400.0,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "b0a2245142eadf27816b80973a16cafbf7f75155602150d5ea8b0641835c27fd",
+      "shift": [
+        [0, 0],
+        [-2, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, -48],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A112",
+      "pack": "a112",
+      "title": "What goes up",
+      "kind": "duo",
+      "who": ["amr", "mouse"],
+      "stance": 380,
+      "amr": "right",
+      "sha256": "3c2b75ae06c0a95d17ca20fe56bd35ef6ea20a82222d14da134bdab6c515b420",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A113",
+      "pack": "a113",
+      "title": "Taste it first",
+      "kind": "duo",
+      "who": ["amr", "mouse"],
+      "stance": 380,
+      "amr": "left",
+      "sha256": "fa39705bcd57ea446877c221871fbb1944aa2b8324de9ceb35ff59d561478af1",
+      "shift": [
+        [0, 0],
+        [3, 0],
+        [0, 0],
+        [0, 0],
+        [3, 0],
+        [0, 0],
+        [14, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A114",
+      "pack": "a114",
+      "title": "The other end of the bench",
+      "kind": "duo",
+      "who": ["amr", "hippo"],
+      "stance": 300,
+      "amr": "right",
+      "sha256": "32c471e4960fc1655b8992c1acad66818f82636d8c8d57a60ee9517464db4a78",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A115",
+      "pack": "a115",
+      "title": "Hold that opinion",
+      "kind": "duo",
+      "who": ["amr", "hippo"],
+      "stance": 300,
+      "amr": "left",
+      "sha256": "b3c2ef141ded55c9ff00178cbdfd16daf0e3a3637581581fce5aa960403e40e2",
+      "shift": [
+        [0, 0],
+        [-1, 0],
+        [-1, 0],
+        [-2, 0],
+        [-6, 0],
+        [-7, 0],
+        [-3, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A116",
+      "pack": "a116",
+      "title": "At eye level",
+      "kind": "pair",
+      "who": ["hippo", "mouse"],
+      "stance": 347.0,
+      "sha256": "96c6d37617ed56569d86d59920ccf6b088376871919f4561832bcab83b8b27a2",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A117",
+      "pack": "a117",
+      "title": "Nodding off",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "scale": [0.8, 0.8],
+      "sha256": "4c90e4c6496d7fdd1bd8d79f81504b5b5d4b6db0bb4b95fe6192b73b3971b13c",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A118",
+      "pack": "a118",
+      "title": "Asleep sitting up",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "scale": [0.74, 0.74],
+      "sha256": "d2d1b5bf577c4afd468313948c48c55641608b2a0754f3fb28a0b8ed27d052de",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A119",
+      "pack": "a119",
+      "title": "Slides down to sleep",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "scale": [0.87, 0.87],
+      "size": { "1": 0.92, "2": 0.92 },
+      "sha256": "3c282c0c14be522a3aaaf61a1cccfbc202569d4a989c2baa121e1f557b5142d6",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A120",
+      "pack": "a120",
+      "title": "Asleep on his side",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "scale": [0.87, 0.87],
+      "sha256": "a0918048cb7b5b4dc551921124170e239f7f77800cd5ba0f54e79431511093e4",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A121",
+      "pack": "a121",
+      "title": "The winning goal, asleep",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "scale": [0.87, 0.87],
+      "sha256": "3c43d56ee103259408a0a549c220ba80aae9bc48ad54f7de2752fdcb159a2b1b",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A122",
+      "pack": "a122",
+      "title": "Woken by his own snore",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "scale": [0.75, 0.75],
+      "sha256": "2ad56895b88ad3710ab0712d60772a52ead34fe440f3c38236a8d1ebfdedbbde",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A123",
+      "pack": "a123",
+      "title": "Woken gently",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "nudge": {
+        "1": [-63, 0],
+        "2": [-63, 0],
+        "3": [-60, 0],
+        "4": [-58, 0],
+        "5": [-56, 0],
+        "6": [-55, 0],
+        "7": [-46, 0],
+        "8": [-74, 0]
+      },
+      "sha256": "d517bf43d5b9db412391e7d04eb877f8ccd66d58a9eb597850026e7b411a1cba",
+      "shift": [
+        [-63, 0],
+        [-63, 0],
+        [-60, 0],
+        [-58, 0],
+        [-56, 0],
+        [-55, 0],
+        [-46, 0],
+        [-74, 0]
+      ]
+    },
+    {
+      "id": "A124",
+      "pack": "a124",
+      "title": "I was not sleeping",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "air": [3],
+      "sha256": "052562b4ab0963377ce759a1ec8c3a9baed21f8b8a1b91ad87a104647f59b16e",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A125",
+      "pack": "a125",
+      "title": "Caught dancing",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "23a3a3aa43e9767ea6c558a378f5d6a94f8fadaf6661c42209a2b62cccb65bd1",
+      "shift": [
+        [0, 0],
+        [-24, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A126",
+      "pack": "a126",
+      "title": "He waited for you",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "aac83c1a1873d5539214cf69c50a9b8412f81918459f50622c1e68c1efe8bfbf",
+      "shift": [
+        [0, 0],
+        [-11, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A127",
+      "pack": "a127",
+      "title": "Blame Game Wolf arrives",
+      "kind": "walk",
+      "who": ["wolf"],
+      "stance": 470.6,
+      "pin": "walk",
+      "sha256": "ef81c7c5cef4a9d0de5a8b3068952eb2d926fdad7154def569721f623a85f6b0",
+      "shift": [
+        [0, 0],
+        [-5, 0],
+        [37, 0],
+        [46, 0],
+        [1, 0],
+        [0, 0],
+        [41, 0],
+        [49, 0]
+      ]
+    },
+    {
+      "id": "A128",
+      "pack": "a128",
+      "title": "Blame Game Wolf is alive",
+      "kind": "alive",
+      "who": ["wolf"],
+      "stance": 470.6,
+      "sha256": "51cf79e01d33973b7916a87fd0a8821a28b9d9d1b436ded81b6246d8721c081a",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [-6, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [-24, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A129",
+      "pack": "a129",
+      "title": "Blame Game Wolf and you",
+      "kind": "you",
+      "who": ["wolf"],
+      "stance": 470.6,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "c4a94c691fd807d60dfc70026e86343ebb4b565c7b2856d94f2f4d2e72723e93",
+      "shift": [
+        [0, 0],
+        [-23, 0],
+        [0, 0],
+        [-11, 0],
+        [0, 0],
+        [21, 7],
+        [0, 0],
+        [-8, 0]
+      ]
+    },
+    {
+      "id": "A130",
+      "pack": "a130",
+      "title": "Data Ghost arrives",
+      "kind": "walk",
+      "who": ["ghost"],
+      "stance": 633.3,
+      "pin": "walk",
+      "sha256": "e3401dd4b29f8b4261d1c7f5e5f1a0d8bf9bd0a42a54e88e916a8a8d383da62d",
+      "shift": [
+        [0, 0],
+        [12, 0],
+        [14, 0],
+        [-9, 0],
+        [-2, 0],
+        [3, 0],
+        [-2, 0],
+        [3, 0]
+      ]
+    },
+    {
+      "id": "A131",
+      "pack": "a131",
+      "title": "Data Ghost is alive",
+      "kind": "alive",
+      "who": ["ghost"],
+      "stance": 633.3,
+      "sha256": "5d97c5dc471618ed3bbae321edda1d8b7a69cf5f9b34c10e638e63b0e545937f",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [7, 0],
+        [7, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A132",
+      "pack": "a132",
+      "title": "Data Ghost and you",
+      "kind": "you",
+      "who": ["ghost"],
+      "stance": 550.7,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "4141003717f706cc1990238443a94e32b41b9dcb5796678328ed02d0945543bc",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [12, -23],
+        [0, 0],
+        [-17, 0]
+      ]
+    },
+    {
+      "id": "A133",
+      "pack": "a133",
+      "title": "How to howl",
+      "kind": "duo",
+      "who": ["amr", "wolf"],
+      "stance": 300,
+      "amr": "right",
+      "sha256": "aaed05fa1ef294e815fed3d6f724bc4dd7781d142f129d20b9a7bd62235ade85",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [5, 0],
+        [0, 0],
+        [2, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A134",
+      "pack": "a134",
+      "title": "Who knocked it over?",
+      "kind": "duo",
+      "who": ["amr", "wolf"],
+      "stance": 300,
+      "amr": "left",
+      "sha256": "aa8f6d0b4e3b75c15a87dca8f1d548d6aa5e8669b81fa03248a86a95682874fc",
+      "shift": [
+        [0, 0],
+        [2, 0],
+        [10, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A135",
+      "pack": "a135",
+      "title": "Boo",
+      "kind": "duo",
+      "who": ["amr", "ghost"],
+      "stance": 340,
+      "amr": "right",
+      "sha256": "fcedac6dcbc19ebc60bbfec8c8ee5da2efe0983d64bc51005101bbdfaed85ef3",
+      "shift": [
+        [0, 0],
+        [-7, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A136",
+      "pack": "a136",
+      "title": "It was there all along",
+      "kind": "duo",
+      "who": ["amr", "ghost"],
+      "stance": 340,
+      "amr": "left",
+      "sha256": "063ecc28495f49df3504127eefb295af1173265864dd7351afe03b4ab8241fec",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-5, 0],
+        [-10, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A137",
+      "pack": "a137",
+      "title": "No one to blame",
+      "kind": "pair",
+      "who": ["ghost", "wolf"],
+      "stance": 376.6,
+      "sha256": "09431dfd8599d706a90d802bbd8dd1dd214c8e3897378a9be70b03e153f85fd2",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A138",
+      "pack": "a138",
+      "title": "Capacity Camel arrives",
+      "kind": "walk",
+      "who": ["camel"],
+      "stance": 355.6,
+      "pin": "walk",
+      "sha256": "dd2bc444afafb347f43c2a268656fa3356e25cb7d172347fa60bf09f2196aad2",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [14, 0],
+        [9, 0],
+        [0, 0],
+        [0, 0],
+        [13, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A139",
+      "pack": "a139",
+      "title": "Capacity Camel is alive",
+      "kind": "alive",
+      "who": ["camel"],
+      "stance": 355.6,
+      "sha256": "9278a778e27fe8b85404484a331ba5753c41948f4770b53bb5711185d51ffc5e",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [0, 0],
+        [-1, 0],
+        [-4, 0],
+        [-2, 0]
+      ]
+    },
+    {
+      "id": "A140",
+      "pack": "a140",
+      "title": "Capacity Camel and you",
+      "kind": "you",
+      "who": ["camel"],
+      "stance": 355.6,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "haze": 80,
+      "sha256": "60566d873201fea4b98888aebf9b18cf0d69607230866c62a757a2fd0889f6fd",
+      "shift": [
+        [0, 0],
+        [-7, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-7, 4],
+        [0, 0],
+        [-13, 0]
+      ]
+    },
+    {
+      "id": "A141",
+      "pack": "a141",
+      "title": "Meeting Monkey arrives",
+      "kind": "walk",
+      "who": ["monkey"],
+      "stance": 727.3,
+      "pin": "walk",
+      "sha256": "1beb3a2fbdaf2ec4e2634d5f2e002c92fc44941705049b3644ca45debc512e99",
+      "shift": [
+        [0, 0],
+        [-11, 0],
+        [-25, 0],
+        [-6, 0],
+        [8, 0],
+        [-5, 0],
+        [-6, 0],
+        [5, 0]
+      ]
+    },
+    {
+      "id": "A142",
+      "pack": "a142",
+      "title": "Meeting Monkey is alive",
+      "kind": "alive",
+      "who": ["monkey"],
+      "stance": 727.3,
+      "sha256": "453f2e0170dd03964ee7d227d8c0de770ac873b5ce7121e9810c2a67bd257cc0",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [-3, 0],
+        [-1, 0],
+        [14, 0],
+        [15, 0],
+        [9, 0],
+        [-4, 0]
+      ]
+    },
+    {
+      "id": "A143",
+      "pack": "a143",
+      "title": "Meeting Monkey and you",
+      "kind": "you",
+      "who": ["monkey"],
+      "x": { "monkey": 41 },
+      "stance": 727.3,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "9549a486f5721f1db8de8aad41e5970afc09524d8f8daf29c5ef7cd5359921e9",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [61, -17],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A144",
+      "pack": "a144",
+      "title": "Shared biscuit",
+      "kind": "duo",
+      "who": ["amr", "camel"],
+      "stance": 300,
+      "amr": "right",
+      "sha256": "1242150ebc92118e37319e3f61dea3d1d91498bee47fc333f6bee742b30cf152",
+      "shift": [
+        [0, 0],
+        [3, 0],
+        [1, 0],
+        [10, 0],
+        [6, 0],
+        [7, 0],
+        [7, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A145",
+      "pack": "a145",
+      "title": "Take one off",
+      "kind": "duo",
+      "who": ["amr", "camel"],
+      "stance": 300,
+      "amr": "left",
+      "sha256": "af45cbfe017be999e4e9ac389de53f80020dc98b20f754d45230ea1d5e3b374f",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A146",
+      "pack": "a146",
+      "title": "Monkey see",
+      "kind": "duo",
+      "who": ["amr", "monkey"],
+      "stance": 340,
+      "amr": "right",
+      "sha256": "f5667543d8556d4727e2b96f66cf59a1c3ac0153b6c9d2d8ef4b7e708c818cbb",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A147",
+      "pack": "a147",
+      "title": "It could be a note",
+      "kind": "duo",
+      "who": ["amr", "monkey"],
+      "stance": 340,
+      "amr": "left",
+      "sha256": "c865a39e4f6fb777d10e0368f369864918457bd63113def97e8c0100e46b9879",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A148",
+      "pack": "a148",
+      "title": "Invitation number nine",
+      "kind": "pair",
+      "who": ["camel", "monkey"],
+      "stance": 347.0,
+      "sha256": "70e0068a816a6e8e3e02ebc6e9371041908d8bf09085b0b7d3beb85432476ab3",
+      "shift": [
+        [0, 0],
+        [4, 0],
+        [7, 0],
+        [11, 0],
+        [9, 0],
+        [0, 0],
+        [13, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A149",
+      "pack": "a149",
+      "title": "Peeks round the corner",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "pin": "drawn",
+      "feet": [196, 480],
+      "nudge": {
+        "2": [-8, 0],
+        "3": [-101, 0],
+        "4": [-95, 0],
+        "6": [40, 0],
+        "7": [122, 0],
+        "8": [126, 0]
+      },
+      "sha256": "52d46555abdd94b021193ed3e0db28d55e19fc87bcd2ac99e0a1e363b1b83649",
+      "shift": [
+        [0, 0],
+        [-8, 0],
+        [-101, 0],
+        [-95, 0],
+        [0, 0],
+        [40, 0],
+        [122, 0],
+        [126, 0]
+      ]
+    },
+    {
+      "id": "A150",
+      "pack": "a150",
+      "title": "Pops up from below",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "air": [7],
+      "sha256": "e400e2ec145fcb7e9fcfd233deee79b9acb58a3443745787031026812098dba0",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A151",
+      "pack": "a151",
+      "title": "Hangs from the top",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "air": [1, 2, 3, 4, 5, 6, 7, 8],
+      "sha256": "b2e84133275425fdd4fa77fa1fb5a19bf85bae7848e6e66dd044bf3c1b8b48e2",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A152",
+      "pack": "a152",
+      "title": "Climbs up",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "pin": "walk",
+      "air": [1, 2, 3, 4, 5, 6, 7, 8],
+      "sha256": "b50c17acf8d47f155031ad8f6a421e62b0ad92f7b7d978012bdbe625546da73e",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [10, 0]
+      ]
+    },
+    {
+      "id": "A153",
+      "pack": "a153",
+      "title": "Slides down the edge",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "air": [2, 3, 4, 5, 6],
+      "sha256": "198e8b406dfc0e2d67dae57a500569f39fe41d7a341c9dfb45eda224fe679c53",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-18, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A154",
+      "pack": "a154",
+      "title": "Legs over the edge",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "air": [1, 2, 3, 4, 5, 6, 7, 8],
+      "sha256": "cd2317c88c2734bb26c3026ff0b77078765266093f55dc65992cba0e77febed5",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A155",
+      "pack": "a155",
+      "title": "Flat on his front",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "scale": [0.7, 0.7],
+      "size": { "3": 1.09, "4": 1.05, "7": 1.11 },
+      "sha256": "f4a118a0e8f842aa16c06f591d4744cef31f682d7efa914611fd0cfef71d394e",
+      "shift": [
+        [0, 0],
+        [4, 0],
+        [8, 0],
+        [0, 0],
+        [-10, 0],
+        [0, 0],
+        [0, 0],
+        [-12, 0]
+      ]
+    },
+    {
+      "id": "A156",
+      "pack": "a156",
+      "title": "Leans on the wall",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "retouch": {
+        "8": [
+          {
+            "as": "silver",
+            "outline": [
+              [293, 263],
+              [304, 261],
+              [307, 287],
+              [296, 289]
+            ]
+          }
+        ]
+      },
+      "pin": "drawn",
+      "nudge": { "5": [-149, 0], "6": [-149, 0], "7": [-149, 0], "8": [-149, 0] },
+      "sha256": "fcb9412c4bdc4e60107c497d8648d197ea335e151ffcd954bdb7bb1c091dc3ef",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-149, 0],
+        [-149, 0],
+        [-149, 0],
+        [-149, 0]
+      ]
+    },
+    {
+      "id": "A157",
+      "pack": "a157",
+      "title": "Wind on the page",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "0f7cfef12895458b8b94bd7cf40581e437c305541ebc1336cbce1b8944d5cc10",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [3, 0],
+        [-8, 0],
+        [0, 0],
+        [0, 0],
+        [-8, 0]
+      ]
+    },
+    {
+      "id": "A158",
+      "pack": "a158",
+      "title": "Squeezed at the edge",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "0c4f65a37e90525ccb1151d5592da445f949d05cdbb5dd7534842f8a11b9a6c4",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A159",
+      "pack": "a159",
+      "title": "Customer Voice Parrot arrives",
+      "kind": "walk",
+      "who": ["parrot"],
+      "stance": 750.0,
+      "pin": "walk",
+      "sha256": "f829d7b663bd9d13d094943cbf61e0083826687e849a75fb80de91abea150942",
+      "shift": [
+        [0, 0],
+        [2, 0],
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        [1, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A160",
+      "pack": "a160",
+      "title": "Customer Voice Parrot is alive",
+      "kind": "alive",
+      "who": ["parrot"],
+      "stance": 750.0,
+      "sha256": "dfcbdf14e1c65d124219c246c8a07c2f61648492b155e049c5c27c9e50403b89",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [3, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A161",
+      "pack": "a161",
+      "title": "Customer Voice Parrot and you",
+      "kind": "you",
+      "who": ["parrot"],
+      "stance": 663.7,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "4c18033d30aaa946bf3b0c1cbdbae7618c602617eb33418724fbab6fc89e9610",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-23, -17],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A162",
+      "pack": "a162",
+      "title": "Requirement Chameleon arrives",
+      "kind": "walk",
+      "who": ["chameleon"],
+      "stance": 645.2,
+      "pin": "walk",
+      "sha256": "843bc2f5ed3281aa3703445997d09c6a2b592c2a332b3335ae7b2f6f3a316ff4",
+      "shift": [
+        [0, 0],
+        [-40, 0],
+        [-36, 0],
+        [-31, 0],
+        [0, 0],
+        [-38, 0],
+        [-38, 0],
+        [-15, 0]
+      ]
+    },
+    {
+      "id": "A163",
+      "pack": "a163",
+      "title": "Requirement Chameleon is alive",
+      "kind": "alive",
+      "who": ["chameleon"],
+      "stance": 645.2,
+      "sha256": "c85535d32259346c2d0f44661f367de9bf3370514fa1b3c18967792102282cb8",
+      "shift": [
+        [0, 0],
+        [-1, 0],
+        [-2, 0],
+        [-1, 0],
+        [6, 0],
+        [5, 0],
+        [5, 0],
+        [2, 0]
+      ]
+    },
+    {
+      "id": "A164",
+      "pack": "a164",
+      "title": "Requirement Chameleon and you",
+      "kind": "you",
+      "who": ["chameleon"],
+      "stance": 645.2,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "retouch": {
+        "6": [
+          {
+            "as": "tint",
+            "from": [165, 205, 60],
+            "to": [70, 185, 232],
+            "outline": [
+              [162, 288],
+              [300, 288],
+              [300, 334],
+              [162, 334]
+            ]
+          }
+        ]
+      },
+      "sha256": "f39fa9200b9f9aae1ce6d2b02dc612c0e9f8ac6b50784a3e4213d1fefae8e1bc",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-28, -49],
+        [0, 0],
+        [13, 0]
+      ]
+    },
+    {
+      "id": "A165",
+      "pack": "a165",
+      "title": "Same face",
+      "kind": "duo",
+      "who": ["amr", "parrot"],
+      "stance": 340,
+      "amr": "right",
+      "sha256": "8288ac37c4ac8e0eb9f742a40447ffaffdb5ad6d4849561f97b431ea87d65ced",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A166",
+      "pack": "a166",
+      "title": "Not so loud",
+      "kind": "duo",
+      "who": ["amr", "parrot"],
+      "stance": 340,
+      "amr": "left",
+      "sha256": "f25a30494ea86bbaa8b77718aced7bd7f8a9731c61d7dfa596db8b4a12dffbc4",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A167",
+      "pack": "a167",
+      "title": "Where did it go?",
+      "kind": "duo",
+      "who": ["amr", "chameleon"],
+      "stance": 340,
+      "amr": "right",
+      "sha256": "cc9d0613537ec31de742d359016a749cd1091e2c940ace5e9d442c08a11346a7",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A168",
+      "pack": "a168",
+      "title": "Which one do you want?",
+      "kind": "duo",
+      "who": ["amr", "chameleon"],
+      "stance": 340,
+      "amr": "left",
+      "sha256": "e244e596bdcf884f78998d81fe2c066f4f0d50c77c12cdf9573709b196399182",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [-8, 0],
+        [-7, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A169",
+      "pack": "a169",
+      "title": "Say it once",
+      "kind": "pair",
+      "who": ["chameleon", "parrot"],
+      "stance": 400.0,
+      "sha256": "3dec816ec581d830013e412c1bc6ea57a510f9d32c40c51457b92c1d15720793",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [8, 0]
+      ]
+    },
+    {
+      "id": "A170",
+      "pack": "a170",
+      "title": "Value Falcon arrives",
+      "kind": "walk",
+      "who": ["falcon"],
+      "stance": 500.0,
+      "pin": "walk",
+      "sha256": "e727f281768c4d961f6fda0823e5e10c4211eeb564e30cf1569e8ed69f9790e2",
+      "shift": [
+        [0, 0],
+        [-8, 0],
+        [-5, 0],
+        [25, 0],
+        [8, 0],
+        [-8, 0],
+        [-10, 0],
+        [25, 0]
+      ]
+    },
+    {
+      "id": "A171",
+      "pack": "a171",
+      "title": "Value Falcon is alive",
+      "kind": "alive",
+      "who": ["falcon"],
+      "stance": 500.0,
+      "sha256": "e0766934a75e8e8f960c813f736116041a9bb02ef1440220845597bf8706f2fd",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [6, 0],
+        [6, 0]
+      ]
+    },
+    {
+      "id": "A172",
+      "pack": "a172",
+      "title": "Value Falcon and you",
+      "kind": "you",
+      "who": ["falcon"],
+      "stance": 500.0,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "dac85d5e0ff4f441fa9abd28deed3d0a21f5ca1a97233c273ef2779e9d094a7c",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [1, -63],
+        [0, 0],
+        [-8, 0]
+      ]
+    },
+    {
+      "id": "A173",
+      "pack": "a173",
+      "title": "Vanity Metrics Peacock arrives",
+      "kind": "walk",
+      "who": ["peacock"],
+      "stance": 400.0,
+      "pin": "walk",
+      "sha256": "003ab1dbbb91a7740566732a073be4a43493e9ec5bd041b0a95451ae99cbbf47",
+      "shift": [
+        [0, 0],
+        [-32, 0],
+        [6, 0],
+        [23, 0],
+        [2, 0],
+        [-34, 0],
+        [5, 0],
+        [22, 0]
+      ]
+    },
+    {
+      "id": "A174",
+      "pack": "a174",
+      "title": "Vanity Metrics Peacock is alive",
+      "kind": "alive",
+      "who": ["peacock"],
+      "stance": 400.0,
+      "sha256": "f8656c9130fb760297e9ae50054ae7a8d30423010aa5a5c924a23b6aaef347d6",
+      "shift": [
+        [0, 0],
+        [-1, 0],
+        [-1, 0],
+        [-3, 0],
+        [5, 0],
+        [-2, 0],
+        [-1, 0],
+        [-3, 0]
+      ]
+    },
+    {
+      "id": "A175",
+      "pack": "a175",
+      "title": "Vanity Metrics Peacock and you",
+      "kind": "you",
+      "who": ["peacock"],
+      "x": { "peacock": 61 },
+      "stance": 400.0,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "f0e8933d1c34f2e759ca23306334c5a698e367b70655e948b277773441287bc8",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-14, -28],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A176",
+      "pack": "a176",
+      "title": "Flying lesson",
+      "kind": "duo",
+      "who": ["amr", "falcon"],
+      "stance": 300,
+      "amr": "right",
+      "sha256": "cc202baa4aaf8cfa7d4db531d93ade38694d6b324cd2ad82debe4c00ed9e30c5",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-4, 0]
+      ]
+    },
+    {
+      "id": "A177",
+      "pack": "a177",
+      "title": "What is it for?",
+      "kind": "duo",
+      "who": ["amr", "falcon"],
+      "stance": 300,
+      "amr": "left",
+      "retouch": {
+        "8": [
+          {
+            "as": "patch",
+            "at": [78, 326],
+            "outline": [
+              [72, 310],
+              [80, 303],
+              [91, 302],
+              [92, 309],
+              [82, 320],
+              [74, 321]
+            ]
+          },
+          {
+            "as": "patch",
+            "at": [62, 318],
+            "outline": [
+              [62, 304],
+              [70, 302],
+              [72, 309],
+              [64, 311]
+            ]
+          }
+        ]
+      },
+      "sha256": "a787e823c84ba599d95222b8554c4a27499cc756bce9bceafdfbf70ecb46ac0e",
+      "shift": [
+        [0, 0],
+        [2, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A178",
+      "pack": "a178",
+      "title": "My good side",
+      "kind": "duo",
+      "who": ["amr", "peacock"],
+      "stance": 300,
+      "amr": "right",
+      "sha256": "05841afe121e6481849c3e4a0808b68d7f133c0ed7d297d94cf7e2b0af808ad1",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A179",
+      "pack": "a179",
+      "title": "A cup with a use",
+      "kind": "duo",
+      "who": ["amr", "peacock"],
+      "stance": 300,
+      "amr": "left",
+      "sha256": "5a15d0fa232ce5bd79d2eb8599172d4396433351c57d7f0a5c2821d38111588c",
+      "shift": [
+        [0, 0],
+        [11, 0],
+        [0, 0],
+        [10, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A180",
+      "pack": "a180",
+      "title": "The one that counts",
+      "kind": "pair",
+      "who": ["falcon", "peacock"],
+      "stance": 274.1,
+      "sha256": "33c41bf6b043da1b9fd6a543249b2a5556aff00f70526c71e9c110d4bd928986",
+      "shift": [
+        [0, 0],
+        [11, 0],
+        [8, 0],
+        [13, 0],
+        [0, 0],
+        [7, 0],
+        [0, 0],
+        [-3, 0]
+      ]
+    },
+    {
+      "id": "A181",
+      "pack": "a181",
+      "title": "Three balls",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "0500e1cd7c3c4dfc23563757cb978ddbb3804a74efbdd7e814f4ad2c529cf89b",
+      "shift": [
+        [0, 0],
+        [-5, 0],
+        [-1, 0],
+        [-6, 0],
+        [-11, 0],
+        [-1, 0],
+        [-2, 0],
+        [-5, 0]
+      ]
+    },
+    {
+      "id": "A182",
+      "pack": "a182",
+      "title": "The balancing broom",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "scale": [1.1, 1.1],
+      "sha256": "02a4e0ec67fbdaf5e7f1dabf781289ffcb5136c99c52a16f69570de77679024d",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A183",
+      "pack": "a183",
+      "title": "The very long scarf",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "scale": [0.8, 0.8],
+      "sha256": "dc9e9e18ca74cb8ad29404d4f614355307b8a89f499fd3e479e4cd544c9a0d49",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A184",
+      "pack": "a184",
+      "title": "Hiccups",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "air": [4],
+      "sha256": "f8e825d3c52937869fb252589b910e8a73b4762c960bfeee2a1622578c4e5bb7",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [12, 0],
+        [0, 0],
+        [0, 0],
+        [11, 0],
+        [11, 0],
+        [11, 0]
+      ]
+    },
+    {
+      "id": "A185",
+      "pack": "a185",
+      "title": "Gone fishing",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "50cb1ead0a06e2d2ee7f1a3b7dd94c452c80719b1d6b5d2acecef7a5d95c2bf4",
+      "shift": [
+        [0, 0],
+        [-3, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [11, 0],
+        [22, 0],
+        [24, 0]
+      ]
+    },
+    {
+      "id": "A186",
+      "pack": "a186",
+      "title": "Rock, paper, scissors",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "pin": "shoes",
+      "sha256": "696ffa7cd933bf5ef0ec04c4efb22f72c60eb1f3a330d55e5509f4fcc72696e1",
+      "shift": [
+        [0, 0],
+        [10, 0],
+        [17, 0],
+        [0, 0],
+        [-1, 0],
+        [-13, 0],
+        [-11, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A187",
+      "pack": "a187",
+      "title": "You win, I win",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "e25c489bbf51c502ae8541fe17a93816571b521824abecf72fe71d51ae0bd41c",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A188",
+      "pack": "a188",
+      "title": "Which hand?",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "5b63b251c6d0c703e2e6a98cf86a4ed84ea1d78a72795e0090ec878742ea2ec8",
+      "shift": [
+        [0, 0],
+        [-12, 0],
+        [0, 0],
+        [-12, 0],
+        [0, 0],
+        [-21, 0],
+        [-8, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A189",
+      "pack": "a189",
+      "title": "Goalkeeper",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "size": { "1": 0.85, "5": 0.85 },
+      "air": [3, 7],
+      "sha256": "0bec9bdfe8e32819064f7984281932a6f376b3fa18f3fa65bbe242668ea37fcd",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A190",
+      "pack": "a190",
+      "title": "Hide and seek",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "hair": [1, 3],
+      "sha256": "84de64ec039de8f81e2f0cd9a8d872be2c6417dceda0c52f411a49ffb22568d0",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A191",
+      "pack": "a191",
+      "title": "Captain Blocker Ox arrives",
+      "kind": "walk",
+      "who": ["ox"],
+      "stance": 400.0,
+      "pin": "walk",
+      "sha256": "4731ac8153962362736435f1765cb14c1dc0fa9612169104878ca2ba4c17ff74",
+      "shift": [
+        [0, 0],
+        [-7, 0],
+        [0, 0],
+        [0, 0],
+        [-18, 0],
+        [-24, 0],
+        [-3, 0],
+        [8, 0]
+      ]
+    },
+    {
+      "id": "A192",
+      "pack": "a192",
+      "title": "Captain Blocker Ox is alive",
+      "kind": "alive",
+      "who": ["ox"],
+      "stance": 400.0,
+      "sha256": "e3798d200999c1cec71e75b8cb4a319e7523eb00c3b8be34461798794ac22d2a",
+      "shift": [
+        [0, 0],
+        [2, 0],
+        [3, 0],
+        [1, 0],
+        [-2, 0],
+        [0, 0],
+        [-12, 0],
+        [4, 0]
+      ]
+    },
+    {
+      "id": "A193",
+      "pack": "a193",
+      "title": "Captain Blocker Ox and you",
+      "kind": "you",
+      "who": ["ox"],
+      "stance": 400.0,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "3fc3b822b2381a4000c11e32f5a0af5ca40d46d5e35594c6d81afd6990b98364",
+      "shift": [
+        [0, 0],
+        [10, 0],
+        [-4, 0],
+        [8, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A194",
+      "pack": "a194",
+      "title": "Agile Sticky arrives",
+      "kind": "walk",
+      "who": ["sticky"],
+      "stance": 809.5,
+      "pin": "walk",
+      "sha256": "95ae5eb4b311ae08a8af08388761fc193c0845a7bf4ae3539db4539df912427e",
+      "shift": [
+        [0, 0],
+        [-20, 0],
+        [0, 0],
+        [1, 0],
+        [12, 0],
+        [-22, 0],
+        [-25, 0],
+        [6, 0]
+      ]
+    },
+    {
+      "id": "A195",
+      "pack": "a195",
+      "title": "Agile Sticky is alive",
+      "kind": "alive",
+      "who": ["sticky"],
+      "stance": 809.5,
+      "sha256": "e327220785f99d4da9ac2b254b854af8ca99acbc3584aca4a8db1da92caf0e1d",
+      "shift": [
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-1, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A196",
+      "pack": "a196",
+      "title": "Agile Sticky and you",
+      "kind": "you",
+      "who": ["sticky"],
+      "x": { "sticky": 40 },
+      "stance": 809.5,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "cc8538fbc552b56c8e1d517234cd742e84152177ad11f29bd2fb46f0c0f8266a",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [63, -2],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A197",
+      "pack": "a197",
+      "title": "Arm wrestling",
+      "kind": "duo",
+      "who": ["amr", "ox"],
+      "stance": 300,
+      "amr": "right",
+      "retouch": {
+        "7": [
+          {
+            "as": "line",
+            "outline": [
+              [50, 270],
+              [47, 278],
+              [46, 290],
+              [46, 306],
+              [46, 322],
+              [47, 335]
+            ]
+          }
+        ]
+      },
+      "sha256": "c7e411bd4767e3114c492085bf6d5cf1cfcc4a8d8a540d460e2a41121361dd2c",
+      "shift": [
+        [0, 0],
+        [4, 0],
+        [8, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A198",
+      "pack": "a198",
+      "title": "Good that you stopped me",
+      "kind": "duo",
+      "who": ["amr", "ox"],
+      "stance": 300,
+      "amr": "left",
+      "sha256": "260820a94dfdc9b1ba90d64fadf05fa86775543c83b88bb1c0296bc6feda76a6",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A199",
+      "pack": "a199",
+      "title": "Something on my back",
+      "kind": "duo",
+      "who": ["amr", "sticky"],
+      "stance": 380,
+      "amr": "right",
+      "hair": [3, 5, 6, 7],
+      "sha256": "1164df5e602758d45af70b59649c49209603466a7103ca337b3cc4d4967d5217",
+      "shift": [
+        [0, 0],
+        [7, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A200",
+      "pack": "a200",
+      "title": "One small push",
+      "kind": "duo",
+      "who": ["amr", "sticky"],
+      "stance": 380,
+      "amr": "left",
+      "retouch": {
+        "6": [
+          {
+            "as": "silver",
+            "outline": [
+              [170, 281],
+              [177, 278],
+              [181, 294],
+              [172, 297],
+              [169, 290]
+            ]
+          }
+        ]
+      },
+      "sha256": "066e253ff23c625019b1551b0371ccad317a24c76bf92bbd77c67f13cf5c2f09",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [-8, 0],
+        [7, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A201",
+      "pack": "a201",
+      "title": "You could have asked",
+      "kind": "pair",
+      "who": ["ox", "sticky"],
+      "stance": 347.5,
+      "sha256": "615f90a53af3943d872c28c108cd34bfbd1fb3cd0249642245ffa214b5e45903",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [-5, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A202",
+      "pack": "a202",
+      "title": "Dependable Beaver arrives",
+      "kind": "walk",
+      "who": ["beaver"],
+      "stance": 689.7,
+      "pin": "walk",
+      "sha256": "75c92c31af83b8f0abd460ca1dfeb43ed2d659c080d18786a1f6c3cd37812b69",
+      "shift": [
+        [0, 0],
+        [-6, 0],
+        [16, 0],
+        [19, 0],
+        [17, 0],
+        [-6, 0],
+        [21, 0],
+        [13, 0]
+      ]
+    },
+    {
+      "id": "A203",
+      "pack": "a203",
+      "title": "Dependable Beaver is alive",
+      "kind": "alive",
+      "who": ["beaver"],
+      "stance": 689.7,
+      "sha256": "54a5d2933ce2741f488d62cd75608fe5cb082c165836bfc12f4b872a8fa1b089",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [2, 0],
+        [-10, 0],
+        [0, 0],
+        [4, 0]
+      ]
+    },
+    {
+      "id": "A204",
+      "pack": "a204",
+      "title": "Dependable Beaver and you",
+      "kind": "you",
+      "who": ["beaver"],
+      "stance": 689.7,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "fc54a1c13d2008bcf78121a136efe636c1e4ee37be246e29083ee0302bf19395",
+      "shift": [
+        [0, 0],
+        [5, 0],
+        [0, 0],
+        [-9, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A205",
+      "pack": "a205",
+      "title": "Feature Factory Hamster arrives",
+      "kind": "walk",
+      "who": ["hamster"],
+      "stance": 720.0,
+      "pin": "walk",
+      "sha256": "cea95127a68a07b7f992e87a41c920b14988d778725fe5d67cc7dd7576b0f32f",
+      "shift": [
+        [0, 0],
+        [-6, 0],
+        [1, 0],
+        [3, 0],
+        [-3, 0],
+        [-2, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A206",
+      "pack": "a206",
+      "title": "Feature Factory Hamster is alive",
+      "kind": "alive",
+      "who": ["hamster"],
+      "stance": 720.0,
+      "sha256": "c0e0fce82910fc4fa4c2c7f74db09d13149458b15014687178b1caa21c170a6b",
+      "shift": [
+        [0, 0],
+        [1, 0],
+        [-1, 0],
+        [2, 0],
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A207",
+      "pack": "a207",
+      "title": "Feature Factory Hamster and you",
+      "kind": "you",
+      "who": ["hamster"],
+      "stance": 720.0,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "718be4d44c6ba7b7848b0a3e1c1e4dcf4a585195e86aabf9498248a40b44e74d",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-29, 0],
+        [0, 0],
+        [16, 39],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A208",
+      "pack": "a208",
+      "title": "Tail and toe",
+      "kind": "duo",
+      "who": ["amr", "beaver"],
+      "stance": 340,
+      "amr": "right",
+      "sha256": "154b8d689c9765bcc2da5e7858da559297e29d1515c349ffe4be947a06abac9d",
+      "shift": [
+        [0, 0],
+        [8, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A209",
+      "pack": "a209",
+      "title": "Is it safe to sit on?",
+      "kind": "duo",
+      "who": ["amr", "beaver"],
+      "stance": 340,
+      "amr": "left",
+      "sha256": "2c5f718a3094280e3bb563907851f0db22a70a77b8f699b9026e8c225b54c849",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A210",
+      "pack": "a210",
+      "title": "One more peanut",
+      "kind": "duo",
+      "who": ["amr", "hamster"],
+      "stance": 380,
+      "amr": "right",
+      "sha256": "287d3bf5dec8789296b6549f630261dd0fbe9d71972ad7b17b88ec876dba7d37",
+      "shift": [
+        [0, 0],
+        [-4, 0],
+        [0, 0],
+        [-4, 0],
+        [0, 0],
+        [-7, 0],
+        [0, 0],
+        [-4, 0]
+      ]
+    },
+    {
+      "id": "A211",
+      "pack": "a211",
+      "title": "Who are they for?",
+      "kind": "duo",
+      "who": ["amr", "hamster"],
+      "stance": 380,
+      "amr": "left",
+      "sha256": "77785288b2bd8335afe3106166af17947f7c79cb0e74651e0b77ebb2e98d007d",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A212",
+      "pack": "a212",
+      "title": "The tower",
+      "kind": "pair",
+      "who": ["beaver", "hamster"],
+      "stance": 400.0,
+      "sha256": "a9a65977649d1a365042b45aa07c860668b21eee914323c28d417a6665145d56",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A213",
+      "pack": "a213",
+      "title": "Moved it",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "retouch": {
+        "7": [
+          {
+            "as": "silver",
+            "outline": [
+              [186, 223],
+              [190, 219],
+              [213, 224],
+              [212, 239],
+              [200, 238],
+              [186, 232]
+            ]
+          }
+        ],
+        "8": [
+          {
+            "as": "silver",
+            "outline": [
+              [210, 266],
+              [222, 262],
+              [224, 288],
+              [211, 290]
+            ]
+          }
+        ]
+      },
+      "feet": "mid",
+      "sha256": "4b37450c7755fab9a7ff503ac5d4136b161994bb486f35eb1d41a8326b036e6b",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-14, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A214",
+      "pack": "a214",
+      "title": "Taken off the list",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "89f75e2c3d0a015b66bdeb23d1bcf940f7dfb302188a5526d2252ebd7a63e123",
+      "shift": [
+        [0, 0],
+        [2, 0],
+        [3, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A215",
+      "pack": "a215",
+      "title": "Undo",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "pin": "walk",
+      "hair": [1, 2, 3, 4, 5, 6, 7, 8],
+      "sha256": "f78f461bf81b80482a98c41ce1ff8b0dc7d4e4267081135e7579f4f5822c41c5",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [13, 0],
+        [0, 0],
+        [10, 0],
+        [0, 0],
+        [0, 0],
+        [16, 0]
+      ]
+    },
+    {
+      "id": "A216",
+      "pack": "a216",
+      "title": "A new name",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "feet": "mid",
+      "scale": [0.9, 0.9],
+      "sha256": "b7a8db0ba0e3abe6e9af82913ee325e5104d9f5423323da9003bb5fdf61b5ada",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A217",
+      "pack": "a217",
+      "title": "A clean start",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "feet": "mid",
+      "sha256": "33a1c7cff94c3297d3cbbb4f223fe4e927a95c1ffe2eec60f593aa741b41fe0a",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A218",
+      "pack": "a218",
+      "title": "Safe and sound",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "feet": "mid",
+      "sha256": "e3752d7c0fab78a10467e7d9e6ff8c83bf10ac16bf15108cd7758d340bb9aaef",
+      "shift": [
+        [0, 0],
+        [-6, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A219",
+      "pack": "a219",
+      "title": "Down to a friend's height",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "1116e3593665c208ae45919ad86bce67d0c4ba83920ee401f178b7e699e8675c",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A220",
+      "pack": "a220",
+      "title": "Laughing together",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "350f7fe668a48591ece5b84fed652ec814aa5842d014d076237dc14c1b5616d6",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [11, 0],
+        [-16, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A221",
+      "pack": "a221",
+      "title": "Watching the show",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "6f3dbfe95ccaf031c24818c8ebfd4715ece24e29c018cec3071bb289e2c42e41",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [5, 0],
+        [4, 0],
+        [-15, 0],
+        [-14, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A222",
+      "pack": "a222",
+      "title": "Shake a small hand",
+      "kind": "solo",
+      "who": ["amr"],
+      "stance": 400,
+      "sha256": "7ab2cfea0201f5c5b7e54fc7a40e8a7bd1fcdf12be118b76b30a6269c5ecd694",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [55, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A223",
+      "pack": "a223",
+      "title": "Assurance Badger arrives",
+      "kind": "walk",
+      "who": ["badger"],
+      "stance": 443.2,
+      "pin": "walk",
+      "sha256": "23ebf1142dfe64782cdfcc3e72800b7fee207636059011ddf3b0dceefebb02e6",
+      "shift": [
+        [0, 0],
+        [-1, 0],
+        [0, 0],
+        [10, 0],
+        [9, 0],
+        [-3, 0],
+        [6, 0],
+        [7, 0]
+      ]
+    },
+    {
+      "id": "A224",
+      "pack": "a224",
+      "title": "Assurance Badger is alive",
+      "kind": "alive",
+      "who": ["badger"],
+      "stance": 443.2,
+      "sha256": "1efb45920bd531b20cee448b312744ec4d259b58fde81eb1a074c92e668d0c67",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [1, 0],
+        [2, 0],
+        [2, 0],
+        [1, 0]
+      ]
+    },
+    {
+      "id": "A225",
+      "pack": "a225",
+      "title": "Assurance Badger and you",
+      "kind": "you",
+      "who": ["badger"],
+      "stance": 443.2,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "b71ee4794728825c476e889d57fa19edbd4db8dcb6de2c6f5e6b812735dfcf7a",
+      "shift": [
+        [0, 0],
+        [4, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-12, -13],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A226",
+      "pack": "a226",
+      "title": "Automation Raccoon arrives",
+      "kind": "walk",
+      "who": ["raccoon"],
+      "stance": 423.9,
+      "pin": "walk",
+      "sha256": "7e2f0891ccd51daf69fda362cc7550bd66a4d1209891e13dabe1e3538890042f",
+      "shift": [
+        [0, 0],
+        [11, 0],
+        [13, 0],
+        [29, 0],
+        [-1, 0],
+        [2, 0],
+        [13, 0],
+        [20, 0]
+      ]
+    },
+    {
+      "id": "A227",
+      "pack": "a227",
+      "title": "Automation Raccoon is alive",
+      "kind": "alive",
+      "who": ["raccoon"],
+      "stance": 423.9,
+      "sha256": "265480eef77c17482ced20073bda18cd2065d0d7f19910cd5334bb65c7206d52",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A228",
+      "pack": "a228",
+      "title": "Automation Raccoon and you",
+      "kind": "you",
+      "who": ["raccoon"],
+      "x": { "raccoon": 64.4 },
+      "stance": 423.9,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "6425b99eb13d1d1904741db6b3175c95e1aa9db8f044d4ce5ae80ec0b2ae3c94",
+      "shift": [
+        [0, 0],
+        [2, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-6, -28],
+        [0, 0],
+        [14, 0]
+      ]
+    },
+    {
+      "id": "A229",
+      "pack": "a229",
+      "title": "Just in case",
+      "kind": "duo",
+      "who": ["amr", "badger"],
+      "stance": 300,
+      "amr": "right",
+      "sha256": "614f4d7b0d317448acdad9cbf003e9e2a16083e62f71df7b2ed034e4fa360a1a",
+      "shift": [
+        [0, 0],
+        [10, 0],
+        [0, 0],
+        [0, 0],
+        [-6, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A230",
+      "pack": "a230",
+      "title": "Hold the ladder",
+      "kind": "duo",
+      "who": ["amr", "badger"],
+      "stance": 300,
+      "amr": "left",
+      "hair": [1, 2, 5, 7],
+      "nudge": { "6": [8, 0], "7": [10, 0], "8": [18, 0] },
+      "sha256": "82922ada4b23f0d0b76d19a61a8128c5e022ed684dbbc5cfe34d5c071aacba92",
+      "shift": [
+        [0, 0],
+        [8, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [8, 0],
+        [10, 0],
+        [18, 0]
+      ]
+    },
+    {
+      "id": "A231",
+      "pack": "a231",
+      "title": "The missing biscuit",
+      "kind": "duo",
+      "who": ["amr", "raccoon"],
+      "stance": 300,
+      "amr": "right",
+      "sha256": "e7df06af7595df2c00bd750a06e398ffe6db7021f229ff508697012e0fe99ccc",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-2, 0],
+        [0, 0],
+        [2, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A232",
+      "pack": "a232",
+      "title": "One push is enough",
+      "kind": "duo",
+      "who": ["amr", "raccoon"],
+      "stance": 300,
+      "amr": "left",
+      "hold": { "5": [34, 0], "6": [22, 0], "7": [6, 0] },
+      "sha256": "73fd60803a5bf0925769886266ec6e32e707bbfed4cb71601e15ee221ad99075",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [34, 0],
+        [22, 0],
+        [6, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A233",
+      "pack": "a233",
+      "title": "Where is the off switch?",
+      "kind": "pair",
+      "who": ["badger", "raccoon"],
+      "stance": 245.0,
+      "sha256": "088248dc55fdda29ed21c6f75014867c7813418a9e914791098152646144e29e",
+      "shift": [
+        [0, 0],
+        [1, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [7, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A234",
+      "pack": "a234",
+      "title": "Dependency Spider arrives",
+      "kind": "walk",
+      "who": ["spider"],
+      "stance": 547.6,
+      "pin": "walk",
+      "sha256": "c7598d4c532af6767e619b6dbaf406c6dfd413e9f1d836dc2e1d5d2092d86884",
+      "shift": [
+        [0, 0],
+        [6, 0],
+        [4, 0],
+        [0, 0],
+        [-3, 0],
+        [3, 0],
+        [3, 0],
+        [-4, 0]
+      ]
+    },
+    {
+      "id": "A235",
+      "pack": "a235",
+      "title": "Dependency Spider is alive",
+      "kind": "alive",
+      "who": ["spider"],
+      "stance": 547.6,
+      "sha256": "2360c63d03e968c57f3e4025b2b511e0f507cd87483ca766a0febaca09063644",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [2, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A236",
+      "pack": "a236",
+      "title": "Dependency Spider and you",
+      "kind": "you",
+      "who": ["spider"],
+      "x": { "spider": 40 },
+      "stance": 547.6,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "retouch": {
+        "5": [{ "as": "up", "x": [189, 199], "y": 149 }],
+        "6": [{ "as": "up", "x": [206, 216], "y": 157 }]
+      },
+      "sha256": "296f2ddb18a8bf1b9fd3a9e94037d7a7a457ba20fe4a1e861ee4cba0fb93a891",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-17, 2],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A237",
+      "pack": "a237",
+      "title": "Silo Hedgehog arrives",
+      "kind": "walk",
+      "who": ["hedgehog"],
+      "stance": 672.7,
+      "pin": "walk",
+      "sha256": "b35c0f3106ea061c7a6d45f3232a3a61c7c76166b3fb076aec13142530209d74",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [-2, 0],
+        [0, 0],
+        [0, 0],
+        [8, 0]
+      ]
+    },
+    {
+      "id": "A238",
+      "pack": "a238",
+      "title": "Silo Hedgehog is alive",
+      "kind": "alive",
+      "who": ["hedgehog"],
+      "stance": 672.7,
+      "sha256": "fe388bd66bbe685a7b62ee38e3d955dc843d28702309e7e2bee32d8bc618ee67",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [-2, 0],
+        [-1, 0],
+        [-1, 0],
+        [3, 0],
+        [-3, 0],
+        [-2, 0]
+      ]
+    },
+    {
+      "id": "A239",
+      "pack": "a239",
+      "title": "Silo Hedgehog and you",
+      "kind": "you",
+      "who": ["hedgehog"],
+      "stance": 672.7,
+      "pins": { "5": "drawn", "6": "top" },
+      "refs": { "6": 5 },
+      "sha256": "9cbd1ec8211b403d12b161cfa3b19c361777f8eea592d2e0888138cb01f99890",
+      "shift": [
+        [0, 0],
+        [10, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [6, 25],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A240",
+      "pack": "a240",
+      "title": "String pictures",
+      "kind": "duo",
+      "who": ["amr", "spider"],
+      "stance": 380,
+      "amr": "right",
+      "sha256": "53ca1db0f74e60dd98241c3d53f8dac326a9c7c6603b37e1cdf127afd9e4370b",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A241",
+      "pack": "a241",
+      "title": "Everything hangs together",
+      "kind": "duo",
+      "who": ["amr", "spider"],
+      "stance": 380,
+      "amr": "left",
+      "sha256": "1832782a5a3bdf66d60adb1b6a986fc5ea290ce0742c0e7d450bf67f3cdea22a",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A242",
+      "pack": "a242",
+      "title": "A careful hug",
+      "kind": "duo",
+      "who": ["amr", "hedgehog"],
+      "stance": 340,
+      "amr": "right",
+      "sha256": "dd8e2432773e57ce4ca16d95419322cc5bcb98b1204539be81359b81cf57afaf",
+      "shift": [
+        [0, 0],
+        [14, 0],
+        [0, 0],
+        [8, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A243",
+      "pack": "a243",
+      "title": "Show me yours",
+      "kind": "duo",
+      "who": ["amr", "hedgehog"],
+      "stance": 340,
+      "amr": "left",
+      "sha256": "5c0fe959bc59c2b36db567bfc1de9764810493c26799f7f850f8771491aa43cb",
+      "shift": [
+        [0, 0],
+        [-2, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A244",
+      "pack": "a244",
+      "title": "A line between us",
+      "kind": "pair",
+      "who": ["hedgehog", "spider"],
+      "stance": 400.0,
+      "sha256": "d108405a7380faeaf3671a4906d4c32213dbe11c4844a3badc9ecb1e4ee766cb",
+      "shift": [
+        [0, 0],
+        [3, 0],
+        [-8, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A245",
+      "pack": "a245",
+      "title": "The big nap",
+      "kind": "group",
+      "who": ["amr", "dinosaur", "cat", "mouse", "ahwa"],
+      "stance": 230.7,
+      "sha256": "1ec0cd5bc92dc2e5986f978c76f8d05f1bddfe192f5b573e4cdcb5cff591e706",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A246",
+      "pack": "a246",
+      "title": "Quick, look busy!",
+      "kind": "group",
+      "who": ["amr", "fox", "zombie", "duck"],
+      "stance": 220.0,
+      "sha256": "6bcfbdbb9c6495fb147032f3aa223022a8ecde44261f6464e1b6a1023f76a38d",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A247",
+      "pack": "a247",
+      "title": "One photo, please",
+      "kind": "group",
+      "who": ["amr", "duck", "cat", "rabbit", "turtle"],
+      "stance": 249.9,
+      "hold": { "8": [40, 0] },
+      "sha256": "e4d8b268166da92f744e37138834ba6de9c9291bdf56c87dcc57d34162b92663",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [40, 0]
+      ]
+    },
+    {
+      "id": "A248",
+      "pack": "a248",
+      "title": "Pull!",
+      "kind": "group",
+      "who": ["amr", "beaver", "hamster", "monkey"],
+      "stance": 220.2,
+      "sha256": "da915a2568708b417529ec6be402abcfb43aea5be0e223535d9c6be2667f8aa5",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A249",
+      "pack": "a249",
+      "title": "Just out of reach",
+      "kind": "group",
+      "who": ["amr", "ox", "beaver", "mouse"],
+      "stance": 200.0,
+      "hold": { "2": [23, 0], "3": [50, 0], "4": [50, 0], "5": [23, 0], "6": [46, 0] },
+      "sha256": "d84f38259fe13e5919d5f49bed7362d5e5625ec09fd5663844279300884ce5bc",
+      "shift": [
+        [0, 0],
+        [23, 0],
+        [50, 0],
+        [50, 0],
+        [23, 0],
+        [46, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    },
+    {
+      "id": "A250",
+      "pack": "a250",
+      "title": "Take a bow",
+      "kind": "group",
+      "who": ["amr", "dinosaur", "sticky", "ahwa", "owl"],
+      "stance": 214.5,
+      "sha256": "2b78f0a18c1ffb50df6d6dbaa765006aa106da5fa2a270eea826e4e9c348edd1",
+      "shift": [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ]
+    }
+  ]
+}

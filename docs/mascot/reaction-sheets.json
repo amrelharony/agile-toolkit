@@ -1324,7 +1324,7 @@
       "pack": "r17",
       "title": "Sitting about, and getting up",
       "file": "R17-sit-rise.png",
-      "reactions": ["sitting", "wake", "standUp"],
+      "reactions": ["sitting", "wake"],
       "rows": ["sitting on the floor", "waking up and standing"],
       "sha256": "66030aec040cf315e70c65227fe362de44c4b08a2ffcb6522d58eca02d6dfed1",
       "slots": [

@@ -72,6 +72,7 @@ CONTEXT_SPEC = ROOT / "docs" / "mascot" / "context-sheets.json"
 COMPANION_SPEC = ROOT / "docs" / "mascot" / "companion-scenes.json"
 EXPANSION_SPEC = ROOT / "docs" / "mascot" / "expansion-sheets.json"
 REACTION_SPEC = ROOT / "docs" / "mascot" / "reaction-sheets.json"
+ALBUM_SPEC = ROOT / "docs" / "mascot" / "album-sheets.json"
 PATCHES = ROOT / "docs" / "mascot" / "refined-patches.json"
 MANIFEST = ROOT / "src" / "components" / "agent" / "mascot" / "mascot-packs.ts"
 
@@ -261,16 +262,27 @@ def overflow(cell: Image.Image) -> list[str]:
     return edges
 
 
+def numbered_frames(pack: str) -> list[str]:
+    """The frames of a sheet whose eight pictures go by their number alone (the album's)."""
+    return [f"{pack}.{i + 1}" for i in range(COLUMNS)]
+
+
 def shipped_packs() -> dict:
     """The packs in the current manifest: {pack: (its entry, its frame ids in cell order)}."""
     # Visitor sheets have their own motion table and computed frame IDs.
     ts = MANIFEST.read_text(encoding="utf-8").split("// END VISITOR MOTION")[-1]
     entries = {}
-    for m in re.finditer(r'^  (\w+): \{\s*src: "([^"]+)",\s*src2x: "([^"]+)",\s*frames: (\d+),'
-                         r'\s*bytes: (\d+),\s*bytes2x: (\d+),', ts, re.M):
-        entries[m.group(1)] = {"src": m.group(2), "src2x": m.group(3), "frames": int(m.group(4)),
-                               "bytes": int(m.group(5)), "bytes2x": int(m.group(6))}
+    for m in re.finditer(r'^  (\w+): \{\s*src: "([^"]+)",\s*src2x: "([^"]+)",\s*frames: (\d+),',
+                         ts, re.M):
+        entry = {"src": m.group(2), "src2x": m.group(3), "frames": int(m.group(4))}
+        for key, size in (("src", "bytes"), ("src2x", "bytes2x")):  # the page has no use for these
+            sheet = PUBLIC / Path(entry[key]).name
+            entry[size] = sheet.stat().st_size if sheet.exists() else 0
+        entries[m.group(1)] = entry
     cells: dict[str, list[tuple[int, str]]] = {}
+    numbered = re.search(r"^const NUMBERED = \[(.*?)\] as const;", ts, re.S | re.M)
+    for pack in re.findall(r'"(\w+)"', numbered[1]) if numbered else []:
+        cells[pack] = list(enumerate(numbered_frames(pack)))
     for m in re.finditer(r'^  "([^"]+)": \["(\w+)", (\d+)\],', ts, re.M):
         cells.setdefault(m.group(2), []).append((int(m.group(3)), m.group(1)))
     return {p: (e, [f for _, f in sorted(cells.get(p, []))]) for p, e in entries.items()}
@@ -294,14 +306,18 @@ def keep_missing(found: list[str]) -> dict:
 
 
 def baked_scenes() -> dict:
-    """The companion and expansion scene packs and the drawn reactions as they ship:
-    {pack: (its manifest entry, its frame ids)}. scripts/build-mascot-scenes.py,
-    build-mascot-expansion.py and build-mascot-reactions.py build them; here they are only kept, files and all, so no correction below ever reads a
-    colleague or a prop beside him as his skin or clothes."""
+    """The companion and expansion scene packs, the drawn reactions and the album's
+    solo sheets as they ship: {pack: (its manifest entry, its frame ids)}.
+    scripts/build-mascot-scenes.py, build-mascot-expansion.py,
+    build-mascot-reactions.py and build-mascot-album.py build them; here they are
+    only kept, files and all, so no correction below ever reads a colleague or a
+    prop beside him as his skin or clothes."""
     names = []
-    for spec in (COMPANION_SPEC, EXPANSION_SPEC, REACTION_SPEC):
+    for spec in (COMPANION_SPEC, EXPANSION_SPEC, REACTION_SPEC, ALBUM_SPEC):
         if spec.exists():
-            names += [s["pack"] for s in json.loads(spec.read_text(encoding="utf-8"))["sheets"]]
+            # The album's friends are stage sheets, in a manifest of their own.
+            names += [s["pack"] for s in json.loads(spec.read_text(encoding="utf-8"))["sheets"]
+                      if s.get("kind", "solo") == "solo"]
     shipped, baked = shipped_packs(), {}
     for pack in names:
         if pack not in shipped:
@@ -1002,8 +1018,12 @@ def write_packs(frames, kept: dict | None = None) -> dict:
         # The visitor release owns both sizes of its independently drawn sheets.
         if re.fullmatch(r"amr-v\d{3}(?:@2x)?\.[0-9a-f]+\.webp", old.name):
             continue
-        # The Scenes tab's thumbnail atlas belongs to build-mascot-expansion.py.
-        if old.name not in keep and not old.name.startswith("amr-thumbs."):
+        # The album's sheets, solo and stage, belong to build-mascot-album.py.
+        if re.fullmatch(r"amr-a\d{3}(?:@2x)?\.[0-9a-f]+\.webp", old.name):
+            continue
+        # The Scenes tab's thumbnail atlases belong to build-mascot-expansion.py and,
+        # the album's, to build-mascot-album.py.
+        if old.name not in keep and not old.name.startswith(("amr-thumbs.", "amr-album-thumbs.")):
             old.unlink()
     manifest = {}
     for pack, fids in PACKS.items():
@@ -1056,16 +1076,27 @@ def write_manifest(manifest: dict) -> None:
             f'    src: "{e["src"]}",',
             f'    src2x: "{e["src2x"]}",',
             f"    frames: {e['frames']},",
-            f"    bytes: {e['bytes']},",
-            f"    bytes2x: {e['bytes2x']},",
             "  },",
         ]
-    lines += ["} as const;", "", "export type PackId = keyof typeof PACKS;", "",
-              "/** Every frame: its pack and its cell (row-major, 8 to a row). */",
+    lines += ["} as const;", "", "export type PackId = keyof typeof PACKS;", ""]
+    numbered = [p for p, fids in PACKS.items() if fids == numbered_frames(p)]
+    if numbered:
+        lines += ["/** Sheets whose eight pictures go by their number: `a001.1` is the first of a001. */",
+                  "const NUMBERED = [", *(f'  "{p}",' for p in numbered), "] as const;",
+                  "type Numbered = (typeof NUMBERED)[number];",
+                  "type NumberedFrame = `${Numbered}.${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`;",
+                  "const NUMBERED_FRAMES = Object.fromEntries<readonly [Numbered, number]>(",
+                  "  NUMBERED.flatMap((id) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [`${id}.${i + 1}`, [id, i]]))",
+                  ") as Record<NumberedFrame, readonly [Numbered, number]>;", ""]
+    lines += ["/** Every frame: its pack and its cell (row-major, 8 to a row). */",
               "export const FRAMES = {"]
     if visitor:
         lines.append("  ...VISITOR_FRAMES,")
+    if numbered:
+        lines.append("  ...NUMBERED_FRAMES,")
     for pack, fids in PACKS.items():
+        if pack in numbered:
+            continue
         for i, f in enumerate(fids):
             lines.append(f'  "{f}": ["{pack}", {i}],')
     lines += ["} as const satisfies Record<string, readonly [PackId, number]>;", "",

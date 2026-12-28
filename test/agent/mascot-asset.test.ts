@@ -16,8 +16,11 @@ import contextSpec from "../../docs/mascot/context-sheets.json";
 import companionSpec from "../../docs/mascot/companion-scenes.json";
 import expansionSpec from "../../docs/mascot/expansion-sheets.json";
 import reactionSpec from "../../docs/mascot/reaction-sheets.json";
+import albumSpec from "../../docs/mascot/album-sheets.json";
 import { SHEET } from "@/components/agent/mascot/engine/sprite-poses";
 import { SCENE_THUMBS, THUMB_INDEX } from "@/components/agent/mascot/engine/scene-thumbs";
+import { ALBUM_THUMBS } from "@/components/agent/mascot/engine/album-thumbs";
+import { STAGE_SHEETS } from "@/components/agent/mascot/engine/company/stage-sheets";
 import { SCENES } from "@/components/agent/mascot/engine/scenes";
 
 const onDisk = (url: string) => path.join(process.cwd(), "public", url);
@@ -38,6 +41,8 @@ const EXPANSION_PACKS = new Set<string>(expansionSpec.sheets.map((s) => s.pack))
 
 /** The drawn reactions R01–R20, which ship as their sheets come back. */
 const REACTION_PACKS = new Set<string>(reactionSpec.sheets.map((s) => s.pack));
+/** The album's sheets of him alone: what they are is in mascot-album.test.ts. */
+const ALBUM_PACKS = new Set<string>(albumSpec.sheets.map((s) => s.pack));
 
 const hashOf = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex").slice(0, 8);
 
@@ -72,18 +77,15 @@ describe("Amr's sprite sheet", () => {
   });
 });
 
+/** What a sheet weighs. */
+const weight = (url: string) => statSync(onDisk(url)).size;
+
 describe("Amr's lazy packs", () => {
   const packs = Object.entries(PACKS) as [PackId, (typeof PACKS)[PackId]][];
 
   it.each(packs)("%s is committed at both sizes, named after its bytes", (_id, pack) => {
-    for (const [url, size] of [
-      [pack.src, pack.bytes],
-      [pack.src2x, pack.bytes2x],
-    ] as const) {
-      const bytes = readFileSync(onDisk(url));
-      expect(url).toContain(`.${hashOf(bytes)}.webp`);
-      expect(bytes.length).toBe(size);
-    }
+    for (const url of [pack.src, pack.src2x])
+      expect(url).toContain(`.${hashOf(readFileSync(onDisk(url)))}.webp`);
   });
 
   it("cells are the live sheet's, with headroom on top for a raised prop", () => {
@@ -111,17 +113,24 @@ describe("Amr's lazy packs", () => {
         !CONTEXT_PACKS.has(id) &&
         !COMPANION_PACKS.has(id) &&
         !EXPANSION_PACKS.has(id) &&
-        !REACTION_PACKS.has(id)
+        !REACTION_PACKS.has(id) &&
+        !ALBUM_PACKS.has(id)
     );
     expect(core).toHaveLength(10);
-    const total = core.reduce((sum, [, p]) => sum + p.bytes, 0);
+    const total = core.reduce((sum, [, p]) => sum + weight(p.src), 0);
     expect(total).toBeLessThan(700 * 1024);
-    for (const [, p] of packs) expect(p.bytes2x).toBeLessThan(400 * 1024);
+    for (const [, p] of packs) expect(weight(p.src2x)).toBeLessThan(400 * 1024);
   });
 
   it("keeps each context pack small: one loads only on its day, its weather or its moment", () => {
     for (const [id, p] of packs) {
-      if (CONTEXT_PACKS.has(id)) expect(p.bytes, id).toBeLessThan(100 * 1024);
+      if (CONTEXT_PACKS.has(id)) expect(weight(p.src), id).toBeLessThan(100 * 1024);
+    }
+  });
+
+  it("keeps each of the album's packs small as well", () => {
+    for (const [id, p] of packs) {
+      if (ALBUM_PACKS.has(id)) expect(weight(p.src), id).toBeLessThan(100 * 1024);
     }
   });
 
@@ -129,7 +138,7 @@ describe("Amr's lazy packs", () => {
     for (const id of Array.from(COMPANION_PACKS)) {
       const p = PACKS[id as PackId];
       expect(p, id).toBeDefined();
-      expect(p.bytes, id).toBeLessThan(100 * 1024);
+      expect(weight(p.src), id).toBeLessThan(100 * 1024);
       expect(p.frames, id).toBe(7);
     }
   });
@@ -139,7 +148,7 @@ describe("Amr's lazy packs", () => {
     for (const id of Array.from(EXPANSION_PACKS)) {
       const p = PACKS[id as PackId];
       expect(p, id).toBeDefined();
-      expect(p.bytes, id).toBeLessThan(100 * 1024);
+      expect(weight(p.src), id).toBeLessThan(100 * 1024);
       expect(p.frames, id).toBe(8);
     }
   });
@@ -147,7 +156,7 @@ describe("Amr's lazy packs", () => {
   it("keeps each drawn reaction's pack small, all eight beats in one row", () => {
     for (const [id, p] of packs) {
       if (!REACTION_PACKS.has(id)) continue;
-      expect(p.bytes, id).toBeLessThan(100 * 1024);
+      expect(weight(p.src), id).toBeLessThan(100 * 1024);
       expect(p.frames, id).toBe(8);
     }
   });
@@ -156,7 +165,7 @@ describe("Amr's lazy packs", () => {
     expect(VISITOR_MOTION).toHaveLength(Object.keys(VISITOR_PACKS).length);
     for (const { id, ms, still } of VISITOR_MOTION) {
       expect(PACKS[id].frames).toBe(8);
-      expect(PACKS[id].bytes).toBeLessThan(100 * 1024);
+      expect(weight(PACKS[id].src)).toBeLessThan(100 * 1024);
       expect(SCENES[id].steps.map((s) => s.ms)).toEqual(ms);
       expect(SCENES[id].still).toBe(id + "." + (still + 1));
       SCENES[id].steps.forEach((s, i) =>
@@ -210,6 +219,9 @@ describe("public/mascot", () => {
       MASCOT_WAITING_URL,
       ...Object.values(PACKS).flatMap((p) => [p.src, p.src2x]),
       SCENE_THUMBS.src,
+      // The album's sheets with his friends on them, and its little pictures.
+      ...Object.values(STAGE_SHEETS).map((s) => s.src),
+      ALBUM_THUMBS.src,
     ].map((u) => path.basename(u));
     const dir = path.join(process.cwd(), "public", "mascot");
     expect(readdirSync(dir).sort()).toEqual(expected.sort());
