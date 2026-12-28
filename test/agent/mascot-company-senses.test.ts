@@ -69,6 +69,8 @@ const idle = (ms: number) => {
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2026, 11, 28, 14) });
+  // Even dice: about once in a hundred he taps his heel just before the quiet moment, and it passes.
+  vi.spyOn(Math, "random").mockReturnValue(0.5);
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: query.includes("pointer: fine"),
     media: query,
