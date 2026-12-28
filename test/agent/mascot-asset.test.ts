@@ -18,6 +18,8 @@ import expansionSpec from "../../docs/mascot/expansion-sheets.json";
 import reactionSpec from "../../docs/mascot/reaction-sheets.json";
 import albumSpec from "../../docs/mascot/album-sheets.json";
 import { SHEET } from "@/components/agent/mascot/engine/sprite-poses";
+import { PAGE_SHEETS } from "@/components/agent/mascot/engine/outing/sheets";
+import { PAGE_THUMBS } from "@/components/agent/mascot/engine/outing/thumbs";
 import { SCENE_THUMBS, THUMB_INDEX } from "@/components/agent/mascot/engine/scene-thumbs";
 import { ALBUM_THUMBS } from "@/components/agent/mascot/engine/album-thumbs";
 import { STAGE_SHEETS } from "@/components/agent/mascot/engine/company/stage-sheets";
@@ -222,6 +224,9 @@ describe("public/mascot", () => {
       // The album's sheets with his friends on them, and its little pictures.
       ...Object.values(STAGE_SHEETS).map((s) => s.src),
       ALBUM_THUMBS.src,
+      // The sheets on the page's own buttons and cards, and theirs.
+      ...Object.values(PAGE_SHEETS).map((s) => s.src),
+      PAGE_THUMBS.src,
     ].map((u) => path.basename(u));
     const dir = path.join(process.cwd(), "public", "mascot");
     expect(readdirSync(dir).sort()).toEqual(expected.sort());

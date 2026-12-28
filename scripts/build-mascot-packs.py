@@ -1021,9 +1021,14 @@ def write_packs(frames, kept: dict | None = None) -> dict:
         # The album's sheets, solo and stage, belong to build-mascot-album.py.
         if re.fullmatch(r"amr-a\d{3}(?:@2x)?\.[0-9a-f]+\.webp", old.name):
             continue
-        # The Scenes tab's thumbnail atlases belong to build-mascot-expansion.py and,
-        # the album's, to build-mascot-album.py.
-        if old.name not in keep and not old.name.startswith(("amr-thumbs.", "amr-album-thumbs.")):
+        # The sheets on the page's own parts belong to build-mascot-page.py.
+        if re.fullmatch(r"amr-b\d{3}\.[0-9a-f]+\.webp", old.name):
+            continue
+        # The Scenes tab's thumbnail atlases belong to build-mascot-expansion.py, the
+        # album's to build-mascot-album.py and the page's to build-mascot-page.py.
+        if old.name not in keep and not old.name.startswith(
+            ("amr-thumbs.", "amr-album-thumbs.", "amr-page-thumbs.")
+        ):
             old.unlink()
     manifest = {}
     for pack, fids in PACKS.items():
