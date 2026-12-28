@@ -119,13 +119,17 @@ export function DraftInput({
   ...rest
 }: DraftInputProps) {
   const [draft, setDraft] = useState<string | null>(null);
-  const [badInput, setBadInput] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const errorId = useId();
-  const commit = () => {
-    if (draft === null) return;
-    if (badInput) {
+  const commit = (box: HTMLInputElement) => {
+    // Asked of the box itself: a word in an empty number box changes no value,
+    // so onChange never heard of it and it stood there as if it were saved.
+    if (box.validity?.badInput) {
       setError(badInputMessage);
+      return;
+    }
+    if (draft === null) {
+      setError(null);
       return;
     }
     if (draft === value) {
@@ -153,10 +157,9 @@ export function DraftInput({
         onChange={(e) => {
           if (rest.readOnly) return;
           setDraft(e.target.value);
-          setBadInput(e.currentTarget.validity?.badInput === true);
         }}
         onBlur={(e) => {
-          commit();
+          commit(e.currentTarget);
           onBlur?.(e);
         }}
         onKeyDown={(e) => {
@@ -164,10 +167,11 @@ export function DraftInput({
           if (e.defaultPrevented) return;
           if (e.key === "Enter") {
             e.preventDefault();
-            commit();
-          } else if (e.key === "Escape" && draft !== null) {
+            commit(e.currentTarget);
+          } else if (e.key === "Escape") {
+            // Text the box can't read has no value for React to take back.
+            if (e.currentTarget.validity?.badInput) e.currentTarget.value = "";
             setDraft(null);
-            setBadInput(false);
             setError(null);
           }
         }}
@@ -324,6 +328,7 @@ export function SprintSettings({
               readOnly={readOnly}
               value={start}
               onCommit={commitStart}
+              badInputMessage="Finish the date: day, month and year."
               className="font-data"
             />
           )}

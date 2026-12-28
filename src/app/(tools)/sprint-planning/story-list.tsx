@@ -55,10 +55,10 @@ function PointsCell({
 }) {
   const shown = storyPoints(story) > 0 ? String(story.points) : "";
   const [draft, setDraft] = useTypedDraft(shown);
-  const badInput = useRef(false);
   useEffect(() => onError(undefined), [shown, onError]);
-  const commit = () => {
-    const checked = checkStoryPoints(draft, storyPoints(story), badInput.current);
+  const commit = (box: HTMLInputElement) => {
+    const badInput = box.validity?.badInput === true;
+    const checked = checkStoryPoints(draft, storyPoints(story), badInput);
     if (!checked.ok) {
       onError(checked.error);
       return;
@@ -92,15 +92,12 @@ function PointsCell({
       )}
       value={draft}
       placeholder="—"
-      onChange={(e) => {
-        setDraft(e.target.value);
-        badInput.current = e.currentTarget.validity?.badInput === true;
-      }}
-      onBlur={commit}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={(e) => commit(e.currentTarget)}
       onKeyDown={(e) => {
         if (e.key === "Enter") {
           e.preventDefault();
-          commit();
+          commit(e.currentTarget);
         }
       }}
     />

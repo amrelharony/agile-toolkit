@@ -1032,6 +1032,8 @@ export function PlanningBoard({
                     setTarget(e.target.value);
                     setTargetBad(e.currentTarget.validity?.badInput === true);
                   }}
+                  // A word in the empty box changes no value, so onChange never hears of it.
+                  onInput={(e) => setTargetBad(e.currentTarget.validity?.badInput === true)}
                 />
                 <span className="text-sm text-sub">points</span>
               </div>

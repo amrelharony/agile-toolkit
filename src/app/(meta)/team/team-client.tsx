@@ -64,7 +64,7 @@ function parseSkills(raw: string): string[] {
   return out;
 }
 
-function validate(draft: Draft, takenNames: ReadonlySet<string>) {
+function validate(draft: Draft, takenNames: ReadonlySet<string>, unread: boolean) {
   const key = nameKey(draft.name);
   const name = !key
     ? "Enter a name."
@@ -74,7 +74,9 @@ function validate(draft: Draft, takenNames: ReadonlySet<string>) {
   const raw = draft.capacity.trim();
   const n = Number(raw);
   const capacity =
-    raw && (!Number.isFinite(n) || n < 0 || n > 100) ? "Use a number from 0 to 100." : undefined;
+    unread || (raw && (!Number.isFinite(n) || n < 0 || n > 100))
+      ? "Use a number from 0 to 100."
+      : undefined;
   return { name, capacity };
 }
 
@@ -160,7 +162,9 @@ function MemberForm({
     nameRef.current?.focus();
   }, []);
 
-  const errors = validate(draft, takenNames);
+  // What the box can't read ("-", a pasted word) comes as blank, which would be full time.
+  const [unread, setUnread] = useState(false);
+  const errors = validate(draft, takenNames, unread);
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const onEscape = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
@@ -234,6 +238,7 @@ function MemberForm({
               max={100}
               value={draft.capacity}
               onChange={(e) => set({ capacity: e.target.value })}
+              onInput={(e) => setUnread(e.currentTarget.validity?.badInput === true)}
               onKeyDown={onEscape}
               className="font-data"
             />
