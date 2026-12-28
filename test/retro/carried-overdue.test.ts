@@ -79,17 +79,17 @@ describe("how often it was carried", () => {
   };
 
   it("counts the retros and names the first one's day", () => {
-    expect(text(chain)).toBe("Carried over twice, first agreed 13 Nov");
-    expect(text(chain.slice(1))).toBe("Carried over, first agreed 13 Nov");
+    expect(text(chain)).toBe("Carried over twice, from the retro closed on 13 Nov");
+    expect(text(chain.slice(1))).toBe("Carried over, from the retro closed on 13 Nov");
     expect(text(chain.slice(2))).toBeNull();
     const thrice = [
       board(null, [carry(twice, "d")]),
       board("2026-12-25", [twice]),
       ...chain.slice(1),
     ];
-    expect(text(thrice)).toBe("Carried over 3 times, first agreed 13 Nov");
+    expect(text(thrice)).toBe("Carried over 3 times, from the retro closed on 13 Nov");
     expect(carryText({ times: 1, atLeast: false, firstAgreed: "2025-11-13" }, TODAY)).toBe(
-      "Carried over, first agreed 13 Nov 2025"
+      "Carried over, from the retro closed on 13 Nov 2025"
     );
   });
 
@@ -108,6 +108,6 @@ describe("how often it was carried", () => {
   it("goes into the Markdown", () => {
     const actions = read(chain);
     const md = actionsToMarkdown(actions, summarizeRetroActions(actions));
-    expect(md).toContain("overdue · carried over twice, first agreed 13 Nov");
+    expect(md).toContain("overdue · carried over twice, from the retro closed on 13 Nov");
   });
 });

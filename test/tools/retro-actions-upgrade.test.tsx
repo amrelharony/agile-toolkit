@@ -1038,7 +1038,7 @@ describe("carry over", () => {
       within(current)
         .getByText(/^Overdue/)
         .closest("li")
-    ).toHaveTextContent("Overdue · Carried over, first agreed 5 Oct · This retro");
+    ).toHaveTextContent("Overdue · Carried over, from the retro closed on 5 Oct · This retro");
     expect(screen.getByText(/^4 actions open, 1 overdue; /)).toBeInTheDocument();
     expect(toastSpy.mock.calls.at(-1)?.[1]).toMatchObject({
       description: "Still overdue until you set a new date.",

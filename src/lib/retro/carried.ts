@@ -80,7 +80,7 @@ export function carryOf(
   return { times, atLeast: true };
 }
 
-/** "Carried over twice, first agreed 13 Nov": the year is said when it isn't `today`'s. */
+/** "Carried over twice, from the retro closed on 13 Nov": the year is said when it isn't `today`'s. */
 export function carryText({ times, atLeast, firstAgreed }: Carry, today: string): string {
   const often = times === 2 ? " twice" : times > 2 ? ` ${times} times` : "";
   const head = `Carried over${atLeast && often ? " at least" : ""}${often}`;
@@ -91,7 +91,7 @@ export function carryText({ times, atLeast, firstAgreed }: Carry, today: string)
     month: "short",
     ...(firstAgreed.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
   });
-  return `${head}, first agreed ${when}`;
+  return `${head}, from the retro closed on ${when}`;
 }
 
 /**
