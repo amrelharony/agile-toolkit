@@ -36,9 +36,11 @@ import type {
 import { WORK_DEMANDS, WORK_TYPES } from "@/lib/stores/workspace-types";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
+import { lastOf } from "@/lib/charts/chart-text";
 import { isoFromDayNumber } from "@/lib/sprints/calendar";
 import { storyKind } from "@/lib/stories/kind";
 import { isExampleId } from "@/lib/utils/example-id";
+import { ownDirection } from "@/lib/utils/own-direction";
 import { WORK_TYPE_LABEL, targetSplitOf, type TargetSplit } from "./work-types";
 import { blockedInCycle } from "./blocks";
 import { cycleSummary, finishedItems } from "./cycle";
@@ -606,9 +608,6 @@ function cycleP85Of(
   return days.length >= MIN_SAMPLE.distribution ? cycleSummary(days).p85 : null;
 }
 
-const unitOf = (board: FlowBoard, n: number) =>
-  board === "sprint" ? (n === 1 ? "sprint" : "sprints") : n === 1 ? "week" : "weeks";
-
 /**
  * The one-sentence read above the page: what finished over the window, how
  * much was repeat work, the widest gap to the target mix (5 points or
@@ -623,7 +622,7 @@ export function flowVerdict(x: Omit<FlowInsights, "verdict">): string {
       ? "Nothing finished yet in a completed sprint. Finish work on the Sprint board to see its mix."
       : "Nothing finished yet on the Flow board. Move cards to Done to see their mix.";
   }
-  const over = `over the last ${n} ${unitOf(x.board, n)}`;
+  const over = `over the ${lastOf(n, x.board === "sprint" ? "sprint" : "week")}`;
   const span = !x.periods.some((p) => p.open)
     ? over
     : n > 0
@@ -655,7 +654,7 @@ export function flowVerdict(x: Omit<FlowInsights, "verdict">): string {
     ]
       .filter(Boolean)
       .join(", ");
-    out += ` The team changed in ${change.name} (${who}).`;
+    out += ` The team changed in ${ownDirection(change.name)} (${who}).`;
   }
   return out;
 }

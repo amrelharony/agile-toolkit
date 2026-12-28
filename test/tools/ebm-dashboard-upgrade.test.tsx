@@ -17,6 +17,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   EBM_BOARD_ID,
+  ENTITY_ROW_MAX_BYTES,
   type EbmBoard,
   type ProductMetric,
   type Sprint,
@@ -63,6 +64,7 @@ vi.mock("@/components/presentation/wall-view", () => ({
 
 import { EbmDashboardClient } from "@/app/(tools)/ebm-dashboard/ebm-dashboard-client";
 import { EXAMPLE_STRATEGIC_GOAL } from "@/app/(tools)/ebm-dashboard/example";
+import { STRATEGIC_WHY_MAX } from "@/lib/ebm/model";
 import { EBM_DASHBOARD_ACTIONS } from "@/lib/history/event-actions";
 import { todayIso } from "@/lib/sprints/series";
 import { toolsWithNextSteps } from "@/lib/tools/next-steps";
@@ -282,6 +284,38 @@ describe("the goal ladder", () => {
       action: EBM_DASHBOARD_ACTIONS.STRATEGIC_GOAL_SET,
       payload: { goal: true, why: false },
     });
+  });
+
+  it("keeps the form open, with its words, when the board is too big to save", async () => {
+    // Two bytes a letter: these notes leave about a thousand bytes of the row.
+    const NOTE = Math.floor((ENTITY_ROW_MAX_BYTES - 4000) / 48);
+    const reviews = Array.from({ length: 24 }, (_, i) => ({
+      id: `review_${i}`,
+      date: `2025-01-${String(i + 1).padStart(2, "0")}`,
+      focus: "current-value" as const,
+      areas: {},
+      note: "\u0639".repeat(NOTE),
+    }));
+    const full = { id: EBM_BOARD_ID, reviews, createdAt: NOW, updatedAt: NOW };
+    useWorkspaceStore.setState({ ebmBoards: [full] });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Write it/ }));
+    const why = "\u0639".repeat(STRATEGIC_WHY_MAX);
+    fireEvent.change(screen.getByLabelText("Strategic goal"), { target: { value: "Go on" } });
+    fireEvent.change(screen.getByLabelText("Why it matters"), { target: { value: why } });
+    fireEvent.click(screen.getByRole("button", { name: "Save the goal" }));
+    // Beside the form's own buttons: the top of the page may be out of view.
+    const form = screen.getByLabelText("Strategic goal").closest("form") as HTMLElement;
+    expect(within(form).getByRole("alert")).toHaveTextContent(/^This is too big to save\./);
+    expect(board()).toEqual(full);
+    expect(logs).toEqual([]);
+    expect(screen.getByLabelText("Why it matters")).toHaveValue(why);
+    // Shortened, it saves and closes.
+    fireEvent.change(screen.getByLabelText("Why it matters"), { target: { value: "It pays" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save the goal" }));
+    expect(board()).toMatchObject({ strategicGoal: "Go on", strategicWhy: "It pays" });
+    expect(screen.queryByLabelText("Strategic goal")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
@@ -527,7 +561,7 @@ describe("reviews", () => {
 });
 
 describe("the kept window", () => {
-  it("says a review older than all 24 kept isn't saved", async () => {
+  it("says a review older than all 24 kept isn't saved, and leaves it to correct", async () => {
     const reviews = Array.from({ length: 24 }, (_, i) => ({
       id: `review_${i}`,
       date: `2025-01-${String(i + 1).padStart(2, "0")}`,
@@ -542,6 +576,7 @@ describe("the kept window", () => {
       target: { value: "current-value" },
     });
     fireEvent.change(screen.getByLabelText(/^Day/), { target: { value: "2024-12-31" } });
+    fireEvent.change(screen.getByLabelText(/^Note/), { target: { value: "Support calls fell" } });
     fireEvent.click(screen.getByRole("button", { name: "Record the review" }));
     expect(
       screen.getByText(
@@ -550,6 +585,20 @@ describe("the kept window", () => {
     ).toHaveAttribute("role", "alert");
     expect(board()?.reviews).toHaveLength(24);
     expect(logs).toEqual([]);
+    expect(screen.getByRole("alert").closest("form")).toContainElement(
+      screen.getByLabelText(/^Note/)
+    );
+    expect(screen.getByLabelText(/^Note/)).toHaveValue("Support calls fell");
+    fireEvent.change(screen.getByLabelText(/^Day/), { target: { value: "2025-06-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Record the review" }));
+    expect(board()?.reviews.at(-1)).toMatchObject({
+      date: "2025-06-01",
+      note: "Support calls fell",
+    });
+    // Saved, the form is empty for the next one.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText(/^Note/)).toHaveValue("");
+    expect(screen.getByLabelText(/^Day/)).toHaveValue(todayIso());
   });
 });
 
@@ -830,7 +879,7 @@ describe("more of the contract", () => {
     expect(metrics()).toEqual([]);
   });
 
-  it("keeps the 60-metric cap when every suggestion is added at once", async () => {
+  it("keeps the 60-metric cap when every suggestion is added at once, and says so", async () => {
     useWorkspaceStore.setState({
       productMetrics: Array.from({ length: 58 }, (_, i) =>
         metric({ id: `metric_${i}`, name: `Metric ${i}` })
@@ -843,6 +892,21 @@ describe("more of the contract", () => {
     fireEvent.click(within(list).getByRole("button", { name: /^Add all/ }));
     expect(metrics()).toHaveLength(60);
     expect(metrics().filter((m) => m.kva === "unrealized-value")).toHaveLength(2);
+    expect(within(uv).getByRole("alert")).toHaveTextContent(
+      "There are already 60 metrics, the most the tool keeps. Remove one first."
+    );
+    // What had no room stays in the list, to add once there is some.
+    const left = () => within(list).getAllByRole("button", { name: /^Add: / });
+    const n = left().length;
+    expect(n).toBeGreaterThan(0);
+    fireEvent.click(left()[0]);
+    expect(left()).toHaveLength(n);
+    act(() =>
+      useWorkspaceStore.setState({ productMetrics: metrics().filter((m) => m.id !== "metric_0") })
+    );
+    fireEvent.click(left()[0]);
+    expect(metrics()).toHaveLength(60);
+    expect(within(uv).queryByRole("alert")).toBeNull();
   });
 });
 

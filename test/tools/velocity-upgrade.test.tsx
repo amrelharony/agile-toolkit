@@ -853,9 +853,9 @@ describe("AI prompts", () => {
     });
     expect(prompts).toHaveLength(3);
     for (const p of prompts) {
-      expect(p.prompt).toContain("Velocity: 20 pts/sprint (the last 1 finished sprint)");
+      expect(p.prompt).toContain("Velocity: 20 pts/sprint (the last finished sprint)");
       expect(p.prompt).toContain(
-        "Met the commitment (90–110% of it): 0 of the last 1 sprint with a commitment (0%)"
+        "Met the commitment (90–110% of it): 0 of 1 sprint with a commitment (0%)"
       );
       expect(p.prompt).toContain("Standard deviation: not enough finished sprints yet");
       expect(p.prompt).toContain("Trend direction: not enough sprints to say");

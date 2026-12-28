@@ -11,11 +11,13 @@
  * and the page shows every date before saving. Pure; server-safe.
  */
 
-import { headerKey, parseCsvRows, sniffDelimiter } from "@/lib/utils/csv";
+import { headerKey, isDecimalCell, parseCsvRows, sniffDelimiter } from "@/lib/utils/csv";
 import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
 import { localDay, statusFromDates } from "@/lib/sprints/series";
 import type { Sprint } from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
+import { latinCommas } from "@/lib/utils/typed-list";
+import { cellNumberText } from "@/lib/utils/typed-number";
 import { detectDateOrder, readTrackerDate, type DateOrder, type OrderFound } from "./dates";
 import { byNumbers } from "./windows";
 
@@ -103,26 +105,51 @@ export interface PastSprintsOptions {
 
 const nameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 
-/** "34", "34.5", "34,5", "34 pts"; null when it isn't a number of points. */
-function readPoints(cell: string): number | null {
-  const m = /^(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:pts?|points?|sp)?\.?$/i.exec(cell.trim());
-  if (!m) return null;
-  const n = Number(m[1].replace(",", "."));
-  return Number.isFinite(n) && n <= POINTS_MAX ? n : null;
+/** "34", "34.5", "34,5", "1,200", "٣٤", "34 pts"; null when it isn't a number of points. */
+function readPoints(cell: string, delimiter: string): number | null {
+  const m = /^(.+?)\s*(?:pts?|points?|sp)?\.?$/i.exec(cell.trim());
+  const text = m ? cellNumberText(m[1], delimiter) : "";
+  if (!/^\d{1,6}(?:\.\d{1,2})?$/.test(text)) return null;
+  const n = Number(text);
+  return n <= POINTS_MAX ? n : null;
+}
+
+/**
+ * A table typed on an Arabic keyboard is parted by "،" or "؛": the same with
+ * Latin marks, line by line where no Latin mark parts it already. Beside
+ * "20,5" the Arabic mark can only part the cells, so there it is a semicolon.
+ */
+function partedRows(text: string): string {
+  const lines = text.split(/(\r\n|\n|\r)/);
+  const besideDecimals = lines.some((line) => {
+    if (/[\t;]/.test(line) || !/[\u060C\u061B]/.test(line)) return false;
+    const withComma = line.split(/[\u060C\u061B]/).filter((cell) => cell.includes(","));
+    return withComma.length > 0 && withComma.every(isDecimalCell);
+  });
+  return lines
+    .map((line) => {
+      if (/[\t;]/.test(line)) return line;
+      if (besideDecimals) return line.replace(/[\u060C\u061B]/g, ";");
+      return line.includes(",") ? line : latinCommas(line);
+    })
+    .join("");
 }
 
 const looksLikeDate = (cell: string) =>
   readTrackerDate(cell, "dmy") !== null || readTrackerDate(cell, "mdy") !== null;
 
 /** The columns of a table with no header, from what its first row holds. */
-function guessColumns(cells: readonly string[]): Partial<Record<Column, number>> {
+function guessColumns(
+  cells: readonly string[],
+  delimiter: string
+): Partial<Record<Column, number>> {
   const out: Partial<Record<Column, number>> = { name: 0 };
   const dates: number[] = [];
   const numbers: number[] = [];
   cells.forEach((cell, i) => {
     if (i === 0) return;
     if (looksLikeDate(cell)) dates.push(i);
-    else if (readPoints(cell) !== null) numbers.push(i);
+    else if (readPoints(cell, delimiter) !== null) numbers.push(i);
   });
   if (dates.length >= 2) [out.start, out.end] = dates;
   else if (dates.length === 1) out.end = dates[0];
@@ -151,7 +178,9 @@ function countsDown(names: readonly string[]): boolean {
 export function readPastSprints(text: string, options: PastSprintsOptions): PastSprintsRead {
   const { today, lastDay, existing } = options;
   if (!text.trim()) return EMPTY(null);
-  const all = parseCsvRows(text, sniffDelimiter(text));
+  const table = partedRows(text);
+  const delimiter = sniffDelimiter(table);
+  const all = parseCsvRows(table, delimiter);
   if (all.length === 0) return EMPTY(null);
 
   const keys = all[0].cells.map(headerKey);
@@ -164,7 +193,7 @@ export function readPastSprints(text: string, options: PastSprintsOptions): Past
   const hasHeader = Object.keys(byHeader).length >= 2;
   const body = hasHeader ? all.slice(1) : all;
   if (body.length === 0) return EMPTY("Only the header row is here. Paste the sprints under it.");
-  const columns = hasHeader ? { ...byHeader } : guessColumns(body[0].cells);
+  const columns = hasHeader ? { ...byHeader } : guessColumns(body[0].cells, delimiter);
   if (columns.name === undefined) columns.name = 0;
   if (columns.committed === undefined && columns.completed === undefined) {
     return EMPTY("No column of points was found. Each row needs the points the sprint completed.");
@@ -198,7 +227,7 @@ export function readPastSprints(text: string, options: PastSprintsOptions): Past
     const points = (column: "committed" | "completed") => {
       const raw = cell(cells, column);
       if (!raw) return undefined;
-      const read = readPoints(raw);
+      const read = readPoints(raw, delimiter);
       if (read === null) errors.push(`“${cutText(raw, 40)}” isn't a number of points`);
       return read ?? undefined;
     };

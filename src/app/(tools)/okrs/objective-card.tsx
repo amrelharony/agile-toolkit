@@ -44,6 +44,7 @@ import {
 import { KeyResultForm } from "./key-result-form";
 import { ConfidenceBadge, KR_DELETE_SELECTOR, KeyResultRow } from "./key-result-row";
 import { ObjectiveForm } from "./objective-form";
+import { useReportsOpen } from "./use-reports-open";
 import { quarterKey } from "./view";
 import { pText } from "@/lib/analytics/p-text";
 
@@ -80,6 +81,8 @@ export interface ObjectiveHandlers {
   onDeleteKr: (krId: string) => void;
   onCheckIn: (krId: string, values: Omit<KeyResultCheckIn, "id">) => void;
   onRemoveCheckIn: (krId: string, checkIn: KeyResultCheckIn) => void;
+  /** A form opened on the card, or the last one closed. */
+  onFormOpen: (open: boolean) => void;
 }
 
 /** An objective card's delete button, where the page moves focus after a delete (the next card's). */
@@ -125,6 +128,9 @@ export function ObjectiveCard({
     (returnTo.current === "edit" ? editRef : addRef).current?.focus();
     returnTo.current = null;
   }, [editing, adding]);
+  // The key results with their own form open.
+  const [openRows, setOpenRows] = useState<readonly string[]>([]);
+  useReportsOpen(editing || adding || openRows.length > 0, handlers.onFormOpen);
   const krListRef = useRef<HTMLUListElement>(null);
   const headingId = useId();
   const chartId = useId();
@@ -259,6 +265,11 @@ export function ObjectiveCard({
                 onDelete={() => deleteKr(kr.id)}
                 onCheckIn={(values) => handlers.onCheckIn(kr.id, values)}
                 onRemoveCheckIn={(c) => handlers.onRemoveCheckIn(kr.id, c)}
+                onFormOpen={(open) =>
+                  setOpenRows((ids) =>
+                    open ? [...ids, kr.id] : ids.filter((krId) => krId !== kr.id)
+                  )
+                }
               />
             ))}
           </ul>

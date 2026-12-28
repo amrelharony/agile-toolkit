@@ -40,6 +40,7 @@ import type { AiRunResult } from "@/components/shared/ai-run-panel";
 import { markedToFit } from "@/lib/llm/ending";
 import { toast } from "@/lib/utils/toast";
 import { useIsOwner } from "@/lib/auth/use-is-owner";
+import { focusSoon, pressedByKeyboard } from "@/lib/utils/focus-soon";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { themed, tint } from "@/lib/utils/theme-color";
 import { formatDate, savedDay } from "@/lib/utils/formatters";
@@ -112,6 +113,7 @@ export function HallucinationLogClient() {
   // Only the owner's data leaves the browser (cloud sync is owner-only).
   const isOwner = useIsOwner();
   const exportRef = useRef<HTMLDivElement>(null);
+  const actualRef = useRef<HTMLTextAreaElement>(null);
 
   const [feature, setFeature] = useState("");
   const [input, setInput] = useState("");
@@ -159,6 +161,7 @@ export function HallucinationLogClient() {
   function replaceWithRerun() {
     if (!shownRerun) return;
     const before = actual;
+    const byKeyboard = pressedByKeyboard();
     undoable({
       label: "Actual response replaced by the rerun",
       apply: () => {
@@ -171,6 +174,12 @@ export function HallucinationLogClient() {
         setActual((now) => (now === shownRerun.text ? before : now));
         setRerun((now) => now ?? shownRerun);
       },
+    });
+    if (!byKeyboard) return;
+    focusSoon(() => {
+      // From its start: a long answer would show only its last lines.
+      actualRef.current?.setSelectionRange(0, 0);
+      return actualRef.current;
     });
   }
 
@@ -484,6 +493,7 @@ export function HallucinationLogClient() {
               {(field) => (
                 <Textarea
                   {...field}
+                  ref={actualRef}
                   aria-required
                   placeholder="Actual response (the bad output)"
                   value={actual}

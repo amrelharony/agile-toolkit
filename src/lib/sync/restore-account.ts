@@ -609,7 +609,7 @@ export async function restoreBackupToAccount(
   rememberRestoredBlobs(unsent, { add: partial });
   // Edits this browser still had to send went with the copies replaced.
   changes.blobs.forEach((_, storeKey) => clearUnsyncedBlob(storeKey));
-  refusedBlobs.forEach(recordUnsyncedBlob);
+  refusedBlobs.forEach((storeKey) => recordUnsyncedBlob(storeKey));
   accountHolds = { userId, keys, partial };
   // This browser's copies are still the ones from before (the caller writes
   // it next), and the old record has the writes waiting before the hold.

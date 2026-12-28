@@ -143,6 +143,7 @@ function OkrTracker() {
   const [creating, setCreating] = useState(false);
   const newRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const chipsRef = useRef<HTMLDivElement>(null);
   // null until a chip is pressed: the list opens on today's quarter.
   const [chosen, setChosen] = useState<string | null>(null);
 
@@ -152,6 +153,10 @@ function OkrTracker() {
       ? chosen
       : defaultQuarter(okrs, now);
   const shown = useMemo(() => okrs.filter((o) => inQuarter(o, filter)), [okrs, filter]);
+  // An objective with a form open stays on the page in any quarter: another tab
+  // can move it to a quarter this list isn't showing, and the typing went with it.
+  const [openForms, setOpenForms] = useState<readonly string[]>([]);
+  const cards = okrs.filter((o) => inQuarter(o, filter) || openForms.includes(o.id));
   const quarters = useMemo(() => okrs.map((o) => o.quarter), [okrs]);
   const verdict = okrsVerdict(shown, filter, today);
   const markdown = useMemo(
@@ -193,6 +198,17 @@ function OkrTracker() {
       ?.keyResults.find((k) => k.id === krId);
 
   /* ── Objectives ───────────────────────────────────────────────────── */
+
+  const onFormOpen = (okrId: string, open: boolean) => {
+    setOpenForms((ids) => (open ? [...ids, okrId] : ids.filter((id) => id !== okrId)));
+    if (open) return;
+    // A card of another quarter goes as its form closes: on to the quarter shown.
+    focusSoon(() =>
+      document.activeElement === document.body
+        ? chipsRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
+        : null
+    );
+  };
 
   /** Whether the list, as filtered now, would hide an objective in `quarter`. */
   const hiddenByFilter = (quarter: string) =>
@@ -239,7 +255,7 @@ function OkrTracker() {
     const index = okrs.findIndex((o) => o.id === okrId);
     if (index === -1) return;
     const obj = okrs[index];
-    const shownIndex = shown.findIndex((o) => o.id === okrId);
+    const shownIndex = cards.findIndex((o) => o.id === okrId);
     undoable({
       label: obj.objective.trim()
         ? `Deleted “${shortName(obj.objective)}”`
@@ -521,7 +537,12 @@ function OkrTracker() {
           <>
             <p className="text-sm font-medium text-text">{verdict}</p>
             {chips.length > 1 && (
-              <div role="group" aria-label="Quarter" className="flex flex-wrap gap-1">
+              <div
+                ref={chipsRef}
+                role="group"
+                aria-label="Quarter"
+                className="flex flex-wrap gap-1"
+              >
                 {chips.map((c) => (
                   <Button
                     key={c.key}
@@ -552,7 +573,7 @@ function OkrTracker() {
               </div>
             )}
             <div ref={listRef} className="space-y-4">
-              {shown.map((o) => (
+              {cards.map((o) => (
                 <ObjectiveCard
                   key={o.id}
                   okr={o}
@@ -570,6 +591,7 @@ function OkrTracker() {
                     onDeleteKr: (krId) => deleteKr(o.id, krId),
                     onCheckIn: (krId, v) => checkIn(o.id, krId, v),
                     onRemoveCheckIn: (krId, c) => removeCheckIn(o.id, krId, c),
+                    onFormOpen: (open) => onFormOpen(o.id, open),
                   }}
                 />
               ))}

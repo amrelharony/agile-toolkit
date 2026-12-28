@@ -5,7 +5,7 @@
  *      record_burn write + mcpHandler.
  *   2. compute_error_budget — (1-target)*windowDays*24*60.
  *   3. add_slo + record_burn + list_state — per-SLO budget/burn math.
- *   4. record_burn refuses an unknown sloId.
+ *   4. record_burn refuses an unknown sloId and a day still to come.
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
@@ -114,6 +114,22 @@ describe("tool.slo_builder.add_slo + record_burn + list_state", () => {
       .get("tool.slo_builder.record_burn")!
       .handler({ sloId: "ghost", errorMinutes: 10 }, ctx())) as { added: boolean };
     expect(r.added).toBe(false);
+  });
+
+  it("refuses a burn on a day still to come, as the page does", async () => {
+    const { id } = (await registry
+      .get("tool.slo_builder.add_slo")!
+      .handler({ name: "x", sliDescription: "y", target: 0.99, windowDays: 30 }, ctx())) as {
+      id: string;
+    };
+    const action = registry.get("tool.slo_builder.record_burn")!;
+    expect(
+      await action.handler({ sloId: id, errorMinutes: 10, date: "2999-01-01" }, ctx())
+    ).toEqual({ added: false, reason: "future_date" });
+    expect(useWorkspaceStore.getState().sloBuilders?.[0].burns).toEqual([]);
+    expect(
+      await action.handler({ sloId: id, errorMinutes: 10, date: "2026-09-01" }, ctx())
+    ).toMatchObject({ added: true });
   });
 });
 

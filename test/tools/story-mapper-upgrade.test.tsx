@@ -309,7 +309,8 @@ describe("Story Mapper card editor and estimates", () => {
   it("shows each slice's points and what's unsized", () => {
     render(<StoryMapperClient />);
     expect(screen.getByText("8 pts · 1 unestimated")).toBeInTheDocument();
-    expect(screen.getByText("0 pts · 1 unestimated")).toBeInTheDocument();
+    // Nothing sized in this one: no "0 pts", which would read as a total.
+    expect(screen.getByText("1 unestimated")).toBeInTheDocument();
   });
 });
 

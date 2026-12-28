@@ -60,6 +60,7 @@ import {
   sortImpediments,
   withImpedimentStatus,
 } from "@/lib/impediments/model";
+import { latestCheckInDay } from "@/lib/okrs/progress";
 import { todayLocalISO } from "@/lib/utils/formatters";
 
 const KIND_IMP = "workspace:impediment";
@@ -108,6 +109,9 @@ registry.register({
     listState(await serverListEntities<Impediment>(ctx.userId, KIND_IMP), today ?? todayUTC()),
 });
 
+/** Nothing is escalated or resolved on a day still to come: the page's form refuses it too. */
+const FUTURE = { updated: false, reason: "future_date" } as const;
+
 // ──────── tool.impediments.set_status ────────
 registry.register({
   id: "tool.impediments.set_status",
@@ -116,15 +120,18 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Escalate, resolve or reopen an impediment: status open | escalated | resolved, on `date` (default today; over MCP the server's (UTC) day). Resolving keeps the escalation date; reopening clears both. Returns {updated: true, status} or {updated: false} for an unknown id.",
+    "Escalate, resolve or reopen an impediment: status open | escalated | resolved, on `date` (default today, never in the future; over MCP the server's (UTC) day). Resolving keeps the escalation date; reopening clears both. Returns {updated: true, status}, {updated: false} for an unknown id, or {updated: false, reason: 'future_date'}.",
   paramsSchema: z.object({
     id: z.string().min(1),
     status: z.enum(["open", "escalated", "resolved"]),
-    date: DateParam,
+    date: DateParam.describe(
+      "YYYY-MM-DD, never in the future. Default today; over MCP the server's (UTC) day."
+    ),
   }),
   handler: async ({ id, status, date }) => {
     const current = (ws().impediments ?? []).find((i) => i.id === id);
     if (!current) return { updated: false };
+    if (date && date > latestCheckInDay(todayLocal(), false)) return FUTURE;
     const next = withImpedimentStatus(current, status, date ?? todayLocal());
     if (next !== current) ws().upsertImpediment(next);
     return { updated: true, status: impedimentStatus(next) };
@@ -132,6 +139,7 @@ registry.register({
   mcpHandler: async ({ id, status, date }, ctx) => {
     const current = await serverGetEntity<Impediment>(ctx.userId, KIND_IMP, id);
     if (!current) return { updated: false };
+    if (date && date > latestCheckInDay(todayUTC(), true)) return FUTURE;
     const next = withImpedimentStatus(current, status, date ?? todayUTC());
     if (next !== current) await serverUpsertEntity<Impediment>(ctx.userId, KIND_IMP, next);
     return { updated: true, status: impedimentStatus(next) };

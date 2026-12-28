@@ -3,7 +3,7 @@
  * series as a table, both built from the rows the chart draws.
  */
 
-import { cell, fmt, mean, plural, NO_VALUE, type ChartText } from "@/lib/charts/chart-text";
+import { cell, fmt, lastOf, mean, plural, NO_VALUE, type ChartText } from "@/lib/charts/chart-text";
 import { SAY_DO_GRADE_LABEL, type SayDoGrade } from "@/lib/sprints/metrics";
 import { byLengthText, type NextSprint } from "@/lib/sprints/next-sprint";
 import type { VelocityChartRow } from "./charts";
@@ -52,7 +52,7 @@ export function velocityChartText(
     const lastLine = `${last.name} completed ${ofCommitted}${forecast}.`;
     summary =
       velocity && velocity.average !== null
-        ? `Velocity is ${fmt(velocity.average)} points over the last ${plural(
+        ? `Velocity is ${fmt(velocity.average)} points over the ${lastOf(
             velocity.count,
             "finished sprint"
           )}; ${lastLine}`
@@ -115,7 +115,7 @@ export function forecastChartText(
   const byLength = expected ? byLengthText(expected) : null;
   const from = byLength
     ? `: ${byLength}`
-    : `, the velocity${expected ? ` (the average of the last ${plural(expected.count, "sprint")})` : ""}`;
+    : `, the velocity${expected ? ` (the average of the ${lastOf(expected.count, "sprint")})` : ""}`;
   const forecast =
     next && isNum(next.forecast)
       ? `The next sprint is forecast at ${fmt(next.forecast)} points${from}.${

@@ -465,7 +465,7 @@ export function OverallPanel({
           type="submit"
           variant="outline"
           size="sm"
-          className="max-w-full whitespace-normal [overflow-wrap:anywhere]"
+          className="h-auto max-w-full whitespace-normal py-1 [overflow-wrap:anywhere] md-fine:h-auto"
         >
           Add {pickedTeam}&apos;s top items
         </Button>
@@ -482,7 +482,7 @@ export function OverallPanel({
             aria-expanded={topOpen}
             aria-controls={topOpen ? topListId : undefined}
             onClick={() => setTopOpen((o) => !o)}
-            className="max-w-full whitespace-normal"
+            className="h-auto max-w-full whitespace-normal py-1 md-fine:h-auto"
           >
             Add our last retro&apos;s top 3
           </Button>

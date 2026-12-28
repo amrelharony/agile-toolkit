@@ -29,6 +29,7 @@ import { AMR_STRUCTURE_GAME } from "@/lib/mascot/pictures/structure-game";
 import { CHALLENGE_DECK, cardKey, drawChallenge } from "@/lib/meddlers/deck";
 import {
   NAME_MAX,
+  challengeOf,
   oneLine,
   peopleCount,
   ratingOf,
@@ -38,6 +39,7 @@ import {
   structureRoomProblem,
   withChallenge,
   withChallengeBack,
+  withChallengeText,
   withPerson,
   withPersonBack,
   withRating,
@@ -60,6 +62,8 @@ import {
   type TeamMember,
 } from "@/lib/stores/workspace-types";
 import { focusSoon } from "@/lib/utils/focus-soon";
+import { keptNote } from "@/lib/utils/undo-note";
+import { ChallengeRow } from "./challenge-row";
 import { writeWithUndo, type GameHandle } from "./game-handle";
 import { StructurePanel } from "./structure-panel";
 
@@ -276,6 +280,18 @@ export function GameSetup({
       )
     );
   };
+  /** Save a challenge's new words; returns why they weren't saved, or null. */
+  const rewordChallenge = (id: string, line: string): string | null => {
+    if (challengeOf(game, id)?.text === oneLine(line)) return null;
+    let problem = null as string | null;
+    const w = write((g) => {
+      const made = withChallengeText(g, id, line);
+      if ("game" in made) return made.game;
+      problem = made.problem;
+      return null;
+    });
+    return w.ok ? null : (problem ?? w.message);
+  };
   /** Add these; returns the indexes of those that didn't go in. */
   const accept = (items: readonly Suggestion[], source: AiSource): number[] => {
     let added = 0;
@@ -300,7 +316,14 @@ export function GameSetup({
         return added > 0 ? next : null;
       },
       // Only the challenges this added go, with any ratings given them since.
-      revert: (g) => withoutAddedChallenges(g, made),
+      revert: (g) => {
+        const reworded = (a: MeddlersChallenge) => {
+          const now = challengeOf(g, a.id);
+          return now !== undefined && cardKey(now.text) !== cardKey(a.text);
+        };
+        if (made.some(reworded)) keptNote("the challenges")();
+        return withoutAddedChallenges(g, made);
+      },
       after: () =>
         log(MEDDLERS_ACTIONS.CHALLENGES_DRAFTED, {
           source: source === "ai" ? "ai" : "fallback",
@@ -518,21 +541,18 @@ export function GameSetup({
           ) : (
             <ol className="space-y-1.5">
               {game.challenges.map((c, i) => (
-                <li key={c.id} className="flex min-w-0 items-start gap-2 text-sm text-text">
-                  <span className="shrink-0 tabular-nums text-sub">{i + 1}.</span>
-                  <span className="min-w-0 flex-1 break-words">{c.text}</span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="min-touch-coarse h-7 px-2"
-                    aria-label={`Remove the challenge “${short(c.text)}”`}
-                    data-remove=""
-                    onClick={() => removeChallenge(c)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Button>
-                </li>
+                <ChallengeRow
+                  key={c.id}
+                  challenge={c}
+                  number={i + 1}
+                  live={c.id === liveChallengeId}
+                  problemWith={(text) => {
+                    const made = withChallengeText(game, c.id, text);
+                    return "problem" in made ? made.problem : null;
+                  }}
+                  onReword={(text) => rewordChallenge(c.id, text)}
+                  onRemove={() => removeChallenge(c)}
+                />
               ))}
             </ol>
           )}

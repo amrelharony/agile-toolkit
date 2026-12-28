@@ -203,10 +203,36 @@ describe("HITL Quality: agreement per feature against the team's bar (AI-15)", (
     expect(seen.prompts[0].prompt).toContain("bar for less human review is 90% agreement");
     expect((await agent({ bar: 90 })).byFeature[0].verdict).toBe("unclear");
     expect(window.localStorage.getItem("agile-toolkit:hitl-agreement-bar")).toBe("90");
-    for (const bad of ["100", "0", "", "85.5"]) {
+    for (const [bad, why] of [
+      ["100", "A whole number from 1 to 99. “100” wasn't saved."],
+      ["0", "A whole number from 1 to 99. “0” wasn't saved."],
+      ["85.5", "A whole number from 1 to 99. “85.5” wasn't saved."],
+    ]) {
       set(bad);
       expect(box().value).toBe("90");
+      expect(box()).toHaveAccessibleDescription(expect.stringContaining(why));
     }
+    // Emptied, the bar in use comes back; that needs no word.
+    set("");
+    expect(box().value).toBe("90");
+    expect(screen.queryByRole("alert")).toBeNull();
+    set("100");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    // It goes as soon as something is typed, the bar in use included.
+    fireEvent.change(box(), { target: { value: "9" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    set("90");
+    expect(screen.queryByRole("alert")).toBeNull();
+    set("85");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(box().value).toBe("85");
+    // "80-90": the browser's box has no value for it, and says only that it is bad.
+    Object.defineProperty(box(), "validity", { value: { badInput: true }, configurable: true });
+    fireEvent.blur(box());
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "A whole number from 1 to 99. What you typed wasn't saved."
+    );
+    expect(box().value).toBe("85");
   });
 
   it("starts with the last 90 days, and older reviews are one choice away", async () => {

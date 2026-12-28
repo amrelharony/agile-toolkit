@@ -2297,7 +2297,8 @@ const RULES: Record<string, NextStepRule<object>> = {
         steps.push({
           id: "review-retro",
           label: `Hold the retrospective for ${reviewed.name}`,
-          detail: "The review is done. Look back at how the sprint went while it's fresh.",
+          // One demo item is enough to show this: it can't tell that the review is over.
+          detail: "Once the review is over, look back at how the sprint went while it's fresh.",
           href: "/retro",
         });
       }

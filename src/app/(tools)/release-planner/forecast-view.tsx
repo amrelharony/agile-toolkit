@@ -14,7 +14,7 @@ import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { part } from "@/components/shared/page-part";
 import { changeText } from "@/lib/analytics/changepoint";
 import { coverageText, enoughData } from "@/lib/analytics/min-sample";
-import { fmt, plural } from "@/lib/charts/chart-text";
+import { fmt, lastOf, plural } from "@/lib/charts/chart-text";
 import { AMR_NO_ESTIMATES } from "@/lib/mascot/pictures/no-estimates";
 import { simulationHistogramText } from "./chart-text";
 import { finishDate, formatDay, ITERATIONS, MAX_SPRINTS } from "@/lib/sprints/release-forecast";
@@ -276,7 +276,7 @@ export function ForecastView({
                 value={plan.headline.average === null ? "—" : `${fmt(plan.headline.average)} pts`}
                 hint={
                   plan.headline.count > 0
-                    ? `per ${perSprintText(plan.sample)}, last ${plural(plan.headline.count, "sprint")}`
+                    ? `per ${perSprintText(plan.sample)}, ${lastOf(plan.headline.count, "sprint")}`
                     : undefined
                 }
               />

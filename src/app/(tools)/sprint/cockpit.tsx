@@ -45,7 +45,7 @@ import { points, sprintDayLine, type TileId } from "@/lib/sprints/hub-view";
 import { moveSprintDates } from "@/lib/sprints/move-dates";
 import { updateSeries, updateSprint } from "@/lib/sprints/store";
 import { cadenceCalendar, type CeremonyCadence } from "@/lib/sprints/cadence";
-import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
+import { useCeremonyCadence, type CadenceChange } from "@/lib/sprints/use-ceremony-cadence";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import { AMR_CLOSE_THE_SPRINT } from "@/lib/mascot/pictures/close-the-sprint";
@@ -381,7 +381,7 @@ function CockpitBody({
   now: Date;
   cadence: CeremonyCadence;
   /** Absent in the read-only example. */
-  onCadence?: (patch: Partial<CeremonyCadence>) => void;
+  onCadence?: (change: CadenceChange) => void;
   compact: boolean;
   /** Absent in the read-only example. */
   commands?: CockpitCommands;

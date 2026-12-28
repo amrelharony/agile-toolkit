@@ -7,6 +7,7 @@
 
 import { flipCoin, randomInt, rollDie, type Rng } from "@/lib/utils/random";
 import type { Validation } from "@/lib/utils/form";
+import { typedNumber } from "@/lib/utils/typed-number";
 
 export const DICE_SIDES = [4, 6, 8, 10, 12, 20] as const;
 export type DiceSides = (typeof DICE_SIDES)[number];
@@ -84,7 +85,7 @@ export function validateNumberRange(
       errors[field] = `Enter the ${label} number.`;
       return undefined;
     }
-    const n = Number(text);
+    const n = typedNumber(text);
     if (!Number.isInteger(n)) {
       errors[field] = "Use a whole number.";
       return undefined;

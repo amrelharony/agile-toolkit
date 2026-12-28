@@ -71,6 +71,46 @@ describe("keeping the last minutes for the parking lot", () => {
     expect(ending("What's next")).toEqual(["Check-in", "Options", "What's next", "Parking lot"]);
   });
 
+  it("says so under Minutes when the box holds something it can't read", () => {
+    const onRequest = vi.fn();
+    render(
+      <LiveAnnouncerProvider>
+        <TooltipProvider>
+          <AgendaPlanner
+            agenda={{ goal: "Our sprint retrospective", minutes: 60, segments: [] }}
+            takenNames={[]}
+            namedCount={0}
+            saved={null}
+            onRequest={onRequest}
+            onAccept={vi.fn(() => 1)}
+            onRemove={vi.fn()}
+            onMove={vi.fn()}
+            onClear={vi.fn()}
+            onUndoClear={vi.fn()}
+            onSave={vi.fn()}
+          />
+        </TooltipProvider>
+      </LiveAnnouncerProvider>
+    );
+    const box = screen.getByRole("spinbutton", { name: /^Minutes/ });
+    // The browser gives "" for "5-", as for an emptied box: only its validity tells.
+    const typed = (value: string, badInput: boolean) => {
+      Object.defineProperty(box, "validity", { value: { badInput }, configurable: true });
+      fireEvent.input(box, { target: { value } });
+    };
+    typed("", true);
+    fireEvent.blur(box);
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a whole number from 5 to 480.");
+    expect(box).toHaveAttribute("aria-invalid", "true");
+    // The saved minutes stay.
+    expect(onRequest).not.toHaveBeenCalled();
+    typed("45", false);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // Emptied, it is only asked for by the button.
+    typed("", false);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("offers the switch and suggests the closing segment", () => {
     const onAccept = vi.fn(() => 1);
     render(

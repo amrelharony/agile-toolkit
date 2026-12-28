@@ -7,6 +7,7 @@
 
 import { parseNumber, type Validation } from "@/lib/utils/form";
 import { isoDayNumber } from "@/lib/sprints/calendar";
+import { typedNumber } from "@/lib/utils/typed-number";
 import type { DataEntry, StatusColumn } from "./types";
 import { MAX_COUNT } from "./constants";
 
@@ -84,7 +85,7 @@ export function validateSnapshot(
   for (const c of columns) {
     const err = countError(draft.counts[c.id], c);
     if (err) errors[countField(c.id)] = err;
-    else counts[c.id] = Number(draft.counts[c.id]);
+    else counts[c.id] = typedNumber(draft.counts[c.id]);
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   const note = draft.note.trim();

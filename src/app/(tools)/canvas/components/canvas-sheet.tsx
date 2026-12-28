@@ -31,6 +31,7 @@ import {
 } from "@/lib/whiteboard/keyboard";
 import { BOARD_Z } from "../lib/layers";
 import { useBackdropClose } from "@/hooks/use-backdrop-close";
+import { TOASTS } from "@/hooks/use-focus-trap";
 import { KEYBOARD_PROXY_SELECTOR } from "../hooks/use-edit-on-touch";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useBoardPortalState } from "./board-portal-host";
@@ -606,6 +607,9 @@ export function CanvasSheet({
       const to = e.target;
       if (!box || !(to instanceof Element) || box.contains(to)) return;
       if (to.closest(FOCUS_LEFT_TO)) return;
+      // The keyboard may go to a toast (Alt+T) for its Undo. A tap on one
+      // needs no focus there, and gives it back.
+      if (to.closest(TOASTS) && to.matches(":focus-visible")) return;
       const last = lastFocusedRef.current;
       (last && box.contains(last) ? last : box).focus({ preventScroll: true });
     };

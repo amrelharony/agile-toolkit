@@ -117,6 +117,17 @@ describe("the History page's words", () => {
     expect(screen.getByText("0 events")).toBeInTheDocument();
   });
 
+  it("give an opened row what the event carried in words, never its ids", () => {
+    history.events = [
+      event("retro", "card_added", { cardId: "card_V1StGXR8", text: "Late standups" }),
+    ];
+    render(<HistoryPage />);
+    const row = screen.getByRole("button", { expanded: false, name: /Card Added/ });
+    fireEvent.click(row);
+    const details = document.getElementById(row.getAttribute("aria-controls")!)!;
+    expect(details).toHaveTextContent(/^Text: Late standups$/);
+  });
+
   it("say so when nothing was recorded at all", () => {
     history.events = [];
     render(<HistoryPage />);

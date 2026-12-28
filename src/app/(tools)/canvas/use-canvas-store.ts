@@ -617,8 +617,7 @@ useCanvasStore.subscribe((s) => {
 });
 
 /** The canvas prefs another device takes (applyCanvasSnapshot reads them). */
-export function canvasSnapshot() {
-  const s = useCanvasStore.getState();
+export function canvasSnapshot(s: CanvasUiState = useCanvasStore.getState()) {
   return {
     activeBoardId: s.activeBoardId,
     camera: s.camera,
@@ -674,12 +673,14 @@ if (typeof window !== "undefined") {
   void import("@/lib/sync/register").then(({ registerBlobStore }) => {
     registerBlobStore({
       storeKey: "agile-toolkit:canvas",
-      getSnapshot: canvasSnapshot,
+      getSnapshot: () => canvasSnapshot(),
       setSnapshot: applyCanvasSnapshot,
       subscribe: (onChange) =>
         useCanvasStore.subscribe((curr, prev) => {
           // Bookmarks another tab saved go up from there.
-          if (canvasPrefsChanged(curr, prev) && !otherTabs.applying) onChange();
+          if (canvasPrefsChanged(curr, prev) && !otherTabs.applying) {
+            onChange(() => canvasSnapshot(prev));
+          }
         }),
     });
   });

@@ -53,6 +53,8 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { TOOL_LIST_MAX, TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { sameStored } from "@/lib/utils/put-back";
+import { keepTyped, replaceTyped, type TypedForm } from "@/lib/utils/replace-typed";
 import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { CountsFields } from "./counts-fields";
@@ -70,6 +72,7 @@ import {
   planForHypothesis,
   readHypothesisParam,
   validateDetails,
+  type CalculatorForms,
   type DetailsDraft,
   type DetailsField,
   type DetailsValues,
@@ -97,6 +100,28 @@ function withDetails(base: AbTest, d: DetailsValues): AbTest {
   }
   return next;
 }
+
+/** All the calculator's forms hold, and what they were filled from: for New test, Open and their Undo. */
+interface HeldForms {
+  forms: CalculatorForms;
+  id: string | null;
+  base: FormsBase | null;
+  start: CalculatorForms;
+}
+
+const emptyForms = (): CalculatorForms => ({
+  plan: emptyPlanDraft(),
+  counts: emptyCountsDraft(),
+  details: emptyDetailsDraft(),
+});
+
+/** A test that isn't saved yet, its forms filled with `forms`. */
+const newForms = (forms = emptyForms()): HeldForms => ({
+  forms,
+  id: null,
+  base: null,
+  start: forms,
+});
 
 /**
  * Days stamped as a test moves on: started when it runs, ended when it is
@@ -157,6 +182,8 @@ export function AbCalculatorClient() {
   const [pendingHypothesis, setPendingHypothesis] = useState<string | null>(null);
   // What the open test's forms were filled from (see the effect below saveAll).
   const base = useRef<FormsBase | null>(null);
+  // What a test that isn't saved yet was started from.
+  const start = useRef(emptyForms());
   const calcRef = useRef<HTMLDivElement>(null);
   const newRef = useRef<HTMLButtonElement>(null);
 
@@ -190,24 +217,37 @@ export function AbCalculatorClient() {
 
   /* ── The calculator ──────────────────────────────────────────────── */
 
-  function startNew() {
-    setPlan(emptyPlanDraft());
-    setCounts(emptyCountsDraft());
-    details.reset(emptyDetailsDraft());
-    setEditingId(null);
-    setTried(false);
-  }
+  // An Undo is pressed long after its render: it needs the forms of that moment.
+  const now = useRef({ forms: { plan, counts, details: details.draft }, id: editingId });
+  now.current = { forms: { plan, counts, details: details.draft }, id: editingId };
+
+  const form: TypedForm<HeldForms> = {
+    read: () => ({ ...now.current, base: base.current, start: start.current }),
+    unsaved: () => {
+      const { forms, id } = now.current;
+      // The numbers of a test that was deleted are an unsaved plan again.
+      const saved = id !== null && findTest(id) ? base.current?.typed : undefined;
+      return !sameStored(forms, saved ?? start.current);
+    },
+    show: (held) => {
+      base.current = held.base;
+      start.current = held.start;
+      setPlan(held.forms.plan);
+      setCounts(held.forms.counts);
+      details.reset(held.forms.details);
+      setEditingId(held.id);
+      setTried(false);
+      requestAnimationFrame(() => calcRef.current?.querySelector<HTMLElement>("input")?.focus());
+    },
+  };
+
+  const startNew = () => replaceTyped(form, newForms(), "Started a new test");
 
   function open(t: AbTest) {
     const forms = formsFrom(t);
-    base.current = { stored: forms, typed: forms };
-    setPlan(forms.plan);
-    setCounts(forms.counts);
-    details.reset(forms.details);
-    setEditingId(t.id);
-    setTried(false);
+    const held = { ...newForms(), forms, id: t.id, base: { stored: forms, typed: forms } };
+    replaceTyped(form, held, `Opened “${t.name}”`);
     announce(`Opened “${t.name}” in the calculator`);
-    requestAnimationFrame(() => calcRef.current?.querySelector<HTMLElement>("input")?.focus());
   }
 
   function saveAll(values: DetailsValues) {
@@ -320,14 +360,10 @@ export function AbCalculatorClient() {
       announce("That hypothesis isn't in the Hypothesis Tracker any more.");
       return;
     }
-    const start = planForHypothesis(h);
-    setPlan(start.plan);
-    setCounts(emptyCountsDraft());
-    details.reset(start.details);
-    setEditingId(null);
-    setTried(false);
-    announce(`A new plan for “${start.details.name}”`);
-    requestAnimationFrame(() => calcRef.current?.querySelector<HTMLElement>("input")?.focus());
+    const forms = { ...emptyForms(), ...planForHypothesis(h) };
+    const label = `A new plan for “${forms.details.name}”`;
+    replaceTyped(form, newForms(forms), label);
+    announce(label);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link, when the workspace is in
   }, [pendingHypothesis, hydrated, hypotheses]);
 
@@ -475,6 +511,7 @@ export function AbCalculatorClient() {
     const neighbour = tests[at + 1] ?? tests[at - 1];
     let snapshot: AbTest | null = null;
     const label = `Deleted “${t.name}”`;
+    const opened = editingId === t.id ? start.current : null;
     undoable({
       label,
       apply: () => {
@@ -483,6 +520,8 @@ export function AbCalculatorClient() {
       },
       revert: () => {
         if (snapshot) saveTest(snapshot);
+        // Still in the calculator: a save goes to it again, not to a second test.
+        if (opened && opened === start.current && now.current.id === null) setEditingId(t.id);
         focusTest(t.id);
       },
     });
@@ -497,6 +536,8 @@ export function AbCalculatorClient() {
   const loadExample = () => buildExample(today).forEach(saveTest);
   const clearExample = () => {
     let removed: AbTest[] = [];
+    const opened = editingId !== null && isExampleId(editingId);
+    const typedBack = opened ? keepTyped(form) : null;
     undoable({
       label: "Cleared the example",
       apply: () => {
@@ -505,9 +546,12 @@ export function AbCalculatorClient() {
           .map((t) => removeTest(t.id))
           .filter((t): t is AbTest => t !== null);
       },
-      revert: () => removed.forEach(saveTest),
+      revert: () => {
+        removed.forEach(saveTest);
+        typedBack?.();
+      },
     });
-    if (editingId && isExampleId(editingId)) startNew();
+    if (opened) form.show(newForms());
     focusTest(null, newRef.current);
   };
 

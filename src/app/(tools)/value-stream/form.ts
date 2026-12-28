@@ -6,6 +6,7 @@
 
 import { parseNumber, requiredErrors, type Validation } from "@/lib/utils/form";
 import type { ValueStreamStage } from "@/lib/stores/workspace-types";
+import { typedNumber } from "@/lib/utils/typed-number";
 
 /** Longest stage name the form accepts. */
 export const STAGE_NAME_MAX = 80;
@@ -69,12 +70,12 @@ export function validateStage(draft: StageDraft): Validation<StageValues, Field>
   if (process) errors.processTime = process;
   if (lead) {
     errors.leadTime = lead;
-  } else if (Number(draft.leadTime) === 0) {
+  } else if (typedNumber(draft.leadTime) === 0) {
     errors.leadTime = "A stage takes some time: enter more than 0.";
   }
   if (accuracy) errors.completeAccurate = accuracy;
   if (!errors.processTime && !errors.leadTime) {
-    const over = processOverLead(Number(draft.processTime), Number(draft.leadTime));
+    const over = processOverLead(typedNumber(draft.processTime), typedNumber(draft.leadTime));
     if (over) errors.processTime = over;
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
@@ -83,9 +84,9 @@ export function validateStage(draft: StageDraft): Validation<StageValues, Field>
     ok: true,
     values: {
       name: draft.name.trim().slice(0, STAGE_NAME_MAX),
-      processTime: Number(draft.processTime),
-      leadTime: Number(draft.leadTime),
-      completeAccurate: Number(draft.completeAccurate),
+      processTime: typedNumber(draft.processTime),
+      leadTime: typedNumber(draft.leadTime),
+      completeAccurate: typedNumber(draft.completeAccurate),
       ...(description ? { description } : {}),
     },
   };
@@ -104,7 +105,7 @@ export function editError(
   if (field === "completeAccurate") return accuracyError(raw);
   const err = timeError(raw, field === "processTime" ? "process time" : "lead time");
   if (err) return err;
-  const n = Number(raw);
+  const n = typedNumber(raw);
   if (field === "leadTime" && n === 0) return "A stage takes some time: enter more than 0.";
   return field === "processTime"
     ? processOverLead(n, stage.leadTime)

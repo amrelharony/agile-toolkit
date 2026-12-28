@@ -13,6 +13,7 @@ import { useTypedDraft } from "@/hooks/use-typed-draft";
 import type { WeightedCriterion, WeightedOption } from "@/lib/stores/workspace-types";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { cn } from "@/lib/utils";
+import { typedNumber } from "@/lib/utils/typed-number";
 import {
   NOTE_MAX,
   OPTION_NAME_MAX,
@@ -92,7 +93,7 @@ function ScoreCell({
       return;
     }
     onReject(null);
-    onCommit(raw === "" ? null : Number(raw));
+    onCommit(raw === "" ? null : typedNumber(raw));
   };
 
   return (

@@ -9,10 +9,9 @@
 
 import { generateVelocityPrompts } from "@/lib/ai-prompts/velocity";
 import type { PromptDefinition } from "@/lib/ai-prompts/types";
+import { lastOf } from "@/lib/charts/chart-text";
 import { fmt } from "@/lib/sprints/hub-view";
 import { noVelocityReason, type Velocity } from "@/lib/sprints/metrics";
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export interface VelocityPromptStats {
   /** The shared velocity (the Velocity tile). */
@@ -33,10 +32,10 @@ export function velocityStatsLines(stats: VelocityPromptStats): string[] {
   return [
     velocity.average === null
       ? `Velocity: not known. ${noVelocityReason(velocity)}.`
-      : `Velocity: ${fmt(velocity.average)} pts/sprint (the last ${plural(velocity.count, "finished sprint")})`,
+      : `Velocity: ${fmt(velocity.average)} pts/sprint (the ${lastOf(velocity.count, "finished sprint")})`,
     sayDo.count === 0 || sayDo.pct === null
       ? "Met the commitment (90–110% of it): no finished sprint had a commitment"
-      : `Met the commitment (90–110% of it): ${sayDo.met} of the last ${plural(sayDo.count, "sprint")} with a commitment (${sayDo.pct}%)`,
+      : `Met the commitment (90–110% of it): ${sayDo.met} of ${sayDo.count === 1 ? "1 sprint" : `the last ${sayDo.count} sprints`} with a commitment (${sayDo.pct}%)`,
     spread === null
       ? "Standard deviation: not enough finished sprints yet"
       : `Standard deviation: ${fmt(spread)} pts${spreadAt ? ` (each sprint ${spreadAt})` : ""}`,

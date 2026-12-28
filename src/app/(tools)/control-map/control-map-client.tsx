@@ -9,9 +9,12 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { useInlineEdit } from "@/components/shared/inline-item-editor";
+import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,11 +27,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Trash2, ShieldCheck, X, Link as LinkIcon, FileCheck } from "lucide-react";
+import { Plus, Pencil, Trash2, ShieldCheck, X, Link as LinkIcon, FileCheck } from "lucide-react";
 import { generateControlMapPrompts } from "@/lib/ai-prompts/control-map";
 import { evidenceLink } from "@/lib/control-map/evidence-link";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CONTROL_MAP_ACTIONS } from "@/lib/history/event-actions";
+import { hasErrors, requiredErrors, type Validation } from "@/lib/utils/form";
 import { putBackList } from "@/lib/utils/put-back-list";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { AMR_CONTROL_MAP } from "@/lib/mascot/pictures/control-map";
@@ -165,6 +169,90 @@ function StoredLink({ url }: { url: string }) {
   );
 }
 
+/* ── What a control is: its ID, framework and title ─────────────────────── */
+
+/** What to say under an empty box, in the add form and in the row's. */
+const NEEDED = { controlId: "Enter the control ID.", title: "Enter a title." };
+
+type ControlBasics = Pick<Control, "controlId" | "framework" | "title">;
+
+function validateBasics(d: ControlBasics): Validation<ControlBasics, keyof typeof NEEDED> {
+  const { framework, ...typed } = d;
+  const errors = requiredErrors(typed, NEEDED);
+  return hasErrors(errors)
+    ? { ok: false, errors }
+    : { ok: true, values: { controlId: d.controlId.trim(), framework, title: d.title.trim() } };
+}
+
+/** Edited in place of the row's first line, with the boxes of "New control". */
+function BasicsEditor({
+  c,
+  onSave,
+  onCancel,
+}: {
+  c: Control;
+  onSave: (next: ControlBasics) => void;
+  onCancel: () => void;
+}) {
+  const form = useItemForm<ControlBasics, ControlBasics, keyof typeof NEEDED>({
+    initial: () => ({ controlId: c.controlId, framework: c.framework, title: c.title }),
+    validate: validateBasics,
+    onSave,
+    resetOnSave: false,
+  });
+  const { draft, update, errors, formRef } = form;
+  useEffect(() => {
+    formRef.current?.querySelector("input")?.focus();
+  }, [formRef]);
+  return (
+    <div role="group" aria-label={`Edit ${c.controlId}`}>
+      <ItemForm form={form} submitLabel="Save" onCancel={onCancel}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <Field label="Control ID" error={errors.controlId} required>
+            {(props) => (
+              <Input
+                {...props}
+                value={draft.controlId}
+                onChange={(e) => update({ controlId: e.target.value })}
+                className="bg-bg border-border font-data"
+              />
+            )}
+          </Field>
+          <Field label="Framework">
+            {(props) => (
+              <Select
+                value={draft.framework}
+                onValueChange={(v) => update({ framework: v as Framework })}
+              >
+                <SelectTrigger {...props} className="bg-bg border-border">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {FRAMEWORK_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </Field>
+          <Field label="Title" error={errors.title} required className="sm:col-span-2">
+            {(props) => (
+              <Input
+                {...props}
+                value={draft.title}
+                onChange={(e) => update({ title: e.target.value })}
+                className="bg-bg border-border"
+              />
+            )}
+          </Field>
+        </div>
+      </ItemForm>
+    </div>
+  );
+}
+
 /* ── Per-control row ────────────────────────────────────────────────────── */
 
 /** Fields to write, or what to write given the control as it is by then. */
@@ -234,49 +322,73 @@ function ControlRow({
 
   const note = statusNote(c);
 
+  const edit = useInlineEdit();
+  const saveBasics = (next: ControlBasics) => {
+    edit.stop({ refocus: true });
+    // Only what was changed: the rest may have been changed elsewhere since.
+    const fields = (["controlId", "framework", "title"] as const).filter((k) => next[k] !== c[k]);
+    if (fields.length === 0) return;
+    update(c.id, Object.fromEntries(fields.map((k) => [k, next[k]])));
+    logUpdate(c.id, fields);
+  };
+
   return (
     <Card className="bg-surface border-border">
       <CardContent className="p-3 space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className="font-data text-xs">
-            {FRAMEWORK_LABEL[c.framework]}
-          </Badge>
-          <span className="min-w-0 font-data text-text text-sm">{c.controlId}</span>
-          <span className="text-text font-medium text-sm flex-1 basis-40 min-w-0 [overflow-wrap:anywhere]">
-            {c.title}
-          </span>
-          <Select
-            value={c.status}
-            onValueChange={(v) => {
-              update(c.id, { status: v as Status });
-              logUpdate(c.id, ["status"]);
-            }}
-          >
-            <SelectTrigger
-              className="h-8 w-36 bg-bg border-border text-xs capitalize"
-              aria-label={`Status for ${c.controlId}`}
+        {edit.editing ? (
+          <BasicsEditor c={c} onSave={saveBasics} onCancel={() => edit.stop({ refocus: true })} />
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline" className="font-data text-xs">
+              {FRAMEWORK_LABEL[c.framework]}
+            </Badge>
+            <span className="min-w-0 font-data text-text text-sm">{c.controlId}</span>
+            <span className="text-text font-medium text-sm flex-1 basis-40 min-w-0 [overflow-wrap:anywhere]">
+              {c.title}
+            </span>
+            <Select
+              value={c.status}
+              onValueChange={(v) => {
+                update(c.id, { status: v as Status });
+                logUpdate(c.id, ["status"]);
+              }}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {STATUS_OPTIONS.map((s) => (
-                <SelectItem key={s.value} value={s.value}>
-                  {s.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            variant="ghost"
-            size="sm"
-            data-remove-control
-            onClick={() => remove(c.id)}
-            className="text-sub hover:text-danger"
-            aria-label={`Remove ${c.controlId}`}
-          >
-            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-          </Button>
-        </div>
+              <SelectTrigger
+                className="h-8 w-36 bg-bg border-border text-xs capitalize"
+                aria-label={`Status for ${c.controlId}`}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STATUS_OPTIONS.map((s) => (
+                  <SelectItem key={s.value} value={s.value}>
+                    {s.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              ref={edit.triggerRef}
+              variant="ghost"
+              size="sm"
+              onClick={edit.start}
+              className="text-sub hover:text-text min-touch-coarse"
+              aria-label={`Edit ${c.controlId}`}
+            >
+              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              data-remove-control
+              onClick={() => remove(c.id)}
+              className="text-sub hover:text-danger"
+              aria-label={`Remove ${c.controlId}`}
+            >
+              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+            </Button>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-[160px_1fr] gap-2">
           <Input
@@ -376,11 +488,7 @@ export function ControlMapClient() {
 
   const formRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const needs = useRequiredBoxes(
-    formRef,
-    { controlId, title },
-    { controlId: "Enter the control ID.", title: "Enter a title." }
-  );
+  const needs = useRequiredBoxes(formRef, { controlId, title }, NEEDED);
 
   const addControl = () => {
     if (!needs.filled()) return;

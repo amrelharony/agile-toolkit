@@ -3,7 +3,8 @@
  * same places.
  *
  * What it doesn't take, and why:
- * - The comments, and the votes on the stickies: they are about the original.
+ * - The comments, the votes on the stickies and those in a vote: they are
+ *   about the original. A vote starts again, as one from a template does.
  * - The session (its owner, its settings): whoever runs the copy starts one.
  * - A teammate's private notes (lib/whiteboard/private-writing): not the
  *   copier's to read, so not theirs to copy.
@@ -59,6 +60,11 @@ export function copyOfBoard(
       if (!fromId || !toId) return [];
       next.fromId = fromId;
       next.toId = toId;
+    }
+    if (next.type === "voting") {
+      next.votes = {};
+      next.revealed = false;
+      delete next.round;
     }
     return [next];
   });

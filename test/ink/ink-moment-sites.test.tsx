@@ -164,6 +164,7 @@ function objective(keyResults: KeyResult[]) {
           onDeleteKr: () => {},
           onCheckIn: () => {},
           onRemoveCheckIn: () => {},
+          onFormOpen: () => {},
         }}
       />
     </TooltipProvider>

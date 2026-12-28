@@ -676,7 +676,7 @@ describe("overall, verdict and export", () => {
       today: TODAY,
     });
     expect(ones).toContain(
-      "Windows: predictability over the latest 1 pointed sprint; standup blockers from the last 1 day; cycle time over work finished in the last 1 day."
+      "Windows: predictability over the latest pointed sprint; standup blockers from the last day; cycle time over work finished in the last day."
     );
     // The old summary hard-coded "(target: 80%)".
     expect(md).not.toContain("target: 80%");

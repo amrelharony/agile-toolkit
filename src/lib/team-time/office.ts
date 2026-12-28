@@ -26,7 +26,7 @@ export interface OfficeGroup {
   people: string[];
   /** Who is in on each weekday (0 Sunday to 6 Saturday), by id. */
   inOn: string[][];
-  /** The day(s) the most people are in, the week's first working day first. Empty when nobody is. */
+  /** The day(s) the most people are in, the week's first working day first. Empty when no two share one. */
   anchorDays: number[];
   /** People in on some day who never share one, at most NEVER_MEET_MAX pairs. */
   neverMeet: [string, string][];
@@ -83,7 +83,7 @@ export function officeGroups(people: readonly Person[]): OfficeGroup[] {
     const start = weekStart(g.members.flatMap((p) => p.workingDays));
     const most = Math.max(...inOn.map((ids) => ids.length));
     const anchorDays =
-      most > 0
+      most > 1
         ? Array.from({ length: 7 }, (_, i) => (start + i) % 7).filter(
             (d) => inOn[d].length === most
           )

@@ -36,6 +36,7 @@
  */
 
 import { headerKey, parseCsvRows, sniffDelimiter, type CsvDelimiter } from "@/lib/utils/csv";
+import { cellNumberText } from "@/lib/utils/typed-number";
 
 /** Rows read from one export; split a bigger one. */
 export const JIRA_CSV_MAX_ROWS = 1000;
@@ -186,15 +187,16 @@ function filledLength(cells: readonly string[]): number {
 }
 
 /**
- * Story points as written: blank is none, a number 0 or more (a decimal
- * comma too). A run of digits too long for a number (Infinity, which JSON
- * would save as null) is refused like any other cell that isn't one.
+ * Story points as written: blank is none, a number 0 or more, read as in
+ * the text boxes ("2,5", "1,200") as the file's delimiter allows. A run of digits too long for a number
+ * (Infinity, which JSON would save as null) is refused like any other cell
+ * that isn't one.
  */
-function readPoints(raw: string): number | undefined | null {
-  const text = raw.trim();
+function readPoints(raw: string, delimiter: CsvDelimiter): number | undefined | null {
+  const text = cellNumberText(raw, delimiter);
   if (!text) return undefined;
-  if (!/^\d+(?:[.,]\d+)?$/.test(text)) return null;
-  const points = Number(text.replace(",", "."));
+  if (!/^\d+(?:\.\d+)?$/.test(text)) return null;
+  const points = Number(text);
   return Number.isFinite(points) ? points : null;
 }
 
@@ -292,7 +294,7 @@ export function readJiraCsv(text: string): JiraCsvRead {
       continue;
     }
     const pointsCells = all(cells, "points").filter((c) => c.trim());
-    const points = pointsCells.length > 0 ? readPoints(pointsCells[0]) : undefined;
+    const points = pointsCells.length > 0 ? readPoints(pointsCells[0], delimiter) : undefined;
     if (points === null) {
       refuse(`the story points “${pointsCells[0].trim()}” aren't a number, 0 or more`);
       continue;

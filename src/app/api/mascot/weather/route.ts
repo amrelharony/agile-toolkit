@@ -4,9 +4,9 @@
  * which is always the case in local dev unless `?at=lat,lon` is given.
  *
  * Reachable without a session through an exact-match middleware bypass. It
- * reads only the geolocation headers a host may add (Vercel did; a plain
- * server adds none, so there it answers 204), rounds them to about 11 km, and
- * answers with the weather alone, never the place. See weather-server.ts.
+ * reads only the geolocation headers a host may add (the live server's nginx
+ * does, as Vercel did; with none it answers 204), rounds them to about 11 km,
+ * and answers with the weather alone, never the place. See weather-server.ts.
  */
 
 import type { NextRequest } from "next/server";

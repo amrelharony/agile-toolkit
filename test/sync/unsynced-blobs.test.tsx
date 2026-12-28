@@ -10,6 +10,7 @@ import {
   mergeBlobPayloads,
   recordUnsyncedBlob,
 } from "@/lib/sync/unsynced-blobs";
+import { stateWrites } from "./state-writes";
 
 /**
  * Blob-synced tools (usePersisted) edited while sync was off — the owner
@@ -23,7 +24,7 @@ import {
 type Row = { payload: unknown; updated_at: string; client_id: string };
 
 function fakeSupabase(rows: Record<string, Row>) {
-  const upserts: Array<{ store_key: string; payload: unknown }> = [];
+  const pushes: Array<{ store_key: string; payload: unknown }> = [];
   const selects: string[] = [];
   const client = {
     from: (table: string) => {
@@ -39,22 +40,14 @@ function fakeSupabase(rows: Record<string, Row>) {
           selects.push(filters.store_key);
           return { data: rows[filters.store_key] ?? null, error: null };
         },
-        upsert: (row: { store_key: string; payload: unknown }) => {
-          upserts.push({ store_key: row.store_key, payload: row.payload });
-          rows[row.store_key] = {
-            payload: row.payload,
-            updated_at: "2026-10-13T12:00:00.000Z",
-            client_id: "me",
-          };
-          return {
-            select: () => ({
-              single: async () => ({
-                data: { updated_at: "2026-10-13T12:00:00.000Z" },
-                error: null,
-              }),
-            }),
-          };
-        },
+        ...stateWrites({
+          read: (key) => rows[key],
+          save: ({ store_key, payload }) => {
+            pushes.push({ store_key, payload });
+            rows[store_key] = { payload, updated_at: "2026-10-13T12:00:00.000Z", client_id: "me" };
+            return rows[store_key].updated_at;
+          },
+        }),
       };
       return query;
     },
@@ -65,7 +58,7 @@ function fakeSupabase(rows: Record<string, Row>) {
       return ch;
     },
   };
-  return { client: client as unknown as SupabaseClient, upserts, selects };
+  return { client: client as unknown as SupabaseClient, pushes, selects };
 }
 
 type Item = { id: string; title: string };
@@ -142,7 +135,7 @@ describe("blob tools edited while sync was off", () => {
     render(<Tool storeKey={key} />);
     await waitFor(() => expect(current?.value).toHaveLength(2));
 
-    const { client, upserts } = fakeSupabase({
+    const { client, pushes } = fakeSupabase({
       [key]: {
         payload: [item("cloud-1"), item("other-device")],
         updated_at: "2026-10-13T10:00:00.000Z",
@@ -158,7 +151,7 @@ describe("blob tools edited while sync was off", () => {
     const merged = [item("cloud-1"), item("signed-out-edit"), item("other-device")];
     await waitFor(() => expect(current?.value).toEqual(merged));
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual(merged);
-    await waitFor(() => expect(upserts).toEqual([{ store_key: key, payload: merged }]));
+    await waitFor(() => expect(pushes).toEqual([{ store_key: key, payload: merged }]));
     // Pushed: the record is gone.
     await waitFor(() => expect(localStorage.getItem(UNSYNCED_BLOBS_KEY)).toBeNull());
   });
@@ -171,7 +164,7 @@ describe("blob tools edited while sync was off", () => {
     expect(JSON.parse(localStorage.getItem(UNSYNCED_BLOBS_KEY)!)).toEqual([key]);
     expect(hasUnsyncedBlobData()).toBe(true);
 
-    const { client, upserts, selects } = fakeSupabase({
+    const { client, pushes, selects } = fakeSupabase({
       [key]: {
         payload: [item("owner-1"), item("owner-2")],
         updated_at: "2026-10-13T10:00:00.000Z",
@@ -186,8 +179,34 @@ describe("blob tools edited while sync was off", () => {
     // The cloud row was read, not blindly overwritten.
     expect(selects).toContain(key);
     const merged = [item("visitor-row"), item("owner-1"), item("owner-2")];
-    await waitFor(() => expect(upserts).toEqual([{ store_key: key, payload: merged }]));
+    await waitFor(() => expect(pushes).toEqual([{ store_key: key, payload: merged }]));
     expect(current?.value).toEqual(merged);
+  });
+
+  it("merges from the copy it was made to: what was only older here is the cloud's", async () => {
+    // Loading any tool's page writes to a list of recent tools before the
+    // owner check has answered: a star taken off elsewhere came back.
+    const key = freshKey();
+    localStorage.setItem(key, JSON.stringify([item("a"), item("b")]));
+    render(<Tool storeKey={key} />);
+    await waitFor(() => expect(current?.value).toEqual([item("a"), item("b")]));
+    act(() => current!.set([item("a"), item("b"), item("new")]));
+
+    const { client, pushes } = fakeSupabase({
+      [key]: {
+        payload: [item("a", "a, elsewhere")],
+        updated_at: "2026-10-13T10:00:00.000Z",
+        client_id: "other",
+      },
+    });
+    await act(async () => {
+      await syncEngine.start(client, "owner-1");
+      await syncEngine.flushAllNow();
+    });
+    const merged = [item("a", "a, elsewhere"), item("new")];
+    await waitFor(() => expect(pushes).toEqual([{ store_key: key, payload: merged }]));
+    expect(current?.value).toEqual(merged);
+    expect(Object.keys(localStorage).filter((k) => k.includes("sync:un"))).toEqual([]);
   });
 
   it("still takes the cloud row on a plain load with no signed-out edits", async () => {
@@ -196,7 +215,7 @@ describe("blob tools edited while sync was off", () => {
     render(<Tool storeKey={key} />);
     await waitFor(() => expect(current?.value).toEqual([item("stale")]));
 
-    const { client, upserts } = fakeSupabase({
+    const { client, pushes } = fakeSupabase({
       [key]: {
         payload: [item("fresh")],
         updated_at: "2026-10-13T10:00:00.000Z",
@@ -208,7 +227,7 @@ describe("blob tools edited while sync was off", () => {
       await syncEngine.flushAllNow();
     });
     await waitFor(() => expect(current?.value).toEqual([item("fresh")]));
-    expect(upserts).toEqual([]);
+    expect(pushes).toEqual([]);
   });
 
   it("does not record edits while sync is running", async () => {

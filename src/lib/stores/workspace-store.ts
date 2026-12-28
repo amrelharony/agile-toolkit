@@ -2871,15 +2871,16 @@ if (typeof window !== "undefined") {
       /** null = unassessed. */
       maturityLevel?: number | null;
     }
+    // An unassessed team is sent as null, not left out: JSON drops an
+    // undefined key, so clearing the level (the Maturity tool removing
+    // its last assessment) never reached other devices or the agents.
+    const scalarsOf = (s: Partial<Workspace>): WorkspaceScalars => ({
+      teamName: s.teamName,
+      maturityLevel: s.maturityLevel ?? null,
+    });
     registerBlobStore({
       storeKey: "agile-toolkit:workspace:scalars",
-      getSnapshot: (): WorkspaceScalars => {
-        const s = registry.getState();
-        // An unassessed team is sent as null, not left out: JSON drops an
-        // undefined key, so clearing the level (the Maturity tool removing
-        // its last assessment) never reached other devices or the agents.
-        return { teamName: s.teamName, maturityLevel: s.maturityLevel ?? null };
-      },
+      getSnapshot: () => scalarsOf(registry.getState()),
       setSnapshot: (next) => {
         // R12-fix: apply only keys PRESENT in the blob. The server-side
         // serverPatchWorkspaceBlob (MCP set_team_name / set_maturity_level)
@@ -2901,17 +2902,14 @@ if (typeof window !== "undefined") {
       subscribe: (onChange) =>
         registry.subscribe((curr, prev) => {
           if (curr.teamName !== prev.teamName || curr.maturityLevel !== prev.maturityLevel) {
-            onChange();
+            onChange(() => scalarsOf(prev));
           }
         }),
       // In a backup they are part of the workspace: what getSnapshot sends
       // once the restored copy has loaded.
       fromBackup: {
         key: WORKSPACE_STORAGE_KEY,
-        read: (stored): WorkspaceScalars => {
-          const s = backedUpWorkspace(stored) as Partial<Workspace>;
-          return { teamName: s.teamName, maturityLevel: s.maturityLevel ?? null };
-        },
+        read: (stored) => scalarsOf(backedUpWorkspace(stored) as Partial<Workspace>),
       },
     });
   });

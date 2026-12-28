@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
-import { X, Sparkles, Search } from "lucide-react";
+import { Pencil, Search, Sparkles, Trash2, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
 import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
@@ -25,6 +27,8 @@ import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import type { ObjectAuthor } from "@/lib/whiteboard/object-author";
 import type { Rect } from "@/lib/geometry/bbox";
 import { cn } from "@/lib/utils";
+import { focusBeside } from "@/lib/utils/focus-soon";
+import { removeWithUndo } from "@/lib/utils/undoable";
 import {
   isLiveContainer,
   liveChildrenOf,
@@ -178,6 +182,105 @@ function savedTemplateObjects(
     .filter((x): x is WhiteboardObject => x !== null);
 }
 
+/** As long as Save as template lets a name be (share-modal). */
+const NAME_MAX = 80;
+
+/**
+ * Renames a saved template, and nothing else of it: read as it is now, as
+ * another tab may have changed it. One deleted there stays deleted.
+ */
+function renameSaved(id: string, name: string) {
+  const ws = useWorkspaceStore.getState();
+  const saved = (ws.whiteboardSavedTemplates ?? []).find((t) => t.id === id);
+  if (saved) ws.upsertWhiteboardSavedTemplate({ ...saved, name });
+}
+
+/** Deletes a saved template, with Undo. Boards made from it keep what it gave them. */
+function deleteSaved({ id, name }: WhiteboardSavedTemplate) {
+  removeWithUndo<WhiteboardSavedTemplate>({
+    label: `Deleted “${name}”`,
+    update: (fn) =>
+      useWorkspaceStore.setState((s) => ({
+        whiteboardSavedTemplates: fn(s.whiteboardSavedTemplates ?? []),
+      })),
+    match: (t) => t.id === id,
+  });
+}
+
+/**
+ * A saved template's card (`children`, the button that adds it) with its
+ * Rename and Delete at its foot. Renaming turns the name into a field.
+ */
+function SavedCard({
+  template,
+  children,
+}: {
+  template: WhiteboardSavedTemplate;
+  children: ReactNode;
+}) {
+  const { editing, start, stop, triggerRef } = useInlineEdit();
+  const cardRef = useRef<HTMLDivElement>(null);
+  const remove = () => {
+    // Focus goes to the card beside it, or, with its section gone too, to the
+    // last control above it (the category picker, for Custom's last one).
+    const above = cardRef.current?.closest("section")?.previousElementSibling;
+    focusBeside(cardRef.current, () => {
+      const controls = above?.querySelectorAll<HTMLElement>("button, select");
+      return controls?.[controls.length - 1];
+    });
+    deleteSaved(template);
+  };
+  if (editing) {
+    return (
+      <div className="flex flex-col gap-2 rounded-lg border border-accent/40 bg-surface-deep p-3 compact-board:p-2">
+        <TemplateThumbnail objects={template.objects} className="w-full h-24 shrink-0" />
+        <InlineItemEditor
+          label="Rename template"
+          titleLabel="Template name"
+          title={template.name}
+          // A longer one from before isn't cut by opening it.
+          titleMaxLength={Math.max(NAME_MAX, template.name.length)}
+          // 44 px tall for a finger.
+          className="pointer-coarse:[&_textarea]:py-2.5"
+          onDone={(next, opts) => {
+            if (next) renameSaved(template.id, next.title);
+            stop(opts);
+          }}
+        />
+      </div>
+    );
+  }
+  return (
+    <div ref={cardRef} className="relative grid">
+      {children}
+      <div className="absolute bottom-1 right-1 flex">
+        <Button
+          ref={triggerRef}
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={start}
+          aria-label={`Rename ${template.name}`}
+          title="Rename"
+          className="text-sub"
+        >
+          <Pencil aria-hidden="true" />
+        </Button>
+        <Button
+          type="button"
+          variant="danger-ghost"
+          size="icon"
+          onClick={remove}
+          aria-label={`Delete ${template.name}`}
+          title="Delete"
+        >
+          <Trash2 aria-hidden="true" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /** A phone's category filter: a line of 44 px chips, scrolled sideways, in place of the menu. */
 function CategoryChips({
   value,
@@ -186,7 +289,7 @@ function CategoryChips({
 }: {
   value: Filter;
   onPick: (f: Filter) => void;
-  /** The team has saved templates. */
+  /** The team has saved templates, or deleted its last with Custom picked. */
   custom: boolean;
 }) {
   const chips: { id: Filter; label: string }[] = [
@@ -223,7 +326,8 @@ function CategoryChips({
 /**
  * The template gallery: the built-in templates by category (Retro,
  * Planning, Refinement, Discovery, Diagrams), each with a thumbnail drawn
- * from what it builds, the team's saved templates, and the live boards.
+ * from what it builds, the team's saved templates, and the live boards. A
+ * saved one can be renamed, and deleted with Undo.
  *
  * Applying one adds it beside what the board already has (livePlacement,
  * as a live board goes), as one step Cmd+Z takes back, with an
@@ -481,7 +585,7 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
           <CategoryChips
             value={filter}
             onPick={setFilter}
-            custom={(counts.get("custom") ?? 0) > 0}
+            custom={filter === "custom" || (counts.get("custom") ?? 0) > 0}
           />
         )}
       </div>
@@ -516,7 +620,7 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
             >
               {section.entries.map((t) => {
                 const descId = `${cardId}-${section.id}-${t.id}`;
-                return (
+                const card = (
                   <button
                     key={t.id}
                     type="button"
@@ -525,7 +629,11 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
                     aria-describedby={descId}
                     // The whole description on hover, past its clamp.
                     title={t.description}
-                    className="text-left border border-border rounded-lg p-3 min-h-11 bg-surface-deep hover:border-accent/40 hover:bg-accent/5 transition-colors flex flex-col gap-2 compact-board:p-2"
+                    className={cn(
+                      "text-left border border-border rounded-lg p-3 min-h-11 bg-surface-deep hover:border-accent/40 hover:bg-accent/5 transition-colors flex flex-col gap-2 compact-board:p-2",
+                      // Room for its Rename and Delete.
+                      t.saved && "pb-12 compact-board:pb-12"
+                    )}
                   >
                     <TemplateThumbnail
                       objects={t.def ? templatePreview(t.def) : (t.saved?.objects ?? [])}
@@ -550,6 +658,13 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
                       </span>
                     </span>
                   </button>
+                );
+                return t.saved ? (
+                  <SavedCard key={t.id} template={t.saved}>
+                    {card}
+                  </SavedCard>
+                ) : (
+                  card
                 );
               })}
             </div>

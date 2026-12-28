@@ -175,10 +175,13 @@ function SelectionHandlesImpl({
 
       {/* Rotation handle — circle anchored rotateOffset px (24, or 36 on
           touch) above the top-centre, or below the bottom-centre when the
-          board's top chrome would cover it. Press + drag to rotate every
-          selected object around the union centre. Hold Shift during drag to
-          snap to 15° increments; a finger or a pen is drawn onto a step
-          as it nears one (snapAngle in lib/whiteboard/snap).
+          board's top chrome would cover it. Press + drag to turn every
+          selected object by the same angle, each about its own middle, as
+          the arrow keys do. They don't swing round the selection's middle:
+          ink, lines, votes and kanbans can't turn, and a frame would leave
+          the things in it behind. Hold Shift during drag to snap to 15°
+          increments; a finger or a pen is drawn onto a step as it nears one
+          (snapAngle in lib/whiteboard/snap).
           A11y: role="slider" + aria-valuenow/min/max so screen readers
           announce the current angle. Tab + ←/→/↑/↓ rotate via
           keyboard (Shift+arrow = ±15°). */}

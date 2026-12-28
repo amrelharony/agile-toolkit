@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { jsonbBytes } from "@/lib/utils/json-bytes";
+import { stateWrites } from "./state-writes";
 
 /**
  * A stand-in for the owner's account that refuses what Postgres refuses, and
@@ -64,6 +65,9 @@ export function strictCloud(): StrictCloud {
     client: undefined as never,
   };
   let clock = 0;
+  const stamp = () => new Date(Date.UTC(2026, 0, 1) + ++clock * 1000).toISOString();
+  /** When each `user_state` row was saved. */
+  const saved = new Map<string, string>();
   const from = (table: string) => {
     let answer: { data: unknown; error: unknown } = { data: [], error: null };
     const query: Record<string, unknown> = {
@@ -77,13 +81,25 @@ export function strictCloud(): StrictCloud {
           answer = { data: null, error };
           return query;
         }
-        const updated_at = new Date(Date.UTC(2026, 0, 1) + ++clock * 1000).toISOString();
+        const updated_at = stamp();
         for (const r of rows) {
           cloud.held.set(r.entity_id ?? r.store_key ?? r.client_event_id ?? "", r.payload);
         }
         answer = { data: rows.map((r) => ({ ...r, updated_at })), error: null };
         return query;
       },
+      ...stateWrites({
+        read: (key) => (saved.has(key) ? { updated_at: saved.get(key)! } : null),
+        refuse: (row) => {
+          cloud.writes.push(1);
+          return refusalOf(table, row, cloud.takesColons);
+        },
+        save: ({ store_key, payload }) => {
+          cloud.held.set(store_key, payload);
+          saved.set(store_key, stamp());
+          return saved.get(store_key)!;
+        },
+      }),
       single: async () => ({
         data: Array.isArray(answer.data) ? answer.data[0] : null,
         error: answer.error,

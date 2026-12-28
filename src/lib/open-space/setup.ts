@@ -16,6 +16,7 @@ import {
   type OpenSpaceSlot,
   type OpenSpaceSpace,
 } from "@/lib/stores/workspace-types";
+import { numberText } from "@/lib/utils/typed-number";
 import {
   DEFAULT_SLOTS,
   DEFAULT_SPACE_NAMES,
@@ -174,7 +175,7 @@ export function withSetup(
 
 /** A whole number typed in a field: undefined for blank, NaN for anything else. */
 function wholeOf(raw: string): number | undefined {
-  const t = raw.trim();
+  const t = numberText(raw);
   if (!t) return undefined;
   return /^\d+$/.test(t) ? Number(t) : Number.NaN;
 }

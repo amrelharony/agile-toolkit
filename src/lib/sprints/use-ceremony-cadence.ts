@@ -66,7 +66,12 @@ export function migrateLegacyCadence(): boolean {
   return true;
 }
 
-export function useCeremonyCadence(): [CeremonyCadence, (patch: Partial<CeremonyCadence>) => void] {
+/** What changes: the new values, or how to make them from the cadence as it is by then. */
+export type CadenceChange =
+  | Partial<CeremonyCadence>
+  | ((now: CeremonyCadence) => Partial<CeremonyCadence>);
+
+export function useCeremonyCadence(): [CeremonyCadence, (change: CadenceChange) => void] {
   const doc = useWorkspaceStore(selectCadenceDoc);
   const cadence = useMemo(() => normalizeCadence(doc), [doc]);
 
@@ -82,9 +87,10 @@ export function useCeremonyCadence(): [CeremonyCadence, (patch: Partial<Ceremony
     });
   }, []);
 
-  const update = useCallback((patch: Partial<CeremonyCadence>) => {
+  const update = useCallback((change: CadenceChange) => {
     const state = useWorkspaceStore.getState();
     const current = normalizeCadence(selectCadenceDoc(state));
+    const patch = typeof change === "function" ? change(current) : change;
     state.upsertCeremonyCadence(cadenceDoc(normalizeCadence({ ...current, ...patch })));
   }, []);
 

@@ -163,6 +163,22 @@ function paintPlaceholders(root: HTMLElement): () => void {
   };
 }
 
+/**
+ * The picture html-to-image gives as a data: address, as a file. file-saver
+ * fetches an address before it saves it, which the site's security policy
+ * refuses with an error in the console; a file it saves as it is. No fetch
+ * here either, for the same reason. A picture too large to draw comes back as
+ * an empty address: that fails the export rather than saving a broken file.
+ */
+function pictureFile(dataUrl: string): Blob {
+  const [head, data] = dataUrl.split(";base64,");
+  if (!data) throw new Error("The picture is empty");
+  const binary = atob(data);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: head.replace(/^data:/, "") });
+}
+
 export async function exportToPNG(
   element: HTMLElement,
   filename: string,
@@ -222,7 +238,7 @@ export async function exportToPNG(
       setTimeout(() => reject(new Error("PNG export timed out")), timeoutMs)
     ),
   ]);
-  saveAs(dataUrl, `${sanitizeFilename(filename)}.png`);
+  saveAs(pictureFile(dataUrl), `${sanitizeFilename(filename)}.png`);
   trackExport("png");
 }
 

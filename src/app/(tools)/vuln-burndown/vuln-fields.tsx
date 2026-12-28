@@ -24,6 +24,8 @@ import { plural } from "@/lib/charts/chart-text";
 import { dayNumber } from "@/lib/flow/days";
 import type { Vulnerability, VulnSeverity } from "@/lib/stores/workspace-types";
 import { ageDays, isActive, suggestedSla } from "@/lib/vulns/burndown";
+import { pressedByKeyboard } from "@/lib/utils/focus-soon";
+import { typedNumber } from "@/lib/utils/typed-number";
 
 /**
  * What a vulnerability is called in its toasts and in its row's Status, Edit
@@ -192,7 +194,7 @@ export function VulnEditor({
   const slaInput = useRef<HTMLInputElement>(null);
 
   const resolved = vuln.status === "resolved";
-  const days = Number(sla.trim());
+  const days = typedNumber(sla);
   const slaError =
     sla.trim() && Number.isInteger(days) && days >= 1
       ? null
@@ -277,7 +279,7 @@ export function VulnEditor({
             days={suggested}
             onUse={() => {
               setTypedSla(null);
-              slaInput.current?.focus();
+              if (pressedByKeyboard()) slaInput.current?.focus();
             }}
           />
         )}

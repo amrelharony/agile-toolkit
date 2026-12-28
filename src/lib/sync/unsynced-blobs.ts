@@ -13,9 +13,14 @@
  * visitor's whole value was pushed over the owner's cloud row.
  *
  * With a key recorded here, the adapter's first pull/push of the session
- * reconciles instead: it fetches the cloud row and pushes
- * `mergeBlobPayloads(local, remote)` (see blob-adapter.ts), then the
- * successful push clears the record. When nothing is stored under the key
+ * reconciles instead: it fetches the cloud row, puts the two together and
+ * pushes that (see blob-adapter.ts), then the successful push clears the
+ * record. They are put together from the copy this browser held before the
+ * first of those edits (its UnsentNote): without it, everything only older
+ * here counted as edited here, and an item typed in the second before the
+ * owner check answered put yesterday's copy of all the others over what the
+ * other device had made of them since. A record with no such copy gets
+ * `mergeBlobPayloads(local, remote)`. When nothing is stored under the key
  * any more (a store following this browser's tabs, in step), the edits are
  * gone: the account's row is taken as it is and the record is cleared
  * without a push. Keys live under the `agile-toolkit:`
@@ -27,11 +32,29 @@
  * read only once no page is still trying to send them (blob-adapter.ts), and
  * says no more than that the copy here is ahead of the last one the account
  * took. So over a row this browser sent, that copy goes up as it is, what
- * was deleted included; only another device's row is merged with it.
+ * was deleted included; only another device's row is merged with it. The
+ * copy both had before those edits is kept beside the list when it isn't
+ * big, so the merge can tell what was deleted here from what the other
+ * device added (merge-changes.ts), and with it when they were made.
  */
 
 export const UNSYNCED_BLOBS_KEY = "agile-toolkit:sync:unsynced-blobs";
 export const UNSENT_BLOBS_KEY = "agile-toolkit:sync:unsent-blobs";
+/** Followed by the store key: what is known of its edits on either list (UnsentNote). */
+export const UNSENT_NOTE_PREFIX = "agile-toolkit:sync:unsent-note:";
+/** A longer base isn't kept: the browser's room is for the work itself. */
+const UNSENT_BASE_MAX_CHARS = 256 * 1024;
+
+export interface UnsentNote {
+  /** When the last of the edits was made, or with sync off the first (ms, this device's clock). */
+  at: number;
+  /** The page was left with the push on its way: it may have landed all the same. */
+  maybeSent: boolean;
+  /** JSON of the copy they were made to, the last the account and this browser had in common. */
+  base: string | null;
+  /** When the account saved the row `base` is; null when that isn't known. */
+  row: string | null;
+}
 
 /**
  * UI preferences rather than work: still reconciled, but never a reason to
@@ -93,10 +116,21 @@ function remove(list: string, storeKey: string): void {
     );
 }
 
-/** A local edit to `storeKey` landed while sync wasn't running. */
-export function recordUnsyncedBlob(storeKey: string): void {
+/** On either list: this browser holds edits to the key the account may not have. */
+const isOnRecord = (storeKey: string) => isUnsentBlob(storeKey) || isUnsyncedBlob(storeKey);
+
+/**
+ * A local edit to `storeKey` landed while sync wasn't running. `base` gives
+ * the JSON of the copy the first of them was made to, the one this browser and
+ * the account last had in common (null when it isn't known). It is asked for
+ * only then: a key already on record holds edits from before.
+ */
+export function recordUnsyncedBlob(storeKey: string, base?: () => string | null): void {
   if (typeof window === "undefined") return;
   reconciled.delete(storeKey);
+  if (!isOnRecord(storeKey)) {
+    writeNote(storeKey, { at: Date.now(), maybeSent: false, base: base?.() ?? null, row: null });
+  }
   add(UNSYNCED_BLOBS_KEY, storeKey);
   listeners.forEach((l) => l(storeKey));
 }
@@ -105,23 +139,68 @@ export function recordUnsyncedBlob(storeKey: string): void {
 export function clearUnsyncedBlob(storeKey: string): void {
   if (typeof window === "undefined") return;
   reconciled.delete(storeKey);
+  if (!isOnRecord(storeKey)) return;
   remove(UNSYNCED_BLOBS_KEY, storeKey);
   remove(UNSENT_BLOBS_KEY, storeKey);
+  forgetUnsentNote(storeKey);
 }
 
-/** A push of `storeKey` didn't get through: its edits are in this browser alone. */
-export function recordUnsentBlob(storeKey: string): void {
-  if (typeof window !== "undefined") add(UNSENT_BLOBS_KEY, storeKey);
+function forgetUnsentNote(storeKey: string): void {
+  try {
+    window.localStorage.removeItem(UNSENT_NOTE_PREFIX + storeKey);
+  } catch {
+    /* storage blocked: there is none */
+  }
+}
+
+/**
+ * A push of `storeKey` didn't get through, or the page was left before it
+ * could: its edits are in this browser alone. A note without a base keeps the
+ * one an earlier note had.
+ */
+export function recordUnsentBlob(storeKey: string, note: UnsentNote): void {
+  if (typeof window === "undefined") return;
+  const known = note.base === null && isOnRecord(storeKey) ? unsentNote(storeKey) : null;
+  writeNote(storeKey, known ? { ...note, base: known.base, row: known.row } : note);
+  add(UNSENT_BLOBS_KEY, storeKey);
+}
+
+function writeNote(storeKey: string, note: UnsentNote): void {
+  const base = note.base !== null && note.base.length > UNSENT_BASE_MAX_CHARS ? null : note.base;
+  try {
+    window.localStorage.setItem(UNSENT_NOTE_PREFIX + storeKey, JSON.stringify({ ...note, base }));
+  } catch {
+    // No room: merged without it. An older note would tell of other edits.
+    forgetUnsentNote(storeKey);
+  }
+}
+
+/** What is known of the unsent edits to `storeKey`; null when nothing is. */
+export function unsentNote(storeKey: string): UnsentNote | null {
+  try {
+    const raw = window.localStorage.getItem(UNSENT_NOTE_PREFIX + storeKey);
+    const note = raw === null ? null : (JSON.parse(raw) as Partial<UnsentNote> | null);
+    if (typeof note?.at !== "number") return null;
+    const base = typeof note.base === "string" ? note.base : null;
+    const row = base !== null && typeof note.row === "string" ? note.row : null;
+    return { at: note.at, maybeSent: note.maybeSent === true, base, row };
+  } catch {
+    return null;
+  }
 }
 
 export function isUnsentBlob(storeKey: string): boolean {
   return typeof window !== "undefined" && read(UNSENT_BLOBS_KEY).includes(storeKey);
 }
 
+/** Edited while sync was off, and not in the account yet. */
+export function isUnsyncedBlob(storeKey: string): boolean {
+  return typeof window !== "undefined" && read(UNSYNCED_BLOBS_KEY).includes(storeKey);
+}
+
 /** Recorded and not yet merged with the cloud row in this page session. */
 export function needsBlobReconcile(storeKey: string): boolean {
-  if (typeof window === "undefined") return false;
-  return !reconciled.has(storeKey) && read(UNSYNCED_BLOBS_KEY).includes(storeKey);
+  return !reconciled.has(storeKey) && isUnsyncedBlob(storeKey);
 }
 
 export function markBlobReconciled(storeKey: string): void {
@@ -144,23 +223,29 @@ export function subscribeUnsyncedBlobs(listener: (storeKey: string) => void): ()
 
 // ───────── merge ─────────
 
-function isPlainObject(v: unknown): v is Record<string, unknown> {
+export function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function hasId(v: unknown): v is { id: string | number } {
-  return isPlainObject(v) && (typeof v.id === "string" || typeof v.id === "number");
+/** What a row goes by: its `id`, or the `roundId` of a saved live round. */
+export function rowId(v: unknown): string | number | undefined {
+  if (!isPlainObject(v)) return undefined;
+  const id = v.id ?? v.roundId;
+  return typeof id === "string" || typeof id === "number" ? id : undefined;
 }
+
+/** Rows with an id each. */
+const isKeyed = (list: unknown[]) => list.every((v) => rowId(v) !== undefined);
 
 function isPrimitive(v: unknown): v is string | number | boolean {
   return typeof v === "string" || typeof v === "number" || typeof v === "boolean";
 }
 
 function mergeArrays(local: unknown[], remote: unknown[]): unknown[] {
-  if (local.every(hasId) && remote.every(hasId)) {
+  if (isKeyed(local) && isKeyed(remote)) {
     // Local wins per id; cloud-only rows are kept.
-    const ids = new Set(local.map((e) => (e as { id: string | number }).id));
-    return [...local, ...remote.filter((e) => !ids.has((e as { id: string | number }).id))];
+    const ids = new Set(local.map(rowId));
+    return [...local, ...remote.filter((e) => !ids.has(rowId(e)))];
   }
   if (local.every(isPrimitive) && remote.every(isPrimitive)) {
     const seen = new Set<unknown>(local);
@@ -187,8 +272,9 @@ function mergeArrays(local: unknown[], remote: unknown[]): unknown[] {
  *     keys;
  *   - anything else: the local value (it is the newer edit).
  *
- * A row deleted locally while signed out comes back from the cloud: losing
- * a deletion is the lesser harm next to losing someone's rows.
+ * For edits whose starting copy isn't known (merge-changes.ts has the rules
+ * for the others), so a row deleted locally comes back from the cloud:
+ * losing a deletion is the lesser harm next to losing someone's rows.
  */
 export function mergeBlobPayloads(local: unknown, remote: unknown, depth = 0): unknown {
   if (local === undefined || local === null) return remote;

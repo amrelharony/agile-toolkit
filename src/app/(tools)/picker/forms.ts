@@ -5,10 +5,12 @@
  */
 
 import { nameKey } from "@/lib/team/names";
+import { longNamesMessage } from "@/lib/utils/cut-text";
 import type { Validation } from "@/lib/utils/form";
 import { sameStored } from "@/lib/utils/put-back";
 import { PICKER_LIMITS, type PickerList, type PickerRole } from "@/lib/picker/model";
 import { parseNames } from "@/lib/picker/people";
+import { typedNumber } from "@/lib/utils/typed-number";
 
 export interface ListDraft {
   name: string;
@@ -39,8 +41,8 @@ export function validateListDraft(
   if (parsed.names.length < 2) errors.names = "Add at least two names, one per line.";
   else if (parsed.dropped > 0) {
     errors.names = `A wheel holds up to ${PICKER_LIMITS.maxNames} names. Take ${parsed.dropped} out.`;
-  } else if (parsed.cut > 0) {
-    errors.names = `Keep each name to ${PICKER_LIMITS.maxNameChars} characters.`;
+  } else if (parsed.cut.length > 0) {
+    errors.names = longNamesMessage(parsed.cut, PICKER_LIMITS.maxNameChars);
   }
   if (errors.name || errors.names) return { ok: false, errors };
   return { ok: true, values: { name, names: parsed.names } };
@@ -111,7 +113,7 @@ export function validateRoleDraft(
 export function validateCount(raw: string, max: number): Validation<number, "count"> {
   const text = raw.trim();
   if (!text) return { ok: false, errors: { count: "Enter how many names you want." } };
-  const n = Number(text);
+  const n = typedNumber(text);
   if (!Number.isInteger(n) || n < 1 || n > max) {
     return { ok: false, errors: { count: `Pick a whole number from 1 to ${max}.` } };
   }

@@ -20,6 +20,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { POLARITY_ACTIONS } from "@/lib/history/event-actions";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { focusFirstInvalid } from "@/lib/utils/form";
+import { onEnter } from "@/lib/utils/on-enter";
 import { themed } from "@/lib/utils/theme-color";
 import {
   missingPoleSides,
@@ -99,6 +100,7 @@ function NamePolesForm({
     if (attempt > 0) focusFirstInvalid(formRef.current);
   }, [attempt]);
   const blank = sides.filter((side) => !labels[side]?.trim());
+  const save = () => (blank.length > 0 ? setAttempt((n) => n + 1) : onSave(labels));
   const uid = useId();
   const errorId = `${uid}-poles-error`;
   return (
@@ -115,6 +117,7 @@ function NamePolesForm({
             aria-label={`${side === "left" ? "Left" : "Right"} pole label for ${title}`}
             value={labels[side] ?? ""}
             onChange={(e) => setLabels((l) => ({ ...l, [side]: e.target.value }))}
+            onKeyDown={onEnter(save)}
             {...(attempted && blank.includes(side)
               ? { "aria-invalid": true as const, "aria-describedby": errorId }
               : {})}
@@ -126,10 +129,7 @@ function NamePolesForm({
           Enter {blank.map((side) => `a ${side} pole label`).join(" and ")} to map this polarity.
         </p>
       )}
-      <Button
-        onClick={() => (blank.length > 0 ? setAttempt((n) => n + 1) : onSave(labels))}
-        className="mt-3"
-      >
+      <Button onClick={save} className="mt-3">
         Add poles
       </Button>
     </div>
@@ -302,6 +302,7 @@ export function PolarityMapClient() {
               aria-label="Polarity title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
+              onKeyDown={onEnter(add)}
               {...flag(!title.trim())}
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
@@ -310,6 +311,7 @@ export function PolarityMapClient() {
                 aria-label="Left pole label"
                 value={leftLabel}
                 onChange={(e) => setLeftLabel(e.target.value)}
+                onKeyDown={onEnter(add)}
                 {...flag(!leftLabel.trim())}
               />
               <Input
@@ -317,6 +319,7 @@ export function PolarityMapClient() {
                 aria-label="Right pole label"
                 value={rightLabel}
                 onChange={(e) => setRightLabel(e.target.value)}
+                onKeyDown={onEnter(add)}
                 {...flag(
                   !rightLabel.trim() ||
                     samePoleLabels({ leftPole: leftLabel, rightPole: rightLabel })
@@ -328,6 +331,7 @@ export function PolarityMapClient() {
               aria-label="Greater purpose (above both poles)"
               value={greater}
               onChange={(e) => setGreater(e.target.value)}
+              onKeyDown={onEnter(add)}
               className="mt-2"
             />
             <Input
@@ -335,6 +339,7 @@ export function PolarityMapClient() {
               aria-label="Deeper fear (below both poles)"
               value={deeper}
               onChange={(e) => setDeeper(e.target.value)}
+              onKeyDown={onEnter(add)}
               className="mt-2"
             />
             {showError && (

@@ -44,6 +44,7 @@ import {
   standupMode,
   type StandupPlaces,
 } from "@/lib/standup/entries";
+import { latestCheckInDay } from "@/lib/okrs/progress";
 import { standupPlaces } from "@/lib/team-time/sun";
 import { todayLocalISO } from "@/lib/utils/formatters";
 
@@ -70,6 +71,8 @@ interface AsyncStore {
   places: (entries: readonly StandupEntry[]) => Promise<StandupPlaces>;
   /** The caller's today: the person's own day in the browser, UTC over MCP. */
   today: () => string;
+  /** The latest day a post may be for: today, or over MCP the day after too. */
+  latestDay: () => string;
 }
 
 const browserStore: AsyncStore = {
@@ -78,6 +81,7 @@ const browserStore: AsyncStore = {
   places: async (entries) =>
     standupPlaces(ws().teamTimePeople ?? [], ws().teamMembers ?? [], entries),
   today: () => todayLocalISO(),
+  latestDay: () => latestCheckInDay(todayLocalISO(), false),
 };
 
 const serverStore = (userId: string): AsyncStore => ({
@@ -100,6 +104,7 @@ const serverStore = (userId: string): AsyncStore => ({
     return standupPlaces(people, members, entries);
   },
   today: todayUTC,
+  latestDay: () => latestCheckInDay(todayUTC(), true),
 });
 
 const asyncOnly = (entries: StandupEntry[]) => entries.filter((e) => standupMode(e) === "async");
@@ -142,7 +147,7 @@ const PostParams = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional()
-    .describe("YYYY-MM-DD. Default today; over MCP the server's (UTC) day."),
+    .describe("YYYY-MM-DD, never in the future. Default today; over MCP the server's (UTC) day."),
   yesterday: z.string().max(4000).describe("Yesterday, or Progress in the ppp format."),
   today: z.string().max(4000).describe("Today, or Plans in the ppp format."),
   blockers: z
@@ -175,6 +180,8 @@ const PostParams = z.object({
 /** One async post per person per day (postedEntry in lib/standup/entries). */
 async function post(store: AsyncStore, params: z.infer<typeof PostParams>) {
   const date = params.date ?? store.today();
+  // The page refuses a day still to come too.
+  if (date > store.latestDay()) return { posted: false, reason: "future_date" };
   const existing = entryFor(await store.list(), params.member, date);
   const entry = postedEntry(
     existing,
@@ -238,7 +245,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Post one member's async standup update for a day (default today; over MCP the server's (UTC) day): yesterday, today, optional blockers and notes; format? 'ppp' when they wrote Progress, Plans and Problems; dri? (who can clear the blocker, kept only with one); handoff? (a hand-over to the next time zone). One per person per day: posting again replaces that day's entry. Returns {posted: true, id, replaced}.",
+    "Post one member's async standup update for a day (default today, never in the future; over MCP the server's (UTC) day): yesterday, today, optional blockers and notes; format? 'ppp' when they wrote Progress, Plans and Problems; dri? (who can clear the blocker, kept only with one); handoff? (a hand-over to the next time zone). One per person per day: posting again replaces that day's entry. Returns {posted: true, id, replaced} or {posted: false, reason: 'future_date'}.",
   paramsSchema: PostParams,
   handler: async (params) => post(browserStore, params),
   mcpHandler: async (params, ctx) => post(serverStore(ctx.userId), params),

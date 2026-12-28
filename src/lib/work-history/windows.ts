@@ -13,6 +13,7 @@
 import type { Sprint } from "@/lib/stores/workspace-types";
 import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
 import { hasSyntheticDates } from "@/lib/sprints/series";
+import { latinDigits } from "@/lib/utils/typed-number";
 
 const DAY_MS = 86_400_000;
 
@@ -20,7 +21,8 @@ const DAY_MS = 86_400_000;
 export const nameMatch = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 
 /** The numbers in a name, in the order they stand: 2026 and 25 in "2026 S25". */
-export const numbersIn = (name: string): number[] => (name.match(/\d+/g) ?? []).map(Number);
+export const numbersIn = (name: string): number[] =>
+  (latinDigits(name).match(/\d+/g) ?? []).map(Number);
 
 /**
  * Which of two sprints comes first by the numbers in their names: below 0
