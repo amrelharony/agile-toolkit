@@ -71,6 +71,8 @@ Amr stands in the corner of every page. The live sheet (`public/mascot/amr.*.web
 | `src/components/agent/mascot/engine/album-clips.ts`, `album-script.ts`                  | The album's sheets of him alone, beat by beat, and how a line of beats is read                  |
 | `src/components/agent/mascot/engine/fidgets.ts`, `near.ts`, `carry.ts`                  | What he does standing about, facing a near cursor, and in the visitor's hand                    |
 | `src/lib/agent/mascot/games.ts`, `mascot-ball.tsx`                                      | Rock, paper, scissors, which hand, the goalkeeper, hide and seek; the football at his goal      |
+| `docs/mascot/page-sheets.json`, `scripts/build-mascot-page.py`                          | [On the page](#on-the-page) B001–B250: what each sheet is and how it is put right, its builder  |
+| `src/components/agent/mascot/engine/outing/`, `mascot-outing.tsx`                       | Those outings: what brings one on, where it fits on the page, how he gets there and home        |
 | `src/components/agent/mascot/engine/company/`, `mascot-company.tsx`                     | His friends from the book: who comes, when, and what they do together                           |
 
 The source sheets (`S01-faces.png` … `S10-stroll.png`, about 19 MB, and `S11-sun.png` … `S64-lights.png`, about 100 MB) are not committed. Keep the zips they came in. Twelve of them (S01, S05, S12, S14, S23, S25, S30, S33, S36, S44, S47 and S55) are now the versions from [hair round 2](AMR-HAIR-ROUND-2.md), which replace the earlier ones. 52 more are the versions from [hair round 3](AMR-HAIR-ROUND-3.md) (`AMR_Hair_Round_3_{A..E}_Reviewed.zip`). S06, S41 and S62 keep their round-1 versions, and S01, S05, S23 and S25 their round-2 ones. The five sheets where a hat or an umbrella hides his hair (S16–S18, S45 and S50) no longer have source PNGs on hand: the zip of the context sheets is gone, so rebuilds keep their shipped packs (below).
@@ -342,6 +344,51 @@ The script's own header says what it puts right and which key of the spec does i
 - Six crowds have moments of their own: the nap when he has been asleep a while, looking busy when the visitor comes back to the tab, one photo every fifth day of theirs, the rope and the biscuit among the ordinary visits, and a bow after a legendary moment.
 - The Scenes tab lists them first, under **Friends who drop in**, **Two friends and Amr watching** and **Everybody together**, and plays one at any hour, met before or not. With reduced motion that is one picture, held for five seconds.
 - Whom the visitor has met is in his memory (`mascot_memory`, this browser only).
+
+## On the page
+
+250 more sheets, B001–B250 (`page-sheets.json`), 2,000 frames, taken in on 28 December 2026. On these he and his friends use the site itself: he flies to a button by balloon and sits down on it, the cat pushes a card's corner off by accident, the hippo looks over the edge of a form.
+
+| Kind            | Sheets | Who                                                       |
+| --------------- | ------ | --------------------------------------------------------- |
+| `solo`          | 83     | Amr alone: how he gets there, what he does, how he's home |
+| `friend`        | 86     | One colleague by itself                                   |
+| `duo`           | 57     | Amr and a colleague                                       |
+| `pair`, `group` | 24     | Colleagues without him, and crowds                        |
+
+**The page is never drawn.** On a sheet a flat bar of pure cyan stands where the button's edge, the card or the slider's handle would be, at the same place in all four slots of a row. The builder cuts it out by its colour and writes down where it was, and the site puts the real thing there. Their brief, like the album's, is kept outside this repo.
+
+```bash
+python -I scripts/build-mascot-page.py <sheets folder> --record --preview <scratch folder>
+python -I scripts/build-mascot-page.py --thumbs
+python -I scripts/build-mascot-page.py --check
+npx prettier --write docs/mascot/page-sheets.json
+```
+
+The script's own header says what each key of the spec does.
+
+**How an outing goes** (`engine/outing/`):
+
+| File                     | What it does                                                                                                                         |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `gate.ts`                | The door: whether anybody may go, and the call that sends them. With `occasions.ts`, all of this the page loads at first             |
+| `occasions.ts`           | What the visitor does that brings somebody out: three presses of one button, a box ticked, a slider let go, a message, a fast scroll |
+| `acts.ts`                | The 250 scenes: the beats, the part each needs, how it's used (`use`), how they come and go, when it suits                           |
+| `choose.ts`              | Which one: what suits the moment and the hour, nothing seen lately, friends the visitor has met before strangers                     |
+| `spots.ts`               | What's on the screen now: the site's buttons, cards, fields and sliders, and everything nobody may stand in front of                 |
+| `place.ts`               | Where a scene fits: an edge long enough, with blank paper where the figures would be. Boxes in, a place out                          |
+| `plan.ts`                | The whole outing: how he flies there, the scene, how he's home; or behind which edge a friend comes up                               |
+| `outing.ts`, `reel.ts`   | The outing as a clockwork with no page in it, and a film's pictures with what they need of the page                                  |
+| `sheets.ts`, `thumbs.ts` | Generated: each sheet's file, cell, bar and where everybody's feet are                                                               |
+
+`mascot-outing.tsx` reads the page, draws the pictures on a layer of its own, lets the part they're on give a little under them, and has them back as soon as they'd be in the way.
+
+- What they sit on or hold has a line or a colour round it. A button that is only words is something to keep clear of, not something to use.
+- They stand in front of blank paper only, never of a word, a field, a chart or a control (a plot that isn't an `svg` or a `canvas` says so with `data-plot`), and the layer takes no clicks: what's under a figure is still the page's. If a press puts something new where they are, they go.
+- About two in three of the quiet moments a friend would have dropped in on go to the page. So does something the visitor does, two and a half minutes apart at least (one with Lively), and not in the first twenty seconds. The rules for coming uninvited are the company's: never in Quiet, in Focus, in the quiet hours, with reduced motion, on a slow or metered connection, or while the page is presented to a room.
+- A key, a long scroll, another page, a tap on him, or the part they're on going, and it's over.
+- On a part that scrolls they scroll with it. Over the header, a message or a dialog the layer is pinned, just above what they're on.
+- The Scenes tab has them under **Amr out on the page**, **Amr and friends on the page** and **His friends on the page**, and plays one at any hour. Where the page has nothing it could play on, a card, a button or a slider is put there for as long as it lasts, where it covers least; on a full page that can be some words. Three scenes always bring a narrow card along (`use: "through"`), since no part of a page is as narrow as the wolf hiding behind it: unasked, they come only where there is nothing at all. With reduced motion that is one picture, held for five seconds.
 
 ## Screen pictures
 
