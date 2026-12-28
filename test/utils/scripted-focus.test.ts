@@ -126,6 +126,43 @@ describe("watchScriptedFocus", () => {
       dialog.remove();
     });
 
+    it("is left to the browser in the online chat, whose panel can't be seen from here", () => {
+      const { box, scrolled } = boxAt(900);
+      const chat = document.body.appendChild(document.createElement("div"));
+      chat.attachShadow({ mode: "open" }).append(box);
+      box.focus();
+      nextFrame();
+      expect(told).toEqual([undefined]);
+      expect(scrolled).not.toHaveBeenCalled();
+      chat.remove();
+    });
+
+    it("keeps the page still when React moves the row it is in", async () => {
+      const { box, scrolled } = boxAt(-900);
+      box.focus({ preventScroll: true });
+      // What React does: the row goes to its new place, and its box gets the focus back.
+      const row = document.createElement("div");
+      const other = document.createElement("div");
+      document.body.append(row, other);
+      row.append(box);
+      box.focus({ preventScroll: true });
+      told.length = 0;
+      other.after(row);
+      expect(document.activeElement).not.toBe(box);
+      box.focus();
+      nextFrame();
+      expect(told).toEqual([undefined]);
+      expect(scrolled).not.toHaveBeenCalled();
+      // Left by the person and asked for again, it goes to the middle.
+      box.blur();
+      await Promise.resolve();
+      box.focus();
+      nextFrame();
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      row.remove();
+      other.remove();
+    });
+
     it("is looked for once the press has changed the page", () => {
       const { box, scrolled } = boxAt(300);
       box.focus();

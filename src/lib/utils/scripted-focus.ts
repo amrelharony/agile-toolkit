@@ -16,6 +16,9 @@
  * the box's top edge and its name still behind it. So a box out of sight goes
  * to the middle everywhere, once what the press changed (a deleted card, an
  * opened form) is on the page. `preventScroll` leaves the page where it is.
+ * Two are left to the browser: a box in a shadow tree (the online chat), whose
+ * surroundings can't be told from here, and one that only gets back the focus
+ * it had, when React moves the row it is in.
  *
  * One watch on the document, mounted by DocumentBody. A caller that says
  * `focusVisible` itself is left alone, and a browser that doesn't know the
@@ -49,6 +52,16 @@ function outOfSight(el: HTMLElement): boolean {
 /** Starts the watch; returns how to stop it. */
 export function watchScriptedFocus(): () => void {
   let byKey = false;
+  /** What has the focus, or lost it in this very moment: a row being moved. */
+  let held: EventTarget | null = null;
+  const onFocusIn = (e: FocusEvent) => {
+    held = e.target;
+  };
+  const onFocusOut = (e: FocusEvent) => {
+    queueMicrotask(() => {
+      if (held === e.target && document.activeElement !== held) held = null;
+    });
+  };
   const onKeyDown = (e: KeyboardEvent) => {
     if (!MODIFIER.test(e.key)) byKey = true;
   };
@@ -63,6 +76,8 @@ export function watchScriptedFocus(): () => void {
     const place =
       !options?.preventScroll &&
       this !== document.activeElement &&
+      this !== held &&
+      this.getRootNode() === document &&
       this.matches("input, select, textarea");
     // Safari's own scrolling comes a moment after the focus, over any asked for here.
     focus.call(this, place && outOfSight(this) ? { ...how, preventScroll: true } : how);
@@ -76,10 +91,14 @@ export function watchScriptedFocus(): () => void {
   proto.focus = seen;
   window.addEventListener("keydown", onKeyDown, true);
   window.addEventListener("pointerdown", onPointerDown, true);
+  window.addEventListener("focusin", onFocusIn, true);
+  window.addEventListener("focusout", onFocusOut, true);
   return () => {
     byKey = false;
     if (proto.focus === seen) proto.focus = focus;
     window.removeEventListener("keydown", onKeyDown, true);
     window.removeEventListener("pointerdown", onPointerDown, true);
+    window.removeEventListener("focusin", onFocusIn, true);
+    window.removeEventListener("focusout", onFocusOut, true);
   };
 }
