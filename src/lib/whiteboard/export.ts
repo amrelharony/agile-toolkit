@@ -15,6 +15,7 @@ import { cropWindow, isImageCrop } from "./image-crop";
 import { stampsLine } from "./stamps";
 import { THEME_COLORS } from "@/lib/theme/boot-script";
 import { guardFormula } from "@/lib/utils/csv";
+import { drawPicture } from "@/lib/utils/draw-picture";
 import { BLANK_IMAGE } from "@/lib/utils/export-skip";
 import { wellFormed } from "@/lib/utils/well-formed";
 import { objectText } from "./search";
@@ -169,19 +170,20 @@ async function capture(node: HTMLElement, opts: CaptureOptions = {}): Promise<HT
   const { crop, only, pixelRatio = 2 } = opts;
   // Loaded on the first picture export; one that can't load fails the export.
   const { toCanvas } = await import("html-to-image");
-  const whole = await toCanvas(node, {
+  const look = {
     cacheBust: true,
     pixelRatio,
     backgroundColor: bgColor(),
     // A picture that can't be fetched is left blank, and the rest is exported.
     imagePlaceholder: BLANK_IMAGE,
-    filter: (n) => {
+    filter: (n: Node) => {
       if (!(n instanceof Element)) return true;
       if (n.hasAttribute("data-canvas-export-ignore")) return false;
       const id = only && n.getAttribute("data-canvas-object-id");
       return !id || only.has(id);
     },
-  });
+  };
+  const whole = await drawPicture(node, (options) => toCanvas(node, { ...look, ...options }));
   if (!crop) return whole;
   // As drawn: a very large picture is drawn smaller than asked.
   const k = whole.width / Math.max(1, node.clientWidth);

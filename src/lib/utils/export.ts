@@ -1,6 +1,7 @@
 import { saveAs } from "file-saver";
 import { THEME_COLORS } from "@/lib/theme/boot-script";
 import { csvCell } from "./csv";
+import { drawPicture } from "./draw-picture";
 import { BLANK_IMAGE, keepInExport } from "./export-skip";
 import { openForPicture } from "./open-for-picture";
 
@@ -154,7 +155,12 @@ function paintPlaceholders(root: HTMLElement): () => void {
     )
   )
     .filter((field) => field.value === "")
-    .map((field) => ({ field, colour: getComputedStyle(field, "::placeholder").color }));
+    .map((field) => {
+      const colour = getComputedStyle(field, "::placeholder").color;
+      // Safari answers with the field's own colour.
+      const own = getComputedStyle(field).color;
+      return { field, colour: colour === own ? "var(--muted-foreground)" : colour };
+    });
   for (const { field, colour } of fields) field.style.setProperty(FILL, colour);
   // Taken off, not put back as it was: a second export started during the
   // first would read the first one's colour and leave it on the page.
@@ -217,7 +223,7 @@ export async function exportToPNG(
         // A part that watches its own size draws itself again in the next frames.
         if (undo[0]) await new Promise((resolve) => setTimeout(resolve, 120));
         undo.push(paintSvgParts(element), paintPlaceholders(element));
-        return await toPng(element, {
+        const look = {
           backgroundColor: exportBackground(),
           pixelRatio,
           // A picture that can't be fetched (a kudos card's panel offline, say)
@@ -228,7 +234,8 @@ export async function exportToPNG(
           onImageErrorHandler: () => undefined,
           // A control marked EXPORT_SKIP stays on the page and out of the picture.
           filter: keepInExport,
-        });
+        };
+        return await drawPicture(element, (options) => toPng(element, { ...look, ...options }));
       } finally {
         // Last change first: opening the picture put back the styles it found.
         for (const back of undo.reverse()) back?.();

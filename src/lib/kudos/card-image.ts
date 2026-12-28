@@ -4,6 +4,7 @@
  */
 
 import { toBlob } from "html-to-image";
+import { drawPicture } from "@/lib/utils/draw-picture";
 
 /** A 1×1 transparent GIF, drawn in place of a panel that couldn't be fetched. */
 const BLANK_IMAGE =
@@ -33,14 +34,13 @@ export const SHARE_IMAGE_OPTIONS: Required<CardImageOptions> = {
   sharperWaitMs: 1_000,
 };
 
-/** The image's file name: who it's for, kept to letters and digits. */
+/** The image's file name: who it's for, kept to letters and digits (of any language). */
 export function cardImageName(toName: string): string {
-  const slug =
-    toName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 32) || "recipient";
+  const name = toName
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
+    .replace(/^-+|-+$/g, "");
+  const slug = Array.from(name).slice(0, 32).join("") || "recipient";
   return `kudos-to-${slug}.png`;
 }
 
@@ -64,13 +64,6 @@ async function imagesSettled(card: HTMLElement, waitMs: number): Promise<void> {
     }),
   ]);
   clearTimeout(timer);
-}
-
-/** Safari and every iOS browser: the first capture there often paints pictures blank. */
-function isWebKit(): boolean {
-  if (typeof navigator === "undefined") return false;
-  const ua = navigator.userAgent;
-  return /AppleWebKit/.test(ua) && !/Chrome|Chromium|Android/.test(ua);
 }
 
 interface SrcsetFile {
@@ -267,7 +260,7 @@ export async function cardImage(
   { imagesWaitMs = IMAGES_WAIT_MS, sharperWaitMs = SHARPER_WAIT_MS }: CardImageOptions = {}
 ): Promise<Blob> {
   await imagesSettled(card, imagesWaitMs);
-  const options = {
+  const look = {
     pixelRatio: 2,
     backgroundColor: "#ffffff",
     imagePlaceholder: BLANK_IMAGE,
@@ -276,8 +269,7 @@ export async function cardImage(
   };
   const restore = await embedPixels(card, sharperWaitMs);
   try {
-    if (isWebKit()) await toBlob(card, options);
-    const blob = await toBlob(card, options);
+    const blob = await drawPicture(card, (options) => toBlob(card, { ...look, ...options }));
     if (!blob) throw new Error("Couldn't make the card image.");
     return blob;
   } finally {

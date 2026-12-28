@@ -132,7 +132,7 @@ describe("cardImage", () => {
     h.toBlob
       .mockResolvedValueOnce(new Blob(["first"], { type: "image/png" }))
       .mockResolvedValueOnce(second);
-    expect(await cardImage(card(false))).toBe(second);
+    expect(await cardImage(card(true), { imagesWaitMs: 0, sharperWaitMs: 0 })).toBe(second);
     expect(h.toBlob).toHaveBeenCalledTimes(2);
   });
 
@@ -491,6 +491,8 @@ describe("widestSource", () => {
 describe("cardImageName", () => {
   it("names the file after who it's for", () => {
     expect(cardImageName("Sara O'Neil")).toBe("kudos-to-sara-o-neil.png");
+    expect(cardImageName("Zoë Müller")).toBe("kudos-to-zoë-müller.png");
+    expect(cardImageName("محمد علي")).toBe("kudos-to-محمد-علي.png");
     expect(cardImageName("😀")).toBe("kudos-to-recipient.png");
   });
 });

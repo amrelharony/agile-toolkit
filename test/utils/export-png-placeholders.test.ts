@@ -72,3 +72,19 @@ it("leaves no colour behind when a second export starts during the first", async
   await Promise.all([first, second]);
   expect(fillOf(el.querySelector<HTMLElement>("#empty")!)).toBe("");
 });
+
+it("takes the muted colour where the browser gives the field's own for its placeholder (Safari)", async () => {
+  vi.spyOn(window, "getComputedStyle").mockImplementation(
+    () =>
+      ({ color: "rgb(16, 47, 53)", getPropertyValue: () => "" }) as unknown as CSSStyleDeclaration
+  );
+  const el = document.createElement("div");
+  el.innerHTML = `<input id="empty" placeholder="GPT-5" />`;
+  document.body.appendChild(el);
+  h.toPng.mockImplementation(async () => {
+    expect(fillOf(el.querySelector<HTMLElement>("#empty")!)).toBe("var(--muted-foreground)");
+    return "data:image/png;base64,AAAA";
+  });
+  await exportToPNG(el, "dependency-map");
+  expect(h.toPng).toHaveBeenCalled();
+});
