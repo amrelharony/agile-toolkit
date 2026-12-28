@@ -43,6 +43,8 @@ export interface ContextHooks {
   shipped?: (scene: string) => boolean;
   /** The last things he did (lib/agent/mascot/mind.ts): pastimes among them step back. */
   recent?: () => readonly string[];
+  /** What else would suit where he stands now (engine/album-clips.ts ALBUM_PASTIMES). */
+  pastimes?: () => readonly string[];
   /** He's about to play this scene. */
   played?: (scene: string) => void;
   now?: () => Date;
@@ -53,8 +55,11 @@ export interface ContextHooks {
 }
 
 export interface ContextSenses {
-  /** The visitor has been idle a while: pass the time with a scene. True if one plays. */
-  play(): boolean;
+  /**
+   * The visitor has been idle a while: pass the time with a scene. True if one plays.
+   * `instead` when this quiet moment was already allowed to something that didn't happen.
+   */
+  play(instead?: boolean): boolean;
   /** Look again: a new page, or weather that's getting old. Called every second or so. */
   check(): void;
   dispose(): void;
@@ -101,7 +106,7 @@ export function pickGreeting(
 
 /**
  * A scene to pass the time: the day's own twice as likely as a game or the
- * page's companion stories (`page`), never the one he just played, and the ones
+ * page's companion stories (`page`, with whatever else suits the moment), never the one he just played, and the ones
  * he hasn't played lately (`recent`) before the ones he has.
  */
 export function pickPastime(
@@ -283,17 +288,13 @@ export function installContextSenses(hooks: ContextHooks): ContextSenses {
   preloadTool(lastPath);
 
   return {
-    play() {
+    play(instead = false) {
       if (hooks.busy()) return false;
-      const scene = pickPastime(
-        moments(),
-        shipped,
-        random,
-        lastPastime,
-        hooks.recent?.() ?? [],
-        pageStories()
-      );
-      if (!scene || !hooks.allow("pastime", 2 * 60_000)) return false;
+      const scene = pickPastime(moments(), shipped, random, lastPastime, hooks.recent?.() ?? [], [
+        ...pageStories(),
+        ...(hooks.pastimes?.() ?? []),
+      ]);
+      if (!scene || !hooks.allow("pastime", 2 * 60_000, instead)) return false;
       lastPastime = scene;
       stage(scene, 600);
       return true;

@@ -112,6 +112,18 @@ export type MascotReaction =
   | "aha"
   | "gladly"
   | "praise"
+  // And with the album (engine/album-clips.ts): how he lands, a double tap and the
+  // taps past a tickle, a second fist, and what you find when you come back.
+  | "landHard"
+  | "landHero"
+  | "knock"
+  | "ticklish"
+  | "windmill"
+  | "fistBump"
+  | "caughtDancing"
+  | "waited"
+  | "wakeGently"
+  | "notSleeping"
   // A context scene (engine/scenes.ts): weather, holidays, time of day, play.
   // Plays only once its sheet's pack has shipped; until then it's skipped.
   | `scene:${string}`;
@@ -123,14 +135,18 @@ export type MascotReaction =
  */
 export type MascotHold =
   | "highFive"
+  | "fistBump"
   | "falling"
   | "flying"
   | "whoa"
   | "tipLeft"
   | "tipRight"
+  // The page rushing down past him, or up
   | "wind"
+  | "windUp"
   | "peekHide"
   | "watching"
+  | "sleeping"
   | "dozing"
   | "sitting"
   // A companion scene held while something real lasts (engine/scenes.ts
@@ -151,6 +167,10 @@ export const NEUTRAL_MOOD: MascotMood = { valence: 0.5, energy: 0.5 };
 export interface MascotDrag {
   vx: number;
   at: number;
+  /** Up and down, px/s (down is positive). */
+  vy?: number;
+  /** The side of the screen he's being pushed against, when he is. */
+  against?: "left" | "right" | null;
 }
 
 /** The corner Amr is parked in (he can be dragged to any of the four). */
@@ -227,8 +247,8 @@ interface MascotActions {
   setTalking(v: boolean): void;
   pulseSpeech(): void;
   setMood(m: MascotMood): void;
-  /** Report the drag's sideways speed, or null when it ends. */
-  setDrag(vx: number | null): void;
+  /** Report the drag's sideways speed (and what else the hand is doing), or null when it ends. */
+  setDrag(vx: number | null, hand?: Pick<MascotDrag, "vy" | "against">): void;
   /** Enqueue a one-shot reaction (the sprite plays + dequeues it). */
   queueReaction(r: MascotReaction): void;
   /** Drop anything queued, cut the current reaction short, and play this one now. */
@@ -350,8 +370,10 @@ export const useMascotStore = create<MascotState & MascotActions>()((set, get) =
         energy: clamp01(mood.energy),
       },
     }),
-  setDrag: (vx) =>
-    set({ drag: vx === null ? null : { vx: Number.isFinite(vx) ? vx : 0, at: Date.now() } }),
+  setDrag: (vx, hand) =>
+    set({
+      drag: vx === null ? null : { ...hand, vx: Number.isFinite(vx) ? vx : 0, at: Date.now() },
+    }),
   queueReaction: (r) => set((s) => ({ reactionQueue: [...s.reactionQueue, r].slice(-MAX_QUEUE) })),
   playNow: (r) => set((s) => ({ reactionQueue: [r], interrupt: s.interrupt + 1, playedNow: r })),
   setActing: (acting) => set((s) => (s.acting === acting ? s : { acting })),

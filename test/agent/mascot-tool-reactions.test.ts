@@ -23,6 +23,7 @@ import {
   sceneForAction,
   sceneForEvent,
   sceneForMoment,
+  tidyingFor,
 } from "@/lib/agent/mascot/use-tool-reactions";
 
 /** Reactions are chosen at the end of the tick, so a burst plays its most telling one. */
@@ -50,6 +51,15 @@ function event(
     syncedAt: null,
   };
 }
+
+describe("tidyingFor", () => {
+  it("knows the small things by their verb, and leaves a result taken back out alone", () => {
+    expect(tidyingFor("card_moved")).toBe("a213");
+    expect(tidyingFor("board_cleared")).toBe("a217");
+    expect(tidyingFor("result_cleared")).toBeNull();
+    expect(tidyingFor("card_added")).toBeNull();
+  });
+});
 
 describe("reactionForAction", () => {
   it.each([

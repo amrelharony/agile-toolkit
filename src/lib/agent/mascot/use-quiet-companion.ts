@@ -23,7 +23,7 @@ import { QUIET_HOLD } from "./companion";
 import { useMascotStore, type MascotReaction } from "./store";
 
 /** What the idle ladder plays at once when any input wakes him (engine/idle.ts). */
-const WAKING: readonly MascotReaction[] = ["wake", "standUp"];
+const WAKING: readonly MascotReaction[] = ["wake", "notSleeping", "wakeGently", "standUp"];
 
 type PrefsStore = typeof useNotificationPrefsStore;
 type Prefs = ReturnType<PrefsStore["getState"]>;

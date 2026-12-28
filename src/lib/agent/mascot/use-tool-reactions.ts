@@ -79,6 +79,32 @@ export function reactionForAction(action: string): MascotReaction | null {
   return "nod";
 }
 
+/**
+ * What isn't an achievement still happened: he helps carry a card across, waves one
+ * off, reads a new name out, wipes a board clean, says it's safe. A small answer of its
+ * own (engine/album-clips.ts), rarely, and never over a scene the action has already.
+ */
+const TIDYING: Readonly<Record<string, string>> = {
+  moved: "a213",
+  removed: "a214",
+  deleted: "a214",
+  renamed: "a216",
+  reset: "a217",
+  cleared: "a217",
+  saved: "a218",
+};
+/** The same one again only after this long: tidying a board is dozens of moves. */
+export const TIDYING_GAP_MS = 3 * 60_000;
+
+/** A measured result taken back out is for its tool alone (context/tool-scenes.ts). */
+const NOT_TIDYING: ReadonlySet<string> = new Set(["result_cleared"]);
+
+/** The tidying scene for an action, from its verb. */
+export function tidyingFor(action: string): string | null {
+  if (NOT_TIDYING.has(action)) return null;
+  return TIDYING[action.slice(action.lastIndexOf("_") + 1)] ?? null;
+}
+
 /** Scenes some actions have of their own (engine/scenes.ts), by the catalog's action. */
 const ACTION_SCENES: Record<string, readonly string[]> = {
   card_added: ["sticky", "sticky.think", "sticky.goofy"],
@@ -172,12 +198,15 @@ const RANK = { pose: 1, scene: 2, moment: 3 } as const;
  */
 export function installToolReactions(
   shipped: (scene: string) => boolean = () => false,
-  random: () => number = Math.random
+  random: () => number = Math.random,
+  /** Whether a small answer's sheet is in already: nothing waits for one. Asking fetches it. */
+  loaded: (scene: string) => boolean = () => false
 ): () => void {
   let lastAt = -Infinity;
   let pending: { reaction: MascotReaction; rank: number; hook?: string } | null = null;
   let lately: MascotReaction[] = [];
   let finishes: number[] = [];
+  const tidied = new Map<string, number>();
 
   /**
    * The same nod for every saved note gets old: ordinary work gets one of a few
@@ -234,6 +263,14 @@ export function installToolReactions(
     if (reactionForAction(action) === "downcast") noteTrouble(); // whatever answers it
     const scene = sceneForEvent(toolId, action, shipped, random);
     if (scene) return offer(`scene:${scene}`, RANK.scene, "tool:" + toolId + "/" + action);
+    const tidying = tidyingFor(action);
+    if (tidying && shipped(tidying)) {
+      const now = Date.now();
+      if (now - (tidied.get(tidying) ?? -Infinity) >= TIDYING_GAP_MS && loaded(tidying)) {
+        tidied.set(tidying, now);
+        return offer(`scene:${tidying}`, RANK.pose);
+      }
+    }
     const pose = reactionForAction(action);
     if (pose === "clap") feel("finished");
     if (pose) offer(pose, RANK.pose);
@@ -286,6 +323,9 @@ export function installToolReactions(
 const lastId = (events: readonly HistoryEvent[]) => events[events.length - 1]?.id ?? null;
 
 /** Call once from the mascot assistant. */
-export function useMascotToolReactions(shipped?: (scene: string) => boolean): void {
-  useEffect(() => installToolReactions(shipped), [shipped]);
+export function useMascotToolReactions(
+  shipped?: (scene: string) => boolean,
+  loaded?: (scene: string) => boolean
+): void {
+  useEffect(() => installToolReactions(shipped, Math.random, loaded), [shipped, loaded]);
 }

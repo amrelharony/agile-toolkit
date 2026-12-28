@@ -68,6 +68,7 @@ export const accents: Partial<Record<string, Accent>> = {
   "drawn:thumbsUp": { glyph: "glint", x: 31, y: 55, step: 1 },
   "drawn:bow": { glyph: "heart", x: 139, y: 52, step: 1 },
   "drawn:aha": { glyph: "glint", x: 49, y: 42, step: 0 },
+  "drawn:highFive": { glyph: "strike", x: 47, y: 50, step: 0 },
 };
 
 // Draw the moving object and its hinge on separate layers. Their clocks start

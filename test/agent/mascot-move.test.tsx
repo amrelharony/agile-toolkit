@@ -33,6 +33,9 @@ import {
   cornerName,
   type AmrCorner,
 } from "@/components/agent/mascot/amr-geometry";
+import { mountAtHome } from "@/components/agent/mascot/engine/at-home";
+import { mountDrawnReady } from "@/components/agent/mascot/engine/drawn-ready";
+import { EVENT_SCENES } from "@/components/agent/mascot/engine/scenes";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { DUR, EASE } from "@/lib/motion/tokens";
 import { useAgentStore } from "@/lib/agent/store";
@@ -53,19 +56,25 @@ function stubScreen({ reduced = false }: { reduced?: boolean } = {}) {
 }
 
 /** jsdom has no Web Animations: a stand-in that records what was animated, and how. */
-const animated: { el: Element; keyframes: Keyframe[]; options: unknown }[] = [];
+const animated: {
+  el: Element;
+  keyframes: Keyframe[];
+  options: unknown;
+  animation: Animation;
+}[] = [];
 const animate = vi.fn(function (
   this: Element,
   keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
   options?: number | KeyframeAnimationOptions
 ) {
-  animated.push({ el: this, keyframes: keyframes as Keyframe[], options });
-  return {
+  const animation = {
     cancel: () => {},
     finish: () => {},
     onfinish: null,
     oncancel: null,
   } as unknown as Animation;
+  animated.push({ el: this, keyframes: keyframes as Keyframe[], options, animation });
+  return animation;
 });
 
 function box(left: number, top: number, width: number, height: number): DOMRect {
@@ -338,6 +347,159 @@ describe("the glide", () => {
     openPanel();
     moveFromMenu("Bottom right");
     expect(animate).not.toHaveBeenCalled();
+  });
+});
+
+describe("on his own feet", () => {
+  /** What he's asked to have ready, and whether it is. */
+  function sheets(ready: boolean) {
+    const asked: string[] = [];
+    const unmount = mountDrawnReady((r) => {
+      asked.push(r);
+      return ready;
+    });
+    return { asked, unmount };
+  }
+  async function renderFigure() {
+    renderAmr();
+    act(() => {
+      window.dispatchEvent(new Event("pointerdown"));
+    });
+    await screen.findByTestId("mascot-sprite", {}, { timeout: 2000 });
+    // He has just landed on the page.
+    useMascotStore.setState({ reactionQueue: [] });
+  }
+  const travels = () => animated.filter((a) => a.el === amrButton());
+  const corner = `scene:${EVENT_SCENES.corner}`;
+
+  beforeEach(() => useMascotStore.setState({ reactionQueue: [], holds: [] }));
+
+  it("jogs across by an arrow key, arrives, and only then shows the corner chosen", async () => {
+    stubScreen();
+    stubLayout();
+    const { unmount } = sheets(true);
+    await renderFigure();
+    fireEvent.keyDown(amrButton(), { key: "ArrowLeft" });
+    const [way] = travels();
+    expect((way.options as KeyframeAnimationOptions).easing).toBe("linear");
+    expect(useMascotStore.getState().holds).toContain("scene:travel.left");
+    expect(useMascotStore.getState().reactionQueue).toEqual([]);
+    act(() => way.animation.onfinish?.call(way.animation, {} as AnimationPlaybackEvent));
+    expect(useMascotStore.getState().holds).not.toContain("scene:travel.left");
+    expect(useMascotStore.getState().reactionQueue).toEqual(["scene:arrive.left", corner]);
+    unmount();
+  });
+
+  it("glides, and shows the corner at once, while his sheets aren't in", async () => {
+    stubScreen();
+    stubLayout();
+    const { asked, unmount } = sheets(false);
+    await renderFigure();
+    fireEvent.keyDown(amrButton(), { key: "ArrowLeft" });
+    expect(travels()[0].options).toEqual(GLIDE);
+    expect(useMascotStore.getState().holds).toEqual([]);
+    expect(useMascotStore.getState().reactionQueue).toEqual([corner]);
+    // And they're sent for, with the ways on from where he's going.
+    expect(asked).toEqual(
+      expect.arrayContaining(["scene:travel.left", "scene:travel.up", "scene:arrive.right"])
+    );
+    unmount();
+  });
+
+  it("sent on before he's there, he stops and sets off again: never two walks at once", async () => {
+    stubScreen();
+    stubLayout();
+    const { unmount } = sheets(true);
+    await renderFigure();
+    fireEvent.keyDown(amrButton(), { key: "ArrowLeft" });
+    const [first] = travels();
+    first.animation.cancel = vi.fn();
+    fireEvent.keyDown(amrButton(), { key: "ArrowUp" });
+    expect(first.animation.cancel).toHaveBeenCalledTimes(1);
+    expect(useMascotStore.getState().holds).toEqual(["scene:travel.up"]);
+    // The walk that was stopped doesn't arrive any more.
+    act(() => first.animation.onfinish?.call(first.animation, {} as AnimationPlaybackEvent));
+    expect(useMascotStore.getState().reactionQueue).toEqual([]);
+    const second = travels()[1];
+    act(() => second.animation.onfinish?.call(second.animation, {} as AnimationPlaybackEvent));
+    expect(useMascotStore.getState().reactionQueue).toEqual(["scene:arrive.up"]);
+    unmount();
+  });
+
+  it("caught on the way, he's in the hand: the walk and its corner scene are over", async () => {
+    stubScreen();
+    stubLayout();
+    const { unmount } = sheets(true);
+    await renderFigure();
+    fireEvent.keyDown(amrButton(), { key: "ArrowLeft" });
+    const [walk] = travels();
+    walk.animation.cancel = vi.fn();
+    act(() => {
+      fireEvent.pointerDown(amrButton(), { button: 0, clientX: 40, clientY: 740 });
+    });
+    // A press alone is a tap: he runs on.
+    expect(walk.animation.cancel).not.toHaveBeenCalled();
+    act(() => {
+      fireEvent.pointerMove(document, { clientX: 400, clientY: 400 });
+    });
+    expect(walk.animation.cancel).toHaveBeenCalledTimes(1);
+    expect(useMascotStore.getState().holds).not.toContain("scene:travel.left");
+    act(() => {
+      fireEvent.pointerUp(document, { clientX: 400, clientY: 400 });
+    });
+    expect(useMascotStore.getState().reactionQueue).not.toContain(corner);
+    unmount();
+  });
+
+  it("puts a walk of his own away before he's measured, sent off or picked up in the middle of it", async () => {
+    stubScreen();
+    stubLayout();
+    const { unmount } = sheets(true);
+    await renderFigure();
+    // Out on his walk: his sprite keeps the distance on his button.
+    amrButton().style.translate = "-200px 0px";
+    const put = vi.fn(() => {
+      amrButton().style.translate = "";
+    });
+    const off = mountAtHome(put);
+    const seen: string[] = [];
+    const animate = amrButton().animate;
+    amrButton().animate = function (...args) {
+      seen.push(this.style.translate);
+      return animate.apply(this, args);
+    };
+    fireEvent.keyDown(amrButton(), { key: "ArrowLeft" });
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([""]);
+    amrButton().style.translate = "-200px 0px";
+    act(() => {
+      fireEvent.pointerDown(amrButton(), { button: 0, clientX: 40, clientY: 740 });
+    });
+    expect(put).toHaveBeenCalledTimes(1);
+    act(() => {
+      fireEvent.pointerMove(document, { clientX: 400, clientY: 400 });
+      // In the hand and off his walk by the same frame.
+      expect(amrButton().style.translate).toBe("");
+      expect(amrButton().style.left).not.toBe("");
+    });
+    act(() => {
+      fireEvent.pointerUp(document, { clientX: 400, clientY: 400 });
+    });
+    off();
+    unmount();
+  });
+
+  it("forgets the corner scene when he's stopped on the way", async () => {
+    stubScreen();
+    stubLayout();
+    const { unmount } = sheets(true);
+    await renderFigure();
+    fireEvent.keyDown(amrButton(), { key: "ArrowLeft" });
+    const [way] = travels();
+    act(() => way.animation.oncancel?.call(way.animation, {} as AnimationPlaybackEvent));
+    expect(useMascotStore.getState().holds).toEqual([]);
+    expect(useMascotStore.getState().reactionQueue).toEqual([]);
+    unmount();
   });
 });
 

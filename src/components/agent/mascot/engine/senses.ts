@@ -15,11 +15,31 @@
 
 import { useAgentStore } from "@/lib/agent/store";
 import { HELP_OFFER, STRETCH_OFFER, WELCOME_BACK, streakLine } from "@/lib/agent/mascot/lines";
-import { did, feel, getMind, recentlyDid, takeArrival } from "@/lib/agent/mascot/mind";
+import {
+  caughtToday,
+  did,
+  feel,
+  getMind,
+  noteCaught,
+  recentlyDid,
+  takeArrival,
+} from "@/lib/agent/mascot/mind";
 import { say } from "@/lib/agent/mascot/say";
 import { useMascotStore, type MascotReaction } from "@/lib/agent/mascot/store";
 import { noteTrouble } from "@/lib/agent/mascot/companion";
 import type { PackId } from "../mascot-packs";
+import { ALBUM_PASTIMES, ONCE_A_VISIT } from "./album-clips";
+import {
+  GAP_MS,
+  callCompany,
+  companyOnStage,
+  lineIsOpen,
+  companyReady,
+  companyWelcome,
+  crowdKnown,
+  mayDropIn,
+} from "./company/gate";
+import { drawnReady } from "./drawn-ready";
 import { COMPANION_SCENES, sceneReaction } from "./scenes";
 import { clipPacks, shippedScene, type AheadMoment } from "./sprite-poses";
 import { createDirector } from "./director";
@@ -37,7 +57,8 @@ import {
   type MotionFrame,
 } from "./interactions/sensors";
 import { isPhoneViewport } from "@/lib/layout/breakpoints";
-import { CONTROL_SELECTOR } from "../mascot-nudge";
+import { APP_RAIL_VAR } from "@/lib/layout/amr-sheet";
+import { CONTROL_SELECTOR, controlsUnder } from "../mascot-nudge";
 
 export interface SensesOptions {
   reducedMotion: boolean;
@@ -57,6 +78,11 @@ const INPUTS = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", 
 const TYPING_MS = 8000;
 /** He greets someone he knows this long after arriving. */
 const HELLO_MS = 1600;
+
+/** Asleep this long, with everyone he knows about to nod off beside him. */
+const NAP_MS = 8000;
+/** One photo with everybody, this long after the visit begins, every fifth day of them. */
+const PHOTO = { days: 5, ms: 25_000 } as const;
 
 /** His own figure, panel and bubble: a tap there is answered by him. */
 const HIS_OWN = "[data-mascot-hit], [data-agent-sheet-root], [data-amr-bubble]";
@@ -93,10 +119,55 @@ export function canStroll(opts: { reducedMotion: boolean; parkedTop: () => boole
   );
 }
 
+/** Pages with a long read on them: there he lies down beside it. */
+const READING = /^\/(comics|book|scrum-guide|estimation-guide)(\/|$)/;
+
+/** How far he'd walk along the bottom, in his box's widths. */
+const WALK_SPAN = 1.7;
+
+/**
+ * Whether the strip beside him is free: no control along the way he'd walk, so he
+ * never gets between a hand and what it's reaching for.
+ */
+function stripIsFree(figure: HTMLElement): boolean {
+  const r = figure.getBoundingClientRect();
+  const left = r.left + r.width / 2 < window.innerWidth / 2;
+  const width = r.width * WALK_SPAN;
+  const from = left ? r.right : r.left - width;
+  if (from < 0 || from + width > window.innerWidth || !document.elementsFromPoint) return false;
+  const button = figure.closest("[data-amr-button]");
+  return Array.from({ length: 4 }, (_, i) => i).every(
+    (i) =>
+      controlsUnder(
+        {
+          left: from + (width * i) / 4,
+          top: r.top + r.height * 0.15,
+          width: width / 4,
+          height: r.height * 0.8,
+        },
+        {
+          elementsFromPoint: (x, y) => document.elementsFromPoint(x, y),
+          ignore: (el) => !!button?.contains(el),
+        }
+      ).length === 0
+  );
+}
+
+/** What the page has to say to him even with a friend there. His small answers wait. */
+const NEWS: readonly MascotReaction[] = [
+  "offline",
+  "online",
+  "concerned",
+  "yes",
+  "wave",
+  "caughtDancing",
+];
+
 export function installSenses(opts: SensesOptions): () => void {
   const mascot = () => useMascotStore.getState();
   const mind = getMind();
   let lastKeyAt = -Infinity;
+  let lastInputAt = -Infinity;
   const typing = () => Date.now() - lastKeyAt < TYPING_MS;
   let intent: IntentSenses | null = null;
   // While the visitor types or reads, he keeps to himself.
@@ -112,8 +183,11 @@ export function installSenses(opts: SensesOptions): () => void {
   const hold = (h: Parameters<ReturnType<typeof mascot>["setHold"]>[0], on: boolean) =>
     mascot().setHold(h, on);
 
+  /** A friend's here, up and about: he has eyes for them. */
+  const visited = () => companyOnStage() === "visit";
   const disposePage = installPageSenses({
     act: (r) => {
+      if (visited() && !NEWS.includes(r)) return;
       if (r === "offline") noteTrouble(); // the connection dropped
       if (r === "attentive" || r === "consider" || r === "concerned") {
         const m = mascot();
@@ -122,13 +196,53 @@ export function installSenses(opts: SensesOptions): () => void {
       }
       mascot().queueReaction(r);
     },
-    hold,
+    hold: (h, on) => hold(h, on && !visited()),
     allow: director.allow,
     isPhone,
     isOpen: () => useAgentStore.getState().open,
     parkedTop,
     reducedMotion: opts.reducedMotion,
+    ready: drawnReady,
+    gone: () => {
+      opts.ahead?.("away");
+      if (crowdKnown() && companyWelcome(opts.reducedMotion)) companyReady("busy");
+    },
+    // Once a day, theirs or his own dance: what was going on while nobody looked.
+    back: () => {
+      const here =
+        crowdKnown() &&
+        mayDropIn({ reducedMotion: opts.reducedMotion, gap: 0 }) &&
+        companyReady("busy") &&
+        !caughtToday() &&
+        callCompany({ scene: "busy" });
+      if (here) noteCaught();
+      return here;
+    },
+    caughtToday: () => caughtToday(),
+    caught: () => noteCaught(),
   });
+
+  /** The album's pastimes that suit where he stands now (engine/album-clips.ts). */
+  const seen = new Set<string>();
+  const pastimes = (): string[] => {
+    // Up to five sheets each: not over a line that counts its bytes, or is too slow for them.
+    if (opts.reducedMotion || !lineIsOpen()) return [];
+    const { lift, placed, panel } = mascot();
+    const home = lift === 0 && panel === null;
+    // From md the app's rail stands at the screen's left edge: nothing to peek round.
+    const edge =
+      placed.side === "right" ||
+      !document.documentElement.style.getPropertyValue(APP_RAIL_VAR).trim();
+    const figure = opts.figure();
+    const roam = figure && canStroll({ reducedMotion: opts.reducedMotion, parkedTop });
+    return [
+      ...ALBUM_PASTIMES.here,
+      ...(READING.test(window.location.pathname) ? ALBUM_PASTIMES.reading : []),
+      ...(home && placed.edge === "top" ? ALBUM_PASTIMES.top : []),
+      ...(home && edge && placed.edge === "bottom" ? ALBUM_PASTIMES.edge : []),
+      ...(home && roam && stripIsFree(figure) ? ALBUM_PASTIMES.roam : []),
+    ].filter((s) => !seen.has(s));
+  };
 
   // Phone motion: follows the visitor's choice as it changes.
   let ladder: IdleLadder | null = null;
@@ -147,12 +261,15 @@ export function installSenses(opts: SensesOptions): () => void {
             !!m.drag ||
             !!m.reactionQueue.length ||
             !!opts.gyroBusy?.() ||
+            companyOnStage() !== null ||
             m.holds.some((h) => h !== "tipLeft" && h !== "tipRight" && h !== "whoa") ||
             !!document.activeElement?.matches("input,textarea,select,[contenteditable=true]")
           );
         },
         hold,
-        act: (r) => mascot().queueReaction(r),
+        act: (r) => {
+          if (!visited()) mascot().queueReaction(r);
+        },
         playNow: (r) => {
           if (r === "dizzy") feel("shaken");
           else if (r === "land") feel("thrown");
@@ -182,6 +299,8 @@ export function installSenses(opts: SensesOptions): () => void {
     return (
       engaged() ||
       m.drag !== null ||
+      // A friend is here (one that's come to nap with him is no reason to wake up).
+      companyOnStage() === "visit" ||
       // Waiting on the visitor's decision, or settled because they chose Quiet:
       // nothing unprompted (a pastime, a yawn) takes that moment over.
       m.holds.some((h) => h.startsWith("scene:"))
@@ -227,27 +346,59 @@ export function installSenses(opts: SensesOptions): () => void {
     weather: () => fetchVisitorWeather(),
     weekend: visitorWeekend,
     recent: recentlyDid,
-    played: did,
+    played: (scene) => {
+      did(scene);
+      if (ONCE_A_VISIT.includes(scene)) seen.add(scene);
+    },
+    pastimes,
   });
+
+  /** Somebody from the book drops in on him, if the moment's right for it; or he's on his own. */
+  const passTheTime = (): boolean => {
+    const theirs =
+      mayDropIn({ reducedMotion: opts.reducedMotion }) && director.allow("company", GAP_MS);
+    // Nobody could come after all (no room beside him, say): the moment is still his, if the
+    // visitor hasn't come back to the page by the time that's known.
+    const [instead, since] = [() => context.play(true), lastInputAt];
+    const otherwise = () => void (since === lastInputAt && instead());
+    return theirs ? callCompany({ otherwise }) || instead() : context.play();
+  };
+  // Long asleep, he isn't alone: they've all sat down against each other.
+  let napTimer: ReturnType<typeof setTimeout> | undefined;
+  const nap = (on: boolean) => {
+    clearTimeout(napTimer);
+    if (!on || !crowdKnown() || !companyWelcome(opts.reducedMotion)) return;
+    companyReady("nap");
+    napTimer = setTimeout(() => {
+      if (mayDropIn({ reducedMotion: opts.reducedMotion, gap: 0 })) callCompany({ scene: "nap" });
+    }, NAP_MS);
+  };
 
   // Nobody around → pass the time, yawn, sit, doze. Any input wakes him.
   ladder = createIdleLadder({
     act: (r) => mascot().queueReaction(r),
     playNow: (r) => mascot().playNow(r),
-    hold,
+    hold: (h, on) => {
+      hold(h, on);
+      if (h === "sleeping") nap(on);
+    },
     allow: director.allow,
     busy,
     play: () => {
-      const playing = context.play();
+      const playing = passTheTime();
       if (playing) feel("played");
       return playing;
     },
     pace: () => mind.brain.pace(),
     canStroll: () => canStroll({ reducedMotion: opts.reducedMotion, parkedTop }),
     want: opts.want,
+    ahead: opts.ahead,
   });
   const idle = ladder;
-  const onInput = () => idle.input();
+  const onInput = () => {
+    lastInputAt = Date.now();
+    idle.input();
+  };
   INPUTS.forEach((e) => window.addEventListener(e, onInput, { passive: true }));
   const onKey = () => {
     lastKeyAt = Date.now();
@@ -296,7 +447,9 @@ export function installSenses(opts: SensesOptions): () => void {
     ? setTimeout(() => {
         if (!director.allow("hello", 60_000, true)) return;
         feel("greeted");
-        mascot().queueReaction(hello);
+        // After days: open arms, or he's been sitting there waiting all along.
+        const sat = hello === "welcome" && Math.random() < 0.5 && drawnReady("waited");
+        mascot().queueReaction(sat ? "waited" : hello);
         if (arrival.kind === "back") say("welcome", { id: "welcome", text: WELCOME_BACK });
         else if (hello === "cheer" && arrival.kind === "next-day") {
           say("streak", { id: "streak", text: streakLine(arrival.streak) });
@@ -304,9 +457,22 @@ export function installSenses(opts: SensesOptions): () => void {
       }, HELLO_MS)
     : undefined;
 
+  // Every fifth day they've been here: everybody in one picture.
+  const days = mind.memory.days;
+  const photoTimer =
+    arrival.kind !== "same-day" && days > 0 && days % PHOTO.days === 0 && crowdKnown()
+      ? setTimeout(() => {
+          if (busy() || typing() || !mayDropIn({ reducedMotion: opts.reducedMotion, gap: 0 }))
+            return;
+          if (director.allow("company", 60_000, true)) callCompany({ scene: "photo" });
+        }, PHOTO.ms)
+      : undefined;
+
   return () => {
     disposePage();
     clearTimeout(helloTimer);
+    clearTimeout(photoTimer);
+    clearTimeout(napTimer);
     intent?.dispose();
     window.removeEventListener("keydown", onKey);
     context.dispose();
@@ -320,5 +486,6 @@ export function installSenses(opts: SensesOptions): () => void {
     const m = mascot();
     m.setHold("sitting", false);
     m.setHold("dozing", false);
+    m.setHold("sleeping", false);
   };
 }

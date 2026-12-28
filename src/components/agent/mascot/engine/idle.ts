@@ -1,7 +1,8 @@
 /**
  * When nobody's around, Amr gets sleepy (docs/mascot/AMR-ART-BRIEF.md, S07): a
- * yawn after 45 s, he sits down after 2 min, dozes off after 4. Any input wakes
- * him: startled if he was dozing, standing up if he was sitting. Late at night
+ * yawn after 45 s, he sits down after 2 min, dozes off after 4, and lies down on his
+ * side after 7. Any input wakes him: gently if he was lying down, startled (or
+ * swearing he wasn't asleep) if he was dozing, standing up if he was sitting. Late at night
  * (23:00–05:00) he tires sooner, and sooner still when the phone has been laid flat
  * and left alone (`hurry`); on the first visit of a morning he stretches.
  * After half a minute at a desktop he can tap his heel in place. Anywhere,
@@ -25,6 +26,8 @@ export interface IdleHooks {
   canStroll(): boolean;
   /** Load these packs ahead of the moment they're needed. */
   want(packs: PackId[]): void;
+  /** And the drawn sheets of what comes next: dozing off, then lying down. */
+  ahead?(moment: "doze" | "sleep"): void;
   /** Pass the time with a scene; true if one plays. */
   play?: () => boolean;
   /** How soon he tires, by his temperament: under 1 is sooner (brain/state.ts PACE). */
@@ -37,12 +40,13 @@ export interface IdleHooks {
 export const YAWN_MS = 45_000;
 export const SIT_MS = 2 * 60_000;
 export const DOZE_MS = 4 * 60_000;
+export const SLEEP_MS = 7 * 60_000;
 /** Late at night everything comes sooner. */
 const LATE_FACTOR = 0.6;
 /** So it does when the phone is lying on the table: nobody's holding him. */
 export const HURRY_FACTOR = 0.4;
 
-export type Rest = "awake" | "sitting" | "dozing";
+export type Rest = "awake" | "sitting" | "dozing" | "sleeping";
 
 export interface IdleLadder {
   /** The visitor did something. */
@@ -74,9 +78,12 @@ export function createIdleLadder(hooks: IdleHooks): IdleLadder {
   };
 
   function wakeUp(): void {
-    if (rest === "dozing") {
+    if (rest === "sleeping") {
+      hooks.hold("sleeping", false);
+      hooks.playNow("wakeGently");
+    } else if (rest === "dozing") {
       hooks.hold("dozing", false);
-      hooks.playNow("wake");
+      hooks.playNow(random() < 0.5 ? "wake" : "notSleeping");
     } else if (rest === "sitting") {
       hooks.hold("sitting", false);
       hooks.playNow("standUp");
@@ -126,11 +133,18 @@ export function createIdleLadder(hooks: IdleHooks): IdleLadder {
     if (rest === "awake" && idle > SIT_MS * f) {
       rest = "sitting";
       hooks.hold("sitting", true);
+      hooks.ahead?.("doze");
     }
     if (rest === "sitting" && idle > DOZE_MS * f) {
       rest = "dozing";
       hooks.hold("sitting", false);
       hooks.hold("dozing", true);
+      hooks.ahead?.("sleep");
+    }
+    if (rest === "dozing" && idle > SLEEP_MS * f) {
+      rest = "sleeping";
+      hooks.hold("dozing", false);
+      hooks.hold("sleeping", true);
     }
   }
 

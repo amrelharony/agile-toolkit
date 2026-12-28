@@ -22,6 +22,13 @@ export interface Step {
   ms: number;
   /** Slide sideways while this step shows, in sheet px per second. */
   vx?: number;
+  /** And down (up, when negative). */
+  vy?: number;
+  /** Put him here as the step starts, in sheet px from his own spot; any slide goes on from there. */
+  x?: number;
+  y?: number;
+  /** Drawn this big (1 when left out): he's further off, or closer. */
+  k?: number;
 }
 
 export interface Clip {
@@ -35,7 +42,7 @@ export interface Clip {
   /** The live-sheet pose shown until the clip's pack has loaded. */
   fallback: SpritePose;
   /** Frames picked by code as it goes rather than by the clock. */
-  driven?: "talk" | "lifted";
+  driven?: "talk" | "lifted" | "near" | "puppet";
 }
 
 export const s = (f: FrameRef, ms: number, vx?: number): Step => (vx ? { f, ms, vx } : { f, ms });
@@ -519,9 +526,20 @@ export const HOLD_CLIPS: Record<PoseHold, Clip> = {
     loop: [s("page.wind-a", 170), s("page.wind-b", 170)],
     still: "page.wind-a",
   }),
+  // The page running up instead: the same wind, until its own drawing is in.
+  windUp: clip("hold.windUp", "waiting", [], {
+    loop: [s("page.wind-a", 170), s("page.wind-b", 170)],
+    still: "page.wind-a",
+  }),
+  fistBump: clip("hold.fistBump", "waving", [s("social.hi5-offer", 400)]),
   peekHide: clip("hold.peekHide", "idle", [s("social.peek-hide", 400)]),
   watching: clip("hold.watching", "waiting", [s("page.watching", 400)]),
   dozing: clip("hold.dozing", "idle", [], {
+    loop: [s("rest.doze-a", 1600), s("rest.doze-b", 1600)],
+    still: "rest.doze-a",
+  }),
+  // Asleep for good: he goes on dozing where he sits until the lying-down pictures are in.
+  sleeping: clip("hold.sleeping", "idle", [], {
     loop: [s("rest.doze-a", 1600), s("rest.doze-b", 1600)],
     still: "rest.doze-a",
   }),
@@ -546,28 +564,44 @@ export function clipMs(c: Clip): number {
   return c.steps.reduce((sum, st) => sum + st.ms, 0);
 }
 
+/** What a clip shows at a moment: its picture, and how far from his spot, and how big, it's drawn. */
+export interface ClipFrame {
+  f: FrameRef;
+  /** Sheet px from his own spot, right and down. */
+  x: number;
+  y: number;
+  k: number;
+}
+
 /**
  * The step showing `ms` into a clip, and how far its walking has carried him
  * (sheet px). Past its steps a hold cycles its loop; a reaction keeps its last frame.
  */
-export function clipFrameAt(c: Clip, ms: number): { f: FrameRef; x: number } {
+export function clipFrameAt(c: Clip, ms: number): ClipFrame {
   let t = Math.max(0, ms);
   let x = 0;
+  let y = 0;
+  let k = 1;
   for (const st of c.steps) {
-    if (t < st.ms) return { f: st.f, x: x + ((st.vx ?? 0) * t) / 1000 };
+    x = st.x ?? x;
+    y = st.y ?? y;
+    k = st.k ?? 1;
+    const shown = Math.min(t, st.ms) / 1000;
+    const at = { x: x + (st.vx ?? 0) * shown, y: y + (st.vy ?? 0) * shown };
+    if (t < st.ms) return { f: st.f, ...at, k };
     t -= st.ms;
-    x += ((st.vx ?? 0) * st.ms) / 1000;
+    ({ x, y } = at);
   }
   if (c.loop && c.loop.length) {
     const cycle = c.loop.reduce((sum, st) => sum + st.ms, 0);
     t %= cycle;
     for (const st of c.loop) {
-      if (t < st.ms) return { f: st.f, x };
+      if (t < st.ms) return { f: st.f, x: st.x ?? x, y: st.y ?? y, k: st.k ?? 1 };
       t -= st.ms;
     }
   }
   const last = c.steps[c.steps.length - 1] ?? c.loop?.[0];
-  return { f: last ? last.f : c.still, x };
+  return { f: last ? last.f : c.still, x, y, k };
 }
 
 /** Every frame a clip can show. */
