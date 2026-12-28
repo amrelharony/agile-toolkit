@@ -523,10 +523,11 @@ export function valuePicks(r: StoredRoundResult): number[] {
 
 /**
  * One sentence for a saved round: who answered and what came out on top. A
- * fist of five with anyone under 3 says its blocks and votes under 3 first
- * (`blockLine`), and gradients of agreement its blocks and votes below "I
- * can live with it" (`consentBlockLine`): an average, a most-given or a top
- * answer can't show a block.
+ * fist of five with anyone under 3 says its blocks and votes under 3 first,
+ * a confidence vote its votes under 3 (`blockLine`), and gradients of
+ * agreement its blocks and votes below "I can live with it"
+ * (`consentBlockLine`): an average, a most-given or a top answer can't show
+ * who isn't on board.
  */
 export function resultSummary(saved: SavedResult): string {
   const r = saved.result;
@@ -627,7 +628,7 @@ function atOrBelow(r: StoredScaleResult, value: number): number {
 
 /** Fist of five's fist, its 0: a block. */
 const FIST_BLOCK = 0;
-/** Fist of five's highest answer under 3: from here down, a vote is heard out first. */
+/** The highest answer under 3, in fist of five and a confidence vote: from here down, a vote is heard out first. */
 const FIST_CONCERN = 2;
 /** Fist of five's five: full support. */
 const FIST_FULL = 5;
@@ -635,18 +636,25 @@ const FIST_FULL = 5;
 /**
  * What a fist of five's totals must never leave out, on one question: its
  * blocks (fists), its other votes under 3 and its full support, each left
- * out at 0: "1 block · 1 more vote under 3 · 2 full support". Null when
- * nobody is under 3 (the agreement `showsAgreement` cheers), and for every
- * other format: fist of five is the only scale with a block.
+ * out at 0: "1 block · 1 more vote under 3 · 2 full support". A confidence
+ * vote has no block, but its low votes are the ones to talk about before
+ * the team commits: "2 votes under 3, hear them before you commit". Null
+ * when nobody is under 3 (the agreement `showsAgreement` cheers), and for
+ * every other format: on their scales a low answer asks for nothing yet.
  */
 export function blockLine(
   presetId: PresetId | null,
   points: VoteScale["points"],
   d: readonly number[]
 ): string | null {
-  if (presetId !== "fist-of-five") return null;
+  if (presetId !== "fist-of-five" && presetId !== "confidence") return null;
   const under = countWhere(points, d, (v) => v <= FIST_CONCERN);
   if (under === 0) return null;
+  if (presetId === "confidence") {
+    return under === 1
+      ? "1 vote under 3, hear it before you commit"
+      : `${under} votes under 3, hear them before you commit`;
+  }
   const blocks = countWhere(points, d, (v) => v === FIST_BLOCK);
   const full = countWhere(points, d, (v) => v === FIST_FULL);
   const parts = concernParts(blocks, under, "under 3");

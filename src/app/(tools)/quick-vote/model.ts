@@ -126,7 +126,8 @@ export function savedFromRound(
 /**
  * A short headline for a result, as a sentence: "Average 3.4 of 5", "Most
  * picked: Cafe (4)". A fist of five with anyone under 3 leads with its
- * blocks and votes under 3: "1 block · 2 full support · average 3.3 of 5";
+ * blocks and votes under 3: "1 block · 2 full support · average 3.3 of 5",
+ * and a confidence vote with its votes under 3;
  * gradients of agreement with anyone below "I can live with it" with its
  * blocks and those votes: "1 block · most picked: Fully in favour (2)".
  */

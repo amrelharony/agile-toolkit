@@ -334,6 +334,36 @@ describe("reading a result", () => {
     );
   });
 
+  it("says a confidence vote's votes under 3 before its average (RU-18)", () => {
+    const vote = (counts: number[]) => saved(scaleResult("confidence", counts), "confidence");
+    // Two people at 1 of 5 disappeared behind "Average 3.6 of 5; most said 5".
+    const split = vote([2, 0, 0, 2, 3]);
+    const sentence =
+      "7 people answered: 2 votes under 3, hear them before you commit. Average 3.6 of 5; most said 5: Completely (3).";
+    expect(resultSummary(split)).toBe(sentence);
+    expect(latestVerdict([split])).toContain(sentence);
+    expect(resultHeadline(split)).toBe(
+      "2 votes under 3, hear them before you commit · average 3.6 of 5"
+    );
+    expect(resultHandoff(split).title).toContain("2 votes under 3, hear them before you commit");
+    expect(resultHandoff(split).description).toContain(sentence);
+    expect(resultSummary(vote([0, 1, 0, 2, 3]))).toMatch(
+      /^6 people answered: 1 vote under 3, hear it before you commit\. Average/
+    );
+    // Nobody under 3: as before. A 3 is a yes.
+    expect(resultSummary(vote([0, 0, 1, 2, 3]))).toBe(
+      "6 people answered. Average 4.3 of 5; most said 5: Completely (3)."
+    );
+    expect(resultHeadline(vote([0, 0, 1, 2, 3]))).toBe("Average 4.3 of 5");
+    // Other scales don't change, whatever their lowest answers.
+    expect(resultSummary(saved(scaleResult("roti", [2, 0, 0, 2, 3]), "roti"))).toMatch(
+      /^7 people answered\. Average/
+    );
+    expect(resultSummary(saved(scaleResult("custom-scale", [2, 0, 3]), "custom-scale"))).toMatch(
+      /^5 people answered\. Average/
+    );
+  });
+
   it("says gradients of agreement's blocks and votes below “I can live with it” first (T121)", () => {
     const consent = (totals: number[]) =>
       saved(
