@@ -530,14 +530,13 @@ describe("who processes what, and where", () => {
     expect(processors()[1].does).not.toContain("Amr's AI");
   });
 
-  it("names the others only where a row uses them", () => {
+  it("distinguishes optional tool providers from the chat and voice providers", () => {
     expect(otherProcessors()).toContain("Open-Meteo");
     expect(otherProcessors()).toContain("Z.AI");
     flags(true, false);
     expect(otherProcessors()).not.toContain("Z.AI");
-    expect(otherProcessors()).toBe(
-      "Others take part only where the table above says so: Open-Meteo for the weather, and the AI provider whose key you add."
-    );
+    expect(otherProcessors()).toContain("Z.ai may generate an answer with your consent for that question");
+    expect(otherProcessors()).toContain("browser's speech provider");
   });
 });
 
@@ -687,11 +686,18 @@ describe("for your security team", () => {
     expect(securityHosts().some((host) => roomy.test(host.when))).toBe(false);
   });
 
-  it("is right that the weather request is the one Amr makes, and that it has no body", () => {
+  it("distinguishes weather, chat consent and the separate tool AI", () => {
     expect(securityChecks()[3].text).toContain("/api/mascot/weather");
-    // With Amr's AI on, Ask Amr is named as the one exception, by the route it reaches.
+    expect(securityChecks()[3].text).toContain("/api/ask-amr");
+    expect(securityChecks()[3].text).toContain("only your current question");
+    expect(securityChecks()[3].text).toContain("Earlier messages are excluded");
+    expect(securityChecks()[3].text).toContain("Z.ai your question or a matching public topic title");
+    expect(securityChecks()[3].text).toContain("the selected language and relevant public excerpts");
+    expect(securityChecks()[3].text).toContain("uses a prepared answer");
+    expect(securityChecks()[3].text).toContain("saves no transcript");
+    expect(securityChecks()[3].text).toContain("aggregate statistics for 30 days");
     expect(securityChecks()[3].text).toContain(
-      "Pressing Ask Amr in a tool is the one exception: it sends the content it names to /api/ai/tool/visitor."
+      "The separate Ask Amr button in a tool sends the content it names to /api/ai/tool/visitor."
     );
     expect(read("src/lib/ai/contract.ts")).toContain(
       'TOOL_AI_VISITOR_PATH = "/api/ai/tool/visitor"'
