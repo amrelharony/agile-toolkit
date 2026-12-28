@@ -11,9 +11,8 @@ import { act, render } from "@testing-library/react";
  */
 
 const SRC = "/_ask-amr/widget.js";
-const scripts = () => [
-  ...document.head.querySelectorAll<HTMLScriptElement>(`script[src^="${SRC}"]`),
-];
+const scripts = () =>
+  Array.from(document.head.querySelectorAll<HTMLScriptElement>(`script[src^="${SRC}"]`));
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
 
 /** The server's element, as far as the site meets it. Defined once: a name can't be taken back. */
