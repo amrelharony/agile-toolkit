@@ -93,7 +93,7 @@ export const GUIDES: ToolGuide[] = [
       {
         name: "Burn rate",
         values: [
-          { value: "under 1×", meaning: "the budget lasts at this pace" },
+          { value: "under 1×", meaning: "part of it is used in one window" },
           { value: "1×", meaning: "all of it is used in one window" },
           { value: "2×", meaning: "all of it is used in half a window" },
         ],

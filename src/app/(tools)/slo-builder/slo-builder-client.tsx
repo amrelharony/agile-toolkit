@@ -481,6 +481,7 @@ export function SloBuilderClient() {
           errorBudgetMinutes: budget,
           consumedMinutes: consumed,
           remainingPct,
+          status: r.status.label,
           burnRate: rateText(b.recent.rate),
           outlook: [r.outlook, r.incident].filter(Boolean).join(" ") || null,
           sliDescription: slo.sliDescription,

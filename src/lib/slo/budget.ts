@@ -231,13 +231,17 @@ export function budgetStatus(s: BudgetState): BudgetStatus {
   return { label: "Healthy", tone: "good", alert: false };
 }
 
+/** Whether the largest incident alone took enough of the budget to review it. */
+export const worthReview = (s: BudgetState): boolean =>
+  s.biggest !== null && s.biggest.pct >= BIG_INCIDENT_PCT;
+
 /**
  * The largest incident in the window, when it alone took BIG_INCIDENT_PCT of
  * the budget or more: "One incident, on 5 Dec, used 49% of the budget:
  * review it." Null otherwise. `day` writes a date.
  */
 export function incidentText(s: BudgetState, day: (iso: string) => string): string | null {
-  if (!s.biggest || s.biggest.pct < BIG_INCIDENT_PCT) return null;
+  if (!s.biggest || !worthReview(s)) return null;
   return `One incident, on ${day(s.biggest.on)}, used ${Math.round(s.biggest.pct)}% of the budget: review it.`;
 }
 

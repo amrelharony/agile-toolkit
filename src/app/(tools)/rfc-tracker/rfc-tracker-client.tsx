@@ -398,12 +398,16 @@ export function RfcTrackerClient() {
       setAsked(rfc.id);
       focusFirstOption(document.getElementById(outcomeBoxId(rfc.id)));
     } else if (result.reason === "already-pushed") {
-      // Pushed when every decided RFC was written as accepted.
-      const wrong = rfc.outcome === "rejected" && result.existing.status === "accepted";
+      // Pushed when every decided RFC was written as accepted, or decided otherwise since.
+      const was = result.existing.status;
+      const wrong =
+        rfc.outcome === "rejected" && was === "accepted"
+          ? ", but as accepted. Reopen it there and turn it down."
+          : rfc.outcome === "accepted" && was === "rejected"
+            ? ", but as turned down. Reopen it there and record the decision."
+            : ".";
       toast.error(
-        `This RFC is in the Decision Log already, as ${decisionLabel(result.existing)}${
-          wrong ? ", but as accepted. Reopen it there and turn it down." : "."
-        }`
+        `This RFC is in the Decision Log already, as ${decisionLabel(result.existing)}${wrong}`
       );
     } else {
       toast.error("A decision with this title already exists in the log.");

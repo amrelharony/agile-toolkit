@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { targetPercent } from "@/lib/slo/budget";
+import { targetPercent, type BudgetStatus } from "@/lib/slo/budget";
 import { buildPreamble, formatTable } from "./prompt-utils";
 
 interface SloRow {
@@ -9,6 +9,8 @@ interface SloRow {
   errorBudgetMinutes: number;
   consumedMinutes: number;
   remainingPct: number; // 0-100
+  /** The page's label. */
+  status: BudgetStatus["label"];
   /** The last 7 days' burn rate in words, e.g. "2.3×". */
   burnRate?: string;
   /** What the budget does next at that pace, in a sentence. */
@@ -34,6 +36,7 @@ export function generateSloPrompts(data: { slos: SloRow[] }): PromptDefinition[]
       "Budget (min)",
       "Consumed",
       "Remaining",
+      "Status",
       "Burn rate (7 d)",
       "Outlook",
       "Description",
@@ -45,6 +48,7 @@ export function generateSloPrompts(data: { slos: SloRow[] }): PromptDefinition[]
       s.errorBudgetMinutes.toFixed(1),
       s.consumedMinutes.toFixed(1),
       `${s.remainingPct.toFixed(1)}%`,
+      s.status,
       s.burnRate ?? "—",
       s.outlook ?? "—",
       (s.description ?? "—").slice(0, 80),
@@ -62,7 +66,7 @@ export function generateSloPrompts(data: { slos: SloRow[] }): PromptDefinition[]
           "SLO & Error Budget Builder",
           `${data.slos.length} SLO(s) defined. Snapshot of remaining error budget below.`
         ) +
-        `## SLOs\n\n${sloTable}\n\n## Questions\n\n1. Which SLOs are on track, which are at risk (>50% consumed), and which have already burned through?\n2. For at-risk SLOs, what response is appropriate (slow rollouts, freeze, postmortem, etc.)?\n3. Are there any signals of correlated failure across multiple SLOs?`,
+        `## SLOs\n\n${sloTable}\n\n## Questions\n\n1. Which SLOs are on track, which are at risk, and which have already burned through? Go by the Status column: “At risk” means the budget runs out at the last 7 days' pace, however much is left.\n2. For at-risk SLOs, what response is appropriate (slow rollouts, freeze, postmortem, etc.)?\n3. Are there any signals of correlated failure across multiple SLOs?`,
     },
     {
       id: "slo-target-review",

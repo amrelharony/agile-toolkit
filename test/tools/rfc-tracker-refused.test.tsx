@@ -121,4 +121,17 @@ describe("RFC Tracker: an RFC that was turned down (DC-20)", () => {
     );
     expect(logged()[0].status).toBe("accepted");
   });
+
+  it("says so the other way round too: a yes whose record was turned down", async () => {
+    await open({ ...RUST, outcome: "rejected" });
+    push();
+    expect(logged()[0].status).toBe("rejected");
+    answer("Yes, we'll do it");
+    await waitFor(() => expect(stored().outcome).toBe("accepted"));
+    push();
+    expect(toastSpy.error).toHaveBeenCalledWith(
+      "This RFC is in the Decision Log already, as ADR-0001, but as turned down. Reopen it there and record the decision."
+    );
+    expect(logged()).toHaveLength(1);
+  });
 });

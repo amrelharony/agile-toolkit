@@ -97,12 +97,18 @@ describe("SLO builder CSV target (E08)", () => {
       errorBudgetMinutes: 0.4,
       consumedMinutes: 0,
       remainingPct: 100,
+      status: "Healthy",
       sliDescription: "2xx",
     });
     const prompts = generateSloPrompts({
       slos: [99.9, 99.995, 99.999, 100].map((n) => row(n / 100)),
     });
     expect(prompts).toHaveLength(2);
+    // "At risk" was "over 50% consumed" here long after the page had dropped that rule.
+    expect(prompts[0].prompt).not.toMatch(/50%/);
+    expect(prompts[0].prompt).toContain(
+      "Go by the Status column: “At risk” means the budget runs out at the last 7 days' pace, however much is left."
+    );
     for (const { prompt } of prompts) {
       expect(Array.from(prompt.matchAll(/\| pay \| ([^ ]+) \|/g), (m) => m[1])).toEqual([
         "99.9%",
