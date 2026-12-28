@@ -173,6 +173,22 @@ describe("Cmd+V that the browser follows with its own paste", () => {
     expect(clip.read).not.toHaveBeenCalled();
   });
 
+  it("pastes once when the browser's own comes late", async () => {
+    clip.text = "Ship it";
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    pasteAt(300, 200);
+    await waitFor(() => expect(objects()).toHaveLength(1));
+    const late = Object.assign(new Event("paste", { bubbles: true, cancelable: true }), {
+      clipboardData: { getData: () => "Ship it", items: [], files: [] },
+    });
+    board().dispatchEvent(late);
+    await settle();
+    expect(objects()).toHaveLength(1);
+    // The next one is its own paste.
+    paste("Ship it");
+    await waitFor(() => expect(objects()).toHaveLength(2));
+  });
+
   it("leaves a paste into a field alone", async () => {
     render(
       <>

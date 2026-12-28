@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useRef } from "react";
 import { rectUnion, type Rect, type Vec2 } from "@/lib/geometry/bbox";
 import { panRectIntoView } from "@/lib/whiteboard/canvas-transform";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";

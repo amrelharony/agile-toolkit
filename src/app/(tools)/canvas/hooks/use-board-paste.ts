@@ -12,6 +12,8 @@ export interface PasteGiven {
 
 /** How long Cmd+V waits for the browser's own paste, ms: it comes with the key. */
 const PASTE_EVENT_MS = 80;
+/** On a busy board it may come later, after the paste by hand: that one key pastes once. */
+const LATE_MS = 2000;
 
 const takesText = (el: Element | null | undefined): boolean =>
   !!el &&
@@ -40,6 +42,8 @@ export function useBoardPaste(params: {
   const pasteRef = useRef(params.paste);
   pasteRef.current = params.paste;
   const waiting = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** When a key's paste was done by hand, until the next key. */
+  const byHandAt = useRef(-Infinity);
   const stopWaiting = () => {
     if (waiting.current !== null) clearTimeout(waiting.current);
     waiting.current = null;
@@ -58,7 +62,9 @@ export function useBoardPaste(params: {
       };
       stopWaiting();
       e.preventDefault();
-      pasteRef.current(given);
+      const late = performance.now() - byHandAt.current < LATE_MS;
+      byHandAt.current = -Infinity;
+      if (!late) pasteRef.current(given);
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
@@ -66,8 +72,10 @@ export function useBoardPaste(params: {
 
   return useCallback(() => {
     stopWaiting();
+    byHandAt.current = -Infinity;
     waiting.current = setTimeout(() => {
       waiting.current = null;
+      byHandAt.current = performance.now();
       pasteRef.current();
     }, PASTE_EVENT_MS);
     return false;

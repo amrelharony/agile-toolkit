@@ -2011,6 +2011,10 @@ body:has(dialog[open]) [data-sonner-toaster] {
   .select-all {
     -webkit-user-select: all;
   }
+  /* Text being written on such a part: Safari takes no typing where nothing can be selected. */
+  .select-none :is([contenteditable]:not([contenteditable="false"]), input, textarea) {
+    -webkit-user-select: text;
+  }
 
   /* The old neon names, as hard offsets in the colour they promised. */
   .glow-cyan {
