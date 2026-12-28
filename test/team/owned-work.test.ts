@@ -80,6 +80,8 @@ const everywhere = () =>
         ],
       },
       { id: "over", status: "closed", sessions: [row("shut", {})] },
+      // Its day has passed, and nobody pressed "Close the event".
+      { id: "held", status: "open", date: "2026-11-10", sessions: [row("shut", { actions: [] })] },
     ],
     reteamings: doc({
       status: "planned",
@@ -143,7 +145,7 @@ describe("what someone owns", () => {
     // line sent to the tool where it is worked on.
     expect(count("retro-actions")).toEqual(["1 open, 1 closed actions"]);
     expect(count("notes-to-actions")).toEqual(["1 open, 0 closed items"]);
-    expect(count("open-space")).toEqual(["1 open, 1 closed sessions", "1 open, 0 closed actions"]);
+    expect(count("open-space")).toEqual(["1 open, 2 closed sessions", "1 open, 0 closed actions"]);
     expect(count("liberating-structures")).toEqual(["1 open, 0 closed lines"]);
     expect(count("improve")).toEqual(["1 open, 1 closed improvements", "1 open, 1 closed steps"]);
     expect(count("okrs")).toEqual(["1 open, 1 closed objectives"]);
@@ -151,6 +153,14 @@ describe("what someone owns", () => {
     expect(count("strategy-tree")).toEqual(["1 open, 1 closed parts"]);
     expect(count("kickoff")).toEqual(["0 open, 1 closed lines"]);
     expect(work.open).toBe(work.tools.reduce((n, t) => n + t.open, 0));
+  });
+
+  it("counts what was sent on when nothing else is left under the name", () => {
+    // A bug report has no owner, so the note is the only place with the name.
+    const sent = [row("a", { status: "sent" }), row("b", { status: "sent" })];
+    const ws = { meetingNotes: doc({ items: sent }) } as unknown as Workspace;
+    expect(ownedWork(ws, { name: "Ana" })).toMatchObject({ open: 0, closed: 2 });
+    expect(handOver(ws, { id: "m1", name: "Ana" }, { to: "nobody" }).patch).toEqual({});
   });
 
   it("is nothing for a stranger, a blank name, or an empty workspace", () => {

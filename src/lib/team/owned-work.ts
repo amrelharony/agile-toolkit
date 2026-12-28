@@ -11,7 +11,8 @@
  * A rename goes through everything here, closed items too: it is the same
  * person. Leaving moves open work only; what someone finished stays theirs.
  * An item that lives on as a copy elsewhere is renamed but not counted, or
- * one action carried through three retros would read as three.
+ * one action carried through three retros would read as three; only when
+ * nothing else is left are the copies counted, as closed.
  *
  * Not here, and the page says so: Canvas cards, past standup updates, and
  * names typed in the lists some tools keep outside the workspace (PI
@@ -24,6 +25,7 @@ import { isResolved } from "@/lib/impediments/model";
 import { isActionDone, targetDoneIn } from "@/lib/retro/actions";
 import { currentQuarterIndex, quarterIndex } from "@/lib/roadmap/quarters";
 import { isExampleId } from "@/lib/utils/example-id";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import { nameKey } from "./names";
 
 /** Whose items: the ones under this name, and with an `id` the ones that point at it too. */
@@ -241,10 +243,11 @@ const PLACES: readonly Place[] = [
     });
     return days.some((day, i) => day !== sprint.days[i]) ? { sprint: { ...sprint, days } } : {};
   }),
-  // A session's owner is its convener.
-  inside("openSpaceEvents", words("open-space", "session"), (e, sweep) => ({
-    sessions: sweep(e.sessions, () => e.status === "open", { under: "sessions" }),
-  })),
+  // A session's owner is its convener, who has run it once the day is past.
+  inside("openSpaceEvents", words("open-space", "session"), (e, sweep) => {
+    const ahead = e.status === "open" && !(e.date && e.date < todayLocalISO());
+    return { sessions: sweep(e.sessions, () => ahead, { under: "sessions" }) };
+  }),
   inside("openSpaceEvents", words("open-space", "action"), (e, sweep) => {
     const sessions = e.sessions.map((s) => {
       const actions = sweep(s.actions, (a) => (a.sentTo?.length ? "copied" : true), {
@@ -334,11 +337,16 @@ const isTheirs = (owner: string, { id, name }: Person): boolean =>
 
 /** The items under `person`'s name, open and closed, counted by tool. */
 export function ownedWork(ws: Workspace, person: Person): OwnedWork {
+  const work = countWork(ws, person, false);
+  return work.tools.length > 0 ? work : countWork(ws, person, true);
+}
+
+function countWork(ws: Workspace, person: Person, copies: boolean): OwnedWork {
   const tools = new Map<PlaceWords, OwnedWork["tools"][number]>();
   walk(ws, ({ owner, open, place }) => {
-    if (open === "copied" || !isTheirs(owner, person)) return undefined;
+    if ((open === "copied" && !copies) || !isTheirs(owner, person)) return undefined;
     const row = tools.get(place) ?? { ...place, open: 0, closed: 0 };
-    if (open) row.open++;
+    if (open === true) row.open++;
     else row.closed++;
     tools.set(place, row);
     return undefined;

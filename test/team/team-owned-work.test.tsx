@@ -74,6 +74,7 @@ beforeEach(() => {
     stories: [],
     risks: [],
     retroBoards: [],
+    meetingNotes: [],
     okrs: [],
     impediments: [],
     standupEntries: [],
@@ -152,6 +153,20 @@ describe("Team page — a new name", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent(
       "1 item is still under “Priya”, not open any more."
     );
+  });
+
+  it("asks about an item that was sent on, when that is all there is", () => {
+    const item = { id: "n1", text: "Fix the login bug", owner: "Priya", status: "sent" };
+    open({
+      stories: [],
+      risks: [],
+      meetingNotes: [{ id: "note", items: [item] }] as unknown as Workspace["meetingNotes"],
+    });
+    rename("Priya", "Priya Kapoor");
+    const ask = screen.getByRole("dialog");
+    expect(ask).toHaveTextContent("1 item is still under “Priya”, not open any more.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Rename 1 item" }));
+    expect(ws().meetingNotes?.[0].items[0].owner).toBe("Priya Kapoor");
   });
 
   it("leaves the items alone on “Leave them”", () => {
