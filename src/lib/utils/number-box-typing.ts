@@ -12,8 +12,9 @@
  *
  * Firefox lets letters in ("about 38", "eight"), and the box then has no value
  * at all: its field hears nothing, or takes the number for cleared. A letter
- * typed goes nowhere here. Only the "e" of 2e6 is let in after a number: that
- * is one too, and without it the box would say 26.
+ * typed goes nowhere here. Only the "e" of 2e6 is kept in mind, and goes in
+ * with the digit after it: without it the box would say 26, and with every "e"
+ * let in, "5 people" would leave no number.
  *
  * One watch on the document, mounted by DocumentBody, serves every tool's
  * boxes. The text goes in through `execCommand("insertText")`, as typed text
@@ -28,8 +29,8 @@ const NUMBER = /^[-+]?(?:\d+(?:\.\d+)?|\.\d+)$/;
 const MARKS = /[,\u060C\u066B\u066C\u0660-\u0669\u06F0-\u06F9]/;
 /** What no number has: a letter, a space, a unit. */
 const NO_NUMBER = /[^\d.+-]/;
-/** Powers of ten, "2e6": after a number only. (With an "e" the box has no value until a digit follows.) */
-const POWER = /^e$/i;
+/** A number that an "e" can follow: 2, and then 2e6 or 2e-6. */
+const TAKES_POWER = /^[^e]*\d$/i;
 /** One typed comma, Latin or Arabic: decimal or thousands, by what follows. */
 const COMMA = /^[,\u060C]$/;
 
@@ -96,6 +97,8 @@ export function watchNumberBoxes(): () => void {
   let own = false;
   /** Texts of ours the browser hasn't told the page of yet: from an on-screen keyboard it does so late. */
   let untold: string[] = [];
+  /** An "e" has just been typed after this box's number: it goes in if a digit follows. */
+  let power: HTMLInputElement | null = null;
 
   const type = (box: HTMLInputElement, text: string, whole = false) => {
     own = true;
@@ -198,6 +201,8 @@ export function watchNumberBoxes(): () => void {
   const onBeforeInput = (e: InputEvent) => {
     if (own) return;
     untold = [];
+    const asked = power;
+    power = null;
     if (e.isComposing || !e.cancelable) return;
     const box = numberBox(e.target);
     if (!box) return;
@@ -205,8 +210,15 @@ export function watchNumberBoxes(): () => void {
     if (MARKS.test(text)) {
       e.preventDefault();
       insert(box, text);
-    } else if (e.inputType === "insertText" && text.length === 1 && NO_NUMBER.test(text)) {
-      if (!POWER.test(text) || box.value === "") e.preventDefault();
+    } else if (e.inputType === "insertText" && text.length === 1) {
+      if (NO_NUMBER.test(text)) {
+        e.preventDefault();
+        if (/e/i.test(text) && TAKES_POWER.test(box.value)) power = box;
+      } else if (asked === box && text !== ".") {
+        e.preventDefault();
+        typing = null;
+        type(box, `e${text}`);
+      }
     }
   };
 
@@ -255,6 +267,7 @@ export function watchNumberBoxes(): () => void {
 
   const onLeft = () => {
     typing = null;
+    power = null;
   };
 
   window.addEventListener("keydown", onKeyDown, true);

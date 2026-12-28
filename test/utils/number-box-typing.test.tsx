@@ -260,13 +260,21 @@ describe("letters in a number box (Firefox lets them in)", () => {
     expect(el.value).toBe("385");
   });
 
-  it("but the e of 2e6 stays: 26 would be another number", () => {
+  it.each([
+    // 26 would be another number.
+    ["2e6", "2e6"],
+    ["1.5E3", "1.5e3"],
+    ["2e-3", "2e-3"],
+    ["2e6e5", "2e65"],
+    // An "e" let in here would leave no number at all.
+    ["5 people", "5"],
+    ["3 weeks", "3"],
+    ["12e", "12"],
+    ["e5", "5"],
+  ])("%s gives %s: the e of a power of ten goes in with its digit", (keys, value) => {
     const el = box();
-    type(el, "2e6");
-    expect(el.value).toBe("2e6");
-    const empty = box();
-    type(empty, "e5");
-    expect(empty.value).toBe("5");
+    type(el, keys);
+    expect(el.value).toBe(value);
   });
 
   it("are left to the browser when pasted, so the field can say it isn't a number", () => {
