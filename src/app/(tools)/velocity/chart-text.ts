@@ -3,7 +3,7 @@
  * series as a table, both built from the rows the chart draws.
  */
 
-import { cell, fmt, mean, plural, NO_VALUE, type ChartText } from "@/lib/charts/chart-text";
+import { cell, fmt, lastOf, mean, plural, NO_VALUE, type ChartText } from "@/lib/charts/chart-text";
 import { SAY_DO_GRADE_LABEL, type SayDoGrade } from "@/lib/sprints/metrics";
 import type { VelocityChartRow } from "./charts";
 
@@ -46,7 +46,7 @@ export function velocityChartText(
     }${forecast}.`;
     summary =
       velocity && velocity.average !== null
-        ? `Velocity is ${fmt(velocity.average)} points over the last ${plural(
+        ? `Velocity is ${fmt(velocity.average)} points over the ${lastOf(
             velocity.count,
             "finished sprint"
           )}; ${lastLine}`

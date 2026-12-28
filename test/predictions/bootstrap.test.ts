@@ -6,7 +6,7 @@
  */
 
 import { beforeAll, describe, expect, it } from "vitest";
-import type { Risk, TechDebtItem, Workspace } from "@/lib/stores/workspace-types";
+import type { Risk, Sprint, TechDebtItem, Workspace } from "@/lib/stores/workspace-types";
 import { bootstrapPredictions } from "@/lib/predictions/bootstrap";
 import { lookupPredictor, type PredictResult } from "@/lib/predictions/registry";
 
@@ -48,6 +48,35 @@ const closedRisk = (id: string, days: number): Risk => ({
 });
 
 beforeAll(() => bootstrapPredictions());
+
+/** Finished sprints, one after the other. */
+const finished = (...points: number[]): Sprint[] =>
+  points.map((p, i) => ({
+    id: `s${i}`,
+    name: `Sprint ${i + 1}`,
+    startDate: `2026-0${i + 1}-01`,
+    endDate: `2026-0${i + 1}-14`,
+    pointsPlanned: p,
+    pointsCompleted: p,
+    status: "completed",
+  }));
+
+describe("where a suggestion comes from", () => {
+  it("speaks of one as one", () => {
+    const source = (toolId: string, field: string, over: Partial<Workspace>) =>
+      (predict(toolId, field, over) as { source?: string }).source;
+    // It said "average of the last 1 finished sprints".
+    expect(source("capacity-planner", "pointsCommitted", { sprints: finished(20) })).toBe(
+      "the last finished sprint"
+    );
+    expect(source("velocity", "nextSprintPlan", { sprints: finished(20, 24, 22) })).toBe(
+      "average of the last 3 finished sprints"
+    );
+    expect(source("tech-debt", "interestRate", { techDebt: [debt("a", 2)] })).toBe(
+      "Mean across 1 prior tech-debt item"
+    );
+  });
+});
 
 describe("the tech-debt interest suggestion", () => {
   it("suggests nothing without an estimate above 0: no made-up default", () => {

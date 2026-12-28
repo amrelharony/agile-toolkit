@@ -312,7 +312,11 @@ describe("sprint-review", () => {
       href: "/sprint-goal?sprint=s1",
     });
     const answered = { ...goal, outcome: { met: "met" as const, decidedAt: "2026-10-16" } };
-    expect(ids("sprint-review", { ...ws, sprintGoals: [answered] })).toEqual(["review-retro"]);
+    const [retro, ...rest] = steps("sprint-review", { ...ws, sprintGoals: [answered] });
+    expect(retro.id).toBe("review-retro");
+    expect(rest).toEqual([]);
+    // One note is no sign that the review is over, so it doesn't say that it is.
+    expect(retro.detail).toMatch(/^Once the review is over, /);
   });
 
   it("stops asking for the retro once that sprint's retro was held", () => {

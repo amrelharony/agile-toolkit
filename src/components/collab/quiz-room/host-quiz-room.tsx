@@ -22,7 +22,15 @@
  * (counts only). Nothing here imports the AI kit.
  */
 
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import {
   ArrowRight,
   Check,
@@ -50,6 +58,7 @@ import { RoomReactions } from "@/components/collab/room-reactions";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
 import { QuizQuestionView } from "@/components/quiz/quiz-question-view";
 import { cheer } from "@/lib/celebrate/cheer";
+import { focusPastDisabled } from "@/lib/utils/focus-soon";
 import type { QuizGame } from "@/lib/quiz/game";
 import {
   QUIZ_DEFAULT_BOARD,
@@ -402,7 +411,11 @@ export function HostQuizRoom({
 
   // ── The closed room ───────────────────────────────────────────────
 
-  const saveNow = () => save(runId, result);
+  const saveNow = (e: MouseEvent<HTMLButtonElement>) => {
+    save(runId, result);
+    // The button greys out, or goes, once saved: focus moves to the one beside it.
+    focusPastDisabled(e.currentTarget);
+  };
 
   if (closed) {
     return (

@@ -56,11 +56,11 @@ describe("people", () => {
       names: ["Sam", "Alex", "Jo"],
       repeats: 1,
       dropped: 0,
-      cut: 0,
+      cut: [],
     });
     expect(parseNames("Sam, Alex ,Jo").names).toEqual(["Sam", "Alex", "Jo"]);
     expect(parseNames(Array.from({ length: 45 }, (_, i) => `N${i}`).join("\n")).dropped).toBe(5);
-    expect(parseNames("x".repeat(50)).cut).toBe(1);
+    expect(parseNames("x".repeat(50)).cut).toEqual(["x".repeat(50)]);
   });
 });
 

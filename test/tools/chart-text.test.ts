@@ -12,7 +12,7 @@ import { periodTrendText } from "@/app/(tools)/nps-csat/chart-text";
 import { periodSeries } from "@/lib/nps/score";
 import type { NpsResponse } from "@/lib/stores/workspace-types";
 import { dailyMoodText } from "@/app/(tools)/mood-tracker/chart-text";
-import { fmt, move, plural } from "@/lib/charts/chart-text";
+import { fmt, lastOf, move, plural } from "@/lib/charts/chart-text";
 
 /**
  * Each chart's summary sentence and table come from the data it plots, so
@@ -25,6 +25,10 @@ describe("chart-text helpers", () => {
     expect(fmt(-0.01)).toBe("0");
     expect(plural(1, "day")).toBe("1 day");
     expect(plural(3, "day")).toBe("3 days");
+    // Nobody says "the last 1 sprint".
+    expect(lastOf(1, "sprint")).toBe("last sprint");
+    expect(lastOf(3, "sprint")).toBe("last 3 sprints");
+    expect(lastOf(2, "story", "stories")).toBe("last 2 stories");
     expect(move(40, 27)).toBe("fell from 40 to 27");
     expect(move(2, 5)).toBe("rose from 2 to 5");
     expect(move(8, 8.01)).toBe("stayed at 8");

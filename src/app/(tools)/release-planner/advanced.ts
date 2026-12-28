@@ -39,6 +39,16 @@ export function bootstrapCrossCheck(scope: number, samples: readonly number[]): 
   };
 }
 
+/** The cross-check's range in words: "between 5 and 7". */
+export function crossCheckRange({ optimistic, pessimistic }: CrossCheck): string {
+  if (pessimistic === null) {
+    return `at least ${optimistic}; a 0-point sprint in the sample leaves no upper bound`;
+  }
+  return optimistic === pessimistic
+    ? `${optimistic} at both ends of the range`
+    : `between ${optimistic} and ${pessimistic}`;
+}
+
 /**
  * Whether the velocity shifted within the last three sprints, so the
  * sample mixes an old pace with a new one. Null below

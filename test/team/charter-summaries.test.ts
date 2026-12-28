@@ -154,7 +154,7 @@ describe("Definition of Ready pass rate", () => {
     expect(dorPassRate(d, [checked("s", ["c1"], 4)])).toEqual({ rate: 50, checks: 1 });
     expect(card(docs({ dor: d, stories: [checked("s", ["c1"], 4)] }), "dor")).toMatchObject({
       status: "No checks yet",
-      detail: "50% pass rate over the last 1 story",
+      detail: "50% pass rate over the last story",
     });
   });
 });

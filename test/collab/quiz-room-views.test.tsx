@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { QuizRoom, QuizScreen } from "@/lib/realtime/quiz-room/use-quiz-room";
 import type { QuizBoardRow, QuizQuestionWire } from "@/lib/realtime/quiz-room/protocol";
@@ -398,7 +398,7 @@ describe("during the game", () => {
     view.unmount();
   });
 
-  it("names the saved results in its Undo toast, with an id of its own, and saves again after Undo", () => {
+  it("names the saved results in its Undo toast, with an id of its own, and saves again after Undo", async () => {
     const result: QuizRoundResult = {
       gameId: "tool-game",
       tool: "quiz",
@@ -423,6 +423,10 @@ describe("during the game", () => {
     const opts = call[1] as unknown as { id: string; action: { onClick: () => void } };
     expect(opts.id).toBe("quiz-save-game_0000001");
     expect(screen.getByRole("button", { name: "Results saved" })).toBeDisabled();
+    // Greyed out, it hands the keyboard's place to the button beside it.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Start another game" })).toHaveFocus()
+    );
     act(() => opts.action.onClick());
     expect(undo).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Save results" }));

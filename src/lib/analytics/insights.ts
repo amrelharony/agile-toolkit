@@ -34,10 +34,13 @@ export function workspaceInsights(w: Workspace): Insight[] {
     // The Velocity page's own forecast, so its banner and its chart agree.
     const f = nextValue(velocitySeries);
     if (f) {
+      const low = f.low80 === null ? null : Math.round(f.low80);
+      const high = f.high80 === null ? null : Math.round(f.high80);
+      // Sprints that all finished the same number leave no range to give.
       const range =
-        f.low80 === null || f.high80 === null
+        low === null || high === null || low === high
           ? ""
-          : ` It lands between ${Math.round(f.low80)} and ${Math.round(f.high80)} about 4 times in 5.`;
+          : ` It lands between ${low} and ${high} about 4 times in 5.`;
       insights.push({
         id: "forecast-velocity",
         kind: "forecast",

@@ -7,6 +7,7 @@ import { bootstrapQuantile } from "../analytics/bootstrap";
 import { registerPredictor } from "./registry";
 import { registerRecipientPredictor } from "@/lib/kudos/llm/suggest-recipient";
 import type { Sprint } from "@/lib/stores/workspace-types";
+import { plural } from "@/lib/charts/chart-text";
 import { isExampleId } from "@/lib/utils/example-id";
 
 let bootstrapped = false;
@@ -17,6 +18,10 @@ const finishedPoints = (sprints: readonly Sprint[]): number[] =>
     .filter((s) => s.status === "completed" && Number.isFinite(s.pointsCompleted))
     .sort((a, b) => a.endDate.localeCompare(b.endDate))
     .map((s) => s.pointsCompleted ?? 0);
+
+/** Where a forecast comes from: "average of the last 3 finished sprints", or the one there is. */
+const lastSprints = (n: number) =>
+  n === 1 ? "the last finished sprint" : `average of the last ${n} finished sprints`;
 
 /**
  * Register all built-in predictors. Call once from the root layout.
@@ -42,7 +47,7 @@ export function bootstrapPredictions(): void {
         ? { ciLow: Math.round(next.low80), ciHigh: Math.round(next.high80) }
         : {}),
       confidence: bayesianForecastConfidence(series),
-      source: `average of the last ${next.n} finished sprints`,
+      source: lastSprints(next.n),
     };
   });
 
@@ -53,7 +58,7 @@ export function bootstrapPredictions(): void {
     return {
       value: Math.round(next.value),
       confidence: bayesianForecastConfidence(series),
-      source: `average of the last ${next.n} finished sprints`,
+      source: lastSprints(next.n),
     };
   });
 
@@ -105,7 +110,7 @@ export function bootstrapPredictions(): void {
     return {
       value: Math.round(mean(rates) * 100) / 100,
       confidence: rates.length >= 5 ? "medium" : "low",
-      source: `Mean across ${rates.length} prior tech-debt items`,
+      source: `Mean across ${plural(rates.length, "prior tech-debt item")}`,
     };
   });
 
@@ -120,7 +125,7 @@ export function bootstrapPredictions(): void {
     return {
       value: Math.round(mean(targets)),
       confidence: targets.length >= 5 ? "medium" : "low",
-      source: `Mean target across ${targets.length} prior KRs`,
+      source: `Mean target across ${plural(targets.length, "prior KR")}`,
     };
   });
 

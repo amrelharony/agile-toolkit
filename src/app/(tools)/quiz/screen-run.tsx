@@ -183,7 +183,7 @@ export function ScreenRun({
                             size="sm"
                             variant={on ? "toolkit" : "outline"}
                             aria-pressed={on}
-                            className="min-w-0 max-w-full gap-1.5 whitespace-normal [overflow-wrap:anywhere]"
+                            className="h-auto min-w-0 max-w-full gap-1.5 whitespace-normal py-1 [overflow-wrap:anywhere] md-fine:h-auto"
                             onClick={() => toggle(q.id, t)}
                           >
                             {on && <Check aria-hidden="true" />}

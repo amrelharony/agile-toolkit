@@ -14,11 +14,11 @@ import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { part } from "@/components/shared/page-part";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
-import { fmt, plural } from "@/lib/charts/chart-text";
+import { fmt, lastOf, plural } from "@/lib/charts/chart-text";
 import { AMR_NO_ESTIMATES } from "@/lib/mascot/pictures/no-estimates";
 import { simulationHistogramText } from "./chart-text";
 import { formatDay, ITERATIONS, MAX_SPRINTS } from "@/lib/sprints/release-forecast";
-import { bootstrapCrossCheck, recentShift } from "./advanced";
+import { bootstrapCrossCheck, crossCheckRange, recentShift } from "./advanced";
 import { sampleText } from "./describe";
 import type { ConfidenceRow, ReleasePlan, TargetAnswer } from "./plan";
 import { cappedSprintsNote, releaseVerdict } from "./verdict";
@@ -228,7 +228,7 @@ export function ForecastView({
                 value={plan.headline.average === null ? "—" : `${fmt(plan.headline.average)} pts`}
                 hint={
                   plan.headline.count > 0
-                    ? `per sprint, last ${plural(plan.headline.count, "sprint")}`
+                    ? `per sprint, ${lastOf(plan.headline.count, "sprint")}`
                     : undefined
                 }
               />
@@ -274,10 +274,8 @@ export function ForecastView({
             {crossCheck ? (
               <p className="text-sub">
                 Resampling the velocities puts the 85% forecast at{" "}
-                <span className="font-data text-text">{plural(crossCheck.point, "sprint")}</span>{" "}
-                {crossCheck.pessimistic === null
-                  ? `(at least ${crossCheck.optimistic}; a 0-point sprint in the sample leaves no upper bound)`
-                  : `(between ${crossCheck.optimistic} and ${crossCheck.pessimistic})`}
+                <span className="font-data text-text">{plural(crossCheck.point, "sprint")}</span> (
+                {crossCheckRange(crossCheck)})
                 {f?.p85 && crossCheck.point !== f.p85
                   ? `; the simulation says ${plural(f.p85, "sprint")}.`
                   : ", in line with the simulation."}

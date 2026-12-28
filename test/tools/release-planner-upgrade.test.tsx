@@ -102,7 +102,11 @@ import {
 } from "@/app/(tools)/release-planner/validate";
 import { releasePrompts } from "@/app/(tools)/release-planner/prompts";
 import { estimatePoints } from "@/lib/story-map/points";
-import { bootstrapCrossCheck, recentShift } from "@/app/(tools)/release-planner/advanced";
+import {
+  bootstrapCrossCheck,
+  crossCheckRange,
+  recentShift,
+} from "@/app/(tools)/release-planner/advanced";
 import { simulationHistogramText } from "@/app/(tools)/release-planner/chart-text";
 
 /* ── Fixtures ────────────────────────────────────────────────────────── */
@@ -585,6 +589,16 @@ describe("simulation", () => {
       optimistic: 10,
       pessimistic: 15,
     });
+    // "between 5 and 5" is no range.
+    expect(crossCheckRange({ point: 5, optimistic: 5, pessimistic: 5 })).toBe(
+      "5 at both ends of the range"
+    );
+    expect(crossCheckRange({ point: 11, optimistic: 10, pessimistic: 15 })).toBe(
+      "between 10 and 15"
+    );
+    expect(crossCheckRange({ point: 11, optimistic: 10, pessimistic: null })).toBe(
+      "at least 10; a 0-point sprint in the sample leaves no upper bound"
+    );
     expect(recentShift([1, 2, 3, 4, 5, 6, 7])).toBeNull();
     expect(recentShift([20, 21, 19, 20, 22, 21, 20, 21])).toBe(false);
   });

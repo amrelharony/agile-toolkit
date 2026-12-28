@@ -16,6 +16,7 @@ import { teamPurpose } from "@/lib/kickoff/purpose";
 import { CEREMONY_LABEL, WEEKDAY_LABEL, type CeremonyCadence } from "@/lib/sprints/cadence";
 import { isExampleSprintId } from "@/lib/sprints/example";
 import { sprintsByEndDate } from "@/lib/sprints/metrics";
+import { lastOf } from "@/lib/charts/chart-text";
 import { scales } from "@/lib/constants/scales";
 import { isExampleId } from "@/lib/utils/example-id";
 import {
@@ -377,7 +378,7 @@ export function charterCards(docs: CharterDocs): CharterCard[] {
     detail:
       pass === null
         ? undefined
-        : `${pass.rate}% pass rate over the last ${plural(pass.checks, "story", "stories")}`,
+        : `${pass.rate}% pass rate over the ${lastOf(pass.checks, "story", "stories")}`,
   };
 
   const cov = estimationCoverage(docs.estimation, docs.stories);

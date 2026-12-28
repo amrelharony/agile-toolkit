@@ -4,7 +4,18 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { cutText } from "@/lib/utils/cut-text";
+import { cutText, longNamesMessage } from "@/lib/utils/cut-text";
+
+describe("longNamesMessage", () => {
+  it("names the first one too long, and how many more there are", () => {
+    expect(longNamesMessage(["x".repeat(50)], 40)).toBe(
+      `Keep each name to 40 characters (“${"x".repeat(24)}…”).`
+    );
+    expect(longNamesMessage(["x".repeat(50), "a".repeat(41), "b".repeat(41)], 40)).toBe(
+      `Keep each name to 40 characters (“${"x".repeat(24)}…” and 2 more).`
+    );
+  });
+});
 
 describe("cutText", () => {
   it("leaves text within the length as it is", () => {

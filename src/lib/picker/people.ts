@@ -52,8 +52,8 @@ export interface ParsedNames {
   repeats: number;
   /** Names left out because of the cap. */
   dropped: number;
-  /** Names cut to the length cap. */
-  cut: number;
+  /** The names that were cut to the length cap, as typed. */
+  cut: string[];
 }
 
 /**
@@ -68,7 +68,7 @@ export function parseNames(text: string, cap: number = PEOPLE_MAX): ParsedNames 
   const names: string[] = [];
   let repeats = 0;
   let dropped = 0;
-  let cut = 0;
+  const cut: string[] = [];
   for (const part of parts) {
     const flat = line(part, Number.MAX_SAFE_INTEGER);
     if (!flat) continue;
@@ -82,7 +82,7 @@ export function parseNames(text: string, cap: number = PEOPLE_MAX): ParsedNames 
       dropped += 1;
       continue;
     }
-    if (name.length < flat.length) cut += 1;
+    if (name.length < flat.length) cut.push(flat);
     seen.add(key);
     names.push(name);
   }

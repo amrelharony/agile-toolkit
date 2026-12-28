@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "@/components/motion/transition-link";
 import { Plus, UserPlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { longNamesMessage } from "@/lib/utils/cut-text";
 import { isExampleId } from "@/lib/utils/example-id";
 import type { TeamMember } from "@/lib/stores/workspace-types";
 import {
@@ -177,6 +178,11 @@ export interface PeoplePickerProps {
    * "Add everyone on the team" (default false).
    */
   hideExamples?: boolean;
+  /**
+   * The longest name the tool keeps. A longer one isn't added: the box keeps
+   * what was typed and says so, instead of the tool cutting it later.
+   */
+  maxNameLength?: number;
   className?: string;
 }
 
@@ -195,6 +201,7 @@ export function PeoplePicker({
   offerEveryone = false,
   offerAddToRoster = true,
   hideExamples = false,
+  maxNameLength = Infinity,
   className,
 }: PeoplePickerProps) {
   const fullRoster = useTeamRoster();
@@ -202,17 +209,33 @@ export function PeoplePicker({
   // (the suggestions, "Add everyone") leaves the example members out.
   const roster = offeredRoster(fullRoster, hideExamples);
   const listId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
+  /** Names just turned down for their length; what to do about it shows under the box. */
+  const [tooLong, setTooLong] = useState<string[]>([]);
   const picked = new Set(values.map(nameKey));
 
   const add = (name: string) => {
     const clean = (findRosterMember(fullRoster, name)?.name ?? name).trim();
+    if (clean.length > maxNameLength) {
+      setTooLong([clean]);
+      inputRef.current?.focus();
+      return;
+    }
+    setTooLong([]);
     if (!clean || picked.has(nameKey(clean))) {
       setTyped("");
       return;
     }
     onChange([...values, clean]);
     setTyped("");
+  };
+
+  const addEveryone = () => {
+    const names = missing.map((m) => m.name);
+    setTooLong(names.filter((n) => n.length > maxNameLength));
+    const fit = names.filter((n) => n.length <= maxNameLength);
+    if (fit.length > 0) onChange([...values, ...fit]);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -245,16 +268,24 @@ export function PeoplePicker({
           ))}
         </ul>
       )}
-      <Field label={label} hint={hint} error={error}>
+      <Field
+        label={label}
+        hint={hint}
+        error={tooLong.length > 0 ? longNamesMessage(tooLong, maxNameLength) : error}
+      >
         {(props) => (
           <div className="flex min-w-0 gap-2">
             <Input
               {...props}
+              ref={inputRef}
               list={listId}
               autoComplete="off"
               placeholder={placeholder}
               value={typed}
-              onChange={(e) => setTyped(e.target.value)}
+              onChange={(e) => {
+                setTyped(e.target.value);
+                setTooLong([]);
+              }}
               onKeyDown={onKeyDown}
             />
             <Button
@@ -284,7 +315,7 @@ export function PeoplePicker({
       {offerEveryone && missing.length > 0 && values.length < roster.length && (
         <button
           type="button"
-          onClick={() => onChange([...values, ...missing.map((m) => m.name)])}
+          onClick={addEveryone}
           className="min-touch-coarse self-start rounded text-xs text-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           Add everyone on the team ({missing.length})

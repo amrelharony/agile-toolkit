@@ -37,6 +37,17 @@ const sprints = (rows: [done: number, planned: number][], first = 1): Sprint[] =
 const done = (...points: number[]) =>
   workspace({ sprints: sprints(points.map((p) => [p, 40] as [number, number])) });
 
+describe("the velocity forecast", () => {
+  const body = (...points: number[]) =>
+    workspaceInsights(done(...points)).find((i) => i.id === "forecast-velocity")?.body;
+
+  it("gives a range only when there is one", () => {
+    expect(body(20, 30, 40)).toMatch(/It lands between \d+ and \d+ about 4 times in 5\.$/);
+    // It said "It lands between 30 and 30".
+    expect(body(30, 30, 30)).toBe("The average of the last 3 finished sprints.");
+  });
+});
+
 describe("velocity trending down", () => {
   it("isn't said of a team whose velocity went up", () => {
     expect(detectVelocityDecline(done(20, 40, 39, 38))).toBeNull();

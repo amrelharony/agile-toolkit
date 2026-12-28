@@ -1,3 +1,4 @@
+import { lastOf } from "@/lib/charts/chart-text";
 import type { HealthKpi, OverallHealth } from "@/lib/health-dashboard/kpis";
 import { limitText, type HealthSettings } from "@/lib/health-dashboard/settings";
 import { STATUS_LABEL } from "./status-config";
@@ -54,7 +55,7 @@ export function toMarkdown({
         )} | ${limitText(k.id, k.threshold.amber)} | ${md(k.detail ? `${k.basis} ${k.detail}` : k.basis)} |`
     ),
     "",
-    `Windows: predictability over the latest ${plural(settings.windows.sprintWindow, "pointed sprint")}; standup blockers from the last ${plural(settings.windows.blockerWindowDays, "day")}; cycle time over work finished in the last ${plural(settings.windows.cycleWindowDays, "day")}.`
+    `Windows: predictability over the latest ${settings.windows.sprintWindow === 1 ? "pointed sprint" : `${settings.windows.sprintWindow} pointed sprints`}; standup blockers from the ${lastOf(settings.windows.blockerWindowDays, "day")}; cycle time over work finished in the ${lastOf(settings.windows.cycleWindowDays, "day")}.`
   );
   return `${lines.join("\n")}\n`;
 }

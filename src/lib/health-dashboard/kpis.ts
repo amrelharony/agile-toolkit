@@ -136,6 +136,8 @@ export interface HealthKpi {
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** "latest 3 sprints", and "latest sprint" for one. */
+const latestOf = (n: number, one: string) => (n === 1 ? `latest ${one}` : `latest ${n} ${one}s`);
 
 function kpi(
   id: HealthKpiId,
@@ -199,7 +201,7 @@ function predictabilityKpi(sprints: readonly Sprint[], settings: HealthSettings)
   const leftOut = reasons.length > 0 ? ` (${reasons.join(" and ")} left out)` : "";
   const basis =
     p.count > 0
-      ? `From the latest ${plural(p.count, "pointed sprint")}${leftOut}: the share that delivered 90–110% of what they committed.`
+      ? `From the ${latestOf(p.count, "pointed sprint")}${leftOut}: the share that delivered 90–110% of what they committed.`
       : finished.length > 0
         ? `None of the ${plural(finished.length, "finished sprint")} is pointed: ${reasons.join(" and ")}.`
         : "No finished sprints yet.";
@@ -209,7 +211,7 @@ function predictabilityKpi(sprints: readonly Sprint[], settings: HealthSettings)
   const detail = windowShort
     ? `It needs ${MIN_SAMPLE.average} sprints and the window reads ${settings.windows.sprintWindow}: raise it under Thresholds and windows.`
     : v.average !== null
-      ? `Velocity ${v.average} points (latest ${plural(v.count, "sprint")})${
+      ? `Velocity ${v.average} points (${latestOf(v.count, "sprint")})${
           p.meanSayDoPct !== null ? `; mean say/do ${p.meanSayDoPct}%` : ""
         }.`
       : undefined;

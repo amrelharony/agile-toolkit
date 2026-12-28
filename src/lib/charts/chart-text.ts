@@ -47,6 +47,11 @@ export function plural(n: number, one: string, many = `${one}s`): string {
   return `${shown} ${shown === "1" ? one : many}`;
 }
 
+/** "last 3 sprints", and "last sprint" for one: nobody says "the last 1 sprint". */
+export function lastOf(n: number, one: string, many = `${one}s`): string {
+  return n === 1 ? `last ${one}` : `last ${plural(n, one, many)}`;
+}
+
 /**
  * How a value moved: "rose from 2 to 5", "fell from 40 to 27", "stayed at 8".
  * `show` formats each number (e.g. `(v) => `${fmt(v)}%``).

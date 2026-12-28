@@ -715,6 +715,8 @@ describe("VoteRoundPanel: a live round", () => {
     // Saving doesn't bring New round back.
     fireEvent.click(screen.getByRole("button", { name: "Save round" }));
     expect(screen.getByRole("button", { name: "Round saved" })).toBeDisabled();
+    // With no button beside the greyed one, the line that says what is next has the focus.
+    await waitFor(() => expect(screen.getByText(/^This round can be asked once\./)).toHaveFocus());
     expect(screen.queryByRole("button", { name: "New round" })).toBeNull();
   });
 
