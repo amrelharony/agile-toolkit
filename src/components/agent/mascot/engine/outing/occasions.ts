@@ -10,9 +10,21 @@
 import { CONTROL_SELECTOR } from "../../mascot-nudge";
 import type { Occasion } from "./acts";
 
+export interface Point {
+  x: number;
+  y: number;
+}
+
 export interface OccasionHooks {
-  /** Something happened: `el` is the part it happened on. */
-  on(occasion: Occasion, el: Element | null): void;
+  /**
+   * Something happened: `el` is the part it happened on. What was pressed may be gone by
+   * then, so `where` says where it was, and where the mouse is.
+   */
+  on(
+    occasion: Occasion,
+    el: Element | null,
+    where: { at: Point | null; mouse: Point | null }
+  ): void;
   /** Whether anybody would come at all, asked before anything is looked at. */
   open(): boolean;
 }
@@ -78,10 +90,17 @@ const isSlider = (el: Element): boolean =>
   el.getAttribute("role") === "slider" || (el as HTMLInputElement).type === "range";
 
 /** The knob of the site's own slider that's pressed, on itself or on its track. */
-const knobOf = (target: EventTarget | null): Element | null =>
-  target instanceof Element
-    ? (target.closest("span[data-orientation]")?.querySelector("[role='slider']") ?? null)
-    : null;
+function knobOf(target: EventTarget | null): Element | null {
+  let el = target instanceof Element ? target : null;
+  if (el?.closest("[role='slider']")) return el.closest("[role='slider']");
+  // The track and the filled part of it are marked like the whole slider, and hold no knob.
+  const WHOLE = "span[data-orientation]";
+  for (el = el?.closest(WHOLE) ?? null; el; el = el.parentElement?.closest(WHOLE) ?? null) {
+    const knob = el.querySelector("[role='slider']");
+    if (knob) return knob;
+  }
+  return null;
+}
 /** What only follows from a field left empty: the browser takes the visitor there. */
 const FOLLOWS: ReadonlySet<Occasion> = new Set<Occasion>(["focus", "search", "private"]);
 
@@ -110,7 +129,14 @@ export function installOccasions(hooks: OccasionHooks): () => void {
   /** The site's own slider tells nobody: what it stood at when it was taken hold of. */
   let knob: { el: Element; at: string | null } | null = null;
   let next: Occasion | null = null;
+  let mouse: Point | null = null;
+  /** Where the last thing was that something happened on: it may be gone when it's told. */
+  let at: Point | null = null;
 
+  const follow = (e: PointerEvent) => {
+    mouse = e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY } : null;
+  };
+  const tell = (occasion: Occasion, el: Element | null) => hooks.on(occasion, el, { at, mouse });
   const control = (target: EventTarget | null): Element | null => {
     const el = target instanceof Element ? target.closest(CONTROL_SELECTOR) : null;
     return el && !el.closest(HIS) ? el : null;
@@ -125,6 +151,8 @@ export function installOccasions(hooks: OccasionHooks): () => void {
   const later = (occasion: Occasion, el: Element | null) => {
     if (settle !== undefined && next === "box-empty" && FOLLOWS.has(occasion)) return;
     next = occasion;
+    const r = el?.getBoundingClientRect();
+    at = r ? { x: r.left + r.width / 2, y: r.top } : null;
     // A field that takes the focus as its dialog opens is still the press that opened it.
     if (settle === undefined)
       before = { toasts: count(TOAST), dialogs: count(DIALOG), path: location.pathname };
@@ -133,9 +161,8 @@ export function installOccasions(hooks: OccasionHooks): () => void {
       settle = undefined;
       if (location.pathname !== before.path) return;
       const dialogs = count(DIALOG) - before.dialogs;
-      if (dialogs < 0) return hooks.on("dialog-close", null);
-      if (dialogs > 0)
-        return hooks.on("open", Array.from(document.querySelectorAll(DIALOG)).pop()!);
+      if (dialogs < 0) return tell("dialog-close", null);
+      if (dialogs > 0) return tell("open", Array.from(document.querySelectorAll(DIALOG)).pop()!);
       if (count(TOAST) > before.toasts) {
         const last = Array.from(document.querySelectorAll(TOAST)).pop()!;
         const type = last.getAttribute("data-type");
@@ -147,10 +174,10 @@ export function installOccasions(hooks: OccasionHooks): () => void {
                 ? "good"
                 : "message"
               : occasion;
-        return hooks.on(said, said === occasion && el?.isConnected ? el : last);
+        return tell(said, said === occasion && el?.isConnected ? el : last);
       }
       // What was pressed is gone, with whatever was on it.
-      hooks.on(occasion, el?.isConnected ? el : null);
+      tell(occasion, el?.isConnected ? el : null);
     }, SETTLE_MS);
   };
 
@@ -180,8 +207,9 @@ export function installOccasions(hooks: OccasionHooks): () => void {
     if (was?.el.isConnected && was.el.getAttribute("aria-valuenow") !== was.at && hooks.open())
       later("slide-end", was.el);
   };
-  const onDown = (e: Event) => {
+  const onDown = (e: PointerEvent) => {
     clearTimeout(rest);
+    follow(e);
     held = true;
     const el = knobOf(e.target);
     knob = el && { el, at: el.getAttribute("aria-valuenow") };
@@ -212,6 +240,7 @@ export function installOccasions(hooks: OccasionHooks): () => void {
     if (el.type === "text" || el.tagName === "TEXTAREA") later("focus", el);
   };
   const onOver = (e: PointerEvent) => {
+    follow(e);
     if (e.pointerType !== "mouse") return;
     const el = control(e.target);
     if (el === over) return;
@@ -219,7 +248,7 @@ export function installOccasions(hooks: OccasionHooks): () => void {
     clearTimeout(rest);
     if (!el || e.buttons) return;
     rest = setTimeout(() => {
-      if (over === el && el.isConnected && hooks.open()) hooks.on("hover", el);
+      if (over === el && el.isConnected && hooks.open()) tell("hover", el);
     }, HOVER_MS);
   };
   const onScroll = () => {
@@ -237,7 +266,8 @@ export function installOccasions(hooks: OccasionHooks): () => void {
       const fast =
         far > window.innerHeight * FAST.screens &&
         far / ms > (window.innerHeight * FAST.screens) / FAST.ms;
-      hooks.on(fast ? "scroll-fast" : "scroll", null);
+      at = null;
+      tell(fast ? "scroll-fast" : "scroll", null);
     }, SCROLL_ENDS_MS);
   };
 

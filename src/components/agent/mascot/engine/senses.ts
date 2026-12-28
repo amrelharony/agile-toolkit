@@ -395,7 +395,7 @@ export function installSenses(opts: SensesOptions): () => void {
       mayAnswer() &&
       !document.hidden &&
       companyWelcome(opts.reducedMotion),
-    on: (occasion, el) => {
+    on: (occasion, el, where) => {
       // On the way to a field the Tab key isn't typing; a letter in it is.
       const writing = Date.now() - lastTextAt < TYPING_MS && occasion !== "box-empty";
       if (busy() || writing || (typing() && !AT_A_FIELD.includes(occasion))) return;
@@ -404,7 +404,7 @@ export function installSenses(opts: SensesOptions): () => void {
       if ([acting, ...reactionQueue].some((r) => r && !SMALL.includes(r))) return;
       if (occasion === "scroll" && Math.random() * SCROLLS >= 1) return;
       // It counts as something he did only if somebody goes.
-      if (callOuting({ on: occasion, el })) director.allow("outing", 0, true);
+      if (callOuting({ on: occasion, el, ...where })) director.allow("outing", 0, true);
     },
   });
   // Long asleep, he isn't alone: they've all sat down against each other.

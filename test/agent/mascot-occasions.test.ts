@@ -136,8 +136,11 @@ describe("listening to the page", () => {
   });
 
   it("hears the site's own slider let go of, if it was moved", () => {
-    const root = page(`<span data-orientation="horizontal"><span></span>
-      <span><span role="slider" aria-valuenow="20" tabindex="0"></span></span></span>`);
+    // As the site draws it: the track, its filled part and the knob are all marked alike.
+    const mark = `data-orientation="horizontal"`;
+    const root = page(`<span ${mark}><span ${mark}><span ${mark}></span></span>
+      <span><span role="slider" ${mark} aria-valuenow="20" tabindex="0"></span></span></span>`);
+    const track = root.firstElementChild!;
     const knob = root.querySelector("[role='slider']")!;
     const pointer = (type: string, el: Element) =>
       el.dispatchEvent(new MouseEvent(type, { bubbles: true }));
@@ -146,11 +149,28 @@ describe("listening to the page", () => {
     pointer("pointerup", knob);
     vi.advanceTimersByTime(500);
     expect(heard).toEqual([]);
-    pointer("pointerdown", root.firstElementChild!);
-    knob.setAttribute("aria-valuenow", "80");
-    pointer("pointerup", root);
+    let value = 20;
+    [knob, track, track.firstElementChild!, root].forEach((part, i) => {
+      pointer("pointerdown", part);
+      knob.setAttribute("aria-valuenow", String((value += 5)));
+      pointer("pointerup", root);
+      vi.advanceTimersByTime(500);
+      expect(heard).toHaveLength(i + 1);
+      expect(heard[i]).toEqual(["slide-end", knob]);
+    });
+  });
+
+  it("says where a button was that went with the press, and where the mouse is", () => {
+    const told: unknown[] = [];
+    const button = page(`<button>Load an example</button>`);
+    vi.spyOn(button, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 300, 80, 32));
+    dispose = installOccasions({ on: (...all) => void told.push(all), open: () => true });
+    const down = new MouseEvent("pointerdown", { bubbles: true, clientX: 120, clientY: 310 });
+    button.dispatchEvent(Object.assign(down, { pointerType: "mouse" }));
+    press(button);
+    button.remove();
     vi.advanceTimersByTime(500);
-    expect(heard).toEqual([["slide-end", knob]]);
+    expect(told).toEqual([["demo", null, { at: { x: 140, y: 300 }, mouse: { x: 120, y: 310 } }]]);
   });
 
   it("knows that nothing came of a greyed-out button, and a missed field from the way there", () => {
@@ -348,7 +368,7 @@ describe("how often", () => {
     settle(25_000);
     button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     vi.advanceTimersByTime(500);
-    expect(answers()).toEqual([{ on: "press", el: button }]);
+    expect(answers()).toEqual([expect.objectContaining({ on: "press", el: button })]);
   });
 
   it("isn't put off by his own small answer to a box ticked, only by a bigger one", () => {
@@ -364,7 +384,7 @@ describe("how often", () => {
     box.click();
     box.click();
     vi.advanceTimersByTime(500);
-    expect(answers()).toEqual([{ on: "tick", el: box }]);
+    expect(answers()).toEqual([expect.objectContaining({ on: "tick", el: box })]);
     useMascotStore.setState({ acting: null });
   });
 
@@ -405,7 +425,7 @@ describe("how often", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
     field.focus();
     vi.advanceTimersByTime(500);
-    expect(answers()).toEqual([{ on: "focus", el: field }]);
+    expect(answers()).toEqual([expect.objectContaining({ on: "focus", el: field })]);
   });
 
   it("doesn't look again at once where there was no room, and his own answers aren't held up", () => {

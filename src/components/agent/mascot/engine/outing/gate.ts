@@ -13,6 +13,7 @@ import { effectiveCelebrationLevel } from "@/lib/notify/prefs";
 import { getNotificationPrefsSnapshot } from "@/lib/stores/notification-prefs-store";
 import { noteOutside } from "../company/gate";
 import type { Occasion } from "./acts";
+import type { Point } from "./occasions";
 
 export interface OutingCall {
   /** Which scene, by its sheet's code; none lets the outing choose one. */
@@ -21,6 +22,9 @@ export interface OutingCall {
   on?: Occasion;
   /** The part of the page that it's about. */
   el?: Element | null;
+  /** Where that was as it happened, for when it's gone; and where the mouse is. */
+  at?: Point | null;
+  mouse?: Point | null;
   /** The visitor asked for it by name: it plays whatever the hour. */
   asked?: boolean;
   /** There was no room for anything after all: what to do instead. */

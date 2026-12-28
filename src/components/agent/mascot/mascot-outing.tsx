@@ -597,12 +597,11 @@ export default function MascotOuting({
     };
     const nearOf = (call: OutingCall): { x: number; y: number } | null => {
       const r = call.el?.isConnected ? call.el.getBoundingClientRect() : null;
-      return r ? { x: r.left + r.width / 2, y: r.top } : cursor;
+      return r ? { x: r.left + r.width / 2, y: r.top } : (call.at ?? cursor);
     };
 
     /** Something for now that there's room for. */
     const search = (call: OutingCall): Planned | null => {
-      // On a finger's page nothing says where it happened, if the thing itself is gone.
       if (call.on && !EVERYWHERE.has(call.on) && !nearOf(call)) return null;
       const view = readPage();
       const ctx = context(call, view);
@@ -737,6 +736,8 @@ export default function MascotOuting({
 
     const call = (request: OutingCall): boolean => {
       stood = null;
+      // The first call is older than this layer: the mouse hasn't moved under it yet.
+      cursor ??= request.mouse ?? null;
       if (out || coming) {
         if (!request.asked) return false;
         // The visitor wants to see something else: whoever's out makes way.

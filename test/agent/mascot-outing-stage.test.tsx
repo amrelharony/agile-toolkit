@@ -215,9 +215,16 @@ describe("a friend on a card", () => {
 describe("where the page changes under them", () => {
   it("answers a scroll wherever there's room, and a press only near it", async () => {
     mount();
-    // Nobody knows where the cursor is: they've only just come.
+    // Nobody knows where it was, nor where the cursor is.
     act(() => expect(callOuting({ on: "dialog-close" })).toBe(false));
     act(() => expect(callOuting({ on: "scroll" })).toBe(true));
+  });
+
+  it.each(["at", "mouse"])("goes by %s where what was pressed is gone by now", async (known) => {
+    mount();
+    const call = (x: number, y: number) => callOuting({ on: "dialog-close", [known]: { x, y } });
+    if (known === "at") act(() => expect(call(1250, 60)).toBe(false));
+    act(() => expect(call(500, 330)).toBe(true));
   });
 
   it("goes along inside a dialog that scrolls, on a layer that's pinned", async () => {
