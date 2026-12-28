@@ -442,6 +442,12 @@ export function coveredLabel(
   return `${result.covered} of ${PSYCH_SAFETY_QUESTIONS.length} statements`;
 }
 
+/** "far apart on 7 statements" for a round where people are; null otherwise. */
+export function splitLabel(result: Pick<RoundResult, "split"> | null | undefined): string | null {
+  const n = result?.split.length ?? 0;
+  return n > 0 ? `far apart on ${n} ${n === 1 ? "statement" : "statements"}` : null;
+}
+
 /**
  * A question's raw counts as an export may show them: only when its result
  * shows (the round has PSYCH_SAFETY_MIN_RESPONSES responses and the

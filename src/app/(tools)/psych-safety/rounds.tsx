@@ -4,7 +4,12 @@ import { Trash2 } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
 import { fmt } from "@/lib/charts/chart-text";
 import type { PsychSafetyRound, Sprint } from "@/lib/stores/workspace-types";
-import { ROUND_NAME_MAX, roundDateProblem, roundResult } from "@/lib/psych-safety/instrument";
+import {
+  ROUND_NAME_MAX,
+  roundDateProblem,
+  roundResult,
+  splitLabel,
+} from "@/lib/psych-safety/instrument";
 import { DayField } from "../health-check/day-field";
 import { NameField } from "../health-check/name-field";
 
@@ -71,9 +76,7 @@ export function RoundList({
                 {" · "}
                 {result && result.teamScore !== null
                   ? `team score ${fmt(result.teamScore)}/5${
-                      result.split.length > 0
-                        ? `, far apart on ${result.split.length} ${result.split.length === 1 ? "statement" : "statements"}`
-                        : ""
+                      splitLabel(result) ? `, ${splitLabel(result)}` : ""
                     }`
                   : "too few responses to show"}
               </p>

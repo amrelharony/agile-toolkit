@@ -5,6 +5,7 @@ import {
   coveredLabel,
   questionLabel,
   roundResult,
+  splitLabel,
   splitText,
 } from "@/lib/psych-safety/instrument";
 
@@ -108,8 +109,8 @@ export function toMarkdown(
     "|---|---|---:|---:|",
     ...rounds.map((r) => {
       const res = roundResult(r);
-      const covers = coveredLabel(res);
-      return `| ${cell(r.name)} | ${cell(r.date)} | ${r.responses} | ${res ? `${num(res.teamScore)}${covers ? ` (${covers})` : ""}` : "—"} |`;
+      const notes = [coveredLabel(res), splitLabel(res)].filter(Boolean).join("; ");
+      return `| ${cell(r.name)} | ${cell(r.date)} | ${r.responses} | ${res ? `${num(res.teamScore)}${notes ? ` (${notes})` : ""}` : "—"} |`;
     })
   );
   return `${lines.join("\n")}\n`;

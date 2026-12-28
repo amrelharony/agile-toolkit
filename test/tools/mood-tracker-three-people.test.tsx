@@ -6,7 +6,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { registry } from "@/lib/actions/registry";
 import { addDays } from "@/lib/impediments/model";
 import { todayLocalISO } from "@/lib/utils/formatters";
-import type { MoodEntry, MoodTrackerDoc } from "@/lib/stores/workspace-types";
+import type { MoodEntry, MoodPulse, MoodTrackerDoc } from "@/lib/stores/workspace-types";
 
 /** The Mood Tracker page and its agent action when fewer than three people checked in. */
 
@@ -49,11 +49,15 @@ const checkIns = (ids: string[]): MoodEntry[] =>
     date: addDays(TODAY, -i)!,
     score: 1,
   }));
-const setup = (moodEntries: MoodEntry[], mode: MoodTrackerDoc["mode"]) => {
+const setup = (
+  moodEntries: MoodEntry[],
+  mode: MoodTrackerDoc["mode"],
+  moodPulses: MoodPulse[] = []
+) => {
   useWorkspaceStore.setState({
     teamMembers: ["ana", "ben", "cy"].map((id) => ({ id, name: id })),
     moodEntries,
-    moodPulses: [],
+    moodPulses,
     moodTrackerDocs: [{ id: "moodTracker:current", mode }],
   });
   render(
@@ -93,6 +97,30 @@ describe("fewer than three people", () => {
     expect(exported.markdown).not.toContain("Rough");
     expect(await state()).toMatchObject({ distribution: null });
   });
+
+  it.each(["named", "anonymous"] as const)(
+    "%s: a pulse of one or two answers shows neither its average nor its faces",
+    async (mode) => {
+      // The page never saves one; an import or an agent can.
+      const pulse = (id: string, low: number): MoodPulse => ({
+        id,
+        date: TODAY,
+        counts: { 1: low, 2: 0, 3: 0, 4: 0, 5: 0 },
+        source: "facilitator",
+        createdAt: `${TODAY}T09:00:00.000Z`,
+      });
+      setup([], mode, [pulse("two", 2), pulse("three", 3)]);
+      const row = (n: number) =>
+        screen.getByText(new RegExp(`${n} answers ·`)).closest("li") as HTMLElement;
+      expect(row(2)).toHaveTextContent("2 answers · needs 3 for an average · counted by hand");
+      expect(row(2)).not.toHaveTextContent("Rough");
+      expect(row(3)).toHaveTextContent("3 answers · average 1 · counted by hand");
+      expect(row(3)).toHaveTextContent("3 Rough");
+      const { pulses } = (await state()) as { pulses: { id: string }[] };
+      expect(pulses.find((p) => p.id === "two")).toMatchObject({ answers: 2, counts: null });
+      expect(pulses.find((p) => p.id === "three")).toMatchObject({ answers: 3, counts: { 1: 3 } });
+    }
+  );
 
   it("three people, one check-in each: as before", async () => {
     setup(checkIns(["ana", "ben", "cy"]), "named");

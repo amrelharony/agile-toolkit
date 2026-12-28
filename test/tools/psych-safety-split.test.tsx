@@ -172,6 +172,15 @@ describe("everything the round leaves in", () => {
     expect(state.rounds[0].perQuestion[0].ends).toEqual({ safe: 4, middle: 0, unsafe: 4 });
   });
 
+  it("the Markdown's list of rounds tells a split one from one in the middle", () => {
+    const later = round(all([0, 0, 8, 0, 0]), 8, { id: "r2", name: "Later", date: "2026-12-20" });
+    const rows = toMarkdown([SPLIT, later]).split("\n");
+    expect(rows.find((l) => l.startsWith(`| ${SPLIT.name} |`))).toMatch(
+      /\| 8 \| 3 \(far apart on 7 statements\) \|$/
+    );
+    expect(rows.find((l) => l.startsWith("| Later |"))).toMatch(/\| 8 \| 3 \|$/);
+  });
+
   it("the Markdown says it of an older round it details", () => {
     const later = round(all([0, 0, 8, 0, 0]), 8, { id: "r2", name: "Summer", date: "2026-12-20" });
     const md = toMarkdown([SPLIT, later], { shown: SPLIT, compared: null });

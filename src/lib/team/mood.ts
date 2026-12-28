@@ -556,9 +556,12 @@ export function checkPulseCounts(
   return { ok: true, counts: out, total };
 }
 
-/** A pulse's mean face, or null with no answers. */
+/**
+ * A pulse's mean face, or null from fewer than MOOD_MIN_PEOPLE answers: the
+ * page never saves such a pulse, but an import or an agent can.
+ */
 export function pulseAverage(p: Pick<MoodPulse, "counts">): number | null {
   const n = pulseTotal(p);
-  if (n === 0) return null;
+  if (n < MOOD_MIN_PEOPLE) return null;
   return MOOD_SCORES.reduce((sum, s) => sum + s * whole(p.counts[s]), 0) / n;
 }
