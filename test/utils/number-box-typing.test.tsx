@@ -71,10 +71,11 @@ afterEach(() => {
   Reflect.deleteProperty(document, "execCommand");
 });
 
-function box(max = ""): HTMLInputElement {
+function box(max = "", step = ""): HTMLInputElement {
   const el = document.createElement("input");
   el.type = "number";
   el.max = max;
+  el.step = step;
   document.body.append(el);
   return chromeBox(el);
 }
@@ -103,9 +104,16 @@ describe("a comma typed in a number box", () => {
   });
 
   it("is the point where the thousands would be over the box's most", () => {
-    const el = box("100");
+    const el = box("100", "any");
     type(el, "2,125");
     expect(el.value).toBe("2.125");
+  });
+
+  it.each(["", "1", "5"])("marks thousands in a box of whole numbers, step %j", (step) => {
+    // "10,000" over a most of 9,999 is too much, and never 10.
+    const el = box("9999", step);
+    type(el, "10,000");
+    expect(el.value).toBe("10000");
   });
 
   it("can be taken back", () => {

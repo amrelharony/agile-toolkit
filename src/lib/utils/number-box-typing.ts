@@ -24,8 +24,13 @@ const MARKS = /[,\u060C\u066B\u066C\u0660-\u0669\u06F0-\u06F9]/;
 /** One typed comma, Latin or Arabic: decimal or thousands, by what follows. */
 const COMMA = /^[,\u060C]$/;
 
-/** The box's most: a comma that would read as thousands above it is the point ("2,125" up to 100). */
-const mostOf = (box: HTMLInputElement) => (box.max === "" ? Infinity : Number(box.max));
+/**
+ * The box's most: a comma that would read as thousands above it is the point
+ * ("2,125" up to 100). Not in a box of whole numbers (no step, or a whole one):
+ * there it was no point, and "10,000" over a most of 9,999 is to be told so.
+ */
+const mostOf = (box: HTMLInputElement) =>
+  box.max === "" || Number.isInteger(Number(box.step || 1)) ? Infinity : Number(box.max);
 
 /**
  * What the box shows for `typed`, the number with its commas as they were
