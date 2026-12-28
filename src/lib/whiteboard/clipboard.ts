@@ -136,6 +136,8 @@ let fallbackBuffer: ClipboardEnvelope | null = null;
 // The mark of the copy too big for the system clipboard, while the buffer
 // holds it.
 let fallbackMark: string | null = null;
+// The last copy didn't get onto the system clipboard.
+let refused = false;
 
 // Most browsers cap clipboard.writeText at a few MB; image-data-URLs can
 // easily exceed that. We always populate the in-memory fallback first so
@@ -147,6 +149,7 @@ export async function copyObjects(objects: readonly WhiteboardObject[]): Promise
   const env: ClipboardEnvelope = { schema: SCHEMA, objects: objects.map((o) => ({ ...o })) };
   fallbackBuffer = env;
   fallbackMark = null;
+  refused = true;
   if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) return;
   let serialised = JSON.stringify(env);
   if (serialised.length > CLIPBOARD_TEXT_LIMIT) {
@@ -156,6 +159,7 @@ export async function copyObjects(objects: readonly WhiteboardObject[]): Promise
   }
   try {
     await navigator.clipboard.writeText(serialised);
+    if (fallbackBuffer === env) refused = false;
   } catch {
     /* fall through — fallbackBuffer already holds the data */
   }
@@ -235,6 +239,8 @@ function parseEnvelope(raw: string): ClipboardEnvelope | null {
 
 /** Where and by whom pasted copies are placed. */
 export interface PasteOptions {
+  /** The clipboard's text, when a paste event brought it: nothing is read then. */
+  text?: string;
   offsetIndex?: number;
   pasteAt?: { x: number; y: number };
   author?: ObjectAuthor | null;
@@ -252,7 +258,12 @@ export async function readClipboard(
   targetBoardId: string,
   options: PasteOptions = {}
 ): Promise<ClipboardRead> {
-  const text = await readSystemText();
+  // A copy the clipboard refused is only in the buffer: a paste event would
+  // bring what was there before it.
+  const text =
+    options.text !== undefined && !(refused && fallbackBuffer)
+      ? options.text
+      : await readSystemText();
   let env: ClipboardEnvelope | null;
   if (text === null) {
     env = fallbackBuffer;

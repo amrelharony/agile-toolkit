@@ -2169,8 +2169,6 @@ export function WhiteboardCanvas({
     log,
     logActivity,
     readOnly,
-    editingObjectId,
-    chatComposerScreen,
     getSafeRect,
   });
 

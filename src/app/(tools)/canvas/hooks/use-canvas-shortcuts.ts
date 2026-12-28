@@ -31,6 +31,7 @@ import { isDialogOpen } from "@/lib/notify/dialog-open";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { useBoardPaste, type PasteGiven } from "./use-board-paste";
 import type { PastePoint } from "./use-paste-point";
 import { rectUnion, type Camera, type Rect, type Vec2 } from "@/lib/geometry/bbox";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
@@ -269,7 +270,7 @@ type BoardHandlers = Omit<
   pasteAt: (at: Vec2) => void;
   addStickies: (text: string) => Rect | null;
   /** Cmd+V's paste: text stays off the board while a modal dialog is open. */
-  pasteFromKeys: () => void;
+  pasteFromKeys: (given?: PasteGiven) => void;
   forwardOne: () => void;
   backOne: () => void;
   openLink: () => void;
@@ -724,14 +725,18 @@ export function useCanvasShortcuts(params: {
     // (under the pointer, or offset from the copied objects).
     // `keepTextOff`: other text, and an image, make nothing (Cmd+V
     // behind a dialog). With no text that makes anything, an image on the
-    // clipboard (a screenshot) lands as a drop does: Cmd+V is the keymap's,
-    // so the browser's own paste, where an image used to arrive, never
-    // comes. Text first: a clipboard with both pastes only its text.
-    const pasteFrom = (pasteAt?: Vec2, keepTextOff = false) => {
+    // clipboard (a screenshot) lands as a drop does. Text first: a clipboard
+    // with both pastes only its text. `given`: what the browser's own paste
+    // brought (use-board-paste); without it, the clipboard is read here.
+    const pasteFrom = (pasteAt?: Vec2, keepTextOff = false, given?: PasteGiven) => {
       void (async () => {
         // The copies are the paster's own (lib/canvas-author).
         const author = canvasAuthor();
-        let read = await readClipboard(boardId, pasteAt ? { pasteAt, author } : { author });
+        const brought = given ? { text: given.text } : {};
+        let read = await readClipboard(
+          boardId,
+          pasteAt ? { pasteAt, author, ...brought } : { author, ...brought }
+        );
         // A connector copied without what it joins pastes nothing.
         if (read.kind === "objects" && read.objects.length === 0) return;
         // Cmd+V of the board's objects: where the pointer is, or in view.
@@ -744,13 +749,13 @@ export function useCanvasShortcuts(params: {
           });
           if (at) {
             pasteAt = at;
-            read = await readClipboard(boardId, { pasteAt, author });
+            read = await readClipboard(boardId, { pasteAt, author, ...brought });
           }
         }
         if (keepTextOff && read.kind !== "objects") return;
         if (read.kind === "text" && pasteText(read.text, pasteAt)) return;
         if (read.kind !== "objects") {
-          const images = await readClipboardImages();
+          const images = given ? given.images : await readClipboardImages();
           if (images.length === 0) return;
           const at = pasteAt ?? pastePointRef.current?.() ?? undefined;
           editsRef.current?.importImages?.(images, at);
@@ -875,7 +880,7 @@ export function useCanvasShortcuts(params: {
       // import's, focus on its Close button) text pressed there was meant
       // for the dialog's field, not stickies behind it; a copy of the
       // board's objects still pastes, as it always has.
-      pasteFromKeys: guardMut(() => pasteFrom(undefined, isDialogOpen())),
+      pasteFromKeys: guardMut((given?: PasteGiven) => pasteFrom(undefined, isDialogOpen(), given)),
       pasteAt: guardMut((at: Vec2) => pasteFrom(at)),
       addStickies: (text) => {
         if (readOnly) return null;
@@ -1096,6 +1101,8 @@ export function useCanvasShortcuts(params: {
     readOnly,
   ]);
 
+  const pasteKey = useBoardPaste({ paste: handlers.pasteFromKeys, readOnly });
+
   useEffect(() => {
     const handler = makeShortcutHandler(
       defaultCanvasShortcuts({
@@ -1105,7 +1112,7 @@ export function useCanvasShortcuts(params: {
           setTool(t as CanvasTool);
         },
         ...handlers,
-        paste: handlers.pasteFromKeys,
+        paste: pasteKey,
         // Camera only — no guardMut, viewers can zoom too.
         ...zoomActions,
       }),
@@ -1113,7 +1120,7 @@ export function useCanvasShortcuts(params: {
     );
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [handlers, setTool, zoomActions, viewportRef]);
+  }, [handlers, setTool, zoomActions, viewportRef, pasteKey]);
 
   // Stable wrappers that call the CURRENT handlers, so the buttons and
   // the menu (PropertyPanel is memoised) don't re-render on every

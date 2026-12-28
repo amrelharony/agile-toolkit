@@ -77,6 +77,25 @@ describe("a paste reads the clipboard", () => {
     expect(await clip.readClipboard("b1")).toEqual({ kind: "none" });
   });
 
+  it("as the text a paste event brought, without reading it again", async () => {
+    const system = systemClipboard("Older text");
+    await clip.copyObjects([note()]);
+    const ours = await clip.readClipboard("b1", { text: system.text });
+    expect(ours.kind).toBe("objects");
+    expect(await clip.readClipboard("b1", { text: "From chat" })).toEqual({
+      kind: "text",
+      text: "From chat",
+    });
+    expect(await clip.readClipboard("b1", { text: "" })).toEqual({ kind: "none" });
+    expect(system.readText).not.toHaveBeenCalled();
+  });
+
+  it("from the buffer when the copy never reached the clipboard, whatever the event brought", async () => {
+    noClipboardApi();
+    await clip.copyObjects([note()]);
+    expect((await clip.readClipboard("b1", { text: "Copied before that" })).kind).toBe("objects");
+  });
+
   it("from the buffer when there's no Clipboard API", async () => {
     noClipboardApi();
     await clip.copyObjects([note()]);
