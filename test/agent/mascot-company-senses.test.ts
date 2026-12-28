@@ -18,6 +18,7 @@ import {
   onCompanyNeeded,
   type CompanyCall,
 } from "@/components/agent/mascot/engine/company/gate";
+import { __resetOutingForTests, mountOuting } from "@/components/agent/mascot/engine/outing/gate";
 import { AWAY_MS } from "@/components/agent/mascot/engine/interactions/page";
 import { caughtToday, meet } from "@/lib/agent/mascot/mind";
 import { useMascotStore } from "@/lib/agent/mascot/store";
@@ -78,6 +79,9 @@ beforeEach(() => {
     removeEventListener: () => {},
   }));
   __resetCompanyForTests();
+  // Out on the page there's room for nobody: the moment is his friends'.
+  __resetOutingForTests();
+  mountOuting({ call: () => false, out: () => false, back: () => {} });
   useMascotStore.getState().reset();
   useMascotStore.getState().setReady(true);
   calls = [];

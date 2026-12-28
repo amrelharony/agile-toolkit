@@ -2888,7 +2888,13 @@ html[data-board-presenting] .board-stage {
   --header-h: 0px;
 }
 html[data-board-presenting]
-  :is([data-amr-button], [data-amr-bubble-region], [data-agent-sheet-root]) {
+  :is(
+    [data-amr-button],
+    [data-amr-bubble-region],
+    [data-agent-sheet-root],
+    [data-amr-stage],
+    [data-amr-outing]
+  ) {
   display: none !important;
 }
 html[data-board-presenting="idle"] [data-canvas-board],

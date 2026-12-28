@@ -1,0 +1,3629 @@
+{
+  "about": "How each of the page sheets B001-B250 becomes art the site plays. Read by scripts/build-mascot-page.py, which says what every field means.",
+  "sheets": [
+    {
+      "id": "B001",
+      "title": "Over the edge",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 98, 368, 120],
+        [16, 290, 368, 314]
+      ],
+      "sha256": "7819e9ec16a6103a9886d3f0aa685f1c9400e22a6459a4eca038c394c9fff351",
+      "still": 5
+    },
+    {
+      "id": "B002",
+      "title": "A small seat",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 467.2,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "57c6625fb98f61205cad716f181c61ae58b08f6bb6985615b36219fdb24b7228",
+      "still": 7
+    },
+    {
+      "id": "B003",
+      "title": "It gives way",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 356, 368, 380],
+        [16, 356, 368, 380]
+      ],
+      "sha256": "5bd9287f0dc9c4fa47ed722778f8b59caedbe2441fc7be7920f92279b4fb6f97",
+      "still": 6
+    },
+    {
+      "id": "B004",
+      "title": "One hand is enough",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "under",
+      "stance": 400,
+      "bar": [
+        [16, 98, 368, 120],
+        [16, 98, 368, 120]
+      ],
+      "sha256": "6a1ca93140e69063b000da884ae178da544ff5c6f92912437c7d3711bfe36b3b",
+      "still": 3
+    },
+    {
+      "id": "B005",
+      "title": "Round the side",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "side",
+      "stance": 312.0,
+      "bar": [
+        [344, 16, 368, 480],
+        [16, 16, 40, 480]
+      ],
+      "erase": {
+        "1": [[369, 0, 384, 512]],
+        "2": [[369, 0, 384, 512]],
+        "3": [[369, 0, 384, 512]],
+        "5": [[0, 0, 15, 512]],
+        "6": [[0, 0, 15, 512]],
+        "7": [[0, 0, 15, 512]]
+      },
+      "sha256": "63e365ce02a7567395e30f4dc3205aa49a8c15e650a40aca81b2a8384a6359c9",
+      "still": 4
+    },
+    {
+      "id": "B006",
+      "title": "Anybody there?",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "behind",
+      "stance": 520.0,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "sha256": "4872d303c8c0649cabe47a0e15d77fb30efbc2b71c4044b0599c9768ea732ff2",
+      "still": 8
+    },
+    {
+      "id": "B007",
+      "title": "Helps with the slider",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "beside",
+      "stance": 400,
+      "bar": [
+        [270, 416, 334, 480],
+        [50, 416, 114, 480]
+      ],
+      "sha256": "4cab0d0458eced0372c3ef598e40dac8160842b4c7b63072da0dabdc67c05d27",
+      "floor": 480,
+      "still": 3
+    },
+    {
+      "id": "B008",
+      "title": "A saucer for a cup",
+      "kind": "friend",
+      "who": ["ahwa"],
+      "at": "top",
+      "stance": 807.6,
+      "bar": [
+        [92, 480, 292, 500],
+        [92, 480, 292, 500]
+      ],
+      "sha256": "45da0ec4b925d0a61fda9f66669b49e273f4955699f2c701b627970085a624ab",
+      "still": 8
+    },
+    {
+      "id": "B009",
+      "title": "Is this straight?",
+      "kind": "friend",
+      "who": ["ahwa"],
+      "at": "top",
+      "stance": 807.6,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "905840c23e9be3ac1bdf25a9bd17d15b40775d9ad44d223939e140594d39cdc6",
+      "still": 2
+    },
+    {
+      "id": "B010",
+      "title": "Two on one button",
+      "kind": "duo",
+      "who": ["amr", "ahwa"],
+      "at": "top",
+      "stance": 380,
+      "bar": [
+        [16, 370, 368, 394],
+        [16, 370, 368, 394]
+      ],
+      "sha256": "4e9ac15ac58c1c4eac522055eadf5bc510d9890f5dd43b46820a5b4aba3726bd",
+      "still": 7
+    },
+    {
+      "id": "B011",
+      "title": "Two plungers",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "side",
+      "stance": 400,
+      "bar": [
+        [344, 16, 368, 480],
+        [16, 16, 40, 480]
+      ],
+      "sha256": "8964fbaa244bc105e65b7ab6b12b05fc7de89a469d60b66c8e1bcbecd9f55717",
+      "still": 2
+    },
+    {
+      "id": "B012",
+      "title": "The springboard",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "52ddd663d8e63b712da9597ddc523c5ebea907a231c307cbb68a63fd72760136",
+      "still": 7
+    },
+    {
+      "id": "B013",
+      "title": "Pole vault",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [null, null],
+      "sha256": "02d17d5f9f3a3e623eefd8eb3977a00faf76cca33b8c1f150b6b81bfc3b79221",
+      "floor": 480,
+      "still": 5
+    },
+    {
+      "id": "B014",
+      "title": "The window lift",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "under",
+      "stance": 400,
+      "bar": [null, null],
+      "sha256": "dcddcb49bd989eafa1fedf2f9e805bb860ff913d8794441e7cc59d0522699858",
+      "still": 1
+    },
+    {
+      "id": "B015",
+      "title": "The throw of the hook",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [null, null],
+      "fringe": 2,
+      "sha256": "190d96e63be84047953485487e66db35a8929b05ae53d5365c45ca8ee8d82b35",
+      "floor": 480,
+      "still": 3
+    },
+    {
+      "id": "B016",
+      "title": "Pogo up the list",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [null, null],
+      "sha256": "82676e8a64ea1c21937737850cf6968751edefeb10b7b0d2d5cfbf2bca071649",
+      "floor": 475,
+      "still": 5
+    },
+    {
+      "id": "B017",
+      "title": "Up on his feet",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "c89d938d58f971b6ff080c07e90695851521a90000b2d75a1bc7a71a94f40df2",
+      "still": 5
+    },
+    {
+      "id": "B018",
+      "title": "Takes a seat",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 441.5,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 356, 368, 380]
+      ],
+      "sha256": "baed49d3059c32162b22ac4fe43439189995dd72ebae5656cbfd04f977443018",
+      "still": 3
+    },
+    {
+      "id": "B019",
+      "title": "The way down",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 356, 368, 380],
+        [16, 98, 368, 120]
+      ],
+      "sha256": "ab5349a7677fcd8f3a4cb9028cf56343a2b6c0b3007d4abb415892afc9deea73",
+      "still": 4
+    },
+    {
+      "id": "B020",
+      "title": "Don't look down",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "e399bc56d01663fdc964864e12653e39794ad6bff50124e985a898d2b739106a",
+      "still": 3
+    },
+    {
+      "id": "B021",
+      "title": "The wiggle before the jump",
+      "kind": "friend",
+      "who": ["cat"],
+      "at": "top",
+      "stance": 600.0,
+      "bar": [null, null],
+      "sha256": "f43aa08b2c77399ef4ccb0db71018b3f7c02ecb0fca1c23b6f5ffaaa80474368",
+      "floor": 369,
+      "still": 4
+    },
+    {
+      "id": "B022",
+      "title": "It hangs down a little",
+      "kind": "friend",
+      "who": ["cat"],
+      "at": "top",
+      "stance": 690.9,
+      "bar": [
+        [16, 392, 368, 416],
+        [16, 392, 368, 416]
+      ],
+      "sha256": "6443d3fab14baa8943e022866c1950d4495d0332783def8aa630b8059ffaa7d4",
+      "still": 7
+    },
+    {
+      "id": "B023",
+      "title": "Oops, by accident",
+      "kind": "friend",
+      "who": ["cat"],
+      "at": "top",
+      "stance": 690.9,
+      "bar": [
+        [16, 392, 368, 416],
+        [16, 392, 368, 416]
+      ],
+      "sha256": "f51029129f6fbe70aade836d31c1bd1bad97d1529fb7af2227a17fa5af784951",
+      "still": 4
+    },
+    {
+      "id": "B024",
+      "title": "Down the pole",
+      "kind": "friend",
+      "who": ["fox"],
+      "at": "side",
+      "stance": 584.6,
+      "bar": [
+        [344, 16, 368, 480],
+        [16, 16, 40, 480]
+      ],
+      "erase": { "1": [[358, 300, 382, 349]] },
+      "sha256": "1f0adfb701a2ff372852be711689a850d3a12011da13d0394af6d3920e65dc4c",
+      "floor": 479,
+      "still": 2
+    },
+    {
+      "id": "B025",
+      "title": "On call",
+      "kind": "friend",
+      "who": ["fox"],
+      "at": "side",
+      "stance": 584.6,
+      "bar": [
+        [344, 16, 368, 480],
+        [344, 16, 368, 480]
+      ],
+      "sha256": "50a3727d486b2958494e397112333abbc7d509bbc5a2d594eb32f970fb593458",
+      "floor": 479,
+      "still": 5
+    },
+    {
+      "id": "B026",
+      "title": "The small red one",
+      "kind": "friend",
+      "who": ["fox"],
+      "at": "beside",
+      "stance": 584.6,
+      "bar": [
+        [250, 390, 340, 456],
+        [250, 390, 340, 456]
+      ],
+      "sha256": "c7896effd994658278d7dc3b72fc52823817680616bca0f7455dab30ad16a0a2",
+      "floor": 480,
+      "still": 6
+    },
+    {
+      "id": "B027",
+      "title": "Move over",
+      "kind": "duo",
+      "who": ["amr", "cat"],
+      "at": "top",
+      "stance": 394.3,
+      "bar": [
+        [16, 381, 368, 405],
+        [16, 381, 368, 405]
+      ],
+      "sha256": "aa50705df8013a24d16d50f5c53273eef3b2446c366bdf6eeb79ec6744680b66",
+      "still": 7
+    },
+    {
+      "id": "B028",
+      "title": "One finger at a time",
+      "kind": "duo",
+      "who": ["amr", "cat"],
+      "at": "top",
+      "stance": 369.6,
+      "bar": [
+        [16, 200, 368, 224],
+        [16, 200, 368, 224]
+      ],
+      "sha256": "879c5081ddf4048c1aded7e68a84dc608e9d5894cc1710e406b9686982fc7bf5",
+      "still": 5
+    },
+    {
+      "id": "B029",
+      "title": "A daring rescue",
+      "kind": "duo",
+      "who": ["amr", "fox"],
+      "at": "under",
+      "stance": 300,
+      "bar": [
+        [16, 84, 368, 108],
+        [16, 84, 368, 108]
+      ],
+      "sha256": "c543273272af5f80f5803d6e8cf8d4b311f301adfe3e9ce93cb0a7ba0205959b",
+      "floor": 479,
+      "still": 5
+    },
+    {
+      "id": "B030",
+      "title": "A hot seat",
+      "kind": "duo",
+      "who": ["amr", "fox"],
+      "at": "top",
+      "stance": 340,
+      "bar": [
+        [16, 381, 368, 405],
+        [16, 381, 368, 405]
+      ],
+      "sha256": "f7a4357cab4fc5370579a479c79582ac55f2c9c7a50e16c83f621748b0360021",
+      "still": 5
+    },
+    {
+      "id": "B031",
+      "title": "Rescue, sixth time this week",
+      "kind": "pair",
+      "who": ["cat", "fox"],
+      "at": "top",
+      "stance": 320.0,
+      "bar": [
+        [16, 200, 368, 224],
+        [16, 200, 368, 224]
+      ],
+      "sha256": "1253d464811e32b24df1314c07b5dea9f2362d1b0d84a07dc3bfcdaad2469b5e",
+      "floor": 479,
+      "still": 4
+    },
+    {
+      "id": "B032",
+      "title": "Up like a cork",
+      "kind": "friend",
+      "who": ["duck"],
+      "at": "behind",
+      "stance": 755.6,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "sha256": "6f0ec9c5e6f5b971d129cf1229dcecf2bbf48c31b47012357ac638abcd81e2d6",
+      "still": 2
+    },
+    {
+      "id": "B033",
+      "title": "Afloat",
+      "kind": "friend",
+      "who": ["duck"],
+      "at": "top",
+      "stance": 755.6,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "414a89ad02481158833a6ff6b2cc0bad845b5ebe2cd1702e0f34c632e83fea56",
+      "still": 6
+    },
+    {
+      "id": "B034",
+      "title": "Somebody has to hatch it",
+      "kind": "friend",
+      "who": ["duck"],
+      "at": "top",
+      "stance": 755.6,
+      "bar": [
+        [92, 480, 292, 500],
+        [92, 480, 292, 500]
+      ],
+      "sha256": "c541f23842760e60f258ce5b92110d2b671f37d656647ed641747b3ea6d7ab32",
+      "still": 5
+    },
+    {
+      "id": "B035",
+      "title": "By balloon, naturally",
+      "kind": "friend",
+      "who": ["hippo"],
+      "at": "air",
+      "stance": 347.4,
+      "bar": [null, null],
+      "sha256": "65eee89aeb073c0dd1d22635d85a8d8d91368843ade7563646cad0dfcfcdd6b9",
+      "still": 8
+    },
+    {
+      "id": "B036",
+      "title": "Only the eyes",
+      "kind": "friend",
+      "who": ["hippo"],
+      "at": "behind",
+      "stance": 400.0,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "sha256": "98960d01814f942c5ef925e9108265e47fcee36befe7eda568081812ca292e1c",
+      "still": 6
+    },
+    {
+      "id": "B037",
+      "title": "Is anyone waiting for this?",
+      "kind": "friend",
+      "who": ["hippo"],
+      "at": "top",
+      "stance": 400.0,
+      "bar": [
+        [16, 392, 368, 416],
+        [16, 392, 368, 416]
+      ],
+      "sha256": "0b46234af5f633e89fd3dc72ba4a751a7dba5730d793ce78c7923d033295842d",
+      "still": 8
+    },
+    {
+      "id": "B038",
+      "title": "Squeak",
+      "kind": "duo",
+      "who": ["amr", "duck"],
+      "at": "top",
+      "stance": 380,
+      "bar": [
+        [16, 370, 368, 394],
+        [16, 370, 368, 394]
+      ],
+      "sha256": "cb32773db2d384d5e40b20bea55843bc9143cbfcef761b3cbccbf57cde350664",
+      "still": 2
+    },
+    {
+      "id": "B039",
+      "title": "Across the field",
+      "kind": "duo",
+      "who": ["amr", "duck"],
+      "at": "top",
+      "stance": 350.5,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "fringe": 2,
+      "sha256": "8127a055c7613ce6a7260edcf0a866795cc49e347c1b3262b9da1bc7bf962bbd",
+      "still": 3
+    },
+    {
+      "id": "B040",
+      "title": "The other end",
+      "kind": "duo",
+      "who": ["amr", "hippo"],
+      "at": "top",
+      "stance": 324.0,
+      "bar": [
+        [16, 391, 368, 415],
+        [16, 391, 368, 415]
+      ],
+      "sha256": "9dab0578884f7225a444fc699d4e6a71d4b609632c12807c9eb6799c34b8d600",
+      "still": 5
+    },
+    {
+      "id": "B041",
+      "title": "Heave",
+      "kind": "duo",
+      "who": ["amr", "hippo"],
+      "at": "top",
+      "stance": 264.5,
+      "bar": [
+        [16, 200, 368, 224],
+        [16, 200, 368, 224]
+      ],
+      "sha256": "e9fd7ebea1a80e7fa7b52258e2eaeb48dd35ef6a1d14eab89df00f71e599de3e",
+      "floor": 494,
+      "still": 8
+    },
+    {
+      "id": "B042",
+      "title": "Bath time",
+      "kind": "pair",
+      "who": ["duck", "hippo"],
+      "at": "behind",
+      "stance": 260.0,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "sha256": "ba80aabd3ba6a9c79c9f26c18ab65edf6211859ed0beda70f3245d21840aff28",
+      "still": 7
+    },
+    {
+      "id": "B043",
+      "title": "Six balloons",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "air",
+      "stance": 372.0,
+      "bar": [null, null],
+      "sha256": "108e40f026072c79e5e91446c9f9ae131d34245c889e1698cb0390022255c639",
+      "still": 7
+    },
+    {
+      "id": "B044",
+      "title": "One balloon less",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 372.0,
+      "bar": [null, null],
+      "sha256": "f299a142083ee62f4ff332b5eacb15870bf683d3945c61417206896ef76318eb",
+      "floor": 464,
+      "still": 3
+    },
+    {
+      "id": "B045",
+      "title": "Seat 1A",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "air",
+      "stance": 400,
+      "bar": [null, null],
+      "sha256": "0a4804980e12a61a0311afda7be11b5e9868c8370203cc1d772121fe74f45bc3",
+      "still": 4
+    },
+    {
+      "id": "B046",
+      "title": "Down to the runway",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "cdef2803233239967c310c88ba391643084d24ba60b6ecea47bd47fcf0d2f45b",
+      "still": 5
+    },
+    {
+      "id": "B047",
+      "title": "The propeller cap",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "air",
+      "stance": 400,
+      "bar": [null, null],
+      "sha256": "8aef76fdb4fcf94183c9aa6fcd6edec7d26873b6019451e0f8b62f252c3d6fe4",
+      "still": 7
+    },
+    {
+      "id": "B048",
+      "title": "Cape on",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "air",
+      "stance": 400,
+      "bar": [null, null],
+      "sha256": "ce3b206c3a2fde990145877d30d14d215e1f4b6ec59e0eec6e659abf896149e0",
+      "still": 2
+    },
+    {
+      "id": "B049",
+      "title": "The kite takes him along",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "air",
+      "stance": 400,
+      "bar": [null, null],
+      "sha256": "5e9d413f771785e85a60e468a1aff6a6804e6101639d1b314c88f7441471f0a7",
+      "still": 8
+    },
+    {
+      "id": "B050",
+      "title": "The slingshot",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [null, null],
+      "sha256": "3fc6cc385856154edb234f300e04aa0683a206d9cd72d4885035bd502869a436",
+      "floor": 479,
+      "still": 5
+    },
+    {
+      "id": "B051",
+      "title": "Down with a dandelion",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "air",
+      "stance": 372.0,
+      "bar": [null, null],
+      "sha256": "30c14eebe9753f37534b093b78f99f6a27c42269b8d0680a50e5b69149bc2521",
+      "still": 5
+    },
+    {
+      "id": "B052",
+      "title": "Cable car",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "under",
+      "stance": 400,
+      "bar": [
+        [16, 98, 368, 120],
+        [16, 98, 368, 120]
+      ],
+      "fringe": 2,
+      "sha256": "6f4fd3152c9d20d761257c71e86fdf286dfa221c1e937a275650b7012f43762f",
+      "still": 5
+    },
+    {
+      "id": "B053",
+      "title": "All suckers on",
+      "kind": "friend",
+      "who": ["octopus"],
+      "at": "side",
+      "stance": 523.1,
+      "bar": [
+        [344, 16, 368, 480],
+        [16, 16, 40, 480]
+      ],
+      "sha256": "3a88d76eee3029c407e68a601ced07aa1b80f8827ab109252f906b092a1fc7e0",
+      "still": 3
+    },
+    {
+      "id": "B054",
+      "title": "Every arm has something",
+      "kind": "friend",
+      "who": ["octopus"],
+      "at": "under",
+      "stance": 507.7,
+      "bar": [
+        [16, 98, 368, 120],
+        [16, 98, 368, 120]
+      ],
+      "sha256": "c488583a1acd50004d7991080a5e9c79cecd708b48cebcefc312ccd709e6e291",
+      "still": 6
+    },
+    {
+      "id": "B055",
+      "title": "The plan for one button",
+      "kind": "friend",
+      "who": ["octopus"],
+      "at": "beside",
+      "stance": 523.1,
+      "bar": [
+        [250, 362, 368, 480],
+        [250, 362, 368, 480]
+      ],
+      "erase": { "7": [[271, 358, 285, 362]] },
+      "sha256": "ec361588ae60005afbccedfb365b0e4162d6f5db0e120716526b2743501bccb4",
+      "floor": 480,
+      "still": 7
+    },
+    {
+      "id": "B056",
+      "title": "Test flight number four",
+      "kind": "friend",
+      "who": ["mouse"],
+      "at": "air",
+      "stance": 555.6,
+      "bar": [null, null],
+      "sha256": "210d2caf99eb2e11b1768cdf792d643318abdaf020a2969bebb158839cb52b7f",
+      "still": 1
+    },
+    {
+      "id": "B057",
+      "title": "What colour is it now?",
+      "kind": "friend",
+      "who": ["mouse"],
+      "at": "top",
+      "stance": 844.4,
+      "bar": [
+        [16, 392, 368, 416],
+        [16, 392, 368, 416]
+      ],
+      "sha256": "1149ad8a61da8ab29f6d2a80980446cb675c65428397fc98a36d7b5fba83e538",
+      "still": 5
+    },
+    {
+      "id": "B058",
+      "title": "From a safe distance",
+      "kind": "friend",
+      "who": ["mouse"],
+      "at": "beside",
+      "stance": 888.9,
+      "bar": [
+        [290, 380, 368, 480],
+        [290, 380, 368, 480]
+      ],
+      "sha256": "833db126dfd6b8cc7a9f6b169a068cbe9d677bc77e3e595c91f2b931eb6f43bb",
+      "floor": 480,
+      "still": 3
+    },
+    {
+      "id": "B059",
+      "title": "Six helping hands",
+      "kind": "duo",
+      "who": ["amr", "octopus"],
+      "at": "top",
+      "stance": 270,
+      "bar": [
+        [16, 200, 368, 224],
+        [16, 200, 368, 224]
+      ],
+      "sha256": "7c1e21fc8335664e77b23eb4af37e2bf70f25e50141d97e6bced554332ec9c90",
+      "still": 8
+    },
+    {
+      "id": "B060",
+      "title": "One finger is enough",
+      "kind": "duo",
+      "who": ["amr", "octopus"],
+      "at": "beside",
+      "stance": 384.1,
+      "bar": [
+        [150, 392, 234, 480],
+        [150, 392, 234, 480]
+      ],
+      "down": [[8, 213, 234, 385, 392]],
+      "sha256": "d3d5e576ae7eb64fd819d63d35febd075f786f31e11dd5c461a6b21f5481a08e",
+      "floor": 480,
+      "still": 5
+    },
+    {
+      "id": "B061",
+      "title": "Faster, faster",
+      "kind": "duo",
+      "who": ["amr", "mouse"],
+      "at": "beside",
+      "stance": 209.0,
+      "bar": [
+        [262, 416, 326, 480],
+        [262, 416, 326, 480]
+      ],
+      "sha256": "517967b15b15da27e1ed63d98f7081d93c9af19eba8fa13779bda4f933cc2c9f",
+      "floor": 480,
+      "still": 7
+    },
+    {
+      "id": "B062",
+      "title": "Too light",
+      "kind": "duo",
+      "who": ["amr", "mouse"],
+      "at": "top",
+      "stance": 380,
+      "bar": [
+        [16, 370, 368, 394],
+        [16, 370, 368, 394]
+      ],
+      "sha256": "94d80cda4cf39696ae083b16459af77a3935e8be06892bb46dbf29d3965f4d79",
+      "still": 6
+    },
+    {
+      "id": "B063",
+      "title": "Stuck",
+      "kind": "pair",
+      "who": ["octopus", "mouse"],
+      "at": "under",
+      "stance": 300.0,
+      "bar": [
+        [16, 60, 368, 84],
+        [16, 60, 368, 84]
+      ],
+      "sha256": "502a942d0a2f3cf7ae8f15d8567cab47242dde780c04796558aeb54f1ad7326a",
+      "floor": 480,
+      "still": 6
+    },
+    {
+      "id": "B064",
+      "title": "On tiptoe",
+      "kind": "friend",
+      "who": ["dinosaur"],
+      "at": "top",
+      "stance": 300.0,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "d7a693de160309b3f8b18d04cace945f8656b46a38b4b853ad2340c8c6a03aed",
+      "still": 3
+    },
+    {
+      "id": "B065",
+      "title": "Chin on the card",
+      "kind": "friend",
+      "who": ["dinosaur"],
+      "at": "behind",
+      "stance": 300.0,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "sha256": "577bd33e04bc5832f86f59385b7eb3749ddfa3b19160c22b7360d57591c76337",
+      "still": 7
+    },
+    {
+      "id": "B066",
+      "title": "Short arms",
+      "kind": "friend",
+      "who": ["dinosaur"],
+      "at": "beside",
+      "stance": 300.0,
+      "bar": [
+        [290, 150, 368, 268],
+        [290, 150, 368, 268]
+      ],
+      "sha256": "0b3831bcbe208ffe6b8390abde1a7fa5f218063e02d3f47392c3f7620c673ec9",
+      "floor": 430,
+      "still": 7
+    },
+    {
+      "id": "B067",
+      "title": "Ears first",
+      "kind": "friend",
+      "who": ["rabbit"],
+      "at": "behind",
+      "stance": 645.2,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "sha256": "d9079c0b28ff9c00ecd7d941965809585d302e4a2448d1354deb5fe69155d595",
+      "still": 6
+    },
+    {
+      "id": "B068",
+      "title": "Sitting still, nearly",
+      "kind": "friend",
+      "who": ["rabbit"],
+      "at": "top",
+      "stance": 612.9,
+      "bar": [
+        [16, 392, 368, 416],
+        [16, 392, 368, 416]
+      ],
+      "sha256": "80780c456dea73ca82756300ecdb2e711ad28ed0cb5dd0d4d0482654a1acea2b",
+      "still": 4
+    },
+    {
+      "id": "B069",
+      "title": "Faster than the bar",
+      "kind": "friend",
+      "who": ["rabbit"],
+      "at": "top",
+      "stance": 645.2,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "2935c3458109528a84d4ecb6cbbc0fd841878af4d6a2062dc5aee98b1c06667a",
+      "still": 6
+    },
+    {
+      "id": "B070",
+      "title": "Going up?",
+      "kind": "duo",
+      "who": ["amr", "dinosaur"],
+      "at": "top",
+      "stance": 220,
+      "bar": [null, null],
+      "sha256": "7c7e9d1330987a4e5c58133b41142f5c31927320c1dad63af7701c626f5e4a72",
+      "floor": 459,
+      "still": 8
+    },
+    {
+      "id": "B071",
+      "title": "Skipping",
+      "kind": "duo",
+      "who": ["amr", "dinosaur"],
+      "at": "top",
+      "stance": 270,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "4f828ffe15c907efd4e162d4382289548bbb2415938b7546309249fb282be53a",
+      "still": 7
+    },
+    {
+      "id": "B072",
+      "title": "Catching",
+      "kind": "duo",
+      "who": ["amr", "rabbit"],
+      "at": "top",
+      "stance": 388.5,
+      "bar": [
+        [16, 381, 368, 405],
+        [16, 381, 368, 405]
+      ],
+      "sha256": "bd5a3477a7fd3b9cff1d92b695937970a35ee385d987e5c41a06a52956da2917",
+      "still": 8
+    },
+    {
+      "id": "B073",
+      "title": "Now here, now there",
+      "kind": "duo",
+      "who": ["amr", "rabbit"],
+      "at": "behind",
+      "stance": 409.5,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "sha256": "def9e56eb1d4718d004a1c84a03beccb1f14a9434f3d3385bad7fa105e79eb9d",
+      "still": 7
+    },
+    {
+      "id": "B074",
+      "title": "Next floor, please",
+      "kind": "pair",
+      "who": ["dinosaur", "rabbit"],
+      "at": "top",
+      "stance": 259.8,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "eed16d0036d60387dbd25ae1773da7e34e61baed765826de048e779dda79a6ca",
+      "still": 5
+    },
+    {
+      "id": "B075",
+      "title": "Flat on his back",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "c06a8b5a58ad2660d96c79f1fa350dbd044d3470b9c58ac700c4114dff7535bf",
+      "still": 7
+    },
+    {
+      "id": "B076",
+      "title": "The swing",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "under",
+      "stance": 400,
+      "bar": [
+        [16, 16, 368, 40],
+        [16, 16, 368, 40]
+      ],
+      "sha256": "64e74674b0c34026d8af787f084f6e2a709b3b42e7f16aa292504ad74ba784d3",
+      "still": 7
+    },
+    {
+      "id": "B077",
+      "title": "Tea with a view",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 446.6,
+      "bar": [
+        [16, 356, 368, 380],
+        [16, 356, 368, 380]
+      ],
+      "sha256": "f0eca014858f01fec948d98c90c400f2f0e6069609cef11852884205919e4fe0",
+      "still": 4
+    },
+    {
+      "id": "B078",
+      "title": "Tree on a thin branch",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "1920e551ad3eb955fe7f9b5650b83e57eedee4d7e770b1a9cbac40652f2adceb",
+      "still": 5
+    },
+    {
+      "id": "B079",
+      "title": "The page upside down",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "under",
+      "stance": 400,
+      "bar": [
+        [16, 98, 368, 120],
+        [16, 98, 368, 120]
+      ],
+      "sha256": "bb42c18eae2069faedab4593dd86e2c3fec94b084635c4b490df8c7503475acd",
+      "still": 8
+    },
+    {
+      "id": "B080",
+      "title": "Elbows on the sill",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "behind",
+      "stance": 489.4,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "sha256": "200dddfc499f7b7db07cec948998a2ad38a472066c557048b9ae8e1c6d01ea67",
+      "still": 7
+    },
+    {
+      "id": "B081",
+      "title": "The smallest chair",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [147, 356, 237, 380],
+        [147, 356, 237, 380]
+      ],
+      "erase": {
+        "5": [
+          [206, 348, 214, 354],
+          [201, 351, 215, 354],
+          [210, 352, 216, 355],
+          [196, 355, 216, 357]
+        ]
+      },
+      "sha256": "396a890d3e5bf49aa1f2aa093ef643567cd12ccbf32f11be77bbd8de432f4353",
+      "still": 5
+    },
+    {
+      "id": "B082",
+      "title": "A statue of himself",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "1cd2286bbc83493c2be4f7782b7032ce7fe73441bb0d01d27bf951fa2eb33f31",
+      "still": 4
+    },
+    {
+      "id": "B083",
+      "title": "Heel to toe",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "59529e5cb69b3c77c92816b4d31d2d4a0defeaaed5c45aa84aa76f23234b8462",
+      "still": 1
+    },
+    {
+      "id": "B084",
+      "title": "One foot up",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "beside",
+      "stance": 400,
+      "bar": [
+        [250, 362, 368, 480],
+        [250, 362, 368, 480]
+      ],
+      "sha256": "16a02da437b39974fff5db15379a38659cff541ab68de9c8680d2596726018b8",
+      "floor": 481,
+      "still": 5
+    },
+    {
+      "id": "B085",
+      "title": "One peg above the other",
+      "kind": "friend",
+      "who": ["termite"],
+      "at": "side",
+      "stance": 831.4,
+      "bar": [
+        [344, 16, 368, 480],
+        [16, 16, 40, 480]
+      ],
+      "sha256": "5baf31e7924af7ce3c29658a429b5946a16946a120411d74f09860a7d9027d37",
+      "still": 3
+    },
+    {
+      "id": "B086",
+      "title": "An armchair of a hat",
+      "kind": "friend",
+      "who": ["termite"],
+      "at": "top",
+      "stance": 831.4,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "f056fcd16edfbe621374eb034246535a3ee869467a71e993b8ba42b08215efb5",
+      "still": 1
+    },
+    {
+      "id": "B087",
+      "title": "Just a small bite",
+      "kind": "friend",
+      "who": ["termite"],
+      "at": "top",
+      "stance": 831.4,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "erase": {
+        "5": [
+          [252, 474, 259, 477],
+          [255, 472, 259, 474],
+          [202, 476, 210, 477]
+        ],
+        "6": [[197, 474, 200, 478]],
+        "7": [[124, 476, 134, 477]],
+        "8": [
+          [99, 474, 105, 477],
+          [98, 472, 102, 474]
+        ]
+      },
+      "sha256": "e84db3ae09179666accd68a732587bfead8a81161fdce9d3396014c02d6bbfbd",
+      "still": 4
+    },
+    {
+      "id": "B088",
+      "title": "Without a sound",
+      "kind": "friend",
+      "who": ["owl"],
+      "at": "air",
+      "stance": 600.0,
+      "bar": [null, null],
+      "sha256": "7d343a18fb25347267140b820f548b0b98ab2bdedfa9e9f98171a12814aba500",
+      "still": 6
+    },
+    {
+      "id": "B089",
+      "title": "Do not disturb by day",
+      "kind": "friend",
+      "who": ["owl"],
+      "at": "top",
+      "stance": 727.3,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "a9285303b9da515d34b1f24ab0d770369607ee02060aa8f695a67301f1ca4dfb",
+      "still": 5
+    },
+    {
+      "id": "B090",
+      "title": "A hair to the left",
+      "kind": "friend",
+      "who": ["owl"],
+      "at": "beside",
+      "stance": 727.3,
+      "bar": [
+        [250, 120, 330, 200],
+        [250, 120, 330, 200]
+      ],
+      "sha256": "29930693e52411a63276bba3a568966cf90415c33d40c2c5dee9ebbcafac5ad1",
+      "floor": 432,
+      "still": 5
+    },
+    {
+      "id": "B091",
+      "title": "One left over",
+      "kind": "duo",
+      "who": ["amr", "termite"],
+      "at": "top",
+      "stance": 380,
+      "bar": [
+        [16, 370, 368, 394],
+        [16, 370, 368, 394]
+      ],
+      "sha256": "76cf349868d0c5301a019d4b543ba2071dca75fe6cfbd0ab5ec9fb84f8dee238",
+      "still": 6
+    },
+    {
+      "id": "B092",
+      "title": "Hard hat area",
+      "kind": "duo",
+      "who": ["amr", "termite"],
+      "at": "top",
+      "stance": 380,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "9d517cc11c80dfa5c7f14447a42c8d98e9ab53b9c0ea205f14982c681fbd1dd1",
+      "still": 7
+    },
+    {
+      "id": "B093",
+      "title": "Sit up straight",
+      "kind": "duo",
+      "who": ["amr", "owl"],
+      "at": "top",
+      "stance": 388.5,
+      "bar": [
+        [16, 381, 368, 405],
+        [16, 381, 368, 405]
+      ],
+      "sha256": "825f04c725e3a9763d2a2896da57874ef1c0d5f06a8e908dde46c6fbc47a297f",
+      "still": 8
+    },
+    {
+      "id": "B094",
+      "title": "Night shift",
+      "kind": "duo",
+      "who": ["amr", "owl"],
+      "at": "behind",
+      "stance": 459.2,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "sha256": "ad38afff350f67ecd7b8319eb37c1813ca75a6fffe0e435ef624c4e57ba0f5dd",
+      "still": 6
+    },
+    {
+      "id": "B095",
+      "title": "Crumbs",
+      "kind": "pair",
+      "who": ["termite", "owl"],
+      "at": "top",
+      "stance": 259.5,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "a3737aae93a75cb509946229f5ed47e4463ead921300a3cc288af4c1b511ea99",
+      "still": 7
+    },
+    {
+      "id": "B096",
+      "title": "One arm. Then a rest.",
+      "kind": "friend",
+      "who": ["turtle"],
+      "at": "top",
+      "stance": 569.0,
+      "bar": [
+        [16, 98, 368, 120],
+        [16, 290, 368, 314]
+      ],
+      "sha256": "498c365156ec220c0ea94e582e77772b4994119d215be4ea76d350929492bae8",
+      "still": 8
+    },
+    {
+      "id": "B097",
+      "title": "Nobody at home",
+      "kind": "friend",
+      "who": ["turtle"],
+      "at": "top",
+      "stance": 672.4,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "47053a28977e46c26a5185ff0f7435a288c7ef9bfabbdc48fedf63e3b3a227cb",
+      "still": 7
+    },
+    {
+      "id": "B098",
+      "title": "Good for thinking",
+      "kind": "friend",
+      "who": ["turtle"],
+      "at": "top",
+      "stance": 672.4,
+      "bar": [
+        [133, 480, 251, 500],
+        [133, 480, 251, 500]
+      ],
+      "sha256": "d1acffde6710bb87c44b33674b3b50d16ef25e16f0d35bc9e4d250d0b0aeddb0",
+      "still": 8
+    },
+    {
+      "id": "B099",
+      "title": "From the very bottom of the list",
+      "kind": "friend",
+      "who": ["zombie"],
+      "at": "behind",
+      "stance": 571.4,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "sha256": "e1b628ad9cb03afc806a939e2e1d15eabd14aa057dc141e94ab8b62b48722a60",
+      "still": 8
+    },
+    {
+      "id": "B100",
+      "title": "The last row",
+      "kind": "friend",
+      "who": ["zombie"],
+      "at": "top",
+      "stance": 571.4,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "e660180c233e2af149f7e88b159bf221503ccd5c50fdfa7b9a0e8721ff51b398",
+      "still": 6
+    },
+    {
+      "id": "B101",
+      "title": "Goodbye. Hello.",
+      "kind": "friend",
+      "who": ["zombie"],
+      "at": "side",
+      "stance": 571.4,
+      "bar": [
+        [232, 16, 368, 500],
+        [16, 16, 152, 500]
+      ],
+      "sha256": "8793fab87a135b6a76de8a1f2ec66e9c5e46a93fa95cb5ef4b2440547a4188d3",
+      "floor": 470,
+      "still": 6
+    },
+    {
+      "id": "B102",
+      "title": "The slow taxi",
+      "kind": "duo",
+      "who": ["amr", "turtle"],
+      "at": "top",
+      "stance": 393.6,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "2d02426266a8bf6425d9be16ac64a0771d27fa211326c815c35e8675f0272414",
+      "still": 5
+    },
+    {
+      "id": "B103",
+      "title": "Take my hand",
+      "kind": "duo",
+      "who": ["amr", "turtle"],
+      "at": "top",
+      "stance": 321.2,
+      "bar": [
+        [16, 290, 368, 314],
+        [16, 290, 368, 314]
+      ],
+      "sha256": "48359f1ff40109d52c0ccfec83e282b0ebfcc2d3a3edb9158f8c4fbf0ceb15f2",
+      "floor": 495,
+      "still": 8
+    },
+    {
+      "id": "B104",
+      "title": "Somebody holds on",
+      "kind": "duo",
+      "who": ["amr", "zombie"],
+      "at": "top",
+      "stance": 266.5,
+      "bar": [null, null],
+      "sha256": "05ae0c64b5464361a17216bff7b6339e62c296f8e8f672d3354c209e5860962b",
+      "floor": 478,
+      "still": 8
+    },
+    {
+      "id": "B105",
+      "title": "You look like I feel",
+      "kind": "duo",
+      "who": ["amr", "zombie"],
+      "at": "behind",
+      "stance": 424.3,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "sha256": "ef92ce93b66460ebfaef6fe038ca94526f74257d006e037720237ee35008f8cb",
+      "still": 7
+    },
+    {
+      "id": "B106",
+      "title": "Still our turn soon",
+      "kind": "pair",
+      "who": ["turtle", "zombie"],
+      "at": "top",
+      "stance": 260.2,
+      "bar": [
+        [16, 422, 368, 446],
+        [16, 422, 368, 446]
+      ],
+      "sha256": "1ac9692702934621e228e2bc7164f039ad07180132a64fc2425a9384937dc8f1",
+      "still": 7
+    },
+    {
+      "id": "B107",
+      "title": "All my weight",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "6fa75f01ec60d39e5ddf301ab8bcccc8d2ec26316b091e978fa32e305af5aebd",
+      "still": 8
+    },
+    {
+      "id": "B108",
+      "title": "Going down, going up",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "382be5ada94419210c0a1bdbc08db6b16a2e6409e80cd5442571c0d1dc676003",
+      "still": 5
+    },
+    {
+      "id": "B109",
+      "title": "The one that sleeps",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "beside",
+      "stance": 312.0,
+      "bar": [
+        [250, 362, 368, 480],
+        [250, 362, 368, 480]
+      ],
+      "sha256": "9cea0a7118d5f37644ff3c46c1b1cd01db6507cd248daa100ed9200d490aa33a",
+      "floor": 480,
+      "still": 8
+    },
+    {
+      "id": "B110",
+      "title": "A big soft button",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "54bda9d22550331b664514cd65941ad646cf009adf80fa2f285c237136f20bfe",
+      "still": 1
+    },
+    {
+      "id": "B111",
+      "title": "Side to side",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [92, 480, 292, 500],
+        [92, 480, 292, 500]
+      ],
+      "sha256": "b6715c2d7e209d92b85ce131067d1b333ca27948d37a8c4814cec3c1f5dfd169",
+      "still": 5
+    },
+    {
+      "id": "B112",
+      "title": "Look, done",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [null, null],
+      "sha256": "28a69e778dd2b01466cc8e15be3c9f9db1583ecdee70edc17873c06ac9106573",
+      "floor": 478,
+      "still": 5
+    },
+    {
+      "id": "B113",
+      "title": "Both feet in the box",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "beside",
+      "stance": 300.0,
+      "bar": [
+        [160, 430, 224, 480],
+        [160, 430, 224, 480]
+      ],
+      "sha256": "62c12c6fa9708ed13ab155517aa90ea72adb3942bbb114f907e1a52bb6336f1d",
+      "floor": 480,
+      "still": 8
+    },
+    {
+      "id": "B114",
+      "title": "Polishes the star",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "beside",
+      "stance": 400,
+      "bar": [
+        [262, 60, 342, 140],
+        [262, 60, 342, 140]
+      ],
+      "sha256": "2fa9f401de109f8b32e515ed518aa9f1981650b16266c728a8dcc7d530db8146",
+      "floor": 480,
+      "still": 6
+    },
+    {
+      "id": "B115",
+      "title": "The plus pump",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "beside",
+      "stance": 400,
+      "bar": [
+        [250, 400, 368, 480],
+        [250, 400, 368, 480]
+      ],
+      "sha256": "a7d0e2908fb9a5c1f699700c453c5bd28d11f708419a8fd5aa2eda9f2e49a116",
+      "floor": 462,
+      "still": 5
+    },
+    {
+      "id": "B116",
+      "title": "After you",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "side",
+      "stance": 400,
+      "bar": [
+        [344, 16, 368, 480],
+        [344, 16, 368, 480]
+      ],
+      "sha256": "407762ca021baee146ee075f5fdc5ee0b3c3a66ad5322001ad136e4fc23c5752",
+      "floor": 480,
+      "still": 6
+    },
+    {
+      "id": "B117",
+      "title": "Down on a thread",
+      "kind": "friend",
+      "who": ["spider"],
+      "at": "under",
+      "stance": 546.3,
+      "bar": [
+        [16, 16, 368, 40],
+        [16, 16, 368, 40]
+      ],
+      "sha256": "73af1d614f194116f6d329c1a34d5e91cc7709c45825c96ebd60b9b9ad6bed35",
+      "still": 8
+    },
+    {
+      "id": "B118",
+      "title": "Its own corner",
+      "kind": "friend",
+      "who": ["spider"],
+      "at": "under",
+      "stance": 546.3,
+      "bar": [
+        [16, 16, 368, 40],
+        [16, 16, 368, 40]
+      ],
+      "sha256": "a9fa952c7cb9d4073bbd49af0f2fcf85693598588c2b711a5e24b3a91506ed31",
+      "still": 1
+    },
+    {
+      "id": "B119",
+      "title": "Mends the line",
+      "kind": "friend",
+      "who": ["spider"],
+      "at": "top",
+      "stance": 546.3,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "erase": { "8": [[163, 484, 168, 489]] },
+      "sha256": "b2958479e3e9c8211c59619deb47c34603e0db39bdb1d5bec97d07bc1674b2dc",
+      "still": 4
+    },
+    {
+      "id": "B120",
+      "title": "By crane",
+      "kind": "friend",
+      "who": ["camel"],
+      "at": "under",
+      "stance": 322.2,
+      "bar": [
+        [16, 16, 368, 40],
+        [16, 16, 368, 40]
+      ],
+      "sha256": "b876893c327d4ab3799bd491256fb6c7d570cb3eadffdab64ba1b87d59d8661d",
+      "still": 7
+    },
+    {
+      "id": "B121",
+      "title": "Looks over it",
+      "kind": "friend",
+      "who": ["camel"],
+      "at": "behind",
+      "stance": 355.6,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "sha256": "3373b717f83e6f9d4b203e73e9b5f80af931b75efd71f249ab52b72845dbe988",
+      "still": 7
+    },
+    {
+      "id": "B122",
+      "title": "A long drink",
+      "kind": "friend",
+      "who": ["camel"],
+      "at": "top",
+      "stance": 355.6,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "307cb469ca6fe300b670c761df8c169b99765ec2c9713c04aafa901e41c181f0",
+      "still": 4
+    },
+    {
+      "id": "B123",
+      "title": "The hammock is ready",
+      "kind": "duo",
+      "who": ["amr", "spider"],
+      "at": "under",
+      "stance": 358.1,
+      "bar": [
+        [16, 16, 368, 40],
+        [16, 16, 368, 40]
+      ],
+      "sha256": "f88cb8b5efedc3f3df863ec86a6a14ab939413273c1f159009ad6f9502335251",
+      "still": 7
+    },
+    {
+      "id": "B124",
+      "title": "On a thread",
+      "kind": "duo",
+      "who": ["amr", "spider"],
+      "at": "side",
+      "stance": 434.9,
+      "bar": [
+        [344, 16, 368, 480],
+        [16, 16, 40, 480]
+      ],
+      "sha256": "7088ed5792332086ca187ad575a7a718bf8b762fe006cbc92ba0c527b8804967",
+      "still": 7
+    },
+    {
+      "id": "B125",
+      "title": "Please hold on",
+      "kind": "duo",
+      "who": ["amr", "camel"],
+      "at": "top",
+      "stance": 305.2,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "f0010485d0cb40190cae8f63e63f522d97ebf202e2e0e7e2ac1dd4a2f00150c0",
+      "still": 6
+    },
+    {
+      "id": "B126",
+      "title": "Wait, come back",
+      "kind": "duo",
+      "who": ["amr", "camel"],
+      "at": "under",
+      "stance": 260.8,
+      "bar": [
+        [16, 40, 368, 64],
+        [16, 40, 368, 64]
+      ],
+      "sha256": "c397a90cde6d27d29dafc5b40c5bd10c6d61c0ca52b47212d95c8760aa74c9ac",
+      "floor": 480,
+      "still": 7
+    },
+    {
+      "id": "B127",
+      "title": "The heavier end",
+      "kind": "pair",
+      "who": ["spider", "camel"],
+      "at": "under",
+      "stance": 230.2,
+      "bar": [
+        [16, 16, 368, 40],
+        [16, 16, 368, 40]
+      ],
+      "sha256": "2c80ccefea41acfa0763f5b0bb30dd0f9e92caee96ced774c1aa9c60de1a3c93",
+      "floor": 422,
+      "still": 5
+    },
+    {
+      "id": "B128",
+      "title": "Straight through",
+      "kind": "friend",
+      "who": ["ghost"],
+      "at": "through",
+      "stance": 633.3,
+      "bar": [
+        [180, 16, 204, 500],
+        [180, 16, 204, 500]
+      ],
+      "sha256": "58842d90ba2d274e0148e3834ac19a6ba88c29a2dc1606a455d29cf16afa775f",
+      "still": 2
+    },
+    {
+      "id": "B129",
+      "title": "Washing day",
+      "kind": "friend",
+      "who": ["ghost"],
+      "at": "under",
+      "stance": 550.0,
+      "bar": [
+        [16, 98, 368, 120],
+        [16, 98, 368, 120]
+      ],
+      "sha256": "04090111e2dbd76eae79069a636d61ecc7903f02e5a6e09665eaffb3e16b19f2",
+      "still": 1
+    },
+    {
+      "id": "B130",
+      "title": "The missing bar",
+      "kind": "friend",
+      "who": ["ghost"],
+      "at": "top",
+      "stance": 633.3,
+      "bar": [
+        [117, 480, 267, 500],
+        [117, 480, 267, 500]
+      ],
+      "sha256": "4f3a9ddf74b4c6ea89ec8f84e0728fc7215f53e6b471d9805c8d8718a388ff4c",
+      "still": 4
+    },
+    {
+      "id": "B131",
+      "title": "Rolls in",
+      "kind": "friend",
+      "who": ["hedgehog"],
+      "at": "top",
+      "stance": 672.7,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "8fc04fca787fb4a3ebd1ffa556358cd5007da9927a53c922490fe9b1fbccb857",
+      "still": 6
+    },
+    {
+      "id": "B132",
+      "title": "Is somebody there?",
+      "kind": "friend",
+      "who": ["hedgehog"],
+      "at": "behind",
+      "stance": 672.7,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "sha256": "9f284e0086b15fb50eb6db0ead90fb6c07823aae880e13026918d695f74157c8",
+      "still": 7
+    },
+    {
+      "id": "B133",
+      "title": "Stuck to its spines",
+      "kind": "friend",
+      "who": ["hedgehog"],
+      "at": "top",
+      "stance": 672.7,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "8a9a05917299e1b6146289f5e3600356a3c27f14b4e28846e4fbf5896e135381",
+      "still": 5
+    },
+    {
+      "id": "B134",
+      "title": "Lighter than a balloon",
+      "kind": "duo",
+      "who": ["amr", "ghost"],
+      "at": "air",
+      "stance": 308.0,
+      "bar": [null, null],
+      "sha256": "4bb545b024365e95ba01a5b6e33622f4e9b3ce37b06a2fcd4f56592f9c062030",
+      "still": 1
+    },
+    {
+      "id": "B135",
+      "title": "A draught up here",
+      "kind": "duo",
+      "who": ["amr", "ghost"],
+      "at": "top",
+      "stance": 320,
+      "bar": [
+        [16, 386, 368, 410],
+        [16, 386, 368, 410]
+      ],
+      "sha256": "914dd701715f9244fa74f73d16d0c6c79ae1de945065c322c8170a1fa147a922",
+      "still": 8
+    },
+    {
+      "id": "B136",
+      "title": "Careful with that",
+      "kind": "duo",
+      "who": ["amr", "hedgehog"],
+      "at": "top",
+      "stance": 340,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "a45f335c8dfa1e07915d0ffc3e87fcb771c44dcc6d910eeb49d2e6bc046991d9",
+      "still": 3
+    },
+    {
+      "id": "B137",
+      "title": "Nearer, but how?",
+      "kind": "duo",
+      "who": ["amr", "hedgehog"],
+      "at": "top",
+      "stance": 340,
+      "bar": [
+        [16, 381, 368, 405],
+        [16, 381, 368, 405]
+      ],
+      "sha256": "dad61bab5e4943747c24a21aa955ff95bb2b03a0ec22d9df76ef03a1d3ffa33d",
+      "still": 8
+    },
+    {
+      "id": "B138",
+      "title": "A new nightshirt",
+      "kind": "pair",
+      "who": ["ghost", "hedgehog"],
+      "at": "top",
+      "stance": 260.0,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "a4253e6905ac6bd6d5cff684cadeca9c8731b1347a5e70b72014c495ad6fb90b",
+      "still": 8
+    },
+    {
+      "id": "B139",
+      "title": "Surfing the handle",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 451.9,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "946057f2572c55ccee9dc408b5aff9ad1dd6ee811f0390bf23b743f23b5cca64",
+      "still": 7
+    },
+    {
+      "id": "B140",
+      "title": "A little too far",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "beside",
+      "stance": 400,
+      "bar": [
+        [280, 410, 344, 480],
+        [280, 410, 344, 480]
+      ],
+      "erase": { "8": [[244, 318, 250, 379]] },
+      "sha256": "9b10f37f2880373961ace7f9a6cda94bf23aa49d377871b6b2b81eb387778524",
+      "floor": 480,
+      "still": 4
+    },
+    {
+      "id": "B141",
+      "title": "Down the banister",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 356, 368, 380],
+        [16, 356, 368, 380]
+      ],
+      "sha256": "d41f7b782c06aff8ca732c83831a462fb3856acf890d47b6ac8b696668dcd1aa",
+      "still": 3
+    },
+    {
+      "id": "B142",
+      "title": "Somebody has to hold it",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "under",
+      "stance": 400,
+      "bar": [
+        [16, 56, 368, 80],
+        [16, 56, 368, 80]
+      ],
+      "sha256": "0b549e0b1c3fdc056723473814c2723a13cf8a5d9576883bf24dc7ac6e319082",
+      "floor": 478,
+      "still": 7
+    },
+    {
+      "id": "B143",
+      "title": "The big wheel",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 453.6,
+      "bar": [
+        [16, 356, 368, 380],
+        [16, 356, 368, 380]
+      ],
+      "sha256": "38e79a305a82b3eee76ae54a08719563548d072a516ff3d689a8487fb655da99",
+      "still": 3
+    },
+    {
+      "id": "B144",
+      "title": "Pump it up",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [null, null],
+      "sha256": "30b65241faa47b03494a9f2605780c8f5069f52c45d34552a12567ac50bf2583",
+      "floor": 478,
+      "still": 3
+    },
+    {
+      "id": "B145",
+      "title": "One puff",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "side",
+      "stance": 473.8,
+      "bar": [
+        [344, 16, 368, 480],
+        [16, 16, 40, 480]
+      ],
+      "sha256": "92a8865fb79e8503d9b3c3c77fc3492b582c9917af74e47cdb8732e1bbd0e1b7",
+      "floor": 480,
+      "still": 3
+    },
+    {
+      "id": "B146",
+      "title": "Skipping with the squiggle",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [null, null],
+      "sha256": "0060bc98c9f3a497ec5456630eb6da800802b6127fb309405bba934135c560a8",
+      "floor": 464,
+      "still": 6
+    },
+    {
+      "id": "B147",
+      "title": "Rolls out the page",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [null, null],
+      "sha256": "db95552a17f5b1fe75ccec295a3aae9c8355fe25d09272f47b2491390bdabfd7",
+      "floor": 478,
+      "still": 8
+    },
+    {
+      "id": "B148",
+      "title": "Nobody saw that",
+      "kind": "friend",
+      "who": ["wolf"],
+      "at": "under",
+      "stance": 388.2,
+      "bar": [
+        [16, 98, 368, 120],
+        [16, 98, 368, 120]
+      ],
+      "sha256": "f7ab3ae83c8a4e75a25557d9d3fc762fe223eb583bf9aa0a1b190410aada29f7",
+      "still": 8
+    },
+    {
+      "id": "B149",
+      "title": "The moon of the page",
+      "kind": "friend",
+      "who": ["wolf"],
+      "at": "top",
+      "stance": 470.6,
+      "bar": [
+        [82, 480, 302, 500],
+        [82, 480, 302, 500]
+      ],
+      "sha256": "99522c4da7f2f7e42dcf12e33fe9b701e2771128087b70d07bada236a1d53000",
+      "still": 4
+    },
+    {
+      "id": "B150",
+      "title": "A very narrow card",
+      "kind": "friend",
+      "who": ["wolf"],
+      "at": "through",
+      "stance": 470.6,
+      "bar": [
+        [136, 60, 248, 500],
+        [136, 60, 248, 500]
+      ],
+      "sha256": "07e83886c9cfba4fc9abd105c3f4327181f54f46f1075109be78bf84dd9af83c",
+      "still": 8
+    },
+    {
+      "id": "B151",
+      "title": "Beak, foot, foot",
+      "kind": "friend",
+      "who": ["parrot"],
+      "at": "side",
+      "stance": 750.0,
+      "bar": [
+        [344, 16, 368, 480],
+        [16, 16, 40, 480]
+      ],
+      "haze": 40,
+      "fringe": 2,
+      "sha256": "5cb4265577bc606b5f3cb68c59e5aef7d12d24bc960d9b33bae9219fede7e2fa",
+      "still": 4
+    },
+    {
+      "id": "B152",
+      "title": "The page, upside down",
+      "kind": "friend",
+      "who": ["parrot"],
+      "at": "under",
+      "stance": 634.6,
+      "bar": [
+        [16, 98, 368, 120],
+        [16, 98, 368, 120]
+      ],
+      "erase": { "1": [[207, 424, 217, 433]], "2": [[119, 425, 127, 435]] },
+      "fringe": 2,
+      "sha256": "a591814b6966543975511503708a77e39950fa18845f78141f519cf772235fbe",
+      "still": 4
+    },
+    {
+      "id": "B153",
+      "title": "Says it again",
+      "kind": "friend",
+      "who": ["parrot"],
+      "at": "top",
+      "stance": 750.0,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "fringe": 2,
+      "sha256": "41c002d2a34e9f478aea55a7b056cea6c017b52ce944a3cecb54c146ca07c823",
+      "still": 4
+    },
+    {
+      "id": "B154",
+      "title": "It wasn't me",
+      "kind": "duo",
+      "who": ["amr", "wolf"],
+      "at": "top",
+      "stance": 300,
+      "bar": [
+        [16, 391, 368, 415],
+        [16, 391, 368, 415]
+      ],
+      "sha256": "b0d8c871c8eba03bc2ccd9a761146ff5913ac71130e0b3efeaefa185c8fc1ca7",
+      "still": 8
+    },
+    {
+      "id": "B155",
+      "title": "A leg up",
+      "kind": "duo",
+      "who": ["amr", "wolf"],
+      "at": "under",
+      "stance": 245.5,
+      "bar": [
+        [16, 40, 368, 64],
+        [16, 40, 368, 64]
+      ],
+      "sha256": "123902688ecd83b6d1b06a98388dc966af8533b57e5e7615fb34641021ffca38",
+      "floor": 479,
+      "still": 8
+    },
+    {
+      "id": "B156",
+      "title": "A perch with legs",
+      "kind": "duo",
+      "who": ["amr", "parrot"],
+      "at": "under",
+      "stance": 351.8,
+      "bar": [
+        [16, 98, 368, 120],
+        [16, 98, 368, 120]
+      ],
+      "fringe": 2,
+      "sha256": "69b818ce60e0455126f9b89c4d958320467cad7e83a1370947b855cf62cb853b",
+      "still": 8
+    },
+    {
+      "id": "B157",
+      "title": "The best swing",
+      "kind": "duo",
+      "who": ["amr", "parrot"],
+      "at": "top",
+      "stance": 330,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "fringe": 2,
+      "sha256": "29552ca4df4e2c78701342d7adb0bfefaa896366b435d694a30d4d73d2f763f0",
+      "still": 2
+    },
+    {
+      "id": "B158",
+      "title": "It isn't here",
+      "kind": "pair",
+      "who": ["wolf", "parrot"],
+      "at": "through",
+      "stance": 259.8,
+      "bar": [
+        [136, 60, 248, 500],
+        [136, 60, 248, 500]
+      ],
+      "erase": {
+        "1": [
+          [136, 100, 248, 326],
+          [136, 355, 238, 440]
+        ],
+        "2": [
+          [136, 95, 248, 240],
+          [136, 355, 240, 440]
+        ],
+        "3": [[136, 370, 165, 425]],
+        "7": [[136, 90, 248, 290]]
+      },
+      "fringe": 2,
+      "sha256": "99f374d8d2f133a1760b183f2eaa35c0e131fba69e8b4c6cb46b7ab4ae249a78",
+      "floor": 480,
+      "still": 7
+    },
+    {
+      "id": "B159",
+      "title": "Hold still",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "beside",
+      "stance": 264.0,
+      "bar": [
+        [176, 400, 200, 480],
+        [176, 400, 200, 480]
+      ],
+      "sha256": "748cceda4536848ee3b8fefd2681bcf25844d63337d3e8c84a39a683d9450724",
+      "floor": 480,
+      "still": 4
+    },
+    {
+      "id": "B160",
+      "title": "Bath day",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "behind",
+      "stance": 450.4,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "erase": { "5": [[16, 340, 368, 342]] },
+      "sha256": "0b0d442a2417f277743304be7ca4415639a70d0cecb7610e96fa392e6a6a37d0",
+      "still": 3
+    },
+    {
+      "id": "B161",
+      "title": "In here somewhere",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "behind",
+      "stance": 400,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "sha256": "75ded69b6c821117d3cb1a271994d931b0c24fac8e13521abbcb4a78052d5c12",
+      "still": 2
+    },
+    {
+      "id": "B162",
+      "title": "The roller blind",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [null, null],
+      "sha256": "5b2a95e662d8b48bb37107d14cb76c973b946ac1f446f128713e2fe55b209e26",
+      "floor": 478,
+      "still": 4
+    },
+    {
+      "id": "B163",
+      "title": "The tab dance",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "ca8453fea310b1e9cad45423d6fa46771439462dfb8ae36c1904d545f16b571f",
+      "still": 6
+    },
+    {
+      "id": "B164",
+      "title": "It really is one",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "b8d62e4a75454c7f07187274f3606911714a15f23a36954acd4218a33271647e",
+      "still": 3
+    },
+    {
+      "id": "B165",
+      "title": "A roof for a sunny day",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "under",
+      "stance": 400,
+      "bar": [
+        [16, 56, 368, 80],
+        [16, 56, 368, 80]
+      ],
+      "sha256": "661b5134c1bce3c6ef1b84f0765b29368b8c7b422ef70fcf846e123f7df4df61",
+      "floor": 483,
+      "still": 4
+    },
+    {
+      "id": "B166",
+      "title": "Mind your heads",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [null, null],
+      "sha256": "130fbaa1b03105457e223dfe5cb4af2425c88014e0989e36b06b00df6129860d",
+      "floor": 484,
+      "still": 5
+    },
+    {
+      "id": "B167",
+      "title": "I see nothing",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "0f82564e9d86ffcdf1c8893e0fde304b88b484e0a5ab8a75f5aba76034718b06",
+      "still": 4
+    },
+    {
+      "id": "B168",
+      "title": "Hand over hand",
+      "kind": "friend",
+      "who": ["monkey"],
+      "at": "under",
+      "stance": 600.0,
+      "bar": [
+        [16, 98, 368, 120],
+        [16, 98, 368, 120]
+      ],
+      "sha256": "01aace0ee171f2410c7da7ba78c121890a3198293f60c2655a1d499029f2ea83",
+      "still": 4
+    },
+    {
+      "id": "B169",
+      "title": "Banana break",
+      "kind": "friend",
+      "who": ["monkey"],
+      "at": "under",
+      "stance": 600.0,
+      "bar": [
+        [16, 98, 368, 120],
+        [16, 98, 368, 120]
+      ],
+      "sha256": "fb333fa7c705354d365d5d7f6ca8d078a43f7162bf7942bd6a6452cdb352432b",
+      "still": 3
+    },
+    {
+      "id": "B170",
+      "title": "And you, and you, and you",
+      "kind": "friend",
+      "who": ["monkey"],
+      "at": "top",
+      "stance": 690.9,
+      "bar": [
+        [16, 392, 300, 416],
+        [16, 392, 300, 416]
+      ],
+      "sha256": "7f75e5776600778ecc04b08b57e46b5c9756ef350d84dbb364b60c0cfa3217e7",
+      "still": 8
+    },
+    {
+      "id": "B171",
+      "title": "Automatic lift",
+      "kind": "friend",
+      "who": ["raccoon"],
+      "at": "under",
+      "stance": 358.7,
+      "bar": [
+        [16, 16, 368, 40],
+        [16, 16, 368, 40]
+      ],
+      "sha256": "5155e7b35cb025b2ade8faa884a66cfa1fedb21eafa3d26984f67014e27094c1",
+      "floor": 465,
+      "still": 8
+    },
+    {
+      "id": "B172",
+      "title": "It runs by itself",
+      "kind": "friend",
+      "who": ["raccoon"],
+      "at": "beside",
+      "stance": 423.9,
+      "bar": [
+        [260, 362, 368, 480],
+        [260, 362, 368, 480]
+      ],
+      "sha256": "db68f22fb6a2925dc12a2440b546dceb82902f029ce41952767f70c24f29735f",
+      "floor": 485,
+      "still": 3
+    },
+    {
+      "id": "B173",
+      "title": "Clean before use",
+      "kind": "friend",
+      "who": ["raccoon"],
+      "at": "behind",
+      "stance": 423.9,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "sha256": "c641bbbdbac2a3a67adaeee3ca24eaf01e2d963e959c172905b3226f8250f31d",
+      "still": 8
+    },
+    {
+      "id": "B174",
+      "title": "No, after you",
+      "kind": "duo",
+      "who": ["amr", "monkey"],
+      "at": "under",
+      "stance": 290,
+      "bar": [
+        [16, 98, 368, 120],
+        [16, 98, 368, 120]
+      ],
+      "sha256": "d1f4ec3d38f716c2c0428f23aec2befcd4554018608d936570023daada1c0f42",
+      "still": 6
+    },
+    {
+      "id": "B175",
+      "title": "The rope is alive",
+      "kind": "duo",
+      "who": ["amr", "monkey"],
+      "at": "top",
+      "stance": 230,
+      "bar": [
+        [16, 200, 368, 224],
+        [16, 200, 368, 224]
+      ],
+      "sha256": "1bcb834fe2832c7cfb85aba2c6596884b44d554fdd943fcc5fd4003702497ed8",
+      "floor": 494,
+      "still": 4
+    },
+    {
+      "id": "B176",
+      "title": "Dusting",
+      "kind": "duo",
+      "who": ["amr", "raccoon"],
+      "at": "top",
+      "stance": 362.0,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "8b33979eec922e1db0d4743909d7a4d95255a74362c72e6cbf98cd1496dd6d7c",
+      "still": 4
+    },
+    {
+      "id": "B177",
+      "title": "Exactly as heavy",
+      "kind": "duo",
+      "who": ["amr", "raccoon"],
+      "at": "under",
+      "stance": 297.0,
+      "bar": [
+        [16, 16, 368, 40],
+        [16, 16, 368, 40]
+      ],
+      "sha256": "0b20908e7d4db9d97726a0cc4892a619249a6c5a68e3d22c5aebaed3ed334d05",
+      "still": 8
+    },
+    {
+      "id": "B178",
+      "title": "Washed first",
+      "kind": "pair",
+      "who": ["monkey", "raccoon"],
+      "at": "behind",
+      "stance": 259.9,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "sha256": "6963bea3bb5c0f0d9e7e4ebccf0beebb6f46f23aea10a4a396c53691df7b79b1",
+      "still": 6
+    },
+    {
+      "id": "B179",
+      "title": "In all its glory",
+      "kind": "friend",
+      "who": ["peacock"],
+      "at": "air",
+      "stance": 277.8,
+      "bar": [null, null],
+      "fringe": 2,
+      "sha256": "d9f962e144f1131c6f56340027036e0a587b2f04c354b4e21ac230bf24aee8b8",
+      "still": 1
+    },
+    {
+      "id": "B180",
+      "title": "As tall as it gets",
+      "kind": "friend",
+      "who": ["peacock"],
+      "at": "top",
+      "stance": 400.0,
+      "bar": [
+        [133, 480, 251, 500],
+        [133, 480, 251, 500]
+      ],
+      "fringe": 2,
+      "sha256": "b2cddac65e65fd4fb88c9f1d814fb0b731908008358217ce733d4610e87de82f",
+      "still": 1
+    },
+    {
+      "id": "B181",
+      "title": "A shiny button",
+      "kind": "friend",
+      "who": ["peacock"],
+      "at": "beside",
+      "stance": 400.0,
+      "bar": [
+        [250, 362, 368, 480],
+        [250, 362, 368, 480]
+      ],
+      "fringe": 2,
+      "sha256": "290909cf801ad865dc4af8bee88fa52161039129582a03b1f8d3bae19ae2305a",
+      "floor": 486,
+      "still": 3
+    },
+    {
+      "id": "B182",
+      "title": "Nineteen, twenty",
+      "kind": "friend",
+      "who": ["ox"],
+      "at": "under",
+      "stance": 368.4,
+      "bar": [
+        [16, 98, 368, 120],
+        [16, 98, 368, 120]
+      ],
+      "rod": true,
+      "sha256": "e546005db7afc5fb3760f88fa752c9d5b482225aa1eff83e6188507fbd3f3ac4",
+      "still": 4
+    },
+    {
+      "id": "B183",
+      "title": "A good shelf",
+      "kind": "friend",
+      "who": ["ox"],
+      "at": "under",
+      "stance": 400.0,
+      "bar": [
+        [16, 76, 368, 100],
+        [16, 76, 368, 100]
+      ],
+      "sha256": "308f05e07e829e4049eda07bbd38f2474b54c70ff3fb6bbdda727678f4f15e32",
+      "floor": 481,
+      "still": 1
+    },
+    {
+      "id": "B184",
+      "title": "The jammed slider",
+      "kind": "friend",
+      "who": ["ox"],
+      "at": "beside",
+      "stance": 400.0,
+      "bar": [
+        [270, 410, 340, 480],
+        [270, 410, 340, 480]
+      ],
+      "erase": { "4": [[274, 405, 279, 409]] },
+      "sha256": "6b1e0a180f5e8438671bfd1938792beb753f0fd79dbbebb3758cff8af4629101",
+      "floor": 484,
+      "still": 8
+    },
+    {
+      "id": "B185",
+      "title": "A lovely chart",
+      "kind": "duo",
+      "who": ["amr", "peacock"],
+      "at": "top",
+      "stance": 337.5,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "fringe": 2,
+      "sha256": "2a6af34aeba6eb4c880f85c76a49619b997e63b4d0a0c6300e58106877c0b07c",
+      "still": 7
+    },
+    {
+      "id": "B186",
+      "title": "Warm today",
+      "kind": "duo",
+      "who": ["amr", "peacock"],
+      "at": "top",
+      "stance": 302.4,
+      "bar": [
+        [16, 396, 368, 420],
+        [16, 396, 368, 420]
+      ],
+      "fringe": 2,
+      "sha256": "c8b213ecaff5622040dafa27bfff1116dff16f9160281aae42082464c3367cdc",
+      "still": 5
+    },
+    {
+      "id": "B187",
+      "title": "Monkey bars with glasses",
+      "kind": "duo",
+      "who": ["amr", "ox"],
+      "at": "top",
+      "stance": 308.6,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "b63017040f87694c5a4619f1802bca5a8d88f66c088caa62009163b31881beda",
+      "still": 8
+    },
+    {
+      "id": "B188",
+      "title": "Ask first",
+      "kind": "duo",
+      "who": ["amr", "ox"],
+      "at": "beside",
+      "stance": 300,
+      "bar": [
+        [270, 380, 368, 480],
+        [270, 380, 368, 480]
+      ],
+      "sha256": "25b5bbca388c533dbf36f3475a660b53f92598c2a429509235a0d877c0eebea5",
+      "floor": 486,
+      "still": 5
+    },
+    {
+      "id": "B189",
+      "title": "The tallest of all",
+      "kind": "pair",
+      "who": ["peacock", "ox"],
+      "at": "top",
+      "stance": 205.3,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "fringe": 2,
+      "sha256": "276c277a5b1276cc72da448e11eae93eb92f25092b552f31215f9add191d63d2",
+      "still": 3
+    },
+    {
+      "id": "B190",
+      "title": "One card too far",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 98, 368, 120]
+      ],
+      "sha256": "685b462ae01cf33d5c15d907584764e7de6549102b615a7abcf16d2f50b4a753",
+      "still": 8
+    },
+    {
+      "id": "B191",
+      "title": "Tucked in",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "behind",
+      "stance": 534.1,
+      "bar": [
+        [16, 340, 368, 500],
+        [16, 340, 368, 500]
+      ],
+      "sha256": "d7a5c79dd28617399c2bb5bc81cf1d1af4cf5c4fcfa4568dca13a80910f0ae83",
+      "still": 1
+    },
+    {
+      "id": "B192",
+      "title": "Up the stairs",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [null, null],
+      "sha256": "6beaf2c24c2c0a0ada8c509915d3e5601a39f8591f71b82c2b3b70aef26a9312",
+      "floor": 481,
+      "still": 1
+    },
+    {
+      "id": "B193",
+      "title": "Down the falling line",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "e5401be675436e36ce6bd0427ae6fe35720f51509b6b4e747d6967c858210e03",
+      "still": 6
+    },
+    {
+      "id": "B194",
+      "title": "The highest bar",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "f0b7d8e8033bd4beca02ad29eeb01f4f8bd8b8edfa5d8b7983a1d770f06e5718",
+      "still": 7
+    },
+    {
+      "id": "B195",
+      "title": "Under the target",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "under",
+      "stance": 400,
+      "bar": [
+        [16, 196, 368, 220],
+        [16, 196, 368, 220]
+      ],
+      "sha256": "5838c222744e9103322a7be802d969f3229beb3e3c877c274ab81470ab291a98",
+      "floor": 475,
+      "still": 5
+    },
+    {
+      "id": "B196",
+      "title": "Minding the timer",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "side",
+      "stance": 400,
+      "bar": [
+        [344, 16, 368, 480],
+        [16, 16, 40, 480]
+      ],
+      "sha256": "5844d8b1af815ab2127f74cf0eb3a48f8b75c57c0848072713217b991e232b49",
+      "floor": 480,
+      "still": 3
+    },
+    {
+      "id": "B197",
+      "title": "The removal man",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "under",
+      "stance": 400,
+      "bar": [
+        [16, 56, 368, 80],
+        [16, 56, 368, 80]
+      ],
+      "sha256": "1784352b244efee173bf5bf3fcb4263ed898677dd51b1d9a33abbe3a4ff9eaa2",
+      "floor": 474,
+      "still": 4
+    },
+    {
+      "id": "B198",
+      "title": "Hopscotch",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "erase": {
+        "3": [
+          [186, 458, 202, 470],
+          [262, 458, 278, 470]
+        ]
+      },
+      "sha256": "030b649ca0675e462fbb25dab53558aa5adea3d77561f672b75daea535dd683f",
+      "still": 3
+    },
+    {
+      "id": "B199",
+      "title": "Exactly here",
+      "kind": "friend",
+      "who": ["falcon"],
+      "at": "top",
+      "stance": 500.0,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "9a901dd31d553330dff04a7962a412a2a0817eabd3549128f4fdf76db8a5a491",
+      "still": 8
+    },
+    {
+      "id": "B200",
+      "title": "Lookout",
+      "kind": "friend",
+      "who": ["falcon"],
+      "at": "top",
+      "stance": 500.0,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "d19efacc8c722eceb325123a6eda5ce640946e91d8bcea80a139997494ae0fff",
+      "still": 3
+    },
+    {
+      "id": "B201",
+      "title": "Not that one either",
+      "kind": "friend",
+      "who": ["falcon"],
+      "at": "air",
+      "stance": 362.6,
+      "bar": [null, null],
+      "sha256": "4d5ad93ccbb3badcc66003cbc2c85b0f2786c694b3ba54bf507fe67a5c982b17",
+      "still": 7
+    },
+    {
+      "id": "B202",
+      "title": "Folds itself",
+      "kind": "friend",
+      "who": ["sticky"],
+      "at": "top",
+      "stance": 785.7,
+      "bar": [null, null],
+      "sha256": "94ec5a28c61d5ccb764e6329d345b7c58797844b5c1c897d804051af1aaf4803",
+      "floor": 463,
+      "still": 8
+    },
+    {
+      "id": "B203",
+      "title": "Hangs in there",
+      "kind": "friend",
+      "who": ["sticky"],
+      "at": "under",
+      "stance": 785.7,
+      "bar": [
+        [16, 98, 368, 120],
+        [16, 98, 368, 120]
+      ],
+      "erase": { "5": [[102, 98, 109, 101]] },
+      "sha256": "62c37729b494ab9cd60789e100fd2bcc7d4331975618f53ab6130bea6fb4b39b",
+      "still": 1
+    },
+    {
+      "id": "B204",
+      "title": "Not sticky enough",
+      "kind": "friend",
+      "who": ["sticky"],
+      "at": "side",
+      "stance": 809.5,
+      "bar": [
+        [344, 16, 368, 480],
+        [16, 16, 40, 480]
+      ],
+      "erase": {
+        "3": [
+          [341, 344, 344, 357],
+          [341, 410, 344, 423]
+        ],
+        "7": [
+          [41, 344, 45, 354],
+          [41, 408, 45, 421]
+        ],
+        "6": [[35, 217, 38, 222]]
+      },
+      "sha256": "4380096496396042bad27a74d0efca975b4682706a0c7d008dec66ad885dff29",
+      "floor": 455,
+      "still": 3
+    },
+    {
+      "id": "B205",
+      "title": "Air mail",
+      "kind": "duo",
+      "who": ["amr", "falcon"],
+      "at": "air",
+      "stance": 275.0,
+      "bar": [null, null],
+      "sha256": "69bb621a83a95da23b456af61d956c1c7f7bdd190c4e6f265aa85c160c5bb454",
+      "still": 5
+    },
+    {
+      "id": "B206",
+      "title": "How do I get down?",
+      "kind": "duo",
+      "who": ["amr", "falcon"],
+      "at": "top",
+      "stance": 358.1,
+      "bar": [
+        [16, 391, 368, 415],
+        [16, 391, 368, 415]
+      ],
+      "sha256": "0178b2f9d974568868d7a07fc172e300c2e54d8b2d309fb8407969776fc79b8d",
+      "still": 8
+    },
+    {
+      "id": "B207",
+      "title": "With a good wind",
+      "kind": "duo",
+      "who": ["amr", "sticky"],
+      "at": "top",
+      "stance": 363.4,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "eba7954cdd2aa9cc317c654c4bc6f4b745d318548580eab91cc942720ba458a7",
+      "still": 7
+    },
+    {
+      "id": "B208",
+      "title": "Where is it?",
+      "kind": "duo",
+      "who": ["amr", "sticky"],
+      "at": "top",
+      "stance": 380,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "bd744b7d6f329b6de9a8c823c01b3f3ec1780a41312d87276a8a3cd4d62130ca",
+      "still": 3
+    },
+    {
+      "id": "B209",
+      "title": "It landed badly",
+      "kind": "pair",
+      "who": ["falcon", "sticky"],
+      "at": "top",
+      "stance": 259.8,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "c4bf55c870cb8e6038615208922f34bf2d447a92756895eee69267d0b7c603bf",
+      "still": 8
+    },
+    {
+      "id": "B210",
+      "title": "Forward, back, forward",
+      "kind": "friend",
+      "who": ["chameleon"],
+      "at": "under",
+      "stance": 532.3,
+      "bar": [
+        [16, 98, 368, 120],
+        [16, 98, 368, 120]
+      ],
+      "erase": {
+        "1": [
+          [200, 114, 208, 119],
+          [257, 116, 262, 119]
+        ],
+        "3": [[224, 105, 227, 111]],
+        "4": [
+          [196, 113, 202, 117],
+          [109, 99, 114, 102]
+        ],
+        "6": [[190, 115, 203, 119]]
+      },
+      "fringe": 2,
+      "sha256": "c0aab0e4f0bc0c3894dbd4f30ff0a469ba5a7d53b6b259cf6fde1be1ebc31582",
+      "still": 3
+    },
+    {
+      "id": "B211",
+      "title": "What suits me?",
+      "kind": "friend",
+      "who": ["chameleon"],
+      "at": "top",
+      "stance": 645.2,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "fringe": 2,
+      "sha256": "345ee68ada4abfb6653a5f3de4faec667d78ce934d6db66e3c6aeb3aa03d0e02",
+      "still": 6
+    },
+    {
+      "id": "B212",
+      "title": "The long tongue",
+      "kind": "friend",
+      "who": ["chameleon"],
+      "at": "beside",
+      "stance": 645.2,
+      "bar": [
+        [290, 96, 368, 162],
+        [290, 96, 368, 162]
+      ],
+      "fringe": 2,
+      "sha256": "3fe3111fae452fbab5e398356449ee09b1d2e2a8c817c33792a0a7c1394f71fa",
+      "floor": 452,
+      "still": 8
+    },
+    {
+      "id": "B213",
+      "title": "Safety first",
+      "kind": "friend",
+      "who": ["badger"],
+      "at": "beside",
+      "stance": 443.2,
+      "bar": [
+        [216, 440, 368, 480],
+        [216, 440, 368, 480]
+      ],
+      "fringe": 2,
+      "sha256": "17cf8ce9e1f715ed2b1dbd35c653e333491cb6355a03bc28c82f76d7a18092b4",
+      "floor": 478,
+      "still": 7
+    },
+    {
+      "id": "B214",
+      "title": "Checked and approved",
+      "kind": "friend",
+      "who": ["badger"],
+      "at": "top",
+      "stance": 431.8,
+      "bar": [
+        [16, 392, 368, 416],
+        [16, 392, 368, 416]
+      ],
+      "erase": { "6": [[203, 401, 207, 411]] },
+      "fringe": 2,
+      "sha256": "c150311371c9eddc72e0430c2e60c47c6540c2354478c574be38490007676f68",
+      "still": 7
+    },
+    {
+      "id": "B215",
+      "title": "Let me go first",
+      "kind": "friend",
+      "who": ["badger"],
+      "at": "beside",
+      "stance": 443.2,
+      "bar": [
+        [250, 362, 368, 480],
+        [250, 362, 368, 480]
+      ],
+      "fringe": 2,
+      "sha256": "d93ee8b66ea1f780d28068437c8e7f65431d4510bd978a6e009581f2db818fdf",
+      "floor": 478,
+      "still": 8
+    },
+    {
+      "id": "B216",
+      "title": "Not a button",
+      "kind": "duo",
+      "who": ["amr", "chameleon"],
+      "at": "top",
+      "stance": 375.1,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "fringe": 2,
+      "sha256": "55ac081adf1c335a653b207a61598728def5425e9ec7ff6f64d2c85f7e5c3528",
+      "still": 4
+    },
+    {
+      "id": "B217",
+      "title": "Can you do this one?",
+      "kind": "duo",
+      "who": ["amr", "chameleon"],
+      "at": "top",
+      "stance": 340,
+      "bar": [
+        [16, 381, 368, 405],
+        [16, 381, 368, 405]
+      ],
+      "erase": {
+        "3": [[211, 284, 217, 316]],
+        "6": [
+          [207, 284, 212, 310],
+          [318, 288, 323, 305]
+        ],
+        "8": [[254, 278, 268, 284]]
+      },
+      "fringe": 2,
+      "sha256": "58cd2e0a49ab16f9e29aee55e9f90e5e5cb802ac6adbae0a89c1c6dea0e17de2",
+      "still": 7
+    },
+    {
+      "id": "B218",
+      "title": "In case he falls",
+      "kind": "duo",
+      "who": ["amr", "badger"],
+      "at": "under",
+      "stance": 279.2,
+      "bar": [
+        [16, 60, 368, 84],
+        [16, 60, 368, 84]
+      ],
+      "erase": { "4": [[188, 350, 195, 358]] },
+      "fringe": 2,
+      "sha256": "8169342dc744c72b49bb5a35c2a015ee3d28cddb644348e0503a7b6460562dd6",
+      "floor": 472,
+      "still": 8
+    },
+    {
+      "id": "B219",
+      "title": "Tied together",
+      "kind": "duo",
+      "who": ["amr", "badger"],
+      "at": "top",
+      "stance": 300,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "fringe": 2,
+      "sha256": "0239b3e6765276c1ab48be159b2782071736919866e234c0bb8d69273e212e35",
+      "still": 8
+    },
+    {
+      "id": "B220",
+      "title": "Not on my list",
+      "kind": "pair",
+      "who": ["chameleon", "badger"],
+      "at": "top",
+      "stance": 260.0,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "fringe": 2,
+      "sha256": "3ad29998cd08268892c6c42c8dc3a51ee4f7eed7f98dc9eda7ac8d337ad3eea8",
+      "still": 8
+    },
+    {
+      "id": "B221",
+      "title": "Foot in the door",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "side",
+      "stance": 400,
+      "bar": [
+        [344, 16, 368, 480],
+        [344, 16, 368, 480]
+      ],
+      "sha256": "b573f3ef26dd5f4c893b6881d8f6918af25db8d3e113e036c5cd0cb33b250297",
+      "floor": 486,
+      "still": 1
+    },
+    {
+      "id": "B222",
+      "title": "Flat as paper",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [null, null],
+      "sha256": "6715c58ffcb5bfa3887511a40567f41e7842e21a7a60e5084ac447497f1d5f12",
+      "floor": 474,
+      "still": 4
+    },
+    {
+      "id": "B223",
+      "title": "Surfs the toast",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "dfcf168bde93a513e57f5f725784bdc0f31114955fa3cf3d40b63089fde9eab6",
+      "still": 4
+    },
+    {
+      "id": "B224",
+      "title": "Doctor of toast",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "under",
+      "stance": 400,
+      "bar": [
+        [16, 56, 368, 80],
+        [16, 56, 368, 80]
+      ],
+      "sha256": "e71a4b587746be4169d2d9c41be364fe0ccd0792c3e0b70d770c945e40e20301",
+      "floor": 489,
+      "still": 8
+    },
+    {
+      "id": "B225",
+      "title": "Clean windows",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "ba518e477edfa5b1caa06fc730a8229a00e8bf5a1ba3a63ad1440ea702e9eb42",
+      "still": 2
+    },
+    {
+      "id": "B226",
+      "title": "The lift man",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "af6191c7e517bbd1a343cb372bcc8f3241a31451c54ebc1dc47fc5748fa69b8e",
+      "still": 8
+    },
+    {
+      "id": "B227",
+      "title": "Hold on tight",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 356, 368, 380],
+        [16, 356, 368, 380]
+      ],
+      "sha256": "40b216b625e184a99530f1a9f5a9332abab37dd55204008fcc7cbf4f92e396eb",
+      "still": 5
+    },
+    {
+      "id": "B228",
+      "title": "The seat is gone",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "air",
+      "stance": 400,
+      "bar": [null, null],
+      "sha256": "c5f5ef4e63e26acfff9339c12822cd27778a8590cd71d855a5250b4f9c91de4e",
+      "still": 5
+    },
+    {
+      "id": "B229",
+      "title": "The tent in the empty field",
+      "kind": "solo",
+      "who": ["amr"],
+      "at": "top",
+      "stance": 400,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "6c1baaf4d1e1901b54780cbc6bc29684abe586955ee6d64c7f1040212a4ae351",
+      "still": 8
+    },
+    {
+      "id": "B230",
+      "title": "Up on its tail",
+      "kind": "friend",
+      "who": ["beaver"],
+      "at": "top",
+      "stance": 569.0,
+      "bar": [null, null],
+      "sha256": "f9bb8312e1883798afdb591c23e73e957d1d3c0f4a7370565dfd4ba11fd3cf4a",
+      "floor": 478,
+      "still": 4
+    },
+    {
+      "id": "B231",
+      "title": "Something to chew",
+      "kind": "friend",
+      "who": ["beaver"],
+      "at": "top",
+      "stance": 655.2,
+      "bar": [
+        [16, 392, 368, 416],
+        [16, 392, 368, 416]
+      ],
+      "sha256": "cfe3cf78aa2307490d1cbbc5737ebe48cb9244f1bb7bfe3c494f57f8ca500f37",
+      "still": 1
+    },
+    {
+      "id": "B232",
+      "title": "Holds water",
+      "kind": "friend",
+      "who": ["beaver"],
+      "at": "side",
+      "stance": 689.7,
+      "bar": [
+        [344, 16, 368, 480],
+        [344, 16, 368, 480]
+      ],
+      "sha256": "99565a32715a4d859c127e7d2d2a44f831aaf43f3eda381ce3672375078008f3",
+      "floor": 478,
+      "still": 8
+    },
+    {
+      "id": "B233",
+      "title": "The loading wheel",
+      "kind": "friend",
+      "who": ["hamster"],
+      "at": "top",
+      "stance": 660.0,
+      "bar": [null, null],
+      "sha256": "6e7c034b4cdf4900cfaafb343240eec1fe25a52b2055005f6520c908fc8b77ac",
+      "floor": 424,
+      "still": 4
+    },
+    {
+      "id": "B234",
+      "title": "Small night in a switch",
+      "kind": "friend",
+      "who": ["hamster"],
+      "at": "top",
+      "stance": 720.0,
+      "bar": [
+        [117, 480, 267, 500],
+        [117, 480, 267, 500]
+      ],
+      "sha256": "3233122ac85235c0babf3ba1616a8567c4fced2098abab13e1e0b84c7fb71f04",
+      "still": 1
+    },
+    {
+      "id": "B235",
+      "title": "My cheeks? Nothing.",
+      "kind": "friend",
+      "who": ["hamster"],
+      "at": "top",
+      "stance": 720.0,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "73eb83e3675a3df35fdbbb47dc972196e8f109126a33ebd33d3252441a38871d",
+      "still": 8
+    },
+    {
+      "id": "B236",
+      "title": "The diving board",
+      "kind": "duo",
+      "who": ["amr", "beaver"],
+      "at": "top",
+      "stance": 342.0,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "fc0e502badfe86dacf41d00dfadf4ac943b1ca85e8a8a9f97f8b5f70aaac0c2e",
+      "still": 5
+    },
+    {
+      "id": "B237",
+      "title": "It holds",
+      "kind": "duo",
+      "who": ["amr", "beaver"],
+      "at": "under",
+      "stance": 340,
+      "bar": [
+        [16, 70, 368, 94],
+        [16, 70, 368, 94]
+      ],
+      "sha256": "3b8c36d5bc43ae538600b2e2354178dac8a139d373d9fa23220488341d4f4a94",
+      "floor": 467,
+      "still": 7
+    },
+    {
+      "id": "B238",
+      "title": "Once is enough",
+      "kind": "duo",
+      "who": ["amr", "hamster"],
+      "at": "beside",
+      "stance": 349.6,
+      "bar": [
+        [150, 400, 230, 480],
+        [150, 400, 230, 480]
+      ],
+      "sha256": "8a0e9ee99e2dd78aa78624e440a0b7d810d2894ce7f7994889023d7a71d0069f",
+      "floor": 484,
+      "still": 6
+    },
+    {
+      "id": "B239",
+      "title": "Rolling by",
+      "kind": "duo",
+      "who": ["amr", "hamster"],
+      "at": "top",
+      "stance": 366.9,
+      "bar": [
+        [16, 386, 368, 410],
+        [16, 386, 368, 410]
+      ],
+      "erase": {
+        "8": [
+          [269, 381, 274, 384],
+          [211, 383, 216, 386]
+        ]
+      },
+      "sha256": "15d75425683c7231b6b1d311485bd7b403268fb0901ed86350fb0e4081d2b3f8",
+      "still": 6
+    },
+    {
+      "id": "B240",
+      "title": "Log rolling",
+      "kind": "pair",
+      "who": ["beaver", "hamster"],
+      "at": "top",
+      "stance": 260.2,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "33cee99f68207cd01b753a39c06647ec7e9b0ffefb5d16be3a26a2f93a8439c6",
+      "still": 4
+    },
+    {
+      "id": "B241",
+      "title": "Birds on a wire",
+      "kind": "group",
+      "who": ["amr", "owl", "parrot", "falcon"],
+      "at": "top",
+      "stance": 250,
+      "bar": [
+        [16, 404, 368, 428],
+        [16, 404, 368, 428]
+      ],
+      "fringe": 2,
+      "sha256": "12120e92edd3e4c09bb5281b82d7c43ec4c547f42c7801ebff8de3b7f799ce1d",
+      "still": 7
+    },
+    {
+      "id": "B242",
+      "title": "The ladder of friends",
+      "kind": "group",
+      "who": ["amr", "ox", "beaver", "monkey"],
+      "at": "side",
+      "stance": 253.0,
+      "bar": [
+        [344, 16, 368, 480],
+        [344, 16, 368, 480]
+      ],
+      "haze": 70,
+      "sha256": "c2978271753f9987898e1ee2dbee627eeb03118a16df5641d7b4958004eee77e",
+      "floor": 479,
+      "still": 6
+    },
+    {
+      "id": "B243",
+      "title": "Musical chairs",
+      "kind": "group",
+      "who": ["amr", "duck", "hamster", "monkey"],
+      "at": "top",
+      "stance": 250,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "443cfd0e29e2341127b552c74b63eff3a47ffedbb6b265f19ed1e94a2c71f0a0",
+      "still": 5
+    },
+    {
+      "id": "B244",
+      "title": "Pass it down the line",
+      "kind": "group",
+      "who": ["amr", "raccoon", "hamster", "rabbit"],
+      "at": "top",
+      "stance": 230,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "46dc5580e4835d58b194c011c9206ddd1fb584397ee6d88a863d6de79c5150e5",
+      "still": 7
+    },
+    {
+      "id": "B245",
+      "title": "Who presses it?",
+      "kind": "group",
+      "who": ["amr", "octopus", "mouse", "cat"],
+      "at": "top",
+      "stance": 250,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "erase": {
+        "6": [
+          [214, 484, 219, 490],
+          [219, 486, 250, 490],
+          [250, 484, 255, 490]
+        ]
+      },
+      "sha256": "fb801d757f7a67d2479877cb1995eb34e79295817b10ab7c42c5a1fcdd4a2880",
+      "still": 6
+    },
+    {
+      "id": "B246",
+      "title": "The human bridge",
+      "kind": "group",
+      "who": ["amr", "ox", "camel", "turtle"],
+      "at": "top",
+      "stance": 220,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "erase": {
+        "1": [
+          [144, 482, 244, 485],
+          [168, 479, 172, 482]
+        ],
+        "2": [
+          [144, 482, 244, 485],
+          [168, 479, 172, 482]
+        ],
+        "3": [[144, 482, 244, 485]],
+        "4": [[144, 482, 244, 485]],
+        "5": [[144, 482, 244, 485]],
+        "6": [
+          [144, 482, 244, 485],
+          [167, 479, 173, 482]
+        ],
+        "7": [[144, 482, 244, 485]],
+        "8": [
+          [144, 482, 244, 485],
+          [167, 478, 174, 482]
+        ]
+      },
+      "sha256": "8b521e1fb2fa4b6b24d28a1597da2f1aecbb89bd267e95176b07b2f431507ee1",
+      "still": 8
+    },
+    {
+      "id": "B247",
+      "title": "Cinema on the dialog",
+      "kind": "group",
+      "who": ["amr", "dinosaur", "hedgehog", "ahwa"],
+      "at": "top",
+      "stance": 200,
+      "bar": [
+        [16, 418, 368, 442],
+        [16, 418, 368, 442]
+      ],
+      "sha256": "f5dd6c4b9a88760154702561781a21fd24a164454eea853d39f4875af5c13e4b",
+      "still": 6
+    },
+    {
+      "id": "B248",
+      "title": "The rescue sheet",
+      "kind": "group",
+      "who": ["amr", "fox", "badger", "cat"],
+      "at": "top",
+      "stance": 248.0,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "fringe": 2,
+      "sha256": "378fa99b2f52249012d238d3f8cda67a1f745e385fc9d020bca2e242e5b4a961",
+      "still": 5
+    },
+    {
+      "id": "B249",
+      "title": "The parade along the edge",
+      "kind": "group",
+      "who": ["amr", "sticky", "duck", "mouse"],
+      "at": "top",
+      "stance": 304.5,
+      "bar": [
+        [16, 480, 368, 500],
+        [16, 480, 368, 500]
+      ],
+      "sha256": "7eacdc4fa16c57e87caf7d4007f47cee471187605bee39f30ff8dec574ac3ed9",
+      "still": 4
+    },
+    {
+      "id": "B250",
+      "title": "Good night, page",
+      "kind": "group",
+      "who": ["amr", "ghost", "turtle", "owl"],
+      "at": "top",
+      "stance": 292.4,
+      "bar": [
+        [16, 402, 368, 426],
+        [16, 402, 368, 426]
+      ],
+      "sha256": "aa9def6206005f542718f68524dabe3e5db8fd86ca4fec25411c18394bd734ce",
+      "still": 5
+    }
+  ]
+}
