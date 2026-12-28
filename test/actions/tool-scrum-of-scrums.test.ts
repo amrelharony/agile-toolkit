@@ -40,6 +40,9 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 });
 
 import { registry } from "@/lib/actions/registry";
+import { edgeForEntry } from "@/lib/dependencies/sos-entry";
+import { resolvedDay } from "@/app/(tools)/scrum-of-scrums/agenda";
+import { localDay } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { DependencyEdge, DependencyMap, SosEntry } from "@/lib/stores/workspace-types";
 import { addDays } from "@/lib/flow/days";
@@ -251,13 +254,14 @@ describe.each(["tab", "mcp"] as const)("a dependency on the Dependency Map (%s)"
     ...over,
   });
 
+  const teams = [
+    { id: "co", label: "Checkout" },
+    { id: "pay", label: "Payments" },
+  ];
   const put = (entry: SosEntry, edges: DependencyEdge[]) => {
     const map: DependencyMap = {
       id: MAP_ID,
-      nodes: [
-        { id: "co", label: "Checkout" },
-        { id: "pay", label: "Payments" },
-      ],
+      nodes: teams,
       edges,
     };
     if (transport === "tab") {
@@ -307,6 +311,174 @@ describe.each(["tab", "mcp"] as const)("a dependency on the Dependency Map (%s)"
     put(resolved, [edge("later")]);
     await markResolved();
     expect(edgeNow("later")?.status).toBe("open");
+  });
+
+  it("is resolved on the map on the day the agent gave, however late it says so", async () => {
+    const entryNow = () =>
+      transport === "tab"
+        ? useWorkspaceStore.getState().sosEntries?.find((e) => e.id === "dep")
+        : (rows.get("workspace:sosEntry/dep") as SosEntry);
+    const day = { resolvedAt: "2026-12-14" };
+    put(waits, [edge("e1", own)]);
+    await run("tool.scrum_of_scrums.mark_resolved", { id: "dep", ...day });
+    expect(localDay(edgeNow("e1")?.resolvedAt)).toBe("2026-12-14");
+    // What the page and the minutes read.
+    expect(resolvedDay(entryNow()!, edgeNow("e1"))).toBe("2026-12-14");
+
+    put(waits, [edge("e1", own)]);
+    await run("workspace.sos_entry.update", { id: "dep", patch: { status: "resolved", ...day } });
+    expect(localDay(edgeNow("e1")?.resolvedAt)).toBe("2026-12-14");
+
+    // A day nobody can read stamps now, and never fails the call.
+    put(waits, [edge("e1", own)]);
+    await run("tool.scrum_of_scrums.mark_resolved", { id: "dep", resolvedAt: "last week" });
+    expect(localDay(edgeNow("e1")?.resolvedAt)).toBe(todayLocalISO());
+  });
+
+  it("a blocker resolved by workspace.sos_entry.update gets its day, and loses it when reopened", async () => {
+    const entryNow = () =>
+      transport === "tab"
+        ? useWorkspaceStore.getState().sosEntries?.find((e) => e.id === "b1")
+        : (rows.get("workspace:sosEntry/b1") as SosEntry);
+    const update = (patch: Partial<SosEntry>) =>
+      run("workspace.sos_entry.update", { id: "b1", patch });
+    put(seed({ id: "b1", kind: "blocker", status: "open" }), []);
+    await update({ status: "resolved" });
+    expect(entryNow()?.resolvedAt).toBe(todayLocalISO());
+    await update({ text: "Reworded" });
+    expect(entryNow()?.resolvedAt).toBe(todayLocalISO());
+    await update({ status: "open" });
+    expect(entryNow()).not.toHaveProperty("resolvedAt");
+
+    // One stored without a day takes the day it is given, and keeps it.
+    put(seed({ id: "b1", kind: "blocker", status: "resolved" }), []);
+    for (const resolvedAt of ["2026-12-14", "2026-12-20"]) {
+      await run("tool.scrum_of_scrums.mark_resolved", { id: "b1", resolvedAt });
+      expect(entryNow()?.resolvedAt).toBe("2026-12-14");
+    }
+  });
+
+  const entryNow = () =>
+    transport === "tab"
+      ? useWorkspaceStore.getState().sosEntries?.find((e) => e.id === "dep")
+      : (rows.get("workspace:sosEntry/dep") as SosEntry);
+  /** The day the page, the minutes and the CSV give, from the entry and its own edge. */
+  const dayShown = () => resolvedDay(entryNow()!, edgeNow("e1"));
+  const update = (patch: Partial<SosEntry>) =>
+    run("workspace.sos_entry.update", { id: "dep", patch });
+
+  it("reopened on the map, takes the day it is resolved again, not its old one", async () => {
+    const old: SosEntry = { ...waits, status: "resolved", resolvedAt: "2026-12-12" };
+    put(old, [edge("e1", own)]);
+    await run("tool.scrum_of_scrums.mark_resolved", { id: "dep", resolvedAt: "2026-12-20" });
+    expect([dayShown(), entryNow()?.resolvedAt]).toEqual(["2026-12-20", "2026-12-20"]);
+
+    put(old, [edge("e1", own)]);
+    await markResolved();
+    expect(dayShown()).toBe(todayLocalISO());
+
+    put(old, [edge("e1", own)]);
+    await update({ status: "resolved" });
+    expect(dayShown()).toBe(todayLocalISO());
+  });
+
+  it("a corrected day moves its edge's day too, and resolves nothing by itself", async () => {
+    const done: SosEntry = { ...waits, status: "resolved", resolvedAt: "2026-12-14" };
+    const delivered = () =>
+      edge("e1", { ...own, status: "resolved", resolvedAt: "2026-12-14T10:00:00.000Z" });
+    put(done, [delivered()]);
+    await update({ resolvedAt: "2026-12-11" });
+    expect(dayShown()).toBe("2026-12-11");
+
+    put(done, [delivered()]);
+    await update({ status: "resolved", resolvedAt: "2026-12-11" });
+    expect(dayShown()).toBe("2026-12-11");
+
+    // Sent back as it is stored, or resolved once more, it keeps its day.
+    put(done, [delivered()]);
+    await update({ ...done, text: "The new API" });
+    await update({ status: "resolved" });
+    await markResolved();
+    expect(edgeNow("e1")).toEqual(delivered());
+
+    // The map has it open again: a date isn't a resolve.
+    put(done, [edge("e1", own)]);
+    await update({ resolvedAt: "2026-12-11" });
+    expect(edgeNow("e1")?.status).toBe("open");
+  });
+
+  it("reopens another tool's edge, resolved on the day it was logged or before", async () => {
+    const pi = { sourceRef: { tool: "pi-planning", id: "f1" } } as Partial<DependencyEdge>;
+    for (const resolvedAt of ["2026-12-10", "2026-12-08"]) {
+      put(waits, [edge("pi", pi)]);
+      await run("tool.scrum_of_scrums.mark_resolved", { id: "dep", resolvedAt });
+      expect(edgeNow("pi")?.status).toBe("resolved");
+      await update({ status: "open" });
+      expect(edgeNow("pi")?.status, resolvedAt).toBe("open");
+    }
+  });
+
+  it("reopening leaves an earlier dependency of the same two teams delivered", async () => {
+    // Resolved on the day the entry was logged and resolved, but not with it.
+    const done: SosEntry = { ...waits, status: "resolved", resolvedAt: "2026-12-10" };
+    const other = { tool: "scrum-of-scrums", id: "other" } as const;
+    const pi = { tool: "pi-planning", id: "f1" } as const;
+    for (const earlier of [
+      edge("a", { sourceRef: other, status: "resolved", resolvedAt: "2026-12-10T08:00:00.000Z" }),
+      edge("a", { sourceRef: other, status: "resolved", resolvedAt: "2026-12-10" }),
+      edge("a", { sourceRef: pi, status: "resolved", resolvedAt: "2026-12-10T08:00:00.000Z" }),
+    ]) {
+      put(done, [earlier]);
+      expect(edgeForEntry({ nodes: teams, edges: [earlier] }, done, { asOpen: true })).toBe(
+        undefined
+      );
+      await update({ status: "open" });
+      expect(entryNow()?.status).toBe("open");
+      expect(edgeNow("a")).toEqual(earlier);
+    }
+  });
+
+  it("an empty day is no day: it is resolved today", async () => {
+    put(waits, [edge("e1", own)]);
+    await run("tool.scrum_of_scrums.mark_resolved", { id: "dep", resolvedAt: "" });
+    expect(entryNow()).toMatchObject({ status: "resolved", resolvedAt: todayLocalISO() });
+    expect(edgeNow("e1")?.status).toBe("resolved");
+  });
+
+  it("stores a day written another way as a day, so it can be compared", async () => {
+    put(waits, [edge("e1", own)]);
+    await run("tool.scrum_of_scrums.mark_resolved", { id: "dep", resolvedAt: "14 Dec 2026" });
+    expect(edgeNow("e1")?.resolvedAt).toBe("2026-12-14");
+
+    // Reopening still finds the edge that was resolved with it.
+    put(waits, [edge("pi", { sourceRef: { tool: "pi-planning", id: "f1" } })]);
+    await run("tool.scrum_of_scrums.mark_resolved", { id: "dep", resolvedAt: "8 Dec 2026" });
+    expect(edgeNow("pi")).toMatchObject({ status: "resolved", resolvedAt: "2026-12-08" });
+    await update({ status: "open" });
+    expect(edgeNow("pi")?.status).toBe("open");
+  });
+
+  it("keeps the day given as that day, whatever the reader's time zone", async () => {
+    put(waits, [edge("e1", own)]);
+    await run("tool.scrum_of_scrums.mark_resolved", { id: "dep", resolvedAt: "2026-12-14" });
+    expect(edgeNow("e1")?.resolvedAt).toBe("2026-12-14");
+  });
+
+  it("list_state gives the day the page shows, and none while it is open", async () => {
+    const items = async () =>
+      ((await run("tool.scrum_of_scrums.list_state", {})) as { items: SosEntry[] }).items;
+    const resolvedAt = "2026-12-20T10:00:00.000Z";
+    put(waits, [edge("e1", { ...own, status: "resolved", resolvedAt })]);
+    expect(await items()).toMatchObject([{ status: "resolved", resolvedAt: "2026-12-20" }]);
+
+    const old: SosEntry = { ...waits, status: "resolved", resolvedAt: "2026-12-12" };
+    put(old, [edge("e1", { ...own, status: "resolved", resolvedAt })]);
+    expect(await items()).toMatchObject([{ status: "resolved", resolvedAt: "2026-12-20" }]);
+
+    put(old, [edge("e1", own)]);
+    const [open] = await items();
+    expect(open.status).toBe("open");
+    expect(open).not.toHaveProperty("resolvedAt");
   });
 
   it("list_state gives it the status the page shows", async () => {

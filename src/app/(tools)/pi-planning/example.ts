@@ -48,6 +48,7 @@ export interface ExampleLink {
  * objective waits for its score; and one earlier PI is closed.
  */
 export function buildExample(now: Date = new Date()): { state: PiState; links: ExampleLink[] } {
+  // Four iterations of features; the fifth is kept for innovation and planning.
   const teams = [
     team("checkout", "Checkout", 30, "Web checkout and the basket"),
     team("payments", "Payments", 25, "Payment methods, refunds and payouts"),
@@ -152,7 +153,7 @@ export function buildExample(now: Date = new Date()): { state: PiState; links: E
     },
   ];
   return {
-    state: { teams, items, iterations: 5, objectives, confidence, history },
+    state: { teams, items, iterations: 5, ipIteration: true, objectives, confidence, history },
     links,
   };
 }

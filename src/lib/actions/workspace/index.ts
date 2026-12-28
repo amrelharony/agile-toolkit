@@ -239,13 +239,15 @@ import {
 import { strategyMapProblems } from "@/lib/strategy-map/rules";
 import { SCRUM_PATTERN_IDS } from "@/lib/scrum-patterns/ids";
 import { hiringPlanLockProblem } from "@/lib/hiring/lock";
-import { mapWithEntry } from "@/lib/dependencies/sos-entry";
+import { edgeStatus } from "@/lib/dependencies/edges";
+import { edgeForEntry, mapWithEntry } from "@/lib/dependencies/sos-entry";
 import { DEPENDENCY_MAP_ID, currentDependencyMap } from "@/lib/handoffs/targets/dependency";
 import { latencyBudgetProblem } from "@/lib/ai-feature-spec/latency";
 import { linkConfirmLine, teamRemoval } from "@/lib/team-topologies/model";
 import { delegationBoardProblems, teamValueSetProblems } from "@/lib/management-kit/rows";
 import { HYPOTHESIS_UNIT_MAX } from "@/lib/hypotheses/model";
 import { isExampleId } from "@/lib/utils/example-id";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import { isTimeZone } from "@/lib/team-time/zones";
 import { personProblems, pollProblems, rotationProblems, samePerson } from "@/lib/team-time/rows";
 import { RESPONDENT_MAX, VERBATIM_MAX, normalizeTags, tagsProblem } from "@/lib/nps/score";
@@ -4633,7 +4635,16 @@ defineCrudActions<SosEntry>({
   remove: (id) => ws().removeSosEntry(id),
   generateId: () => `sos_${nanoid(8)}`,
   updateNote:
-    "Resolving or reopening a dependency does the same to its edge on the Dependency Map, as the page does.",
+    "Resolving or reopening a dependency does the same to its edge on the Dependency Map, as the page does, and a new resolvedAt is its edge's too. An entry resolved without a resolvedAt gets today's, and one reopened loses it.",
+  // Past minutes list an item by the day it was resolved: without one it
+  // would vanish from meetings it was open at.
+  prepare: (next, current, patch) => {
+    if (!current || current.status === next.status || patch?.resolvedAt !== undefined) return next;
+    if (next.status === "resolved") return { ...next, resolvedAt: todayLocalISO() };
+    const { resolvedAt, ...open } = next;
+    void resolvedAt;
+    return open;
+  },
   beforeWrite: async (next, current, { userId }, _loaded, patch) => {
     if (!current || current.kind !== "dependency") return;
     // The status the entry already stores counts only when it is all the patch
@@ -4642,15 +4653,18 @@ defineCrudActions<SosEntry>({
     const asked =
       patch?.status !== undefined &&
       Object.keys(patch).every((k) => k === "status" || k === "resolvedAt");
-    if (current.status === next.status && !asked) return;
+    const turned = current.status !== next.status || asked;
+    // A corrected day is the edge's too, but resolves no edge that is open.
+    const on = patch?.resolvedAt === undefined ? undefined : next.resolvedAt;
+    const dated = next.status === "resolved" && on !== undefined && on !== current.resolvedAt;
+    if (!turned && !dated) return;
     const kind = "workspace:dependencyMap";
-    const map = mapWithEntry(
-      userId
-        ? await serverGetEntity<DependencyMap>(userId, kind, DEPENDENCY_MAP_ID)
-        : currentDependencyMap(),
-      current,
-      next.status === "resolved"
-    );
+    const stored = userId
+      ? await serverGetEntity<DependencyMap>(userId, kind, DEPENDENCY_MAP_ID)
+      : currentDependencyMap();
+    const edge = stored ? edgeForEntry(stored, current) : undefined;
+    if (!turned && edge && edgeStatus(edge) !== "resolved") return;
+    const map = mapWithEntry(stored, current, next.status === "resolved", on);
     if (!map) return;
     if (userId) await serverUpsertEntity<DependencyMap>(userId, kind, map);
     else ws().upsertDependencyMap(map);

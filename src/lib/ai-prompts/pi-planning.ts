@@ -22,6 +22,8 @@ export function generatePiPlanningPrompts(data: {
   teams: PiTeam[];
   items: PiItem[];
   iterations: number;
+  /** The iteration (from 1) kept for innovation and planning, when the board has one. */
+  ipIteration?: number;
   overloads: { teamId: string; iteration: number; planned: number; capacity: number }[];
 }): PromptDefinition[] {
   if (data.teams.length === 0) return [];
@@ -68,7 +70,7 @@ export function generatePiPlanningPrompts(data: {
           "PI Planning Board",
           "PI planning balances features across team capacity over N iterations."
         ) +
-        `## Teams\n\n${teamTable}\n\n## Overloads\n\n${table || "(none)"}\n\n## Questions\n\n1. Which overloads are most severe?\n2. How would you rebalance without slipping commitments?\n3. What's the right contingency buffer for a ${data.iterations}-iteration PI?`,
+        `## Teams\n\n${teamTable}\n\n${data.ipIteration ? `Iteration ${data.ipIteration} is for innovation and planning (IP): it is meant to stay free of features and isn't counted as capacity.\n\n` : ""}## Overloads\n\n${table || "(none)"}\n\n## Questions\n\n1. Which overloads are most severe?\n2. How would you rebalance without slipping commitments?\n3. What's the right contingency buffer for a ${data.iterations}-iteration PI?`,
     },
     {
       id: "pi-risks",

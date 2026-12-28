@@ -374,9 +374,9 @@ describe("Scrum of Scrums page", () => {
     expect(carried).toHaveTextContent("open 7 days");
     fireEvent.click(within(carried).getByRole("button", { name: /^Resolve blocker/ }));
     expect(saved("s1")?.status).toBe("resolved");
-    expect(
-      within(agenda()).queryByRole("list", { name: "Carried forward" })
-    ).not.toBeInTheDocument();
+    // It stays on the agenda it was on, resolved, and can be reopened from there.
+    expect(carried).toHaveTextContent(/Resolved.*Push certs/);
+    expect(within(carried).getByRole("button", { name: /^Reopen blocker/ })).toBeInTheDocument();
   });
 
   it("raises a blocker as an impediment that links back, with Undo", () => {
@@ -805,9 +805,10 @@ describe("Scrum of Scrums page, keeping your place and your words", () => {
     expect(screen.getByRole("link", { name: /Raised as an impediment/ })).toHaveFocus();
     fireEvent.click(button(/^Add dependency to the map/));
     expect(screen.getByRole("link", { name: "On the Dependency Map" })).toHaveFocus();
-    // Resolved, a carried-forward blocker leaves the agenda: on to the next entry.
+    // Resolved, a carried-forward blocker stays on this agenda, and so does its button.
+    button(/^Resolve blocker/).focus();
     fireEvent.click(button(/^Resolve blocker/));
-    expect(button(/^Edit dependency/)).toHaveFocus();
+    expect(button(/^Reopen blocker/)).toHaveFocus();
     fireEvent.click(button(/^Delete dependency/));
     expect(button(/^Edit update/)).toHaveFocus();
     fireEvent.click(button(/^Delete update/));

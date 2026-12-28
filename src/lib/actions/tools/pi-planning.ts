@@ -42,6 +42,7 @@ import { isExampleId } from "@/lib/utils/example-id";
 import {
   PI_STORAGE_KEY,
   PI_ITEM_KINDS,
+  ipIterationOf,
   normalizePiState,
   type PiItem,
   type PiState,
@@ -95,10 +96,12 @@ function stateSummary(s: PiState, inRegister: ReadonlySet<string>) {
     sentToRiskRegister: inRegister.has(findLink(i.sentTo, "risk")?.targetId ?? ""),
   });
   const vote = latestVote(s);
+  const ip = ipIterationOf(s);
   return {
     name: s.name ?? null,
     example: s.teams.some((t) => isExampleId(t.id)),
     iterations: s.iterations,
+    ipIteration: ip === null ? null : ip + 1,
     teams: s.teams.map((t) => ({ id: t.id, name: t.name, velocity: t.velocity ?? null })),
     items: Object.fromEntries(
       PI_ITEM_KINDS.map((k) => [k, shown.filter((i) => i.kind === k).map(itemRow)])
@@ -154,7 +157,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "PI Planning's board: {name, example, iterations, teams {id, name, velocity}[], items {feature, dependency, risk} each {id, title, team, iteration (from 1), points?, waitsOn?}[], objectives {id, team, title, committed, businessValue, actualBusinessValue}[], roam {resolved, owned, accepted, mitigated} each {id, title, team, owner?, note?, sentToRiskRegister (true while the risk it was sent as is still in the Risk Register; one deleted there can be sent again)}[], toSort (the risks with no ROAM status yet), roamVerdict, latestConfidence {scope ('train' or a team id), scopeName, average (1–5), counts (votes per point 1–5), ballots, at} | null}. Read-only: ROAM, actual values, votes and closing a PI are set on the page.",
+    "PI Planning's board: {name, example, iterations, ipIteration (the iteration, from 1, kept for innovation and planning: not capacity, and a feature in it is flagged; null when every iteration counts), teams {id, name, velocity}[], items {feature, dependency, risk} each {id, title, team, iteration (from 1), points?, waitsOn?}[], objectives {id, team, title, committed, businessValue, actualBusinessValue}[], roam {resolved, owned, accepted, mitigated} each {id, title, team, owner?, note?, sentToRiskRegister (true while the risk it was sent as is still in the Risk Register; one deleted there can be sent again)}[], toSort (the risks with no ROAM status yet), roamVerdict, latestConfidence {scope ('train' or a team id), scopeName, average (1–5), counts (votes per point 1–5), ballots, at} | null}. Read-only: ROAM, actual values, votes and closing a PI are set on the page.",
   paramsSchema: z.object({}),
   handler: async () => {
     const s = await readBoard();

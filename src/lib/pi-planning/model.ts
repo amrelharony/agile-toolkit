@@ -146,6 +146,12 @@ export interface PiState {
   teams: PiTeam[];
   items: PiItem[];
   iterations: number;
+  /**
+   * True: the last iteration is for innovation and planning (IP), so it
+   * isn't capacity and a feature in it is flagged. A new board starts with
+   * it; unset on a board saved before, whose numbers count every iteration.
+   */
+  ipIteration?: boolean;
   objectives?: PiObjective[];
   /** The PI's name ("PI 2026.4"), for its closed record. */
   name?: string;
@@ -345,6 +351,10 @@ export function normalizePiState(raw: unknown): PiState {
   );
 
   const state: PiState = { ...(raw as object), teams, items, iterations, objectives };
+  if ("ipIteration" in raw) {
+    const ip = typeof raw.ipIteration === "boolean" ? raw.ipIteration : undefined;
+    setOrDrop(state, "ipIteration", ip);
+  }
   if ("name" in raw) setOrDrop(state, "name", cleanText(raw.name, PI_NAME_MAX));
   if ("band" in raw) setOrDrop(state, "band", cleanBand(raw.band));
   if ("confidence" in raw) {
@@ -391,6 +401,10 @@ export function removeAppended<T extends { id: string }>(
     -max
   );
 }
+
+/** The 0-based iteration kept for innovation and planning, or null: a PI of one iteration has none. */
+export const ipIterationOf = (s: Pick<PiState, "iterations" | "ipIteration">): number | null =>
+  s.ipIteration && s.iterations > 1 ? s.iterations - 1 : null;
 
 /** The PI board's team names, for other tools' team pickers (Scrum of Scrums). */
 export const piTeamNames = (state: PiState): string[] =>

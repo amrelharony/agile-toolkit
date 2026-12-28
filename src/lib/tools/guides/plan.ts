@@ -209,7 +209,7 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Under Add a team, add each team with its name and Velocity (points per iteration).",
-      "Under Board, set Iterations in the PI. Five is SAFe's usual four development iterations plus one for innovation and planning.",
+      "Under Board, set Iterations in the PI. Five is SAFe's usual four plus one for innovation and planning (IP). The switch leaves that one out of capacity; older boards start with it off.",
       "Click Add item in a team's iteration and choose its Kind: Feature, Dependency or Risk. Only features count toward the team's load.",
       "For a dependency, pick the team it Waits on and, if it has a deadline, the date it's Due: it goes on the Dependency Map, and its status shows on the card. Use Move to put any item in another cell.",
       "Watch each cell's planned / velocity points. A cell over capacity turns red: cut scope or move work to a later iteration. Load vs capacity charts every team.",
@@ -219,7 +219,7 @@ export const GUIDES: ToolGuide[] = [
       "At the end, score each objective's Actual value under Predictability, then Close this PI to keep its predictability in the history.",
     ],
     tips: [
-      "Keep the last iteration free of features. In SAFe it's for innovation, planning and buffer.",
+      "Keep the IP iteration free: a feature there turns red.",
       "Chase each open dependency's owner and due date on the Dependency Map.",
       "80–100% predictability is a common aim, not a rule: set the band your train agrees on.",
     ],
@@ -272,7 +272,7 @@ export const GUIDES: ToolGuide[] = [
       "Each team sends one representative, who shares what the team did that affects others, what's next, and what is blocking them or might block another team.",
       "Under Meeting, set New meeting on and click Start a meeting, or use Show meeting to open an earlier one. Open items carry forward to the new meeting.",
       "Under Log an entry, set the Meeting date and Team, pick a Kind (Blocker, Dependency, Decision or Update), write the Details and click Log entry. A dependency names the team it Waits on.",
-      "Start the Agenda with Carried forward: the open blockers and dependencies from earlier meetings. Resolve one when it's closed; it resolves everywhere.",
+      "Start the Agenda with Carried forward: the open blockers and dependencies from earlier meetings. Resolve one when it's closed; it resolves everywhere. The meetings it was on keep it, with the day it was resolved.",
       "Click Raise impediment on a blocker that needs action beyond the room, and Add dependency on a dependency to track it on the Dependency Map.",
       "Any blocker open for 3 days or more is flagged at the top, so start there.",
     ],

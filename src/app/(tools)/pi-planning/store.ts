@@ -24,6 +24,7 @@ export {
   MAX_ITERATIONS,
   PI_ITEM_KINDS,
   PI_STORAGE_KEY,
+  ipIterationOf,
   normalizePiState,
   piTeamNames,
 } from "@/lib/pi-planning/model";

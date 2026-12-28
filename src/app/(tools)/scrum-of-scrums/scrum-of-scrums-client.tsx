@@ -79,6 +79,7 @@ import {
   meetingDates,
   isLikelyYear,
   meetingDay,
+  resolvedDay,
   staleBlockers,
   statusOf,
   type EntryKind,
@@ -148,10 +149,12 @@ export function ScrumOfScrumsClient() {
     [edgeOf]
   );
 
+  const resolvedOn = useCallback((e: SosEntry) => resolvedDay(e, edgeOf.get(e.id)), [edgeOf]);
+
   const meetings = meetingDates(entries, started);
   // The latest meeting until the user picks or starts another.
   const selected = picked ?? meetings[0] ?? today;
-  const carried = carriedForward(entries, selected, status);
+  const carried = carriedForward(entries, selected, status, resolvedOn);
   const groups = entriesOn(entries, selected);
   /** The agenda as it stands on the page, top to bottom. */
   const agenda = [...carried, ...groups.flatMap((g) => g.entries)];
@@ -252,8 +255,9 @@ export function ScrumOfScrumsClient() {
     const next: SosEntry = { ...entry, status: resolved ? "resolved" : "open" };
     if (resolved) next.resolvedAt = todayLocalISO();
     else delete next.resolvedAt;
-    // Resolved, an entry carried forward leaves this meeting's agenda.
-    if (resolved && carried.some((e) => e.id === entry.id)) focusBeside(entry.id);
+    // Resolved before a meeting still to come, a carried entry leaves its agenda.
+    const leaves = resolved && todayLocalISO() < selected;
+    if (leaves && carried.some((e) => e.id === entry.id)) focusBeside(entry.id);
     upsertSosEntry(next);
     const edge = edgeForEntry(currentDependencyMap() ?? map, entry, { asOpen: true });
     if (edge) setEdgeStatus(edge.id, resolved ? "resolved" : "open");
@@ -381,15 +385,17 @@ export function ScrumOfScrumsClient() {
       e.text,
       e.blockedBy ?? "",
       status(e) ?? "",
-      e.resolvedAt ?? "",
+      resolvedOn(e) ?? (status(e) === "resolved" ? e.resolvedAt : undefined) ?? "",
     ]),
   };
 
   const rowProps = {
     today,
+    meeting: selected,
     teams,
     impediments,
     status,
+    resolvedOn,
     edgeOf,
     editing,
     setEditing,
@@ -419,7 +425,7 @@ export function ScrumOfScrumsClient() {
             filename={`scrum-of-scrums-${selected}`}
             csvData={csvData}
             jsonData={entries}
-            markdown={toMinutes(entries, selected, today, status)}
+            markdown={toMinutes(entries, selected, today, status, resolvedOn)}
             targetRef={exportRef}
           />
         </ActionRow>
@@ -536,12 +542,12 @@ export function ScrumOfScrumsClient() {
           <SectionCard title={`Agenda — ${dayLabel(selected, true)}`} icon={ListChecks}>
             <div className="space-y-5">
               <p className="text-sm font-medium text-text">
-                {meetingVerdict(entries, selected, today, status)}
+                {meetingVerdict(entries, selected, today, status, resolvedOn)}
               </p>
               {carried.length > 0 && (
                 <EntryGroup
                   title={`Carried forward (${carried.length})`}
-                  hint="Open blockers and dependencies from earlier meetings. Resolving one here resolves it everywhere."
+                  hint="Blockers and dependencies from earlier meetings, open when this day began. Resolving one here resolves it everywhere."
                   entries={carried}
                   carried
                   {...rowProps}
@@ -571,9 +577,12 @@ export function ScrumOfScrumsClient() {
 
 interface RowProps {
   today: string;
+  /** The day of the meeting on show. */
+  meeting: string;
   teams: readonly string[];
   impediments: Workspace["impediments"];
   status: (e: SosEntry) => TrackedStatus | null;
+  resolvedOn: (e: SosEntry) => string | null;
   edgeOf: ReadonlyMap<string, DependencyEdge | undefined>;
   editing: string | null;
   setEditing: (id: string | null) => void;
@@ -628,8 +637,10 @@ function EntryRow({
   entry,
   carried,
   today,
+  meeting,
   impediments,
   status,
+  resolvedOn,
   edgeOf,
   setEditing,
   refFor,
@@ -642,7 +653,11 @@ function EntryRow({
   const s = status(entry);
   const resolved = s === "resolved";
   const edge = edgeOf.get(entry.id);
+  const doneOn = resolvedOn(entry);
   const age = ageDays(entry, today);
+  // In a past meeting the age that counted there, beside how long it is now.
+  const then = carried && meeting < today ? ageDays(entry, meeting) : null;
+  const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
   const name = `${KIND_LABEL[entry.kind].one.toLowerCase()} “${short(entry.text)}”`;
   const impediment =
     entry.kind === "blocker"
@@ -683,10 +698,13 @@ function EntryRow({
             <p className="text-xs text-sub">
               {carried ? "Raised" : "Logged"}{" "}
               {dayLabel(meetingDay(entry) || entry.meetingDate, true)}
+              {doneOn && ` · resolved ${dayLabel(doneOn, true)}`}
               {!resolved &&
                 age !== null &&
                 age > 0 &&
-                ` · open ${age} ${age === 1 ? "day" : "days"}`}
+                (then !== null
+                  ? ` · ${days(then)} old at this meeting, open ${days(age)} now`
+                  : ` · open ${days(age)}`)}
             </p>
           )}
         </div>

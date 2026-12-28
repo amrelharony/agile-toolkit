@@ -6,6 +6,10 @@
  * a Monte Carlo over one velocity per team, which mixed different teams'
  * velocities into one distribution and answered no planning question. A
  * team's load is what it planned against what it said it can do.
+ *
+ * Where the board keeps its last iteration for innovation and planning (IP),
+ * that iteration isn't capacity: a PI of five iterations at 25 points holds
+ * 100 points of features, not 125, and any feature in the last one is over.
  */
 
 import type {
@@ -15,6 +19,7 @@ import type {
   ISODateString,
 } from "@/lib/stores/workspace-types";
 import { edgeStatus, isOverdue } from "@/lib/dependencies/edges";
+import { ipIterationOf } from "@/lib/pi-planning/model";
 import type { PiItem, PiState, PiTeam } from "./store";
 
 type Graph = Pick<DependencyMap, "nodes" | "edges">;
@@ -59,17 +64,25 @@ const features = (state: PiState, teamId: string, iteration?: number) =>
       (iteration === undefined || i.iteration === iteration)
   );
 
-/** One cell: a team's features in one iteration against one iteration's capacity. */
-export function cellLoad(state: PiState, team: PiTeam, iteration: number): Load {
-  return loadOf(features(state, team.id, iteration), capacityOf(team));
+/**
+ * One cell: a team's features in one iteration against one iteration's
+ * capacity. The IP iteration has none to give, so any feature in it, sized
+ * or not, puts it over, whether or not the team set a velocity.
+ */
+export function cellLoad(state: PiState, team: PiTeam, iteration: number): Load & { ip: boolean } {
+  const own = features(state, team.id, iteration);
+  const ip = iteration === ipIterationOf(state);
+  const load = loadOf(own, ip ? 0 : capacityOf(team));
+  return { ...load, over: ip ? own.length > 0 : load.over, ip };
 }
 
-/** A team across the PI: every iteration's features against velocity × iterations. */
+/** A team across the PI: every iteration's features against velocity × iterations, the IP one left out. */
 export function teamLoad(state: PiState, team: PiTeam): Load & { pct: number | null } {
   const perIteration = capacityOf(team);
+  const working = state.iterations - (ipIterationOf(state) === null ? 0 : 1);
   const load = loadOf(
     features(state, team.id),
-    perIteration === null ? null : tidyPoints(perIteration * state.iterations)
+    perIteration === null ? null : tidyPoints(perIteration * working)
   );
   return {
     ...load,
@@ -82,9 +95,11 @@ export interface Overload {
   iteration: number;
   planned: number;
   capacity: number;
+  /** Present on the IP iteration: over because it holds features at all. */
+  ip?: true;
 }
 
-/** Cells where a team planned more than one iteration's capacity. */
+/** Cells where a team planned more than one iteration's capacity, or anything in the IP one. */
 export function overloads(state: PiState): Overload[] {
   return state.teams.flatMap((team) =>
     Array.from({ length: state.iterations }, (_, it) => ({ it, load: cellLoad(state, team, it) }))
@@ -94,8 +109,16 @@ export function overloads(state: PiState): Overload[] {
         iteration: it,
         planned: load.planned,
         capacity: load.capacity as number,
+        ...(load.ip ? { ip: true as const } : {}),
       }))
   );
+}
+
+/** What sits in the IP iteration over every team: its features and their points. */
+export function ipLoad(state: PiState): { features: number; planned: number } {
+  const ip = ipIterationOf(state);
+  const own = ip === null ? [] : state.teams.flatMap((t) => features(state, t.id, ip));
+  return { features: own.length, planned: loadOf(own, null).planned };
 }
 
 /** A dependency item as the board shows it: the linked edge's live state, or why there is none. */

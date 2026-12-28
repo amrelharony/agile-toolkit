@@ -85,7 +85,9 @@ export function toMarkdown(state: PiState, map: Graph, today: ISODateString): st
     for (let it = 0; it < state.iterations; it++) {
       const items = state.items.filter((i) => i.teamId === t.id && i.iteration === it);
       const load = cellLoad(state, t, it);
-      const head = `- Iteration ${it + 1}${cap ? ` (${load.planned} / ${cap} pts${load.over ? ", over capacity" : ""})` : ""}`;
+      const head = load.ip
+        ? `- Iteration ${it + 1}, IP${load.over ? ` (${pts(load.planned)}, should be free of features)` : ""}`
+        : `- Iteration ${it + 1}${cap ? ` (${load.planned} / ${cap} pts${load.over ? ", over capacity" : ""})` : ""}`;
       lines.push(
         items.length
           ? `${head}: ${items.map((i) => itemLine(i, map, today)).join("; ")}`

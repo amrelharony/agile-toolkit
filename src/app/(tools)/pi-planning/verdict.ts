@@ -1,6 +1,6 @@
 import type { DependencyMap, ISODateString } from "@/lib/stores/workspace-types";
 import { fmt, listAnd, plural } from "@/lib/charts/chart-text";
-import { dependencyViews, overloads, teamLoad, tidyPoints } from "./load";
+import { dependencyViews, ipLoad, overloads, teamLoad, tidyPoints } from "./load";
 import type { PiState } from "./store";
 
 type Graph = Pick<DependencyMap, "nodes" | "edges">;
@@ -13,6 +13,8 @@ type Graph = Pick<DependencyMap, "nodes" | "edges">;
  *   "3 teams plan 120 feature points against a capacity of 375 (32%), not
  *    counting 1 feature that isn't sized yet; over capacity: Checkout in
  *    iteration 2; 2 open dependencies (1 overdue)."
+ *   "1 team plans 125 feature points against a capacity of 100 (125%); 25
+ *    points sit in the IP iteration."
  */
 export function piVerdict(state: PiState, map: Graph, today: ISODateString): string {
   const teams = state.teams;
@@ -36,14 +38,23 @@ export function piVerdict(state: PiState, map: Graph, today: ISODateString): str
     text += `, not counting ${plural(unsized, "feature")} that ${unsized === 1 ? "isn't" : "aren't"} sized yet`;
   }
 
-  const over = overloads(state);
+  // The IP iteration gets its own words: it is over with any feature in it.
+  const over = overloads(state).filter((o) => !o.ip);
+  const ip = ipLoad(state);
   if (over.length > 0) {
     const name = (id: string) => teams.find((t) => t.id === id)?.name ?? "A team";
     const named = over.slice(0, 2).map((o) => `${name(o.teamId)} in iteration ${o.iteration + 1}`);
     if (over.length > 2) named.push(`${over.length - 2} more`);
     text += `; over capacity: ${listAnd(named)}`;
-  } else if (withCapacity.length > 0) {
+  } else if (withCapacity.length > 0 && ip.features === 0) {
     text += "; no team is over capacity";
+  }
+
+  if (ip.features > 0) {
+    text +=
+      ip.planned > 0
+        ? `; ${fmt(ip.planned)} ${ip.planned === 1 ? "point sits" : "points sit"} in the IP iteration`
+        : `; ${plural(ip.features, "feature")} ${ip.features === 1 ? "sits" : "sit"} in the IP iteration`;
   }
 
   const deps = dependencyViews(state, map, today);

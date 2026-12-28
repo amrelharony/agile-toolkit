@@ -152,6 +152,7 @@ describe("load vs capacity", () => {
       unsized: 1,
       capacity: 10,
       over: true,
+      ip: false,
     });
     expect(cellLoad(s, s.teams[0], 1).over).toBe(false);
     expect(overloads(s)).toEqual([{ teamId: "t1", iteration: 0, planned: 11, capacity: 10 }]);
@@ -454,7 +455,7 @@ describe("Markdown export and example", () => {
     const { state } = buildExample(new Date(2026, 9, 23));
     const md = toMarkdown(state, { nodes: [], edges: [] }, TODAY);
     expect(md).toContain("# PI Planning — 23 Oct 2026");
-    expect(md).toContain("| Checkout | 62 | 150 | 41% |");
+    expect(md).toContain("| Checkout | 62 | 120 | 52% |");
     expect(md).toContain("- Iteration 2 (33 / 30 pts, over capacity): One-page checkout (20 pts)");
     expect(md).toContain(
       "| Payments | Finance sees payouts without a spreadsheet | Not scored | Committed |"
@@ -497,7 +498,7 @@ describe("PI Planning page", () => {
     expect(screen.getByText(/Example data\./)).toBeInTheDocument();
     expect(
       screen.getByText(
-        "3 teams plan 133 feature points against a capacity of 375 (35%), not counting 1 feature that isn't sized yet; over capacity: Checkout in iteration 2; 2 open dependencies (1 overdue)."
+        "3 teams plan 133 feature points against a capacity of 300 (44%), not counting 1 feature that isn't sized yet; over capacity: Checkout in iteration 2; 2 open dependencies (1 overdue)."
       )
     ).toBeInTheDocument();
     expect(map().edges).toHaveLength(2);

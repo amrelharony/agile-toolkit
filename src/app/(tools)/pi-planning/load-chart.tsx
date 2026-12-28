@@ -8,7 +8,7 @@ import type { PiState } from "./store";
 
 /**
  * The summary and table behind the load chart: each team's planned feature
- * points against its PI capacity (velocity × iterations).
+ * points against its PI capacity (velocity × iterations, the IP one left out).
  */
 export function loadChartText(state: PiState): ChartText {
   const rows = state.teams.map((t) => ({ team: t, load: teamLoad(state, t) }));
