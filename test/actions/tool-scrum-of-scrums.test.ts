@@ -482,6 +482,28 @@ describe.each(["tab", "mcp"] as const)("a dependency on the Dependency Map (%s)"
     expect(edgeNow("first")).toEqual(first);
   });
 
+  it("lets the edge it closed go once it is edited to wait on another team", async () => {
+    for (const edited of [{ blockedBy: "Search" }, { team: "Search" }, { blockedBy: "" }]) {
+      put(waits, [edge("b", pi)]);
+      await resolveOn("2026-12-08");
+      const delivered = edgeNow("b")!;
+      expect(delivered.status).toBe("resolved");
+      await update(edited);
+      await update({ resolvedAt: "2026-12-09" });
+      expect(edgeNow("b")).toEqual(delivered);
+      await update({ status: "open" });
+      expect(entryNow()?.status).toBe("open");
+      expect(edgeNow("b")).toEqual(delivered);
+    }
+    // Edited back before it is reopened, it is the one it closed again.
+    put(waits, [edge("b", pi)]);
+    await resolveOn("2026-12-08");
+    await update({ blockedBy: "Search" });
+    await update({ blockedBy: "payments" });
+    await update({ status: "open" });
+    expect(edgeNow("b")).toEqual(edge("b", pi));
+  });
+
   it("keeps a date and time as that moment, so the map shows the day the entry does", async () => {
     const shown = () => localDay(edgeNow("e1")?.resolvedAt);
     // Kept as its UTC day, 14 December, it read a day early east of London.

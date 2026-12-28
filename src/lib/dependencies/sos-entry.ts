@@ -66,11 +66,20 @@ export function edgeForEntry(
   );
 }
 
-/** The edge that resolving `entry` closed, whoever drew it, while both are still resolved. */
+/**
+ * The edge that resolving `entry` closed, whoever drew it, while both are
+ * still resolved and it joins the two teams the entry names: an entry edited
+ * to wait on another team has let it go.
+ */
 function closedWith(map: MapGraph, entry: SosEntry): DependencyEdge | undefined {
   if (entry.kind !== "dependency" || entry.status !== "resolved") return undefined;
+  const ref = entryRef(entry);
+  const sides = { from: entry.team, to: entry.blockedBy ?? "" };
+  // As it was found when it was closed: open, by its two teams.
+  const joins = (e: DependencyEdge) =>
+    findLinkedEdge({ ...map, edges: [{ ...e, status: "open" }] }, ref, sides, scopeOf(entry));
   return map.edges.find(
-    (e) => edgeStatus(e) === "resolved" && sameRef(e.resolvedWith, entryRef(entry))
+    (e) => edgeStatus(e) === "resolved" && sameRef(e.resolvedWith, ref) && Boolean(joins(e))
   );
 }
 
