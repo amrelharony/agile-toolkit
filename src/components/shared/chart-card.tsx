@@ -69,18 +69,24 @@ const PLOT_HIDDEN = "invisible absolute inset-x-0 top-0";
  * mounted at the same width and height, invisible and out of the flow, so
  * Recharts' ResponsiveContainer never measures a 0×0 box (as `display: none`
  * would make it) and the chart comes back without a redraw.
+ *
+ * `shownRef` is on what shows, the plot (its caller sees to that) or the
+ * table, so Export PNG saves what's on the screen: an invisible plot came out
+ * as an empty picture.
  */
 function PlotWithTable({
   table,
   tableId,
   tableOpen,
   caption,
+  shownRef,
   children,
 }: {
   table: ChartTable | undefined;
   tableId: string;
   tableOpen: boolean;
   caption: string | undefined;
+  shownRef: React.Ref<HTMLDivElement> | undefined;
   /** The plot element (already carrying PLOT_HIDDEN when the table is open). */
   children: React.ReactNode;
 }) {
@@ -88,7 +94,17 @@ function PlotWithTable({
   return (
     <div className={cn("relative", tableOpen && "overflow-hidden")}>
       {children}
-      {tableOpen && <ChartDataTable id={tableId} table={table} fallbackCaption={caption} />}
+      {tableOpen && (
+        <div ref={shownRef}>
+          <ChartDataTable
+            id={tableId}
+            table={table}
+            fallbackCaption={caption}
+            // As behind its pinned column: in a picture it stands on the page's colour.
+            className="bg-card"
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -128,7 +144,7 @@ interface ChartCardProps {
   /**
    * Forwards to the chart-wrapping div so `<ExportButton targetRef={ref}>`
    * can render the chart-area to PNG. Wraps only the chart, not the
-   * card chrome.
+   * card chrome; while the table shows, it is the table's.
    */
   chartContainerRef?: React.Ref<HTMLDivElement>;
   /**
@@ -268,9 +284,10 @@ export function ChartCard({
           tableId={alt.tableId}
           tableOpen={alt.tableOpen}
           caption={typeof title === "string" ? title : undefined}
+          shownRef={chartContainerRef}
         >
           <div
-            ref={chartContainerRef}
+            ref={alt.tableOpen ? undefined : chartContainerRef}
             // -mx-1 on phones leaves the card padding intact (so axis ticks
             // don't visually clip into the card border); -mx-2 on sm+ where
             // the card has more horizontal room to bleed the chart edge.
@@ -354,9 +371,10 @@ export function ChartFigure({
         tableId={alt.tableId}
         tableOpen={alt.tableOpen}
         caption={caption ?? label}
+        shownRef={plotRef}
       >
         <div
-          ref={plotRef}
+          ref={alt.tableOpen ? undefined : plotRef}
           // Amr and his friends keep off it, whatever it's drawn with (mascot/engine/outing/spots.ts).
           data-plot=""
           className={cn(plotClassName, alt.tableOpen && PLOT_HIDDEN)}
