@@ -9,9 +9,12 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { useInlineEdit } from "@/components/shared/inline-item-editor";
+import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,11 +27,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Trash2, Shield, AlertTriangle } from "lucide-react";
+import { Plus, Pencil, Trash2, Shield, AlertTriangle } from "lucide-react";
 import { generateThreatModelPrompts } from "@/lib/ai-prompts/threat-model";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { THREAT_MODEL_ACTIONS } from "@/lib/history/event-actions";
 import { AMR_THREAT_MODEL } from "@/lib/mascot/pictures/threat-model";
+import { requiredErrors, type Validation } from "@/lib/utils/form";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { useShallow } from "zustand/react/shallow";
@@ -170,6 +174,103 @@ function useDraftField(value: string, commit: (next: string) => void) {
   return { draft, setDraft, onBlur, inputRef };
 }
 
+/* ── What a threat is: its service, category and severity ────────────────── */
+
+type ThreatBasics = Pick<Threat, "service" | "category" | "severity">;
+
+function validateBasics(d: ThreatBasics): Validation<ThreatBasics, "service"> {
+  const service = d.service.trim();
+  return service
+    ? { ok: true, values: { ...d, service } }
+    : { ok: false, errors: requiredErrors({ service }, { service: "Name the service." }) };
+}
+
+/** Edited in place of the row's first line, with the boxes of "New threat". */
+function BasicsEditor({
+  t,
+  onSave,
+  onCancel,
+}: {
+  t: Threat;
+  onSave: (next: ThreatBasics) => void;
+  onCancel: () => void;
+}) {
+  const form = useItemForm<ThreatBasics, ThreatBasics, "service">({
+    // A category or severity that can't be read shows as the row shows it.
+    initial: () => ({
+      service: t.service,
+      category: safeStride(t.category),
+      severity: Math.min(5, Math.max(1, Number(t.severity) || 3)),
+    }),
+    validate: validateBasics,
+    onSave,
+    resetOnSave: false,
+  });
+  const { draft, update, errors, formRef } = form;
+  useEffect(() => {
+    formRef.current?.querySelector("input")?.focus();
+  }, [formRef]);
+  return (
+    <div role="group" aria-label={`Edit ${t.service} threat`}>
+      <ItemForm form={form} submitLabel="Save" onCancel={onCancel}>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Field label="Service" error={errors.service} required>
+            {(props) => (
+              <Input
+                {...props}
+                value={draft.service}
+                onChange={(e) => update({ service: e.target.value })}
+                className="bg-bg border-border"
+              />
+            )}
+          </Field>
+          <Field label="STRIDE category">
+            {(props) => (
+              <Select
+                value={draft.category}
+                onValueChange={(v) => update({ category: v as Stride })}
+              >
+                <SelectTrigger {...props} className="bg-bg border-border">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STRIDE_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </Field>
+          <div className="space-y-3">
+            <span className="block text-sm font-medium leading-none text-text">
+              Severity{" "}
+              <span className="font-data">
+                {draft.severity}
+                <span
+                  className="ml-2 inline-block w-2 h-2 rounded-full align-middle"
+                  style={{ background: SEVERITY_COLOR[draft.severity] }}
+                  aria-hidden="true"
+                />
+              </span>
+            </span>
+            <Slider
+              value={[draft.severity]}
+              onValueChange={(v) => update({ severity: v[0] ?? 3 })}
+              min={1}
+              max={5}
+              step={1}
+              aria-label="Severity"
+              thumbProps={{ "aria-valuetext": `${draft.severity} of 5` }}
+            />
+          </div>
+        </div>
+      </ItemForm>
+    </div>
+  );
+}
+
 /* ── Per-row card ────────────────────────────────────────────────────────── */
 
 function ThreatRow({
@@ -193,84 +294,110 @@ function ThreatRow({
     update(t.id, { description: trimmed.length ? trimmed : undefined });
     logUpdate(t.id, ["description"]);
   });
+  const edit = useInlineEdit();
+  const saveBasics = (next: ThreatBasics) => {
+    edit.stop({ refocus: true });
+    // Only what was changed: the rest may have been changed elsewhere since.
+    const fields = (["service", "category", "severity"] as const).filter((k) => next[k] !== t[k]);
+    if (fields.length === 0) return;
+    update(t.id, Object.fromEntries(fields.map((k) => [k, next[k]])));
+    logUpdate(t.id, fields);
+  };
 
   return (
     <Card className="bg-surface border-border">
       <CardContent className="p-3 space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          {(() => {
-            const cat = safeStride(t.category);
-            return (
-              <Badge
-                variant="outline"
-                className="font-data uppercase tracking-wider text-xs"
-                title={STRIDE_LABEL[cat]}
-              >
-                {STRIDE_TAG[cat]} · {STRIDE_LABEL[cat]}
-              </Badge>
-            );
-          })()}
-          <span className="inline-flex items-center gap-1 text-xs" title={`Severity ${t.severity}`}>
+        {edit.editing ? (
+          <BasicsEditor t={t} onSave={saveBasics} onCancel={() => edit.stop({ refocus: true })} />
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            {(() => {
+              const cat = safeStride(t.category);
+              return (
+                <Badge
+                  variant="outline"
+                  className="font-data uppercase tracking-wider text-xs"
+                  title={STRIDE_LABEL[cat]}
+                >
+                  {STRIDE_TAG[cat]} · {STRIDE_LABEL[cat]}
+                </Badge>
+              );
+            })()}
             <span
-              className="w-2.5 h-2.5 rounded-full inline-block"
-              // Clamp the persisted severity into [1,5] before lookup.
-              // A hand-edited localStorage payload (or stale schema)
-              // with severity outside that range used to render an
-              // invisible dot — defaulting to severity 3 keeps the
-              // badge readable and lets the user repair from the UI.
-              style={{
-                background:
-                  SEVERITY_COLOR[
-                    Math.min(5, Math.max(1, Number(t.severity) || 3)) as 1 | 2 | 3 | 4 | 5
-                  ],
-              }}
-              aria-hidden="true"
-            />
-            <span className="font-data text-sub">SEV {t.severity}</span>
-          </span>
-          <span className="text-text font-medium text-sm flex-1 basis-40 min-w-0 [overflow-wrap:anywhere]">
-            {t.service}
-          </span>
-          <Select
-            value={t.status}
-            onValueChange={(v) => {
-              const status = v as Status;
-              const patch: Partial<Threat> = { status };
-              // Preserve mitigatedAt on transitions out of "mitigated" — the
-              // historical timestamp is meaningful even if we re-open the
-              // threat later. Only stamp on first transition in.
-              if (status === "mitigated" && !t.mitigatedAt) {
-                patch.mitigatedAt = todayLocalISO();
-              }
-              update(t.id, patch);
-              logUpdate(t.id, Object.keys(patch));
-            }}
-          >
-            <SelectTrigger
-              className="h-8 w-36 bg-bg border-border text-xs capitalize"
-              aria-label={`Status for ${t.service}`}
+              className="inline-flex items-center gap-1 text-xs"
+              title={`Severity ${t.severity}`}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {STATUS_OPTIONS.map((s) => (
-                <SelectItem key={s.value} value={s.value}>
-                  {s.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            variant="ghost"
-            size="sm"
-            data-remove-threat
-            onClick={() => remove(t.id)}
-            className="text-sub hover:text-danger min-touch-coarse"
-            aria-label={`Remove ${t.service} threat`}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </Button>
-        </div>
+              <span
+                className="w-2.5 h-2.5 rounded-full inline-block"
+                // Clamp the persisted severity into [1,5] before lookup.
+                // A hand-edited localStorage payload (or stale schema)
+                // with severity outside that range used to render an
+                // invisible dot — defaulting to severity 3 keeps the
+                // badge readable and lets the user repair from the UI.
+                style={{
+                  background:
+                    SEVERITY_COLOR[
+                      Math.min(5, Math.max(1, Number(t.severity) || 3)) as 1 | 2 | 3 | 4 | 5
+                    ],
+                }}
+                aria-hidden="true"
+              />
+              <span className="font-data text-sub">SEV {t.severity}</span>
+            </span>
+            <span className="text-text font-medium text-sm flex-1 basis-40 min-w-0 [overflow-wrap:anywhere]">
+              {t.service}
+            </span>
+            <Select
+              value={t.status}
+              onValueChange={(v) => {
+                const status = v as Status;
+                const patch: Partial<Threat> = { status };
+                // Preserve mitigatedAt on transitions out of "mitigated" — the
+                // historical timestamp is meaningful even if we re-open the
+                // threat later. Only stamp on first transition in.
+                if (status === "mitigated" && !t.mitigatedAt) {
+                  patch.mitigatedAt = todayLocalISO();
+                }
+                update(t.id, patch);
+                logUpdate(t.id, Object.keys(patch));
+              }}
+            >
+              <SelectTrigger
+                className="h-8 w-36 bg-bg border-border text-xs capitalize"
+                aria-label={`Status for ${t.service}`}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STATUS_OPTIONS.map((s) => (
+                  <SelectItem key={s.value} value={s.value}>
+                    {s.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              ref={edit.triggerRef}
+              variant="ghost"
+              size="sm"
+              onClick={edit.start}
+              className="text-sub hover:text-text min-touch-coarse"
+              aria-label={`Edit ${t.service} threat`}
+            >
+              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              data-remove-threat
+              onClick={() => remove(t.id)}
+              className="text-sub hover:text-danger min-touch-coarse"
+              aria-label={`Remove ${t.service} threat`}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+        )}
         <Textarea
           ref={mitigation.inputRef as React.RefObject<HTMLTextAreaElement>}
           rows={2}

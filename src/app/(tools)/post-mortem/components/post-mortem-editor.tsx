@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * Editor card for one post-mortem: title and incident date (edited in place),
- * status select + delete, summary, contributing factors, incident timeline, and
- * action items. All mutations bubble up through the parent-supplied callbacks
- * (the parent owns the synced store).
+ * Editor card for one post-mortem: title, incident date and description (edited
+ * in place), status select + delete, summary, contributing factors, incident
+ * timeline, and action items. All mutations bubble up through the
+ * parent-supplied callbacks (the parent owns the synced store).
  *
  * Each contributing factor can be analysed in Root Cause (`onAnalyze`): once
  * it has been, the factor links to its analysis instead, and focus moves to
@@ -15,6 +15,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import Link from "@/components/motion/transition-link";
+import { BlurTextarea } from "@/components/shared/blur-fields";
 import { DayInput } from "@/components/shared/day-input";
 import { EditableName } from "@/components/shared/editable-name";
 import { SectionCard } from "@/components/shared/section-card";
@@ -151,6 +152,7 @@ export function PostMortemEditor({
   // A summary written elsewhere shows here, but not over one being typed.
   const [summaryDraft, setSummaryDraft] = useStoredBox(pm.summary ?? "");
   const summaryId = useId();
+  const descriptionId = useId();
   /** Each factor's "Analysis · Open" link, by index, and the one to focus next. */
   const analysisLinks = useRef(new Map<number, HTMLAnchorElement>());
   const focusLinkOf = useRef<number | null>(null);
@@ -278,9 +280,22 @@ export function PostMortemEditor({
           </span>
         </div>
         {gaps.length > 0 && <p className="text-xs text-warning">{publishGapsNote(gaps)}</p>}
-        {pm.description && (
-          <p className="text-xs text-sub whitespace-pre-wrap break-words">{pm.description}</p>
-        )}
+        <div>
+          <Label htmlFor={descriptionId} className="text-xs text-sub">
+            Description
+          </Label>
+          <BlurTextarea
+            id={descriptionId}
+            value={pm.description ?? ""}
+            onCommit={(next) => {
+              const description = next.trim() || undefined;
+              if (description !== pm.description) onUpdate({ description });
+            }}
+            placeholder="One-line context: severity, blast radius, customer impact"
+            rows={2}
+            className="bg-surface border-border resize-y text-xs"
+          />
+        </div>
 
         <div>
           <Label htmlFor={summaryId} className="text-xs text-sub">

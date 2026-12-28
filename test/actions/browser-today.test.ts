@@ -49,6 +49,7 @@ import "@/lib/actions/tools/kanban";
 import "@/lib/actions/tools/post-mortem";
 import "@/lib/actions/tools/reteaming";
 import "@/lib/actions/tools/scrum-of-scrums";
+import "@/lib/actions/tools/slo-builder";
 import "@/lib/actions/tools/standup";
 import "@/lib/actions/tools/threat-model";
 import "@/lib/actions/tools/token-cost-tracker";
@@ -97,6 +98,7 @@ beforeEach(() => {
     postMortemLogs: [],
     tokenSpend: [],
     reteamings: [],
+    sloBuilders: [],
   });
 });
 afterEach(() => {
@@ -298,6 +300,72 @@ describe.each(MOMENTS)("Amr's today in %s at %s", (zone, moment, today, yesterda
         { postmortems: [{ incidentDate: utcDay }] },
       ]);
     });
+  });
+
+  // What the pages' own forms refuse: an incident, an update or a fix that hasn't happened yet.
+  const slo = {
+    id: "sloBuilder:current",
+    slos: [{ id: "s", name: "API", sliDescription: "2xx", target: 0.99, windowDays: 30 }],
+    burns: [],
+  };
+  const imp: Impediment = {
+    id: "imp_1",
+    title: "CI is slow",
+    severity: "high",
+    raisedAt: "2026-12-01",
+  };
+  const DATED: [id: string, params: (day: string) => object, refused: object, done: object][] = [
+    [
+      "tool.slo_builder.record_burn",
+      (date) => ({ sloId: "s", errorMinutes: 5, date }),
+      { added: false, reason: "future_date" },
+      { added: true },
+    ],
+    [
+      "tool.post_mortem.add_postmortem",
+      (incidentDate) => ({ title: "Checkout down", incidentDate }),
+      { added: false, reason: "future_date" },
+      { added: true },
+    ],
+    [
+      "tool.standup.post",
+      (date) => ({ ...update, date }),
+      { posted: false, reason: "future_date" },
+      { posted: true },
+    ],
+    [
+      "tool.async_standup.post",
+      (date) => ({ ...update, date }),
+      { posted: false, reason: "future_date" },
+      { posted: true },
+    ],
+    [
+      "tool.impediments.set_status",
+      (date) => ({ id: "imp_1", status: "resolved", date }),
+      { updated: false, reason: "future_date" },
+      { updated: true, status: "resolved" },
+    ],
+  ];
+
+  it.each(DATED)("%s refuses a day still to come", async (id, params, refused, done) => {
+    await at(zone, moment, async () => {
+      useWorkspaceStore.setState({ sloBuilders: [slo], impediments: [imp] });
+      const before = JSON.stringify(ws());
+      expect(await run(id, params(addDays(today, 1) as string))).toEqual(refused);
+      expect(JSON.stringify(ws())).toBe(before);
+      expect(await run(id, params(today))).toMatchObject(done);
+
+      // The server's day may be a day behind the person's, so the next one is taken.
+      rows.set("workspace:sloBuilder/sloBuilder:current", slo);
+      rows.set("workspace:impediment/imp_1", imp);
+      const stored = JSON.stringify(Array.from(rows.entries()));
+      expect(await runMcp(id, params(addDays(utcDay, 2) as string))).toEqual(refused);
+      expect(JSON.stringify(Array.from(rows.entries()))).toBe(stored);
+      expect(await runMcp(id, params(addDays(utcDay, 1) as string))).toMatchObject(done);
+    });
+    // The agent is told before it tries.
+    expect(registry.get(id)!.description).toContain("never in the future");
+    expect(registry.get(id)!.description).toContain("future_date");
   });
 
   it("a team change's check-in is due on the person's day", async () => {

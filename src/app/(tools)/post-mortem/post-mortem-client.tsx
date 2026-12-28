@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useRequiredBoxes } from "@/hooks/use-required-boxes";
+import { useClientToday } from "@/hooks/use-client-today";
 import { useDraftDay, useToday } from "@/hooks/use-today";
 import { Plus, ScrollText, AlertTriangle, BookOpenCheck, Activity } from "lucide-react";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -112,6 +113,8 @@ export function PostMortemClient() {
   const { log } = useHistoryLogger("post-mortem");
   const [draft, setDraft] = useState<NewPMDraft>(emptyDraft);
   const today = useToday();
+  // "" in the first HTML, built on another day: see useClientToday.
+  const latestDay = useClientToday();
   useDraftDay(
     { draft, update: (patch) => setDraft((d) => ({ ...d, ...patch })) },
     "incidentDate",
@@ -590,7 +593,7 @@ export function PostMortemClient() {
                   id="pm-date"
                   ref={dateRef}
                   type="date"
-                  max={today}
+                  max={latestDay || undefined}
                   value={draft.incidentDate}
                   aria-invalid={dateError ? true : undefined}
                   aria-describedby={dateError ? "pm-date-error" : undefined}

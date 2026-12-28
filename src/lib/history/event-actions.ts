@@ -963,6 +963,8 @@ export const AGENTIC_WORKFLOW_ACTIONS = {
 export const AI_RED_TEAM_ACTIONS = {
   FINDING_LOGGED: "finding_logged",
   FINDING_RESOLVED: "finding_resolved", // milestone
+  FINDING_REOPENED: "finding_reopened",
+  FINDING_UPDATED: "finding_updated",
   FINDING_REMOVED: "finding_removed",
   RED_TEAM_RESET: "red_team_reset",
 } as const;

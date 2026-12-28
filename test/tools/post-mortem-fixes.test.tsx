@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { renderToString } from "react-dom/server";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { insertByEventTime, sortByEventTime } from "@/app/(tools)/post-mortem/helpers";
 
@@ -268,6 +269,22 @@ describe("Post-mortem forms", () => {
     expect(timeline()).toHaveLength(1);
   });
 
+  // The page's HTML is built once, and its day stayed in the box as the last one to pick.
+  it("lets today be picked in a page built on an earlier day", () => {
+    // React says the date box differs from the built page's: that is the point here.
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    useWorkspaceStore.setState({ postMortemLogs: [] });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    host.innerHTML = renderToString(<PostMortemClient />);
+    vi.setSystemTime(new Date(2026, 9, 28, 12));
+    render(<PostMortemClient />, { container: host, hydrate: true });
+    const day = screen.getByLabelText<HTMLInputElement>("Incident date");
+    expect([day.max, day.value]).toEqual(["2026-10-28", "2026-10-28"]);
+    host.remove();
+    quiet.mockRestore();
+  });
+
   it("corrects the title and the incident date after it was created", () => {
     render(<PostMortemClient />);
     fireEvent.click(screen.getByRole("button", { name: "Checkout outage" }));
@@ -289,6 +306,23 @@ describe("Post-mortem forms", () => {
     fireEvent.blur(day);
     expect(day).toHaveAccessibleDescription("Pick the day of the incident.");
     expect(postMortems()[0].incidentDate).toBe("2026-10-12");
+  });
+
+  // Its severity and impact go in here, and it only ever showed as text.
+  it("corrects the description after it was created, or adds the one left out", () => {
+    seed({ description: "SEV 3, one region" });
+    render(<PostMortemClient />);
+    const box = screen.getByLabelText("Description");
+    expect(box).toHaveValue("SEV 3, one region");
+    fireEvent.change(box, { target: { value: " SEV 1, all regions " } });
+    fireEvent.blur(box);
+    expect(postMortems()[0].description).toBe("SEV 1, all regions");
+    expect(box).toHaveValue("SEV 1, all regions");
+    fireEvent.change(box, { target: { value: "" } });
+    fireEvent.blur(box);
+    expect(postMortems()[0].description).toBeUndefined();
+    act(() => seed({ description: "From another tab" }));
+    expect(box).toHaveValue("From another tab");
   });
 
   it("keeps a title being typed when another tab saves one, and writes back none left as it was", () => {
