@@ -393,6 +393,25 @@ describe("a deadline when the risk changes", () => {
     expect(sla(screen)).not.toHaveFocus();
   });
 
+  it.each(["high", "critical"])("Tab from an emptied box reaches the button (%s)", (severity) => {
+    ring(true);
+    render(<VulnBurndownClient />);
+    if (severity === "critical") reScore(screen, "Critical");
+    const box = sla(screen);
+    const days = (box as HTMLInputElement).value;
+    act(() => box.focus());
+    fireEvent.change(box, { target: { value: "" } });
+    // Setting the box right as it was left took the button away in mid-Tab,
+    // and Safari then started again from the top of the page.
+    const use = screen.getByRole("button", { name: `Use ${days} days` });
+    act(() => use.focus());
+    expect(use).toBeInTheDocument();
+    expect(use).toHaveFocus();
+    expect(sla(screen)).toHaveValue("");
+    act(() => screen.getByLabelText("Owner (optional)").focus());
+    expect(sla(screen)).toHaveValue(days);
+  });
+
   it("shows the suggestion beside one typed in the add form too", () => {
     ring(true);
     render(<VulnBurndownClient />);
