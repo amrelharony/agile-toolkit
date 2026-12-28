@@ -178,6 +178,20 @@ describe("the form", () => {
     expect(field(/^Plans/)).toBeInTheDocument();
   });
 
+  it("keeps the DRI when the update is posted again that day with the name left blank", () => {
+    renderStandup();
+    post("Ana", { today: "Ship", blockers: "Keys" });
+    fireEvent.change(field(/^Who can clear it/), { target: { value: "Bo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Post update" }));
+    post("Ana", { today: "Ship and test", blockers: "keys." });
+    expect(field(/^Who can clear it/)).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Post update" }));
+    fireEvent.click(screen.getByRole("button", { name: "Replace entry" }));
+    expect(stored()).toHaveLength(1);
+    expect(stored()[0]).toMatchObject({ today: "Ship and test", blockerDri: "Bo" });
+    expect(within(card("Ana")).getByText(/^DRI:/).closest("p")).toHaveTextContent("DRI: Bo");
+  });
+
   it("asks who can clear a typed blocker, keeps the DRI, and shows it on the card", () => {
     renderStandup();
     post("Ana", { today: "Ship" });

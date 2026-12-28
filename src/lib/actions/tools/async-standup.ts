@@ -250,7 +250,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Post one member's async standup update for a day (default today, never in the future; over MCP the server's (UTC) day): yesterday, today, optional blockers and notes; format? 'ppp' when they wrote Progress, Plans and Problems; dri? (who can clear the blocker, kept only with one); handoff? (a hand-over to the next time zone). One per person per day: posting again replaces that day's entry. Returns {posted: true, id, replaced} or {posted: false, reason: 'future_date'}.",
+    "Post one member's async standup update for a day (default today, never in the future; over MCP the server's (UTC) day): yesterday, today, optional blockers and notes; format? 'ppp' when they wrote Progress, Plans and Problems; dri? (who can clear the blocker, kept only with one); handoff? (a hand-over to the next time zone). One per person per day: posting again replaces that day's entry, keeping its blocker's resolution, hand-offs and DRI (unless you give one) while the blocker is the same. Returns {posted: true, id, replaced} or {posted: false, reason: 'future_date'}.",
   paramsSchema: PostParams,
   handler: async (params) => post(browserStore, params),
   mcpHandler: async (params, ctx) => post(serverStore(ctx.userId), params),
