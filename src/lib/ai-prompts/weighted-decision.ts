@@ -6,12 +6,13 @@ import {
   SCORE_MAX,
   SCORE_MIN,
   SENSITIVITY_LIMIT,
-  TIE_MARGIN,
   cellOf,
   formatTotal,
   matrixTitle,
   sensitivityText,
   sharePercents,
+  tieMargin,
+  tieText,
   type MatrixResult,
 } from "../weighted/model";
 
@@ -93,9 +94,7 @@ export function generateWeightedPrompts(
       : "";
 
   const notes = [
-    ...(result.tie
-      ? [`- Too close to call: the top totals are within ${pct(TIE_MARGIN)} of each other.`]
-      : []),
+    ...(result.tie ? [`- Too close to call: ${tieText(result)}.`] : []),
     ...result.sensitivity.map((f) => `- ${sensitivityText(f)}`),
   ];
   const sensitivity =
@@ -122,7 +121,7 @@ export function generateWeightedPrompts(
       prompt:
         buildPreamble(
           "Weighted Decision Matrix",
-          `It scores each option ${SCORE_MIN}–${SCORE_MAX} on each criterion; Total = Σ score × weight, once every criterion with a weight above 0 is scored. "—" is a cell not scored yet (never 0): an option with one has only a partial total and can't lead. ★ marks the leader, or every option in a tie (top totals within ${pct(TIE_MARGIN)} of each other).`
+          `It scores each option ${SCORE_MIN}–${SCORE_MAX} on each criterion; Total = Σ score × weight, once every criterion with a weight above 0 is scored. "—" is a cell not scored yet (never 0): an option with one has only a partial total and can't lead. ★ marks the leader, or every option in a tie (a gap so small that scores a point out could close it: at most √(Σ weight²), here ${formatTotal(tieMargin(result.criteria.filter((c) => c.active)))}).`
         ) +
         `${body}\n` +
         context +

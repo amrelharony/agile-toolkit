@@ -31,9 +31,11 @@ import {
   type TeamTimeRotation,
   type TeamTimeRotationOption,
 } from "@/lib/stores/workspace-types";
+import { plural } from "@/lib/charts/chart-text";
+import { namesList } from "./format";
 import { DAY_MS, MINUTE_MS } from "./overlap";
 import { burden, type Burden } from "./slots";
-import { wallToUtc } from "./zones";
+import { localClock, wallToUtc } from "./zones";
 
 /** How many meetings ahead the page and the verbs plan. */
 export const ROTATION_PLAN_COUNT = 8;
@@ -299,7 +301,8 @@ export function nextOccurrences(
 
 /** Each attendee's late or night points, held plus planned, and the spread. */
 export interface BurdenTotals {
-  totals: { personId: string; points: number }[];
+  /** `dayOff`: how many of the points are for meetings on a day they don't work; left out with none. */
+  totals: { personId: string; points: number; dayOff?: number }[];
   /** All the points together. */
   total: number;
   /** The most anyone carries minus the least. */
@@ -317,18 +320,18 @@ export function burdenTotals(
   count = ROTATION_PLAN_COUNT,
   opts: { holidays?: readonly string[] } = {}
 ): BurdenTotals {
-  const attendees = rotationAttendees(rotation, people);
-  const points = new Map<string, number>(attendees.map((p) => [p.id, 0]));
-  const add = (o: Occurrence) => {
-    for (const [id, b] of Object.entries(o.burdens)) {
-      if (points.has(id)) points.set(id, (points.get(id) ?? 0) + b);
-    }
-  };
   const plan = walkOnce(rotation, people, from, count, opts.holidays);
-  heldOccurrences(rotation, people).forEach(add);
-  plan.presumed.forEach(add);
-  plan.planned.forEach(add);
-  const totals = attendees.map((p) => ({ personId: p.id, points: points.get(p.id) ?? 0 }));
+  const meetings = [...heldOccurrences(rotation, people), ...plan.presumed, ...plan.planned];
+  const totals = rotationAttendees(rotation, people).map((p) => {
+    let points = 0;
+    let dayOff = 0;
+    for (const o of meetings) {
+      const b = o.burdens[p.id] ?? 0;
+      points += b;
+      if (b === 2 && startsOnDayOff(p, o.start)) dayOff += b;
+    }
+    return { personId: p.id, points, ...(dayOff > 0 ? { dayOff } : {}) };
+  });
   const values = totals.map((t) => t.points);
   return {
     totals,
@@ -337,21 +340,106 @@ export function burdenTotals(
   };
 }
 
+/** Whether a meeting starts on a day the person doesn't work, on their own clock. */
+function startsOnDayOff(p: Person, start: string): boolean {
+  return !p.workingDays.includes(localClock(p.timeZone, Date.parse(start)).weekday);
+}
+
+/** One night call, in points. */
+const NIGHT_CALL = 2;
+/** How many places one sentence names; the people at any other place are counted together. */
+const PLACES_NAMED = 3;
+
 /**
- * The fairness line under the plan: who carries most of the late and night
- * points, and where a new time would help ("Lee carries 6 of 8 late or
- * night points. Add a time that suits Sydney."), or that it's shared.
+ * The calls are shared while the most and the least loaded are at most this
+ * many points apart: one night call or, once that is more, a tenth of what
+ * people carry on average, rounded up. A meeting nobody marks counts for a
+ * year, and an even rotation drifts a little over all those points as the
+ * clocks change: 41, 40, 38 and 41 are shared.
+ */
+const sharedSpread = (total: number, people: number) =>
+  Math.max(NIGHT_CALL, Math.ceil(total / (people * 10)));
+
+/** Some of the attendees, by place (a place's spelling in any case, as the office days group it). */
+function byPlace(
+  some: BurdenTotals["totals"],
+  all: BurdenTotals["totals"],
+  place: (personId: string) => string
+): { label: string; count: number; of: number }[] {
+  const key = (personId: string) => place(personId).trim().toLowerCase();
+  const groups = new Map<string, { label: string; count: number; of: number }>();
+  for (const { personId } of some) {
+    const k = key(personId);
+    const group = groups.get(k) ?? {
+      label: place(personId),
+      count: 0,
+      of: all.filter((x) => key(x.personId) === k).length,
+    };
+    group.count += 1;
+    groups.set(k, group);
+  }
+  return Array.from(groups.values());
+}
+
+/** "Your 2 people in Sydney, 1 of 4 in New York and 3 elsewhere". */
+function peopleAt(groups: ReturnType<typeof byPlace>): string {
+  const parts = groups.slice(0, PLACES_NAMED).map(({ label, count, of }, i) => {
+    if (i > 0) return `${count < of ? `${count} of ${of}` : count} in ${label}`;
+    if (count < of) return `${count} of your ${of} people in ${label}`;
+    return count === 1 ? `1 person in ${label}` : `Your ${count} people in ${label}`;
+  });
+  const elsewhere = groups.slice(PLACES_NAMED).reduce((n, g) => n + g.count, 0);
+  return namesList(elsewhere > 0 ? [...parts, `${elsewhere} elsewhere`] : parts);
+}
+
+/**
+ * The fairness line under the plan. The calls are shared only while nobody
+ * carries much more than anyone else (`sharedSpread`). Otherwise it names who
+ * carries both more than that and more than an even share, and where a new
+ * time would help: one person by name ("Lee carries 6 of 8 late or night
+ * points. Add a time that suits Sydney."), more by place. When that is most
+ * of the team at several places, no one time suits them all, so it names who
+ * carries the fewest instead. Points for a meeting on somebody's day off are
+ * called that, and another day can help as much as another time.
  */
 export function fairnessLine(
   totals: BurdenTotals,
   name: (personId: string) => string,
   place: (personId: string) => string
 ): string {
-  if (totals.total === 0) return "Every meeting falls in everyone's working hours.";
-  const top = [...totals.totals].sort((a, b) => b.points - a.points)[0];
-  if (top && top.points * 2 > totals.total && totals.totals.length > 1) {
-    return `${name(top.personId)} carries ${top.points} of ${totals.total} late or night points. Add a time that suits ${place(top.personId)}.`;
+  const { total, spread } = totals;
+  if (total === 0) return "Every meeting falls in everyone's working hours.";
+  const rows = [...totals.totals].sort((a, b) => b.points - a.points);
+  const most = rows[0].points;
+  const least = rows[rows.length - 1].points;
+  const alone = rows.length === 1;
+  const even = sharedSpread(total, rows.length);
+  const offDay = (some: BurdenTotals["totals"]) => some.some((r) => (r.dayOff ?? 0) > 0);
+  const lateOrNight = offDay(rows) ? "late, night or day-off" : "late or night";
+  if (!alone && spread <= even) {
+    // With nobody at 0 it's shared; with somebody at 0 it isn't, but there's hardly any to share.
+    return least > 0
+      ? `The ${lateOrNight.replace(" or ", " and ")} calls are shared: the most anyone carries is ${most} of ${total} points.`
+      : `There are few ${lateOrNight} calls: the most anyone carries is ${plural(most, "point")}.`;
   }
-  const most = top?.points ?? 0;
-  return `The late and night calls are shared: the most anyone carries is ${most} of ${totals.total} points.`;
+  const heavy = alone
+    ? rows
+    : rows.filter((r) => r.points > least + even && r.points * rows.length > total);
+  const places = byPlace(heavy, rows, place);
+  if (heavy.length * 2 > rows.length && places.length > 1) {
+    const light = rows.filter((r) => r.points <= least + even).reverse();
+    const points = light.reduce((sum, r) => sum + r.points, 0);
+    return `${peopleAt(byPlace(light, rows, place))} ${light.length === 1 ? "carries" : "carry"} the fewest ${lateOrNight} points: ${points} of ${total}. Add a ${offDay(heavy) ? "day or time" : "time outside their hours"} that suits more of the others.`;
+  }
+  const suits = `Add a ${offDay(heavy) ? "day or time" : "time"} that suits ${places
+    .slice(0, PLACES_NAMED)
+    .map((g) => g.label)
+    .join(" or ")}.`;
+  if (heavy.length === 1) {
+    return `${name(heavy[0].personId)} carries ${most} of ${total} ${lateOrNight} points. ${suits}`;
+  }
+  const points = heavy.reduce((sum, r) => sum + r.points, 0);
+  return points === total
+    ? `${peopleAt(places)} carry all ${total} ${lateOrNight} points; nobody else has any. ${suits}`
+    : `${peopleAt(places)} carry ${points} of ${total} ${lateOrNight} points. ${suits}`;
 }

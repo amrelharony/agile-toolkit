@@ -4,7 +4,8 @@
  * (2 of them core); it meets monthly at 12:30 for an hour; 6 topics with
  * votes (one sent from a training plan's open question); 4 sessions with
  * takeaways; and 2 pulses of 7 answers each, the later one with "I've used
- * something from here" down 0.6, so How it's going has a line to show.
+ * something from here" down 1.3, more than who happened to answer explains,
+ * so How it's going has a fall to show.
  *
  * Every id is an example id, so nothing here is ever sent, counted or
  * offered elsewhere, and Clear example takes it all away. Days count back
@@ -136,7 +137,7 @@ export function buildExample(now: Date = new Date()): {
         counts: {
           value: [0, 0, 1, 4, 2],
           voice: [0, 0, 2, 3, 2],
-          use: [0, 2, 3, 1, 1],
+          use: [1, 3, 2, 1, 0],
           people: [0, 0, 1, 3, 3],
           invite: [0, 1, 1, 3, 2],
         },

@@ -11,6 +11,7 @@
  * choice, so nothing saved is ever unplaced).
  */
 
+import { listAnd } from "@/lib/charts/chart-text";
 import { isIsoDate, isoDayNumber } from "@/lib/sprints/calendar";
 import { nudge, snap, type MatrixAxis } from "@/lib/utils/matrix";
 
@@ -231,36 +232,113 @@ export function positionText(s: Pick<Stakeholder, "interest" | "authority">): st
 
 const days = (n: number) => (n === 1 ? "1 day" : `${n} days`);
 
+const blocks = (s: Stakeholder) => s.currentSentiment === "blocker";
+const gap = (s: Stakeholder) => sentimentGap(s) ?? 0;
+
+/** Those short of where you need them: blockers first, then whoever is furthest. */
+const shortOf = (list: readonly Stakeholder[]) =>
+  list
+    .filter((s) => gap(s) > 0)
+    .sort((a, b) => Number(blocks(b)) - Number(blocks(a)) || gap(b) - gap(a));
+
+/** Blockers with no wanted stance: there is no gap to work out until it's set. */
+const unsetBlockers = (list: readonly Stakeholder[]) =>
+  list.filter((s) => blocks(s) && !s.desiredSentiment);
+
+/** How many people one sentence names; the rest are counted. */
+const NAMED = 3;
+const named = (list: readonly Stakeholder[], show: (s: Stakeholder) => string) =>
+  listAnd([
+    ...list.slice(0, NAMED).map(show),
+    ...(list.length > NAMED ? [`${list.length - NAMED} more`] : []),
+  ]);
+const nameAndBlocker = (s: Stakeholder) => `${s.name}${blocks(s) ? " (blocker)" : ""}`;
+
 /**
- * The one sentence over the map: how many of the people you must manage
- * closely are short of where you need them, the most overdue touch, and
- * who isn't placed yet.
+ * The people with high authority and low interest (Keep Satisfied) who need
+ * work, as the sentence's first parts; an empty list with none. They are
+ * quiet until the work touches them, so they are named, blockers first. A
+ * blocker with no wanted stance is named too, asking for it.
+ */
+function quietAuthority(placed: readonly Stakeholder[]): string[] {
+  const quiet = placed.filter((s) => quadrantOf(s) === "keepSatisfied");
+  const short = shortOf(quiet);
+  const unset = unsetBlockers(quiet);
+  const parts: string[] = [];
+  if (short.length === 1) {
+    const [s] = short;
+    parts.push(
+      `${s.name}, ${blocks(s) ? "a blocker " : ""}with high authority and low interest, is ${gapText(gap(s))} of where you need them`
+    );
+  } else if (short.length > 1) {
+    parts.push(
+      `${named(short, nameAndBlocker)} have high authority and low interest, and are short of where you need them`
+    );
+  }
+  if (unset.length > 0) {
+    parts.push(
+      `${named(unset, (s) => s.name)} ${unset.length === 1 ? "is a blocker" : "are blockers"} with high authority and low interest: set how you need them to feel`
+    );
+  }
+  return parts;
+}
+
+/**
+ * The people to manage closely who are short of where you need them: how
+ * many, and any blocker among them by name, since a count alone leaves them
+ * to be found on the map.
+ */
+function closeShort(close: readonly Stakeholder[], short: readonly Stakeholder[]): string[] {
+  const blockers = short.filter(blocks);
+  const who = named(blockers, nameAndBlocker);
+  const first =
+    blockers.length === 0 ? "" : blockers.length === short.length ? `: ${who}` : `, ${who} first`;
+  return [
+    `${short.length} of ${close.length} Manage Closely ${close.length === 1 ? "stakeholder is" : "stakeholders are"} below where you need them${first}`,
+    ...closeUnset(close),
+  ];
+}
+
+/** A blocker to manage closely with no wanted stance is in no count, so it is named with the ask to set one. */
+function closeUnset(close: readonly Stakeholder[]): string[] {
+  const unset = unsetBlockers(close);
+  if (unset.length === 0) return [];
+  return [
+    `${named(unset, (s) => s.name)} ${unset.length === 1 ? "is a blocker" : "are blockers"} with high authority and high interest: set how you need them to feel`,
+  ];
+}
+
+/**
+ * The one sentence over the map: who with high authority and low interest
+ * is short of where you need them, how many of the people you must manage
+ * closely are and which of them block, the most overdue touch, and who isn't
+ * placed yet.
  */
 export function stakeholderVerdict(list: readonly Stakeholder[], today: string): string {
   if (list.length === 0) return "No stakeholders yet.";
   const placed = list.filter(isPlaced);
   const unplaced = list.length - placed.length;
   const close = placed.filter((s) => quadrantOf(s) === "manageClosely");
-  const short = close.filter((s) => (sentimentGap(s) ?? 0) > 0);
+  const short = shortOf(close);
   const overdue = list
     .filter((s) => touchStatus(s, today) === "overdue")
     .sort((a, b) => (daysToTouch(a, today) ?? 0) - (daysToTouch(b, today) ?? 0));
 
-  const parts: string[] = [];
+  const parts: string[] = quietAuthority(placed);
   if (placed.length === 0) {
     parts.push(
       `${list.length === 1 ? "1 stakeholder" : `${list.length} stakeholders`}, none placed on the map yet`
     );
   } else if (close.length > 0 && short.length > 0) {
-    parts.push(
-      `${short.length} of ${close.length} Manage Closely ${close.length === 1 ? "stakeholder is" : "stakeholders are"} below where you need them`
-    );
+    parts.push(...closeShort(close, short));
   } else if (close.length > 0) {
     const rated = close.filter((s) => sentimentGap(s) !== null).length;
+    const unset = closeUnset(close);
     parts.push(
       rated === close.length
-        ? `Every Manage Closely stakeholder is where you need them`
-        : `${close.length} to manage closely; set how you need them to feel to see who needs work`
+        ? `${parts.length > 0 ? "every" : "Every"} Manage Closely stakeholder is where you need them`
+        : `${close.length} to manage closely${unset.length > 0 ? "" : "; set how you need them to feel to see who needs work"}`,
+      ...unset
     );
   } else {
     parts.push(`${placed.length} placed, none to manage closely`);

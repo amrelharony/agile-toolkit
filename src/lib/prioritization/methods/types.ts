@@ -130,7 +130,7 @@ export interface MethodScore {
 
 /** What a score may depend on besides its inputs. */
 export interface EvalContext {
-  /** Today, "YYYY-MM-DD" in the user's time zone (Eisenhower's due dates). */
+  /** Today, "YYYY-MM-DD" in the user's time zone (Eisenhower's due dates, Cost of Delay's). */
   today?: string;
 }
 
@@ -165,6 +165,16 @@ export interface PrioritizationMethod {
   validate(draft: Values, keep?: Values): Validation<Values, string>;
   /** The score of a set of inputs. Pure. */
   evaluate(v: Values, ctx?: EvalContext): MethodScore;
+  /**
+   * The order of a whole list, where two rows alone don't settle it (Cost
+   * of Delay fits other work in before a date that is still far off). Gets
+   * the scored results in `compare` order; returns their indexes in the
+   * order to work them, each with what its place adds to `extra`.
+   */
+  arrange?(
+    results: readonly MethodScore[],
+    today: string
+  ): { index: number; extra?: MethodScore["extra"] }[];
   /**
    * Order of two scored results, negative when `a` goes first (Cost of
    * Delay's urgency lanes). Absent: `sortKey` descending.

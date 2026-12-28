@@ -4,6 +4,8 @@
  */
 
 import type { Release } from "@/lib/stores/workspace-types";
+import type { ReleaseStats } from "@/lib/releases/model";
+import { planMoves } from "@/lib/releases/plans";
 import { NO_VALUE, plural } from "@/lib/charts/chart-text";
 import { isIsoDate, isoDayNumber } from "@/lib/sprints/calendar";
 
@@ -42,6 +44,32 @@ export function shipTiming(shippedDate: string | undefined, plannedDate: string)
   if (d === 0) return "on time";
   if (d < 0) return d === -1 ? "a day early" : `${-d} days early`;
   return d === 1 ? "a day late" : `${d} days late`;
+}
+
+const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
+
+/** "first 1 Dec, moved 3 times", or null for a planned date that never moved. */
+export function movedText(
+  r: Pick<Release, "plannedDate" | "plans" | "shippedDate">,
+  withYear = false
+): string | null {
+  const { first, moves, after } = planMoves(r, r.shippedDate);
+  if (moves === 0) return null;
+  const late =
+    after === 0
+      ? ""
+      : after === moves
+        ? ", after it went out"
+        : `, ${times(after)} after it went out`;
+  return `first ${dayLabel(first, withYear)}, moved ${times(moves)}${late}`;
+}
+
+/** "1 rolled back, 3 needed a hotfix", or "" when nothing that went out failed. */
+export function failedText(stats: Pick<ReleaseStats, "rolledBack" | "fixed">): string {
+  return [
+    ...(stats.rolledBack > 0 ? [`${stats.rolledBack} rolled back`] : []),
+    ...(stats.fixed > 0 ? [`${stats.fixed} needed a hotfix`] : []),
+  ].join(", ");
 }
 
 /** The release's name, or a stand-in for one an agent saved blank. */

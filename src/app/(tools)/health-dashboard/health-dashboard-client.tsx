@@ -22,6 +22,7 @@ import { AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
+import { ImportHistoryButton } from "@/components/work-history/import-history-button";
 import { generateHealthDashboardPrompts } from "@/lib/ai-prompts/health-dashboard";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HEALTH_DASHBOARD_ACTIONS } from "@/lib/history/event-actions";
@@ -276,7 +277,12 @@ export function HealthDashboardClient() {
         <EmptyState
           picture={AMR_TEAM_DASHBOARD}
           icon={LayoutDashboard}
-          action={<LoadExampleButton onLoad={() => setExample(buildExample())} />}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <ImportHistoryButton toolId="health-dashboard" />
+              <LoadExampleButton onLoad={() => setExample(buildExample())} />
+            </div>
+          }
         >
           <p>
             Nothing to show yet. The dashboard reads your sprints, saved health checks, impediments,

@@ -6,7 +6,7 @@
  * Also exports `runFallback` for the SSR / no-Worker code path.
  */
 import { bootstrapCI } from "../analytics/bootstrap";
-import { cusum } from "../analytics/changepoint";
+import { changePoints } from "../analytics/changepoint";
 import { kMeansAuto } from "../analytics/clustering";
 import { runMonteCarlo } from "../analytics/monte-carlo";
 
@@ -45,8 +45,7 @@ function dispatch(task: string, input: unknown): unknown {
       return bootstrapCI(i.series, fn, i.iterations ?? 1000);
     }
     case "changepoint": {
-      const i = input as { series: number[]; k?: number; h?: number };
-      return cusum(i.series, i.k, i.h);
+      return changePoints((input as { series: number[] }).series);
     }
     case "kmeans": {
       const i = input as { points: number[][]; maxK?: number };

@@ -96,6 +96,19 @@ describe("generateKudosPrompts", () => {
     expect(wins).toContain("Pull from a real win above");
   });
 
+  it("doesn't give a sprint nobody committed to as one that promised 0 points", () => {
+    const wins = prompt("kudos-this-weeks-wins", {
+      sprints: [
+        { ...sprint("Sprint 8", "2026-12-17", "completed"), pointsPlanned: 0, pointsCompleted: 13 },
+        sprint("Sprint 9", "2026-12-18", "completed"),
+      ],
+    });
+    expect(wins).toContain("- Sprint 8: 13 pts\n");
+    // One that has a commitment keeps it.
+    expect(wins).toContain("- Sprint 9: 18 of 20 pts\n");
+    expect(wins).not.toContain("of 0");
+  });
+
   it("the impediment prompt lists the titles it asks for, sanitised", () => {
     const text = prompt("kudos-impediment-clear", {
       impediments: [

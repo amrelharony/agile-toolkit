@@ -17,7 +17,6 @@
 
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import { kaplanMeier, type SurvivalCurvePoint } from "@/lib/analytics/survival";
-import { plural } from "@/lib/charts/chart-text";
 import type { Incident, IncidentSeverity, IncidentStatus } from "@/lib/stores/workspace-types";
 
 export const SEVERITIES = ["sev1", "sev2", "sev3", "sev4"] as const;
@@ -87,7 +86,19 @@ export interface RecoveryRow {
   p90: number | null;
 }
 
+export interface UrgentRecovery extends RecoveryRow {
+  /** Incidents at the other two levels, which are left out. */
+  leftOut: number;
+}
+
 export interface RecoverySummary {
+  /**
+   * The headline: SEV-1 and SEV-2 only. SEV-3 waits for business hours and
+   * SEV-4 for the next sprint, so their time says when the team got to them,
+   * not how fast it recovers: six SEV-4s beside five SEV-2s fixed within the
+   * hour made "half recover within" nine days.
+   */
+  urgent: UrgentRecovery;
   all: RecoveryRow;
   /** One for each severity with an incident. */
   rows: (RecoveryRow & { severity: IncidentSeverity })[];
@@ -130,7 +141,9 @@ export function recoverySummary(incidents: readonly Incident[], now: number): Re
     return row.incidents > 0 ? [{ severity, ...row }] : [];
   });
   const { row, curve } = read(recent, now);
-  return { all: row, rows, curve };
+  const urgent = recent.filter((i) => i.severity === "sev1" || i.severity === "sev2");
+  const { row: head } = read(urgent, now);
+  return { urgent: { ...head, leftOut: recent.length - urgent.length }, all: row, rows, curve };
 }
 
 /** "45 min", "2 h 5 min", "3 days 4 h". */
@@ -142,14 +155,17 @@ export function minutesText(min: number): string {
   return h % 24 ? `${d} days ${h % 24} h` : `${d} days`;
 }
 
-/** The typical recovery in words, or why it can't be said yet. */
-export function recoveryText({ incidents, median }: RecoveryRow): string {
-  if (median !== null) {
-    return `Half recover within ${minutesText(median)}, counting any still active.`;
-  }
-  return enoughData(incidents, "distribution")
-    ? "Fewer than half have recovered, so there is no typical time yet."
-    : `${plural(MIN_SAMPLE.distribution - incidents, "more incident")} needed for a typical time.`;
+/** The typical recovery of SEV-1 and SEV-2 in words, or why it can't be said yet. */
+export function urgentText({ incidents, median, leftOut }: UrgentRecovery): string {
+  const more = MIN_SAMPLE.distribution - incidents;
+  const time =
+    median !== null
+      ? `Half of SEV-1 and SEV-2 recover within ${minutesText(median)}, counting any still active.`
+      : enoughData(incidents, "distribution")
+        ? "Fewer than half of SEV-1 and SEV-2 have recovered, so there is no typical time yet."
+        : `${more} more SEV-1 or SEV-2 ${more === 1 ? "incident" : "incidents"} needed for a typical time.`;
+  if (leftOut === 0) return time;
+  return `${time} ${leftOut} at SEV-3 or SEV-4 left out: those can wait.`;
 }
 
 /**

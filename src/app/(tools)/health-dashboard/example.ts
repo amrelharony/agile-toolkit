@@ -29,7 +29,7 @@ const CARD_COLUMNS = { backlog: 5, ready: 5, in_progress: 3, review: 2, done: 99
 
 /**
  * A team two weeks into Sprint 15, so every card has something to say: six
- * pointed sprints (four met their commitment: predictability amber) and one
+ * pointed sprints (four landed near their commitment: predictability amber) and one
  * spike sprint closed without points (left out), two saved health checks
  * (the latest at 75%, up from 63%), three impediments (one critical),
  * two open standup blockers this week (one already raised as an
@@ -50,7 +50,7 @@ export function buildExample(now: Date = new Date()): DashboardExample {
 
   // Two-week sprints back from the one in progress (started 9 days ago).
   const planned = [20, 22, 24, 24, 26, 25];
-  const done = [19, 23, 17, 24, 25, 18];
+  const done = [19, 23, 15, 24, 25, 16];
   const sprints: Sprint[] = planned.map((p, i) => {
     const start = 9 + 14 * (7 - i);
     return {

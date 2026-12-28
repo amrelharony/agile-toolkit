@@ -47,6 +47,7 @@ describe("tool.incident_commander — registration", () => {
       "assign_role",
       "add_timeline_entry",
       "remove_incident",
+      "set_severity",
     ]) {
       expect(registry.get(`tool.incident_commander.${verb}`)?.category).toBe("write");
       expect(registry.get(`tool.incident_commander.${verb}`)?.mcpHandler).toBeTypeOf("function");
@@ -134,6 +135,47 @@ describe("tool.incident_commander — lifecycle", () => {
     expect(rmBad.removed).toBe(false);
     r = await list();
     expect(r.total).toBe(0);
+  });
+});
+
+describe("tool.incident_commander: severity", () => {
+  beforeEach(() => useWorkspaceStore.setState({ incidentCommanders: [] }));
+  const saved = () => useWorkspaceStore.getState().incidentCommanders![0].incidents[0];
+
+  it("moves the level with a line on the timeline, also once it's resolved", async () => {
+    const { id } = (await call("open_incident", { title: "Checkout slow", severity: "sev3" })) as {
+      id: string;
+    };
+    expect(await call("set_severity", { incidentId: id, severity: "sev1" })).toEqual({
+      updated: true,
+    });
+    await call("set_status", { incidentId: id, status: "resolved" });
+    const { resolvedAt } = saved();
+    await call("set_severity", { incidentId: id, severity: "sev2" });
+    expect(saved()).toMatchObject({ severity: "sev2", status: "resolved", resolvedAt });
+    expect(saved().timeline.map((e) => `${e.author}: ${e.text}`)).toEqual([
+      "agent: Severity changed from SEV-3 to SEV-1.",
+      "agent: Status set to resolved.",
+      "agent: Severity changed from SEV-1 to SEV-2.",
+    ]);
+    expect((await list()).bySeverity).toEqual({ sev1: 0, sev2: 1, sev3: 0, sev4: 0 });
+  });
+
+  it("changes nothing at the same level, and says so for an incident it can't find", async () => {
+    const { id } = (await call("open_incident", { title: "X", severity: "sev3" })) as {
+      id: string;
+    };
+    await call("set_severity", { incidentId: id, severity: "sev3" });
+    expect(saved().timeline).toEqual([]);
+    expect(await call("set_severity", { incidentId: "nope", severity: "sev1" })).toEqual({
+      updated: false,
+    });
+  });
+
+  it("tells an agent who is affected at each level before it picks one", () => {
+    const text = registry.get("tool.incident_commander.open_incident")!.description;
+    expect(text).toContain("sev1 most people can't use the product, or data is exposed");
+    expect(text).toContain("sev4 nobody outside the team has noticed");
   });
 });
 

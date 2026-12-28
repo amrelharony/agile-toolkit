@@ -115,6 +115,13 @@ export interface AssessmentInstrument {
   bands?: readonly AssessmentBand[];
   /** Also show the mean of the dimensions. */
   overall?: boolean;
+  /**
+   * From the band that starts here up, every statement of a dimension must
+   * hold too, give or take one person's step: a mean that one weak statement
+   * hides in reads in the band below (Fluency zones, where a zone needs all
+   * of its skills).
+   */
+  everyItem?: number;
   scoring: AssessmentScoring;
   /**
    * The fewest answers before anything shows: 1 for a self check; at least

@@ -16,7 +16,8 @@
  *
  *   1. list_state                — totals + byFeature/byModel rollups in one
  *                                  round-trip ("what are we spending and
- *                                  where?").
+ *                                  where?"), for all time and for the last
+ *                                  30 days.
  *   2. compute_monthly_projection — pure: linear month-end forecast from
  *                                  spend-so-far + days-elapsed, optionally
  *                                  vs a budget. No persistence — lets the
@@ -36,6 +37,16 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import type { TokenSpend } from "@/lib/stores/workspace-types";
 import { isIsoDate, isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
+import { isCostUnknown } from "@/lib/token-cost/spend";
+import {
+  fewDaysWithSpend,
+  isOverBudget,
+  projectSpend,
+  recentDailySpend,
+  rowsInWindow,
+  WINDOW_DAYS,
+  windowStart,
+} from "@/lib/token-cost/window";
 import { todayLocalISO } from "@/lib/utils/formatters";
 
 const KIND_TOKEN_SPEND = "workspace:tokenSpend";
@@ -51,15 +62,28 @@ const round4 = (n: number) => Math.round(n * 10000) / 10000;
 function rollup(items: TokenSpend[], key: "feature" | "model") {
   const acc = new Map<
     string,
-    { costUsd: number; inputTokens: number; outputTokens: number; entries: number }
+    {
+      costUsd: number;
+      inputTokens: number;
+      outputTokens: number;
+      entries: number;
+      unknownCostEntries: number;
+    }
   >();
   for (const it of items) {
     const k = it[key];
-    const cur = acc.get(k) ?? { costUsd: 0, inputTokens: 0, outputTokens: 0, entries: 0 };
+    const cur = acc.get(k) ?? {
+      costUsd: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      entries: 0,
+      unknownCostEntries: 0,
+    };
     cur.costUsd += it.costUsd;
     cur.inputTokens += it.inputTokens;
     cur.outputTokens += it.outputTokens;
     cur.entries += 1;
+    if (isCostUnknown(it)) cur.unknownCostEntries += 1;
     acc.set(k, cur);
   }
   return Array.from(acc.entries())
@@ -79,10 +103,36 @@ function summarize(items: TokenSpend[]) {
   return {
     totalEntries: items.length,
     totalCostUsd: round4(totalCostUsd),
+    unknownCostEntries: items.filter(isCostUnknown).length,
     totalInputTokens,
     totalOutputTokens,
     byFeature: rollup(items, "feature"),
     byModel: rollup(items, "model"),
+  };
+}
+
+/** The server's day: an MCP agent has no locale, so listing and logging both use it. */
+const todayUTC = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * The state for an agent: all time, and the last 30 days with the page's own
+ * projection. The monthly budget isn't here: it lives in the page's settings
+ * in the browser, not in the workspace.
+ */
+function spendState(items: TokenSpend[], today: string) {
+  const { daysCounted, projectedUsd } = projectSpend(items, today);
+  const recent = recentDailySpend(items, today);
+  return {
+    ...summarize(items),
+    last30Days: {
+      from: windowStart(WINDOW_DAYS, today),
+      to: today,
+      daysCounted,
+      fewDaysWithSpend: fewDaysWithSpend(items, today),
+      projectedNext30DaysUsd: round4(projectedUsd),
+      last7DaysPerDayUsd: recent === null ? null : round4(recent),
+      ...summarize(rowsInWindow(items, WINDOW_DAYS, today)),
+    },
   };
 }
 
@@ -93,12 +143,12 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise token spend. Returns {totalEntries, totalCostUsd, totalInputTokens, totalOutputTokens, byFeature: {name, costUsd, inputTokens, outputTokens, entries}[], byModel: same[]}. byFeature/byModel are sorted by cost descending.",
+    "Summarise token spend over all time and for the last 30 days, as a monthly budget covers. Returns {totalEntries, totalCostUsd, unknownCostEntries, totalInputTokens, totalOutputTokens, byFeature: {name, costUsd, inputTokens, outputTokens, entries, unknownCostEntries}[], byModel: same[], last30Days: {from, to, daysCounted, fewDaysWithSpend, projectedNext30DaysUsd, last7DaysPerDayUsd, and those days' totals}}. projectedNext30DaysUsd averages only the last daysCounted days, from the day the present use began. fewDaysWithSpend: 1 or 2 when a new log's cost is mostly from that many days, else null; that can be a bill, so give the projection and those days' totalCostUsd, and call the budget exceeded only if that total is. byFeature/byModel are sorted by cost. unknownCostEntries counts runs whose cost isn't known; costUsd leaves them out: say how many, never call them free. last7DaysPerDayUsd is null when a week makes no daily rate. The budget is only on the page: ask for it, then compare projectedNext30DaysUsd.",
   paramsSchema: z.object({}),
-  handler: async () => summarize(ws().tokenSpend ?? []),
+  handler: async () => spendState(ws().tokenSpend ?? [], todayLocalISO()),
   mcpHandler: async (_params, ctx) => {
     const items = await serverListEntities<TokenSpend>(ctx.userId, KIND_TOKEN_SPEND);
-    return summarize(items);
+    return spendState(items, todayUTC());
   },
 });
 
@@ -113,7 +163,7 @@ registry.register({
   name: "compute_monthly_projection",
   category: "read",
   description:
-    "Linear month-end cost projection from spend-so-far. Given spentUsd over daysElapsed, returns {dailyRateUsd, projectedMonthEndUsd}. When monthlyBudgetUsd is supplied, also returns {pctOfBudget (0..1+), overBudget}. daysInMonth defaults to 30. Pure — no persistence.",
+    "Linear month-end cost projection from spend-so-far. Given spentUsd over daysElapsed, returns {dailyRateUsd, projectedMonthEndUsd}. When monthlyBudgetUsd is supplied, also returns {pctOfBudget (0..1+), overBudget}. daysInMonth defaults to 30. For the logged spend, list_state's last30Days.projectedNext30DaysUsd already is the page's own projection: to hold it against a budget, pass it as spentUsd with daysElapsed 30; when last30Days.fewDaysWithSpend is 1 or 2, pass last30Days.totalCostUsd instead, as that spend can be a bill. Pure — no persistence.",
   paramsSchema: z.object({
     spentUsd: z.number().min(0),
     daysElapsed: z.number().positive().describe("Days of spend so far in the period (> 0)."),
@@ -131,7 +181,7 @@ registry.register({
     return {
       ...base,
       pctOfBudget: round4(projectedMonthEndUsd / params.monthlyBudgetUsd),
-      overBudget: projectedMonthEndUsd > params.monthlyBudgetUsd,
+      overBudget: isOverBudget(projectedMonthEndUsd, params.monthlyBudgetUsd),
     };
   },
   // No mcpHandler — pure compute runs identically on server and client.
@@ -178,8 +228,8 @@ registry.register({
     return { added: true, id: entry.id };
   },
   mcpHandler: async (params, ctx) => {
-    // The server's (UTC) day: an MCP agent has no locale. Its own may be a day on.
-    const today = new Date().toISOString().slice(0, 10);
+    // The agent's own day may be one on from the server's.
+    const today = todayUTC();
     const latest = isoFromDayNumber((isoDayNumber(today) as number) + 1);
     if (params.date && params.date > latest) return FUTURE;
     const entry: TokenSpend = {

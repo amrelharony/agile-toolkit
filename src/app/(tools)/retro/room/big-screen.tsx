@@ -12,6 +12,7 @@
 import { useMemo, useRef } from "react";
 import type { RoomTimer } from "@/lib/realtime/room-timer";
 import type { TimedBoard } from "@/lib/retro/board-timer";
+import { votesWithGroup } from "@/lib/retro/cards";
 import { isLeanCoffee, topicsByVotes } from "@/lib/retro/lean-coffee";
 import { PHASES, type BoardState, type RetroCard } from "../types";
 import type { RoomPoll } from "./protocol";
@@ -98,10 +99,15 @@ export function RetroBigScreenRound({
     n: board.cards.filter((c) => c.columnKey === col.key && c.groupedWith === null).length,
   }));
   const later = board.phase === "discuss" || board.phase === "actions";
-  // A Lean Coffee's topics count their groups' votes, as its runner orders them.
+  // Each card with its group's votes, as the board ranks them; a Lean Coffee's
+  // topics, as its runner orders them.
+  const votesOf = votesWithGroup(board.cards);
   const ranked: Pick<RetroCard, "id" | "text" | "votes">[] = isLeanCoffee(board)
     ? topicsByVotes(board.cards)
-    : board.cards.filter((c) => c.groupedWith === null).sort((a, b) => b.votes - a.votes);
+    : board.cards
+        .filter((c) => c.groupedWith === null)
+        .map((c) => ({ id: c.id, text: c.text, votes: votesOf(c) }))
+        .sort((a, b) => b.votes - a.votes);
   const top = later ? ranked.slice(0, TOP_CARDS) : [];
   return (
     <div className="space-y-5">

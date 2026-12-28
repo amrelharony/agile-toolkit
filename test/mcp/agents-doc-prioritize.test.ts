@@ -35,7 +35,7 @@ import { VE_HIGH_EFFORT_FROM, VE_HIGH_VALUE_FROM } from "@/lib/prioritization/me
 import { URGENT_WITHIN_DAYS } from "@/lib/prioritization/methods/eisenhower";
 import { KANO_MIN_RESPONSES } from "@/lib/prioritization/methods/kano";
 import { FIBONACCI_VALUES } from "@/lib/prioritization/methods/fibonacci";
-import { TIE_MARGIN } from "@/lib/weighted/model";
+import { tieMargin } from "@/lib/weighted/model";
 import { BUY_A_FEATURE_ID, DEFAULT_WEIGHTED_MATRIX_ID } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { exampleId } from "@/lib/utils/example-id";
@@ -236,7 +236,9 @@ describe("MCP-AGENTS.md: the Prioritize & decide rules", () => {
     expect(EIS).toContain(`due within ${URGENT_WITHIN_DAYS} days, overdue included`);
     expect(KANO).toContain(`from ${KANO_MIN_RESPONSES} answers`);
     expect(BAF).toContain(`id \`${BUY_A_FEATURE_ID}\``);
-    expect(WEIGHTED).toContain(`within ${Math.round(TIE_MARGIN * 100)}% of the leader`);
+    // The margin is what a point of doubt on every score adds up to: 3 and 4 make 5.
+    expect(WEIGHTED).toContain("the square root of the summed squared weights");
+    expect(tieMargin([{ weight: 3 }, { weight: 4 }])).toBe(5);
     expect(WEIGHTED).toContain(`\`${DEFAULT_WEIGHTED_MATRIX_ID}\``);
   });
 

@@ -13,6 +13,7 @@ import {
   sprintCalendar,
   type CalendarAction,
 } from "@/lib/sprints/ics";
+import { hasSyntheticDates } from "@/lib/sprints/series";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
 import { exportToICS } from "@/lib/utils/export";
 
@@ -125,6 +126,18 @@ export function AddToCalendar({
               <>
                 {sprint.name} was cancelled, so it has no ceremonies to add. Create a new sprint in
                 the {newSprintLink}.
+              </>
+            )
+          ) : ceremonies === 0 && !hasSyntheticDates(sprint) ? (
+            place === "cockpit" ? (
+              <>
+                The team is off all through {sprint.name}, so it has no ceremonies to add. Change
+                its dates under Edit details, or the team&rsquo;s holidays above.
+              </>
+            ) : (
+              <>
+                The team is off all through {sprint.name}, so it has no ceremonies to add. Change
+                the holidays above, or its dates in the {thisSprintLink}.
               </>
             )
           ) : ceremonies === 0 ? (

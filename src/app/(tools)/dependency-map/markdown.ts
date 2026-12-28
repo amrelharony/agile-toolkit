@@ -1,8 +1,8 @@
 import type { DependencyMap, ISODateString } from "@/lib/stores/workspace-types";
 import { DEPENDENCY_STATUS_LABEL, edgeStatus, isOverdue } from "@/lib/dependencies/edges";
 import { dayLabel } from "./format";
-import { cleanEdges, criticalPath, detectCycles } from "./graph";
-import { dependencyVerdict } from "./verdict";
+import { cleanEdges, dateClashes, detectCycles, longestChain } from "./graph";
+import { clashText, dependencyVerdict, lastDueText } from "./verdict";
 
 type Graph = Pick<DependencyMap, "nodes" | "edges">;
 
@@ -16,8 +16,8 @@ function md(v: unknown): string {
 
 /**
  * The map as Markdown for a release thread or a PI sync: the verdict, every
- * dependency with its status, owner and due date, the critical path in
- * delivery order, any circular waits, and the nodes.
+ * dependency with its status, owner and due date, the dates to check, the
+ * longest chain in delivery order, any circular waits, and the nodes.
  */
 export function toMarkdown(map: Graph, today: ISODateString): string {
   const title = `# Dependency Map — ${dayLabel(today, true)}`;
@@ -44,6 +44,16 @@ export function toMarkdown(map: Graph, today: ISODateString): string {
     );
   }
 
+  const clashes = dateClashes(edges);
+  if (clashes.length > 0) {
+    lines.push(
+      "## Dates to check",
+      "",
+      ...clashes.map((c) => `- ${md(clashText(map, c, true))}`),
+      ""
+    );
+  }
+
   const cycles = detectCycles(map.nodes, edges);
   if (cycles.length > 0) {
     lines.push(
@@ -51,14 +61,14 @@ export function toMarkdown(map: Graph, today: ISODateString): string {
       "",
       ...cycles.map((c) => `- ${c.map(label).map(md).join(" → ")}`),
       "",
-      "No critical path while a circular wait exists.",
+      "No longest chain while a circular wait exists.",
       ""
     );
   } else {
-    const path = criticalPath(map.nodes, edges, today);
+    const path = longestChain(map.nodes, edges, today);
     if (path.steps.length > 0) {
       lines.push(
-        `## Critical path (${path.steps.length} ${path.steps.length === 1 ? "link" : "links"})`,
+        `## Longest chain (${path.steps.length} ${path.steps.length === 1 ? "link" : "links"})`,
         "",
         ...path.steps.map((s, i) => {
           const flags = [
@@ -71,6 +81,8 @@ export function toMarkdown(map: Graph, today: ISODateString): string {
             flags.length ? ` (${flags.join(", ")})` : ""
           }`;
         }),
+        "",
+        md(lastDueText(map, edges, today)),
         ""
       );
     }

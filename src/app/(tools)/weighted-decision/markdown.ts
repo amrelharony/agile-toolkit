@@ -12,6 +12,7 @@ import {
   matrixTitle,
   sensitivityText,
   sharePercents,
+  tieText,
   type MatrixResult,
 } from "@/lib/weighted/model";
 import type { ChartTable } from "@/lib/charts/chart-text";
@@ -84,7 +85,7 @@ export function matrixToMarkdown(
   }
 
   const notes: string[] = [];
-  if (r.tie) notes.push("- Too close to call: the top totals are within 5% of each other.");
+  if (r.tie) notes.push(`- Too close to call: ${tieText(r)}.`);
   for (const f of r.sensitivity) notes.push(`- ${sensitivityText(f)}`);
   if (notes.length > 0) out.push("## Sensitivity", "", ...notes, "");
   if (sentLabel) out.push(sentLabel, "");

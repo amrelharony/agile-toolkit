@@ -24,10 +24,12 @@ import { dayLabel, plural, uniqueNames } from "@/lib/community/model";
 import { COMMUNITY_OF_PRACTICE_ACTIONS } from "@/lib/history/event-actions";
 import {
   COMMUNITY_PULSE_QUESTIONS,
+  PULSE_DROP,
   PULSE_MIN_N,
   orderedPulses,
   pulseLines,
   pulseMoves,
+  type PulseMove,
 } from "@/lib/community/pulse";
 import { COMMUNITY_PULSE_LINE } from "@/lib/site/community-disclosure";
 import {
@@ -52,6 +54,12 @@ const PulseRoom = dynamic(
 
 const signed = (n: number) => (n > 0 ? `up ${n}` : n < 0 ? `down ${Math.abs(n)}` : "no change");
 
+/** How a statement moved. One big enough to notice says when who answered can explain it. */
+const moveText = (m: PulseMove) =>
+  `${signed(m.change)} since the pulse before${
+    Math.abs(m.change) >= PULSE_DROP && !m.clear ? ", which can be who answered" : ""
+  }`;
+
 /** A pulse's heading: its day, how many answered, and "counted" for count entry. */
 const pulseLabel = (p: CommunityPulse) =>
   `${dayLabel(p.at)}, ${plural(p.responses, "answer")}${p.source === "count" ? ", counted" : ""}`;
@@ -60,16 +68,19 @@ function PastPulse({
   pulse,
   name,
   earlier,
+  members,
   onDelete,
 }: {
   pulse: CommunityPulse;
   /** The pulse in its delete's name, its own in the list (two may share a day). */
   name: string;
   earlier: CommunityPulse | undefined;
+  /** How many members the community has. */
+  members: number;
   onDelete: () => void;
 }) {
   const lines = pulseLines(pulse);
-  const moves = earlier ? pulseMoves(earlier, pulse) : null;
+  const moves = earlier ? pulseMoves(earlier, pulse, members) : null;
   return (
     <li className="space-y-2 p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -89,7 +100,7 @@ function PastPulse({
               <span className="text-sub">
                 {q.mean === null
                   ? `Held back: fewer than ${PULSE_MIN_N} answers`
-                  : `${q.mean} of 5${move ? `, ${signed(move.change)} since the pulse before` : ""}`}
+                  : `${q.mean} of 5${move ? `, ${moveText(move)}` : ""}`}
               </span>
             </li>
           );
@@ -206,6 +217,7 @@ export function PulsePanel({
                 pulse={p}
                 name={names[i]}
                 earlier={pulses[i + 1]}
+                members={c.members?.length ?? 0}
                 onDelete={() => remove(p)}
               />
             ))}

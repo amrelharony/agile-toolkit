@@ -1,51 +1,69 @@
 /**
- * The extras behind "Advanced analysis": a second estimate of the 85%
- * forecast by resampling the velocities (a bootstrap), and a change-point
- * check on the velocity series (CUSUM). Each needs more history than the
- * forecast itself, so each says when it can't run yet.
+ * The extras behind "Advanced analysis": how far the 85% answer moves on
+ * other histories like this one, and whether the pace changed along the way.
  */
 
-import { bootstrapQuantile } from "@/lib/analytics/bootstrap";
-import { hasRecentChangepoint } from "@/lib/analytics/changepoint";
+import { lastChange, type Changepoint } from "@/lib/analytics/changepoint";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
+import { createRng } from "@/lib/utils/random";
+import { simulateRelease, type SimulationOptions } from "@/lib/sprints/release-forecast";
 
-export interface CrossCheck {
-  /** Sprints at the slow-sprint (15th percentile) velocity: comparable to the Monte Carlo P85. */
-  point: number;
-  /** The same with the bootstrap's fast and slow bounds. */
-  optimistic: number;
-  /**
-   * Null when the slow bound is 0: resamples heavy in a 0-point sprint
-   * deliver nothing, so there is no upper bound to give. (Dividing by a
-   * clamped 0.01 turned that into "scope × 100 sprints".)
-   */
-  pessimistic: number | null;
+const HISTORIES = 200;
+const RUNS = 500;
+/** Draws each history gets, about: a release of 100 sprints takes fewer runs. */
+const DRAWS = 10_000;
+
+export interface P85Range {
+  /** Sprints, 8 times in 10 between the two; null when it doesn't finish. */
+  low: number | null;
+  high: number | null;
 }
 
 /**
- * Scope ÷ the 15th-percentile velocity, with the bootstrap's bounds. Null
- * below `MIN_SAMPLE.distribution` velocities, and when the slow tail is 0
- * (a sprint that delivered nothing has no sprint count to divide into).
+ * How much the 85% answer rests on the sprints that happen to be on file: the
+ * forecast made again from 200 histories drawn from this one (the bootstrap),
+ * and the middle 80% of what they answer.
+ *
+ * It replaced dividing the scope by the 15th-percentile velocity. That reads
+ * every sprint as a slow one, so it wasn't the same quantity: for 400 points
+ * at 12, 28, 20, 9, 31, 22, 18, 25 it said 33 sprints (20 to 45) beside a
+ * simulated 21, and called that a cross-check. This says 19 to 25.
  */
-export function bootstrapCrossCheck(scope: number, samples: readonly number[]): CrossCheck | null {
-  if (!(scope > 0) || !enoughData(samples.length, MIN_SAMPLE.distribution)) return null;
-  const ci = bootstrapQuantile([...samples], 0.15);
-  if (![ci.point, ci.lower, ci.upper].every(Number.isFinite) || ci.point <= 0) return null;
-  // A higher velocity bound means fewer sprints, so the bounds swap.
-  return {
-    point: Math.ceil(scope / ci.point),
-    optimistic: Math.ceil(scope / Math.max(ci.upper, ci.point)),
-    pessimistic: ci.lower > 0 ? Math.ceil(scope / ci.lower) : null,
+export function p85Range(
+  scope: number,
+  samples: readonly number[],
+  /** How much of a full sprint each one ahead is, and how often each past one is drawn. */
+  { shares, weights }: Pick<SimulationOptions, "shares" | "weights"> = {}
+): P85Range | null {
+  const total = samples.reduce((a, b) => a + b, 0);
+  if (!(scope > 0) || !(total > 0) || !enoughData(samples.length, "forecast")) return null;
+  const rng = createRng("release-planner:p85-range");
+  const sprints = Math.max(1, scope / (total / samples.length));
+  const iterations = Math.max(100, Math.min(RUNS, Math.round(DRAWS / sprints)));
+  const answers = Array.from({ length: HISTORIES }, (_, h) => {
+    const drawn = samples.map(() => Math.floor(rng() * samples.length));
+    const history = drawn.map((i) => samples[i]);
+    return (
+      simulateRelease(scope, history, {
+        iterations,
+        seed: h + 1,
+        shares,
+        weights: weights && drawn.map((i) => weights[i]),
+      })?.p85 ?? Infinity
+    );
+  }).sort((a, b) => a - b);
+  const at = (share: number) => {
+    const v = answers[Math.round(share * (HISTORIES - 1))];
+    return Number.isFinite(v) ? v : null;
   };
+  return { low: at(0.1), high: at(0.9) };
 }
 
 /**
- * Whether the velocity shifted within the last three sprints, so the
- * sample mixes an old pace with a new one. Null below
- * `MIN_SAMPLE.changePoint` velocities: on fewer, one odd sprint reads as a
- * shift.
+ * The latest lasting change in the numbers replayed, so the forecast mixes an
+ * old pace with a new one; null when none shows, undefined below
+ * `MIN_SAMPLE.changePoint` of them.
  */
-export function recentShift(samples: readonly number[]): boolean | null {
-  if (!enoughData(samples.length, MIN_SAMPLE.changePoint)) return null;
-  return hasRecentChangepoint([...samples], 3);
+export function paceChange(samples: readonly number[]): Changepoint | null | undefined {
+  return enoughData(samples.length, MIN_SAMPLE.changePoint) ? lastChange(samples) : undefined;
 }

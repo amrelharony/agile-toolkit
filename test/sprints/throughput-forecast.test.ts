@@ -57,6 +57,24 @@ describe("weeklyThroughput", () => {
     expect(weeks[weeks.length - 1]).toEqual({ label: "2026-W45", value: 1 });
   });
 
+  it("leaves out a week the team mostly had off, whatever was finished in it", () => {
+    // Off from Monday 26 October to Tuesday 3 November: all of W44, two days of W45.
+    const calendar = {
+      workingDays: [1, 2, 3, 4, 5],
+      holidays: ["26", "27", "28", "29", "30"].map((d) => `2026-10-${d}`).concat("2026-11-03"),
+    };
+    const list = done("2026-10-13", "2026-10-20", "2026-11-05");
+    const labels = (finished: typeof list, window = 12) =>
+      weeklyThroughput(finished, TODAY, window, calendar).map((w) => `${w.label} ${w.value}`);
+    expect(labels(list)).toEqual(["2026-W42 1", "2026-W43 1", "2026-W45 1"]);
+    // The window still holds that many weeks, one further back.
+    expect(labels(list, 2)).toEqual(["2026-W43 1", "2026-W45 1"]);
+    // A card closed by whoever was on duty would read as the week's pace.
+    expect(labels([...list, ...done("2026-10-28")])).toEqual(labels(list));
+    // Without a calendar it is a quiet week, as before.
+    expect(weeklyThroughput(list, TODAY)).toHaveLength(4);
+  });
+
   it("is empty without a finish before this week", () => {
     expect(weeklyThroughput(done("2026-11-10"), TODAY)).toEqual([]);
     expect(weeklyThroughput([], TODAY)).toEqual([]);
@@ -82,10 +100,12 @@ describe("typed weekly counts", () => {
 
 describe("dates", () => {
   it("counts whole weeks to a target and dates a week's end", () => {
+    // Four weeks from Monday 16 November end on Friday 11 December.
     expect(weeksUntil("2026-11-16", "2026-12-14")).toBe(4);
-    expect(weeksUntil("2026-11-16", "2026-12-13")).toBe(3);
+    expect(weeksUntil("2026-11-16", "2026-12-11")).toBe(4);
+    expect(weeksUntil("2026-11-16", "2026-12-10")).toBe(3);
     expect(weeksUntil("2026-11-16", "2026-11-10")).toBe(0);
-    expect(weekEnd("2026-11-16", 3)).toBe("2026-12-07");
+    expect(weekEnd("2026-11-16", 3)).toBe("2026-12-04");
     expect(perWeekText(1)).toBe("1 item a week");
     expect(perWeekText(4.25)).toBe("4.3 items a week");
   });
@@ -163,7 +183,7 @@ describe("throughputForecast", () => {
   });
 
   it("has no by-date answer when no whole week fits", () => {
-    const f = throughputForecast({ samples: SAMPLES, start: "2026-11-16", target: "2026-11-20" });
+    const f = throughputForecast({ samples: SAMPLES, start: "2026-11-16", target: "2026-11-19" });
     expect(f.howMany).toBeNull();
   });
 
@@ -205,7 +225,7 @@ describe("throughputForecast", () => {
       ["Nothing in it", 26, 7, false],
     ]);
     expect(cut.above).toBe(2);
-    expect(cut.rows[1].p85Date).toBe("2026-12-21");
+    expect(cut.rows[1].p85Date).toBe("2026-12-18");
   });
 
   it("keeps a row, with its id, for a feature with nothing left at the top of the list", () => {
@@ -225,7 +245,7 @@ describe("throughputForecast", () => {
       ["fB", 10, 10, 3, true],
       ["fC", 0, 10, 3, true],
     ]);
-    expect(cut.rows[1].p85Date).toBe("2026-12-07");
+    expect(cut.rows[1].p85Date).toBe("2026-12-04");
     expect(cut.above).toBe(3);
   });
 

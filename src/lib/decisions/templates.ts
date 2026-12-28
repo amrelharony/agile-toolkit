@@ -100,6 +100,7 @@ export const SINGLE_ROLES: ReadonlySet<DecisionRole> = new Set(
 export const DECISION_STATUS_LABEL: Readonly<Record<DecisionStatus, string>> = {
   proposed: "Proposed",
   accepted: "Accepted",
+  rejected: "Rejected",
   deprecated: "Deprecated",
   superseded: "Superseded",
 };

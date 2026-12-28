@@ -8,11 +8,14 @@
  *   the debrief anyway".
  * - `debriefOf`: per competency, each interviewer's mean, the panel mean
  *   (the mean of the interviewers' means, so each counts once), the spread
- *   ("Talk about this first" at 2 points or more apart) and the evidence
- *   notes; and the weighted evidence over the competencies scored.
+ *   ("Talk about this first" at more than a point apart, the furthest apart
+ *   first) and the evidence notes; and the weighted evidence over the
+ *   competencies scored.
  * - `compareRows`: the candidates of a plan whose debrief has opened or who
- *   have a decision, with the panel mean per competency and the weighted
- *   evidence. Never a rank: the page sorts only when a column is clicked.
+ *   have a decision, with the panel mean per competency, the weighted
+ *   evidence, whether it rests on much less of the plan than another row's,
+ *   and the low scores on what matters most that it averages away. Never a
+ *   rank: the page sorts only when a column is clicked.
  *
  * Only submitted scorecards count, on a stage the plan still has, and only
  * scores of questions the plan still has; "Not asked" is no score. Pure and
@@ -29,8 +32,19 @@ import {
   type HiringScorecard,
 } from "./model";
 
-/** How far apart (in points) interviewers' means are before the panel should talk about it first. */
-export const SPREAD_TO_TALK = 2;
+/**
+ * How far apart (in points) interviewers' means may be before the panel
+ * should talk about it first: one point, the limit the US Interior
+ * Department's assessment practices guide sets for raters (on a scale of
+ * five). It was 2, which fits single scores; means over two or three
+ * questions are hardly ever that far apart, so nearly nothing was marked.
+ */
+export const SPREAD_TO_TALK = 1;
+/**
+ * With three interviewers or more some pair is often that far apart: only
+ * the widest this many are marked, and any as far apart as the last of them.
+ */
+export const MARKED_AT_MOST = 2;
 
 export interface DebriefGate {
   /** Whether everyone on the stages the candidate went through has submitted. */
@@ -104,6 +118,10 @@ export interface CompetencyDebrief {
   panel: number | null;
   /** The highest interviewer mean minus the lowest, to millionths of a point (0 with fewer than two). */
   spread: number;
+  /**
+   * More than SPREAD_TO_TALK apart; with three interviewers or more, only the
+   * MARKED_AT_MOST widest and any as far apart as they are.
+   */
   talkFirst: boolean;
   notes: EvidenceNote[];
 }
@@ -118,7 +136,7 @@ export interface WeightedEvidence {
 }
 
 export interface Debrief {
-  /** "Talk about this first" ones first (furthest apart first), then the plan's order. */
+  /** The furthest apart first, then the plan's order. */
   competencies: CompetencyDebrief[];
   weighted: WeightedEvidence;
 }
@@ -127,8 +145,8 @@ const mean = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0) / xs.lengt
 
 /**
  * A spread rounded to millionths of a point, so floating-point error never
- * moves it across SPREAD_TO_TALK (11/3 − 5/3 is 1.9999999999999998 in
- * JavaScript, though the page shows 3.7 and 1.7) or reorders two equal ones.
+ * moves it across SPREAD_TO_TALK (7/3 − 4/3 is 1.0000000000000002 in
+ * JavaScript, though the page shows 2.3 and 1.3) or reorders two equal ones.
  */
 const points = (n: number) => Math.round(n * 1e6) / 1e6;
 
@@ -207,18 +225,23 @@ export function debriefOf(c: HiringCandidate, plan: HiringPlan): Debrief {
         interviewers,
         panel: means.length > 0 ? mean(means) : null,
         spread,
-        talkFirst: means.length >= 2 && spread >= SPREAD_TO_TALK,
+        talkFirst: false,
         notes: notes.sort((a, b) => a.number - b.number),
       } satisfies CompetencyDebrief,
     };
   });
-  const ordered = [...rows]
-    .sort((a, b) => {
-      if (a.row.talkFirst !== b.row.talkFirst) return a.row.talkFirst ? -1 : 1;
-      if (a.row.talkFirst && a.row.spread !== b.row.spread) return b.row.spread - a.row.spread;
-      return a.order - b.order;
+  const most = Math.max(0, ...rows.map((r) => r.row.interviewers.length));
+  const marks = most > 2 ? MARKED_AT_MOST : rows.length;
+  const widest = [...rows].sort((a, b) => b.row.spread - a.row.spread || a.order - b.order);
+  // By the number the page shows, so of two "2.0 points apart" not just one is marked.
+  const least = widest[Math.min(marks, widest.length) - 1]?.row.spread ?? 0;
+  const ordered = widest.map(
+    ({ row }): CompetencyDebrief => ({
+      ...row,
+      talkFirst:
+        row.spread > SPREAD_TO_TALK && Number(meanText(row.spread)) >= Number(meanText(least)),
     })
-    .map((r) => r.row);
+  );
   return {
     competencies: ordered,
     weighted: weightedEvidence(ordered, plan.competencies.length),
@@ -228,11 +251,43 @@ export function debriefOf(c: HiringCandidate, plan: HiringPlan): Debrief {
 /** A mean as the debrief shows it: one decimal ("2.5"). */
 export const meanText = (n: number): string => n.toFixed(1);
 
+/**
+ * What the debrief says beside a competency a point or more apart that isn't
+ * marked to talk about first; "" for the rest. A 2 and a 3 are one step on
+ * the scale and still two views of the candidate, so it names them. A mean
+ * halfway between two scores is neither: 1.5 and 2.5 are just a point apart.
+ */
+export function apartText(row: CompetencyDebrief): string {
+  if (row.talkFirst || row.spread < SPREAD_TO_TALK) return "";
+  const near = (score: number) => row.interviewers.some((i) => Math.abs(i.mean - score) < 0.5);
+  const apart =
+    row.spread === SPREAD_TO_TALK ? "One point apart" : `${meanText(row.spread)} points apart`;
+  if (!near(2) || !near(3) || near(1) || near(4)) return apart;
+  return row.interviewers.length === 2
+    ? `${apart}: one sees gaps, the other clear evidence`
+    : `${apart}: some see gaps, others clear evidence`;
+}
+
+/** Compare names a competency with the top weight when its panel mean shows as less than this. */
+export const LOW_ON_TOP_WEIGHT = 2;
+const TOP_WEIGHT = 3;
+
 export interface CompareRow {
   candidate: HiringCandidate;
   /** The panel mean by competency id; null where nobody scored it. */
   panel: Record<string, number | null>;
   weighted: WeightedEvidence;
+  /**
+   * Scored on much less of the plan than another row, under two thirds of it
+   * by weight: a phone screen's 4.0 over two competencies isn't comparable
+   * with a panel's 3.0 over all five, so Compare sorts it last. One minor
+   * competency not asked about is no such gap. Against the other rows and
+   * not the plan: a competency nobody has scored yet would then stop the
+   * column sorting at all.
+   */
+  thin: boolean;
+  /** The weight-3 competencies the panel scored low, in the plan's order: an average hides them. */
+  low: { id: string; name: string; weight: number; mean: number }[];
 }
 
 /** The candidates Compare shows: debrief opened or a decision recorded, in the order they were added. */
@@ -240,12 +295,35 @@ export function compareRows(
   candidates: readonly HiringCandidate[],
   plan: HiringPlan
 ): CompareRow[] {
-  return candidates
+  const rows = candidates
     .filter((c) => c.planId === plan.id && (c.debriefOpenedAt || c.decision))
     .map((candidate) => {
       const d = debriefOf(candidate, plan);
       const panel: Record<string, number | null> = {};
       for (const row of d.competencies) panel[row.competency.id] = row.panel;
-      return { candidate, panel, weighted: d.weighted };
+      const weight = plan.competencies.reduce(
+        (a, c) => a + (panel[c.id] === null ? 0 : c.weight),
+        0
+      );
+      const low = plan.competencies.flatMap(({ id, name, weight }) => {
+        const mean = panel[id] ?? null;
+        // Judged on the number the page shows, so a "2.0" is never called low.
+        return weight === TOP_WEIGHT && mean !== null && Number(meanText(mean)) < LOW_ON_TOP_WEIGHT
+          ? [{ id, name, weight, mean }]
+          : [];
+      });
+      return { weight, row: { candidate, panel, weighted: d.weighted, low } };
     });
+  const most = Math.max(0, ...rows.map((r) => r.weight));
+  return rows.map(({ weight, row }) => ({ ...row, thin: weight * 3 < most * 2 }));
+}
+
+/**
+ * The weighted evidence as Compare shows it: "3.0 of 4", with how much of the
+ * plan it rests on when that isn't all of it ("4.0 of 4, 2 of 5 scored").
+ * "" when nothing is scored.
+ */
+export function weightedText({ value, scored, of }: WeightedEvidence): string {
+  if (value === null) return "";
+  return `${meanText(value)} of 4${scored < of ? `, ${scored} of ${of} scored` : ""}`;
 }

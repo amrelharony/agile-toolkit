@@ -16,6 +16,7 @@
  *   4. assign_role         — set/clear commander or scribe.
  *   5. add_timeline_entry  — append a timeline note.
  *   6. remove_incident     — delete an incident by id.
+ *   7. set_severity        — raise or lower it; the timeline keeps the change.
  *
  * Entity kind "workspace:incidentCommander" + the fixed IC_ID match
  * incident-commander-client.tsx, so MCP writes round-trip into the UI.
@@ -25,7 +26,9 @@ import { z } from "zod";
 import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
-import { recoverySummary, startError, statusPatch } from "@/lib/incidents/recovery";
+import { SEVERITIES, recoverySummary, startError, statusPatch } from "@/lib/incidents/recovery";
+import { withSeverity } from "@/lib/incidents/severity";
+import { SEVERITY_MATRIX } from "@/app/(tools)/incident-commander/constants";
 import type {
   IncidentCommander,
   Incident,
@@ -41,6 +44,8 @@ const ws = () => useWorkspaceStore.getState();
 
 const nowISO = () => new Date().toISOString();
 const round2 = (n: number) => Math.round(n * 100) / 100;
+/** "sev1 most people can't use the product, or data is exposed; sev2 …" */
+const LEVELS = SEVERITY_MATRIX.map((m) => `${m.sev} ${m.effect}`).join("; ");
 
 function mttrHours(i: Incident): number | null {
   if (i.status !== "resolved" || !i.resolvedAt) return null;
@@ -68,7 +73,7 @@ function summarize(doc: IncidentCommander | null) {
     const m = mttrHours(i);
     if (m !== null) mttrs.push(m);
   }
-  const { all, rows } = recoverySummary(incidents, Date.now());
+  const { urgent, all, rows } = recoverySummary(incidents, Date.now());
   return {
     exists: doc !== null,
     total: incidents.length,
@@ -76,7 +81,7 @@ function summarize(doc: IncidentCommander | null) {
     byStatus,
     bySeverity,
     avgMttrHours: mttrs.length ? round2(mttrs.reduce((a, b) => a + b, 0) / mttrs.length) : null,
-    recovery: { ...all, bySeverity: rows },
+    recovery: { ...urgent, all, bySeverity: rows },
     incidents: incidents.map((i) => ({
       id: i.id,
       title: i.title,
@@ -99,7 +104,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the incident board. Returns {exists, total, activeCount (status≠resolved), byStatus:{active,mitigated,resolved}, bySeverity:{sev1..sev4}, avgMttrHours (mean start to resolved, null if none; a few long ones move it a lot, so prefer recovery), recovery {incidents, recovered, median, p90 (minutes from start to mitigated, else resolved, over the last 365 days, counting active ones as still running; null below 5, or while too many run), bySeverity [the same for each]}, incidents:{id,title,severity,status,openedAt (when it started),mitigatedAt,resolvedAt,commander,scribe,timelineCount}[]}.",
+    "Summarise the incident board. Returns {exists, total, activeCount (status≠resolved), byStatus:{active,mitigated,resolved}, bySeverity:{sev1..sev4}, avgMttrHours (mean start to resolved, null if none; a few long ones move it a lot, so prefer recovery), recovery {incidents, recovered, median, p90 (minutes from start to mitigated, else resolved, over the last 365 days, counting active ones as still running; null below 5, or while too many run) for sev1 and sev2 only, leftOut (how many sev3 and sev4, which can wait), all {the same over every severity}, bySeverity [the same for each]}, incidents:{id,title,severity,status,openedAt (when it started),mitigatedAt,resolvedAt,commander,scribe,timelineCount}[]}.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserDoc()),
   mcpHandler: async (_params, ctx) => {
@@ -128,8 +133,7 @@ registry.register({
   name: "open_incident",
   category: "write",
   requiresConfirmation: false,
-  description:
-    "Open an incident (status 'active', empty timeline). severity is sev1..sev4; startedAt sets when the trouble began, if before now. Returns {opened: true, id}, or {opened: false, reason: 'bad_start'} for a start still to come.",
+  description: `Open an incident (status 'active', empty timeline). severity: ${LEVELS}. Between two, take the higher; set_severity changes it later. startedAt sets when the trouble began, if before now. Returns {opened: true, id}, or {opened: false, reason: 'bad_start'} for a start still to come.`,
   paramsSchema: openParams,
   handler: async (params) => {
     if (params.startedAt && startError(params.startedAt, Date.now())) {
@@ -271,6 +275,47 @@ registry.register({
     return { removed: true };
   },
 });
+
+const severityParams = z.object({ incidentId: z.string(), severity: z.enum(SEVERITIES) });
+
+// ──────── tool.incident_commander.set_severity ────────
+registry.register({
+  id: "tool.incident_commander.set_severity",
+  toolId: "tool.incident_commander",
+  name: "set_severity",
+  category: "write",
+  requiresConfirmation: false,
+  description:
+    "Raise or lower an incident's severity as the team learns more, while it runs or after it is resolved. Its times stay, and the timeline gains a note ('Severity changed from SEV-3 to SEV-1.', author 'agent'). The level it already has changes nothing. Returns {updated: false} when the id is unknown.",
+  paramsSchema: severityParams,
+  handler: async (params) => {
+    const next = applySeverity(browserDoc(), params);
+    if (!next) return { updated: false };
+    ws().upsertIncidentCommander(next);
+    return { updated: true };
+  },
+  mcpHandler: async (params, ctx) => {
+    const base = await serverGetEntity<IncidentCommander>(ctx.userId, KIND_IC, IC_ID);
+    const next = applySeverity(base ?? null, params);
+    if (!next) return { updated: false };
+    await serverUpsertEntity<IncidentCommander>(ctx.userId, KIND_IC, next);
+    return { updated: true };
+  },
+});
+
+function applySeverity(
+  doc: IncidentCommander | null,
+  params: z.infer<typeof severityParams>
+): IncidentCommander | null {
+  if (!doc || !doc.incidents.some((i) => i.id === params.incidentId)) return null;
+  const note = { id: crypto.randomUUID(), ts: nowISO(), author: "agent" };
+  return {
+    ...doc,
+    incidents: doc.incidents.map((i) =>
+      i.id === params.incidentId ? (withSeverity(i, params.severity, note) ?? i) : i
+    ),
+  };
+}
 
 function newIncident(params: z.infer<typeof openParams>): Incident {
   return {

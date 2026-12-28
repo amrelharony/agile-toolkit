@@ -15,10 +15,13 @@ import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TokenSpend } from "@/lib/stores/workspace-types";
 
-const { saved } = vi.hoisted(() => ({ saved: vi.fn(async () => {}) }));
+const server = vi.hoisted(() => ({ rows: [] as unknown[] }));
 vi.mock("@/lib/actions/server-store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/actions/server-store")>()),
-  serverUpsertEntity: saved,
+  serverListEntities: async () => server.rows,
+  serverUpsertEntity: async (_user: string, _kind: string, row: unknown) => {
+    server.rows.push(row);
+  },
 }));
 
 import "@/lib/actions/tools/token-cost-tracker";
@@ -133,6 +136,20 @@ describe("tool.token_cost_tracker.compute_monthly_projection", () => {
     expect(r.overBudget).toBe(true);
   });
 
+  it("is over budget from one cent on, as on the page", async () => {
+    const over = async (spentUsd: number) =>
+      (
+        (await registry
+          .get("tool.token_cost_tracker.compute_monthly_projection")!
+          .handler({ spentUsd, daysElapsed: 30, monthlyBudgetUsd: 500 }, ctx())) as {
+          overBudget: boolean;
+        }
+      ).overBudget;
+    expect(await over(500)).toBe(false);
+    expect(await over(500.004)).toBe(false);
+    expect(await over(500.01)).toBe(true);
+  });
+
   it("omits budget fields when no budget supplied; defaults daysInMonth to 30", async () => {
     const r = (await registry
       .get("tool.token_cost_tracker.compute_monthly_projection")!
@@ -158,6 +175,52 @@ describe("tool.token_cost_tracker.record_spend", () => {
     expect(stored).toHaveLength(1);
     expect(stored[0].costUsd).toBe(1.25);
     expect(stored[0].date).toBeTruthy();
+  });
+
+  describe("in New York, in the evening", () => {
+    const zone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    beforeEach(() => {
+      process.env.TZ = "America/New_York";
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-24T01:30:00Z")); // 20:30 on the 23rd
+      server.rows = [];
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      process.env.TZ = zone;
+    });
+
+    // UTC is already on the 24th. Logged by one day and listed by the other,
+    // an entry was in the future and left out of the last 30 days till midnight.
+    it.each([
+      ["handler", "2026-12-23"],
+      ["mcpHandler", "2026-12-24"],
+    ] as const)("logs and lists by one day, the reader's or the server's: %s", async (via, day) => {
+      const call = (name: string, params: Record<string, unknown>) =>
+        registry.get(`tool.token_cost_tracker.${name}`)![via]!(params, ctx());
+      const spent = {
+        feature: "chat",
+        model: "opus",
+        inputTokens: 1,
+        outputTokens: 1,
+        costUsd: 40,
+      };
+      await call("record_spend", spent);
+      expect(await call("list_state", {})).toMatchObject({
+        totalCostUsd: 40,
+        last30Days: {
+          to: day,
+          totalCostUsd: 40,
+          daysCounted: 1,
+          fewDaysWithSpend: 1,
+          projectedNext30DaysUsd: 1200,
+        },
+      });
+      // A date that is given is kept as it is.
+      await call("record_spend", { ...spent, date: "2026-12-01" });
+      const rows = via === "handler" ? useWorkspaceStore.getState().tokenSpend : server.rows;
+      expect((rows as TokenSpend[]).map((r) => r.date).sort()).toEqual(["2026-12-01", day]);
+    });
   });
 
   it("refuses a day in the future, which the budget check would not see", async () => {
@@ -187,11 +250,11 @@ describe("tool.token_cost_tracker.record_spend", () => {
           { feature: "chat", model: "opus", inputTokens: 1, outputTokens: 1, costUsd: 1, date },
           ctx()
         );
-      saved.mockClear();
+      server.rows = [];
       expect(await record("2027-01-02")).toEqual({ added: false, reason: "future_date" });
-      expect(saved).not.toHaveBeenCalled();
+      expect(server.rows).toEqual([]);
       expect(await record("2027-01-01")).toMatchObject({ added: true });
-      expect(saved).toHaveBeenCalledOnce();
+      expect(server.rows).toHaveLength(1);
     });
   });
 

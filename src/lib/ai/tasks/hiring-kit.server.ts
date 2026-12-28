@@ -13,7 +13,7 @@ import { HIRING_AI_CAPS, hiringDraftQuestionsTask, hiringReviewQuestionsTask } f
 
 /** What every hiring prompt holds to. */
 const FAIR =
-  "Never ask about age, family, marriage, children, pregnancy, health, disability, religion or beliefs, nationality or where someone comes from, ethnicity, sexuality, politics, union membership, or anything else that isn't the work. Never use a person's name.";
+  "Never ask about age, family, marriage, children, pregnancy, health, disability, religion or beliefs, nationality or where someone comes from, ethnicity, sexuality, politics, union membership, what someone earns or has earned, arrests or a criminal record, smoking or drinking, or anything else that isn't the work. Never use a person's name.";
 
 export const hiringDraftQuestionsPrompt = defineAiPrompt(hiringDraftQuestionsTask, {
   system: [

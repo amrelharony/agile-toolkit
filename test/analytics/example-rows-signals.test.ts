@@ -67,7 +67,8 @@ describe("example rows in the insights", () => {
   });
 
   it("the debt example doesn't push the team's recent debt over the acceleration threshold", () => {
-    const own = [debt("d1", 3), debt("d2", 10)];
+    // "old" shows the register isn't just being filled in.
+    const own = [debt("old", 200), debt("d1", 3), debt("d2", 10)];
     expect(
       detectTechDebtAcceleration(workspace({ techDebt: [...debtExample(), ...own] }))
     ).toBeNull();
@@ -104,7 +105,9 @@ describe("example rows in the insights", () => {
     expect(buildWorkspaceContext(only)).not.toMatch(/impediment/i);
 
     const both = workspace({ impediments: [...example, blocker("mine")] });
-    expect(detectStaleImpediments(both)?.evidence).toEqual(["Blocker mine (critical)"]);
+    expect(detectStaleImpediments(both)?.evidence).toEqual([
+      expect.stringMatching(/^Blocker mine \(critical\) has been open for 3[01] days$/),
+    ]);
     expect(buildWorkspaceContext(both)).toContain("Active impediments: 1 (1 high/critical)");
   });
 

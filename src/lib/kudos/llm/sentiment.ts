@@ -20,6 +20,7 @@
 
 import { getActiveConfig, useLlmStore } from "@/lib/stores/llm-store";
 import { getAdapter } from "@/lib/llm/registry";
+import { THINKING_ROOM_TOKENS } from "@/lib/llm/limits";
 import type { KudosSentiment, KudosTheme } from "@/lib/stores/workspace-types";
 
 /** Hard cap before the message is sent to the LLM — cost guard. */
@@ -27,8 +28,8 @@ const MESSAGE_CHAR_CAP = 1000;
 
 /** Maximum tokens the model is allowed to return. The structured response
  *  is tiny (≤ 80 chars in practice) so 200 leaves slack for verbose
- *  models without burning tokens. */
-const MAX_OUTPUT_TOKENS = 200;
+ *  models without burning tokens; the rest is for a model that thinks first. */
+const MAX_OUTPUT_TOKENS = 200 + THINKING_ROOM_TOKENS;
 
 interface AnalyseInput {
   message: string;

@@ -25,6 +25,11 @@
  *     read from the daily log's scope readings (Burnup's scope, or
  *     Burndown's flagged scope changes), else it isn't recorded.
  *
+ * Moves rebuilt from a tracker's export (`imported`, lib/work-history) say
+ * which sprints a story was in, so they show what was carried over. They
+ * don't say when it was added, so they are no record of the scope changing:
+ * a sprint known only from them has none, not a scope that held.
+ *
  * Moves are weighed by the points a story had when it moved, and dated by
  * the local day (`localDay`), never the UTC date of the stamp.
  */
@@ -35,8 +40,9 @@ import { mannKendall, type MannKendallResult } from "@/lib/analytics/trend-test"
 import { isExampleSprintId } from "./example";
 import {
   DEFAULT_PREDICTABILITY_WINDOW,
+  isClosedSprint,
   sayDoRatio,
-  velocity,
+  sprintsByEndDate,
   type SayDo,
   type SayDoGrade,
 } from "./metrics";
@@ -116,7 +122,9 @@ export interface SprintTrendSummary {
   carryOver: {
     /** Mean carried-over points; null below MIN_SAMPLE.average rows that say. */
     meanPoints: number | null;
-    /** Rows that say how much they carried over. */
+    /** The mean in stories instead, when nobody estimated what was carried over. */
+    meanStories?: number;
+    /** Rows the mean covers; without one, the rows that say what they carried over. */
     count: number;
   };
   churn: {
@@ -234,7 +242,9 @@ export function sprintScope(
     source,
   });
 
-  const moves = dated(sprint) ? movesTouching(stories, sprint.id) : [];
+  const moves = dated(sprint)
+    ? movesTouching(stories, sprint.id).filter((m) => !m.change.imported)
+    : [];
   const { start, end } = daysOf(sprint);
   if (moves.some((m) => !m.change.carriedOver && m.day !== null && m.day <= end)) {
     const during = (day: string | null) => day !== null && day > start && day <= end;
@@ -301,9 +311,32 @@ function meanOf(values: readonly number[], round: (n: number) => number = round1
   return round(values.reduce((a, b) => a + b, 0) / values.length);
 }
 
+/** What a row carried over in points, or null: stories nobody estimated aren't 0 points. */
+export const carriedPoints = ({ carryOver: c }: Pick<SprintTrendRow, "carryOver">) =>
+  c.points === 0 && (c.count ?? 0) > 0 ? null : c.points;
+
 /**
- * The latest `window` finished sprints (completed with points, the sprints
- * velocity counts), oldest first by end date, with the window's totals.
+ * What the rows carried over on average: in points where they have them, else
+ * in stories. A row that carried nothing says 0 of either, so beside stories
+ * nobody estimated it doesn't make the average 0 points.
+ */
+function carryOverMean(rows: readonly SprintTrendRow[]): SprintTrendSummary["carryOver"] {
+  const known = rows.filter((r) => r.carryOver.points !== null);
+  const points = known.map(carriedPoints).filter((p): p is number => p !== null);
+  const unsized = points.length < known.length;
+  const meanPoints = !unsized || points.some((p) => p > 0) ? meanOf(points) : null;
+  if (meanPoints !== null) return { meanPoints, count: points.length };
+  const stories = known.flatMap((r) => r.carryOver.count ?? []);
+  const meanStories = unsized ? meanOf(stories) : null;
+  if (meanStories !== null) return { meanPoints: null, meanStories, count: stories.length };
+  return { meanPoints: null, count: known.length };
+}
+
+/**
+ * The latest `window` finished sprints (closed with a completed number, 0
+ * included), oldest first by end date, with the window's totals. A sprint
+ * closed at 0 of 0 says nothing about velocity, but its stories still say
+ * what it carried over.
  */
 export function sprintTrends({
   sprints,
@@ -319,14 +352,10 @@ export function sprintTrends({
     typeof requested === "number" && Number.isFinite(requested) && requested >= 1
       ? Math.floor(requested)
       : DEFAULT_TREND_WINDOW;
-  const finished = velocity(pool, { window: Number.POSITIVE_INFINITY });
-  const used = velocity(pool, { window: all ? Number.POSITIVE_INFINITY : size });
-  const byId = new Map(pool.map((s) => [s.id, s]));
-  // velocity() lists them oldest first by end date: the order every trend shares.
-  const rows = used.sprintIds
-    .map((id) => byId.get(id))
-    .filter((s): s is Sprint => s !== undefined)
-    .map((s) => sprintTrendRow(s, storyPool, series));
+  const finished = sprintsByEndDate(pool.filter(isClosedSprint));
+  const rows = (all ? finished : finished.slice(-size)).map((s) =>
+    sprintTrendRow(s, storyPool, series)
+  );
 
   const grades: Record<SayDoGrade, number> = { met: 0, close: 0, missed: 0, over: 0 };
   const pcts: number[] = [];
@@ -335,15 +364,14 @@ export function sprintTrends({
     grades[r.sayDo.grade]++;
     pcts.push(r.sayDo.pct);
   }
-  const carried = rows.flatMap((r) => (r.carryOver.points === null ? [] : [r.carryOver.points]));
   const churn = rows.flatMap((r) => (r.scope.churnPct === null ? [] : [r.scope.churnPct]));
 
   return {
     rows,
     window: all ? null : size,
-    finishedCount: finished.count,
+    finishedCount: finished.length,
     sayDo: { considered: pcts.length, ...grades, meanPct: meanOf(pcts, Math.round) },
-    carryOver: { meanPoints: meanOf(carried), count: carried.length },
+    carryOver: carryOverMean(rows),
     churn: { meanPct: meanOf(churn, Math.round), count: churn.length },
   };
 }

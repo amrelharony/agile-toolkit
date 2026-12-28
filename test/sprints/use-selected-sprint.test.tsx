@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Sprint } from "@/lib/stores/workspace-types";
@@ -31,7 +31,8 @@ beforeEach(() => {
   useWorkspaceStore.setState({ sprints: [S1, S2, S3], sprintSeries: [] });
 });
 afterEach(() => {
-  useWorkspaceStore.setState({ sprints: [], sprintSeries: [] });
+  vi.useRealTimers();
+  useWorkspaceStore.setState({ sprints: [], sprintSeries: [], ceremonyCadences: [] });
 });
 
 describe("picking the default sprint", () => {
@@ -86,6 +87,9 @@ describe("sprint picker pieces", () => {
   });
 
   it("creates a sprint from the dialog, with errors for missing fields", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 9, 19, 9));
+    useWorkspaceStore.setState({ sprints: [], ceremonyCadences: [] });
     let created: Sprint | null = null;
     render(
       <NewSprintDialog
@@ -93,8 +97,6 @@ describe("sprint picker pieces", () => {
         onOpenChange={() => {}}
         onCreated={(s) => (created = s)}
         defaultName=""
-        defaultStart="2026-10-19"
-        defaultLengthDays={14}
       />
     );
     fireEvent.click(screen.getByRole("button", { name: "Create sprint" }));
@@ -112,5 +114,17 @@ describe("sprint picker pieces", () => {
       pointsPlanned: 32,
     });
     expect(useWorkspaceStore.getState().sprints.some((s) => s.name === "Sprint 4")).toBe(true);
+  });
+
+  it("suggests the days after the last sprint, whichever page opens it", () => {
+    // Friday, with a Monday-to-Friday sprint ending today. Every page but
+    // Velocity started the next one today, for 14 days.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 18, 9));
+    const ending = { ...S2, startDate: "2026-12-07", endDate: "2026-12-18" };
+    useWorkspaceStore.setState({ sprints: [ending], ceremonyCadences: [] });
+    render(<NewSprintDialog open onOpenChange={() => {}} onCreated={() => {}} />);
+    expect(screen.getByLabelText(/First day/)).toHaveValue("2026-12-21");
+    expect(screen.getByLabelText(/Last day/)).toHaveValue("2027-01-01");
   });
 });

@@ -1,13 +1,16 @@
 import type { BacklogItem } from "@/lib/stores/workspace-types";
 import { linkedItem } from "@/lib/prioritization/binding";
 import { readThrough } from "@/lib/prioritization/methods";
-import { toChoice } from "@/lib/prioritization/methods/fields";
+import { formatNumber, toChoice } from "@/lib/prioritization/methods/fields";
 import {
   MOSCOW_BUCKETS,
-  moscowEffort,
+  isSized,
+  moscowSizes,
   mustBudget,
+  sizeOnBacklog,
   type MoscowBucket,
   type MoscowBudget,
+  type MoscowSizes,
 } from "@/lib/prioritization/methods/moscow";
 import type { RankedRow } from "@/lib/prioritization/rank";
 
@@ -15,28 +18,23 @@ import type { RankedRow } from "@/lib/prioritization/rank";
 export const bucketOf = (r: RankedRow): MoscowBucket | null =>
   toChoice(MOSCOW_BUCKETS, r.result.bucket) ?? null;
 
-/** Where a row's effort comes from, for the row and the budget's note. */
-export type EffortSource = "backlog" | "row" | null;
-
-/**
- * A row's effort for the Must budget and where it came from: a linked
- * item's WSJF job size, else the row's own effort (the registry's
- * moscowEffort, what tool.moscow.list_items counts too).
- */
-export function effortOf(
-  r: RankedRow,
-  items: readonly BacklogItem[]
-): { effort: number | null; source: EffortSource } {
+/** A row's effort and its backlog item's job size, as tool.moscow.list_items reads them. */
+export function sizesOf(r: RankedRow, items: readonly BacklogItem[]): MoscowSizes {
   const item = linkedItem(r.row, items);
-  const effort = moscowEffort(readThrough(r.row, item), item);
-  if (effort === null) return { effort, source: null };
-  const fromItem = item ? moscowEffort(undefined, item) : null;
-  return { effort, source: fromItem !== null ? "backlog" : "row" };
+  return moscowSizes(readThrough(r.row, item), item);
 }
 
-/** An effort the budget counts (mustBudget's rule: a finite number, 0 or more). */
-const isSized = (effort: number | null): effort is number =>
-  effort !== null && Number.isFinite(effort) && effort >= 0;
+/**
+ * Both sizes in words, "40 points · backlog job size 20", or null. They're
+ * different scales, so neither ever stands in for the other unseen.
+ */
+export function sizeText({ effort, jobSize }: MoscowSizes, joiner = " · "): string | null {
+  const parts = [
+    effort === null ? "" : `${formatNumber(effort, 2)} ${effort === 1 ? "point" : "points"}`,
+    jobSize === null ? "" : `backlog job size ${formatNumber(jobSize, 2)}`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(joiner) : null;
+}
 
 /**
  * The Must budget as the page reads it: the registry's, with the Musts it
@@ -54,22 +52,40 @@ export function budgetOf(
   rows: readonly RankedRow[],
   items: readonly BacklogItem[]
 ): MoscowPageBudget {
-  return mustBudget(rows.map((r) => ({ bucket: bucketOf(r), effort: effortOf(r, items).effort })));
+  return mustBudget(rows.map((r) => ({ bucket: bucketOf(r), ...sizesOf(r, items) })));
 }
 
+/** A row that lacks a size, and whether it's on the backlog, where it could get a job size. */
+export interface ToSize {
+  ranked: RankedRow;
+  linked: boolean;
+}
+
+/** The rows in the plan (a Must, a Should or a Could) whose sizes match, in list order. */
+const planned = (
+  rows: readonly RankedRow[],
+  items: readonly BacklogItem[],
+  match: (sizes: MoscowSizes) => boolean
+): ToSize[] =>
+  rows
+    .filter((r) => bucketOf(r) !== null && bucketOf(r) !== "wont" && match(sizesOf(r, items)))
+    .map((r) => ({ ranked: r, linked: linkedItem(r.row, items) !== undefined }));
+
+/** The planned rows the budget can't count yet. */
+export const unsizedPlanned = (rows: readonly RankedRow[], items: readonly BacklogItem[]) =>
+  planned(rows, items, (sizes) => !isSized(sizes));
+
 /**
- * The planned rows (Must, Should, Could) the budget can't count yet, in
- * list order, each with whether it's on the backlog: a linked item gets
- * its job size in the Backlog Prioritizer, any other row an effort here.
+ * In a mix of scales, the planned rows to size again: the ones that count in
+ * points when fewer of them lack a job size, else the ones that count by it.
  */
-export function unsizedPlanned(
+export function offScale(
+  budget: MoscowPageBudget,
   rows: readonly RankedRow[],
   items: readonly BacklogItem[]
-): { ranked: RankedRow; linked: boolean }[] {
-  return rows
-    .filter((r) => {
-      const bucket = bucketOf(r);
-      return bucket !== null && bucket !== "wont" && !isSized(effortOf(r, items).effort);
-    })
-    .map((r) => ({ ranked: r, linked: linkedItem(r.row, items) !== undefined }));
+): ToSize[] {
+  if (budget.scale !== "mixed") return [];
+  return sizeOnBacklog(budget, [])
+    ? planned(rows, items, (s) => s.effort !== null && s.jobSize === null)
+    : planned(rows, items, (s) => s.effort === null && s.jobSize !== null);
 }

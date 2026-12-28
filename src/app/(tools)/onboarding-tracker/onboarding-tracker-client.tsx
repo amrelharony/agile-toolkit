@@ -43,6 +43,7 @@ import {
   onboardingCsvRows,
   onboardingToMarkdown,
   rampText,
+  stillWaitingText,
 } from "./markdown";
 import {
   STORAGE_KEY,
@@ -84,12 +85,16 @@ function plural(n: number, one: string, many: string): string {
 
 /** An average KPI's value: the mean once MIN_SAMPLE.average people reached it. */
 const avgValue = (s: MarkStat) => (s.avg !== null ? `${s.avg.toFixed(1)}d` : "—");
-const avgHint = (s: MarkStat) =>
-  s.avg !== null
-    ? `${s.n} people`
-    : s.n === 0
-      ? "no one yet"
-      : `${s.n} of ${MIN_SAMPLE.average} needed`;
+/** How many it is from, and who is still waiting: they aren't in the mean. */
+const avgHint = (s: MarkStat) => {
+  const from =
+    s.avg !== null
+      ? `${s.n} people`
+      : s.n === 0
+        ? "no one yet"
+        : `${s.n} of ${MIN_SAMPLE.average} needed`;
+  return [from, stillWaitingText(s)].filter(Boolean).join("; ");
+};
 
 /**
  * Onboarding Speed Tracker: each new joiner's milestones from an editable
@@ -294,7 +299,7 @@ export function OnboardingTrackerClient() {
   const markdown = onboardingToMarkdown(onboardees, today);
 
   // The people as listed, and today: the prompt counts statuses and KPIs
-  // with the page's own definitions (overdue and at risk apart; no average
+  // with the page's own definitions (overdue and due soon apart; no average
   // below MIN_SAMPLE.average people).
   const promptConfig = useMemo(
     () => ({
@@ -382,40 +387,25 @@ export function OnboardingTrackerClient() {
         <StatCard
           variant="compact"
           icon={AlertTriangle}
-          label="Overdue / at-risk milestones"
-          value={`${stats.overdue} / ${stats.atRisk}`}
-          hint="past target / over half its time used"
-          tone={stats.overdue > 0 ? "danger" : stats.atRisk > 0 ? "warning" : "default"}
+          label="Overdue / due-soon milestones"
+          value={`${stats.overdue} / ${stats.dueSoon}`}
+          hint="past its target day / in the last fifth of its time"
+          tone={stats.overdue > 0 ? "danger" : "default"}
         />
       </KpiGrid>
 
       {onboardees.length > 0 && <p className="mb-4 text-sm font-medium text-text">{verdict}</p>}
 
-      {(stats.overdue > 0 || stats.atRisk > 0) && (
-        <CalloutAlert
-          tone={stats.overdue > 0 ? "danger" : "warning"}
-          // Overdue: Amr stands where the warning sign was.
-          icon={stats.overdue > 0 ? null : undefined}
-          className="mb-4"
-        >
+      {/* Due soon is no reason for a check-in: it comes round for everyone on plan. */}
+      {stats.overdue > 0 && (
+        // Amr stands where the warning sign was.
+        <CalloutAlert tone="danger" icon={null} className="mb-4">
           <div className="flex items-center gap-3">
-            {stats.overdue > 0 && <AmrStill picture={AMR_WAITING_TOO_LONG} size="sm" decorative />}
+            <AmrStill picture={AMR_WAITING_TOO_LONG} size="sm" decorative />
             <div className="min-w-0">
-              {stats.overdue > 0 && (
-                <>
-                  <strong>{stats.overdue}</strong>{" "}
-                  {plural(stats.overdue, "milestone is", "milestones are")} overdue: past the target
-                  day without completion.{" "}
-                </>
-              )}
-              {stats.atRisk > 0 && (
-                <>
-                  <strong>{stats.atRisk}</strong>{" "}
-                  {plural(stats.atRisk, "milestone is", "milestones are")} at risk: more than half
-                  the target time has passed without completion.{" "}
-                </>
-              )}
-              Consider a check-in.
+              <strong>{stats.overdue}</strong>{" "}
+              {plural(stats.overdue, "milestone is", "milestones are")} overdue: past the target day
+              without completion. Consider a check-in.
             </div>
           </div>
         </CalloutAlert>

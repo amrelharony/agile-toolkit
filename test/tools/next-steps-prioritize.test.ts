@@ -306,6 +306,9 @@ describe("wsjf", () => {
     ]);
     const ranked = [item("a", { ...WSJF_PARTS, rank: 2 }), backlogItems[1]];
     expect(steps("wsjf", { prioritizations, backlogItems: ranked })).toEqual([]);
+    // Decide order leaves a Won't out, so one never gets a place: it asked for good.
+    const wont = [item("a", { ...WSJF_PARTS, moscow: "wont" }), backlogItems[1]];
+    expect(steps("wsjf", { prioritizations, backlogItems: wont })).toEqual([]);
     expect(steps("wsjf", { prioritizations: [prioritizations[0]], backlogItems })).toEqual([]);
   });
 
@@ -370,7 +373,6 @@ describe("moscow", () => {
   it("sizes the planned backlog items that have no job size", () => {
     const prioritizations = [
       moscow("Linked", "should", undefined, { backlogItemId: "i1" }),
-      moscow("Own", "must"),
       moscow("Dropped", "wont", undefined, { backlogItemId: "i2" }),
     ];
     // The linked row reads its bucket from the item: a Must with no job size.
@@ -384,6 +386,11 @@ describe("moscow", () => {
     ]);
     const sized = [item("i1", { moscow: "must", jobSize: 3 }), backlogItems[1]];
     expect(steps("moscow", { prioritizations, backlogItems: sized })).toEqual([]);
+    // Next to a row that isn't on the backlog, the plan needs points: the page asks for them.
+    const own = [...prioritizations, moscow("Own", "must")];
+    expect(steps("moscow", { prioritizations: own, backlogItems })).toEqual([]);
+    const typed = [...prioritizations, moscow("Own", "must", 3)];
+    expect(steps("moscow", { prioritizations: typed, backlogItems })).toEqual([]);
   });
 
   it("ignores example rows", () => {
@@ -414,6 +421,50 @@ describe("cost-of-delay", () => {
       "“Late” should have started by 18 Oct to land by 1 Nov: it's already late. Pull it into the next sprint, or agree a new date."
     );
     expect(ids("cost-of-delay", { prioritizations: [fixed("Later", "2027-01-30")] })).toEqual([]);
+  });
+
+  it("names a date that has to start now to leave time for the one after it", () => {
+    // Alone the audit could start until 20 Nov, outside the two weeks.
+    const audit = fixed("Audit", "2026-12-04");
+    expect(ids("cost-of-delay", { prioritizations: [audit] })).toEqual([]);
+    const law = cod("Law", {
+      perWeekUsd: 1000,
+      durationWeeks: 3,
+      urgency: "fixed_date",
+      fixedDate: "2026-12-11",
+    });
+    expect(step("cost-of-delay", { prioritizations: [audit, law] }, "cod-fixed-date")?.detail).toBe(
+      "“Audit” must start by 6 Nov to land by 4 Dec and leave time for “Law”. Pull it into the next sprint."
+    );
+  });
+
+  it("leaves a date that has passed to the page's order", () => {
+    // "should have started by 8 May to land by 5 Jun: it's already late" beside
+    // a page that said to do something else first.
+    const old = fixed("Old audit", "2026-06-05");
+    expect(ids("cost-of-delay", { prioritizations: [old] })).toEqual([]);
+    const due = fixed("Audit", "2026-11-20");
+    expect(
+      step("cost-of-delay", { prioritizations: [old, due] }, "cod-fixed-date")?.detail
+    ).toMatch(/^“Audit” must start by 6 Nov/);
+  });
+
+  it("names the date that can still be made, not a late one that is worth less", () => {
+    // It named “Old launch”: it should have started first, but no order can save its date.
+    const late = fixed("Old launch", "2026-11-05");
+    const audit = cod("Audit", {
+      perWeekUsd: 50000,
+      durationWeeks: 2,
+      urgency: "fixed_date",
+      fixedDate: "2026-11-20",
+    });
+    expect(
+      step("cost-of-delay", { prioritizations: [late, audit] }, "cod-fixed-date")?.detail
+    ).toBe("“Audit” must start by 6 Nov to land by 20 Nov. Pull it into the next sprint.");
+    // Alone, the late one is still named, with the way out.
+    expect(step("cost-of-delay", { prioritizations: [late] }, "cod-fixed-date")?.detail).toMatch(
+      /^“Old launch” should have started by 22 Oct to land by 5 Nov: it's already late/
+    );
   });
 
   it("links to the next sprint to plan, by name", () => {
@@ -557,12 +608,7 @@ describe("method rows linked to the old backlog seed", () => {
 
   it("count as the team's own once the seed is cleared", () => {
     // The link dangles: an ordinary row, scored from its own values.
-    const kano = row(
-      "Auth",
-      "kano",
-      { functional: "neutral", dysfunctional: "dislike" },
-      on("auth")
-    );
+    const kano = row("Auth", "kano", { kanoM: 16, kanoO: 2 }, on("auth"));
     expect(ids("kano-model", { prioritizations: [kano], backlogItems: [] })).toEqual([
       "kano-must-be",
     ]);
@@ -631,9 +677,9 @@ describe("eisenhower", () => {
 });
 
 describe("kano-model", () => {
-  // One person's answers: neutral if it's there, dislike if it isn't → Must-be.
+  // A survey of 20 people, 16 of whom expect it.
   const mustBe = (id: string, over: Partial<PrioritizationItem> = {}) =>
-    row(id, "kano", { functional: "neutral", dysfunctional: "dislike" }, over);
+    row(id, "kano", { kanoM: 16, kanoO: 2, kanoA: 1, kanoI: 1 }, over);
 
   it("puts the Must-be features on the backlog from their rows", () => {
     expect(steps("kano-model", { prioritizations: [mustBe("Login")], backlogItems: [] })).toEqual([
@@ -649,6 +695,14 @@ describe("kano-model", () => {
     const picked = row("Picked", "kano", { category: "must-be" });
     const few = row("Few", "kano", { kanoM: 2 });
     expect(steps("kano-model", { prioritizations: [picked, few], backlogItems: [] })).toEqual([]);
+    // Nor do one person's answers, 3 of them, or a lead of one in 20: the page
+    // says "looks like Must-be so far" and "only just Must-be" beside this step.
+    const one = row("One", "kano", { functional: "neutral", dysfunctional: "dislike" });
+    const three = row("Three", "kano", { kanoM: 3 });
+    const close = row("Close", "kano", { kanoM: 7, kanoO: 6, kanoA: 5, kanoI: 2 });
+    expect(steps("kano-model", { prioritizations: [one, three, close], backlogItems: [] })).toEqual(
+      []
+    );
   });
 
   it("follows up contradictory answers, then compares linked features across methods", () => {
@@ -926,7 +980,7 @@ describe("decision-log, daci and rapid-decision", () => {
         id: "decision-stale",
         label: "Decide on “Monorepo”: proposed 25 days ago",
         detail:
-          "1 other proposal is waiting over two weeks too. An open proposal holds up the work that waits on it: accept it, or record why not.",
+          "1 other proposal is waiting over two weeks too. An open proposal holds up the work that waits on it: record the decision, or turn it down with the reason.",
         href: "/decision-log?id=Monorepo",
       },
     ]);

@@ -62,6 +62,30 @@ describe("generateStakeholderMapPrompts", () => {
     expect(blockers.prompt).toContain("| Ben | — | Not placed | — | Neutral | — |");
   });
 
+  it("doesn't say all is well over a powerful blocker with little interest", () => {
+    const [plan] = generateStakeholderMapPrompts({
+      stakeholders: [
+        person("Head of Product", {
+          interest: 8,
+          authority: 8,
+          currentSentiment: "supporter",
+          desiredSentiment: "supporter",
+        }),
+        person("CFO", {
+          interest: 2,
+          authority: 9,
+          currentSentiment: "blocker",
+          desiredSentiment: "supporter",
+        }),
+      ],
+      today: TODAY,
+    });
+    expect(plan.prompt).toContain(
+      "- CFO, a blocker with high authority and low interest, is 3 steps short of where you need them;"
+    );
+    expect(plan.prompt).toContain("- Blockers: 1");
+  });
+
   it("has no prompts without a stakeholder", () => {
     expect(generateStakeholderMapPrompts({ stakeholders: [], today: TODAY })).toEqual([]);
   });

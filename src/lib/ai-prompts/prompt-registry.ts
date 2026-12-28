@@ -1,5 +1,6 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildAiRecordsContext } from "./ai-records-context";
 import type { PromptVersion, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 
@@ -40,6 +41,7 @@ export function generatePromptRegistryPrompts(
         buildPreamble("Prompt Registry", "It versions and lifecycles LLM prompts.") +
         `## Versions\n\n${table}\n` +
         context +
+        buildAiRecordsContext(workspace) +
         `\n## Questions\n\n` +
         `1. Are there any prompts in production without a recorded eval score? Flag them.\n` +
         `2. Identify any orphaned drafts (no progress in a long time).\n` +

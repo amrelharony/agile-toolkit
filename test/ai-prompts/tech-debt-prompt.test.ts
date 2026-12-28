@@ -6,7 +6,7 @@ import type { TechDebtItem } from "@/lib/stores/workspace-types";
 /**
  * The debt prompt reads the items as the page does (lib/tech-debt/model):
  * ages in sprints of the team's cadence counted on the page's day (never
- * from the clock), the capped score with how it adds up, an interest that
+ * from the clock), the score with how it is worked out, an interest that
  * isn't estimated named as such (never scored as 0 silently), the backlog
  * link, the page's order and its verdict.
  */
@@ -62,13 +62,13 @@ describe("generateTechDebtPrompts", () => {
   // The description is clamped at 80 characters.
   const described = `Retries hide a race in the artifact upload. ${"x".repeat(80)}`.slice(0, 80);
 
-  it("ages each item in sprints and shows how its capped score adds up, in the page's order", () => {
+  it("ages each item in sprints and shows how its score is worked out, in the page's order", () => {
     const rows = paydown.prompt.split("\n").filter((l) => /^\| \d+ \|/.test(l));
     expect(rows).toEqual([
-      `| 1 | Flaky deploy script | CI | 4 | 2 | 0.5 | ≈ 8 sprints | 18 (4 × 4 − 2 + 4 interest) | Open, on the backlog | ${described} |`,
-      "| 2 | Old ORM | DB | 3 | 5 | 3 | ≈ 14 sprints | 17 (3 × 4 − 5 + 10 interest (capped at 10)) | Open | — |",
-      "| 3 | No estimate | — | 2 | 1 | Not estimated | under a sprint | 7 (2 × 4 − 1) | Open | — |",
-      "| 4 | Paid | — | 5 | 1 | 1 | ≈ 2 sprints | 21 (5 × 4 − 1 + 2 interest) | Paid down 2026-09-01 | — |",
+      `| 1 | Flaky deploy script | CI | 4 | 2 | 0.5 | ≈ 8 sprints | 2 (impact 4 ÷ effort 2) | Open, on the backlog | ${described} |`,
+      "| 2 | No estimate | — | 2 | 1 | Not estimated | under a sprint | 2 (impact 2 ÷ effort 1) | Open | — |",
+      "| 3 | Old ORM | DB | 3 | 5 | 3 | ≈ 14 sprints | 0.6 (impact 3 ÷ effort 5) | Open | — |",
+      "| 4 | Paid | — | 5 | 1 | 1 | ≈ 2 sprints | 5 (impact 5 ÷ effort 1) | Paid down 2026-09-01 | — |",
     ]);
     expect(systemic.prompt).toContain(`| ${described} |`);
   });
@@ -76,11 +76,11 @@ describe("generateTechDebtPrompts", () => {
   it("states the cadence, the interest, the oldest item, the hotspot and the verdict", () => {
     expect(paydown.prompt).toContain("Ages are in 14-day sprints (the team's cadence);");
     expect(paydown.prompt).toContain(
-      "3 open, 1 paid down, 1 of the open on the backlog. Interest on the open debt: about 3.5 score points a sprint (1 not estimated). The oldest open item is ≈ 14 sprints old. 1 open item with no area."
+      "3 open, 1 paid down, 1 of the open on the backlog. Interest on the open debt: about 3.5 points of work a sprint (1 not estimated). The oldest open item is ≈ 14 sprints old. 1 open item with no area."
     );
     expect(paydown.prompt).toContain("Hotspot: CI (4 impact points open).");
     expect(systemic.prompt).toContain(
-      "Verdict: 3 open items cost about 3.5 points a sprint (1 not estimated); the top one, “Flaky deploy script”, is 8 sprints old and scores 18."
+      "Verdict: 3 open items cost about 3.5 points a sprint (1 not estimated); the top one, “Flaky deploy script”, is 8 sprints old and scores 2 (impact 4 ÷ effort 2)."
     );
   });
 
@@ -129,7 +129,7 @@ describe("generateTechDebtPrompts", () => {
       "Ages are in 7-day sprints (the default: the team hasn't set a sprint length)"
     );
     expect(p.prompt).toContain(
-      `| 1 | Flaky deploy script | CI | 4 | 2 | 0.5 | ≈ 16 sprints | 22 (4 × 4 − 2 + 8 interest) | Open, on the backlog | ${described} |`
+      `| 1 | Flaky deploy script | CI | 4 | 2 | 0.5 | ≈ 16 sprints | 2 (impact 4 ÷ effort 2) | Open, on the backlog | ${described} |`
     );
     expect(generateTechDebtPrompts({ items: [], sprintLengthDays: 14, today: TODAY })).toEqual([]);
   });

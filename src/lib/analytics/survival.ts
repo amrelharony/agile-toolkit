@@ -49,11 +49,25 @@ export function kaplanMeier(observations: SurvivalObservation[]): SurvivalCurveP
   return points;
 }
 
-export function medianSurvivalTime(curve: SurvivalCurvePoint[]): number | null {
+/** Rounding left in a running product: (23/24) × (22/23) × … × (12/13) comes to 0.5000000000000001. */
+const SURVIVAL_EPS = 1e-9;
+
+/**
+ * The first time by which a share `q` of them got there (0.5: the median),
+ * or null while the curve hasn't come down that far. With nothing still
+ * waiting it is the nearest-rank quantile. The share is compared with a
+ * little slack: without it the median of 24, 38, 44… came out one value
+ * too late, 78 of the first 300 sizes.
+ */
+export function survivalQuantile(curve: readonly SurvivalCurvePoint[], q: number): number | null {
   for (const p of curve) {
-    if (p.survival <= 0.5) return p.t;
+    if (p.survival <= 1 - q + SURVIVAL_EPS) return p.t;
   }
   return null;
+}
+
+export function medianSurvivalTime(curve: SurvivalCurvePoint[]): number | null {
+  return survivalQuantile(curve, 0.5);
 }
 
 export function survivalAt(curve: SurvivalCurvePoint[], t: number): number {

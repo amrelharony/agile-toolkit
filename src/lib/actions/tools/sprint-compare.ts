@@ -24,6 +24,7 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities } from "../server-store";
 import type {
+  CeremonyCadenceDoc,
   HealthCheck,
   MoodEntry,
   MoodPulse,
@@ -38,8 +39,10 @@ import {
   defaultComparedIds,
   isFinishedSprint,
   sprintScores,
+  teamPace,
   type SprintScores,
 } from "@/lib/sprints/compare";
+import { cadenceOf, type CeremonyCadence } from "@/lib/sprints/cadence";
 import { isExampleSprintId } from "@/lib/sprints/example";
 import { sprintsByEndDate } from "@/lib/sprints/metrics";
 import { SPRINT_RATING_DIMENSIONS, sprintsNewestFirst } from "@/lib/sprints/series";
@@ -52,6 +55,7 @@ const KIND = {
   goal: "workspace:sprintGoal",
   mood: "workspace:moodEntry",
   health: "workspace:healthCheck",
+  cadence: "workspace:ceremonyCadence",
 } as const;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -64,6 +68,7 @@ interface CompareRows {
   moodEntries: MoodEntry[];
   moodPulses: MoodPulse[];
   healthChecks: HealthCheck[];
+  cadence: CeremonyCadence;
 }
 
 const browserRows = async (): Promise<CompareRows> => {
@@ -76,11 +81,12 @@ const browserRows = async (): Promise<CompareRows> => {
     moodEntries: ws.moodEntries ?? [],
     moodPulses: ws.moodPulses ?? [],
     healthChecks: ws.healthChecks ?? [],
+    cadence: cadenceOf(ws),
   };
 };
 
 const serverRows = async (userId: string): Promise<CompareRows> => {
-  const [sprints, series, stories, goals, moodEntries, moodPulses, healthChecks] =
+  const [sprints, series, stories, goals, moodEntries, moodPulses, healthChecks, ceremonyCadences] =
     await Promise.all([
       serverListEntities<Sprint>(userId, KIND.sprint),
       serverListEntities<SprintSeries>(userId, KIND.series),
@@ -89,8 +95,18 @@ const serverRows = async (userId: string): Promise<CompareRows> => {
       serverListEntities<MoodEntry>(userId, KIND.mood),
       serverListEntities<MoodPulse>(userId, MOOD_PULSE_KIND),
       serverListEntities<HealthCheck>(userId, KIND.health),
+      serverListEntities<CeremonyCadenceDoc>(userId, KIND.cadence),
     ]);
-  return { sprints, series, stories, goals, moodEntries, moodPulses, healthChecks };
+  return {
+    sprints,
+    series,
+    stories,
+    goals,
+    moodEntries,
+    moodPulses,
+    healthChecks,
+    cadence: cadenceOf({ ceremonyCadences }),
+  };
 };
 
 function serializeScores(scores: SprintScores) {
@@ -123,6 +139,7 @@ function listState(rows: CompareRows, sprintIds: string[] | undefined) {
   };
   const ids = sprintIds?.length ? sprintIds : defaults();
   const missing = ids.filter((id) => !byId.has(id));
+  const pace = teamPace(sprints, rows.cadence);
   const out = ids.flatMap((id) => {
     const sprint = byId.get(id);
     if (!sprint) return [];
@@ -135,6 +152,7 @@ function listState(rows: CompareRows, sprintIds: string[] | undefined) {
       moodEntries: rows.moodEntries,
       moodPulses: rows.moodPulses,
       healthChecks: rows.healthChecks,
+      pace,
     });
     return [
       {
@@ -158,7 +176,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Sprint Comparison's six scores (1–10, one decimal) for the given sprints, as the page shows them. Params: {sprintIds?: string[]} (default: what the page compares when nothing is pinned — the five newest finished sprints, else the three newest sprints — oldest first by end date). Returns {sprints: {id, name, startDate, endDate, status, scores: {[dimension]: {value (null = not scored), source: computed | prefilled | typed | none, from? (the tool it was read from), basis (how it was worked out, in words), editable (true for Team Happiness and Quality, which a typed rating overrides), typed? (the stored rating, kept even when unused), missing? (points | commitment | history | goal | scope | mood | health | dates: what the score needs)}}, average (mean of the scored dimensions; null when none)}[], notFound?: string[]}. Dimensions: Velocity (completed ÷ the team's best, from 3 finished sprints), Quality (Squad Health Check code and release lights, yellow = half), Scope Stability (1 − churn after day 0), Team Happiness (Mood Tracker check-ins during the sprint, named and anonymous pulse answers alike, from 3), Goal Achievement (met 10, partly 5.5, not met 1), Predictability (graded say/do). To rate Team Happiness or Quality, write SprintSeries.ratings[dimension] via workspace.sprint_series.update. Read only.",
+    "Sprint Comparison's six scores (1–10, one decimal) for the given sprints, as the page shows them. Params: {sprintIds?: string[]} (default: what the page compares when nothing is pinned — the five newest finished sprints, else the three newest sprints — oldest first by end date). Returns {sprints: {id, name, startDate, endDate, status, scores: {[dimension]: {value (null = not scored), source: computed | prefilled | typed | none, from? (the tool it was read from), basis (how it was worked out, in words), editable (true for Team Happiness and Quality, which a typed rating overrides), typed? (the stored rating, kept even when unused), missing? (points | commitment | history | goal | scope | mood | health | dates: what the score needs)}}, average (mean of the scored dimensions; null when none)}[], notFound?: string[]}. Dimensions: Velocity (completed ÷ the team's best, from 3 finished sprints; both in points per working day when the sprints differ in length), Quality (Squad Health Check code and release lights, yellow = half), Scope Stability (1 − churn after day 0), Team Happiness (Mood Tracker check-ins during the sprint, named and anonymous pulse answers alike, from 3), Goal Achievement (met 10, partly 5.5, not met 1), Predictability (graded say/do). To rate Team Happiness or Quality, write SprintSeries.ratings[dimension] via workspace.sprint_series.update. Read only.",
   paramsSchema: z.object({
     sprintIds: z
       .array(z.string().min(1).max(128))

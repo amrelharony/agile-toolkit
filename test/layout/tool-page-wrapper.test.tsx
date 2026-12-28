@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { renderToString } from "react-dom/server";
@@ -59,6 +59,32 @@ describe("ToolPageWrapper on a tool's page", () => {
     render(tree);
     expect(screen.getByText("Board")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "How this works" })).toBeInTheDocument();
+  });
+
+  it("says under the tool, in Safari, that the work is in no backup", () => {
+    localStorage.setItem("agile-toolkit:canvas", JSON.stringify({ state: "x".repeat(3000) }));
+    vi.spyOn(window.navigator, "vendor", "get").mockReturnValue("Apple Computer, Inc.");
+    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.1 Safari/605.1.15"
+    );
+    const page = (toolId?: string) => (
+      <TooltipProvider>
+        <ToolPageWrapper title="Retro Board" description="Look back together" toolId={toolId}>
+          <p>Board</p>
+        </ToolPageWrapper>
+      </TooltipProvider>
+    );
+    const { rerender } = render(page("retro"));
+    const note = screen.getByRole("complementary", { name: "Backup" });
+    expect(note).toHaveTextContent("your work is saved only here");
+    expect(
+      screen.getByText("Board").compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    // A page that is no tool (the comics, the book) has no work to lose.
+    rerender(page());
+    expect(screen.queryByRole("complementary", { name: "Backup" })).toBeNull();
+    vi.restoreAllMocks();
+    localStorage.clear();
   });
 
   it("puts the guide between the title and the tool", async () => {

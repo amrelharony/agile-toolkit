@@ -43,7 +43,7 @@ import { rotationFrom } from "@/lib/team-time/model";
 import { nextOccurrences } from "@/lib/team-time/rotation";
 import { validateRotation } from "@/lib/team-time/validate";
 import "@/lib/actions/tools/team-time";
-import { london, newYork, tokyo } from "../team-time/fixtures";
+import { london, newYork, person, tokyo } from "../team-time/fixtures";
 
 const ctx = (source: "agent" | "mcp" = "agent") => ({
   userId: "u",
@@ -405,6 +405,24 @@ describe("plan_rotation", () => {
     ).toEqual(["Americas afternoon", "Europe morning"]);
     expect(r.totals.map((t) => t.name)).toEqual(["Lou", "Noor"]);
     expect(r.fairness).toMatch(/points/);
+  });
+
+  it("doesn't call the late calls shared when one office takes them all", async () => {
+    useWorkspaceStore.setState({
+      teamTimePeople: [
+        london,
+        person({ id: "Ana", timeZone: "Europe/London" }),
+        person({ id: "Eli", timeZone: "Australia/Sydney" }),
+        person({ id: "Fay", timeZone: "Australia/Sydney" }),
+      ],
+    });
+    const r = await run<{ fairness: string }>("tool.team_time.plan_rotation", {
+      ...params,
+      options: ["10:00", "16:00"].map((time) => ({ weekday: 2, time, timeZone: "Europe/London" })),
+    });
+    expect(r.fairness).toMatch(
+      /^Your 2 people in Sydney carry all \d+ late or night points; nobody else has any\. Add a time that suits Sydney\.$/
+    );
   });
 
   it("keeps the held meetings of the times an update keeps", async () => {

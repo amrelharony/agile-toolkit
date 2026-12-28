@@ -4,9 +4,10 @@
  * Tracker's eager next-step rule (lib/tools/next-steps.ts) leaves value
  * checks out of its "Record the result" step and appends these steps
  * instead, so this module stays small: every tool page fetches that table.
- * Imports only ./model and types.
+ * Imports only ./model, the saved tests' list helpers and types.
  *
  *   - `isValueCheck`: it follows shipped work (`shipped` is set);
+ *   - `answeredByTest`: its A/B test has the numbers a "%" target asks for;
  *   - `isDue`: a check still open on or after its `checkOn` day, with no
  *     measured result yet;
  *   - `readingOnOrAfter`: the first dated reading (a metric's reading or a
@@ -16,6 +17,7 @@
  */
 
 import type {
+  AbTest,
   Hypothesis,
   HypothesisMeasuredBy,
   MetricDirection,
@@ -23,11 +25,28 @@ import type {
   ProductMetric,
 } from "@/lib/stores/workspace-types";
 import type { NextStep } from "@/lib/tools/next-steps";
+import { testCounts, testForHypothesis } from "@/lib/experiments/tests";
 import { formatMetric, isDay, isResolved } from "./model";
 
 /** Whether a hypothesis is a value check: it follows a shipped story or epic. */
 export function isValueCheck(h: Pick<Hypothesis, "shipped">): boolean {
   return h.shipped !== undefined;
+}
+
+/** Whether the target is a rate an A/B test can answer. */
+export const inPercent = (h: Pick<Hypothesis, "target">) => h.target?.unit?.trim() === "%";
+
+/**
+ * Whether a hypothesis takes its answer from its linked A/B test: a "%"
+ * target, and a test with visitors in both versions. `readSuggestion`
+ * (./value) reads what the test says.
+ */
+export function answeredByTest(
+  h: Pick<Hypothesis, "id" | "target">,
+  tests: readonly AbTest[] | undefined
+): boolean {
+  const test = testForHypothesis(tests, h.id);
+  return test !== undefined && inPercent(h) && testCounts(test) !== null;
 }
 
 /** What the value checks are read against: the product metrics and the OKRs. */

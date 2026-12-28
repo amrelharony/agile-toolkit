@@ -193,6 +193,54 @@ export function addWorkingDays(
   return isoFromDayNumber(day);
 }
 
+/** The days in [`from`, `to`], both included, that the team would work: what a holiday takes away. */
+export function daysOffBetween(
+  from: string,
+  to: string,
+  calendar: WorkingCalendar = DEFAULT_CALENDAR
+): string[] {
+  const a = isoDayNumber(from);
+  const b = isoDayNumber(to);
+  if (a === null || b === null) return [];
+  const days: string[] = [];
+  for (let n = a; n <= b; n++) {
+    const iso = isoFromDayNumber(n);
+    if (isWorkingDay(iso, calendar)) days.push(iso);
+  }
+  return days;
+}
+
+/** Holidays with no working day between them, as people speak of them: "24 December to 1 January". */
+export interface HolidayBreak {
+  from: string;
+  to: string;
+  /** The holidays in it, as stored. */
+  days: string[];
+  /** How many of them the team would otherwise work. */
+  workingDays: number;
+}
+
+/** The team's holidays as breaks, earliest first. */
+export function holidayBreaks(calendar: WorkingCalendar): HolidayBreak[] {
+  const week = { ...calendar, holidays: [] };
+  const breaks: HolidayBreak[] = [];
+  for (const day of normalizeHolidays(calendar.holidays)) {
+    const worked = isWorkingDay(day, week) ? 1 : 0;
+    const last = breaks[breaks.length - 1];
+    const next = last && addDays(last.to, 1);
+    if (last && next && workingDaysBetween(next, day, calendar) === 0) {
+      last.to = day;
+      last.days.push(day);
+      last.workingDays += worked;
+    } else {
+      breaks.push({ from: day, to: day, days: [day], workingDays: worked });
+    }
+  }
+  return breaks;
+}
+
+const addDays = (iso: string, n: number) => isoFromDayNumber((isoDayNumber(iso) ?? 0) + n);
+
 /* ── Working hours ─────────────────────────────────────────────────────
  * For elapsed times shorter than a day (a pull request waiting for its
  * first review). Times are read as wall-clock: the "YYYY-MM-DD" and

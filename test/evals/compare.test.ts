@@ -76,6 +76,19 @@ describe("compareEntries", () => {
     expect(c!.casesNeeded).toBeNull();
   });
 
+  it("goes by a version's full runs, not by a few answers graded after them", () => {
+    const full = [run("v1", 0.7, 200), run("v2", 0.8, 200)];
+    const byHand = { ...run("v2", 0, 3), gradedByHand: true };
+    const before = verdict(...full);
+    expect(before).toMatch(/^v2 · Lime is better than v1 · Lime by 10 points/);
+    expect(verdict(...full, byHand)).toBe(before);
+    expect(pair(...full, byHand).to).toMatchObject({ score: 0.8, cases: 200, runs: 1 });
+    // A version with nothing else is what those answers say, on that few cases.
+    expect(pair(full[0], byHand).to).toMatchObject({ score: 0, cases: 3, runs: 1 });
+    // A run on a third of the cases counts for a third.
+    expect(pair(...full, run("v2", 0.6, 60)).to.score).toBeCloseTo((0.8 + 0.3 * 0.6) / 1.3, 6);
+  });
+
   it("without cases, three runs each compare on these cases only", () => {
     const text = verdict(
       ...[0.7, 0.71, 0.7].map((s) => run("v1", s)),

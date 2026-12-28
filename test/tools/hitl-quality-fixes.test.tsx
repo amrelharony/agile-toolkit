@@ -112,7 +112,7 @@ describe("HITL Quality: no judgment the reviewer didn't make (E16/T096)", () => 
     ).toBeInTheDocument();
     expect(ratingSelect()).toHaveAttribute("aria-invalid", "true");
     expect(ratingSelect()).toHaveFocus();
-    // Nothing logged, so no metric moved.
+    // Nothing logged, so there is no mean yet.
     // A dash, not 0.00 and "0 of 0 reviews": that read as the worst rating there is.
     expect(screen.getByText("Mean rating").parentElement).toHaveTextContent("Mean rating—");
     expect(screen.queryByText(/of 0 reviews/)).toBeNull();

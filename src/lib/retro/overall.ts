@@ -28,7 +28,7 @@ import type { RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
 import { isExampleId } from "@/lib/utils/example-id";
 import { RETRO_CARD_MAX, newestArchivedRetro } from "./board";
-import { drawnCards } from "./cards";
+import { drawnCards, votesWithGroup } from "./cards";
 import { keywordRecurring } from "./recurring-themes";
 import {
   ALL_TEAMS,
@@ -229,6 +229,7 @@ export function lastRetroTopItems(
   if (!retro) return null;
   // groupedWith is null at the top and votes are counts here (withDrawnFields).
   const cards = drawnCards(retro);
+  const votesOf = votesWithGroup(cards);
   const items = cards
     .map((card, index) => ({ card, index }))
     .filter(
@@ -244,9 +245,7 @@ export function lastRetroTopItems(
       item: {
         id: card.id,
         text: card.text.trim(),
-        votes:
-          card.votes +
-          cards.filter((c) => c.groupedWith === card.id).reduce((sum, c) => sum + c.votes, 0),
+        votes: votesOf(card),
       },
     }))
     .sort((a, b) => b.item.votes - a.item.votes || a.index - b.index)

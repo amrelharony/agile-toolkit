@@ -63,7 +63,7 @@ describe("Outcomes, quality & library tool descriptions", () => {
     expect(risks).not.toMatch(/burn-down/);
 
     const debt = description("tech-debt");
-    for (const words of ["capped interest", "age in sprints", "Add to backlog", "heatmap"]) {
+    for (const words of ["impact for the effort", "costs a sprint", "Add to backlog", "heatmap"]) {
       expect(debt, words).toContain(words);
     }
   });

@@ -12,6 +12,7 @@ import {
   partLine,
   statusText,
   waitingText,
+  wholeLog,
   type DecisionRecordsData,
 } from "./decision-log";
 
@@ -63,7 +64,7 @@ export function generateRapidPrompts(
   );
   // Titles and names are user-typed, and the verdict counts them.
   const body = wrapUserContent(
-    `${logSummary(data, today)}\n\n${partLine(data, "rapid")}${table}${note}${needsSection(shown, today)}`
+    `${logSummary(data, today)}\n\n${partLine(data, "rapid")}${table}${note}${needsSection(shown, today, wholeLog(data))}`
   );
   return [
     {
@@ -73,7 +74,7 @@ export function generateRapidPrompts(
       prompt:
         buildPreamble(
           "RAPID Decision Matrix",
-          `Each record names who Recommends (R), who must Agree (A: each one is a veto, so ${MANY_AGREE} or fewer), who Performs (P), who gives Input (I) and the one person who Decides (D). Records share the Decision Log's numbering and its lifecycle: proposed → accepted → deprecated or superseded.`
+          `Each record names who Recommends (R), who must Agree (A: each one is a veto, so ${MANY_AGREE} or fewer), who Performs (P), who gives Input (I) and the one person who Decides (D). Records share the Decision Log's numbering and its lifecycle: proposed → accepted, or rejected with the reason; an accepted one can be deprecated or superseded later.`
         ) +
         `${body}\n` +
         context +

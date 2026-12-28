@@ -127,6 +127,26 @@ export function normalQuantile(p: number): number {
 }
 
 /**
+ * P(χ² > x) with a whole number of degrees of freedom, from the finite sums
+ * of Abramowitz and Stegun 26.4.4 (odd) and 26.4.5 (even), so no gamma
+ * function is needed. 1 for x ≤ 0, NaN below one degree of freedom.
+ */
+export function chiSquareSf(x: number, df: number): number {
+  if (Number.isNaN(x) || !Number.isInteger(df) || df < 1) return NaN;
+  if (x <= 0) return 1;
+  const half = x / 2;
+  const even = df % 2 === 0;
+  // Each term is the one before it times half/a, so none overflows.
+  let sum = even ? 0 : chiSquareSf1(x);
+  let term = Math.exp(-half) * (even ? 1 : 2 * Math.sqrt(half / Math.PI));
+  for (let a = even ? 1 : 1.5; a <= df / 2; a++) {
+    sum += term;
+    term *= half / a;
+  }
+  return Math.min(1, sum);
+}
+
+/**
  * P(χ² > x) with one degree of freedom: a χ²(1) is a squared standard
  * normal, so this is 2 · P(Z > √x), with no gamma function needed. 1 for
  * x ≤ 0.

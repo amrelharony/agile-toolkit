@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "../stores/workspace-store";
 import { useHistoryStore } from "../history/history-store";
-import type { Workspace } from "../stores/workspace-types";
+import type { Sprint, Workspace } from "../stores/workspace-types";
 import { lookupPredictor, type PredictResult } from "./registry";
 
 /**
@@ -17,7 +17,13 @@ import { lookupPredictor, type PredictResult } from "./registry";
  * predictor itself is responsible for any heavy work and should use
  * `useDerived` internally if it crosses the cost threshold.
  */
-export function usePredictedDefault<T>(toolId: string, field: string, fallback: T): PredictResult<T> {
+export function usePredictedDefault<T>(
+  toolId: string,
+  field: string,
+  fallback: T,
+  /** The sprint the field belongs to, for a field on one sprint's settings. */
+  sprint?: Sprint
+): PredictResult<T> {
   // Project a Workspace-shaped snapshot from the spread store.
   //
   // `useShallow` is REQUIRED: returning a fresh object literal from a
@@ -26,18 +32,22 @@ export function usePredictedDefault<T>(toolId: string, field: string, fallback: 
   // loop ("Maximum update depth exceeded"). With useShallow the returned
   // reference is reused as long as the per-slice values are shallow-equal.
   const workspace = useWorkspaceStore(
-    useShallow((s): Workspace => ({
-      teamMembers: s.teamMembers,
-      sprints: s.sprints,
-      stories: s.stories,
-      impediments: s.impediments,
-      risks: s.risks,
-      okrs: s.okrs,
-      decisions: s.decisions,
-      techDebt: s.techDebt,
-      maturityLevel: s.maturityLevel,
-      teamName: s.teamName,
-    }))
+    useShallow(
+      (s): Workspace => ({
+        teamMembers: s.teamMembers,
+        sprints: s.sprints,
+        // The working week and holidays a sprint's length is counted by.
+        ceremonyCadences: s.ceremonyCadences,
+        stories: s.stories,
+        impediments: s.impediments,
+        risks: s.risks,
+        okrs: s.okrs,
+        decisions: s.decisions,
+        techDebt: s.techDebt,
+        maturityLevel: s.maturityLevel,
+        teamName: s.teamName,
+      })
+    )
   );
   const events = useHistoryStore((s) => s.events);
 
@@ -47,9 +57,7 @@ export function usePredictedDefault<T>(toolId: string, field: string, fallback: 
   // "0 stories observed → suggest velocity 0"). The user then sees the
   // bogus suggestion as the prefilled default for one render before it
   // jumps once hydration completes. Wait for it.
-  const [hydrated, setHydrated] = useState<boolean>(
-    () => useWorkspaceStore.persist.hasHydrated()
-  );
+  const [hydrated, setHydrated] = useState<boolean>(() => useWorkspaceStore.persist.hasHydrated());
   useEffect(() => {
     if (hydrated) return;
     if (useWorkspaceStore.persist.hasHydrated()) {
@@ -67,10 +75,10 @@ export function usePredictedDefault<T>(toolId: string, field: string, fallback: 
     const fn = lookupPredictor(toolId, field);
     if (!fn) return { value: fallback, confidence: "none" as const };
     try {
-      return fn({ workspace, history: events }) as PredictResult<T>;
+      return fn({ workspace, history: events, sprint }) as PredictResult<T>;
     } catch {
       // A bad predictor must never crash a tool.
       return { value: fallback, confidence: "none" as const };
     }
-  }, [toolId, field, workspace, events, fallback, hydrated]);
+  }, [toolId, field, workspace, events, fallback, hydrated, sprint]);
 }

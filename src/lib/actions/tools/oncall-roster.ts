@@ -24,6 +24,8 @@ import { z } from "zod";
 import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
+import { rotaLoad, type RecentLoad } from "@/lib/oncall/load";
+import { todayIso } from "@/lib/sprints/series";
 import type { OncallRoster, OncallShift, OncallPage } from "@/lib/stores/workspace-types";
 import {
   creditedShift,
@@ -49,9 +51,23 @@ function browserDoc(): OncallRoster | null {
   return (ws().oncallRosters ?? []).find((d) => d.id === OR_ID) ?? null;
 }
 
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/** A load for an agent: no rate where the page gives none. */
+const loadOut = (l: RecentLoad) => ({
+  pages: l.pages,
+  daysOnCall: l.days,
+  recentPages: l.recentPages,
+  recentDaysOnCall: l.recentDays,
+  pagesPer7Days: l.per7Days === null ? null : round1(l.per7Days),
+  load: l.band,
+});
+
 function summarize(doc: OncallRoster | null) {
   const shifts = doc?.shifts ?? [];
   const pages = doc?.pages ?? [];
+  const asOf = todayIso();
+  const load = rotaLoad(shifts, pages, asOf);
   const pagesBySeverity = { sev1: 0, sev2: 0, sev3: 0, sev4: 0 };
   for (const p of pages) pagesBySeverity[p.severity]++;
   const personByShift = new Map(shifts.map((s) => [s.id, s.person]));
@@ -75,6 +91,18 @@ function summarize(doc: OncallRoster | null) {
       startDate: s.startDate,
       endDate: s.endDate,
       pageCount: countByShift[s.id] ?? 0,
+      started: load.byShift[s.id].started,
+      daysOnCall: load.byShift[s.id].days,
+    })),
+    asOf,
+    plannedShifts: load.planned,
+    team: loadOut(load.team),
+    teamPagesPerWeek: load.weekly === null ? null : round1(load.weekly.perWeek),
+    people: load.people.map((p) => ({
+      person: p.person,
+      shifts: p.shifts,
+      plannedShifts: p.planned,
+      ...loadOut(p),
     })),
   };
 }
@@ -86,7 +114,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the on-call roster. Returns {exists, totalShifts, totalPages, expectedPagesPerWeek, pagesBySeverity:{sev1..sev4}, pagesByPerson:{name:count} (burnout), shifts:{id,person,startDate,endDate,pageCount}[]}.",
+    "Summarise the on-call roster. Returns {exists, totalShifts, totalPages, expectedPagesPerWeek, pagesBySeverity:{sev1..sev4}, pagesByPerson:{name:count}, shifts:{id,person,startDate,endDate,pageCount,started,daysOnCall}[], asOf, plannedShifts, team, teamPagesPerWeek, people:{person,shifts,plannedShifts,pages,daysOnCall,recentPages,recentDaysOnCall,pagesPer7Days,load}[]}. Judge burnout by pagesPer7Days, over the days served in the last 12 weeks (recentPages, recentDaysOnCall; pages and daysOnCall are since the start): load is light (under 3), heavy (3-5), risk (over 5), unclear (under 3 pages: too few to judge) or null (no shift in those weeks). team is the average person on call. teamPagesPerWeek is what the team got a week over the last 4 whole weeks (fewer in a younger rota, null in its first week): compare it with expectedPagesPerWeek.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserDoc()),
   mcpHandler: async (_params, ctx) => {

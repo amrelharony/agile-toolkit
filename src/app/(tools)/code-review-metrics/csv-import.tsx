@@ -6,7 +6,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
-import { plural } from "@/lib/charts/chart-text";
+import { listAnd, plural } from "@/lib/charts/chart-text";
 import {
   REVIEW_IMPORT_MAX,
   nowWallClock,
@@ -26,7 +26,9 @@ const ERRORS_SHOWN = 20;
  * zone-suffixed times are read in this browser's time zone. Rows with
  * errors are listed by line, inline, and never imported. The page checks
  * the PR numbers against the log once more on import (onImport), for a PR
- * logged between the check and the import. The check also says what the
+ * logged between the check and the import. A row for a PR logged as open
+ * brings it up to date, or takes it out if it was closed without merging, so
+ * pasting a fresh export keeps the log current. The check also says what the
  * ready rows' working hours will count (describeReady), and the page shows
  * that under the box while the check stands (onChecked).
  */
@@ -40,7 +42,8 @@ export function CsvImport({
   existing: readonly PrSample[];
   /** Ids for the imported rows (example ids while the example is open). */
   newId: () => string;
-  onImport: (samples: PrSample[], skipped: number) => void;
+  /** The rows that passed, how many were left out, and the logged PRs to take out. */
+  onImport: (samples: PrSample[], skipped: number, removals: PrSample[]) => void;
   /** What the ready rows' times will count, said with the check. */
   describeReady?: (ready: readonly PrSample[]) => string | null;
   /** The rows a check found ready; null once the box changes or they are imported. */
@@ -63,7 +66,9 @@ export function CsvImport({
     announce(basis ? `${checkSummary(result)} ${basis}` : checkSummary(result));
   };
 
-  const skipped = checked ? checked.errors.length + checked.duplicates.length + checked.notRead : 0;
+  const skipped = checked
+    ? checked.errors.length + checked.duplicates.length + checked.closed + checked.notRead
+    : 0;
 
   // Disabled until hydration: text typed earlier would be lost.
   return (
@@ -104,12 +109,12 @@ export function CsvImport({
             <ListChecks aria-hidden="true" />
             Check rows
           </Button>
-          {checked && checked.samples.length > 0 && (
+          {checked && checked.samples.length + checked.removals.length > 0 && (
             <Button
               type="button"
               size="sm"
               onClick={() => {
-                onImport(checked.samples, skipped);
+                onImport(checked.samples, skipped, checked.removals);
                 setText("");
                 setChecked(null);
                 // This button goes once the rows are in: back to the box for the next paste.
@@ -117,7 +122,7 @@ export function CsvImport({
               }}
             >
               <FileUp aria-hidden="true" />
-              Import {plural(checked.samples.length, "pull request")}
+              {importLabel(checked)}
             </Button>
           )}
         </div>
@@ -145,22 +150,51 @@ export function CsvImport({
   );
 }
 
+/** The import button: "Import 2 pull requests", "Import 2 pull requests, take out 1", "Take out 1 closed pull request". */
+function importLabel({ samples, removals }: ReviewCsvResult): string {
+  if (samples.length === 0) return `Take out ${plural(removals.length, "closed pull request")}`;
+  const rows = `Import ${plural(samples.length, "pull request")}`;
+  return removals.length > 0 ? `${rows}, take out ${removals.length}` : rows;
+}
+
+/** At most this many PRs to take out are named; the rest are counted. */
+const REMOVALS_NAMED = 5;
+
+/** "PR 30 is logged as open but was closed without merging: importing takes it out of the log." */
+function removalsText(removals: readonly PrSample[]): string {
+  const one = removals.length === 1;
+  const named = removals.slice(0, REMOVALS_NAMED).map((s) => s.prNumber ?? "");
+  const more = removals.length - named.length;
+  const names = listAnd(more > 0 ? [...named, `${more} more`] : named);
+  return `${one ? "PR" : "PRs"} ${names} ${one ? "is" : "are"} logged as open but ${one ? "was" : "were"} closed without merging: importing takes ${one ? "it" : "them"} out of the log.`;
+}
+
 /**
  * The check in one sentence, shown and announced: what is ready, how many
  * rows have errors (listed under it), and what was skipped and why.
  */
 export function checkSummary(checked: ReviewCsvResult): string {
-  const parts = [
-    checked.samples.length === 0
-      ? "No rows ready to import."
-      : `${plural(checked.samples.length, "row")} ready to import.`,
-  ];
+  const parts: string[] = [];
+  if (checked.samples.length > 0) {
+    parts.push(`${plural(checked.samples.length, "row")} ready to import.`);
+  } else if (checked.removals.length === 0) parts.push("No rows ready to import.");
+  if (checked.updates > 0) {
+    parts.push(
+      checked.updates === checked.samples.length
+        ? `${checked.updates === 1 ? "It updates a PR" : "They update PRs"} logged as open.`
+        : `${checked.updates} of them ${checked.updates === 1 ? "updates a PR" : "update PRs"} logged as open.`
+    );
+  }
+  if (checked.removals.length > 0) parts.push(removalsText(checked.removals));
   if (checked.errors.length > 0) {
     parts.push(`${plural(checked.errors.length, "row")} can't be imported (listed below).`);
   }
   if (checked.duplicates.length > 0) {
     const which = checked.duplicates.map((d) => `row ${d.row}: PR ${d.prNumber}`).join(", ");
     parts.push(`${plural(checked.duplicates.length, "row")} skipped as already logged (${which}).`);
+  }
+  if (checked.closed > 0) {
+    parts.push(`${plural(checked.closed, "row")} left out as closed without merging.`);
   }
   if (checked.notRead > 0) {
     parts.push(`${plural(checked.notRead, "row")} past the first ${REVIEW_IMPORT_MAX} not read.`);

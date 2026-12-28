@@ -418,16 +418,16 @@ describe("the sprint settings", () => {
 
 describe("Advanced analysis", () => {
   it("is closed, and its figures wait for their minimum sample", () => {
-    setToday(2026, 10, 7); // day 2: three working days sampled
+    setToday(2026, 10, 7); // day 2: two working days are over
     renderBurndown();
     const summary = screen.getByText("Advanced analysis: forecast and pace");
     const details = summary.closest("details") as HTMLDetailsElement;
     expect(details.open).toBe(false);
     expect(
-      within(details).getByText("Wait for 1 more working day to see a forecast.")
+      within(details).getByText("Wait for 2 more working days to see a forecast.")
     ).toBeInTheDocument();
     expect(
-      within(details).getByText("Wait for 3 more working days to see how the pace is changing.")
+      within(details).getByText("Wait for 4 more working days to see how the pace is changing.")
     ).toBeInTheDocument();
     // Nothing statistical on the main chart's text.
     const figure = screen.getByRole("figure", { name: "Burndown chart" });
@@ -435,7 +435,7 @@ describe("Advanced analysis", () => {
   });
 
   it("forecasts once there are enough working days", () => {
-    renderBurndown(); // day 7: days 0–4 and 7 are working days, six samples
+    renderBurndown(); // day 7, a working day that isn't over: days 0–4 are, five samples
     const details = screen
       .getByText("Advanced analysis: forecast and pace")
       .closest("details") as HTMLDetailsElement;
@@ -445,10 +445,23 @@ describe("Advanced analysis", () => {
     expect(
       within(details).getByRole("figure", { name: "Forecast of the points left" })
     ).toHaveAccessibleDescription(
-      /^At the pace of 5 working days: about [\d.]+ points left on day 14/
+      /^At the pace of 4 working days: about [\d.]+ points left on day 14/
     );
     expect(
-      within(details).getByText(/points a day came off over the first 2 working days, and/)
+      within(details).getByText("Wait for 1 more working day to see how the pace is changing.")
+    ).toBeInTheDocument();
+  });
+
+  it("compares the two halves from six working days on", () => {
+    setToday(2026, 10, 13); // day 8: days 0–4 and 7 are over
+    renderBurndown();
+    const details = screen
+      .getByText("Advanced analysis: forecast and pace")
+      .closest("details") as HTMLDetailsElement;
+    expect(
+      within(details).getByText(
+        /^[\d.]+ points? a day came off over the first 2 working days, and [\d.]+ a day over the 3 since\.$/
+      )
     ).toBeInTheDocument();
   });
 });

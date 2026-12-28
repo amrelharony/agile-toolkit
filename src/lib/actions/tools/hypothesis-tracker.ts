@@ -65,7 +65,6 @@ import {
   SHIPPED_KINDS,
 } from "@/lib/stores/workspace-types";
 import { EPIC_ROADMAP_ID } from "@/lib/roadmap/epic-source";
-import { testForHypothesis } from "@/lib/experiments/model";
 import {
   AB_RESULT_REASON,
   DEFAULT_LOOK_AFTER,
@@ -73,6 +72,7 @@ import {
   MEASURED_NOTE_MAX,
   SHIPPED_TITLE_MAX,
   VALUE_CHECK_DAYS,
+  abComparisonText,
   abResultUpdate,
   applyValueCheck,
   isDue,
@@ -80,7 +80,9 @@ import {
   keyResultRef,
   measuredByOf,
   readMeasure,
+  readSuggestion,
   shippedCandidates,
+  testToRead,
   trackerFits,
   validateValueCheck,
   valueCheckDraft,
@@ -106,7 +108,6 @@ import {
   isResolved,
   missingFields,
   suggestVerdict,
-  suggestionText,
   validateHypothesis,
   validationRate,
   withHypothesis,
@@ -206,9 +207,15 @@ function serverStore(userId: string): TrackerStore {
  */
 const latestDay = (today: string, onServer: boolean) => (onServer ? addDays(today, 1) : today);
 
+/** What a hypothesis's numbers suggest, its A/B test read with them, as the card and the export say it. */
+function suggestionOf(h: Hypothesis, tests: readonly AbTest[]) {
+  const { own, compared, text } = readSuggestion(h, tests);
+  return { suggestedVerdict: own, abComparison: compared, suggestion: text };
+}
+
 /* ── list_state ──────────────────────────────────────────────────────── */
 
-function summarize(doc: HypothesisTracker | null) {
+function summarize(doc: HypothesisTracker | null, tests: readonly AbTest[]) {
   const hypotheses = doc?.hypotheses ?? [];
   // Example rows are the page's demo: every count leaves them out, as the
   // rate does, so one reply never gives two totals. They stay listed.
@@ -246,8 +253,7 @@ function summarize(doc: HypothesisTracker | null) {
     hypotheses: hypotheses.map((h) => ({
       ...h,
       missing: missingFields(h),
-      suggestedVerdict: suggestVerdict(h),
-      suggestion: suggestionText(h),
+      ...suggestionOf(h, tests),
       valueCheck: isValueCheck(h) ? { due: isDue(h, today), checkOn: h.checkOn ?? null } : null,
     })),
   };
@@ -259,10 +265,14 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise hypotheses, as the page does. Example rows (ids starting 'example-') are the page's demo: every count and the verdict leave them out, and they are still listed in hypotheses. Returns {exists, total (hypotheses without the examples), examples (how many example rows), byStatus: {drafted, running, validated, invalidated, inconclusive}, decisive (validated + invalidated), inconclusive, validationRate (0..1, validated over decisive; null while no result is decisive; inconclusive results aren't counted), verdict (one sentence), needsDetail (hypotheses missing what we'll do or the success metric, e.g. hand-off drafts: fill them with update_hypothesis), hypotheses: each stored row plus missing ('willDo' | 'successMetric')[], suggestedVerdict ({verdict: 'validated' | 'invalidated', met, margin (actual − target, positive = better), moved? (actual − baseline)} or null without a target and a measured actual) and suggestion (that in words, or null) and valueCheck ({due, checkOn} for a value check, a hypothesis that follows shipped work, whose stored shipped, checkOn and measuredBy are in the row; else null), valueChecks: {total, open, due (open, on or past checkOn, no measured result), validated, invalidated, inconclusive, rate (validated over decisive value checks; null with none)}}. A suggestion is never applied: set_status does that.",
+    "Summarise hypotheses, as the page does. Example rows (ids starting 'example-') are the page's demo: every count and the verdict leave them out, and they are still listed in hypotheses. Returns {exists, total (hypotheses without the examples), examples (how many example rows), byStatus: {drafted, running, validated, invalidated, inconclusive}, decisive (validated + invalidated), inconclusive, validationRate (0..1, validated over decisive; null while no result is decisive; inconclusive results aren't counted), verdict (one sentence), needsDetail (hypotheses missing what we'll do or the success metric, e.g. hand-off drafts: fill them with update_hypothesis), hypotheses: each stored row plus missing ('willDo' | 'successMetric')[], suggestedVerdict ({verdict: 'validated' | 'invalidated', met, margin (actual − target, positive = better), moved? (actual − baseline)} or null without a target and a measured actual, or when actual is its A/B test's own number and the test doesn't bear it out), abComparison (what its linked A/B test says, B against A: {verdict: 'validated' | 'invalidated' | null, gain and gainInterval (points, positive = better), wanted, reading}, or null), suggestion (both in words, as the card says it, or null) and valueCheck ({due, checkOn} for a value check, a hypothesis that follows shipped work, whose stored shipped, checkOn and measuredBy are in the row; else null), valueChecks: {total, open, due (open, on or past checkOn, no measured result), validated, invalidated, inconclusive, rate (validated over decisive value checks; null with none)}}. A suggestion is never applied: set_status does that.",
   paramsSchema: z.object({}),
-  handler: async () => summarize(await browserStore.get()),
-  mcpHandler: async (_params, ctx) => summarize(await serverStore(ctx.userId).get()),
+  handler: async () => summarize(await browserStore.get(), await browserStore.tests()),
+  mcpHandler: async (_params, ctx) => {
+    const store = serverStore(ctx.userId);
+    const [doc, tests] = await Promise.all([store.get(), store.tests()]);
+    return summarize(doc, tests);
+  },
 });
 
 /* ── add_hypothesis ──────────────────────────────────────────────────── */
@@ -457,13 +467,9 @@ async function updateHypothesis(store: TrackerStore, p: UpdateParams) {
     return { updated: false, reason: "invalid", errors };
   }
   const next = applyHypothesisValues(h, checked.values);
+  const suggested = suggestionOf(next, await store.tests());
   await store.put(withHypothesis(doc, next));
-  return {
-    updated: true,
-    id: next.id,
-    missing: missingFields(next),
-    suggestedVerdict: suggestVerdict(next),
-  };
+  return { updated: true, id: next.id, missing: missingFields(next), ...suggested };
 }
 
 registry.register({
@@ -473,7 +479,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Edit a hypothesis in place, as the page's edit form does; how a hand-off draft (from Riskiest Assumption, the Opportunity Tree, Cynefin or a Design Sprint) gets what we'll do, its success metric and a target before set_status moves it on. Params: hypothesisId, and any of believe, willDo, toLearn, successMetric (each up to 2000 characters; a line the saved row has can't be cleared), experiment, description, outcome (null or '' clears), raisedAt (YYYY-MM-DD, backdated; not in the future, not after its result's day), target ({direction: increase | decrease, value, unit?, baseline? (below value for increase, above it for decrease)}, or null to clear it). Only what changes is judged: a day or a longer text the row already has is kept. The status and its result's day go through set_status, the measured number through record_result. Returns {updated: true, id, missing ('willDo' | 'successMetric')[] (empty once it can run), suggestedVerdict} or {updated: false, reason: 'nothing_to_update' | 'not_found' | 'invalid' (with errors: {param: message})}.",
+    "Edit a hypothesis in place, as the page's edit form does; how a hand-off draft (from Riskiest Assumption, the Opportunity Tree, Cynefin or a Design Sprint) gets what we'll do, its success metric and a target before set_status moves it on. Params: hypothesisId, and any of believe, willDo, toLearn, successMetric (each up to 2000 characters; a line the saved row has can't be cleared), experiment, description, outcome (null or '' clears), raisedAt (YYYY-MM-DD, backdated; not in the future, not after its result's day), target ({direction: increase | decrease, value, unit?, baseline? (below value for increase, above it for decrease)}, or null to clear it). Only what changes is judged: a day or a longer text the row already has is kept. The status and its result's day go through set_status, the measured number through record_result. Returns {updated: true, id, missing ('willDo' | 'successMetric')[] (empty once it can run), suggestedVerdict, abComparison, suggestion (as list_state gives them)} or {updated: false, reason: 'nothing_to_update' | 'not_found' | 'invalid' (with errors: {param: message})}.",
   paramsSchema: UpdateSchema,
   handler: async (params) => updateHypothesis(browserStore, params),
   mcpHandler: async (params, ctx) => updateHypothesis(serverStore(ctx.userId), params),
@@ -572,13 +578,9 @@ async function recordResult(store: TrackerStore, p: z.infer<typeof RecordSchema>
   const next: Hypothesis = { ...h };
   if (p.actual === null) delete next.actual;
   else next.actual = p.actual;
+  const suggested = suggestionOf(next, await store.tests());
   await store.put(withHypothesis(doc, next));
-  return {
-    updated: true,
-    actual: p.actual,
-    suggestedVerdict: suggestVerdict(next),
-    suggestion: suggestionText(next),
-  };
+  return { updated: true, actual: p.actual, ...suggested };
 }
 
 registry.register({
@@ -588,7 +590,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Record the measured result of a hypothesis with a target (null clears it). Returns the verdict it suggests (target met → validated, missed → invalidated) without applying it: the status changes only through set_status, once the user agrees. Returns {updated: true, actual, suggestedVerdict: {verdict, met, margin, moved?} | null, suggestion} or {updated: false, reason: 'not_found' | 'no_target' (give it one with update_hypothesis; with a message)}.",
+    "Record the measured result of a hypothesis with a target (null clears it). Returns the verdict it suggests (target met → validated, missed → invalidated; with an A/B test on it, what B against A says too) without applying it: the status changes only through set_status, once the user agrees. Returns {updated: true, actual, suggestedVerdict: {verdict, met, margin, moved?} | null, abComparison, suggestion (as list_state gives them)} or {updated: false, reason: 'not_found' | 'no_target' (give it one with update_hypothesis; with a message)}.",
   paramsSchema: RecordSchema,
   handler: async (params) => recordResult(browserStore, params),
   mcpHandler: async (params, ctx) => recordResult(serverStore(ctx.userId), params),
@@ -833,8 +835,7 @@ async function readMeasureVerb(store: TrackerStore, p: z.infer<typeof Hypothesis
     measure: read.measure.name,
     checkOn: read.checkOn,
     reading: read.reading,
-    suggestedVerdict: suggestVerdict(next),
-    suggestion: suggestionText(next),
+    ...suggestionOf(next, await store.tests()),
   };
 }
 
@@ -844,7 +845,7 @@ registry.register({
   name: "read_measure",
   category: "read",
   description:
-    "What the card's 'Read the metric' would record for a value check measured by a product metric or a key result: the first reading (or check-in) on or after its checkOn. Saves nothing: record_result writes the number, once the user agrees. Returns {found: false}, {found: true, state: 'none' (not a value check on a metric or key result) | 'missing' (the metric or key result is gone) | 'no_target' | 'no_reading' (with measure, checkOn)}, or {found: true, state: 'ready', measure, checkOn, reading {date, value}, suggestedVerdict, suggestion} (the verdict that reading would suggest).",
+    "What the card's 'Read the metric' would record for a value check measured by a product metric or a key result: the first reading (or check-in) on or after its checkOn. Saves nothing: record_result writes the number, once the user agrees. Returns {found: false}, {found: true, state: 'none' (not a value check on a metric or key result) | 'missing' (the metric or key result is gone) | 'no_target' | 'no_reading' (with measure, checkOn)}, or {found: true, state: 'ready', measure, checkOn, reading {date, value}, suggestedVerdict, abComparison, suggestion} (what that reading would suggest, as list_state gives it).",
   paramsSchema: HypothesisIdSchema,
   handler: async (params) => readMeasureVerb(browserStore, params),
   mcpHandler: async (params, ctx) => readMeasureVerb(serverStore(ctx.userId), params),
@@ -856,7 +857,7 @@ async function applyAbResult(store: TrackerStore, p: z.infer<typeof HypothesisId
   const [doc, tests] = await Promise.all([store.get(), store.tests()]);
   const h = doc?.hypotheses.find((x) => x.id === p.hypothesisId);
   if (!doc || !h) return { updated: false, reason: "not_found" };
-  const test = testForHypothesis(tests, h.id);
+  const test = testToRead(h, tests);
   if (!test) return { updated: false, reason: "no_test", message: AB_RESULT_REASON.no_test };
   const r = abResultUpdate(h, test);
   if (!r.ok) return { updated: false, reason: r.reason, message: AB_RESULT_REASON[r.reason] };
@@ -869,7 +870,15 @@ async function applyAbResult(store: TrackerStore, p: z.infer<typeof HypothesisId
     sentence: r.sentence,
     actualSet: r.actualSet,
     ...(r.actualSet ? { actual: r.next.actual } : {}),
-    suggestedVerdict: r.suggestedVerdict,
+    suggestedVerdict: r.comparison?.verdict
+      ? {
+          verdict: r.comparison.verdict,
+          gain: r.comparison.gain,
+          gainInterval: r.comparison.gainInterval,
+          wanted: r.comparison.wanted,
+        }
+      : null,
+    suggestion: r.comparison ? abComparisonText(r.comparison) : null,
   };
 }
 
@@ -880,7 +889,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Use a hypothesis's A/B test result, as the card's 'Use the A/B result' does: the test linked to it in the A/B Calculator (hypothesisId; the most recently updated one) adds its result sentence to what we learned, on its own line and once; below the plan's sample a version the line starts 'Too early to call: <smaller> of <planned> per variant. So far:', so an early look is never written as a result. It sets the measured result (B's rate in %) only when the target's unit is '%', the test has its planned sample a version and the result is significant at the plan's confidence. It never sets the status: apply suggestedVerdict with set_status once the user agrees. Returns {updated: true, testId, sentence, actualSet, actual?, suggestedVerdict | null} or {updated: false, reason: 'not_found' | 'no_test' | 'no_result' (no counts yet) | 'already_used' | 'too_long' (what we learned has no room) | 'too_large' (the tracker's one synced row has no room), message?}.",
+    "Use a hypothesis's A/B test result, as the card's 'Use the A/B result' does: the test linked to it in the A/B Calculator (hypothesisId; of several, the newest by its dates that can be read, else the newest with counts) adds its result sentence and both rates to what we learned, on its own line and once; below the plan's sample a version the line starts 'Too early to call: <smaller> of <planned> per variant. So far:', so an early look is never written as a result. The verdict comes from B against A, never from B's rate against a baseline from before the test: with a '%' target and the sample in, wanted is the distance from the target's baseline (or the plan's) to its value; validated when B did better by at least that, invalidated when the whole interval is below it, else null with the reason in suggestion. The measured result (B's rate in %) is set only when the target reads it the same way. It never sets the status: apply suggestedVerdict with set_status once the user agrees. Returns {updated: true, testId, sentence, actualSet, actual?, suggestedVerdict {verdict, gain, gainInterval, wanted} (points, positive is better) | null, suggestion (in words) | null} or {updated: false, reason: 'not_found' | 'no_test' | 'no_result' (no counts yet) | 'split' (the visitors didn't split as planned: find the cause first) | 'already_used' | 'too_long' (what we learned has no room) | 'too_large' (the tracker's one synced row has no room), message?}.",
   paramsSchema: HypothesisIdSchema,
   handler: async (params) => applyAbResult(browserStore, params),
   mcpHandler: async (params, ctx) => applyAbResult(serverStore(ctx.userId), params),

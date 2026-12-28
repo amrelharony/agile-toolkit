@@ -10,7 +10,11 @@ import type {
   ValueStreamStage,
   Workspace,
 } from "@/lib/stores/workspace-types";
-import { HEALTH_DASHBOARD_ID, KANBAN_BOARD_ID } from "@/lib/stores/workspace-types";
+import {
+  HEALTH_DASHBOARD_ID,
+  KANBAN_BOARD_ID,
+  RELEASE_GATE_IDS,
+} from "@/lib/stores/workspace-types";
 import { blankRetroBoard } from "@/lib/retro/board";
 import { retroFormats } from "@/lib/constants/retro-formats";
 
@@ -350,6 +354,24 @@ describe("release readiness and feature flags", () => {
       featureFlags: [],
     });
     expect(out).toEqual(["release-rollback-retro", "release-premortem"]);
+  });
+
+  it("premortems a release due within a week whose stories aren't done, gates or no gates", () => {
+    const every = Object.fromEntries(RELEASE_GATE_IDS.map((id) => [id, true]));
+    const due = (over: Partial<Release>, status: "done" | "in_progress") =>
+      steps("release-readiness", {
+        releaseReadinesses: readiness([release({ storyIds: ["s1", "s2"], ...over })]),
+        stories: [story("s1", { status: "done" }), story("s2", { status })],
+        featureFlags: [],
+      }).map((s) => s.detail);
+    // Every gate passed: it offered nothing with half the release unfinished.
+    expect(due({ gates: every }, "in_progress")).toEqual([
+      "It's planned for 2026-10-28 with 1 story not done.",
+    ]);
+    expect(due({ gates: every }, "done")).toEqual([]);
+    expect(due({ gates: { ...every, sre_review: false } }, "in_progress")).toEqual([
+      "It's planned for 2026-10-28 with 1 gate still open and 1 story not done.",
+    ]);
   });
 
   it("stops asking about a rollback the retro has discussed, and knows one on its board", () => {

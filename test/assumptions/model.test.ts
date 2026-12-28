@@ -88,6 +88,22 @@ describe("rankAssumptions", () => {
     ]);
   });
 
+  it("goes box by box, so a proven risk never comes before one still to test", () => {
+    // By score alone: monitor (10) and defer (10), then test-first (9).
+    const { ranked } = rankAssumptions([
+      a("solid", 2, 4),
+      a("defer", 2, 1),
+      a("monitor", 5, 4),
+      a("test", 3, 3),
+    ]);
+    expect(ranked.map((r) => [r.assumption.id, r.score, r.rank])).toEqual([
+      ["test", 9, 1],
+      ["monitor", 10, 2],
+      ["defer", 10, 3],
+      ["solid", 4, 4],
+    ]);
+  });
+
   it("breaks ties by higher risk, then lower evidence, then the order added", () => {
     // 4 × (6 − 3) = 12 and 3 × (6 − 2) = 12: the higher risk goes first.
     const byRisk = rankAssumptions([a("low", 3, 2), a("high", 4, 3)]).ranked;

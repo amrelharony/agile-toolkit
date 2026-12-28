@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * The AI logs cut the texts people pasted in to 200, 300 or 400 characters
  * with no way to read the rest, listed the latest 30 pairs with no way to the
- * others, and coloured "Critical open: 0" as an alarm. The workflow designer
+ * others, and coloured a critical count of 0 as an alarm. The workflow designer
  * showed no workflow once the open one was deleted in another tab.
  */
 
@@ -117,12 +117,13 @@ it("no critical incident open isn't shown as an alarm", () => {
     hallucinations: [{ id: "h", input: "Q", actual: "A", severity: "low", loggedAt: AT }],
   });
   const { unmount } = render(<HallucinationLogClient />);
-  const value = () => screen.getByText("Critical open").nextElementSibling!;
-  expect(value()).toHaveTextContent("0");
-  expect(value().className).not.toContain("danger");
+  const value = (tile: string) => screen.getByText(tile).nextElementSibling!;
+  expect(value("Critical open")).toHaveTextContent("0");
+  expect(value("Critical open").className).not.toContain("danger");
   unmount();
   render(<AIRedTeamClient />);
-  expect(value().className).not.toContain("danger");
+  expect(value("Of those, critical")).toHaveTextContent("0");
+  expect(value("Of those, critical").className).not.toContain("danger");
 });
 
 it("the workflow designer opens another workflow when the open one goes in another tab", () => {

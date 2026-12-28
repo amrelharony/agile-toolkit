@@ -1,3 +1,4 @@
+import type { WorkingCalendar } from "@/lib/sprints/calendar";
 import { NO_VALUE, fmt } from "@/lib/charts/chart-text";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { daysText, littlesLawWorking, type CfdMetrics, type CfdView } from "./view";
@@ -26,16 +27,23 @@ const SOURCE_LABEL = {
 export function cfdToMarkdown(
   view: CfdView,
   metrics: CfdMetrics,
-  opts: { today: string; sprintName?: string; wipLimit: number | null }
+  opts: {
+    today: string;
+    sprintName?: string;
+    wipLimit: number | null;
+    /** The days the team works, for the verdict's stall. */
+    calendar?: WorkingCalendar;
+  }
 ): string {
   const title = `# Cumulative flow — ${opts.today}`;
   const from = `From ${SOURCE_LABEL[view.source]}${
     view.source === "sprint" && opts.sprintName ? ` (${md(opts.sprintName)})` : ""
   }`;
   const { days, workflow } = view;
-  if (days.length === 0) return `${title}\n\n${from}.\n\n${cfdVerdict(view, metrics)}\n`;
+  const verdict = cfdVerdict(view, metrics, opts);
+  if (days.length === 0) return `${title}\n\n${from}.\n\n${verdict}\n`;
   const range = `${days[0].date} to ${days[days.length - 1].date}`;
-  const lines = [title, "", `${from}, ${range}.`, "", `**${cfdVerdict(view, metrics)}**`, ""];
+  const lines = [title, "", `${from}, ${range}.`, "", `**${verdict}**`, ""];
   const latest = metrics.latest;
   const law = metrics.littles;
   lines.push(

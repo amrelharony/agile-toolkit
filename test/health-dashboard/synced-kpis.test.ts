@@ -54,7 +54,7 @@ describe("predictability (synced sprints)", () => {
     expect(r.series).toEqual([]);
   });
 
-  it("grades each pointed sprint's say/do and counts the ones that met it", () => {
+  it("grades each pointed sprint's say/do and counts the ones that landed near it", () => {
     const sprints: Sprint[] = [
       sprint({
         id: "1",
@@ -88,9 +88,10 @@ describe("predictability (synced sprints)", () => {
       sprint({ id: "5", status: "active", pointsPlanned: 10, pointsCompleted: 0 }),
     ];
     const r = kpi("predictability", { sprints, today: TODAY });
-    // 80% close, 100% met, 120% over, 90% met: 2 of 4 met (pass/fail said 2 of 4 too, for other reasons).
+    // 98% of the plan together, and none more than a fifth from its own: it read 50%, red.
     expect(r.series).toEqual([80, 100, 120, 90]);
-    expect(r.value).toBe(50);
+    expect(r.value).toBe(100);
+    expect(r.status).toBe("green");
     expect(r.detail).toContain("Velocity 10.3 points"); // the shared velocity: latest 3
   });
 });

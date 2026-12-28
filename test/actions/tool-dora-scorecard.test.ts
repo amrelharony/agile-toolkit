@@ -293,6 +293,15 @@ describe("tool.dora_scorecard.derive_sample", () => {
               resolvedAt: "2026-02-12T13:00:00",
               timeline: [],
             },
+            {
+              id: "i2",
+              title: "A typo in the footer",
+              severity: "sev4",
+              status: "resolved",
+              openedAt: "2026-02-12T10:00:00",
+              resolvedAt: "2026-02-24T13:00:00",
+              timeline: [],
+            },
           ],
         },
       ],
@@ -307,6 +316,7 @@ describe("tool.dora_scorecard.derive_sample", () => {
       leadTimeHours: number;
       mttrHours: number;
       derivedFrom: Record<string, number>;
+      restore: { leftOut: number };
       logged: unknown;
     };
     expect(r.derived).toBe(true);
@@ -316,7 +326,14 @@ describe("tool.dora_scorecard.derive_sample", () => {
     // s1, s2 ship on 01-10: 6 and 5 days; s3 on 02-12: 12 days. Median 6 days.
     expect(r.leadTimeHours).toBe(6 * 24);
     expect(r.mttrHours).toBe(3);
-    expect(r.derivedFrom).toEqual({ releases: 2, rolledBack: 1, items: 3, incidents: 1 });
+    expect(r.derivedFrom).toEqual({
+      releases: 2,
+      rolledBack: 1,
+      items: 3,
+      incidents: 1,
+      longestRestoreHours: 3,
+    });
+    expect(r.restore).toEqual({ leftOut: 1 });
     expect(r.logged).toBeNull();
     expect(samples()).toEqual([]);
   });
@@ -357,18 +374,52 @@ describe("tool.dora_scorecard — where the numbers came from", () => {
       id: "d",
       patch: {
         deployFreqPerWeek: 5,
+        leadTimeHours: 6,
+        mttrHours: null,
         source: "derived",
         derivedFrom: { releases: 6, rolledBack: 0, items: 0, incidents: 0 },
       },
     });
     expect(samples()[0]).toMatchObject({
       deployFreqPerWeek: 5,
+      leadTimeHours: 6,
+      mttrHours: null,
       source: "derived",
       derivedFrom: { releases: 6, rolledBack: 0, items: 0, incidents: 0 },
     });
     await run("tool.dora_scorecard.update_sample", { id: "d", patch: { source: "manual" } });
     expect(samples()[0].source).toBe("manual");
     expect(samples()[0].derivedFrom).toBeUndefined();
+  });
+
+  it("doesn't keep a number the refill no longer finds as if it were typed", async () => {
+    const refill = { releases: 6, rolledBack: 0, items: 0, incidents: 0 };
+    const why =
+      "This number came from the data, and derivedFrom no longer counts it: send it too, the one the person gives or null when not measured.";
+    const patch = { deployFreqPerWeek: 5, source: "derived", derivedFrom: refill };
+    expect(await run("tool.dora_scorecard.update_sample", { id: "d", patch })).toEqual({
+      updated: false,
+      reason: "invalid",
+      errors: { leadTimeHours: why, mttrHours: why },
+    });
+    expect(samples()[0]).toEqual(derived);
+    // A count that is still there, a number typed before, and one not measured pass.
+    const update = (sample: DoraSample, derivedFrom = refill) => {
+      useWorkspaceStore.setState({ doraScorecards: [{ id: DS_ID, samples: [sample] }] });
+      return run("tool.dora_scorecard.update_sample", {
+        id: "d",
+        patch: { ...patch, derivedFrom },
+      });
+    };
+    expect(await update(derived, { ...refill, items: 2, incidents: 1 })).toMatchObject({
+      updated: true,
+    });
+    expect(
+      await update({ ...derived, derivedFrom: { ...from, items: 0, incidents: 0 } })
+    ).toMatchObject({ updated: true, sample: { leadTimeHours: 4, mttrHours: 2 } });
+    expect(
+      await update({ ...derived, derivedFrom: { ...from, items: 0 }, mttrHours: null })
+    ).toMatchObject({ updated: true, sample: { mttrHours: null } });
   });
 
   it("saves an add with nothing from the data as manual, and stamps it", async () => {

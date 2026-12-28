@@ -2,7 +2,6 @@ import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
 import type { Story, TechDebtItem } from "../stores/workspace-types";
 import {
-  INTEREST_CAP,
   UNASSIGNED_AREA,
   backlogLinkOf,
   debtScale,
@@ -13,9 +12,9 @@ import {
   isInterestEstimated,
   isOpenDebt,
   rankedDebt,
+  scoreParts,
 } from "../tech-debt/model";
 import { fmt } from "../charts/chart-text";
-import { scoreSum } from "@/app/(tools)/tech-debt/analysis";
 
 /**
  * The debt as the Tech Debt page counts it: the rows its numbers read (the
@@ -48,9 +47,8 @@ function ageText(ageSprints: number | null): string {
 /**
  * The debt prompts with the page's numbers (lib/tech-debt/model): each
  * item's age in sprints of the team's cadence (calendar days ÷ the sprint
- * length), its score impact × 4 − effort + min(INTEREST_CAP, interest ×
- * age), with an interest that isn't estimated named as such (it adds
- * nothing, never a guess), whether it is on the backlog, in the page's
+ * length), its score impact ÷ effort, an interest that isn't estimated
+ * named as such (never a guess), whether it is on the backlog, in the page's
  * order (open first, then the highest score), and the page's verdict.
  */
 export function generateTechDebtPrompts(data: DebtData): PromptDefinition[] {
@@ -92,7 +90,7 @@ export function generateTechDebtPrompts(data: DebtData): PromptDefinition[] {
         debtScale(t.effort),
         isInterestEstimated(t) ? fmt(interestOf(t)) : "Not estimated",
         ageText(ageSprints),
-        `${fmt(score.total)} (${scoreSum(t, score)})`,
+        `${fmt(score.total)} (${scoreParts(score)})`,
         status,
         (t.description ?? "").slice(0, 80) || "—",
       ];
@@ -115,14 +113,14 @@ export function generateTechDebtPrompts(data: DebtData): PromptDefinition[] {
       ? ""
       : s.unestimated === s.open
         ? " None of the open debt has an interest estimate."
-        : ` Interest on the open debt: about ${fmt(s.interestPerSprint)} score points a sprint${
+        : ` Interest on the open debt: about ${fmt(s.interestPerSprint)} points of work a sprint${
             s.unestimated > 0 ? ` (${s.unestimated} not estimated)` : ""
           }.`;
   const oldest =
     s.oldestSprints === null ? "" : ` The oldest open item is ${ageText(s.oldestSprints)} old.`;
   const unassigned = s.openByArea[UNASSIGNED_AREA] ?? 0;
   const noArea = unassigned > 0 ? ` ${plural(unassigned, "open item")} with no area.` : "";
-  const context = `Ages are in ${basis}; score = impact × 4 − effort + min(${INTEREST_CAP}, interest per sprint × age in sprints), with impact and effort 1–5. ${s.open} open, ${s.resolved} paid down, ${s.inBacklog} of the open on the backlog.${interest}${oldest}${noArea}`;
+  const context = `Ages are in ${basis}; score = impact ÷ effort, each 1–5; interest is what an item costs the team each sprint and isn't in the score. ${s.open} open, ${s.resolved} paid down, ${s.inBacklog} of the open on the backlog.${interest}${oldest}${noArea}`;
 
   return [
     {

@@ -8,7 +8,7 @@
  */
 
 import { saveAs } from "file-saver";
-import { backupFilename, collectBackup, serializeBackup } from "@/lib/data/backup";
+import { backupFilename, collectBackup, serializeBackup, workSize } from "@/lib/data/backup";
 import { recordBackup } from "@/lib/data/backup-meta";
 import { toast } from "@/lib/utils/toast";
 
@@ -47,7 +47,7 @@ export function downloadBackup(): DownloadedBackup {
       description: `This browser won't let the toolkit read its saved data. The file holds only the ${items === 1 ? "1 item" : `${items} items`} that didn't save. Keep your older backups too.`,
     });
   } else {
-    recordBackup();
+    recordBackup(new Date(), workSize());
   }
   return { items, partial };
 }

@@ -335,16 +335,20 @@ export function shipRelease(
   release: Release,
   doc: Pick<ReleaseReadiness, "gates"> | undefined,
   checks: GateChecks,
-  shippedDate: string
+  shippedDate: string,
+  /** The earlier release this ship is an unplanned fix for, if it is one. */
+  fixes?: string
 ): Release {
   const defs = gatesOf(release, doc);
   const gates = effectiveGates(release, defs, checks);
-  const { rolledBackAt, ...rest } = release;
+  const { rolledBackAt, fixes: before, ...rest } = release;
   void rolledBackAt;
+  void before;
   return {
     ...rest,
     status: "shipped",
     shippedDate,
+    ...(fixes ? { fixes } : {}),
     gateIds: defs.map((g) => g.id),
     gates,
     gatesOpenAtShip: defs.filter((g) => !gates[g.id]).length,
@@ -354,23 +358,6 @@ export function shipRelease(
 /** `release` (shipped) rolled back on `rolledBackAt`. It still went out, so it stays in the stats. */
 export function rollBackRelease(release: Release, rolledBackAt: string): Release {
   return { ...release, status: "rolled_back", rolledBackAt };
-}
-
-/**
- * A ship kept on a reopened release, with the planned date it went out
- * against. ReleaseShip (workspace-types) has no planned date, and
- * lib/releases/model judges every ship by the release's current one, so
- * re-planning the next try would turn an old late ship into an on-time
- * one; withShipPlans reads this field until the model does.
- */
-export interface PlannedShip extends ReleaseShip {
-  plannedDate?: string;
-}
-
-/** The planned date a kept ship went out against, when it was kept with one. */
-function planOf(ship: ReleaseShip): string | undefined {
-  const plan = (ship as PlannedShip).plannedDate;
-  return typeof plan === "string" && plan ? plan : undefined;
 }
 
 /**
@@ -391,13 +378,17 @@ export function reopenRelease(
   doc?: Pick<ReleaseReadiness, "gates">,
   now?: Date
 ): Release {
-  const { shippedDate, rolledBackAt, gateIds, gatesOpenAtShip, ...rest } = release;
-  if (!wentOut(release) || !shippedDate) return { ...rest, status: "planning" };
-  const ship: PlannedShip = {
+  const { shippedDate, rolledBackAt, gateIds, gatesOpenAtShip, plans, fixes, ...rest } = release;
+  if (!wentOut(release) || !shippedDate) {
+    return { ...rest, ...(plans ? { plans } : {}), status: "planning" };
+  }
+  const ship: ReleaseShip = {
     shippedDate,
     ...(typeof release.plannedDate === "string" && release.plannedDate
       ? { plannedDate: release.plannedDate }
       : {}),
+    ...(plans ? { plans } : {}),
+    ...(fixes ? { fixes } : {}),
     ...(release.status === "rolled_back" ? { rolledBackAt: rolledBackAt ?? shippedDate } : {}),
     ...(gateIds ? { gateIds: [...gateIds] } : {}),
     gates: { ...(release.gates ?? {}) },
@@ -415,45 +406,9 @@ export function reopenRelease(
     ...rest,
     status: "planning",
     gates: ticks,
+    // The next date it's given is this try's first plan, not a move.
+    plans: [],
     previousShips: [...(release.previousShips ?? []), ship],
-  };
-}
-
-/**
- * `doc` as lib/releases/model should read it: each earlier ship of a
- * reopened release judged against the plan it went out against. The model
- * dates every ship by the release's current plannedDate, so a re-plan for
- * the next try would change whether an old ship was on time. Here an
- * earlier ship kept with its own plan reads as a release of its own (same
- * id and name), which the model counts exactly as it counts a kept ship.
- * The page's stats and tool.release_readiness both go through it; a
- * document with no such ship comes back as it is.
- */
-export function withShipPlans(doc: ReleaseReadiness | undefined): ReleaseReadiness | undefined {
-  const replanned = (r: Release) =>
-    (r.previousShips ?? []).some((s) => planOf(s) !== undefined && planOf(s) !== r.plannedDate);
-  if (!doc || !Array.isArray(doc.releases) || !doc.releases.some(replanned)) return doc;
-  return {
-    ...doc,
-    releases: doc.releases.flatMap((r) => {
-      if (!replanned(r)) return [r];
-      const earlier = (r.previousShips ?? []).map(
-        (s): Release => ({
-          id: r.id,
-          name: r.name,
-          plannedDate: planOf(s) ?? r.plannedDate,
-          status: s.rolledBackAt ? "rolled_back" : "shipped",
-          shippedDate: s.shippedDate,
-          gates: s.gates ?? {},
-          ...(s.rolledBackAt ? { rolledBackAt: s.rolledBackAt } : {}),
-          ...(s.gateIds ? { gateIds: s.gateIds } : {}),
-          ...(s.gatesOpenAtShip !== undefined ? { gatesOpenAtShip: s.gatesOpenAtShip } : {}),
-        })
-      );
-      const { previousShips, ...current } = r;
-      void previousShips;
-      return [...earlier, current];
-    }),
   };
 }
 

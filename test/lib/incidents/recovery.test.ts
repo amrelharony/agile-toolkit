@@ -4,9 +4,9 @@ import {
   recoveredAt,
   recoveryMinutes,
   recoverySummary,
-  recoveryText,
   startError,
   statusPatch,
+  urgentText,
   weeklyStarts,
 } from "@/lib/incidents/recovery";
 import type { Incident } from "@/lib/stores/workspace-types";
@@ -77,10 +77,10 @@ describe("how long recovery takes", () => {
     const quick = [10, 12, 15, 20, 25].map((m) => done(m));
     expect(recoverySummary(quick, NOW).all).toMatchObject({ median: 15, p90: 25 });
     const running = Array.from({ length: 6 }, () => incident({ openedAt: at(600) }));
-    const { all } = recoverySummary([...quick, ...running], NOW);
+    const { all, urgent } = recoverySummary([...quick, ...running], NOW);
     expect(all).toEqual({ incidents: 11, recovered: 5, median: null, p90: null });
-    expect(recoveryText(all)).toBe(
-      "Fewer than half have recovered, so there is no typical time yet."
+    expect(urgentText(urgent)).toBe(
+      "Fewer than half of SEV-1 and SEV-2 have recovered, so there is no typical time yet."
     );
   });
 
@@ -96,7 +96,33 @@ describe("how long recovery takes", () => {
       { severity: "sev1", incidents: 5, recovered: 5, median: 50, p90: 70 },
       { severity: "sev4", incidents: 1, recovered: 1, median: null, p90: null },
     ]);
-    expect(recoveryText(s.rows[1])).toBe("4 more incidents needed for a typical time.");
+  });
+
+  it("leads with the incidents the team races to fix, not with the ones that may wait", () => {
+    const DAY = 1440;
+    const urgent = [30, 35, 45, 50, 60].map((m) => done(m));
+    const later = [9, 10, 11, 12, 12, 12.5].map((d) =>
+      done(d * DAY, { severity: "sev4", openedAt: at(40 * DAY), resolvedAt: at((40 - d) * DAY) })
+    );
+    const s = recoverySummary([...urgent, ...later], NOW);
+    // Together they read nine days, in the tile, the prompt and the agent's answer.
+    expect(s.all.median).toBe(9 * DAY);
+    expect(s.urgent).toEqual({ incidents: 5, recovered: 5, median: 45, p90: 60, leftOut: 6 });
+    expect(urgentText(s.urgent)).toBe(
+      "Half of SEV-1 and SEV-2 recover within 45 min, counting any still active. 6 at SEV-3 or SEV-4 left out: those can wait."
+    );
+  });
+
+  it("asks for more SEV-1 and SEV-2 when it has too few, however many others there are", () => {
+    const small = Array.from({ length: 8 }, () => done(600, { severity: "sev3" }));
+    const text = (urgent: number) =>
+      urgentText(
+        recoverySummary([...small, ...Array.from({ length: urgent }, () => done(20))], NOW).urgent
+      );
+    expect(text(0)).toBe(
+      "5 more SEV-1 or SEV-2 incidents needed for a typical time. 8 at SEV-3 or SEV-4 left out: those can wait."
+    );
+    expect(text(4)).toContain("1 more SEV-1 or SEV-2 incident needed for a typical time.");
   });
 
   it.each([

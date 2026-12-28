@@ -67,7 +67,7 @@ export function burnupTiles(sprint: Sprint, burn: BurnSeries, status: BurnStatus
       burn,
       status.projectedMeetDay,
       status.willMeetOnTime,
-      status.cantTell,
+      status,
       "The points done aren't climbing"
     ),
   ];

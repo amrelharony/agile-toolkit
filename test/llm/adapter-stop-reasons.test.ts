@@ -26,7 +26,7 @@ async function run(adapter: LlmAdapter) {
     { apiKey: "placeholder-not-a-key", model: "test-model" },
     64
   );
-  return { text, stopped: result.stopped, outputTokens: result.outputTokens };
+  return { text, ending: result.ending, outputTokens: result.outputTokens };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -44,15 +44,15 @@ const claudeError = (type: string) => ({ type: "error", error: { type, message: 
 
 describe("Claude", () => {
   it.each([
-    ["end_turn", undefined],
-    ["max_tokens", "limit"],
-    ["model_context_window_exceeded", "limit"],
-    ["refusal", "declined"],
-  ])("stop_reason %s", async (reason, stopped) => {
+    ["end_turn", "finished"],
+    ["max_tokens", "cut_off"],
+    ["model_context_window_exceeded", "stopped"],
+    ["refusal", "refused"],
+  ])("stop_reason %s", async (reason, ending) => {
     reply([claudeText, claudeEnd(reason)]);
     expect(await run(anthropicAdapter)).toEqual({
       text: "The top risk is",
-      stopped,
+      ending,
       outputTokens: 64,
     });
   });
@@ -61,7 +61,7 @@ describe("Claude", () => {
     reply([claudeText, claudeError("overloaded_error")]);
     expect(await run(anthropicAdapter)).toMatchObject({
       text: "The top risk is",
-      stopped: "interrupted",
+      ending: "stopped",
     });
   });
 
@@ -69,7 +69,7 @@ describe("Claude", () => {
     reply([claudeError("overloaded_error")]);
     await expect(run(anthropicAdapter)).rejects.toMatchObject({ code: "rate_limit" });
     reply([claudeError("api_error")]);
-    expect(await run(anthropicAdapter)).toMatchObject({ text: "", stopped: "interrupted" });
+    expect(await run(anthropicAdapter)).toMatchObject({ text: "", ending: "stopped" });
   });
 });
 
@@ -80,15 +80,15 @@ const chatUsage = { choices: [], usage: { prompt_tokens: 8, completion_tokens: 6
 
 describe("OpenAI and GLM", () => {
   it.each([
-    [openaiAdapter, "stop", undefined],
-    [openaiAdapter, "length", "limit"],
-    [openaiAdapter, "content_filter", "declined"],
-    [glmAdapter, "sensitive", "declined"],
-    [glmAdapter, "network_error", "interrupted"],
-  ])("finish_reason", async (adapter, reason, stopped) => {
+    [openaiAdapter, "stop", "finished"],
+    [openaiAdapter, "length", "cut_off"],
+    [openaiAdapter, "content_filter", "blocked"],
+    [glmAdapter, "sensitive", "blocked"],
+    [glmAdapter, "network_error", "stopped"],
+  ])("finish_reason", async (adapter, reason, ending) => {
     // The usage event comes after the one that carries the reason.
     reply([chat("The top risk is"), chat("", reason), chatUsage], true);
-    expect(await run(adapter)).toEqual({ text: "The top risk is", stopped, outputTokens: 64 });
+    expect(await run(adapter)).toEqual({ text: "The top risk is", ending, outputTokens: 64 });
   });
 
   it("keeps the text before an error, and raises a rate limit that came first", async () => {
@@ -96,7 +96,7 @@ describe("OpenAI and GLM", () => {
     reply([chat("The top risk is"), error]);
     expect(await run(openaiAdapter)).toMatchObject({
       text: "The top risk is",
-      stopped: "interrupted",
+      ending: "stopped",
     });
     reply([error]);
     await expect(run(openaiAdapter)).rejects.toMatchObject({ code: "rate_limit" });
@@ -112,22 +112,22 @@ const gemini = (text: string, finishReason?: string) => ({
 
 describe("Gemini", () => {
   it.each([
-    ["STOP", undefined],
-    ["MAX_TOKENS", "limit"],
-    ["SAFETY", "declined"],
-    ["OTHER", "interrupted"],
-  ])("finishReason %s", async (reason, stopped) => {
+    ["STOP", "finished"],
+    ["MAX_TOKENS", "cut_off"],
+    ["SAFETY", "blocked"],
+    ["OTHER", "stopped"],
+  ])("finishReason %s", async (reason, ending) => {
     reply([gemini("The top"), gemini(" risk is", reason)]);
     expect(await run(geminiAdapter)).toEqual({
       text: "The top risk is",
-      stopped,
+      ending,
       outputTokens: 64,
     });
   });
 
   it("says when the prompt itself was blocked", async () => {
     reply([{ promptFeedback: { blockReason: "SAFETY" } }]);
-    expect(await run(geminiAdapter)).toMatchObject({ text: "", stopped: "declined" });
+    expect(await run(geminiAdapter)).toMatchObject({ text: "", ending: "blocked" });
   });
 
   it("keeps the text before an error, and raises an overload that came first", async () => {
@@ -135,7 +135,7 @@ describe("Gemini", () => {
     reply([gemini("The top risk is"), error]);
     expect(await run(geminiAdapter)).toMatchObject({
       text: "The top risk is",
-      stopped: "interrupted",
+      ending: "stopped",
     });
     reply([error]);
     await expect(run(geminiAdapter)).rejects.toMatchObject({ code: "rate_limit" });
@@ -152,15 +152,15 @@ describe("a stream that closes with no word on why", () => {
     ["Gemini", geminiAdapter, gemini("The top risk is")],
   ])("%s: the answer broke off", async (_name, adapter, half) => {
     reply([half]);
-    expect(await run(adapter)).toMatchObject({ text: "The top risk is", stopped: "interrupted" });
+    expect(await run(adapter)).toMatchObject({ text: "The top risk is", ending: "stopped" });
   });
 
   it("either end marker is enough", async () => {
     reply([claudeText, { type: "message_stop" }]);
-    expect((await run(anthropicAdapter)).stopped).toBeUndefined();
+    expect((await run(anthropicAdapter)).ending).toBeUndefined();
     reply([chat("The top risk is")], true);
-    expect((await run(openaiAdapter)).stopped).toBeUndefined();
+    expect((await run(openaiAdapter)).ending).toBeUndefined();
     reply([chat("The top risk is", "stop")]);
-    expect((await run(openaiAdapter)).stopped).toBeUndefined();
+    expect((await run(openaiAdapter)).ending).toBe("finished");
   });
 });

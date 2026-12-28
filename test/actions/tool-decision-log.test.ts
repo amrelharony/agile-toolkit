@@ -110,6 +110,7 @@ describe("tool.decision_log.list_state — summary + byStatus", () => {
     expect(result.byStatus).toEqual({
       proposed: 0,
       accepted: 0,
+      rejected: 0,
       deprecated: 0,
       superseded: 0,
     });
@@ -135,6 +136,7 @@ describe("tool.decision_log.list_state — summary + byStatus", () => {
     expect(result.byStatus).toEqual({
       proposed: 1,
       accepted: 2,
+      rejected: 0,
       deprecated: 1,
       superseded: 1,
     });

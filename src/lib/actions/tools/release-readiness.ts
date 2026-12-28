@@ -66,7 +66,8 @@ import {
   isMovedMarker,
 } from "@/lib/dod/model";
 import { RELEASE_DOC_ID, gatesOf, teamGates } from "@/lib/releases/gates";
-import { releaseStats } from "@/lib/releases/model";
+import { releaseStats, shipEvents } from "@/lib/releases/model";
+import { movePlan, planMoves } from "@/lib/releases/plans";
 import {
   describedGate,
   gateLabels,
@@ -80,10 +81,8 @@ import {
   shipRelease,
   storedGates,
   withRelease,
-  withShipPlans,
   withTeamGates,
   type GateChecks,
-  type PlannedShip,
 } from "@/lib/releases/auto-gates";
 import { normalizeFlags } from "@/lib/flags/model";
 import { enoughData, MIN_SAMPLE } from "@/lib/analytics/min-sample";
@@ -203,13 +202,13 @@ const gateDefRow = (def: ReleaseGateDef) => {
 async function listState(store: ReleaseStore) {
   const doc = await store.getDoc();
   const today = todayIso();
-  const checksOf = await checker(store, today);
+  const [checksOf, stories] = await Promise.all([checker(store, today), store.stories()]);
   const releases = doc?.releases ?? [];
   const byStatus = { planning: 0, shipped: 0, rolled_back: 0 };
   for (const r of releases) byStatus[r.status]++;
   const labels = gateLabels(doc ?? undefined);
-  // Each ship judged against the plan it went out against, as the page does.
-  const stats = releaseStats(withShipPlans(doc ?? undefined));
+  const stats = releaseStats(doc ?? undefined);
+  const fixedBy = new Map(shipEvents(doc ?? undefined).map((e) => [e.releaseId, e.fixedBy]));
   return {
     exists: doc !== null,
     total: releases.length,
@@ -222,17 +221,24 @@ async function listState(store: ReleaseStore) {
     releases: releases.map((r) => {
       const results = gateResults(r, doc ?? undefined, checksOf(r));
       const passed = results.filter((g) => g.passed).length;
+      const { notDone } = linkedStoriesOf(r, stories);
+      const plan = planMoves(r, r.shippedDate);
       return {
         id: r.id,
         name: r.name,
         status: r.status,
         plannedDate: r.plannedDate,
+        firstPlannedDate: plan.first,
+        timesMoved: plan.moves,
         shippedDate: r.shippedDate,
         rolledBackAt: r.rolledBackAt,
+        fixes: r.fixes,
+        fixedBy: fixedBy.get(r.id)?.releaseId,
         description: r.description,
         gatesPassed: passed,
         gatesTotal: results.length,
         allGatesPassed: passed === results.length,
+        storiesNotDone: notDone.map((s) => ({ id: s.id, title: s.title })),
         gatesOpenAtShip: r.gatesOpenAtShip,
         openGates: results.filter((g) => !g.passed).map((g) => g.label),
         gates: results.map((g) => ({
@@ -245,7 +251,7 @@ async function listState(store: ReleaseStore) {
         })),
         storyIds: linkedIds(r),
         hasNotes: Boolean(r.releaseNotes?.text?.trim()),
-        previousShips: (r.previousShips ?? []).map((s: PlannedShip) => ({
+        previousShips: (r.previousShips ?? []).map((s) => ({
           shippedDate: s.shippedDate,
           plannedDate: s.plannedDate ?? r.plannedDate,
           rolledBackAt: s.rolledBackAt,
@@ -272,7 +278,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise release readiness, with the same numbers as the page. Returns {exists, total, byStatus:{planning,shipped,rolled_back}, today, gates:{id,label,description?,auto?}[] (the team's list in order; auto 'flags' is checked from the Feature Flag Tracker, 'dod' from the DoD Builder: every done story the release links (storyIds) meets the Definition of Done, or with no linked stories the DoD's old team-level ticks while it still has them, else null: the gate takes a manual tick), archivedGates, releases:{id,name,status,plannedDate,shippedDate,rolledBackAt,description,gatesPassed,gatesTotal,allGatesPassed,gatesOpenAtShip,openGates:string[],gates:{id,label,passed,locked,auto?,check?:{passed:boolean|null,detail}}[],storyIds (the stories it ships, see link_stories),hasNotes (it has release notes, see draft_notes and set_notes),previousShips:{shippedDate,plannedDate (the plan it went out against),rolledBackAt,gatesOpenAtShip}[]}[], stats:{shipped (every ship, rolled-back and earlier ships of reopened releases included),onTime (each ship against the plan it went out against),pct (null with no ships),rolledBack,avgGatesOpen,skippedByGate:{gateId,label,skipped,of}[],minShipsForRates,ratesQuotable}}. A planning release reads the team's gates (an auto gate whose check can tell is decided by it: locked); a shipped one reads the gates frozen when it shipped.",
+    "Summarise release readiness, with the same numbers as the page. Returns {exists, total, byStatus:{planning,shipped,rolled_back}, today, gates:{id,label,description?,auto?}[] (the team's list in order; auto 'flags' is checked from the Feature Flag Tracker, 'dod' from the DoD Builder: every done story the release links (storyIds) meets the Definition of Done, or with no linked stories the DoD's old team-level ticks while it still has them, else null: the gate takes a manual tick), archivedGates, releases:{id,name,status,plannedDate,firstPlannedDate and timesMoved (its planned date's moves; one made the day it was set is a correction),shippedDate,rolledBackAt,fixes (the id of the earlier release it was an unplanned fix for),fixedBy (the id of the later release that fixed it),description,gatesPassed,gatesTotal,allGatesPassed,gatesOpenAtShip,openGates:string[],gates:{id,label,passed,locked,auto?,check?:{passed:boolean|null,detail}}[],storyIds (the stories it ships, see link_stories),storiesNotDone:{id,title}[] (of them: with any, the release isn't ready, whatever its gates say),hasNotes (it has release notes, see draft_notes and set_notes),previousShips:{shippedDate,plannedDate (the plan it went out against),rolledBackAt,gatesOpenAtShip}[]}[], stats:{shipped (every ship, rolled-back and earlier ships of reopened releases included),onTime (each ship against the last date it was planned for),pct (null with no ships),moved (ships whose planned date moved),onTimeFirst (on time by the first date planned: give both when any moved),avgDaysPastFirst (over the ones late by it),rolledBack,fixed (not rolled back, but needed a hotfix),avgGatesOpen,skippedByGate:{gateId,label,skipped,of}[],minShipsForRates,ratesQuotable}}. A planning release reads the team's gates (an auto gate whose check can tell is decided by it: locked); a shipped one reads the gates frozen when it shipped.",
   paramsSchema: z.object({}),
   handler: async () => listState(browserStore),
   mcpHandler: async (_params, ctx) => listState(serverStore(ctx.userId)),
@@ -314,6 +320,7 @@ async function addRelease(store: ReleaseStore, params: AddParams) {
     status: "planning",
     gates: {},
     ...(description ? { description } : {}),
+    plans: movePlan({ plannedDate: "", plans: [] }, params.plannedDate, todayIso()),
   };
   await store.putDoc({ ...base, id: RELEASE_DOC_ID, releases: [release, ...base.releases] });
   return { added: true as const, id: release.id };
@@ -341,6 +348,12 @@ const updateParams = z.object({
     .max(DESCRIPTION_MAX)
     .optional()
     .describe("Replaces the description; an empty string clears it."),
+  fixes: z
+    .string()
+    .optional()
+    .describe(
+      "The id of the earlier release it was an unplanned fix for (a hotfix); an empty string clears it."
+    ),
 });
 
 async function updateRelease(store: ReleaseStore, params: z.infer<typeof updateParams>) {
@@ -351,9 +364,16 @@ async function updateRelease(store: ReleaseStore, params: z.infer<typeof updateP
     return { updated: false as const, reason: "plannedDate must be YYYY-MM-DD." };
   if (params.name !== undefined && !params.name.trim())
     return { updated: false as const, reason: "A release needs a name." };
+  const fixesWrong = params.fixes ? fixesError(doc, r, params.fixes, r.shippedDate) : null;
+  if (fixesWrong) return { updated: false as const, reason: fixesWrong };
   const next: Release = { ...r };
   if (params.name !== undefined) next.name = params.name.trim();
-  if (params.plannedDate !== undefined) next.plannedDate = params.plannedDate;
+  if (params.plannedDate !== undefined && params.plannedDate !== r.plannedDate) {
+    next.plannedDate = params.plannedDate;
+    next.plans = movePlan(r, params.plannedDate, todayIso());
+  }
+  if (params.fixes) next.fixes = params.fixes;
+  else if (params.fixes === "") delete next.fixes;
   if (params.description !== undefined) {
     const d = params.description.trim();
     if (d) next.description = d;
@@ -370,7 +390,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Edit a release in place, whatever its status. Params: releaseId, name?, plannedDate? (YYYY-MM-DD), description? ('' clears). The id stays, so a premortem linked to it still finds it. Returns {updated: true} or {updated: false, reason}.",
+    "Edit a release in place, whatever its status. Params: releaseId, name?, plannedDate? (YYYY-MM-DD; the first date is kept and the move counted), description? ('' clears), fixes? (the id of the earlier release it was an unplanned fix for: that one then counts as failed in DORA; '' clears). The id stays, so a premortem linked to it still finds it. Returns {updated: true} or {updated: false, reason}.",
   paramsSchema: updateParams,
   handler: async (params) => updateRelease(browserStore, params),
   mcpHandler: async (params, ctx) => updateRelease(serverStore(ctx.userId), params),
@@ -427,6 +447,16 @@ registry.register({
   mcpHandler: async (params, ctx) => toggleGate(serverStore(ctx.userId), params),
 });
 
+/** Why `fixes` can't be the release that `r`, out on `day`, was a fix for; null when it can. */
+function fixesError(doc: ReleaseReadiness, r: Release, fixes: string, day?: string): string | null {
+  if (fixes === r.id) return "A release can't be a fix for itself.";
+  const ships = shipEvents(doc).filter((e) => e.releaseId === fixes);
+  if (ships.length === 0) return "fixes must be the id of a release that went out.";
+  if (day && !ships.some((e) => e.shippedDate.slice(0, 10) <= day))
+    return "The release it fixes went out after it.";
+  return null;
+}
+
 /* ── ship_release ───────────────────────────────────────────────────── */
 
 const shipParams = z.object({
@@ -434,6 +464,10 @@ const shipParams = z.object({
   shippedDate: IsoDay.optional().describe(
     "The day it went out (YYYY-MM-DD), not after today; default today."
   ),
+  fixes: z
+    .string()
+    .optional()
+    .describe("The id of the earlier release this ship is an unplanned fix for (a hotfix)."),
 });
 
 async function ship(store: ReleaseStore, params: z.infer<typeof shipParams>) {
@@ -453,8 +487,11 @@ async function ship(store: ReleaseStore, params: z.infer<typeof shipParams>) {
   const day = params.shippedDate ?? today;
   const dateError = shipDateError(day, today);
   if (dateError) return { shipped: false as const, reason: dateError };
+  const fixes = params.fixes || r.fixes;
+  const fixesWrong = params.fixes ? fixesError(doc, r, params.fixes, day) : null;
+  if (fixesWrong) return { shipped: false as const, reason: fixesWrong };
   const checksOf = await checker(store, today);
-  const next = shipRelease(r, doc, checksOf(r), day);
+  const next = shipRelease(r, doc, checksOf(r), day, fixes);
   await store.putDoc(withRelease(doc, next));
   const labels = gateLabels(doc);
   return {
@@ -474,7 +511,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Ship a release in planning on shippedDate (YYYY-MM-DD, not after today; default today). The gates that apply are frozen on it with their results (auto gates as their checks read now) and the open count is kept. Open gates do NOT block shipping. Refused for a release already shipped or rolled back. Returns {shipped: true, shippedDate, gatesOpenAtShip, openGates: string[]} or {shipped: false, reason}.",
+    "Ship a release in planning on shippedDate (YYYY-MM-DD, not after today; default today). The gates that apply are frozen on it with their results (auto gates as their checks read now) and the open count is kept. Open gates do NOT block shipping. fixes? is the id of the earlier release it is an unplanned fix for (a hotfix): that one then counts as a failed change in DORA, and this one as rework. Refused for a release already shipped or rolled back. Returns {shipped: true, shippedDate, gatesOpenAtShip, openGates: string[]} or {shipped: false, reason}.",
   paramsSchema: shipParams,
   handler: async (params) => ship(browserStore, params),
   mcpHandler: async (params, ctx) => ship(serverStore(ctx.userId), params),

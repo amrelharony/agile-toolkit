@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { generateHypothesisTrackerPrompts } from "@/lib/ai-prompts/hypothesis-tracker";
 import { hypothesisVerdict, validationRate } from "@/lib/hypotheses/model";
-import type { Hypothesis } from "@/lib/stores/workspace-types";
+import type { AbTest, Hypothesis } from "@/lib/stores/workspace-types";
+import { hypothesesToMarkdown } from "@/app/(tools)/hypothesis-tracker/markdown";
 
 /**
  * The hypothesis prompt reads the tests as the page does (lib/hypotheses):
@@ -68,6 +69,50 @@ describe("generateHypothesisTrackerPrompts", () => {
     expect(portfolio.prompt).toContain(
       "| Belief odd | Run a test | Sign-up rate | No numeric target | — | — | Inconclusive | — | — |"
     );
+  });
+
+  it("gives the prompt and the export the card's verdict on an A/B test", () => {
+    // B's 12.5% is past the 12% wanted, and B lost to A's 14%: the card says
+    // invalidated. The prompt and the export both said "validated (target met)".
+    const lost = hyp("ab", {
+      target: { direction: "increase", value: 12, unit: "%", baseline: 10 },
+      actual: 12.5,
+    });
+    const test: AbTest = {
+      id: "t1",
+      name: "Shorter form",
+      hypothesisId: "ab",
+      plan: {
+        baseline: 0.1,
+        mde: 0.2,
+        mdeMode: "relative",
+        confidence: 0.95,
+        power: 0.8,
+        sided: "two",
+      },
+      variants: [
+        { id: "a", name: "A", visitors: 5000, conversions: 700 },
+        { id: "b", name: "B", visitors: 5000, conversions: 625 },
+      ],
+      status: "done",
+      createdAt: "2026-10-01T09:00:00.000Z",
+      updatedAt: "2026-10-01T09:00:00.000Z",
+    };
+    const prompt = (tests: AbTest[]) =>
+      generateHypothesisTrackerPrompts({
+        items: [lost],
+        validationRate: null,
+        medianTimeToValidate: null,
+        results: 0,
+        tests,
+      })[0].prompt;
+    expect(prompt([test])).toContain("| 12.5% | invalidated (A/B test, B against A) |");
+    expect(prompt([])).toContain("| 12.5% | validated (target met) |");
+    const md = hypothesesToMarkdown([lost], validationRate([lost]), { tests: [test] });
+    expect(md).toContain(
+      "**Suggested:** B did worse than A by 1.5 points, where 2 points better were wanted. Suggested verdict: invalidated."
+    );
+    expect(md).not.toContain("Target met");
   });
 
   it("keeps the team's context (the description), clamped at 80 characters", () => {

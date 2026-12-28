@@ -8,8 +8,9 @@
  * share links, the Markdown export and the live room treat it like any
  * other. Its id starts with "custom-", which no built-in format uses. Its
  * column keys are made from the names, so a column called "Glad" or "Keep"
- * still takes the cards a hand-off sends there. Its colours come from the
- * app's own palette in order, never from anything typed, saved or synced.
+ * still takes the cards a hand-off sends there, as one called "Went well"
+ * does by its name (lib/retro/columns). Its colours come from the app's own
+ * palette in order, never from anything typed, saved or synced.
  *
  * What the picker saves in the browser is the draft (a name and the column
  * names) under its id: `customFormatFrom` rebuilds the same format from it

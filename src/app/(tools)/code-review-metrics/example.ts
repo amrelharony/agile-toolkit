@@ -22,9 +22,9 @@ const pad = (n: number) => String(n).padStart(2, "0");
  * reviewed the same day, a medium one the next morning, and a large one
  * opened on a Thursday and merged the next Tuesday, so its elapsed hours run
  * over the weekend while its working hours don't. Two large ones merge
- * with no comments, and the last week's two later PRs are still open (one
- * awaiting its first review). The log counts 09:00–17:30 as the working
- * day. Held in memory by the page: nothing in it is saved.
+ * with no comments, and the last week's two later PRs are still open this
+ * morning (one awaiting its first review). The log counts 09:00–17:30 as
+ * the working day. Held in memory by the page: nothing in it is saved.
  */
 export function buildExample(today: string): CodeReviewLog {
   const samples: PrSample[] = [];
@@ -54,7 +54,9 @@ export function buildExample(today: string): CodeReviewLog {
       pr(1, {
         openedAt: at(monday, 1, `15:${drift}`),
         ...(lastWeek ? {} : { firstReviewAt: at(monday, 2, "10:30") }),
-        ...(lastWeek ? {} : { mergedAt: at(monday, 3, `16:${drift}`) }),
+        ...(lastWeek
+          ? { openAsOf: at(today, 0, "09:00") }
+          : { mergedAt: at(monday, 3, `16:${drift}`) }),
         reviewerCount: 2,
         commentCount: 5 + (w % 4),
         linesChanged: 180 + w * 20,
@@ -62,7 +64,7 @@ export function buildExample(today: string): CodeReviewLog {
       pr(2, {
         openedAt: at(monday, 3, "11:00"),
         firstReviewAt: at(monday, 4, `15:${drift}`),
-        ...(lastWeek ? {} : { mergedAt: at(monday, 8, "12:00") }),
+        ...(lastWeek ? { openAsOf: at(today, 0, "09:00") } : { mergedAt: at(monday, 8, "12:00") }),
         reviewerCount: 2,
         // Two large PRs merge without a single comment.
         commentCount: w === 2 || w === 5 ? 0 : 9 + w,

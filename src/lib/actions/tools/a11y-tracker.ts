@@ -78,6 +78,7 @@ function summarize(doc: A11yTracker | null) {
     byComponent,
     openCount: s.open,
     failingCriteria: s.failing,
+    noLevel: s.noLevel,
     medianDaysToFix: s.fixTime.medianDays,
     last28Days: s.recent,
     issues,
@@ -91,7 +92,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the accessibility audit. Returns {exists, total, bySeverity: {critical, serious, moderate, minor}, byStatus: {open, in_progress, resolved}, byComponent: Record<component, count>, openCount (not resolved), failingCriteria {A, AA, AAA: WCAG 2.2 criteria with an open issue; any at A or AA means Level AA is not met}, medianDaysToFix (half are fixed within this many days, counting the ones still open; null below 5, or while over half are open), last28Days {found, fixed}, issues}.",
+    "Summarise the accessibility audit. Returns {exists, total, bySeverity: {critical, serious, moderate, minor}, byStatus: {open, in_progress, resolved}, byComponent: Record<component, count>, openCount (not resolved), failingCriteria {A, AA, AAA: WCAG 2.2 criteria with an open issue; any at A or AA means Level AA is not met}, noLevel (open issues that name no WCAG 2.2 criterion: any of them may miss A or AA, so failingCriteria being empty is no pass while this is above 0), medianDaysToFix (half are fixed within this many days, counting the ones still open; null below 5, or while over half are open), last28Days {found, fixed}, issues}.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserDoc()),
   mcpHandler: async (_params, ctx) => {

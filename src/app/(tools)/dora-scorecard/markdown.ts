@@ -7,11 +7,14 @@ import {
   bandRanges,
   bandsCitation,
   formatMetric,
+  type DoraMetric,
 } from "@/lib/dora/bands";
 import {
   REWORK_LABEL,
   latestSample,
   measuredValue,
+  metricDetail,
+  restoreIsAverage,
   reworkRateOf,
   reworkText,
   sampleBands,
@@ -27,6 +30,10 @@ function md(v: unknown): string {
     .replace(/\|/g, "\\|")
     .trim();
 }
+
+// An average time to restore is marked: it stands beside medians in one column.
+const valueOf = (s: DoraSample, m: DoraMetric) =>
+  `${formatMetric(m, measuredValue(s, m))}${m === "mttrHours" && restoreIsAverage(s) ? " (average)" : ""}`;
 
 // What the data gave and which numbers were typed, as the row says it.
 const sourceOf = (s: DoraSample) => sampleSourceText(s);
@@ -52,10 +59,10 @@ export function toMarkdown(samples: readonly DoraSample[]): string {
       "",
       "| Metric | Value | Band |",
       "|---|---|---|",
-      ...DORA_METRICS.map(
-        (m) =>
-          `| ${DORA_METRIC_LABEL[m]} | ${formatMetric(m, measuredValue(latest, m))} | ${bands[m] ?? "—"} |`
-      ),
+      ...DORA_METRICS.map((m) => {
+        const detail = metricDetail(latest, m);
+        return `| ${DORA_METRIC_LABEL[m]} | ${formatMetric(m, measuredValue(latest, m))}${detail ? ` (${detail})` : ""} | ${bands[m] ?? "—"} |`;
+      }),
       ...(reworkRateOf(latest) !== null
         ? [`| ${REWORK_LABEL} | ${reworkText(reworkRateOf(latest))} | no band |`]
         : []),
@@ -71,7 +78,7 @@ export function toMarkdown(samples: readonly DoraSample[]): string {
       .reverse()
       .map(
         (s) =>
-          `| ${md(s.quarter)} | ${DORA_METRICS.map((m) => formatMetric(m, measuredValue(s, m))).join(" | ")} | ${reworkText(reworkRateOf(s))} | ${md(
+          `| ${md(s.quarter)} | ${DORA_METRICS.map((m) => valueOf(s, m)).join(" | ")} | ${reworkText(reworkRateOf(s))} | ${md(
             sourceOf(s)
           )} | ${md(s.description) || "—"} |`
       ),

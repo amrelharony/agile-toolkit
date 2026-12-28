@@ -35,8 +35,6 @@ export interface MethodInputsProps {
   size?: "sm" | "md";
   /** Only these inputs, in this order (default: every input of the method). */
   only?: readonly string[];
-  /** Leave these inputs out (e.g. ones the tool renders itself). */
-  hide?: readonly string[];
   /** Labels to use instead of the method's (a tool's own wording). */
   labels?: Readonly<Record<string, string>>;
   /**
@@ -56,12 +54,9 @@ const formatFor = (input: MethodInput): ((v: number) => string) =>
       : String;
 
 /** The inputs to render, in order. */
-function shown(method: PrioritizationMethod, only?: readonly string[], hide?: readonly string[]) {
+function shown(method: PrioritizationMethod, only?: readonly string[]) {
   const byKey = new Map(method.inputs.map((i) => [i.key, i]));
-  const list = only
-    ? only.map((k) => byKey.get(k)).filter((i): i is MethodInput => !!i)
-    : method.inputs;
-  return hide ? list.filter((i) => !hide.includes(i.key)) : list;
+  return only ? only.map((k) => byKey.get(k)).filter((i): i is MethodInput => !!i) : method.inputs;
 }
 
 export function MethodInputs({
@@ -72,14 +67,13 @@ export function MethodInputs({
   custom,
   size = "md",
   only,
-  hide,
   labels,
   requiredCue = true,
   className,
 }: MethodInputsProps) {
   return (
     <div className={cn("grid grid-cols-1 gap-4", className)}>
-      {shown(method, only, hide).map((input) => (
+      {shown(method, only).map((input) => (
         <MethodInputControl
           key={input.key}
           input={input}

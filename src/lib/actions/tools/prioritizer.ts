@@ -47,6 +47,7 @@ import {
   bordaConsensus,
   consensusMethods,
   decidedOrder,
+  suggestedOrder,
   ranksFromOrder,
 } from "@/lib/prioritization/rank";
 import {
@@ -138,7 +139,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "List backlog items with computed scores, as the Prioritizer shows them. Returns {total, byMoscow: {must, should, could, wont}, notSorted, items: {id, name, moscow, wsjf, rice, rank, frameworkScores, methods, methodRanks, consensus, coverage, disagree}[], rankedByWsjf: same[] sorted by WSJF descending (not scored last), ordered: same[] in the decided order (rank 1 first, then items not ordered yet), rankedMethods: the hub methods with 2 or more items scored}. rank: the decided order's place (1-based), counted 1, 2, 3 as the page does (the stored rank can keep a gap where an item was deleted), null = Not ordered yet. A method the item isn't scored in reads null (never a mid-range default; old 'Add item' defaults read as not scored). frameworkScores: {moscow, wsjf, rice, valueEffort: {value, effort, quadrant: quick_wins|big_bets|fill_ins|time_wasters} | null} from the item's own inputs, plus {ice, kano, cd3, urgency} from the latest row in those tools linked to it (costOfDelay: deprecated, the old total). methods: each hub method's {score, bucket, missing, warnings}. methodRanks: the item's place in each of rankedMethods that scored it (tied items share the average place, e.g. 2.5), the Decide order step's table; consensus: the Borda consensus over rankedMethods, 0-100 (100 = top in every method that scored it), null when none did; coverage: how many of rankedMethods scored it; disagree: those methods' places for it are over half the list apart (decide_order's flag).",
+    "List backlog items with computed scores, as the Prioritizer shows them. Returns {total, byMoscow: {must, should, could, wont}, notSorted, items: {id, name, moscow, wsjf, rice, rank, frameworkScores, methods, methodRanks, consensus, coverage, disagree}[], rankedByWsjf: same[] sorted by WSJF descending (not scored last), ordered: same[] in the decided order (rank 1 first, then items not ordered yet), rankedMethods: the hub methods with 2 or more items scored}. rank: the decided order's place (1-based), counted 1, 2, 3 as the page does (the stored rank can keep a gap where an item was deleted), null = Not ordered yet. A method the item isn't scored in reads null (never a mid-range default; old 'Add item' defaults read as not scored). frameworkScores: {moscow, wsjf, rice, valueEffort: {value, effort, quadrant: quick_wins|big_bets|fill_ins|time_wasters} | null} from the item's own inputs, plus {ice, kano, cd3, urgency} from the latest row in those tools linked to it (costOfDelay: deprecated, the old total). methods: each hub method's {score, bucket, missing, warnings}. methodRanks: the item's place in each of rankedMethods that scored it (tied items share the average place, e.g. 2.5), the Decide order step's table; consensus: the Borda consensus over rankedMethods, 0-100 (100 = top in every method, nearer 50 the fewer methods scored it), null when none did; coverage: how many of rankedMethods scored it; disagree: those methods' places for it are over half the list apart (decide_order's flag).",
   paramsSchema: z.object({}),
   handler: async () => listState(clientStore()),
   mcpHandler: async (_params, ctx) => listState(serverStore(ctx.userId)),
@@ -250,6 +251,12 @@ const DecideSchema = z.object({
     .array(z.enum(HUB_METHOD_IDS as unknown as [MethodId, ...MethodId[]]))
     .optional()
     .describe("Methods to combine (default: every hub method with 2 or more scored items)"),
+  mustsFirst: z
+    .boolean()
+    .optional()
+    .describe(
+      "Put MoSCoW's Musts first in suggestedOrder (default true, unless methods leaves moscow out)"
+    ),
 });
 
 const decideOrder = async (store: MethodStore, params: z.infer<typeof DecideSchema>) => {
@@ -258,6 +265,11 @@ const decideOrder = async (store: MethodStore, params: z.infer<typeof DecideSche
   const ids = used.map((r) => r.method);
   const consensus = bordaConsensus(items, rows, ids);
   const byId = new Map(items.map((i) => [i.id, i]));
+  const suggested = suggestedOrder(consensus, items, rows, {
+    mustsFirst: params.mustsFirst,
+    moscow: !params.methods || params.methods.includes("moscow"),
+  });
+  const [first] = consensus;
   const places = orderPlaces(items);
   return {
     methods: ids,
@@ -277,7 +289,12 @@ const decideOrder = async (store: MethodStore, params: z.infer<typeof DecideSche
       disagree: c.spread !== null && c.spread > DISAGREE_SPREAD,
       perMethod: c.perMethod,
     })),
-    suggestedOrder: consensus.filter((c) => c.borda !== null).map((c) => c.itemId),
+    suggestedOrder: suggested.ids,
+    wonts: suggested.wonts,
+    note:
+      first && first.borda !== null && first.coverage * 2 < ids.length
+        ? `“${byId.get(first.itemId)?.name ?? ""}” leads on ${first.coverage} of ${ids.length} methods: score it in more before using this order.`
+        : null,
     unscored: consensus.filter((c) => c.borda === null).map((c) => c.itemId),
   };
 };
@@ -288,7 +305,7 @@ registry.register({
   name: "decide_order",
   category: "read",
   description:
-    "The Prioritizer's Decide order, as the page computes it: each method's normalised rank (tied items share the average place) and the Borda consensus. Returns {methods (used), skipped (methods with fewer than 2 scored items, and why), consensus: {id, name, rank, borda (0-100, 100 = top in every method that scored it), coverage (methods that scored it), spread (0-1; disagree when over 0.5), perMethod (place per method)}[] best first with unscored items last, suggestedOrder (ids), unscored (ids)}. Read-only: save an order with set_order.",
+    "The Prioritizer's Decide order, as the page computes it: each method's normalised rank (tied items share the average place) and the Borda consensus. Returns {methods (used), skipped (methods with fewer than 2 scored items, and why), consensus: {id, name, rank, borda (0-100: the share of its comparisons it wins, 100 = top in every method, nearer 50 the fewer methods scored it), coverage (methods that scored it), spread (0-1; disagree when over 0.5), perMethod (place per method)}[] best first with unscored items last, suggestedOrder (ids: MoSCoW's Musts first, then by consensus, its Won'ts left out), wonts (ids), note (when the leader rests on under half the methods, else null), unscored (ids)}. Read-only: save an order with set_order.",
   paramsSchema: DecideSchema,
   handler: async (params) => decideOrder(clientStore(), params),
   mcpHandler: async (params, ctx) => decideOrder(serverStore(ctx.userId), params),

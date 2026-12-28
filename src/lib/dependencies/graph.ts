@@ -1,7 +1,7 @@
 /**
  * How dependencies hold work up, shared by the Dependency Map page and the
  * tool.dependency_map.* agent actions so both count the same edges and
- * find the same cycles.
+ * find the same cycles and the same dates that clash.
  *
  * Direction: an edge is stored as written ("Checkout needs Payments API",
  * "Auth blocks Checkout"). The work flows the other way for "needs": the
@@ -49,8 +49,8 @@ export function flow(e: Pick<DependencyEdge, "from" | "to" | "kind">): {
 
 /**
  * Unresolved blocking edges: what still holds work up. A resolved
- * dependency no longer blocks, so it can't close a cycle or lengthen the
- * critical path.
+ * dependency no longer blocks, so it can't close a cycle or lengthen a
+ * chain.
  */
 export function blockingEdges(edges: readonly DependencyEdge[]): DependencyEdge[] {
   return edges.filter((e) => isBlocking(e) && edgeStatus(e) !== "resolved");
@@ -106,4 +106,102 @@ export function detectCycles(nodes: readonly DependencyNode[], edges: readonly D
     unique.push([...rotated, rotated[0]]);
   }
   return unique;
+}
+
+/* ── Dates ──────────────────────────────────────────────────────────── */
+
+/** A link due before one it waits on. */
+export interface DateClash {
+  edge: DependencyEdge;
+  /** The link due last among everything `edge` waits on, however far up. */
+  waitsOn: DependencyEdge;
+}
+
+/** Nodes on a circular wait: the ones that wait on themselves in the end. */
+function onRing(adj: ReadonlyMap<string, readonly DependencyEdge[]>): Set<string> {
+  const ring = new Set<string>();
+  Array.from(adj.keys()).forEach((start) => {
+    const seen = new Set<string>();
+    const queue = [start];
+    while (queue.length > 0) {
+      for (const e of adj.get(queue.pop() as string) ?? []) {
+        const next = flow(e).consumer;
+        if (next === start) ring.add(start);
+        if (seen.has(next)) continue;
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+  });
+  return ring;
+}
+
+/**
+ * Whether two links are separate pieces of work. PI Planning and Scrum of
+ * Scrums put teams on the map and send a link for each of their items, so a
+ * team that needs one thing and owes another isn't owing it later for that.
+ */
+const separateItems = (a: DependencyEdge, b: DependencyEdge) => Boolean(a.sourceRef && b.sourceRef);
+
+/**
+ * Every open blocking link due before one it waits on, soonest first. A link
+ * without a date passes the date before it on; the same day is no clash, and
+ * neither are two links that were each sent here from an item of their own.
+ * A circular wait has no order, so nothing is read through one, and the rest
+ * of the map is still checked.
+ *
+ * It says "check these dates", never "can't be met": a node drawn here may
+ * stand for a whole team too, whose two links can be unrelated work.
+ */
+export function dateClashes(edges: readonly DependencyEdge[]): DateClash[] {
+  const open = blockingEdges(edges);
+  const ring = onRing(adjacency(open));
+  const into = new Map<string, DependencyEdge[]>();
+  for (const e of open) {
+    const { consumer } = flow(e);
+    into.set(consumer, [...(into.get(consumer) ?? []), e]);
+  }
+  const known = new Map<DependencyEdge, DependencyEdge | null>();
+  /** The link due last among those `edge` waits on. */
+  const latestBefore = (edge: DependencyEdge): DependencyEdge | null => {
+    const { provider } = flow(edge);
+    if (ring.has(provider)) return null;
+    const hit = known.get(edge);
+    if (hit !== undefined) return hit;
+    let latest: DependencyEdge | null = null;
+    for (const e of into.get(provider) ?? []) {
+      if (separateItems(edge, e)) continue;
+      for (const link of [e, latestBefore(e)]) {
+        if (link?.due && (!latest?.due || link.due > latest.due)) latest = link;
+      }
+    }
+    known.set(edge, latest);
+    return latest;
+  };
+  return open
+    .flatMap((edge) => {
+      const waitsOn = edge.due ? latestBefore(edge) : null;
+      return edge.due && waitsOn?.due && edge.due < waitsOn.due ? [{ edge, waitsOn }] : [];
+    })
+    .sort((a, b) => (a.edge.due as string).localeCompare(b.edge.due as string));
+}
+
+/**
+ * The open link due last (null without dates), and how many open ones have no
+ * date: any of those can end after it, so it is the last date there is, not
+ * the day the map is clear. "Informs" links count too: they are on the map,
+ * and among its open dependencies.
+ */
+export function lastDue(edges: readonly DependencyEdge[]): {
+  last: DependencyEdge | null;
+  undated: number;
+} {
+  let last: DependencyEdge | null = null;
+  let undated = 0;
+  for (const e of edges) {
+    if (edgeStatus(e) === "resolved") continue;
+    if (!e.due) undated++;
+    else if (!last?.due || e.due > last.due) last = e;
+  }
+  return { last, undated };
 }

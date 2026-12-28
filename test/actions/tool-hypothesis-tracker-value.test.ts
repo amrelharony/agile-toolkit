@@ -526,6 +526,70 @@ describe("use_ab_result", () => {
     expect(one("h1")).not.toHaveProperty("actual");
   });
 
+  it("judges by B against A: no verdict from B's rate alone, and none on a broken split", async () => {
+    const ran = (av: number, ac: number, bv: number, bc: number) =>
+      abTest({
+        variants: [
+          { id: "a", name: "A", visitors: av, conversions: ac },
+          { id: "b", name: "B", visitors: bv, conversions: bc },
+        ],
+      });
+    const want = hyp("h1", {
+      target: { direction: "increase", value: 12, unit: "%", baseline: 10 },
+    });
+    // B at 12.5% is past the target, and lost to A's 14%.
+    seed([want], { abTests: [ran(5000, 700, 5000, 625)] });
+    const lost = await run<Record<string, unknown>>("use_ab_result", { hypothesisId: "h1" });
+    expect(lost).toMatchObject({
+      updated: true,
+      actualSet: false,
+      suggestedVerdict: { verdict: "invalidated", gain: -1.5, wanted: 2 },
+      suggestion:
+        "B did worse than A by 1.5 points, where 2 points better were wanted. Suggested verdict: invalidated.",
+    });
+    expect(lost).not.toHaveProperty("actual");
+    expect(one("h1")).not.toHaveProperty("actual");
+    // Better, but short of what was wanted: no verdict, and why.
+    seed([want], { abTests: [ran(5000, 500, 5000, 590)] });
+    expect(await run("use_ab_result", { hypothesisId: "h1" })).toMatchObject({
+      updated: true,
+      suggestedVerdict: null,
+      suggestion: expect.stringMatching(/less than the 2 wanted, but 2 is still possible/),
+    });
+    seed([want], { abTests: [ran(5000, 500, 4500, 563)] });
+    expect(await run("use_ab_result", { hypothesisId: "h1" })).toMatchObject({
+      updated: false,
+      reason: "split",
+    });
+    expect(one("h1")).not.toHaveProperty("outcome");
+  });
+
+  it("says the same of B in every verb, not that its own rate met the target", async () => {
+    const lost = abTest({
+      variants: [
+        { id: "a", name: "A", visitors: 5000, conversions: 700 },
+        { id: "b", name: "B", visitors: 5000, conversions: 625 },
+      ],
+    });
+    const want = hyp("h1", {
+      target: { direction: "increase", value: 12, unit: "%", baseline: 10 },
+      actual: 12.5,
+    });
+    const says = {
+      suggestedVerdict: null,
+      abComparison: { verdict: "invalidated", gain: -1.5, wanted: 2 },
+      suggestion:
+        "B did worse than A by 1.5 points, where 2 points better were wanted. Suggested verdict: invalidated.",
+    };
+    seed([want], { abTests: [lost] });
+    const list = await run<{ hypotheses: Record<string, unknown>[] }>("list_state", {});
+    expect(list.hypotheses[0]).toMatchObject(says);
+    expect(await run("record_result", { hypothesisId: "h1", actual: 12.5 })).toMatchObject(says);
+    expect(await run("update_hypothesis", { hypothesisId: "h1", willDo: "Ship" })).toMatchObject(
+      says
+    );
+  });
+
   it("refuses a result that would take the tracker past its one row", async () => {
     const big = nearlyFull([pct]);
     seed([pct, big], { abTests: [abTest()] });

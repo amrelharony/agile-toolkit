@@ -18,6 +18,12 @@ export function backlogItemRank(item: Pick<BacklogItem, "rank">): number | undef
   return typeof r === "number" && Number.isFinite(r) && r > 0 ? r : undefined;
 }
 
+/** A story pulled from a backlog item: the only kind Decide order can place. */
+export const isFromBacklog = <T extends Pick<Story, "sourceRef">>(
+  s: T
+): s is T & { sourceRef: NonNullable<Story["sourceRef"]> } =>
+  s.sourceRef?.tool === BACKLOG_SOURCE_TOOL;
+
 /**
  * The stories with the decided rank their backlog item holds now. A story
  * keeps the rank it was pulled in with (Story.backlogRank), but every
@@ -35,7 +41,7 @@ export function withLiveBacklogRank(
   if (!backlogItems || backlogItems.length === 0) return stories.slice();
   const items = new Map(backlogItems.map((b) => [b.id, b]));
   return stories.map((s) => {
-    const item = s.sourceRef?.tool === BACKLOG_SOURCE_TOOL ? items.get(s.sourceRef.id) : undefined;
+    const item = isFromBacklog(s) ? items.get(s.sourceRef.id) : undefined;
     if (!item) return s;
     const live = backlogItemRank(item);
     if (live === s.backlogRank) return s;
@@ -84,14 +90,31 @@ export function compareBacklogOrder(
 export const isRankedStory = (s: Pick<Story, "backlogRank">): s is { backlogRank: number } =>
   typeof s.backlogRank === "number" && Number.isFinite(s.backlogRank);
 
+/** A story pulled with its item's WSJF score (Story.priorityScore). */
+const isScoredStory = (s: Pick<Story, "priorityScore">): boolean =>
+  typeof s.priorityScore === "number" && Number.isFinite(s.priorityScore);
+
+/** Something says which of these stories matters more: a decided order, or a WSJF score. */
+export const hasBacklogOrder = (
+  stories: readonly Pick<Story, "backlogRank" | "priorityScore">[]
+): boolean => stories.some((s) => isRankedStory(s) || isScoredStory(s));
+
 /**
  * How the backlog is ordered, for a heading or a toast: the decided order
  * when any story carries one (compareBacklogOrder puts ranked stories
- * first), else the priority score.
+ * first), else the WSJF score, else as they were added. Stories nobody has
+ * put in order used to read "highest priority first".
  */
-export function backlogOrderText(stories: readonly Pick<Story, "backlogRank">[]): string {
-  return stories.some(isRankedStory)
-    ? "in the backlog's decided order, then by priority"
+export function backlogOrderText(
+  stories: readonly Pick<Story, "backlogRank" | "priorityScore">[]
+): string {
+  const scored = stories.filter(isScoredStory).length;
+  if (stories.some(isRankedStory)) {
+    return `in the backlog's decided order${scored > 0 ? ", then by priority" : ""}`;
+  }
+  if (scored === 0) return "in the order they were added";
+  return scored < stories.length
+    ? "highest priority first, those without a WSJF score last"
     : "highest priority first";
 }
 

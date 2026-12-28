@@ -9,7 +9,7 @@ import { PersonPicker } from "@/components/team/person-picker";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
-import { BLOCKER_DRI_MAX, FORMAT_LABELS, formatOf } from "@/lib/standup/entries";
+import { BLOCKER_DRI_MAX, FORMAT_LABELS, formatOf, hasBlocker } from "@/lib/standup/entries";
 import type { StandupEntry, StandupFormat } from "@/lib/stores/workspace-types";
 import {
   ENTRY_TEXT_MAX,
@@ -97,6 +97,7 @@ function TextFields({
   };
   const words = FORMAT_LABELS[format];
   const hint = PLACEHOLDER[format];
+  const blocked = hasBlocker(draft);
   return (
     <>
       <Field
@@ -140,9 +141,11 @@ function TextFields({
         label={words.problem}
         error={errors.blockers}
         hint={
-          draft.blockers.trim()
+          blocked
             ? "Will be flagged in Blockers, ready to raise as an impediment."
-            : "Leave blank if nothing is in the way."
+            : draft.blockers.trim()
+              ? "Counts as nothing in the way."
+              : "Leave blank if nothing is in the way."
         }
       >
         {(props) => (
@@ -154,11 +157,11 @@ function TextFields({
             placeholder={hint.problem}
             maxLength={ENTRY_TEXT_MAX}
             rows={2}
-            className={`${TEXTAREA} ${draft.blockers.trim() ? "border-danger/40" : ""}`}
+            className={`${TEXTAREA} ${blocked ? "border-danger/40" : ""}`}
           />
         )}
       </Field>
-      {asyncMode && draft.blockers.trim() && (
+      {asyncMode && blocked && (
         <PersonPicker
           label="Who can clear it?"
           hint="The DRI: the one person who owns clearing it."

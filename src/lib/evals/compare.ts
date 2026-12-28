@@ -24,6 +24,7 @@
  */
 
 import { studentTQuantile } from "@/lib/analytics/distributions";
+import { averageScore, runSizes } from "@/lib/evals/runs";
 import type { LLMEval } from "@/lib/stores/workspace-types";
 
 const Z90 = 1.645;
@@ -65,7 +66,7 @@ export interface EvalEntry {
   promptVersion: string | null;
   model: string;
   runs: number;
-  /** The mean of its runs. */
+  /** The mean of its runs, each weighed by the share of the dataset it covers. */
   score: number;
   /** Test cases behind a run: the latest run that says. */
   cases: number | undefined;
@@ -77,20 +78,28 @@ export interface EvalEntry {
 
 const time = (iso: string) => new Date(iso).getTime() || 0;
 
-/** The dataset's versions, the one that ran last first. */
+/**
+ * The dataset's versions, the one that ran last first. A version with a full
+ * run goes by its full runs: three answers graded by hand after one of 200
+ * cases turned "80%, likely 75 to 84%" into "40%, likely 11 to 79%".
+ */
 export function evalEntries(evals: readonly LLMEval[], dataset: string): EvalEntry[] {
+  const log = evals.filter((e) => e.dataset === dataset && Number.isFinite(e.score));
+  const sizeOf = runSizes(log);
   const groups = new Map<string, LLMEval[]>();
-  for (const e of evals) {
-    if (e.dataset !== dataset || !Number.isFinite(e.score)) continue;
+  for (const e of log) {
     const key = JSON.stringify([e.promptVersion ?? null, e.model]);
     const list = groups.get(key);
     if (list) list.push(e);
     else groups.set(key, [e]);
   }
   return Array.from(groups, ([key, list]): EvalEntry => {
-    const runs = [...list].sort((a, b) => time(b.recordedAt) - time(a.recordedAt));
+    const full = list.filter((r) => sizeOf(r).full);
+    const runs = [...(full.length > 0 ? full : list)].sort(
+      (a, b) => time(b.recordedAt) - time(a.recordedAt)
+    );
     const { promptVersion, model, recordedAt } = runs[0];
-    const score = runs.reduce((sum, r) => sum + r.score, 0) / runs.length;
+    const score = averageScore(runs, log) ?? 0;
     const cases = runs.map((r) => validCases(r.cases)).find((c) => c !== undefined);
     return {
       key,

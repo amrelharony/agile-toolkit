@@ -17,6 +17,7 @@ import {
   gridCells,
   isCelebrationGrid,
 } from "@/lib/retro/celebration-grid";
+import { votesWithGroup } from "@/lib/retro/cards";
 import { actionTeamText, overallMarkdown } from "@/lib/retro/overall";
 import { boardTeams } from "@/lib/retro/overall-format";
 
@@ -32,11 +33,16 @@ function oneLine(v: unknown): string {
     .trim();
 }
 
-/** "Pair on flaky tests (3 votes)"; no count before anyone has voted. */
-function withVotes(card: RetroCard): string {
+const votesText = (n: number) => `${n} ${n === 1 ? "vote" : "votes"}`;
+
+/**
+ * "Pair on flaky tests (3 votes)", or "(7 votes with its group)" when the
+ * cards under it have some; no count before anyone has voted.
+ */
+function withVotes(card: RetroCard, total: number = card.votes): string {
   const text = oneLine(card.text);
-  if (card.votes <= 0) return text;
-  return `${text} (${card.votes} ${card.votes === 1 ? "vote" : "votes"})`;
+  if (total <= 0) return text;
+  return `${text} (${votesText(total)}${total > card.votes ? " with its group" : ""})`;
 }
 
 export interface MarkdownExtra {
@@ -61,7 +67,7 @@ export const SUMMARY_THEMES = 5;
 /**
  * The summary at the top: the retro in three lines, for a chat message or
  * the head of a wiki page, worked out from the board with no AI. The cards
- * with the most votes (each with its column), the words several cards share
+ * with the most votes, their group's included (each with its column), the words several cards share
  * (when the caller found any), and the actions with their owners. The
  * sections below it are the full record. A line with nothing to say is left
  * out, except the actions: a retro that agreed none should say so.
@@ -71,12 +77,19 @@ function summarySection(
   themes: readonly KeywordTheme[]
 ): string[] {
   const column = new Map(state.format.columns.map((c) => [c.key, oneLine(c.label)]));
-  const voted = sortedByVotes(state.cards.filter((c) => c.groupedWith === null && c.votes > 0));
-  const actions = sortedByVotes(state.cards.filter((c) => c.isActionItem));
+  const votesOf = votesWithGroup(state.cards);
+  const voted = sortedByVotes(
+    state.cards.filter((c) => c.groupedWith === null && votesOf(c) > 0),
+    state.cards
+  );
+  const actions = sortedByVotes(
+    state.cards.filter((c) => c.isActionItem),
+    state.cards
+  );
   const lines = ["", "## Summary", ""];
   if (voted.length > 0) {
     const top = voted.slice(0, SUMMARY_TOP_CARDS).map((c) => {
-      const votes = `${c.votes} ${c.votes === 1 ? "vote" : "votes"}`;
+      const votes = votesText(votesOf(c));
       const where = column.get(c.columnKey);
       return `${oneLine(c.text)} (${where ? `${votes}, ${where}` : votes})`;
     });
@@ -145,17 +158,21 @@ export function toMarkdown(
     return `${[title, ...facts].join("\n")}\n\nNo cards on the board yet.\n${credit}`;
   }
 
+  const votesOf = votesWithGroup(state.cards);
   const lines = [title, ...summarySection(state, extra.themes ?? []), ...facts];
   for (const col of state.format.columns) {
     const cards = state.cards.filter((c) => c.columnKey === col.key);
-    const top = sortedByVotes(cards.filter((c) => c.groupedWith === null));
+    const top = sortedByVotes(
+      cards.filter((c) => c.groupedWith === null),
+      state.cards
+    );
     lines.push("", `## ${oneLine(col.label)}`, "");
     if (top.length === 0) {
       lines.push("No cards.");
       continue;
     }
     for (const card of top) {
-      lines.push(`- ${withVotes(card)}`);
+      lines.push(`- ${withVotes(card, votesOf(card))}`);
       for (const child of sortedByVotes(cards.filter((c) => c.groupedWith === card.id))) {
         lines.push(`  - ${withVotes(child)}`);
       }
@@ -178,7 +195,10 @@ export function toMarkdown(
   const overall = boardTeams(state) !== null;
   if (overall) lines.push(...overallMarkdown(state));
 
-  const actions = sortedByVotes(state.cards.filter((c) => c.isActionItem));
+  const actions = sortedByVotes(
+    state.cards.filter((c) => c.isActionItem),
+    state.cards
+  );
   lines.push("", "## Action items", "");
   if (actions.length === 0) lines.push("No action items yet.");
   for (const a of actions) {

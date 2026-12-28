@@ -45,9 +45,11 @@ import {
 import { nameKey } from "@/lib/team/names";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import {
+  REJECTED_TEXT,
   browserDecisionStore,
   changeRecord,
   deciderRefusal,
+  outcomeRefusal,
   latestDay,
   rosterName,
   serverDecisionStore,
@@ -63,7 +65,7 @@ const StatusSchema = z.enum(STATUSES);
 const isDaci = (d: Decision) => templateOf(d) === "daci";
 
 /** A DACI record in the DACI tool's old shape, with what the merged record adds. */
-export function daciView(d: Decision, today: string) {
+export function daciView(d: Decision, today: string, all: readonly Decision[] = []) {
   return {
     id: d.id,
     title: d.title,
@@ -84,7 +86,7 @@ export function daciView(d: Decision, today: string) {
     ...(d.decidedAt ? { decidedAt: d.decidedAt } : {}),
     ...(d.implementedAt ? { implementedAt: d.implementedAt } : {}),
     ...(d.reopenedAt ? { reopenedAt: d.reopenedAt } : {}),
-    issues: decisionIssues(d, today),
+    issues: decisionIssues(d, today, all),
     // Not a fault: the Driver is also the Approver, as the card says under People.
     advice: decisionAdvice(d),
   };
@@ -97,7 +99,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "List the DACI decision records (the Decision Log's records raised in the DACI form) with a breakdown by DACI status. Returns {total, byStatus: {open, decided, implemented, revisit}, items: {id, title, context?, driver?, approver?, contributors, informed, options: string[], recommendation?, status (DACI's words), date, number, label ('DACI-0004'), lifecycle (proposed|accepted|deprecated|superseded), decision (the outcome), decidedAt?, implementedAt?, reopenedAt?, issues, advice: {kind: 'driver_is_approver', message}[] (advice, not a thing to fix: a proposed record whose Driver is also its Approver)}[]}.",
+    "List the DACI decision records (the Decision Log's records raised in the DACI form) with a breakdown by DACI status. Returns {total, byStatus: {open, decided, implemented, revisit}, items: {id, title, context?, driver?, approver?, contributors, informed, options: string[], recommendation?, status (DACI's words), date, number, label ('DACI-0004'), lifecycle (proposed|accepted|rejected|deprecated|superseded; a rejected one reads 'decided' in DACI's words), decision (the outcome, or why it was turned down), decidedAt?, implementedAt?, reopenedAt?, issues, advice: {kind: 'driver_is_approver', message}[] (advice, not a thing to fix: a proposed record whose Driver is also its Approver)}[]}.",
   paramsSchema: z.object({}),
   handler: async () => listState(browserDecisionStore),
   mcpHandler: async (_params, ctx) => listState(serverDecisionStore(ctx.userId)),
@@ -105,7 +107,8 @@ registry.register({
 
 async function listState(store: DecisionStore) {
   const today = todayLocalISO();
-  const items = (await store.list()).records.filter(isDaci);
+  const { records } = await store.list();
+  const items = records.filter(isDaci);
   const byStatus: Record<LegacyDecisionStatus, number> = {
     open: 0,
     decided: 0,
@@ -113,7 +116,7 @@ async function listState(store: DecisionStore) {
     revisit: 0,
   };
   for (const d of items) byStatus[legacyStatusOf(d, "daci")] += 1;
-  return { total: items.length, byStatus, items: items.map((d) => daciView(d, today)) };
+  return { total: items.length, byStatus, items: items.map((d) => daciView(d, today, records)) };
 }
 
 // ──────── tool.daci.set_status ────────
@@ -132,6 +135,14 @@ async function setStatus(
     if (p.status === "decided" || p.status === "implemented") {
       const why = deciderRefusal(d);
       if (why) return { refuse: { updated: false, ...why } };
+      // Turned down: there is nothing to carry out, and the words have no "rejected" to say so.
+      if (d.status === "rejected") {
+        if (p.status === "decided") return { same: { updated: true } };
+        return { refuse: { updated: false, reason: "rejected", message: REJECTED_TEXT } };
+      }
+      // Reopened: the outcome written is last time's, and a no may be why.
+      const stale = outcomeRefusal(d, "accepted");
+      if (stale) return { refuse: { updated: false, ...stale } };
     }
     // Never a day before the record's own (the server's day can be behind the user's).
     const next = withLegacyStatus(d, p.status, stampDay(d, today, latest), "daci");
@@ -145,7 +156,7 @@ registry.register({
   name: "set_status",
   category: "write",
   description:
-    "Set a DACI record's status in DACI's words: open (proposed), decided (accepted; dated today when it was open), implemented (decided and carried out today), revisit (reopened today). Today is never before a day the record carries: over MCP the server's day may be behind the user's, so the record's own later day is used then. Deciding an open or revisited record needs its Approver named first, as on the page (tool.decision_log.set_decider). Use tool.decision_log.decide to write the outcome. Params: id, status. Returns {updated: true} or {updated: false, reason?: 'not_daci' | 'no_decider', message?} (no reason: an unknown id).",
+    "Set a DACI record's status in DACI's words: open (proposed), decided (accepted; dated today when it was open), implemented (decided and carried out today), revisit (reopened today). Today is never before a day the record carries: over MCP the server's day may be behind the user's, so the record's own later day is used then. Deciding an open or revisited record needs its Approver named first, as on the page (tool.decision_log.set_decider). One that was turned down can't be implemented: revisit it, then decide. A revisited one with last time's outcome still written is decided with tool.decision_log.decide only (needs_outcome), which writes the new outcome. Params: id, status. Returns {updated: true} or {updated: false, reason?: 'not_daci' | 'no_decider' | 'needs_outcome' | 'rejected', message?} (no reason: an unknown id).",
   paramsSchema: SetStatusSchema,
   handler: async (params) => setStatus(browserDecisionStore, params, false),
   mcpHandler: async (params, ctx) => setStatus(serverDecisionStore(ctx.userId), params, true),

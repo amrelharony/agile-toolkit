@@ -380,7 +380,7 @@ describe.each(["tab", "mcp"] as const)("tool.risk_register over %s", (transport)
     expect(stored(transport).risks).toEqual([]);
   });
 
-  it("raise_impediment creates the impediment with the risk's level and links it; the status stays", async () => {
+  it("raise_impediment creates the impediment as severe as the risk's impact and links it; the status stays", async () => {
     seed(transport, {
       risks: [
         risk({ owner: "Ana", description: "Blocks wallet tests", mitigation: "Stub the provider" }),

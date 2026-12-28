@@ -188,6 +188,17 @@ function followThroughLine(f: RetroFacts): Omit<FactLine, "href" | "tool"> {
   const parts: string[] = [];
   if (ft.carried > 0) parts.push(`${fmt(ft.carried)} carried over`);
   if (ft.open > 0) parts.push(`${fmt(ft.open)} still open`);
+  const earlier = ft.fromEarlier ?? 0;
+  if (earlier > 0) {
+    // The board lists them all; Retro Actions counts these on the retro that
+    // agreed them, so a rate here would be another one for the same retro.
+    const which = earlier === ft.agreed ? "All" : fmt(earlier);
+    return {
+      ...base,
+      sentence: `${fmt(ft.done)} of ${plural(ft.agreed, "action")} on the last retro's board done${parts.length ? `, ${parts.join(", ")}` : ""}. ${which} came from an earlier retro, and ${earlier === 1 ? "counts" : "count"} there in Retro Actions.`,
+      missing: false,
+    };
+  }
   return {
     ...base,
     sentence: `${fmt(ft.done)} of ${plural(ft.agreed, "action")} from the last retro done (${pct(ft.rate ?? 0)})${parts.length ? `, ${parts.join(", ")}` : ""}.`,

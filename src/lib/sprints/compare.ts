@@ -8,7 +8,8 @@
  *   Predictability   1 + 9 × the say/do score (1 = delivered exactly what
  *                    was committed, either way off counts against it).
  *   Velocity         1 + 9 × completed ÷ the team's best finished sprint,
- *                    from MIN_SAMPLE.average finished sprints.
+ *                    from MIN_SAMPLE.average finished sprints: in points
+ *                    per working day when the sprints differ in length.
  *   Goal Achievement the Sprint Goal's "Did we meet the goal?": met 10,
  *                    partly 5.5, not met 1.
  *   Scope Stability  1 + 9 × (1 − churn), churn being the scope that joined
@@ -41,8 +42,10 @@ import { HEALTH_CHECK_ID } from "@/lib/stores/workspace-types";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { QUALITY_DIMENSIONS, healthCheckFor, healthShare } from "@/lib/health-check/score";
 import { moodDuring } from "@/lib/team/mood";
+import { DEFAULT_CADENCE, comparableDays, type CeremonyCadence } from "./cadence";
 import { GOAL_OUTCOME_LABEL, goalDocId } from "./goal-doc";
-import { SAY_DO_GRADE_LABEL, sayDoRatio, velocity } from "./metrics";
+import { SAY_DO_GRADE_LABEL, countsForVelocity, sayDoRatio, sprintsByEndDate } from "./metrics";
+import { comparablePoints } from "./next-sprint";
 import {
   SPRINT_RATING_DIMENSIONS,
   hasSyntheticDates,
@@ -119,6 +122,8 @@ export interface DimensionScore {
   typed?: number;
   /** Why the computation had no input, when it hadn't. */
   missing?: ScoreGap;
+  /** Velocity, when the sprints differ in length: the points per working day it compares. */
+  perDay?: number;
 }
 
 export type SprintScores = Record<SprintRatingDimension, DimensionScore>;
@@ -141,6 +146,21 @@ export interface CompareInput {
   /** Anonymous mood pulses: their answers count as check-ins, as on the Mood Tracker. */
   moodPulses?: readonly MoodPulse[];
   healthChecks?: readonly HealthCheck[];
+  /** The team's working week and holidays, for sprints of different lengths. */
+  cadence?: CeremonyCadence;
+  /** `teamPace(sprints, cadence)`, from who scores more than one of them. */
+  pace?: TeamPace;
+}
+
+/** What a sprint's points are scored against: the same for all of a team's sprints. */
+export interface TeamPace {
+  /** The finished sprints, oldest first. */
+  finished: readonly Sprint[];
+  /** What each did, fit to compare: points, or points per working day (`perDay`). */
+  values: readonly number[];
+  perDay: boolean;
+  /** Each one's working days, when `perDay`. */
+  days: readonly number[];
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -178,15 +198,15 @@ export const GOAL_OUTCOME_SCORE: Record<SprintGoalOutcome["met"], number> = {
  * shown as typed earlier, or not scored.
  */
 function computedOr(
-  value: { value: number; from: string; basis: string } | { missing: ScoreGap; basis: string },
+  value:
+    | { value: number; from: string; basis: string; perDay?: number }
+    | { missing: ScoreGap; basis: string },
   typed: number | undefined
 ): DimensionScore {
   if ("value" in value) {
     return {
-      value: value.value,
+      ...value,
       source: "computed",
-      from: value.from,
-      basis: value.basis,
       editable: false,
       ...(typed !== undefined ? { typed } : {}),
     };
@@ -245,15 +265,22 @@ function prefilledOr(
   };
 }
 
-/** A finished sprint: done, with completed points (the rule velocity counts by). */
-export const isFinishedSprint = (s: Pick<Sprint, "status" | "pointsCompleted">) =>
-  s.status === "completed" &&
-  typeof s.pointsCompleted === "number" &&
-  Number.isFinite(s.pointsCompleted);
+/**
+ * A finished sprint with something to compare: done, with completed points
+ * (countsForVelocity). One closed with nothing planned and nothing done
+ * isn't: the sprint after it "improved most on Velocity".
+ */
+export const isFinishedSprint = countsForVelocity;
+
+/** Why a sprint has no points to score. */
+const noPoints = (s: Pick<Sprint, "status" | "pointsCompleted">) =>
+  s.status === "completed" && s.pointsCompleted === 0
+    ? "Closed with no points planned or done."
+    : "Close the sprint with its completed points.";
 
 function predictabilityScore(sprint: Sprint) {
   if (!isFinishedSprint(sprint)) {
-    return { missing: "points" as const, basis: "Close the sprint with its completed points." };
+    return { missing: "points" as const, basis: noPoints(sprint) };
   }
   const sd = sayDoRatio(sprint.pointsPlanned, sprint.pointsCompleted);
   if (!sd) {
@@ -269,35 +296,60 @@ function predictabilityScore(sprint: Sprint) {
   };
 }
 
-function velocityScore(sprint: Sprint, sprints: readonly Sprint[]) {
+/** Counts every finished sprint's working days, so it is read once for all the sprints scored. */
+export function teamPace(
+  sprints: readonly Sprint[],
+  cadence: CeremonyCadence = DEFAULT_CADENCE
+): TeamPace {
+  const finished = sprintsByEndDate(sprints.filter(isFinishedSprint));
+  // A one-week sprint can't be held to the points of a two-week one.
+  const { values, perDay } = comparablePoints(finished, sprints, cadence);
+  const days = perDay ? comparableDays({ past: finished, sprints }, cadence).past : [];
+  return { finished, values, perDay, days: days.map((d) => d?.full ?? 0) };
+}
+
+function velocityScore({ sprint, sprints, cadence, pace: team }: CompareInput) {
   if (!isFinishedSprint(sprint)) {
-    return { missing: "points" as const, basis: "Close the sprint with its completed points." };
+    return { missing: "points" as const, basis: noPoints(sprint) };
   }
-  const all = velocity([...sprints.filter((s) => s.id !== sprint.id), sprint], {
-    window: Number.POSITIVE_INFINITY,
-  });
-  if (all.count < MIN_SAMPLE.average) {
-    const more = MIN_SAMPLE.average - all.count;
+  const { finished, values, perDay, days } =
+    team ?? teamPace([...sprints.filter((s) => s.id !== sprint.id), sprint], cadence);
+  const count = finished.length;
+  if (count < MIN_SAMPLE.average) {
+    const more = MIN_SAMPLE.average - count;
     return {
       missing: "history" as const,
       basis: `Compared with the team's best sprint once there are ${MIN_SAMPLE.average} finished sprints (${more} more to go).`,
     };
   }
-  const best = Math.max(...all.points);
+  const best = Math.max(...values);
   if (!(best > 0)) {
     return {
       missing: "points" as const,
       basis: "No finished sprint has completed points above 0 yet.",
     };
   }
-  const done = sprint.pointsCompleted as number;
+  const at = finished.indexOf(sprint);
+  const own = values[at];
+  const done = points(sprint.pointsCompleted as number);
+  const score = { value: shareToScore(own / best), from: "Velocity" };
+  if (!perDay) {
+    return {
+      ...score,
+      basis:
+        own >= best
+          ? `${done}: the team's best of ${count} finished sprints`
+          : `${done} against the team's best of ${points(best)} (${count} finished sprints)`,
+    };
+  }
+  const pace = `${done} in ${days[at]} working ${days[at] === 1 ? "day" : "days"}, ${own} a day`;
   return {
-    value: shareToScore(done / best),
-    from: "Velocity",
+    ...score,
     basis:
-      done >= best
-        ? `${points(done)}: the team's best of ${all.count} finished sprints`
-        : `${points(done)} against the team's best of ${points(best)} (${all.count} finished sprints)`,
+      own >= best
+        ? `${pace}: the team's best of ${count} finished sprints`
+        : `${pace}; the team's best is ${best} a day (${count} finished sprints)`,
+    perDay: own,
   };
 }
 
@@ -331,7 +383,7 @@ function scopeScore(
   // planned sprint's stories joined before its first day, which reads as
   // no churn at all, and a running sprint's scope can still change.
   if (!isFinishedSprint(sprint)) {
-    return { missing: "points" as const, basis: "Close the sprint with its completed points." };
+    return { missing: "points" as const, basis: noPoints(sprint) };
   }
   if (!(sprint.pointsPlanned > 0)) {
     return {
@@ -437,7 +489,7 @@ export function sprintScores(input: CompareInput): SprintScores {
   const ratings = seriesFor(series, sprint.id).ratings;
   const typed = (dim: SprintRatingDimension) => typedRating(ratings, dim);
   return {
-    Velocity: computedOr(velocityScore(sprint, sprints), typed("Velocity")),
+    Velocity: computedOr(velocityScore(input), typed("Velocity")),
     Quality: prefilledOr(qualityScore(sprint, sprints, healthChecks), typed("Quality")),
     "Scope Stability": computedOr(scopeScore(sprint, stories, series), typed("Scope Stability")),
     "Team Happiness": prefilledOr(

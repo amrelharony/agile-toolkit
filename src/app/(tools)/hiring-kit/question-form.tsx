@@ -75,7 +75,7 @@ export const QuestionForm = forwardRef<
               />
             )}
           </Field>
-          {flags.length > 0 && <FlagList flags={flags} />}
+          {flags.length > 0 && <FlagList flags={flags} text={draft.text} />}
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Kind" error={errors.kind} className="min-w-0">
               {(props) => (

@@ -28,7 +28,7 @@ import { ModelMigrationClient } from "@/app/(tools)/model-migration/model-migrat
 import { registry } from "@/lib/actions/registry";
 import "@/lib/actions/tools/model-migration";
 
-const FIRST = "Run baseline eval suite on current model";
+const FIRST = "Run the eval suite on the current model, as the baseline";
 const askAmr = (verb: string, params: Record<string, unknown>) =>
   act(async () => {
     await registry
@@ -42,11 +42,11 @@ describe("Model Migration's starter steps", () => {
 
   it("stay on the page when Amr fills in the models", async () => {
     render(<ModelMigrationClient />);
-    expect(screen.getByText("0/10 steps complete (0%)")).toBeTruthy();
+    expect(screen.getByText("0 of 10 steps ticked (0%)")).toBeTruthy();
 
     await askAmr("set_details", { fromModel: "Model A", toModel: "Model B" });
     expect((screen.getByLabelText("From model") as HTMLInputElement).value).toBe("Model A");
-    expect(screen.getByText("0/10 steps complete (0%)")).toBeTruthy();
+    expect(screen.getByText("0 of 10 steps ticked (0%)")).toBeTruthy();
     expect(screen.getByText(FIRST)).toBeTruthy();
   });
 
@@ -57,7 +57,7 @@ describe("Model Migration's starter steps", () => {
     expect(screen.getByText(FIRST)).toBeTruthy();
 
     await askAmr("toggle_step", { stepId: "default-step-0" });
-    expect(screen.getByText("1/11 steps complete (9%)")).toBeTruthy();
+    expect(screen.getByText("1 of 11 steps ticked (9%)")).toBeTruthy();
     expect(screen.getByRole("button", { name: FIRST }).getAttribute("aria-pressed")).toBe("true");
   });
 });

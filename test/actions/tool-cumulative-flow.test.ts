@@ -24,6 +24,7 @@ type Result = {
   leadTimeDays: number | null;
   wipControlLimits: { centerLine: number; ucl: number; lcl: number } | null;
   wipStable: boolean | null;
+  readingsApartDays: number;
 };
 
 const compute = (params: Record<string, unknown>) =>
@@ -87,8 +88,13 @@ describe("tool.cumulative_flow.compute", () => {
     expect((await compute({ wip, done })).wipControlLimits).toBeNull();
     const dates = wip.map((_, i) => addDays("2026-08-03", i * 7) as string);
     const r = await compute({ wip, done, dates });
-    expect(r.wipControlLimits).not.toBeNull();
-    expect(r.wipStable).toBe(true);
+    // Five or six items at one finished a week stay over a month: weekly counts hold the same ones.
+    expect(r.readingsApartDays).toBe(77);
+    expect(r.wipControlLimits).toBeNull();
+    const fast = await compute({ wip, done: done.map((n) => n * 14), dates });
+    expect(fast.readingsApartDays).toBe(7);
+    expect(fast.wipControlLimits).not.toBeNull();
+    expect(fast.wipStable).toBe(true);
   });
 });
 

@@ -3,6 +3,12 @@
 import { create } from "zustand";
 import { persist, createJSONStorage, type StateStorage } from "zustand/middleware";
 import type { ProviderId } from "@/lib/llm/types";
+import {
+  DEFAULT_OUTPUT_TOKENS,
+  MAX_OUTPUT_TOKENS,
+  MIN_OUTPUT_TOKENS,
+  OLD_DEFAULT_OUTPUT_TOKENS,
+} from "@/lib/llm/limits";
 import { otherTabsFollower } from "./follow-other-tabs";
 
 /**
@@ -40,9 +46,12 @@ interface LlmState {
   storageMode: "session" | "device";
   activeProvider: ProviderId | null;
   providers: Partial<Record<ProviderId, ProviderConfigStored>>;
-  /** Max output tokens per call. Keeps cost bounded even on accidental
-   *  long-running requests. */
+  /** Max output tokens per call, thinking included. Keeps cost bounded even
+   *  on accidental long-running requests. A saved limit stays, except the old
+   *  default: that goes up when the model changes (see limitForNewModel). */
   maxOutputTokens: number;
+  /** Set once the user typed a limit, so theirs is never taken for a default. */
+  ownLimit?: boolean;
 }
 
 interface LlmActions {
@@ -56,15 +65,22 @@ interface LlmActions {
   clearAll: () => void;
 }
 
-/** The highest the output limit goes. */
-export const MAX_OUTPUT_TOKENS = 8192;
-
 const initial: LlmState = {
   storageMode: "session",
   activeProvider: null,
   providers: {},
-  maxOutputTokens: 1024,
+  maxOutputTokens: DEFAULT_OUTPUT_TOKENS,
 };
+
+/**
+ * The output limit for a model that is new to this user. The old default was
+ * enough for the models of its day; a current one can spend all of it on
+ * thinking and answer nothing.
+ */
+function limitForNewModel({ maxOutputTokens, ownLimit }: LlmState): number {
+  const isOldDefault = maxOutputTokens === OLD_DEFAULT_OUTPUT_TOKENS && !ownLimit;
+  return isOldDefault ? DEFAULT_OUTPUT_TOKENS : maxOutputTokens;
+}
 
 /**
  * Storage adapter that switches between sessionStorage and localStorage
@@ -277,6 +293,8 @@ export const useLlmStore = create<LlmState & LlmActions>()(
           // If this is the first configured provider, auto-activate it so the
           // user doesn't need a second click to get the Run button to appear.
           activeProvider: s.activeProvider ?? id,
+          maxOutputTokens:
+            s.providers[id]?.model === model ? s.maxOutputTokens : limitForNewModel(s),
         }));
       },
 
@@ -301,13 +319,20 @@ export const useLlmStore = create<LlmState & LlmActions>()(
         // the run path from racing into a "no key" error.
         catchUp();
         if (id !== null && !get().providers[id]) return;
-        set({ activeProvider: id });
+        set((s) => ({
+          activeProvider: id,
+          maxOutputTokens:
+            id === null || id === s.activeProvider ? s.maxOutputTokens : limitForNewModel(s),
+        }));
       },
 
       setMaxOutputTokens: (n) => {
         if (!Number.isFinite(n)) return;
         catchUp();
-        set({ maxOutputTokens: Math.max(64, Math.min(MAX_OUTPUT_TOKENS, Math.floor(n))) });
+        set({
+          maxOutputTokens: Math.max(MIN_OUTPUT_TOKENS, Math.min(MAX_OUTPUT_TOKENS, Math.floor(n))),
+          ownLimit: true,
+        });
       },
 
       clearAll: () => {

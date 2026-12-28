@@ -168,15 +168,15 @@ describe("the fishbone", () => {
 describe("the Pareto order", () => {
   it("puts the causes most first with the running share, and names the vital few", () => {
     const rows = paretoRows([
-      cause("a", 2),
-      cause("b", 6),
+      cause("a", 4),
+      cause("b", 12),
       cause("c", 0),
-      cause("d", 1),
-      cause("e", 1),
+      cause("d", 2),
+      cause("e", 2),
     ]);
     expect(rows.map((r) => r.id)).toEqual(["b", "a", "d", "e"]);
     expect(rows.map((r) => Math.round(r.cumulative * 100))).toEqual([60, 80, 90, 100]);
-    // The share before "a" is 60%, under 80, so it's vital; before "d" it is 80%.
+    // Two of the four reach 80%.
     expect(rows.map((r) => r.vital)).toEqual([true, true, false, false]);
   });
 

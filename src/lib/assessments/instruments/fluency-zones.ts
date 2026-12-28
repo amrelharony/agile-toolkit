@@ -1,14 +1,14 @@
 /**
  * Team Assessments' "Fluency zones" check (the tools plan's P3.1): how
  * reliably each of four zones' skills show, each zone read on its own as
- * fluent or not yet (the team picks the zone its business needs; the
- * zones aren't steps). Results wait for 3 answers. Our own discussion aid,
+ * fluent, usual or not yet, by all of its skills (the team picks the zone
+ * its business needs; the zones aren't steps). Results wait for 3 answers. Our own discussion aid,
  * not the model's diagnostic: the zone names are the model's (credited),
  * the statements and moves ours.
  */
 
 import type { AssessmentDimension, AssessmentInstrument } from "../types";
-import { FLUENCY_4, fluencyBands, roundRobin, statements } from "./team-common";
+import { FLUENCY_4, FLUENCY_EVERY_ITEM, fluencyBands, roundRobin, statements } from "./team-common";
 
 const DIMENSIONS: readonly AssessmentDimension[] = [
   {
@@ -95,5 +95,6 @@ export const instrument: AssessmentInstrument = {
     ITEMS
   ),
   scoring: { kind: "mean" },
+  everyItem: FLUENCY_EVERY_ITEM,
   minResponses: 3,
 };

@@ -65,7 +65,14 @@ import {
   type EdgeValues,
   type NodeValues,
 } from "./forms";
-import { cleanEdges, criticalPath, detectCycles, type CriticalPath } from "./graph";
+import {
+  cleanEdges,
+  dateClashes,
+  detectCycles,
+  longestChain,
+  type DateClash,
+  type LongestChain,
+} from "./graph";
 import { DependencyGraph } from "./graph-view";
 import {
   currentDependencyMap,
@@ -80,7 +87,7 @@ import { toMarkdown } from "./markdown";
 import { DependencyStatusChip } from "./status-chip";
 import { useReturnFocus, type RefFor } from "@/hooks/use-return-focus";
 import { useToday } from "@/hooks/use-today";
-import { dependencyVerdict } from "./verdict";
+import { clashText, dependencyVerdict, flowText, lastDueText } from "./verdict";
 
 type StatusFilter = "all" | DependencyStatus;
 
@@ -136,8 +143,9 @@ export function DependencyMapClient() {
 
   const edges = useMemo(() => cleanEdges(map), [map]);
   const cycles = useMemo(() => detectCycles(map.nodes, edges), [map.nodes, edges]);
-  const path: CriticalPath = useMemo(
-    () => criticalPath(map.nodes, edges, today),
+  const clashes = useMemo(() => dateClashes(edges), [edges]);
+  const path: LongestChain = useMemo(
+    () => longestChain(map.nodes, edges, today),
     [map.nodes, edges, today]
   );
   const onPath = useMemo(() => new Set(path.nodes), [path]);
@@ -328,10 +336,11 @@ export function DependencyMapClient() {
         nodes: map.nodes,
         edges,
         cycles,
-        criticalPath: path.nodes,
+        longestChain: path.nodes,
+        checkDates: clashes.map((c) => clashText(map, c, true)),
       }),
     }),
-    [map.nodes, edges, cycles, path.nodes]
+    [map, edges, cycles, path.nodes, clashes]
   );
 
   // Cross-tool signal: several blockers raised lately often map to known
@@ -397,7 +406,7 @@ export function DependencyMapClient() {
     <ToolPageWrapper
       toolId="dependency-map"
       title="Dependency Map"
-      description="Model inter-team/inter-story dependencies. Auto-detects cycles and the longest critical path."
+      description="Map who waits on whom. Finds circular waits, the longest chain, and due dates that come before a link they wait on."
       category="Flow & Delivery"
       nextStep={{ preview: hasExampleItems(map.nodes) || hasExampleItems(map.edges) }}
     >
@@ -481,7 +490,7 @@ export function DependencyMapClient() {
 
         {cycles.length > 0 && (
           <CalloutAlert tone="danger">
-            <strong>Circular wait: no critical path until one of these links is resolved.</strong>
+            <strong>Circular wait: no longest chain until one of these links is resolved.</strong>
             <ul className="mt-1 space-y-0.5">
               {cycles.slice(0, 3).map((c) => (
                 // The canonical id ring is a stable key as cycles come and go.
@@ -492,7 +501,12 @@ export function DependencyMapClient() {
         )}
 
         {cycles.length === 0 && edges.length > 0 && (
-          <CriticalPathCard path={path} label={label} late={overdue.length > 0} />
+          <LongestChainCard
+            path={path}
+            last={lastDueText(map, edges, today)}
+            label={label}
+            late={overdue.length > 0}
+          />
         )}
 
         <SectionCard title={`Nodes (${map.nodes.length})`} icon={Network}>
@@ -602,6 +616,7 @@ export function DependencyMapClient() {
                             edge={e}
                             map={map}
                             today={today}
+                            clash={clashes.find((c) => c.edge.id === e.id)}
                             refFor={refFor}
                             onStatus={(s) => setEdgeStatus(e.id, s)}
                             onEdit={() => setEditing(e.id)}
@@ -661,7 +676,7 @@ function NodeRow({
           {node.team && <span className="min-w-0 font-mono text-xs text-sub">{node.team}</span>}
           {onPath && (
             <span className="rounded-full border border-warning/40 px-2 py-0.5 text-xs text-warning">
-              On the critical path
+              On the longest chain
             </span>
           )}
         </p>
@@ -701,6 +716,7 @@ function EdgeRow({
   edge,
   map,
   today,
+  clash,
   refFor,
   onStatus,
   onEdit,
@@ -709,6 +725,8 @@ function EdgeRow({
   edge: DependencyEdge;
   map: MapGraph;
   today: string;
+  /** The link it waits on that is due after it, when there is one. */
+  clash?: DateClash;
   refFor: RefFor;
   onStatus: (status: DependencyStatus) => void;
   onEdit: () => void;
@@ -737,6 +755,12 @@ function EdgeRow({
           {edge.owner && <span className="min-w-0">Owner: {edge.owner}</span>}
           {edge.due && (
             <span className={late ? "text-danger" : undefined}>Due {dayLabel(edge.due, true)}</span>
+          )}
+          {clash && (
+            <span className="text-warning">
+              Check the date: it waits on {flowText(map, clash.waitsOn)}, due{" "}
+              {dayLabel(clash.waitsOn.due, true)}
+            </span>
           )}
           {edge.resolvedAt && status === "resolved" && (
             <span>Resolved {dayLabel(savedDay(edge.resolvedAt), true)}</span>
@@ -793,19 +817,22 @@ function EdgeRow({
 }
 
 /** The longest chain still blocking, in delivery order, with each link's due date. */
-function CriticalPathCard({
+function LongestChainCard({
   path,
+  last,
   label,
   late,
 }: {
-  path: CriticalPath;
+  path: LongestChain;
+  /** What the map says about its last due date (lastDueText). */
+  last: string;
   label: (id: string) => string;
   /** Something is overdue: the map's own line has the picture then. */
   late: boolean;
 }) {
   if (path.steps.length === 0) {
     return (
-      <SectionCard title="Critical path" icon={Route}>
+      <SectionCard title="Longest chain" icon={Route}>
         <div className="flex items-center gap-3">
           {!late && <AmrStill picture={AMR_CLEAR_ROAD} size="sm" decorative />}
           <p className="min-w-0 text-sm text-sub">
@@ -817,12 +844,12 @@ function CriticalPathCard({
   }
   const n = path.steps.length;
   return (
-    <SectionCard title={`Critical path (${n} ${n === 1 ? "link" : "links"})`} icon={Route}>
+    <SectionCard title={`Longest chain (${n} ${n === 1 ? "link" : "links"})`} icon={Route}>
       <p className="mb-3 text-xs text-sub">
-        The longest chain of open blocking links, from what has to be delivered first to the work
-        that waits at the end. Each link&rsquo;s due date should come after the one before it.
+        The most open blocking links in a row, from what has to be delivered first to the work that
+        waits at the end. Each link&rsquo;s due date should come after the one before it. {last}
       </p>
-      <ol className="space-y-2" aria-label="Critical path">
+      <ol className="space-y-2" aria-label="Longest chain">
         {path.steps.map((s, i) => (
           <li key={s.edge.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
             <span className="w-5 shrink-0 font-mono text-xs text-sub">{i + 1}.</span>

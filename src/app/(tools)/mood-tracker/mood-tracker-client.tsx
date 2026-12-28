@@ -31,7 +31,7 @@ import {
   type MoodTrackerDoc,
   type TeamMember,
 } from "@/lib/stores/workspace-types";
-import { cusum } from "@/lib/analytics/changepoint";
+import { changePoints, changeText } from "@/lib/analytics/changepoint";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import { generateMoodTrackerPrompts } from "@/lib/ai-prompts/mood-tracker";
@@ -82,7 +82,7 @@ import { MoodHeatmap } from "./heatmap";
 import { toMarkdown } from "./markdown";
 import { moodPromptData } from "./prompt-data";
 import { PulseList, pulseOrder } from "./pulses";
-import { moodVerdict, shortDay, streakSpan } from "./verdict";
+import { moodTrend, moodVerdict, shortDay, streakSpan } from "./verdict";
 import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the daily-average chart, not the page. The placeholder
@@ -198,7 +198,7 @@ export function MoodTrackerClient() {
   );
   const values = series.map((p) => p.avg);
   const shifts = useMemo(
-    () => (enoughData(values.length, "changePoint") ? cusum(values) : []),
+    () => (enoughData(values.length, "changePoint") ? changePoints(values) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- values follows series
     [series]
   );
@@ -206,7 +206,7 @@ export function MoodTrackerClient() {
   // next one, so testing it finds a trend in 4 of 10 steady months instead of 1 in 20.
   const mk = enoughData(values.length, "trend") ? mannKendall(values) : null;
   // The tile, the sentence and the test under the chart give the one answer.
-  const trend = mk && (mk.trend === "none" ? "unclear" : mk.trend === "up" ? "rising" : "falling");
+  const trend = moodTrend(mk);
   const dailyText = useMemo(() => dailyMoodText(series), [series]);
   const verdict = moodVerdict(summary, streak, { days: MOOD_WINDOW_DAYS, trend, mode });
 
@@ -453,8 +453,14 @@ export function MoodTrackerClient() {
           label="Trend"
           icon={TrendingUp}
           valueClassName="capitalize"
-          value={trend ?? "—"}
-          hint={trend ? "Day by day" : `Needs ${MIN_SAMPLE.trend} days with check-ins`}
+          value={trend === "none" ? "Not clear" : (trend ?? "—")}
+          hint={
+            trend === null
+              ? `Needs ${MIN_SAMPLE.trend} days with check-ins`
+              : trend === "none"
+                ? "No steady rise or fall"
+                : `Over the last ${MOOD_WINDOW_DAYS} days`
+          }
         />
         <StatCard
           variant="compact"
@@ -627,14 +633,15 @@ export function MoodTrackerClient() {
                   <ul className="space-y-1 text-sm text-text">
                     {shifts.map((s) => (
                       <li key={s.index}>
-                        A sustained {s.direction === "up" ? "lift" : "drop"} in the daily average
-                        around {series[s.index] ? shortDay(series[s.index].date) : "—"} (CUSUM).
+                        The daily average {changeText(s)} around{" "}
+                        {series[s.index] ? shortDay(series[s.index].date) : "—"} (change-point
+                        test).
                       </li>
                     ))}
                   </ul>
                 ) : (
                   <p className="text-sm text-sub">
-                    No sustained shift in the daily average (CUSUM).
+                    No clear lasting shift in the daily average (change-point test).
                   </p>
                 )
               ) : (
@@ -643,7 +650,7 @@ export function MoodTrackerClient() {
                   need="changePoint"
                   unit={["day with check-ins", "days with check-ins"]}
                   action="Log"
-                  what="sustained shifts (CUSUM)"
+                  what="lasting shifts"
                 />
               )}
               {mk ? (

@@ -3,6 +3,7 @@ import { ratingOf } from "@/lib/assumptions/model";
 import { linkedTest } from "@/lib/hypotheses/model";
 import {
   assumptionsVerdict,
+  boxLabel,
   canvasView,
   countedAssumptions,
   resultText,
@@ -47,13 +48,13 @@ export function assumptionsToMarkdown(
   }
   if (view.ranked.length > 0) {
     lines.push(
-      "## Ranking (score = risk × (6 − evidence))",
+      "## Ranking (by box, then score = risk × (6 − evidence))",
       "",
-      "| # | Assumption | Risk | Evidence | Score | Status | Test |",
-      "| --- | --- | --- | --- | --- | --- | --- |",
+      "| # | Assumption | Box | Risk | Evidence | Score | Status | Test |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- |",
       ...view.ranked.map(
         (r) =>
-          `| ${r.rank} | ${cell(r.assumption.statement)} | ${ratingOf(r.assumption.riskLevel)} | ${ratingOf(r.assumption.evidenceLevel)} | ${r.score} | ${statusLabel(r.assumption.status)} | ${cell(testText(r.assumption, hypotheses) || "—")} |`
+          `| ${r.rank} | ${cell(r.assumption.statement)} | ${boxLabel(r.assumption)} | ${ratingOf(r.assumption.riskLevel)} | ${ratingOf(r.assumption.evidenceLevel)} | ${r.score} | ${statusLabel(r.assumption.status)} | ${cell(testText(r.assumption, hypotheses) || "—")} |`
       ),
       ""
     );

@@ -55,6 +55,16 @@ export function cycleTimeVerdict(
     : `${head}.`;
 }
 
+/**
+ * The answer when work is finished but none of it has a start day, else
+ * null. "Nothing finished yet" is what 45 items brought in from Jira used to
+ * read as.
+ */
+export function noStartVerdict(finished: number, withoutStart: number): string | null {
+  if (finished > 0 || withoutStart === 0) return null;
+  return `${plural(withoutStart, "item")} finished, but nothing says when work on ${withoutStart === 1 ? "it" : "them"} started, so there are no cycle times yet.`;
+}
+
 /** "5.3 days" or "—", for a statistic that may not be quoted yet. */
 export const daysOrDash = (n: number | null | undefined, quoted: boolean): string =>
   quoted && n !== null && n !== undefined ? fmt(n) : "—";

@@ -143,10 +143,11 @@ export function generateKudosPrompts(
           workspace.sprints
             .filter((s) => s.status === "completed" && daysAgo(s.endDate, today) <= 7)
             .slice(-3)
-            .map(
-              (s) =>
-                `${sanitizePromptCell(s.name || "Unnamed sprint", 60)}: ${s.pointsCompleted ?? 0} of ${s.pointsPlanned ?? 0} pts`
-            )
+            .map((s) => {
+              // A sprint without a commitment (brought in from a tracker) didn't promise 0.
+              const of = s.pointsPlanned > 0 ? ` of ${s.pointsPlanned}` : "";
+              return `${sanitizePromptCell(s.name || "Unnamed sprint", 60)}: ${s.pointsCompleted ?? 0}${of} pts`;
+            })
         ),
         section(
           "Decisions accepted (last 7 days)",
