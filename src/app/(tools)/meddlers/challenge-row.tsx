@@ -63,7 +63,8 @@ export function ChallengeRow({
       ) : (
         <>
           <div className="min-w-0 flex-1">
-            <p className="break-words">{c.text}</p>
+            {/* pre-line: an Arabic line then ends in its full stop, not starts with it (globals.css). */}
+            <p className="whitespace-pre-line break-words">{c.text}</p>
             {!c.deckId && live && (
               <p id={reasonId} className="text-xs text-sub">
                 {LIVE_WORDS}

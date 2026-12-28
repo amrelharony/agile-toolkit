@@ -692,6 +692,9 @@ describe("editing after it is added", () => {
     fireEvent.change(words, { target: { value: "Two key people leave." } });
     fireEvent.submit(words.form!);
     expect(byId().challenges[0]).toEqual({ id: "challenge-1", text: "Two key people leave." });
+    // In its own direction (globals.css): an Arabic challenge ends in its full stop.
+    const row = button("Edit the challenge “Two key people leave.”").closest("li") as HTMLElement;
+    expect(within(row).getByText("Two key people leave.")).toHaveClass("whitespace-pre-line");
     expect(byId().ratings).toHaveLength(1);
     await waitFor(() => expect(button("Edit the challenge “Two key people leave.”")).toHaveFocus());
     // Escape leaves it as it was.
