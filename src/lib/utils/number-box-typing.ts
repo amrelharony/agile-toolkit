@@ -181,6 +181,17 @@ export function watchNumberBoxes(): () => void {
     insert(box, e.key);
   };
 
+  /** Safari's other word of it, for text that came with no key: dictated, or an emoji board's digit. */
+  const onTextInput = (e: Event) => {
+    const { data } = e as InputEvent;
+    if (own || !data || !MARKS.test(data) || e.defaultPrevented) return;
+    const box = numberBox(e.target);
+    if (!box) return;
+    e.preventDefault();
+    untold = [];
+    insert(box, data);
+  };
+
   const onBeforeInput = (e: InputEvent) => {
     if (own) return;
     untold = [];
@@ -244,6 +255,7 @@ export function watchNumberBoxes(): () => void {
   };
 
   window.addEventListener("keydown", onKeyDown, true);
+  window.addEventListener("textInput", onTextInput, true);
   window.addEventListener("beforeinput", onBeforeInput, true);
   window.addEventListener("input", onInput, true);
   window.addEventListener("compositionstart", onComposing, true);
@@ -251,6 +263,7 @@ export function watchNumberBoxes(): () => void {
   window.addEventListener("focusout", onLeft, true);
   return () => {
     window.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("textInput", onTextInput, true);
     window.removeEventListener("beforeinput", onBeforeInput, true);
     window.removeEventListener("input", onInput, true);
     window.removeEventListener("compositionstart", onComposing, true);

@@ -227,6 +227,17 @@ describe("Safari, whose beforeinput comes without the character it dropped", () 
     expect(el.value).toBe(value);
   });
 
+  it("reads text that came with no key from the event Safari sends before it", () => {
+    const el = box();
+    enter(el, "12");
+    const e = Object.assign(new Event("textInput", { bubbles: true, cancelable: true }), {
+      data: ",",
+    });
+    expect(el.dispatchEvent(e)).toBe(false);
+    key(el, "5");
+    expect(el.value).toBe("12.5");
+  });
+
   it("leaves shortcuts and other boxes alone", () => {
     const el = box();
     key(el, ",", { metaKey: true });
