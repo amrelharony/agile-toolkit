@@ -10,6 +10,10 @@ import { SECTION_ART, SECTION_TONE } from "@/lib/ink/drawings/sections";
 import { PAGE_ART } from "@/lib/ink/drawings/pages";
 import { CHART_AXES, CHART_LINE, LOADING_BOARD, MARKS } from "@/lib/ink/drawings/marks";
 import { HOME_HERO } from "@/lib/ink/drawings/scenes/home-hero";
+import { AHWA } from "@/lib/ink/drawings/scenes/places/ahwa";
+import { ROOF } from "@/lib/ink/drawings/scenes/places/roof";
+import { THEATRE } from "@/lib/ink/drawings/scenes/places/theatre";
+import { WORKSHOP } from "@/lib/ink/drawings/scenes/places/workshop";
 import { JOB_ART } from "@/lib/ink/drawings/jobs";
 import { JOBS } from "@/lib/constants/jobs";
 import { getSectionForTool } from "@/lib/constants/sections";
@@ -19,7 +23,9 @@ import { INK_PARTS, INK_TONES, type InkDrawing } from "@/lib/ink/types";
 
 const SPOTS: InkDrawing[] = [...Object.values(SECTION_ART), ...Object.values(PAGE_ART)];
 const SCENES: InkDrawing[] = [NOT_FOUND_SCENE, ERROR_SCENE];
-const HERO: InkDrawing[] = HOME_HERO.layers.map((l) => l.drawing);
+/** Home's opening (components/home/opening): the room it comes with, and the other places. */
+const PLACES = [HOME_HERO, AHWA, ROOF, THEATRE, WORKSHOP];
+const HERO: InkDrawing[] = PLACES.flatMap((p) => p.layers.map((l) => l.drawing));
 const JOB_SCENES: InkDrawing[] = Object.values(JOB_ART);
 const ALL: InkDrawing[] = [
   ...SPOTS,
@@ -86,13 +92,21 @@ describe("ink drawings", () => {
     }
   });
 
-  it("keeps the hero's layers on one frame, under 8 KB of path data together", () => {
-    for (const d of HERO) expect(d.viewBox, d.name).toBe(HOME_HERO.viewBox);
-    expect(HERO.reduce((n, d) => n + bytes(d), 0)).toBeLessThanOrEqual(8 * 1024);
-    // Back to front, so near things pass in front of far ones.
-    const depths = HOME_HERO.layers.map((l) => l.depth);
-    expect(depths).toEqual([...depths].sort((a, b) => a - b));
-  });
+  it.each(PLACES.map((p) => [p.name, p] as const))(
+    "keeps the layers of home's %s on one frame, under 8 KB of path data together",
+    (_, place) => {
+      expect(place.viewBox).toBe(HOME_HERO.viewBox);
+      const drawings = place.layers.map((l) => l.drawing);
+      for (const d of drawings) expect(d.viewBox, d.name).toBe(place.viewBox);
+      expect(drawings.reduce((n, d) => n + bytes(d), 0)).toBeLessThanOrEqual(8 * 1024);
+      // Back to front, so near things pass in front of far ones.
+      const depths = place.layers.map((l) => l.depth);
+      expect(depths).toEqual([...depths].sort((a, b) => a - b));
+      // The figures stand between the two: something behind them, something nearer than they are.
+      expect(depths[0]).toBeLessThan(1);
+      expect(depths[depths.length - 1]).toBeGreaterThanOrEqual(1);
+    }
+  );
 
   it("gives every job a small scene in its tool's section wash, with a part that moves", () => {
     expect(Object.keys(JOB_ART).sort()).toEqual(JOBS.map((j) => j.id).sort());

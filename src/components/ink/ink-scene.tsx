@@ -17,7 +17,16 @@ import { InkArt } from "./ink-art";
  * stop and no words. Under reduced motion or in high contrast the CSS holds
  * every layer still.
  */
-export function InkScene({ scene, className }: { scene: Scene; className?: string }) {
+export function InkScene({
+  scene,
+  className,
+  still = false,
+}: {
+  scene: Scene;
+  className?: string;
+  /** A backdrop: it inks in once, and a click on it is for whoever stands before it. */
+  still?: boolean;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [take, setTake] = useState(0);
 
@@ -60,14 +69,14 @@ export function InkScene({ scene, className }: { scene: Scene; className?: strin
 
     host.addEventListener("pointermove", move, { passive: true });
     host.addEventListener("pointerleave", leave);
-    el.addEventListener("click", again);
+    if (!still) el.addEventListener("click", again);
     return () => {
       if (frame) cancelAnimationFrame(frame);
       host.removeEventListener("pointermove", move);
       host.removeEventListener("pointerleave", leave);
       el.removeEventListener("click", again);
     };
-  }, []);
+  }, [still]);
 
   return (
     <div
