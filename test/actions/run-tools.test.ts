@@ -169,7 +169,10 @@ describe("async posts are standup entries", () => {
     expect(state.missingMembers).toEqual(["Kim"]);
     expect(state.openBlockers).toHaveLength(1);
 
-    expect(await call("tool.standup.resolve_blocker", { id: "u1" })).toEqual({ updated: true });
+    expect(await call("tool.standup.resolve_blocker", { id: "u1" })).toEqual({
+      updated: true,
+      days: 1,
+    });
     expect(ws().standupEntries?.find((e) => e.id === "u1")).toMatchObject({
       mode: "async",
       blockers: "VPN",
