@@ -21,7 +21,7 @@ function rule() {
   return group;
 }
 
-const AI_CRAWLERS = ["GPTBot", "CCBot", "ClaudeBot", "anthropic-ai", "PerplexityBot", "Bytespider"];
+const AI_CRAWLERS = ["GPTBot", "CCBot", "ClaudeBot", "anthropic-ai", "Bytespider"];
 
 function namedRule(agent: string) {
   const matches = groups().filter((g) => [g.userAgent].flat().includes(agent));
@@ -91,6 +91,28 @@ describe("robots", () => {
         blocked.some((prefix) => path.startsWith(prefix)),
         path
       ).toBe(false);
+    }
+  });
+
+  it("lets PerplexityBot read public comics while keeping the book and media closed", () => {
+    const bot = namedRule("PerplexityBot");
+    expect(bot.allow).toBe("/");
+    const blocked = [bot.disallow ?? []].flat();
+    expect(blocked).toEqual(expect.arrayContaining([rule().disallow].flat()));
+    // The only Allow is "/", so a matching prefix or exact path wins.
+    const denied = (path: string) =>
+      blocked.some((p) => (p.endsWith("$") ? path === p.slice(0, -1) : path.startsWith(p)));
+    for (const path of ["/comics", "/comics?ep=27", "/comics/sitemap.xml", "/media-kit"]) {
+      expect(denied(path), path).toBe(false);
+    }
+    for (const path of [
+      "/comics/early?ep=38",
+      "/book",
+      "/media",
+      "/media?v=1",
+      "/media/cover.webp",
+    ]) {
+      expect(denied(path), path).toBe(true);
     }
   });
 
