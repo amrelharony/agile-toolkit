@@ -2,7 +2,9 @@
  * One opening, from the first figure on the stage to the friend who stays there: Amr
  * comes in one of several ways, his friend by the door it always uses, they have their
  * moment on one drawn sheet (or he watches theirs), and then he leaves the stage for his
- * corner while the friend stays behind and answers the visitor's hand.
+ * corner while the friend stays behind and answers the visitor's hand. A film's sheet is
+ * the whole stage with their props on it (films.ts): these are there first, come in
+ * moving, or appear and go in a puff of cloud.
  *
  * A clockwork with no page in it, like the company's visit.ts, whose sheets, figures and
  * timing it uses: `frame(now)` says what is on the stage, opening-show.tsx draws it.
@@ -27,24 +29,18 @@ import {
 } from "@/components/agent/mascot/engine/clips";
 import {
   createActor,
-  timing,
   walkMs,
   type Actor,
   type StagePicture,
 } from "@/components/agent/mascot/engine/company/actor";
-import {
-  friendOf,
-  type Act,
-  type FriendId,
-} from "@/components/agent/mascot/engine/company/scripts";
-import { STAGE_SHEETS, type StageId } from "@/components/agent/mascot/engine/company/stage-sheets";
-import { standsOf, stillSlot, widthOf } from "@/components/agent/mascot/engine/company/visit";
+import { friendOf, type FriendId } from "@/components/agent/mascot/engine/company/scripts";
+import type { StageId } from "@/components/agent/mascot/engine/company/stage-sheets";
+import { widthOf } from "@/components/agent/mascot/engine/company/visit";
 import { clipPacks } from "@/components/agent/mascot/engine/sprite-poses";
 import type { PackId } from "@/components/agent/mascot/mascot-packs";
+import type { Cloud, Move, Part } from "./films";
 import type { PlaceId } from "./openings";
-
-/** The stage: the drawings' 480 x 328 frame (home-hero.ts), and its floor. */
-export const STAGE = { w: 420, h: 287, floor: 262.5 } as const;
+import { STAGE, WATCHING_GAP, WING, castOf, type Scene, type SheetId } from "./scenes";
 
 /** How Amr comes in. */
 export const ENTRANCES = [
@@ -60,7 +56,7 @@ export const ENTRANCES = [
 export type Entrance = (typeof ENTRANCES)[number];
 
 export interface PlayPlan {
-  act: Act;
+  scene: Scene;
   entrance: Entrance;
   /** Reduced motion, or a quiet context: one picture of the moment, held. */
   still?: boolean;
@@ -77,10 +73,33 @@ export interface AmrPicture {
   opacity: number;
 }
 
-export interface PlayFrame {
-  pictures: StagePicture[];
-  amr: AmrPicture | null;
+/** A friend, or the scene itself. */
+export interface PlayPicture extends Omit<StagePicture, "sheet"> {
+  sheet: SheetId;
+  /** Only this much of its cell, in units from its top left: left, top, right, bottom. */
+  crop?: readonly [number, number, number, number];
 }
+
+/** A puff of cloud: it grows until 1, when it hides what's in it, and is gone at 2. */
+export interface PuffPicture {
+  at: Cloud;
+  grown: number;
+}
+
+export interface PlayFrame {
+  /** Those of the scene (`ofScene`) go before Amr, the rest behind him. */
+  pictures: PlayPicture[];
+  amr: AmrPicture | null;
+  /** Before everybody. */
+  puffs: PuffPicture[];
+}
+
+const ACT = "act";
+/** It's the scene's own picture, or a part of it. */
+export const ofScene = (p: PlayPicture): boolean => p.key.startsWith(ACT);
+const SET = "set";
+/** It's what stands there before anybody comes. */
+export const ofSet = (p: PlayPicture): boolean => p.key.startsWith(SET);
 
 export type PlayPhase = "enter" | "meet" | "act" | "after" | "leaving" | "stay";
 
@@ -107,19 +126,21 @@ const FADE_MS = 70;
 const INK_IN_MS = 420;
 /** They take each other in before it begins. */
 const MEET_MS = 240;
-/** Between a scene of theirs and Amr, who watches it. */
-const WATCHING_GAP = 46;
 /** A friend this much slower than the others hurries a little. */
 const LONGEST_WALK_MS = 2300;
 const BRISK = 1.35;
-/** Beside his button a quiet moment may last; here the next thing comes sooner. */
-const LONGEST_HOLD_MS = 1600;
 /** They set off this long after one another, at least. */
 const APART_MS = 380;
 /** Small enough for him to shake the hand of when it's over. */
 const SMALL = 0.56;
-/** From his feet to the edge of the picture he's in, on either side of the stage. */
-const WING = 62;
+/** Further from it than this he can't reach its hand. */
+const ARMS_LENGTH = 90;
+/** A puff of cloud is up in this long, hides things for so long, and takes this long to go. */
+const PUFF = { up: 150, holds: 90, goes: 430 } as const;
+/** What hangs from above is let down in this long. */
+const LET_DOWN_MS = 1100;
+/** How fast he drops, units a ms². */
+const GRAVITY = 0.0026;
 
 const s = (
   f: string,
@@ -171,6 +192,23 @@ const POP_UP = clip("popUp", [
   s("a150.8", 380),
 ]);
 
+/** And down behind it again. */
+const POP_DOWN = clip("popDown", [
+  s("a150.5", 260, { y: 0 }),
+  ...[6, 5].map((n) => s(`a150.${n}`, 90, { vy: ((BELOW - 31) / 180) * 1000 })),
+  s("a150.1", 160, { vy: 700 }),
+]);
+
+/** Off what isn't under him any more. */
+function hop(high: number): Clip {
+  const ms = Math.sqrt((2 * high) / GRAVITY);
+  return clip("hop", [
+    s("a150.6", ms, { y: -high, vy: (high / ms) * 1000 }),
+    s("a150.5", 110, { y: 0 }),
+    s("a150.8", 380),
+  ]);
+}
+
 /** In from the street behind, and nearer with every step (A054). */
 const AFAR = clip(
   "afar",
@@ -199,58 +237,63 @@ function jog(distance: number): Clip {
   ]);
 }
 
-export interface Placed {
-  /** The sheet's left edge. */
-  from: number;
-  /** Where Amr stands as it begins and as it ends. */
-  amr: readonly [number, number];
-  /** Which side he comes in from. */
-  side: "left" | "right";
-}
+/** How big he's drawn in it. */
+const sizeIn = ({ amr }: Scene): number => amr?.[2] ?? 1;
 
-/** The scene in the middle of the stage; one he only watches, a little aside for him. */
-export function placeOn(act: Act): Placed {
-  const w = widthOf(act.code);
-  const { amr, cast } = standsOf(act);
+/** Where he stands as it begins and as it ends: to the right of one he only watches. */
+export function amrIn(scene: Scene): { from: number; to: number; side: "left" | "right" } {
+  const { amr, cast, left, code } = scene;
   if (!amr) {
-    const from = Math.round((STAGE.w - (w + WATCHING_GAP + WING)) / 2);
-    const x = from + w + WATCHING_GAP;
-    return { from, amr: [x, x], side: "right" };
+    const x = left + widthOf(code as StageId) + WATCHING_GAP;
+    return { from: x, to: x, side: "right" };
   }
-  const from = Math.round((STAGE.w - w) / 2);
-  const [a0, a1] = [amr[0] ?? w / 2, amr[1]];
+  const from = amr[0] as number;
   const others = cast.map(([, [x0, x1]]) => x0 ?? x1);
   const middle = others.reduce((sum, x) => sum + x, 0) / Math.max(1, others.length);
-  return { from, amr: [from + a0, from + a1], side: a0 < middle ? "left" : "right" };
+  return { from, to: amr[1], side: from < middle ? "left" : "right" };
 }
 
 /** What fits: the street door is the ahwa's, and some scenes are already going on. */
-export function entrancesFor(act: Act, place: PlaceId): Entrance[] {
-  // "Quick, look busy!" and the nap: they were at it before anybody came.
-  if (act.loop || act.code === "a246") return ["there"];
-  const own: Entrance[] = ["walk", "walk", "jog", "umbrella", "umbrella", "popUp", "there"];
-  if (place === "ahwa") own.push("afar", "afar", "afar");
+export function entrancesFor(scene: Scene, place: PlaceId): Entrance[] {
+  const way = scene.film?.way;
+  if (scene.going || way === "below") return ["there"];
+  // Drawn smaller he's further back, where nothing comes down from the frame or up from it.
+  const near = sizeIn(scene) === 1;
+  const own: Entrance[] = ["walk", "walk", "jog"];
+  if (near) own.push("umbrella", "umbrella", "popUp");
+  if (near && place === "ahwa") own.push("afar", "afar", "afar");
+  if (way !== "comes") own.push("there");
   return own;
 }
 
 /** How he says goodbye: a small hand to shake, or a last laugh with it. */
-function goodbye(act: Act, amr: number, from: number): Clip {
-  const { amr: him, cast } = standsOf(act);
-  if (!him) return WITH_FRIENDS.applaud;
-  const [id, [, x]] = cast.reduce((p, q) =>
-    Math.abs(from + q[1][1] - amr) < Math.abs(from + p[1][1] - amr) ? q : p
+function goodbye({ amr, cast, up, film }: Scene): Clip {
+  if (!amr) return WITH_FRIENDS.applaud;
+  const [, me] = amr;
+  const [id, [, x, size = 1]] = cast.reduce((p, q) =>
+    Math.abs(q[1][1] - me) < Math.abs(p[1][1] - me) ? q : p
   );
-  const left = from + x < amr;
-  if (cast.length === 1 && friendOf(id).tall <= SMALL && !act.up)
+  const left = x < me;
+  const small = friendOf(id).tall * (film ? size : 1) <= SMALL;
+  const reach = !film || Math.abs(x - me) <= ARMS_LENGTH;
+  if (cast.length === 1 && small && !up && reach)
     return left ? WITH_FRIENDS.shakeLeft : WITH_FRIENDS.shakeRight;
   return left ? WITH_FRIENDS.laughLeft : WITH_FRIENDS.laughRight;
 }
 
-function entranceClip(how: Entrance, placed: Placed): { c: Clip; from: number } | null {
-  const [x] = placed.amr;
-  const outside = placed.side === "left" ? -WING : STAGE.w + WING;
-  if (how === "walk") return { c: stroll(x - outside), from: outside };
-  if (how === "jog") return { c: jog(x - outside), from: outside };
+/** How he gets to his feet when it's over, if he isn't on them. */
+function toHisFeet({ film, up }: Scene): Clip | null {
+  if (film?.way === "below") return POP_UP;
+  if (film?.hop) return hop(film.hop);
+  return up ? RISES[up] : null;
+}
+
+function entranceClip(how: Entrance, scene: Scene): { c: Clip; from: number } | null {
+  const { from: x, side } = amrIn(scene);
+  const outside = side === "left" ? -WING : STAGE.w + WING;
+  const way = (x - outside) / sizeIn(scene);
+  if (how === "walk") return { c: stroll(way), from: outside };
+  if (how === "jog") return { c: jog(way), from: outside };
   if (how === "umbrella") return { c: UMBRELLA, from: x };
   if (how === "popUp") return { c: POP_UP, from: x };
   if (how === "afar") return { c: AFAR, from: x };
@@ -259,30 +302,56 @@ function entranceClip(how: Entrance, placed: Placed): { c: Clip; from: number } 
 }
 
 /** Every pack of his a play asks for: before it starts, and by the time it ends. */
-export function packsOf(plan: PlayPlan): { first: PackId[]; then: PackId[] } {
-  if (plan.still || plan.over) return { first: [], then: [] };
-  const placed = placeOn(plan.act);
-  const way = entranceClip(plan.entrance, placed);
+export function packsOf({ scene, entrance, still, over }: PlayPlan): {
+  first: PackId[];
+  then: PackId[];
+} {
+  if (still || over) return { first: [], then: [] };
+  const way = entranceClip(entrance, scene);
   const first = [IDLE_BREATH, ...(way ? [way.c] : [])];
-  const then = [goodbye(plan.act, placed.amr[1], placed.from), TRAVEL.down];
-  if (!standsOf(plan.act).amr) first.push(WITH_FRIENDS.watch);
-  if (plan.act.up) then.push(RISES[plan.act.up]);
+  const then = [goodbye(scene), TRAVEL.down];
+  if (!scene.amr) first.push(WITH_FRIENDS.watch);
+  if (scene.film?.way === "below") first.push(POP_DOWN);
+  const up = toHisFeet(scene);
+  if (up) then.push(up);
   const packs = (clips: Clip[]) => Array.from(new Set(clips.flatMap(clipPacks)));
   return { first: packs(first), then: packs(then) };
 }
 
-/** And every stage sheet. */
-export function sheetsOf(plan: PlayPlan): { first: StageId[]; then: StageId[] } {
-  if (plan.still) return { first: [plan.act.code], then: [] };
-  const cast = standsOf(plan.act).cast.map(([id]) => friendOf(id));
+/** And every sheet. */
+export function sheetsOf({ scene, entrance, still, over }: PlayPlan): {
+  first: SheetId[];
+  then: SheetId[];
+} {
+  if (still) return { first: [scene.code], then: [] };
+  const cast = castOf(scene).map(friendOf);
   const then = cast.map((f) => f.you[0]);
   // They only stand there.
-  if (plan.over) return { first: cast.map((f) => f.alive[0]), then };
-  const walks = plan.entrance === "there" ? [] : cast.map((f) => f.walk[0]);
-  return {
-    first: [plan.act.code, ...walks, ...cast.map((f) => f.alive[0])],
-    then,
-  };
+  if (over) return { first: cast.map((f) => f.alive[0]), then };
+  const walks = entrance === "there" ? [] : cast.map((f) => f.walk[0]);
+  // One who drops to the floor as it ends does so on the sheet it's picked up on.
+  const drops = castOf(scene).flatMap((id) =>
+    scene.film?.falls?.[id] ? [friendOf(id).you[0]] : []
+  );
+  return { first: [scene.code, ...walks, ...cast.map((f) => f.alive[0]), ...drops], then };
+}
+
+/** From the side it stands nearest: right of him from the right, in a film. */
+const middleOf = ({ amr, cast, film }: Scene): number =>
+  amr && (film || cast.length === 1) ? (amr[0] as number) : STAGE.w / 2;
+
+/** The other side of a frame. */
+const restOf = ({ from, to }: Part): Part => (to !== undefined ? { from: to } : { to: from });
+
+/** How far something has moved, `p` of its way: slower where it comes to a stand on the stage. */
+function along({ beats: [first, last] }: Move, way: Move["x"], p: number): number {
+  if (!way) return 0;
+  const [a, b] = way;
+  const off = (n: number) => Math.abs(n) > STAGE.w / 3;
+  let t = p;
+  // Over more than one picture it's going at a pace of its own.
+  if (first === last) t = off(a) ? 1 - (1 - p) ** 2 : off(b) ? p * p : p * p * (3 - 2 * p);
+  return a + (b - a) * t;
 }
 
 export function createPlay(
@@ -290,29 +359,38 @@ export function createPlay(
   start: number,
   random: () => number = Math.random
 ): Play {
-  const { act } = plan;
-  const placed = placeOn(act);
-  const { from } = placed;
-  const stands = standsOf(act);
-  const cast = stands.cast.map(([id]) => id);
-  const sizes = new Map(stands.cast.map(([id, [, , size = 1]]) => [id, size] as const));
-  const actors = new Map(cast.map((id) => [id, createActor(id, random, sizes.get(id))] as const));
+  const { scene } = plan;
+  const { film, beats, cast: stands } = scene;
+  const at = amrIn(scene);
+  const size = sizeIn(scene);
+  const cast = castOf(scene);
+  const actors = new Map(
+    stands.map(([id, [, , k = 1]]) => [id, createActor(id, random, k)] as const)
+  );
   const actorOf = (id: FriendId) => actors.get(id) as Actor;
-  // One that goes on for ever is watched for two rounds of it.
-  const line = [act.line, ...(act.loop ? [act.loop, act.loop] : [])]
-    .flatMap(timing)
-    .map(([slot, ms]) => [slot, Math.min(ms, LONGEST_HOLD_MS)] as const);
-  const lineMs = beatsMs(line);
+  const lineMs = beatsMs(beats);
+  /** What moves in it, and from when to when. */
+  const moves = (film?.moves ?? []).map((move) => {
+    const [first, last] = move.beats;
+    return { move, from: beatsMs(beats.slice(0, first)), to: beatsMs(beats.slice(0, last + 1)) };
+  });
+  /** Until then the ones who walked in are still on, behind what comes down before them. */
+  const takesOver = moves.find(({ move }) => move.hides)?.to ?? FADE_MS;
 
   let phase: PlayPhase = "enter";
   let since = start;
-  let amrX = placed.amr[0];
+  let amrX = at.from;
   let amrHere = plan.entrance !== "fetched" && !plan.over;
   let doing: { c: Clip; since: number; from: number; to: number } | null = null;
-  let fading: { since: number; slot: number } | null = null;
+  let fading: { since: number; slot: number; t: number } | null = null;
+  let puff: { clouds: readonly Cloud[]; since: number } | null = null;
   let saidBye = false;
+  /** Called off before it began: until then what was set up still stands there. */
+  let setGoes = 0;
   const starts = new Map<FriendId, { at: number; to: number; pace: number }>();
   const there = plan.entrance === "there" || !!plan.still;
+  /** From behind the panel's edge: whoever landed on the stage goes down there first. */
+  const below = film?.way === "below";
 
   const enter = (next: PlayPhase, now: number) => {
     phase = next;
@@ -330,45 +408,49 @@ export function createPlay(
     return doing !== null;
   };
 
+  /** Off the stage on the side it comes in by. */
+  const outsideOf = (id: FriendId, side: "left" | "right") => {
+    const k = stands.find(([who]) => who === id)?.[1][2] ?? 1;
+    const w = widthOf(friendOf(id).walk[0]) * k * 0.6;
+    return { k, x: side === "left" ? -w : STAGE.w + w };
+  };
+  const sideOf = (x: number) => (x < middleOf(scene) ? "left" : "right");
+
   /** Each by the side it stands nearest, the one with furthest to go first. */
   const setOff = () => {
-    const way = entranceClip(plan.entrance, placed);
-    if (way && amrHere) doIt(way.c, start, way.from, placed.amr[0]);
+    const way = entranceClip(plan.entrance, scene);
+    if (way && amrHere) doIt(way.c, start, way.from, at.from);
     for (const side of ["left", "right"] as const) {
-      const own = stands.cast
-        .filter(([, [x]]) => x !== null)
-        .map(([id, [x]]) => ({ id, to: from + (x as number) }))
-        .filter(({ to }) => {
-          const middle = stands.amr && cast.length === 1 ? placed.amr[0] : STAGE.w / 2;
-          return to < middle === (side === "left");
-        })
+      const own = stands
+        .flatMap(([id, [x]]) => (x !== null && sideOf(x) === side ? [{ id, to: x }] : []))
         .sort((p, q) => (side === "left" ? q.to - p.to : p.to - q.to));
       let last = start - APART_MS;
       let arrived = 0;
       for (const { id, to } of own) {
-        const size = sizes.get(id) ?? 1;
-        const w = widthOf(friendOf(id).walk[0]) * size * 0.6;
-        const outside = side === "left" ? -w : STAGE.w + w;
-        const slow = walkMs(id, to - outside, size);
+        const outside = outsideOf(id, side);
+        const slow = walkMs(id, to - outside.x, outside.k);
         const pace = slow > LONGEST_WALK_MS ? BRISK : 1;
         const takes = slow / pace;
-        const at = Math.max(last + APART_MS, arrived - takes + 220);
-        starts.set(id, { at, to, pace });
-        last = at;
-        arrived = at + takes;
-        actorOf(id).put(outside);
+        const goes = Math.max(last + APART_MS, arrived - takes + 220);
+        starts.set(id, { at: goes, to, pace });
+        last = goes;
+        arrived = goes + takes;
+        actorOf(id).put(outside.x);
       }
     }
   };
 
   /** It's over, or cut short `part` of the way: they stand where it left them. */
   const settle = (now: number, part: number) => {
-    for (const [id, [x0, x1]] of stands.cast) {
+    for (const [id, [x0, x1]] of stands) {
       const actor = actorOf(id);
-      actor.put(from + (x0 ?? x1) + (x1 - (x0 ?? x1)) * part);
+      const from = x0 ?? film?.set?.at ?? x1;
+      actor.put(from + (x1 - from) * part);
       actor.stand(now);
+      const high = film?.falls?.[id];
+      if (high && part === 1 && !plan.over) actor.fall(high, now);
     }
-    amrX = placed.amr[0] + (placed.amr[1] - placed.amr[0]) * part;
+    amrX = at.from + (at.to - at.from) * part;
   };
 
   if (plan.over) {
@@ -377,51 +459,104 @@ export function createPlay(
   } else if (there) enter(plan.still ? "act" : "meet", start);
   else setOff();
 
-  const slotNow = (now: number): number =>
-    plan.still ? stillSlot(act) : slotAt(line, now - since);
+  const slotNow = (now: number): number => (plan.still ? scene.still : slotAt(beats, now - since));
 
-  const sheet = (slot: number, opacity: number): StagePicture => ({
-    key: "act",
-    sheet: act.code,
+  /** A part of a frame, as units of the sheet's own cell. */
+  const cropOf = ({ from = -Infinity, to = Infinity, under = Infinity, above = -Infinity }: Part) =>
+    [from - scene.left, scene.floor - under, to - scene.left, scene.floor - above] as const;
+  const sheet = (slot: number, opacity: number, over: Partial<PlayPicture> = {}): PlayPicture => ({
+    key: ACT,
+    sheet: scene.code,
     slot,
-    x: from,
+    x: scene.left,
     y: 0,
-    at: [0, STAGE_SHEETS[act.code].floor],
+    at: [0, scene.floor],
     flip: false,
     opacity,
     k: 1,
     front: false,
+    ...over,
   });
+  /** One picture of the scene, `t` into it: whole, or with a part of it on the move. */
+  const pictureAt = (slot: number, opacity: number, t: number): PlayPicture[] => {
+    const now = plan.still ? undefined : moves.filter((m) => m.from <= t).pop();
+    if (!now) return [sheet(slot, opacity)];
+    const { move, from, to } = now;
+    const p = Math.min(1, (t - from) / (to - from));
+    const x = scene.left + along(move, move.x, p);
+    const y = along(move, move.y, p);
+    if (!move.part) return [sheet(slot, opacity, { x, y })];
+    if (p === 1 && x === scene.left && !y) return [sheet(slot, opacity)];
+    const moved = sheet(slot, opacity, { key: `${ACT}.part`, x, y, crop: cropOf(move.part) });
+    return move.hides
+      ? [moved]
+      : [sheet(slot, opacity, { crop: cropOf(restOf(move.part)) }), moved];
+  };
+  /** What stands there before anybody comes. */
+  const setPictures = (now: number): PlayPicture[] => {
+    const set = film?.set;
+    if (!set || there || !(setGoes || ["enter", "meet", "act"].includes(phase))) return [];
+    if (phase === "act" && now - since > FADE_MS) return [];
+    const left = 1 - Math.min(1, (now - start) / LET_DOWN_MS);
+    const opacity = set.drops ? 1 : Math.min(1, (now - start) / INK_IN_MS);
+    const y = (set.drops ?? 0) * left ** 3;
+    return set.parts.map((part, i) =>
+      sheet(set.slot, opacity, { key: `${SET}.${i}`, y, crop: cropOf(part) })
+    );
+  };
+  const puffUp = (clouds: readonly Cloud[] | undefined, now: number) => {
+    if (clouds) puff = { clouds, since: now };
+  };
+  const puffs = (now: number): PuffPicture[] => {
+    if (!puff) return [];
+    const t = now - puff.since;
+    const going = (t - PUFF.up - PUFF.holds) / PUFF.goes;
+    if (going >= 1) puff = null;
+    const grown = Math.min(1, t / PUFF.up) + Math.max(0, going);
+    return puff ? puff.clouds.map((cloud) => ({ at: cloud, grown })) : [];
+  };
 
   const step = (now: number) => {
+    if (setGoes && now >= setGoes) {
+      setGoes = 0;
+      for (const [id, [x0]] of stands) if (x0 === null) actorOf(id).stand(now);
+    }
     if (phase === "enter") {
-      starts.forEach(({ at, to, pace }, id) => {
+      starts.forEach(({ at: goes, to, pace }, id) => {
         const actor = actorOf(id);
-        if (now >= at && actor.mode() === "away") actor.walk(to, now, pace);
+        if (now >= goes && actor.mode() === "away") actor.walk(to, now, pace);
       });
       const here = Array.from(starts.keys()).every((id) =>
         ["standing", "near"].includes(actorOf(id).mode())
       );
-      if (!busy(now) && here && amrHere) enter("meet", now);
+      if (!busy(now) && here && amrHere) {
+        enter("meet", now);
+        if (below) doIt(POP_DOWN, now);
+        puffUp(film?.puff?.in, now + MEET_MS - PUFF.up);
+      }
     }
-    if (phase === "meet" && now - since >= (there ? INK_IN_MS : MEET_MS)) {
+    if (phase === "meet" && now - since >= (there ? INK_IN_MS : MEET_MS) && !(below && busy(now))) {
       enter("act", now);
-      if (!stands.amr) doIt(WITH_FRIENDS.watch, now);
+      if (!scene.amr) doIt(WITH_FRIENDS.watch, now);
     }
     if (phase === "act" && !plan.still) {
-      if (now - since > FADE_MS) cast.forEach((id) => actorOf(id).leave());
+      if (now - since > takesOver) cast.forEach((id) => actorOf(id).leave());
+      const out = film?.puff?.out;
+      if (out && puff?.clouds !== out && now - since >= lineMs - PUFF.up) puffUp(out, now);
       if (now - since >= lineMs) {
-        fading = { since: now, slot: line[line.length - 1][0] };
+        // A film's last picture has him elsewhere, and is gone at once: he'd be seen twice.
+        fading = film ? null : { since: now, slot: beats[beats.length - 1][0], t: lineMs };
         doing = null;
         settle(now, 1);
         enter("after", now);
-        if (act.up) doIt(RISES[act.up], now);
+        const up = toHisFeet(scene);
+        if (up) doIt(up, now);
       }
     }
     if (phase === "after" && !busy(now)) {
       if (!saidBye) {
         saidBye = true;
-        doIt(goodbye(act, amrX, from), now);
+        doIt(goodbye(scene), now);
       } else enter("leaving", now);
     }
     if (phase === "leaving" && !busy(now) && !amrHere) enter("stay", now);
@@ -430,22 +565,22 @@ export function createPlay(
   function amrFrame(now: number): AmrPicture | null {
     if (!amrHere) return null;
     // On the one sheet with everybody.
-    if (phase === "act" && stands.amr && (there || now - since >= FADE_MS)) return null;
-    if (phase === "meet" && there && stands.amr) return null;
+    if (phase === "act" && scene.amr && (there || below || now - since >= takesOver)) return null;
+    if (phase === "meet" && there && scene.amr) return null;
     const opacity = there && phase === "meet" ? Math.min(1, (now - start) / INK_IN_MS) : 1;
     if (doing) {
       const t = now - doing.since;
-      const at = clipFrameAt(doing.c, t);
+      const f = clipFrameAt(doing.c, t);
       const over = t >= clipMs(doing.c);
       return {
-        f: at.f,
-        x: over ? doing.to : doing.from + at.x,
-        y: over ? 0 : -at.y,
-        k: over ? 1 : at.k,
+        f: f.f,
+        x: over ? doing.to : doing.from + f.x * size,
+        y: over ? 0 : -f.y * size,
+        k: over ? size : f.k * size,
         opacity,
       };
     }
-    return { f: clipFrameAt(IDLE_BREATH, now - start).f, x: amrX, y: 0, k: 1, opacity };
+    return { f: clipFrameAt(IDLE_BREATH, now - start).f, x: amrX, y: 0, k: size, opacity };
   }
 
   return {
@@ -454,29 +589,47 @@ export function createPlay(
     actor: (id) => actors.get(id),
     amrAt() {
       if (!amrHere) return null;
-      return { x: amrX, y: 0, k: 1 };
+      return { x: amrX, y: 0, k: size };
     },
     cut(now) {
       if (plan.still || phase === "leaving" || phase === "stay") return;
       if (phase === "act") {
-        const part = Math.min(1, (now - since) / lineMs);
-        fading = { since: now, slot: slotNow(now) };
-        settle(now, part);
-      } else if (phase === "enter") {
+        const t = now - since;
+        fading = { since: now, slot: slotNow(now), t };
+        settle(now, Math.min(0.99, t / lineMs));
+        puffUp(film?.puff?.out, now);
+      } else if (phase === "enter" || (phase === "meet" && !there)) {
         // He's wherever he had got to; the ones on their way still come in.
-        const at = amrFrame(now);
-        if (at) amrX = Math.min(STAGE.w - 20, Math.max(20, at.x));
+        const him = amrFrame(now);
+        if (him) amrX = Math.min(STAGE.w - 20, Math.max(20, him.x));
         starts.forEach(({ to, pace }, id) => {
           if (actorOf(id).mode() === "away") actorOf(id).walk(to, now, pace);
         });
-      } else if (phase === "meet" && there) settle(now, 0);
+        // What was set up for them goes behind a cloud, and the friend in it stands there on
+        // its own feet; one who was to come in later comes now.
+        if (film?.set) {
+          puffUp(film.set.puff ?? film.puff?.out, now);
+          setGoes = now + PUFF.up;
+        }
+        for (const [id, [x0, x1]] of stands) {
+          if (x0 !== null) continue;
+          actorOf(id).put(film?.set ? (film.set.at ?? x1) : outsideOf(id, sideOf(x1)).x);
+          if (!film?.set) actorOf(id).walk(x1, now);
+        }
+      } else if (phase === "meet") {
+        if (film) {
+          fading = { since: now, slot: beats[0][0], t: 0 };
+          puffUp(film.puff?.out, now);
+        }
+        settle(now, 0);
+      }
       doing = null;
       enter("leaving", now);
     },
     landed(now) {
       if (amrHere || phase !== "enter") return;
       amrHere = true;
-      doIt(LANDS, now, placed.amr[0]);
+      doIt(LANDS, now, at.from);
     },
     gone(now) {
       amrHere = false;
@@ -487,7 +640,7 @@ export function createPlay(
     walkOff(now) {
       if (!amrHere) return;
       const to = STAGE.w + WING;
-      doIt(stroll(to - amrX), now, amrX, to);
+      doIt(stroll((to - amrX) / size), now, amrX, to);
       enter("leaving", now);
     },
     frame(now) {
@@ -496,22 +649,23 @@ export function createPlay(
         amrHere = false;
         enter("stay", now);
       }
-      const pictures: StagePicture[] = [];
+      const pictures = setPictures(now);
       for (const id of cast) {
         const p = actorOf(id).frame(now);
         if (p) pictures.push(p);
       }
-      if (phase === "act")
-        pictures.push(sheet(slotNow(now), plan.still ? 1 : Math.min(1, (now - since) / FADE_MS)));
-      else if (phase === "meet" && there) {
+      if (phase === "act") {
+        const opacity = plan.still ? 1 : Math.min(1, (now - since) / FADE_MS);
+        pictures.push(...pictureAt(slotNow(now), opacity, now - since));
+      } else if (phase === "meet" && there) {
         // They come up out of the paper as the scene's own first picture.
-        pictures.push(sheet(line[0][0], Math.min(1, (now - start) / INK_IN_MS)));
+        pictures.push(...pictureAt(beats[0][0], Math.min(1, (now - start) / INK_IN_MS), 0));
       } else if (fading) {
         const gone = (now - fading.since - FADE_MS) / FADE_MS;
         if (gone >= 1) fading = null;
-        else pictures.push(sheet(fading.slot, 1 - Math.max(0, gone)));
+        else pictures.push(...pictureAt(fading.slot, 1 - Math.max(0, gone), fading.t));
       }
-      return { pictures, amr: amrFrame(now) };
+      return { pictures, amr: amrFrame(now), puffs: puffs(now) };
     },
   };
 }

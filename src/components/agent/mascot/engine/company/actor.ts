@@ -48,6 +48,8 @@ export type ActorMode =
 
 export interface Actor {
   readonly id: FriendId;
+  /** How big it is drawn, against its own sheets. */
+  readonly size: number;
   mode(): ActorMode;
   /** Just standing there, and not in the middle of something of its own. */
   resting(): boolean;
@@ -69,6 +71,8 @@ export interface Actor {
   carry(x: number, y: number): void;
   /** Let go: it drops to the floor. */
   drop(now: number): void;
+  /** So high above its place, and nothing under it any more: down it comes. */
+  fall(from: number, now: number): void;
   /** Off the stage. */
   leave(): void;
   frame(now: number): StagePicture | null;
@@ -215,6 +219,7 @@ export function createActor(id: FriendId, random: () => number = Math.random, si
 
   return {
     id,
+    size,
     mode: () => mode,
     resting: () => mode === "standing" && !doing,
     x: () => x,
@@ -268,6 +273,12 @@ export function createActor(id: FriendId, random: () => number = Math.random, si
       const [fx, fy] = feet(id, youSheet);
       x += (fx - grab[0]) * size;
       y = Math.max(0, y - (fy - grab[1]) * size);
+      falling = 0;
+      become("falling", now);
+    },
+    fall(from, now) {
+      doing = null;
+      y = Math.max(0, from);
       falling = 0;
       become("falling", now);
     },

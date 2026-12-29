@@ -392,11 +392,13 @@ The script's own header says what each key of the spec does.
 
 ## Home's opening
 
-The panel at the top of home plays one of 79 of the album's scenes with friends in them, a different one on every visit (`src/components/home/opening/`). It uses the company's own sheets, figures and timing; what it adds is the stage.
+The panel at the top of home plays one of 109 short scenes, a different one on every visit (`src/components/home/opening/`): 79 of the album's with friends in them, on the company's own sheets, and 30 films drawn for the panel (I001–I060, `opening-films.json`), in which a frame is the whole stage. Figures and timing are the company's either way; what it adds is the stage.
 
 | File                | What it does                                                                                                                          |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `openings.ts`       | The list: which scene, the place it's set in, and the tool its caption leads to                                                       |
+| `scenes.ts`         | What an opening plays, whichever kind it is: who is in it, where on the stage they stand, which picture shows when                    |
+| `films.ts`          | The thirty films: their timing, their cast, and how each gets from the stage as it was to its first picture and back                  |
 | `pick.ts`           | Which one a visit gets: a shuffled pack kept in the browser, each once before any again, never the same place or friend twice running |
 | `play.ts`           | One opening from the first step in to the friend who stays, as a clockwork with no page in it: enter, meet, act, after, leaving, stay |
 | `art.ts`            | The pictures, at the size the screen can use, and how one is put on the canvas                                                        |
@@ -408,12 +410,21 @@ The panel at the top of home plays one of 79 of the album's scenes with friends 
 - **There is one Amr.** `lib/agent/mascot/on-stage.ts` is the string between the stage and his corner. While the stage has him, `mascot-assistant.tsx` doesn't mount his figure and his plate stands there. Let go, his button picks him up at the place and size he has on the stage and brings him down (`stage-flight.ts`), with the umbrella `umbrella.ts` draws into his fists, since the sheet he floats on (A153) has none. "Another one" takes him up the same way, once the new pictures are in; if he's in his corner already when home opens, that's how he comes too. The stage takes him only while its scene can still use him, and lets go of him in the same call that ends his part, not in the next frame: a clock that stands still draws none.
 - **It waits for eyes.** The scene begins once its place and pictures are in, a third of the panel shows and his panel is closed. In a tab behind another one no time runs; a picture that can't be fetched is asked for once more, and then the panel stays a drawing with the button on it. `test/home/opening-show.test.tsx` plays all this through on a page whose clock, pictures and scrolling it moves by hand.
 - **Nobody is on the page twice.** While the stage has him, no friend drops in and nobody goes out onto the page, since there's no figure in the corner to start from. The friends who stay in the panel afterwards (`friendsOnStage`) are left out when somebody is chosen for either, and a crowd with one of them in it doesn't come unasked.
-- **To add an opening**, add a line to the list: a scene from `engine/company/scripts.ts`, a place, a tool's id. `test/home/opening.test.ts` plays every one through and says what doesn't fit.
+- **To add an opening**, add a line to the end of the list: a scene from `engine/company/scripts.ts`, a place, a tool's id. `test/home/opening.test.ts` plays every one through and says what doesn't fit. A pack kept in a browser from before says how many there were then, and what was added since goes on top of it, so a returning visitor sees the new ones first.
+- **In a film nothing blinks in or out.** Its props are often larger than he is, and before and after it the stage holds only him and a friend on their own feet. So a prop is there before he is (`set`), comes in moving (`moves`), comes down before them (`hides`), or appears and goes behind a puff of cloud (`puff`, drawn by `art.ts`); and whoever ends up on top of something drops to the floor (`hop`, `falls`). Friends are drawn larger in the films than on their own sheets, by the third number of their stand, so they don't change size as one hands over to the other.
 - **The stage is larger than the page's own layer**: a friend in the panel is drawn up to 1.4 times as big as beside Amr's corner, so each stage sheet has a second copy at 1.5 times its size (`amr-a…-xl.*.webp`, `sharp-sheets.ts`), fetched only by a screen that shows the difference. They are made from the same source sheets, which are kept outside this repo:
 
 ```bash
 python3 -I scripts/build-home-opening.py <sheets folder>
 python3 -I scripts/build-home-opening.py --check
+```
+
+The films come two sheets of four frames each to a film. `scripts/build-home-films.py` puts them on one floor line, sets right what the drawing left wrong (`retouch`, `shift`, `hair` and `erase` in the spec: watch straps back to silver, stray marks out, hair to the live Amr's) and writes the thirty sheets and `film-sheets.ts`. The source sheets and the brief they were drawn from are private and kept outside this repo.
+
+```bash
+python3 -I scripts/build-home-films.py <folder with I001-I060> --record --preview <scratch folder>
+python3 -I scripts/build-home-films.py <folder> --only i03,i17
+python3 -I scripts/build-home-films.py --check
 ```
 
 ## Screen pictures

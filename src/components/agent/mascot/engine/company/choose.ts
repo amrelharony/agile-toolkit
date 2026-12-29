@@ -25,7 +25,7 @@ export interface Now {
 }
 
 /** How a visit is remembered among the last things he did. */
-export const visitKey = (act: Act): string => `company:${act.code}`;
+export const visitKey = (act: { code: string }): string => `company:${act.code}`;
 
 /** Whether everyone in an act has been before. */
 export function acquaintances(act: Act, met: readonly string[]): boolean {

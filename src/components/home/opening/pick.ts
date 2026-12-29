@@ -1,17 +1,18 @@
 /**
  * Which opening this visit gets. Every one of them comes round once before any comes
  * round again: they are dealt from a shuffled pack kept in this browser, so a visitor
- * who comes every day sees something new for about eleven weeks. The next one is dealt
+ * who comes every day sees something new for about fifteen weeks. The next one is dealt
  * ahead, so the head script (OPENING_BOOT_SCRIPT, lib/theme/opening-boot.ts) knows
- * before the first paint which place to leave room for.
+ * before the first paint which place to leave room for. Whatever is drawn for home after a
+ * pack was shuffled goes on top of it, so somebody who has been before sees the new ones
+ * first.
  *
  * Pure: the storage, the clock and the dice are passed in.
  */
 
-import type { StageId } from "@/components/agent/mascot/engine/company/stage-sheets";
-import { standsOf } from "@/components/agent/mascot/engine/company/visit";
 import { OPENING_KEY } from "@/lib/theme/opening-boot";
-import { FIRST, OPENINGS, actOf, isEvening, openingOf, type Opening } from "./openings";
+import { FIRST, OPENINGS, isEvening, openingOf, type Opening } from "./openings";
+import { castOf, sceneOf, type SheetId } from "./scenes";
 
 /** Where the pack is kept; all it needs of a Storage. */
 export type Keep = Pick<Storage, "getItem" | "setItem">;
@@ -23,7 +24,12 @@ interface Pack {
   place?: string;
   /** Still in the pack, the top one last. */
   left?: string[];
+  /** How many openings there were then; the ones after that in the list are new. */
+  of?: number;
 }
+
+/** As many as there were before a pack said so. */
+const AT_FIRST = 79;
 
 function read(storage: Keep | null): Pack {
   try {
@@ -34,10 +40,10 @@ function read(storage: Keep | null): Pack {
   }
 }
 
-const castOf = (o: Opening): readonly string[] => standsOf(actOf(o)).cast.map(([id]) => id);
-
-function shuffled(random: () => number, but?: string): string[] {
-  const list = OPENINGS.map((o) => o.code as string).filter((code) => code !== but);
+function shuffled(random: () => number, but: SheetId, from = 0): SheetId[] {
+  const list = OPENINGS.slice(from)
+    .map((o) => o.code)
+    .filter((code) => code !== but);
   for (let i = list.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
     [list[i], list[j]] = [list[j], list[i]];
@@ -50,13 +56,14 @@ export const isLate = (now: Date): boolean => now.getHours() >= 18 || now.getHou
 
 /** Deal the next one after `last`: somebody else, somewhere else, at the right time of day. */
 function deal(
-  left: string[],
+  left: SheetId[],
   last: Opening,
   late: boolean,
   random: () => number
-): string | undefined {
+): SheetId | undefined {
+  const before = castOf(sceneOf(last));
   const other = (o: Opening) =>
-    o.place !== last.place && !castOf(o).some((id) => castOf(last).includes(id));
+    o.place !== last.place && !castOf(sceneOf(o)).some((id) => before.includes(id));
   const fits = [
     // After dark every other visit gets one of the evening's, while there are any.
     ...(late && random() < 0.5 ? [(o: Opening) => isEvening(o) && other(o)] : []),
@@ -80,17 +87,27 @@ export function pickOpening(
   random: () => number = Math.random
 ): Opening {
   const pack = read(storage);
-  const known = (code: unknown): code is StageId => typeof code === "string" && !!openingOf(code);
+  const known = (code: unknown): code is SheetId => typeof code === "string" && !!openingOf(code);
   const code = known(pack.next) ? pack.next : FIRST;
   const opening = openingOf(code) as Opening;
   let left = Array.isArray(pack.left) ? pack.left.filter(known) : [];
-  // Dealt out: shuffle them all again, whatever has been added since among them.
-  if (!left.length) left = shuffled(random, code) as StageId[];
+  const had = typeof pack.of === "number" ? pack.of : AT_FIRST;
+  // Dealt out: shuffle them all again.
+  if (!left.length) left = shuffled(random, code);
+  else if (had < OPENINGS.length) {
+    const added = shuffled(random, code, had).filter((c) => !left.includes(c));
+    left = [...left, ...added];
+  }
   const next = deal(left, opening, isLate(now), random) ?? FIRST;
   try {
     storage?.setItem(
       OPENING_KEY,
-      JSON.stringify({ next, place: openingOf(next)?.place, left } satisfies Pack)
+      JSON.stringify({
+        next,
+        place: openingOf(next)?.place,
+        left,
+        of: OPENINGS.length,
+      } satisfies Pack)
     );
   } catch {
     // Full or blocked: every visit gets the first one, which is better than none.

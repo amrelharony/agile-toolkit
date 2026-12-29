@@ -244,6 +244,26 @@ describe("home's opening, watched", () => {
   });
 });
 
+describe("home's opening, a film drawn for it", () => {
+  const onStage = (name: string) => onCanvas.filter(({ src }) => src.includes(name)).length;
+
+  it("plays the whole stage from one sheet, and leaves only the friend on it", async () => {
+    dealNext("i04");
+    await open();
+    await until(() => mode() === "playing");
+    await until(() => onStage("/amr-i04.") > 0);
+    // Nobody is on it a second time: he and the duck are in the picture.
+    await wait(400);
+    expect(onCanvas).toHaveLength(onStage("/amr-i04."));
+    await fetchHim();
+    await wait(1000);
+    expect(mode()).toBe("over");
+    expect(onStage("/amr-i04.")).toBe(0);
+    expect(friendsOnStage()).toEqual(["duck"]);
+    expect(onCanvas).toHaveLength(1);
+  });
+});
+
 describe("home's opening, while the page is used", () => {
   it("lets him go when it's jumped past in one step", async () => {
     await open();
