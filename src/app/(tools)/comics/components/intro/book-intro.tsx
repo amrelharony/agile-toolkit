@@ -15,7 +15,7 @@ export interface BookIntroStory {
 /**
  * The intro at /comics, the address printed on the book's back cover. The
  * closed book rises toward the reader, its cover swings open, and inside is
- * this week's story with Amr waving at the foot of the fold. The beats and
+ * this week's story with Amr waving at its foot. The beats and
  * their times are in book-intro.module.css.
  *
  * The book is square, as printed, and its front is the cover's art. Under the
@@ -31,7 +31,7 @@ export interface BookIntroStory {
 export function BookIntro({ latest }: { latest: BookIntroStory | null }) {
   return (
     <IntroOverlay kind="book" label="Agile at Work intro" className={styles.overlay}>
-      <div className={styles.scene}>
+      <div className={cn(styles.scene, !latest && styles.sceneAlone)}>
         <div className={styles.lift}>
           <div className={styles.push}>
             <div className={styles.glide}>
@@ -60,7 +60,14 @@ function InsidePage({ latest }: { latest: BookIntroStory | null }) {
   const { title, cover } = latest;
   return (
     <div className={styles.inside}>
-      {cover ? <IntroPanel panel={cover} className={styles.window} /> : null}
+      {cover ? (
+        <IntroPanel
+          panel={cover}
+          className={styles.window}
+          // The art's own shape, which an upright phone's window takes.
+          style={{ "--art": cover.width / cover.height } as CSSProperties}
+        />
+      ) : null}
       <div className={cover ? styles.caption : styles.captionAlone}>
         <p className={cn(styles.eyebrow, "font-display font-semibold text-text")}>
           This week&apos;s story
@@ -114,21 +121,24 @@ function BookCover() {
   );
 }
 
+/** How tall his figure stands in his sheet's cell. */
+const FIGURE_H = FIGURE_BOTTOM - FIGURE_TOP;
+
 /**
- * His sheet's cell and where his figure stands in it, which the CSS places and
- * sizes him by: from here, so it can't drift from the sheet.
+ * His sheet's cell, and the gap under his feet in it, as parts of his height,
+ * which the CSS sizes and places him by: from here, so it can't drift from the
+ * sheet.
  */
 const AMR_CELL = {
-  "--amr-cell-w": `${SHEET.cellW}px`,
-  "--amr-cell-h": `${SHEET.cellH}px`,
-  "--amr-feet": `${FIGURE_BOTTOM}px`,
-  "--amr-figure-h": `${FIGURE_BOTTOM - FIGURE_TOP}px`,
+  "--amr-cell-w": SHEET.cellW / FIGURE_H,
+  "--amr-cell-h": SHEET.cellH / FIGURE_H,
+  "--amr-gap": (SHEET.cellH - FIGURE_BOTTOM) / FIGURE_H,
 } as CSSProperties;
 
 /**
- * Amr at his sheet's own cell size, so the CSS scales him once, from the
- * book's width. The outer span places him, the inner one pops him in: his own
- * element's animation is his frames.
+ * Amr, as wide as the CSS says (--amr-w), from the book's width. The outer span
+ * places him, the inner one pops him in: his own element's animation is his
+ * frames.
  */
 function WavingAmr({ alone }: { alone: boolean }) {
   return (
@@ -138,7 +148,7 @@ function WavingAmr({ alone }: { alone: boolean }) {
       style={AMR_CELL}
     >
       <span className={styles.amrPop}>
-        <IntroAmr pose="waving" width={SHEET.cellW} />
+        <IntroAmr pose="waving" width="var(--amr-w)" />
       </span>
     </span>
   );

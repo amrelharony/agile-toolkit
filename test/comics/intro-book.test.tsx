@@ -35,6 +35,7 @@ vi.mock("@/components/layout/tool-page-wrapper", () => ({
 import ComicsPage from "@/app/(tools)/comics/page";
 import { BookIntro } from "@/app/(tools)/comics/components/intro/book-intro";
 import styles from "@/app/(tools)/comics/components/intro/book-intro.module.css";
+import { FIGURE_BOTTOM, FIGURE_TOP, SHEET } from "@/components/agent/mascot/engine/sprite-poses";
 import { MASCOT_WAVE_URL } from "@/components/agent/mascot/mascot-asset";
 import { COVER_INTRO_URL } from "@/lib/book/art";
 import { panelImageUrl } from "@/lib/comics/images";
@@ -303,6 +304,124 @@ describe("the book intro's timing", () => {
     );
     expect(base).toBeGreaterThan(-1);
     expect(landscape).toBeGreaterThan(base);
+  });
+
+  /** The rules for one class inside every upright-phone block, in source order. */
+  const PHONE = "@media (orientation: portrait) and (max-width: 640px) {";
+  const onPhone = (selector: string) =>
+    css
+      .split(PHONE)
+      .slice(1)
+      .flatMap((rest) => {
+        let depth = 1;
+        let end = 0;
+        while (depth > 0) {
+          if (rest[end] === "{") depth += 1;
+          if (rest[end] === "}") depth -= 1;
+          end += 1;
+        }
+        const block = rest.slice(0, end - 1);
+        return Array.from(block.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+          .filter((rule) => rule[1].trim() === selector)
+          .map((rule) => rule[2]);
+      });
+  const number = (rule: string, pattern: RegExp) => Number(rule.match(pattern)![1]);
+
+  it("moves the open book by --shift and --rise, the upright phone's after the base ones", () => {
+    expect(keyframes().get("book-glide")!.at(-1)!.transform).toBe(
+      "translate(var(--shift), var(--rise))"
+    );
+    // A media query adds no specificity, so the phone's rules must come later.
+    const phone = css.indexOf(PHONE);
+    expect(css.indexOf("--book-w: min(72vw, 52vh);")).toBeGreaterThan(-1);
+    expect(css.indexOf("--book-w: min(72vw, 52vh);")).toBeLessThan(phone);
+    expect(css.indexOf("--book-w: min(72vw, 52dvh);")).toBeGreaterThan(-1);
+    expect(css.indexOf("--book-w: min(72vw, 52dvh);")).toBeLessThan(phone);
+    const base = css.search(/\n\.amrAtFold \{/);
+    expect(base).toBeGreaterThan(-1);
+    expect(css.search(/\n {2}\.amrAtFold \{/)).toBeGreaterThan(base);
+  });
+
+  it("fills an upright phone's width with the book, and keeps it in the middle", () => {
+    const [scene, sceneDvh] = onPhone(".scene");
+    const width = number(scene, /--book-w: min\((\d+)vw, \d+vh, /);
+    expect(width).toBeGreaterThanOrEqual(80);
+    expect(sceneDvh).toContain(scene.match(/--book-w: min\(\d+vw, \d+/)![0]);
+    // It may drift by what the leaves add, but never to one side of the screen.
+    const shift = number(scene, /--shift: calc\(var\(--book-w\) \* (-?[\d.]+)\)/);
+    expect(Math.abs(shift)).toBeLessThan(0.05);
+    // The leaves, 3.2% of the book, stay on the screen with it.
+    expect(50 + width * (0.5 + 0.032 + shift)).toBeLessThan(100);
+  });
+
+  it("leaves room on a short phone for Skip above the lifted book and Amr below it", () => {
+    const [scene] = onPhone(".scene");
+    const [amr] = onPhone(".amrAtFold");
+    const rise = number(scene, /--rise: calc\(var\(--book-w\) \* (-[\d.]+)\)/);
+    const below = number(amr, /bottom: calc\(var\(--book-w\) \* (-[\d.]+)/);
+    const vw = number(scene, /min\((\d+)vw/);
+    const vh = number(scene, /, (\d+)vh, /);
+    // Skip is 1rem down and 2.75rem tall, whatever the reader's text size.
+    expect(scene).toMatch(/--below-skip: calc\(max\(1rem, [^;]+\) \+ 2\.75rem\);/);
+    const lift = number(scene, /calc\(\(50vh - var\(--below-skip\)\) \/ ([\d.]+)\)/);
+    expect(lift).toBeCloseTo(0.5 - rise);
+    for (const [w, h, rem] of [
+      [320, 454, 16],
+      [320, 568, 16],
+      [360, 560, 16],
+      [375, 553, 16],
+      [375, 553, 24],
+      [390, 664, 32],
+    ]) {
+      const skip = 3.75 * rem;
+      const book = Math.min((w * vw) / 100, (h * vh) / 100, (h / 2 - skip) / lift);
+      const size = `${w} × ${h}, ${rem} px text`;
+      expect(h / 2 + (rise - 0.5) * book, size).toBeGreaterThan(skip - 0.01);
+      expect(h / 2 + (rise + 0.5 - below) * book, size).toBeLessThan(h - 16);
+    }
+  });
+
+  it("stays in the middle of an upright phone while Amr is alone on the page", () => {
+    const upright = css.indexOf("--rise: calc(var(--book-w)");
+    expect(css.search(/\n\.sceneAlone \{\s*--rise: 0px;\s*\}/)).toBeGreaterThan(upright);
+    const { unmount } = render(<BookIntro latest={null} />);
+    expect(overlay().querySelector(`.${styles.sceneAlone}`)).not.toBeNull();
+    unmount();
+    render(<BookIntro latest={{ title: TITLE, cover: COVER }} />);
+    expect(overlay().querySelector(`.${styles.sceneAlone}`)).toBeNull();
+  });
+
+  // tan(atan2(length, length)) is the only way to make a scale out of two lengths,
+  // and Safari's engine gets it wrong when one is in vw: it drew Amr at several
+  // times his size, or upside down, depending on the phone's width.
+  it("sizes Amr with lengths, never by a scale worked out from them", () => {
+    expect(css).not.toMatch(/atan2?\(/);
+    expect(css).toMatch(/\.amr \{[^}]*width: var\(--amr-w\);/);
+    render(<BookIntro latest={{ title: TITLE, cover: COVER }} />);
+    const amr = overlay().querySelector<HTMLElement>("[data-amr-pose]")!;
+    expect(amr.style.width).toBe("var(--amr-w)");
+    expect(amr.style.getPropertyValue("--cell-w")).toBe("var(--amr-w)");
+    const spot = amr.closest<HTMLElement>(`.${styles.amr}`)!;
+    const part = (name: string) => Number(spot.style.getPropertyValue(name));
+    // His cell's own proportions, whatever his height.
+    expect(part("--amr-cell-h") / part("--amr-cell-w")).toBeCloseTo(SHEET.cellH / SHEET.cellW);
+    expect(part("--amr-cell-h")).toBeCloseTo(SHEET.cellH / (FIGURE_BOTTOM - FIGURE_TOP));
+  });
+
+  it("shows the panel in its own shape on an upright phone, never taller than 3:2", () => {
+    const [rule, ...more] = onPhone(".window");
+    expect(more).toEqual([]);
+    expect(rule).toMatch(/aspect-ratio: max\(1\.5, var\(--art\)\);/);
+    // Under large text it's the window that shrinks, never the title.
+    expect(rule).toMatch(/flex: 0 1 auto;\s*min-height: 0;/);
+    expect(css).toMatch(/\n\.caption \{\s*flex: none;/);
+    const base = css.search(/\n\.window \{[^}]*aspect-ratio: 1200 \/ 630;/);
+    expect(css.indexOf("max(1.5, var(--art))")).toBeGreaterThan(base);
+    // The story cards' own shape, wider than the cap.
+    const cover = { ...COVER, width: 768, height: 403 };
+    render(<BookIntro latest={{ title: TITLE, cover }} />);
+    const window = overlay().querySelector<HTMLElement>(".intro-window")!;
+    expect(Number(window.style.getPropertyValue("--art"))).toBeCloseTo(768 / 403);
   });
 
   it("draws nothing of its own: no images or gradients in the CSS", () => {
