@@ -17,6 +17,9 @@ import {
   PREVIEW_SPINE_URL,
   SHARE_SIZE,
   SITE_SHARE_URL,
+  VOLUME_TWO_BACK_URL,
+  VOLUME_TWO_COVER_URL,
+  VOLUME_TWO_SMALL_URL,
 } from "@/lib/book/art";
 
 const read = (url: string) => readFileSync(path.join(process.cwd(), "public", url));
@@ -49,6 +52,9 @@ const FILES = [
   PREVIEW_FRONT_URL,
   PREVIEW_BACK_URL,
   PREVIEW_SPINE_URL,
+  VOLUME_TWO_COVER_URL,
+  VOLUME_TWO_SMALL_URL,
+  VOLUME_TWO_BACK_URL,
   BOOK_SHARE_URL,
   SITE_SHARE_URL,
 ];
@@ -81,6 +87,18 @@ describe("the book's art", () => {
     expect(webpSize(read(PREVIEW_SPINE_URL))).toEqual({ width: 52, height: 1222 });
   });
 
+  it("reuses Volume 2’s large cover in 3D with the ebook’s own illustrated back", () => {
+    const viewer = read("/comic-preview.js").toString("utf8");
+    expect(viewer).toContain(VOLUME_TWO_COVER_URL);
+    expect(viewer).toContain(VOLUME_TWO_BACK_URL);
+    expect(webpSize(read(VOLUME_TWO_COVER_URL))).toEqual({ width: COVER_SIZE, height: COVER_SIZE });
+    expect(webpSize(read(VOLUME_TWO_SMALL_URL))).toEqual({
+      width: COVER_SMALL_SIZE,
+      height: COVER_SMALL_SIZE,
+    });
+    expect(webpSize(read(VOLUME_TWO_BACK_URL))).toEqual({ width: 1222, height: 1222 });
+  });
+
   it("has share images of the size link previews ask for", () => {
     expect(jpegSize(read(BOOK_SHARE_URL))).toEqual(SHARE_SIZE);
     expect(jpegSize(read(SITE_SHARE_URL))).toEqual(SHARE_SIZE);
@@ -88,6 +106,7 @@ describe("the book's art", () => {
 
   it("stays small enough for a phone on a slow connection", () => {
     expect(read(COVER_SMALL_URL).length).toBeLessThan(120 * 1024);
+    expect(read(VOLUME_TWO_SMALL_URL).length).toBeLessThan(120 * 1024);
     expect(read(COVER_INTRO_URL).length).toBeLessThan(96 * 1024);
     for (const url of FILES) expect(read(url).length).toBeLessThan(300 * 1024);
   });

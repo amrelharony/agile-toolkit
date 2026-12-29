@@ -27,7 +27,13 @@ vi.mock("@/components/layout/tool-page-wrapper", () => ({
 
 import BookPage, { metadata } from "@/app/(tools)/book/page";
 import sitemap from "@/app/sitemap";
-import { BOOK_SHARE_URL, COVER_SMALL_URL, COVER_URL } from "@/lib/book/art";
+import {
+  BOOK_SHARE_URL,
+  COVER_SMALL_URL,
+  COVER_URL,
+  VOLUME_TWO_COVER_URL,
+  VOLUME_TWO_SMALL_URL,
+} from "@/lib/book/art";
 import { BOOK } from "@/lib/book/book";
 import { BOOK_EPISODES } from "@/lib/comics/book-episodes";
 
@@ -49,17 +55,44 @@ describe("/book", () => {
     ).toBeTruthy();
   });
 
-  it("shows the front cover first, at the size the screen needs", () => {
+  it("leads with Volume 2 and offers both covers at the size the screen needs", () => {
     render(<BookPage />);
+    const volumeTwo = screen.getByRole("region", { name: "Who Invited AI to the Standup?" });
+    expect(volumeTwo.id).toBe("next-volume");
+    const poster = within(volumeTwo).getByRole("img", { name: /^Volume 2 cover/ });
+    expect(poster).toHaveAttribute("src", VOLUME_TWO_COVER_URL);
+    expect(poster.getAttribute("srcset")).toContain(`${VOLUME_TWO_SMALL_URL} 540w`);
+    expect(poster).toHaveAttribute("fetchpriority", "high");
+    expect(poster).not.toHaveAttribute("loading", "lazy");
+    expect(screen.getByRole("link", { name: "View full cover of Volume 2" })).toHaveAttribute(
+      "href",
+      VOLUME_TWO_COVER_URL
+    );
     const cover = screen.getByRole("img", { name: /^The front cover/ });
+    expect(poster.compareDocumentPosition(cover) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(cover).toHaveAttribute("src", COVER_URL);
     expect(cover.getAttribute("srcset")).toContain(`${COVER_SMALL_URL} 540w`);
-    expect(cover).toHaveAttribute("fetchpriority", "high");
     expect(cover).not.toHaveAttribute("loading", "lazy");
-    expect(screen.getByRole("link", { name: "View full cover" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "View full cover of Volume 1" })).toHaveAttribute(
       "href",
       COVER_URL
     );
+  });
+
+  it("offers both complete files on Volume 2 only, with sizes and native downloads", () => {
+    const { container } = render(<BookPage />);
+    const second = within(screen.getByRole("region", { name: "Who Invited AI to the Standup?" }));
+    expect(container.querySelectorAll("a[download]")).toHaveLength(2);
+    for (const [format, type, size] of [
+      ["PDF", "application/pdf", "49.9 MB"],
+      ["EPUB", "application/epub+zip", "46.2 MB"],
+    ]) {
+      const link = second.getByRole("link", { name: new RegExp(`Download ${format} of Volume 2`) });
+      expect(link).toHaveAttribute("download");
+      expect(link).toHaveAttribute("type", type);
+      expect(link).toHaveAttribute("href", `/agile-at-work-volume-2.${format.toLowerCase()}`);
+      expect(link).toHaveTextContent(size);
+    }
   });
 
   it("lists all 26 episodes with the page each starts on, and links to its preview", () => {
@@ -109,7 +142,9 @@ describe("/book", () => {
       "href",
       "https://www.amazon.com/dp/B0HWR9FNDK"
     );
-    const volumeTwo = within(screen.getByRole("region", { name: "Who Invited AI to the Standup?" }));
+    const volumeTwo = within(
+      screen.getByRole("region", { name: "Who Invited AI to the Standup?" })
+    );
     expect(volumeTwo.getByRole("link", { name: /Volume 2 on Amazon · Kindle/ })).toHaveAttribute(
       "href",
       "https://www.amazon.com/dp/B0HXZ32QM4"
@@ -129,7 +164,7 @@ describe("/book", () => {
       "href",
       "https://fintechbilinguals.amrelharony.com/"
     );
-    expect(metadata.title).toBe("Agile at Work, Volume 1 by Amr Elharony");
+    expect(metadata.title).toBe("Agile at Work, Volumes 1 and 2 by Amr Elharony");
   });
 
   it("describes the book for search engines", () => {
@@ -162,6 +197,17 @@ describe("/book", () => {
       alternativeHeadline: "Who Invited AI to the Standup?",
       position: 2,
       sameAs: "https://www.amazon.com/dp/B0HXZ32QM4",
+      image: { contentUrl: `https://agile.amrelharony.com${VOLUME_TWO_COVER_URL}` },
+      encoding: [
+        {
+          contentUrl: "https://agile.amrelharony.com/agile-at-work-volume-2.pdf",
+          encodingFormat: "application/pdf",
+        },
+        {
+          contentUrl: "https://agile.amrelharony.com/agile-at-work-volume-2.epub",
+          encodingFormat: "application/epub+zip",
+        },
+      ],
     });
     expect(screen.getByRole("link", { name: /Explore Volume 2/ })).toHaveAttribute(
       "href",

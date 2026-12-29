@@ -10,8 +10,9 @@
  * each name matches its bytes, and that nothing else is in the folder). Its
  * output is the same every run, so an unchanged file keeps its name.
  *
- * The 3D viewer uses a matching set of panels from the November print proof.
- * Keep all three URLs in sync with public/comic-preview.js.
+ * Volume 1's 3D viewer uses the November print proof. Volume 2 uses the
+ * supplied ebook cover and the final page of its PDF. Keep the preview
+ * URLs in sync with public/comic-preview.js.
  */
 
 /** The front cover, square like the printed book. */
@@ -34,6 +35,11 @@ export const COVER_SMALL_URL = "/media/cover-540.79ec4d70.webp";
 export const PREVIEW_FRONT_URL = "/media/agile-v1-front.548b9854.webp";
 export const PREVIEW_BACK_URL = "/media/agile-v1-back.b4abd9a0.webp";
 export const PREVIEW_SPINE_URL = "/media/agile-v1-spine.f604f881.webp";
+
+/** The full-size poster doubles as the front of the second book's model. */
+export const VOLUME_TWO_COVER_URL = "/media/agile-v2-front.42920325.webp";
+export const VOLUME_TWO_SMALL_URL = "/media/agile-v2-front-small.6e319ea1.webp";
+export const VOLUME_TWO_BACK_URL = "/media/agile-v2-back.e6daa60c.webp";
 
 /** 1200 x 630, the size link previews ask for. */
 export const SHARE_SIZE = { width: 1200, height: 630 } as const;

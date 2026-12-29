@@ -1,17 +1,36 @@
 /**
- * The printed book, in its own words: everything here is copied from the
- * printer's cover proof (Agile_At_Work_Cover_Printer_Proof_300PPI.pdf), so
- * don't edit it here. The episodes and their pages are in lib/comics/book-episodes.
+ * Volume 1's text comes from the printer's cover proof. The episodes and
+ * their pages are in lib/comics/book-episodes. Volume 2 uses the ebook.
  */
 
 import { COPYRIGHT_NOTICE, SITE_URL } from "@/lib/comics/rights";
 import { AGILE_SERIES_URL, AGILE_VOLUME_TWO_URL, SITE_PERSON } from "@/lib/site/owner";
-import { COVER_SIZE, COVER_URL } from "./art";
+import { COVER_SIZE, COVER_URL, VOLUME_TWO_COVER_URL } from "./art";
 
 export const BOOK_PATH = "/book";
 export const KINDLE_ISBN = "9789779590653";
 export const KINDLE_URL = "https://www.amazon.com/dp/B0HWR9FNDK";
 export const VOLUME_TWO_KINDLE_URL = "https://www.amazon.com/dp/B0HXZ32QM4";
+
+export const VOLUME_TWO = {
+  subtitle: "Who Invited AI to the Standup?",
+  blurb:
+    "The newest member of Amr’s squad can finish a standup in forty seconds. It can also turn three pages into forty-two and keep two perfectly polite bots talking all night.",
+  downloads: [
+    {
+      format: "PDF",
+      type: "application/pdf",
+      url: "/agile-at-work-volume-2.pdf",
+      bytes: 49_920_303,
+    },
+    {
+      format: "EPUB",
+      type: "application/epub+zip",
+      url: "/agile-at-work-volume-2.epub",
+      bytes: 46_170_858,
+    },
+  ],
+} as const;
 
 export const BOOK = {
   title: "Agile at Work",
@@ -61,9 +80,24 @@ export function bookJsonLd(): Record<string, unknown> {
           url: AGILE_VOLUME_TWO_URL,
           sameAs: VOLUME_TWO_KINDLE_URL,
           name: BOOK.title,
-          alternativeHeadline: "Who Invited AI to the Standup?",
+          alternativeHeadline: VOLUME_TWO.subtitle,
+          description: VOLUME_TWO.blurb,
           position: 2,
           author: SITE_PERSON,
+          inLanguage: "en",
+          image: {
+            "@type": "ImageObject",
+            contentUrl: `${SITE_URL}${VOLUME_TWO_COVER_URL}`,
+            width: COVER_SIZE,
+            height: COVER_SIZE,
+            creditText: BOOK.author,
+            copyrightNotice: COPYRIGHT_NOTICE,
+          },
+          encoding: VOLUME_TWO.downloads.map(({ type, url: file }) => ({
+            "@type": "MediaObject",
+            contentUrl: `${SITE_URL}${file}`,
+            encodingFormat: type,
+          })),
         },
       ],
     },
