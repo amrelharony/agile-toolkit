@@ -64,7 +64,6 @@ vi.mock("@/components/shared/export-button", () => ({
 }));
 // Recharts has nothing to measure in jsdom; the charts' text is tested directly.
 vi.mock("@/app/(tools)/maturity/charts", () => ({
-  MaturityRadarChart: () => null,
   MaturityTrendChart: () => null,
 }));
 vi.stubGlobal(

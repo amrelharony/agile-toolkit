@@ -1,8 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { ArrowDown, ArrowUp, MoveRight } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { RankMark } from "@/components/ink/ink-circle";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -34,11 +44,16 @@ import {
   type BoardLayout,
   type BoardMove,
 } from "@/lib/boards/model";
+import type { InkTone } from "@/lib/ink/types";
 import { cn } from "@/lib/utils";
+import { LaneHeadArt, TrayRim, notePaper } from "./board-art";
 import { BoardDnd, DragPreview, DraggableCard, DropColumn } from "./board-dnd";
 
 /** A card's name when its text is empty. */
 const UNTITLED = "Untitled card";
+
+/** A card is a slip of paper lying in its cell. */
+const CARD = "ink-note p-2 text-sm";
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -56,6 +71,25 @@ const inLayerOutside = (el: Element, root: HTMLElement | null) => {
   return layer !== null && !(root && layer.contains(root));
 };
 
+/**
+ * What a board's lanes and cards carry in drawings. All of it is decoration,
+ * hidden from assistive tech: the words beside it say the same.
+ */
+export interface BoardArt<C extends BoardCard = BoardCard> {
+  /** A picture beside a card's whole body, for cards that differ in kind. */
+  card?: (card: C) => ReactNode;
+  /** A small one before a card's text: a person's badge. */
+  lead?: (card: C) => ReactNode;
+  /** The paint of a card's paper. Plain paper without one. */
+  cardTone?: (card: C) => InkTone | undefined;
+  /** A picture before a lane's name. */
+  lane?: (lane: BoardLane, row: BoardLane | null) => ReactNode;
+  /** The paint of a lane's head (`lanePaint` tells teams and rooms apart). */
+  laneTone?: (lane: BoardLane) => InkTone | undefined;
+  /** A picture before a row's name. */
+  row?: (row: BoardLane) => ReactNode;
+}
+
 export interface CellBoardProps<C extends BoardCard = BoardCard> {
   /** The board's lanes, tray and rules (`layoutProblems` passes for it). */
   layout: BoardLayout;
@@ -72,6 +106,8 @@ export interface CellBoardProps<C extends BoardCard = BoardCard> {
   renderCard?: (card: C) => ReactNode;
   /** The card's own buttons (Edit, Delete, Send to), after the board's Move controls. */
   renderActions?: (card: C) => ReactNode;
+  /** Pictures and paint for the lanes and cards. */
+  art?: BoardArt<C>;
   /** The card's name in control names and announcements ("Move Mastery up"); default its text. */
   cardLabel?: (card: C) => string;
   /** The board's name, for its region. */
@@ -111,6 +147,7 @@ export function CellBoard<C extends BoardCard = BoardCard>({
   onChange,
   renderCard,
   renderActions,
+  art,
   cardLabel,
   label,
   disabled = false,
@@ -302,6 +339,8 @@ export function CellBoard<C extends BoardCard = BoardCard>({
 
   /* ── Drawing ───────────────────────────────────────────────────── */
 
+  const n = layout.columns.length;
+
   const renderCell = (cell: BoardCell, heading: "h3" | "h4", lane?: BoardLane) => {
     const key = cellKey(cell);
     const list = byCell.get(key) ?? [];
@@ -311,8 +350,17 @@ export function CellBoard<C extends BoardCard = BoardCard>({
     const inTray = cell.col === null;
     const ranked = Boolean(layout.ranked) && !inTray;
     const List = ranked ? "ol" : "ul";
+    const at = lane ? layout.columns.indexOf(lane) : 0;
     const items = (
-      <List className="min-h-[4.5rem] space-y-2">
+      <List
+        className={cn(
+          "min-h-[4.5rem]",
+          // The tray is as wide as the board: its cards lie side by side.
+          inTray
+            ? "grid content-start items-start gap-2 [grid-template-columns:repeat(auto-fill,minmax(min(100%,13rem),1fr))]"
+            : "space-y-2"
+        )}
+      >
         {list.map((card) => (
           <CardItem
             key={card.id}
@@ -341,11 +389,59 @@ export function CellBoard<C extends BoardCard = BoardCard>({
             onMoveTo={(to) => moveTo(card, to, { refocus: true })}
             onStep={(dir) => step(card, dir)}
             onShift={(value) => shiftTo(card, value)}
+            wide={!inTray && n === 1}
+            art={art}
             renderCard={renderCard}
             renderActions={renderActions}
           />
         ))}
       </List>
+    );
+    const picture = lane && art?.lane?.(lane, rows?.find((r) => r.id === cell.row) ?? null);
+    const head = (
+      <>
+        <div
+          className={cn(
+            "flex min-w-0 justify-between gap-2",
+            picture ? "items-center" : "items-start"
+          )}
+        >
+          {picture && (
+            // A narrow lane keeps its head for the name; its paint still tells it apart.
+            <span className="hidden shrink-0 @[10rem]:block" aria-hidden="true">
+              {picture}
+            </span>
+          )}
+          <Heading className="min-w-0 flex-1 break-words text-sm font-semibold text-text">
+            {inTray ? cellName(layout, cell) : (lane?.label ?? cellName(layout, cell))}
+          </Heading>
+          <span
+            className="shrink-0 rounded-[4px_6px_5px_3px] border border-border bg-card px-1.5 font-data text-xs leading-5 text-sub"
+            aria-hidden="true"
+          >
+            {max !== undefined ? `${list.length} / ${max}` : list.length}
+          </span>
+          {full && <span className="sr-only">(full)</span>}
+        </div>
+        {lane?.hint && <p className="mt-0.5 break-words text-xs text-sub">{lane.hint}</p>}
+      </>
+    );
+    // What is still free: the places left in a ranked cell, or the one slip an empty cell waits for.
+    const free = inTray ? 0 : ranked && max !== undefined ? max - list.length : list.length ? 0 : 1;
+    const cards = (
+      <div className="relative">
+        {items}
+        {free > 0 && (
+          <FreePlaces count={free} from={ranked ? list.length + 1 : null} below={list.length > 0} />
+        )}
+      </div>
+    );
+    const drop = draggable ? (
+      <DropColumn id={key} className="min-w-0">
+        {cards}
+      </DropColumn>
+    ) : (
+      cards
     );
     return (
       <div
@@ -353,26 +449,30 @@ export function CellBoard<C extends BoardCard = BoardCard>({
         role="group"
         aria-label={cellName(layout, cell)}
         className={cn(
-          "min-w-0 rounded-lg border p-2",
-          inTray ? "border-dashed border-border bg-surface-deep" : "border-border bg-surface"
+          "relative isolate min-w-0 p-2",
+          // A tray no longer than half a sheet stays in one piece on paper.
+          inTray && list.length <= 9 && "print:break-inside-avoid",
+          inTray
+            ? "rounded-[8px_6px_9px_7px] border-[1.75px] border-text bg-card"
+            : "rounded-[10px_7px_12px_8px] border border-border bg-surface"
         )}
       >
-        <div className="mb-1 flex min-w-0 items-start justify-between gap-2">
-          <Heading className="min-w-0 break-words text-sm font-semibold text-text">
-            {inTray ? cellName(layout, cell) : (lane?.label ?? cellName(layout, cell))}
-          </Heading>
-          <span className="shrink-0 font-data text-xs text-sub" aria-hidden="true">
-            {max !== undefined ? `${list.length} / ${max}` : list.length}
-          </span>
-          {full && <span className="sr-only">(full)</span>}
-        </div>
-        {lane?.hint && <p className="mb-2 break-words text-xs text-sub">{lane.hint}</p>}
-        {draggable ? (
-          <DropColumn id={key} className="min-w-0">
-            {items}
-          </DropColumn>
+        {inTray ? (
+          <>
+            <TrayRim />
+            <div className="min-w-0 rounded-[4px_3px_5px_4px] border border-text bg-surface-deep p-2">
+              <div className="mb-2">{head}</div>
+              {drop}
+            </div>
+          </>
         ) : (
-          items
+          <>
+            <div className="relative isolate -mx-2 -mt-2 mb-2.5 px-2 pb-2.5 pt-2 @container">
+              <LaneHeadArt tone={lane && art?.laneTone?.(lane)} seed={at} />
+              {head}
+            </div>
+            {drop}
+          </>
         )}
       </div>
     );
@@ -383,20 +483,22 @@ export function CellBoard<C extends BoardCard = BoardCard>({
    * card's buttons need (three or four columns) or than 10rem (more). Past
    * that the board scrolls sideways.
    */
-  const n = layout.columns.length;
-  const tracks = `repeat(${n}, minmax(${n > 4 ? "10rem" : n > 2 ? "8.75rem" : "0"}, 1fr))`;
+  const tracks = `repeat(${n}, minmax(${n > 4 ? "10rem" : n > 2 ? "9.25rem" : "0"}, 1fr))`;
 
   /**
    * A row of cells: a swipe row on a phone. From `md` a board without rows
    * makes it a grid (wider lanes scroll inside it); on a board with rows it
    * lays its cells into the board's shared column tracks instead (a
    * subgrid), so every row lines up and they all scroll sideways together.
+   * On paper each row is a grid of its own with the same tracks: a subgrid that
+   * comes to the end of a sheet has its cards under the next row's.
    */
   const lanes = (row: BoardLane | null, heading: "h3" | "h4") => (
     <div
       className={cn(
-        "scroll-x-snap py-1 md:grid md:gap-3",
-        row && "md:col-span-full md:grid-cols-subgrid md:overflow-visible"
+        "scroll-x-snap py-1 md:grid md:gap-3 print:grid print:gap-3",
+        row &&
+          "md:col-span-full md:grid-cols-subgrid md:overflow-visible print:grid-cols-[var(--tracks)]"
       )}
       style={row ? undefined : { gridTemplateColumns: tracks }}
     >
@@ -426,8 +528,8 @@ export function CellBoard<C extends BoardCard = BoardCard>({
         // Stacked rows on a phone; from `md` one grid in one sideways scroller,
         // so a slot read across many spaces stays lined up.
         <div
-          className="relative flex min-w-0 flex-col gap-3 md:grid md:overflow-x-auto"
-          style={{ gridTemplateColumns: tracks }}
+          className="relative flex min-w-0 flex-col gap-3 md:grid md:overflow-x-auto print:block print:space-y-3"
+          style={{ gridTemplateColumns: tracks, "--tracks": tracks } as CSSProperties}
         >
           {rows.map((row) => {
             const rowHead = `${uid}-row-${row.id}`;
@@ -436,14 +538,21 @@ export function CellBoard<C extends BoardCard = BoardCard>({
                 key={row.id}
                 role="group"
                 aria-labelledby={rowHead}
-                className="min-w-0 space-y-1 md:col-span-full md:grid md:grid-cols-subgrid"
+                className="min-w-0 space-y-1 md:col-span-full md:grid md:grid-cols-subgrid print:block print:break-inside-avoid"
               >
                 {/* The row's name stays in view while the board scrolls sideways. */}
-                <div className="min-w-0 space-y-1 md:sticky md:left-0 md:col-span-full md:w-fit md:max-w-prose">
-                  <h3 id={rowHead} className="break-words text-sm font-semibold text-text">
-                    {row.label}
-                  </h3>
-                  {row.hint && <p className="break-words text-xs text-sub">{row.hint}</p>}
+                <div className="flex min-w-0 items-center gap-2 md:sticky md:left-0 md:col-span-full md:w-fit md:max-w-prose">
+                  {art?.row && (
+                    <span className="shrink-0" aria-hidden="true">
+                      {art.row(row)}
+                    </span>
+                  )}
+                  <div className="min-w-0 space-y-1">
+                    <h3 id={rowHead} className="break-words text-sm font-semibold text-text">
+                      {row.label}
+                    </h3>
+                    {row.hint && <p className="break-words text-xs text-sub">{row.hint}</p>}
+                  </div>
                 </div>
                 {lanes(row, "h4")}
               </div>
@@ -466,7 +575,13 @@ export function CellBoard<C extends BoardCard = BoardCard>({
       }}
       renderOverlay={(id) => {
         const card = byId(id);
-        return <DragPreview title={card ? nameOf(card) : UNTITLED} />;
+        return (
+          <DragPreview
+            title={card ? nameOf(card) : UNTITLED}
+            art={card && (art?.lead ?? art?.card)?.(card)}
+            tone={card && art?.cardTone?.(card)}
+          />
+        );
       }}
       onMove={(id, key) => {
         const card = byId(id);
@@ -476,6 +591,45 @@ export function CellBoard<C extends BoardCard = BoardCard>({
     >
       {body}
     </BoardDnd>
+  );
+}
+
+/**
+ * The places of a cell nobody has taken yet, as dashed outlines: numbered ones
+ * after a ranked cell's cards, or one slip lying in an empty cell. The count at
+ * the cell's head says it.
+ */
+function FreePlaces({
+  count,
+  from,
+  below,
+}: {
+  count: number;
+  /** The first free place's number, or null when places have none. */
+  from: number | null;
+  /** Under the cards already there; an empty cell's places take the list's own room. */
+  below: boolean;
+}) {
+  if (from === null) {
+    return (
+      <span
+        className="pointer-events-none absolute inset-x-0 top-0 h-16 rounded-[3px_5px_4px_6px] border border-dashed border-border"
+        aria-hidden="true"
+      />
+    );
+  }
+  return (
+    <div
+      className={cn("pointer-events-none space-y-2", below ? "mt-2" : "-mt-[4.5rem]")}
+      aria-hidden="true"
+    >
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="flex items-center gap-2">
+          <RankMark rank={from + i} />
+          <span className="h-11 min-w-0 flex-1 rounded-[3px_5px_4px_6px] border border-dashed border-border" />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -503,6 +657,8 @@ function CardItem<C extends BoardCard>({
   onMoveTo,
   onStep,
   onShift,
+  wide,
+  art,
   renderCard,
   renderActions,
 }: {
@@ -528,6 +684,9 @@ function CardItem<C extends BoardCard>({
   onMoveTo: (cell: BoardCell) => void;
   onStep: (dir: "up" | "down") => void;
   onShift: (value: number) => void;
+  /** In a lane as wide as the board: the controls stand beside the words, not under them. */
+  wide: boolean;
+  art?: BoardArt<C>;
   renderCard?: (card: C) => ReactNode;
   renderActions?: (card: C) => ReactNode;
 }) {
@@ -535,11 +694,18 @@ function CardItem<C extends BoardCard>({
   const shift = layout.shift;
   const current = card.shift ?? 0;
   const actions = renderActions?.(card);
+  const picture = art?.card?.(card);
+  const lead = art?.lead?.(card);
 
-  const content = (grip: ReactNode) => (
+  const words = (grip: ReactNode) => (
     <>
-      <div className="flex min-w-0 items-start gap-1">
+      <div className="flex min-w-0 items-start gap-1 pointer-coarse:items-center">
         {grip}
+        {lead && (
+          <span className="-mt-1 mr-1 shrink-0" aria-hidden="true">
+            {lead}
+          </span>
+        )}
         <p className="min-w-0 flex-1 break-words font-medium text-text">
           {card.text.trim() ? card.text : UNTITLED}
         </p>
@@ -549,6 +715,10 @@ function CardItem<C extends BoardCard>({
       )}
       {renderCard?.(card)}
       {refusal && <p className="mt-1 text-xs font-medium text-danger">{refusal}</p>}
+    </>
+  );
+  const controls = (
+    <>
       {shift && placed && (
         <fieldset className="mt-2 min-w-0" disabled={disabled}>
           <legend className="text-xs text-sub">
@@ -617,15 +787,74 @@ function CardItem<C extends BoardCard>({
       )}
     </>
   );
+  const content = (grip: ReactNode) => {
+    const drawn = picture ? (
+      <span className="shrink-0" aria-hidden="true">
+        {picture}
+      </span>
+    ) : null;
+    if (wide)
+      return (
+        <div className="@container">
+          <div
+            className={cn(
+              "grid min-w-0 items-start gap-x-3 @lg:gap-x-4",
+              drawn
+                ? "grid-cols-[auto_minmax(0,1fr)] @lg:grid-cols-[auto_minmax(0,1fr)_auto]"
+                : "@lg:grid-cols-[minmax(0,1fr)_auto]"
+            )}
+          >
+            {drawn}
+            <div className="min-w-0">{words(grip)}</div>
+            {/* Under both where the card is narrow, so the buttons keep one row. */}
+            <div className={cn("min-w-0 @lg:-mt-2", drawn && "col-span-2 @lg:col-span-1")}>
+              {controls}
+            </div>
+          </div>
+        </div>
+      );
+    if (!drawn)
+      return (
+        <>
+          {words(grip)}
+          {controls}
+        </>
+      );
+    return (
+      <div className="flex min-w-0 items-start gap-3">
+        {drawn}
+        <div className="min-w-0 flex-1">
+          {words(grip)}
+          {controls}
+        </div>
+      </div>
+    );
+  };
 
+  const paper = notePaper(art?.cardTone?.(card));
+  const box = draggable ? (
+    <DraggableCard id={card.id} className={CARD} style={paper}>
+      {content}
+    </DraggableCard>
+  ) : (
+    <div className={CARD} style={paper}>
+      {content(null)}
+    </div>
+  );
   return (
-    <li ref={liRef} data-card-id={card.id} tabIndex={-1} className="min-w-0 outline-none">
-      {draggable ? (
-        <DraggableCard id={card.id} className="rounded-md border border-border bg-bg p-2 text-sm">
-          {content}
-        </DraggableCard>
+    <li
+      ref={liRef}
+      data-card-id={card.id}
+      tabIndex={-1}
+      className={cn("min-w-0 outline-none", ranked && "flex items-start gap-2")}
+    >
+      {ranked ? (
+        <>
+          <RankMark rank={index + 1} decorative className="mt-2" />
+          <div className="min-w-0 flex-1">{box}</div>
+        </>
       ) : (
-        <div className="rounded-md border border-border bg-bg p-2 text-sm">{content(null)}</div>
+        box
       )}
     </li>
   );

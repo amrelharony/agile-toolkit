@@ -33,6 +33,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ListOrdered, Scale } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Meter } from "@/components/ink/meter";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { SectionCard } from "@/components/shared/section-card";
@@ -59,6 +60,7 @@ import {
 import { useTableName } from "../use-table-name";
 import { DISAGREE_SPREAD, analyseOrder, orderVerdict } from "../verdict";
 import { OrderList } from "./order-list";
+import { PlacesKey, PlacesRuler } from "./places-ruler";
 
 /** "Score with" links for an item no method scored: the methods the hub holds. */
 const SCORE_WITH = FRAMEWORKS.filter((f) =>
@@ -209,7 +211,17 @@ export function DecideOrder({
       header: "Item",
       primary: true,
       cell: (p) => (
-        <span className="block min-w-40 [overflow-wrap:anywhere]">{nameOf(p.row.itemId)}</span>
+        <>
+          <span className="block min-w-40 [overflow-wrap:anywhere]">{nameOf(p.row.itemId)}</span>
+          {/* On the lines Agreement counts with: 1 minus the share of the list it is ahead of. */}
+          <PlacesRuler
+            className="-mx-2 @[40rem]:max-w-60"
+            places={analysis.used.flatMap((r) => {
+              const ahead = r.normalized.get(p.row.itemId);
+              return ahead === undefined ? [] : [1 - ahead];
+            })}
+          />
+        </>
       ),
       sortValue: (p) => nameOf(p.row.itemId).toLowerCase(),
     },
@@ -231,7 +243,10 @@ export function DecideOrder({
         return s === null ? (
           <span className="text-sub">—</span>
         ) : (
-          <span className="font-data">{s}</span>
+          <div className="inline-flex w-12 flex-col items-stretch gap-1">
+            <span className="font-data">{s}</span>
+            <Meter small value={s} />
+          </div>
         );
       },
       sortValue: (p) => p.row.borda,
@@ -356,6 +371,7 @@ export function DecideOrder({
               only one scored it, so there is nothing to compare yet.
               {skippedText.length > 0 && ` Left out: ${listText(skippedText)}.`}
             </p>
+            {scoredPlaces.length > 0 && <PlacesKey />}
             {analysis.used.length === 0 ? (
               <p className="text-sm text-sub">Pick at least one method to see a consensus.</p>
             ) : scoredPlaces.length > 0 ? (

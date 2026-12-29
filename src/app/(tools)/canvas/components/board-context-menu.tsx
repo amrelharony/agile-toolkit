@@ -16,6 +16,7 @@ import {
   Vote,
   type LucideIcon,
 } from "lucide-react";
+import { Sticker } from "@/components/ink/sticker";
 import { STAMPS } from "@/lib/whiteboard/stamps";
 import {
   DropdownMenu,
@@ -355,7 +356,7 @@ export function BoardContextMenu({
                         className="flex-1 justify-center px-1 text-base pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                         onSelect={() => actions.react(emoji)}
                       >
-                        <span aria-hidden="true">{emoji}</span>
+                        <Sticker emoji={emoji} className="h-6 w-6" />
                       </DropdownMenuItem>
                     ))}
                   </div>

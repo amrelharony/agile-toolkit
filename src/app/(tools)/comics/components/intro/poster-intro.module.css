@@ -5,6 +5,7 @@
  *   0.00–0.42  the page inks in, corner to corner
  *   0.16–0.56  "Episode N" pops onto the page's top edge
  *   0.30–0.76  the title rises (no art: its big window inks in, 0.32–0.92)
+ *   0.34–0.62  two strips of tape stick the page to its wall
  *   0.50–1.54  up to four windows ink in, one after another, and settle
  *   0.70–1.32  Amr comes up at the page's corner and waves
  *   1.54–2.42  stillness, to read
@@ -76,10 +77,58 @@
   gap: clamp(0.5rem, 2.4vmin, 1.25rem);
   padding: calc(var(--pad) + 0.95em) var(--pad) var(--pad);
   background-color: var(--card);
-  border: clamp(3px, 0.7vmin, 5px) solid var(--border);
-  border-radius: var(--panel-radius);
-  box-shadow: var(--shadow-4);
+  border: clamp(3px, 0.7vmin, 5px) solid var(--text);
+  border-radius: 9px 6px 12px 7px / 7px 11px 6px 9px;
   animation: ink 0.42s cubic-bezier(0.65, 0, 0.35, 1) 0s both;
+}
+
+/* The next poster in the pile, showing under this one. It stays inside the
+   narrowest phone's gutter. */
+.under {
+  position: absolute;
+  inset: 0;
+  translate: 0.5rem 0.5rem;
+  rotate: 0.3deg;
+  background-color: var(--surface-deep);
+  border: 2px solid var(--sub);
+  border-radius: 7px 10px 6px 9px / 9px 6px 11px 7px;
+  animation: ink 0.42s cubic-bezier(0.65, 0, 0.35, 1) 0s both;
+}
+
+/* Tape across two corners, the ones the caption and Amr leave free. */
+.tape {
+  position: absolute;
+  z-index: 1;
+  width: clamp(2.75rem, 13vmin, 4.5rem);
+  height: clamp(0.9rem, 4vmin, 1.375rem);
+  background-color: var(--pigment-accent);
+  clip-path: polygon(
+    0 12%,
+    3% 0,
+    97% 0,
+    100% 16%,
+    97% 34%,
+    100% 52%,
+    97% 72%,
+    100% 90%,
+    96% 100%,
+    3% 100%,
+    0 84%,
+    3% 64%,
+    0 46%,
+    3% 28%
+  );
+  animation: stick 0.28s cubic-bezier(0.22, 1, 0.36, 1) 0.34s both;
+}
+.tapeTop {
+  top: -0.25rem;
+  right: -0.75rem;
+  rotate: 38deg;
+}
+.tapeFoot {
+  bottom: -0.25rem;
+  left: -0.75rem;
+  rotate: 36deg;
 }
 
 /* "Episode N": a caption box pinned across the page's top edge. Above the page,
@@ -91,15 +140,16 @@
   left: clamp(0.75rem, 4vmin, 1.75rem);
   translate: 0 -50%;
   transform-origin: 15% 100%;
-  padding: 0.3em 0.7em;
+  padding: 0.35em 0.8em 0.35em 0.65em;
   line-height: 1.15;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   white-space: nowrap;
-  background-color: var(--card);
-  border: var(--panel-w) solid var(--border);
-  border-radius: var(--panel-radius);
-  box-shadow: var(--shadow-2);
+  background-color: var(--surface-deep);
+  border: 2px solid var(--text);
+  /* The habit's printed colour, down the caption's edge. */
+  border-left: 0.6em solid var(--habit, var(--pigment-accent));
+  border-radius: var(--caption-radius);
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
   animation: pop 0.4s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
 }
 
@@ -308,6 +358,18 @@
   100% {
     opacity: 1;
     transform: scale(1) rotate(-2.5deg);
+  }
+}
+
+/* Pressed down from just above the paper. See-through, as tape is. */
+@keyframes stick {
+  from {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+  to {
+    opacity: 0.8;
+    transform: none;
   }
 }
 

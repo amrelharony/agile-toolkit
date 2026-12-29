@@ -11,6 +11,7 @@ import { useCanvasStore } from "../use-canvas-store";
 import { useBoardViewApi } from "../hooks/use-canvas-shortcuts";
 import { BOARD_Z } from "../lib/layers";
 import { contentRects } from "../lib/selection-box";
+import { BOARD_PAPER, DOCK_CORNERS } from "./bar-parts";
 import { useBoardPortal } from "./board-portal-host";
 
 /** How long the zoom stays up after it last changed, ms. */
@@ -18,8 +19,7 @@ export const ZOOM_CHIP_MS = 1800;
 /** How long the board rests before it's checked for anything in view, ms. */
 const REST_MS = 250;
 
-const CHIP =
-  "pointer-events-auto inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-surface/95 px-3 text-sm text-text shadow-lg backdrop-blur-sm hover:bg-surface-deep";
+const CHIP = `pointer-events-auto inline-flex h-11 items-center justify-center gap-2 px-3 text-sm text-text ${DOCK_CORNERS} ${BOARD_PAPER} hover:bg-surface-deep`;
 
 /** A 44 px row of the zoom menu. */
 function ZoomRow({

@@ -23,6 +23,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PlaneTakeoff, Plus } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ProductGoalLine, useActiveProductGoal } from "@/components/product-goal/product-goal-line";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -45,6 +46,7 @@ import { useToday } from "@/hooks/use-today";
 import { useProductGoalPrefs } from "@/app/(tools)/product-goal/store";
 import { generateKickoffPrompts } from "@/lib/ai-prompts/kickoff";
 import { KICKOFF_ACTIONS } from "@/lib/history/event-actions";
+import { FORMAT_ART } from "@/lib/ink/drawings/options/kickoff";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import {
   KICKOFF_TOO_BIG,
@@ -68,6 +70,7 @@ import type { KickoffHandle, KickoffWrite } from "./kickoff-handle";
 import { KickoffView } from "./kickoff-view";
 import { kickoffToMarkdown } from "./markdown";
 import { StartKickoff, type StartDraft, type StartValues } from "./start-form";
+import { ListBeside } from "@/components/shared/list-beside";
 
 const TOOL_ID = "kickoff";
 const NONE: readonly unknown[] = [];
@@ -342,7 +345,7 @@ export function KickoffClient() {
               {startCard}
             </>
           ) : (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+            <ListBeside>
               <nav aria-label="Kickoffs" className="space-y-2">
                 <ul className="space-y-1.5">
                   {kickoffs.map((k) => {
@@ -359,17 +362,29 @@ export function KickoffClient() {
                             })
                           }
                           className={cn(
-                            "w-full rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                            "flex w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                             current
                               ? "border-accent bg-accent/10"
                               : "border-border bg-card hover:border-accent/40"
                           )}
                         >
-                          <span className="block break-words text-sm font-medium text-text">
-                            {k.title || formatOf(k).name}
-                          </span>
-                          <span className="block text-xs text-sub">
-                            {formatOf(k).name} · {k.status === "agreed" ? "Agreed" : "Draft"}
+                          <InkArt
+                            drawing={FORMAT_ART[k.format]}
+                            still
+                            className="ink-slot h-9 w-9 shrink-0"
+                          />
+                          <span className="block min-w-0 flex-1">
+                            <span className="block break-words text-sm font-medium text-text">
+                              {k.title || formatOf(k).name}
+                            </span>
+                            <span className="block text-xs text-sub">
+                              {formatOf(k).name} ·{" "}
+                              {k.status === "agreed" ? (
+                                <span className="ink-stamp text-success">Agreed</span>
+                              ) : (
+                                "Draft"
+                              )}
+                            </span>
                           </span>
                         </button>
                       </li>
@@ -426,7 +441,7 @@ export function KickoffClient() {
                   </section>
                 )}
               </div>
-            </div>
+            </ListBeside>
           )}
 
           <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">

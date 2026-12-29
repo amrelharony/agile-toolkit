@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "@/components/motion/transition-link";
-import { Check, ChevronDown, CircleMinus, Pencil, Trash2 } from "lucide-react";
+import { ChevronDown, CircleMinus, Pencil, Trash2 } from "lucide-react";
+import { InkTick } from "@/components/ink/ink-tick";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { Input } from "@/components/ui/input";
 import { IconButton } from "@/components/ui/icon-button";
 import { SourceLink } from "@/components/handoff/source-link";
@@ -87,7 +89,9 @@ function PointsCell({
       aria-invalid={error ? true : undefined}
       aria-describedby={error ? errorId : undefined}
       className={cn(
-        "w-14 shrink-0 px-2 text-right sm:w-20 sm:px-3 md:pointer-coarse:h-11",
+        // Its estimate card: the number in the middle, a pen's outline round it. A mouse's
+        // browser keeps room for the field's arrows after the number: as much stands before it.
+        "w-14 shrink-0 rounded-[0.5rem] border-[1.5px] border-text/70 px-2 text-center font-data font-semibold sm:w-20 sm:px-3 pointer-fine:sm:pl-5 pointer-fine:sm:pr-1 md:pointer-coarse:h-11",
         className
       )}
       value={draft}
@@ -114,7 +118,7 @@ function ReadinessBadge({ story }: { story: Story }) {
   if (isReady(story)) {
     return (
       <span className="inline-flex items-center gap-0.5 rounded border border-success/40 bg-success/10 px-1.5 text-xs text-text">
-        <Check className="h-3 w-3 text-success" aria-hidden="true" />
+        <InkTick still className="h-3.5 w-3.5" />
         Ready
       </span>
     );
@@ -139,7 +143,7 @@ function ReadinessBadge({ story }: { story: Story }) {
  * targets meet and never overlap.
  */
 const ROW_ACTION =
-  "h-7 w-7 shrink-0 pointer-coarse:-mr-2 pointer-coarse:-mt-2 pointer-coarse:ml-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 md:pointer-coarse:min-h-11 md:pointer-coarse:min-w-11";
+  "-mt-1 h-7 w-7 shrink-0 pointer-coarse:-mr-2 pointer-coarse:-mt-2 pointer-coarse:ml-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 md:pointer-coarse:min-h-11 md:pointer-coarse:min-w-11";
 
 /**
  * One story: tick in or out of the sprint, its title (edit in place), what
@@ -201,9 +205,17 @@ function StoryRow({
   const done = checked && story.status === "done";
   const blocked = !checked && cantAdd !== undefined;
   const locked = done || blocked;
-  const meta: string[] = [];
+  const meta: ReactNode[] = [];
   if (showStatus) meta.push(STATUS_LABEL[story.status] ?? story.status);
-  if (story.owner?.trim()) meta.push(story.owner.trim());
+  const owner = story.owner?.trim();
+  if (owner) {
+    meta.push(
+      <span className="inline-flex min-w-0 max-w-full items-center gap-1">
+        <PersonBadge name={owner} className="h-7 w-7" />
+        <span className="min-w-0 break-words [overflow-wrap:anywhere]">{owner}</span>
+      </span>
+    );
+  }
   if (showPriority) {
     // The backlog's decided order (the Prioritizer's Decide order) comes
     // first, so a row's place reads right even when its score is lower.
@@ -229,7 +241,10 @@ function StoryRow({
   const titleCell = cn("max-sm:col-start-2 max-sm:row-start-1", hasMeta && "max-sm:col-end-4");
 
   return (
-    <li className="px-3 py-2">
+    // In the sprint: a slip lifted off the page. Still outside: the page's own paper.
+    <li
+      className={cn("px-3 py-2", checked ? "ink-box" : "rounded-md border border-border bg-card")}
+    >
       <div className="flex items-start gap-3 max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:gap-y-1">
         {/* The box is the step's main action, so on a touch screen its label
             pads it out to a 44 px target. The negative margins give most of
@@ -276,7 +291,7 @@ function StoryRow({
                 ref={edit.triggerRef}
                 label={`Edit ${story.title}`}
                 icon={<Pencil className="h-3.5 w-3.5" />}
-                className="h-7 w-7 shrink-0 text-sub hover:text-text pointer-coarse:-mx-2 pointer-coarse:-mt-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11 md:pointer-coarse:min-h-11 md:pointer-coarse:min-w-11"
+                className="-mt-1 h-7 w-7 shrink-0 text-sub hover:text-text pointer-coarse:-mx-2 pointer-coarse:-mt-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11 md:pointer-coarse:min-h-11 md:pointer-coarse:min-w-11"
                 onClick={edit.start}
               />
               {removal === "delete" && onDelete && (
@@ -426,11 +441,7 @@ export function StoryList({
   cantAdd?: string;
 }) {
   return (
-    <ul
-      aria-label={label}
-      data-story-list={listKey}
-      className="divide-y divide-border rounded-lg border border-border"
-    >
+    <ul aria-label={label} data-story-list={listKey} className="space-y-2">
       {stories.map((story, index) => (
         <StoryRow
           key={story.id}

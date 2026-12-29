@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import { nanoid } from "nanoid";
-import { Check, ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ChosenTick } from "@/components/ink/choice-picture";
+import { InkArt } from "@/components/ink/ink-art";
+import { InkCircle, StepLink } from "@/components/ink/ink-circle";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -25,6 +28,7 @@ import {
   type WorkflowBoard,
   BOARD_NAME,
 } from "@/lib/kanban/workflow";
+import { STEP_ART } from "@/lib/ink/drawings/options/kanban";
 import { STATIK_CREDIT, STATIK_STEPS, statikProgress } from "@/lib/kanban/statik";
 import { boardWindowDays } from "@/lib/kanban/flow";
 import { lastDaysText } from "@/lib/flow/cycle";
@@ -95,40 +99,67 @@ export function StatikSteps({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 @container">
       <p className="text-sm text-sub">
         <span className="font-medium text-text">
           {progress.done} of {progress.total}
         </span>{" "}
         steps written. Work through them together, then write the policies on the Definition tab.
       </p>
-      <ol className="flex flex-wrap gap-1.5" aria-label="STATIK steps">
-        {STATIK_STEPS.map((s, i) => (
-          <li key={s.id}>
-            <Button
-              type="button"
-              size="sm"
-              variant={i === at ? "default" : "outline"}
-              aria-current={i === at ? "step" : undefined}
-              onClick={() => go(i)}
-              className="min-touch-coarse h-8 gap-1 px-2.5 text-xs"
-            >
-              {progress.steps[i] && <Check aria-hidden="true" />}
-              {s.n}
-              <span className="sr-only">
-                : {s.title}
-                {progress.steps[i] ? " (written)" : ""}
-              </span>
-            </Button>
-          </li>
-        ))}
+      {/* Seven stops of 44 px don't fit across a phone: there the trail takes two rows. */}
+      <ol
+        className="grid max-w-2xl grid-cols-4 items-center gap-y-1 @md:flex"
+        aria-label="STATIK steps"
+      >
+        {STATIK_STEPS.map((s, i) => {
+          const written = progress.steps[i];
+          const here = i === at;
+          return (
+            <li key={s.id} className="flex min-w-0 flex-1 items-center last:flex-none">
+              <button
+                type="button"
+                aria-current={here ? "step" : undefined}
+                onClick={() => go(i)}
+                className={cn(
+                  "min-touch-coarse relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                  here ? "border-accent bg-accent/15" : "border-transparent hover:border-border"
+                )}
+              >
+                <InkCircle
+                  seed={s.n}
+                  paint={written ? "success" : here ? "tool" : undefined}
+                  tone={written || here ? "ink" : "sub"}
+                  className={cn("h-8 w-8 font-data", !written && !here && "text-sub")}
+                >
+                  {s.n}
+                </InkCircle>
+                {written && <ChosenTick className="absolute right-0 top-0 h-4 w-4" />}
+                <span className="sr-only">
+                  : {s.title}
+                  {written ? " (written)" : ""}
+                </span>
+              </button>
+              {i < STATIK_STEPS.length - 1 && <StepLink done={written} className="min-w-0" />}
+            </li>
+          );
+        })}
       </ol>
 
       <section aria-labelledby={`statik-${step.id}`} className="space-y-3">
-        <h3 id={`statik-${step.id}`} className="text-sm font-semibold text-text">
-          Step {step.n} of {progress.total}: {step.title}
-        </h3>
-        <p className="text-sm text-sub">{step.ask}</p>
+        <div className="flex items-center gap-3">
+          <InkArt
+            drawing={STEP_ART[step.id]}
+            still
+            rich
+            className="h-12 w-12 shrink-0 sm:h-14 sm:w-14"
+          />
+          <div className="min-w-0 space-y-1">
+            <h3 id={`statik-${step.id}`} className="text-sm font-semibold text-text">
+              Step {step.n} of {progress.total}: {step.title}
+            </h3>
+            <p className="text-sm text-sub">{step.ask}</p>
+          </div>
+        </div>
         {step.id === "capability" && <Delivered board={board} items={items} />}
         {step.fields.map((f) => (
           <NoteField

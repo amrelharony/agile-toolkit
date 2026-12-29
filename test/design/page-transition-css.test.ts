@@ -159,7 +159,10 @@ describe("the frame's group", () => {
   });
 
   it("matches the .panel rule the cards and headers use", () => {
-    const panel = rules().filter((r) => r.selectors.includes(".panel"));
+    // The sheet has its own one, further down: an outline without a shadow.
+    const onPaper = (r: Rule) =>
+      r.parent?.type === "atrule" && (r.parent as AtRule).params === "print";
+    const panel = rules().filter((r) => r.selectors.includes(".panel") && !onPaper(r));
     expect(panel).toHaveLength(1);
     const decls: Record<string, string> = {};
     panel[0].walkDecls((d) => {

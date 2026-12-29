@@ -5,6 +5,7 @@ import type { LucideIcon } from "lucide-react";
 import dynamic from "next/dynamic";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { HeadingIcon } from "@/components/ink/heading-icon";
 import { ChartDataTable, ChartTableToggle } from "@/components/shared/chart-data-table";
 import { part } from "@/components/shared/page-part";
 import type { ChartTable } from "@/lib/charts/chart-text";
@@ -236,7 +237,9 @@ export function ChartCard({
               at 768 px the three buttons still left "Burndow…". From lg up
               the row is unchanged. */}
           <CardTitle className="text-sm flex items-center gap-2 min-w-0 flex-1 max-lg:flex-wrap max-lg:basis-auto">
-            {Icon && <Icon className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />}
+            {Icon && (
+              <HeadingIcon icon={Icon} seed={typeof title === "string" ? title : undefined} />
+            )}
             <span
               id={alt.titleId}
               className={cn(
@@ -244,7 +247,7 @@ export function ChartCard({
                 // A wrapping row breaks between items: capped at the room
                 // beside the icon, a long title wraps there instead of
                 // dropping below it and leaving the icon on its own.
-                Icon && "max-lg:max-w-[calc(100%-1.5rem)]"
+                Icon && "max-lg:max-w-[calc(100%-1.75rem)]"
               )}
             >
               {title}

@@ -20,10 +20,10 @@ import { ChartSketch } from "./chart-sketch";
  *     {({ BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer }) => (
  *       <ResponsiveContainer>
  *         <BarChart data={data}>
- *           <XAxis dataKey="name" />
- *           <YAxis />
- *           <Tooltip />
- *           <Bar dataKey="value" fill="#8884d8" />
+ *           <XAxis {...baseAxis} dataKey="name" />
+ *           <YAxis {...valueAxis} />
+ *           <Tooltip contentStyle={chartTheme.tooltipStyle} />
+ *           <Bar {...columnMark} dataKey="value" fill={chartTheme.colors.cyan} />
  *         </BarChart>
  *       </ResponsiveContainer>
  *     )}

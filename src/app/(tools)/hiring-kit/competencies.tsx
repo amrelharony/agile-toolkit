@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { MessageSquarePlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
@@ -25,6 +26,7 @@ import { HIRING_KIT_ACTIONS } from "@/lib/history/event-actions";
 import type { HiringCompetency, HiringPlan, HiringQuestion } from "@/lib/stores/workspace-types";
 import { CompetencyForm, WEIGHT_OPTIONS } from "./competency-form";
 import { FlagList } from "./flag-list";
+import { KIND_ART, STRONG_ANSWER, WEAK_ANSWER, Weights } from "./hiring-art";
 import type { HiringHandle } from "./hiring-handle";
 import { QuestionForm } from "./question-form";
 import { GapChips } from "./gap-chips";
@@ -230,14 +232,15 @@ function CompetencyCard({
 
   return (
     <li className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3">
-      <div className="flex flex-wrap items-start gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <h4
           tabIndex={-1}
           data-competency-heading={c.id}
-          className="min-w-0 flex-1 basis-40 font-medium text-text"
+          className={`min-w-0 flex-1 font-medium text-text ${locked ? "basis-32" : "basis-40"}`}
         >
           {c.name}
         </h4>
+        <Weights count={c.weight} />
         {locked ? (
           <span className="text-xs text-sub">Weight {c.weight} of 3</span>
         ) : (
@@ -277,17 +280,21 @@ function CompetencyCard({
       </div>
       {c.why && <p className="text-sm text-sub">{c.why}</p>}
       {(c.low || c.high) && (
-        <dl className="grid gap-2 text-sm sm:grid-cols-2">
+        <dl className="grid gap-x-3 gap-y-2 text-sm sm:grid-cols-2">
           {c.low && (
             <div className="min-w-0">
-              <dt className="text-xs font-semibold text-sub">Weak answer</dt>
-              <dd className="text-text">{c.low}</dd>
+              <dt className="mb-1 text-xs font-semibold text-sub">Weak answer</dt>
+              <dd className={WEAK_ANSWER} data-tail="left">
+                {c.low}
+              </dd>
             </div>
           )}
           {c.high && (
             <div className="min-w-0">
-              <dt className="text-xs font-semibold text-sub">Strong answer</dt>
-              <dd className="text-text">{c.high}</dd>
+              <dt className="mb-1 text-xs font-semibold text-sub">Strong answer</dt>
+              <dd className={STRONG_ANSWER} data-tail="right">
+                {c.high}
+              </dd>
             </div>
           )}
         </dl>
@@ -402,11 +409,14 @@ function QuestionItem({
   };
 
   return (
-    <li className="min-w-0 space-y-1.5 rounded-md border border-border bg-surface p-2.5">
-      <div className="flex items-start gap-2">
-        <span className="shrink-0 text-xs font-semibold tabular-nums text-sub">{number}.</span>
-        <p className="min-w-0 flex-1 text-sm text-text">{q.text}</p>
-        <span className="flex shrink-0 items-center">
+    <li className="ink-box min-w-0 space-y-1.5 p-2.5 pt-0">
+      {/* An index card: its number on a tab at the top, a ruled line under the question. */}
+      <div className="flex items-start gap-2 border-b border-border pb-1.5">
+        <span className="min-w-7 shrink-0 rounded-b-md border border-t-0 border-text bg-accent/15 px-1.5 pb-1 pt-2 text-center text-xs font-semibold tabular-nums text-text">
+          {number}.
+        </span>
+        <p className="min-w-0 flex-1 pt-2.5 text-sm text-text">{q.text}</p>
+        <span className="flex shrink-0 items-center pt-1">
           <IconButton
             ref={editRef}
             data-question-edit={q.id}
@@ -423,15 +433,18 @@ function QuestionItem({
           )}
         </span>
       </div>
-      <p className="text-xs text-sub">
-        {HIRING_KIND_LABEL[q.kind]}
-        {q.bankId ? " · from the bank" : ""}
-      </p>
+      <div className="flex items-center gap-2">
+        <InkArt drawing={KIND_ART[q.kind]} still className="h-6 w-6 shrink-0" />
+        <p className="text-xs text-sub">
+          {HIRING_KIND_LABEL[q.kind]}
+          {q.bankId ? " · from the bank" : ""}
+        </p>
+      </div>
       <FlagList flags={flags} text={q.text} />
       {q.lookFor.length > 0 && (
         <div className="min-w-0 text-xs">
           <p className="font-semibold text-sub">Listen for</p>
-          <ul className="list-disc space-y-0.5 pl-4 text-text">
+          <ul className="ink-points space-y-0.5 text-text">
             {q.lookFor.map((l, i) => (
               <li key={i}>{l}</li>
             ))}
@@ -441,7 +454,7 @@ function QuestionItem({
       {(q.followUps ?? []).length > 0 && (
         <div className="min-w-0 text-xs">
           <p className="font-semibold text-sub">Follow-ups</p>
-          <ul className="list-disc space-y-0.5 pl-4 text-text">
+          <ul className="ink-points space-y-0.5 text-text">
             {(q.followUps ?? []).map((f, i) => (
               <li key={i}>{f}</li>
             ))}

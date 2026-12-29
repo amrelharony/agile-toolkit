@@ -61,10 +61,9 @@ export function goalClosedLine(goal: ProductGoal): string | null {
   return null;
 }
 
-/** A path as one line: "Busy parents → Skip a week → Pause instead of cancel". */
-export function pathLine(map: StrategyMap, p: ImpactPath): string {
+/** A path's stops, in order: who, how, what. A path that isn't finished has fewer. */
+export function pathStops(p: ImpactPath): { node: StrategyMapNode; title: string }[] {
   return [p.actor, p.impact, p.deliverable]
     .filter((n): n is StrategyMapNode => Boolean(n))
-    .map((n) => nodeTitle(n, map.format))
-    .join(" → ");
+    .map((node) => ({ node, title: nodeTitle(node, "impact-map") }));
 }

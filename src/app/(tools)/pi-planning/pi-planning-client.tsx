@@ -24,6 +24,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
+import { Meter } from "@/components/ink/meter";
 import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -58,7 +59,7 @@ import {
 } from "../dependency-map/link";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import { useToday } from "@/hooks/use-today";
-import { TeamCard, type BoardActions, type Editing } from "./board";
+import { ProgramBoard, type BoardActions, type Editing } from "./board";
 import {
   boardHeir,
   itemRef,
@@ -732,7 +733,22 @@ export function PiPlanningClient() {
           <StatCard
             variant="compact"
             label="Feature points"
-            value={planned}
+            value={
+              capacity > 0 && noVelocity === 0 ? (
+                <>
+                  {planned}
+                  <Meter
+                    className="mt-1"
+                    small
+                    value={planned}
+                    max={capacity}
+                    fill={planned > capacity ? "bg-danger" : undefined}
+                  />
+                </>
+              ) : (
+                planned
+              )
+            }
             hint={
               withVelocity.length === 0
                 ? "no velocity set"
@@ -785,7 +801,7 @@ export function PiPlanningClient() {
             {(state.history ?? []).length > 0 && (
               <SectionCard title="Predictability" icon={BarChart3}>
                 <div className="space-y-2">
-                  <ClosedPis history={state.history ?? []} update={update} />
+                  <ClosedPis history={state.history ?? []} band={state.band} update={update} />
                 </div>
               </SectionCard>
             )}
@@ -853,20 +869,16 @@ export function PiPlanningClient() {
                     )}
                   </CalloutAlert>
                 )}
-                {state.teams.map((team) => (
-                  <TeamCard
-                    key={team.id}
-                    team={team}
-                    state={state}
-                    views={views}
-                    today={today}
-                    editing={editing}
-                    setEditing={setEditing}
-                    onClose={closeEditor}
-                    refFor={refFor}
-                    actions={actions}
-                  />
-                ))}
+                <ProgramBoard
+                  state={state}
+                  views={views}
+                  today={today}
+                  editing={editing}
+                  setEditing={setEditing}
+                  onClose={closeEditor}
+                  refFor={refFor}
+                  actions={actions}
+                />
               </div>
             </SectionCard>
 

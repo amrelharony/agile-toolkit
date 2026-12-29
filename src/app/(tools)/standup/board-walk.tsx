@@ -16,6 +16,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
+import { notePaper } from "@/components/boards/board-art";
+import { Barrier } from "@/components/ink/barrier";
+import { StepMark, type StepState } from "@/components/ink/ink-circle";
+import { MiniDial } from "@/components/ink/mini-dial";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
@@ -30,6 +34,7 @@ import type { StandupEntry, Story, StoryStatus } from "@/lib/stores/workspace-ty
 import { cn } from "@/lib/utils";
 import { EXAMPLE_SPRINT_NAME } from "./example";
 import { byFocusKey, focusSoon } from "./focus";
+import { LaneRule, MemberBadge, PartMark } from "./marks";
 import { personKey, shortDay } from "./model";
 import { AwayButton, AwayList, TeamLink, focusAfterAway, focusAfterBack } from "./people";
 import {
@@ -46,6 +51,7 @@ import {
   takeTurn,
   turnClock,
   turnRemaining,
+  turnShare,
   turnState,
   useStandupWalk,
   withDockState,
@@ -91,6 +97,46 @@ const CHIP: Record<TurnState, { label: string; className: string }> = {
   waiting: { label: "Yet to speak", className: "border-border bg-card text-sub" },
 };
 
+/** Where each person's turn is on the trail down the speaking order. */
+const STEP: Record<TurnState, StepState> = {
+  speaking: "now",
+  spoke: "done",
+  skipped: "next",
+  waiting: "next",
+};
+
+/** One story on the speaker's board: ticked once it's done, a barrier where it's blocked. */
+function StorySlip({ story }: { story: Story }) {
+  const done = story.status === "done";
+  const blocked = Boolean(story.blocked) && !done;
+  return (
+    <li
+      className={cn(
+        "ink-note flow-root min-w-0 break-words px-2 py-1.5 text-xs text-text",
+        blocked && "border-l-[5px] border-l-danger"
+      )}
+      style={notePaper(done ? "success" : undefined)}
+    >
+      {/* The title runs on under its mark: beside one, a narrow lane broke "acceptance" in two. */}
+      {done && (
+        <span className="float-left mr-1">
+          <PartMark part="done" />
+        </span>
+      )}
+      {blocked && (
+        <span className="float-left -mt-0.5 mr-1.5 hidden @xl:block">
+          <Barrier level={3} className="h-6 w-6" />
+        </span>
+      )}
+      {story.title}
+      {typeof story.points === "number" && (
+        <span className="whitespace-nowrap font-data text-sub"> · {story.points} pt</span>
+      )}
+      {blocked && <span className="whitespace-nowrap text-danger"> · blocked</span>}
+    </li>
+  );
+}
+
 function PersonBoardView({ name, board }: { name: string; board: PersonBoard | null }) {
   if (!board) {
     return (
@@ -117,37 +163,39 @@ function PersonBoardView({ name, board }: { name: string; board: PersonBoard | n
   }
   const blocked = board.stories.filter((s) => s.blocked && s.status !== "done").length;
   return (
-    <div className="space-y-2">
+    <div className="@container space-y-2">
       <p className="text-xs text-sub">
         {name}&apos;s stories on {board.sprintName}
         {blocked > 0 && <span className="text-danger">, {blocked} blocked</span>}
       </p>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {COLUMNS.map((col) => {
+      {/* One sheet, ruled into the board's four lanes. */}
+      <div className="ink-box grid grid-cols-2 @md:grid-cols-4">
+        {COLUMNS.map((col, i) => {
           const list = board.stories.filter((s) => col.statuses.includes(s.status));
           return (
             <section
               key={col.label}
               aria-label={`${col.label}: ${list.length}`}
-              className="min-w-0 rounded-md border border-border bg-surface-deep p-2"
+              className="min-w-0 border-border p-2 pb-3 [&:nth-child(even)]:border-l [&:nth-child(n+3)]:border-t @md:[&:nth-child(3)]:border-l @md:[&:nth-child(n+3)]:border-t-0"
             >
-              <div className="mb-1 flex items-center justify-between gap-1 text-xs font-medium text-sub">
+              <div className="relative mb-2.5 flex items-center justify-between gap-1 pb-1.5 text-xs font-medium text-sub">
                 {col.label}
                 <span className="font-data">{list.length}</span>
+                <LaneRule seed={i} />
               </div>
-              <ul className="space-y-1">
-                {list.map((s) => (
-                  <li key={s.id} className="break-words text-xs text-text">
-                    {s.title}
-                    {typeof s.points === "number" && (
-                      <span className="font-data text-sub"> · {s.points} pt</span>
-                    )}
-                    {s.blocked && s.status !== "done" && (
-                      <span className="text-danger"> · blocked</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              {list.length > 0 ? (
+                <ul className="space-y-2">
+                  {list.map((s) => (
+                    <StorySlip key={s.id} story={s} />
+                  ))}
+                </ul>
+              ) : (
+                <span
+                  className="block h-8 rounded-[3px_5px_4px_6px] border-[1.5px] border-dashed border-border"
+                  aria-hidden="true"
+                  data-empty-lane=""
+                />
+              )}
             </section>
           );
         })}
@@ -346,6 +394,9 @@ export function BoardWalk({
   const lastPlan = current ? previousEntry(entries, current, today) : undefined;
   const spokenInOrder = walk ? order.filter((n) => walk.spoken.includes(personKey(n))).length : 0;
   const clockTone = remaining <= 0 ? "text-danger" : remaining <= 15 ? "text-warning" : "text-text";
+  // The dial turns when its digits do.
+  const clockFill =
+    remaining <= 0 ? "var(--danger)" : remaining <= 15 ? "var(--warning)" : "var(--accent)";
 
   return (
     <SectionCard
@@ -430,24 +481,36 @@ export function BoardWalk({
         </div>
       ) : current ? (
         <div className="space-y-3 rounded-lg border border-accent/30 bg-accent/5 p-3 sm:p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs uppercase tracking-wider text-sub">
-                Speaking now · turn {Math.min(order.length, spokenInOrder + 1)} of {order.length}
-              </p>
-              <p className="break-words font-display text-lg text-text">{current}</p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3 max-sm:gap-2">
+              <MemberBadge name={current} className="h-12 w-12 text-base max-sm:h-10 max-sm:w-10" />
+              <div className="min-w-0">
+                <p className="text-balance text-xs uppercase tracking-wider text-sub">
+                  Speaking now · turn {Math.min(order.length, spokenInOrder + 1)} of {order.length}
+                </p>
+                <p className="break-words font-display text-lg text-text">{current}</p>
+              </div>
             </div>
-            <span
-              role="timer"
-              aria-label={
-                remaining > 0
-                  ? `${turnClock(remaining)} left`
-                  : `Time's up, ${turnClock(-remaining)} over`
-              }
-              className={cn("font-data text-2xl tabular-nums", clockTone)}
-            >
-              {turnClock(remaining)}
-            </span>
+            <div className="flex items-center gap-2">
+              <MiniDial
+                left={turnShare(walk, remaining)}
+                over={remaining <= 0}
+                paused={!running}
+                color={clockFill}
+                className="h-11 w-11"
+              />
+              <span
+                role="timer"
+                aria-label={
+                  remaining > 0
+                    ? `${turnClock(remaining)} left`
+                    : `Time's up, ${turnClock(-remaining)} over`
+                }
+                className={cn("font-data text-2xl tabular-nums", clockTone)}
+              >
+                {turnClock(remaining)}
+              </span>
+            </div>
           </div>
           {lastPlan && lastPlan.today.trim() && (
             <p className="break-words text-sm text-sub">
@@ -537,7 +600,7 @@ export function BoardWalk({
         </div>
       )}
       {order.length > 0 && (
-        <ol aria-label="Speaking order" className="space-y-1.5">
+        <ol aria-label="Speaking order" className="@container space-y-1.5">
           {order.map((name, i) => {
             const state = turnState(walk, name);
             const posted = Boolean(entryFor(entries, name, today));
@@ -545,20 +608,35 @@ export function BoardWalk({
               <li
                 key={name}
                 className={cn(
-                  "flex min-w-0 items-center gap-x-2 rounded-md border px-3 py-1",
-                  // Beside the walk's chip and buttons a phone has room for two
-                  // letters of a name, so there the name has the first line.
-                  walk && "max-sm:flex-wrap max-sm:pt-2",
+                  "relative flex min-w-0 items-center gap-x-2 rounded-md border px-3 py-1 @md:ml-10",
+                  // Beside the walk's chip and buttons a narrow list, on a phone or next
+                  // to the form, has room for two letters of a name: there the name has
+                  // the first line.
+                  walk &&
+                    "flex-wrap gap-x-1.5 px-2 pt-2 @md:flex-nowrap @md:gap-x-2 @md:px-3 @md:pt-1",
                   state === "speaking" ? "border-accent/40 bg-accent/10" : "border-border bg-card"
                 )}
               >
-                <span className="w-5 shrink-0 font-data text-xs text-sub" aria-hidden="true">
-                  {i + 1}
+                {/* The trail of turns runs down outside the rows where the list has room for it. */}
+                <span className="flex shrink-0 @md:absolute @md:-left-10 @md:top-1/2 @md:-translate-y-1/2">
+                  <StepMark state={walk ? STEP[state] : "next"} seed={i} decorative>
+                    {i + 1}
+                  </StepMark>
                 </span>
+                {i < order.length - 1 && (
+                  <span
+                    className={cn(
+                      "absolute -bottom-[calc(50%-0.625rem)] -left-[1.6875rem] top-[calc(50%+1rem)] hidden border-l-2 @md:block",
+                      state === "spoke" ? "border-text" : "border-dotted border-sub"
+                    )}
+                    aria-hidden="true"
+                  />
+                )}
+                <MemberBadge name={name} />
                 <span
                   className={cn(
                     "min-w-0 flex-1 text-sm text-text [overflow-wrap:anywhere]",
-                    walk && "max-sm:basis-[calc(100%-2rem)]"
+                    walk && "basis-[calc(100%-4.5rem)] @md:basis-0"
                   )}
                 >
                   {name}
@@ -567,7 +645,7 @@ export function BoardWalk({
                   <span
                     className={cn(
                       "inline-flex shrink-0 items-center gap-1 text-xs text-success",
-                      walk && "max-sm:w-5"
+                      walk && "max-sm:w-7 max-sm:justify-center"
                     )}
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -579,8 +657,8 @@ export function BoardWalk({
                     className={cn(
                       "shrink-0 rounded-full border px-2 py-0.5 text-xs",
                       // Under the name, with the buttons at the far end.
-                      "max-sm:mr-auto",
-                      !posted && "max-sm:ml-7",
+                      "mr-auto @md:mr-0",
+                      !posted && "ml-[2.125rem] @md:ml-0",
                       CHIP[state].className
                     )}
                   >

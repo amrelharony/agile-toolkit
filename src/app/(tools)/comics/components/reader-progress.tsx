@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { InkArt } from "@/components/ink/ink-art";
+import { PersonBadge } from "@/components/ink/person-badge";
+import { Tally } from "@/components/ink/tally";
 import Link from "@/components/motion/transition-link";
 import { Card, CardContent } from "@/components/ui/card";
 import { comicHref } from "@/lib/comics/entry";
@@ -12,7 +15,10 @@ import {
   totalSeconds,
   weekStreak,
 } from "@/lib/comics/reading";
+import { HEART } from "@/lib/ink/drawings/marks";
+import { CAST_MET, COMICS_READ, TIME_READING } from "@/lib/ink/drawings/options/comics";
 import { useVipHint } from "@/lib/vip/use-vip-hint";
+import { SUNDAYS, Sundays } from "./sundays";
 
 /** Where a VIP meets everyone, with what each one wants and does. */
 const MEET_THE_CAST = "/meet-the-cast";
@@ -97,6 +103,38 @@ function streakText(streak: number) {
 }
 
 /**
+ * One of the reader's figures: a drawing of what is counted, its name, and the
+ * figure itself large under it. `children` is the whole of it in words, for a
+ * screen reader, which would otherwise hear a name and a number apart.
+ */
+function Figure({
+  art,
+  name,
+  value,
+  children,
+}: {
+  art: ReactNode;
+  name: string;
+  value: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <span className="relative flex min-h-[4.875rem] items-center gap-2 rounded-lg border border-border px-2 py-1.5 text-text sm:min-h-[3.75rem] sm:gap-3 sm:px-3">
+      {art}
+      <span className="sr-only">{children}</span>
+      <span aria-hidden="true" className="min-w-0">
+        <span className="block text-xs text-sub">{name}</span>
+        <span className="block text-balance font-data text-base font-semibold leading-6 lg:text-lg lg:leading-6">
+          {value}
+        </span>
+      </span>
+    </span>
+  );
+}
+
+const FIGURE_ART = "h-9 w-9 shrink-0 sm:h-10 sm:w-10";
+
+/**
  * On /comics: how many stories the reader has read, their reading time and
  * weekly streak, the cast they've met and the stories they love. The same
  * height from the first paint, numbers filled in after, so nothing below it
@@ -121,25 +159,42 @@ export function ReaderProgress({
   return (
     <section aria-labelledby="reader-progress-heading">
       <Card>
-        <CardContent className="space-y-3 p-4 sm:p-6">
+        <CardContent className="@container space-y-3 p-4 sm:p-6">
           <h2 id="reader-progress-heading" className="font-display font-semibold text-text">
             Your reading
           </h2>
-          {/* Each chip holds two lines from the first paint (2 × 20px, padding
-              and border), so the figures filling in never move the page. */}
-          <p className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-            <span className="flex min-h-[3.25rem] items-center rounded-lg border border-border px-3 py-1 font-medium text-text">
+          {/* Each figure holds its lines and its drawing from the first paint (a
+              time takes two on a phone), so the numbers filling in never move the
+              page. Two across, or one where there's no room for two. */}
+          <p className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(7.75rem,50%_-_0.5rem)),1fr))] gap-2 text-sm @[53rem]:grid-cols-4">
+            <Figure
+              art={<InkArt drawing={COMICS_READ} still className={FIGURE_ART} />}
+              name="Stories read"
+              value={storiesRead}
+            >
               Stories read: {storiesRead}
-            </span>
-            <span className="flex min-h-[3.25rem] items-center rounded-lg border border-border px-3 py-1 font-medium text-text">
+            </Figure>
+            <Figure
+              art={<InkArt drawing={TIME_READING} still className={FIGURE_ART} />}
+              name="Time reading"
+              value={readingTimeLabel(seconds)}
+            >
               Time reading: {readingTimeLabel(seconds)}
-            </span>
-            <span className="flex min-h-[3.25rem] items-center rounded-lg border border-border px-3 py-1 font-medium text-text">
+            </Figure>
+            <Figure
+              art={<Sundays weeks={streak} className={FIGURE_ART} />}
+              name="Weeks in a row"
+              value={streak}
+            >
               {streakText(streak)}
-            </span>
-            <span className="flex min-h-[3.25rem] items-center rounded-lg border border-border px-3 py-1 font-medium text-text">
+            </Figure>
+            <Figure
+              art={<InkArt drawing={CAST_MET} still className={FIGURE_ART} />}
+              name="Cast met"
+              value={`${met.length} of ${cast.length}`}
+            >
               Cast met: {met.length} of {cast.length}
-            </span>
+            </Figure>
           </p>
           <details className="group">
             <summary className="min-h-11 cursor-pointer py-2 font-medium text-text">
@@ -156,17 +211,33 @@ export function ReaderProgress({
                     <Link
                       href={comicHref(m.ep)}
                       prefetch={false}
-                      className="flex h-full min-h-11 flex-col justify-center rounded-lg border-2 border-border bg-card p-3 hover:border-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      className="flex h-full min-h-11 flex-col items-center rounded-lg border-2 border-border bg-card p-3 pt-2 text-center hover:border-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     >
+                      {/* A name badge: its slot, then who wears it. */}
+                      <span
+                        aria-hidden="true"
+                        className="ink-slot mb-2 h-1.5 w-8 rounded-full border-[1.5px] border-sub bg-surface-deep"
+                      />
+                      <PersonBadge name={m.name} className="mb-1.5 h-10 w-10 text-sm" />
                       <span className="font-medium text-text">{m.name}</span>
-                      <span className="text-xs text-sub">First met in episode {m.ep}</span>
+                      <span className="text-balance text-xs text-sub">
+                        First met in episode {m.ep}
+                      </span>
                     </Link>
                   </li>
                 ))}
               </ul>
             )}
             {cast.length > met.length && met.length > 0 ? (
-              <p className="mt-2 text-sm text-sub">
+              <p className="mt-3 text-sm text-sub">
+                <Tally
+                  shape="head"
+                  tone="accent2"
+                  count={met.length}
+                  of={cast.length}
+                  limit={60}
+                  className="ink-slot mb-1.5 flex"
+                />
                 {cast.length - met.length} more to meet in the weekly stories.
               </p>
             ) : null}
@@ -189,7 +260,8 @@ export function ReaderProgress({
             ) : (
               <ul className="mt-2 list-none space-y-1">
                 {lovedOut.map(({ ep }) => (
-                  <li key={ep}>
+                  <li key={ep} className="flex items-center gap-2">
+                    <InkArt drawing={HEART} still className="h-4 w-4 shrink-0" />
                     <Link
                       href={comicHref(ep)}
                       prefetch={false}
@@ -215,10 +287,14 @@ export function ReaderProgress({
 export function StreakNote() {
   const { stories, streak } = useReading();
   return (
-    <p className="text-sm text-sub" aria-live="polite">
-      {stories === 0
-        ? "Read a story each week to build a streak."
-        : `${streakText(streak)}. A new story comes out every Sunday.`}
-    </p>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {/* The same Sundays as on /comics, one ticked for each week in the streak. */}
+      <Tally shape="slip" count={Math.min(streak, SUNDAYS)} of={SUNDAYS} className="ink-slot" />
+      <p className="text-sm text-sub" aria-live="polite">
+        {stories === 0
+          ? "Read a story each week to build a streak."
+          : `${streakText(streak)}. A new story comes out every Sunday.`}
+      </p>
+    </div>
   );
 }

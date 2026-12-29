@@ -10,6 +10,7 @@
 import { useId, useRef, useState } from "react";
 import { Drama, NotebookPen, Plus, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { InkArt } from "@/components/ink/ink-art";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -26,6 +27,7 @@ import {
 } from "@/lib/coaching/practice";
 import { PRACTICE_STANCE_INFO, PUSH_INFO } from "@/lib/coaching/scenes";
 import { COACHING_STUDIO_ACTIONS } from "@/lib/history/event-actions";
+import { TAKEAWAY_ART, sceneArt } from "@/lib/ink/drawings/options/coaching-studio-practice";
 import {
   COACHING_MAX,
   TAKEAWAY_KINDS,
@@ -65,15 +67,18 @@ function Setup({ plan: p }: { plan: PracticePlan }) {
   ];
   const last = p.lastPractisedAt ? dayLabel(localStampDay(p.lastPractisedAt)) : "";
   return (
-    <div className="space-y-2 rounded-lg border border-border bg-surface/40 p-3">
-      <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
-        {rows.map(([k, v]) => (
-          <div key={k} className="contents">
-            <dt className="text-sub">{k}</dt>
-            <dd className="min-w-0 whitespace-pre-wrap break-words text-text">{v}</dd>
-          </div>
-        ))}
-      </dl>
+    <div className="space-y-2 rounded-lg border border-border bg-surface/40 p-3 @container">
+      <div className="flex min-w-0 flex-col gap-3 @lg:flex-row">
+        <InkArt drawing={sceneArt(p.scene)} still rich className="h-20 w-20 shrink-0" />
+        <dl className="grid min-w-0 flex-1 gap-x-4 gap-y-1.5 text-sm @lg:grid-cols-[minmax(0,11rem)_minmax(0,1fr)]">
+          {rows.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-sub">{k}</dt>
+              <dd className="min-w-0 whitespace-pre-wrap break-words text-text">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
       <p className="text-xs text-sub">
         {p.practices === 0
           ? "Not practised yet."
@@ -238,7 +243,10 @@ export function PracticeView({
               if (items.length === 0) return null;
               return (
                 <div key={kind} className="space-y-1">
-                  <p className="text-xs font-medium text-sub">{TAKEAWAY_LABELS[kind]}</p>
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-sub">
+                    <InkArt drawing={TAKEAWAY_ART[kind]} still className="h-5 w-5 shrink-0" />
+                    {TAKEAWAY_LABELS[kind]}
+                  </p>
                   <ul aria-label={TAKEAWAY_LABELS[kind]} className="space-y-1">
                     {items.map((t) => (
                       <li

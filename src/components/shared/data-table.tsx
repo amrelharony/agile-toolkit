@@ -14,7 +14,7 @@ export interface DataTableColumn<Row> {
   key: string;
   header: ReactNode;
   cell: (row: Row, index: number) => ReactNode;
-  /** Hide this column at or below this breakpoint when rendered as a table. */
+  /** Leave this column out of a table this narrow: up to 28, 40 or 56 rem of its own width. */
   hiddenBelow?: "sm" | "md" | "lg";
   /** Horizontal alignment for the table cell (card view ignores this). */
   align?: "left" | "center" | "right";
@@ -93,9 +93,9 @@ const ariaSort = (active: boolean, dir: SortDirection) =>
   active ? (dir === "asc" ? "ascending" : "descending") : undefined;
 
 const HIDDEN_CLASS: Record<NonNullable<DataTableColumn<unknown>["hiddenBelow"]>, string> = {
-  sm: "hidden sm:table-cell",
-  md: "hidden md:table-cell",
-  lg: "hidden lg:table-cell",
+  sm: "hidden @md:table-cell",
+  md: "hidden @[40rem]:table-cell",
+  lg: "hidden @4xl:table-cell",
 };
 
 const ALIGN_CLASS: Record<NonNullable<DataTableColumn<unknown>["align"]>, string> = {
@@ -146,9 +146,11 @@ export function DataTable<Row>({
   }
 
   return (
-    <div className={className}>
+    // By the room it has, not the screen's: beside an open menu on a tablet a
+    // title column was left one word a line.
+    <div className={cn("w-full @container", className)}>
       {/* Desktop / tablet: proper table */}
-      <div className="hidden md:block">
+      <div className="hidden @[40rem]:block">
         {/* relative: a containing block, so sr-only text in cells can't widen the page. */}
         <div className="relative overflow-x-auto">
           <table className="w-full text-sm">
@@ -175,12 +177,12 @@ export function DataTable<Row>({
                           type="button"
                           onClick={() => toggleSort(col.key)}
                           className={cn(
-                            "inline-flex items-center gap-1 rounded uppercase tracking-wide hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                            "inline-flex items-center gap-1 rounded text-left uppercase tracking-wide hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                             active && "text-text"
                           )}
                         >
                           {col.header}
-                          <Icon className="h-3 w-3" aria-hidden="true" />
+                          <Icon className="h-3 w-3 shrink-0 print:hidden" aria-hidden="true" />
                           <span className="sr-only">, sort</span>
                         </button>
                       ) : (
@@ -239,7 +241,7 @@ export function DataTable<Row>({
 
       {/* Mobile: stacked cards, with the sort as a select (no headers to click) */}
       {sortable.length > 0 && (
-        <div className="mb-2 flex items-center gap-2 md:hidden">
+        <div className="mb-2 flex items-center gap-2 @[40rem]:hidden print:hidden">
           <label htmlFor={sortSelectId} className="shrink-0 text-xs text-sub">
             Sort by
           </label>
@@ -264,7 +266,7 @@ export function DataTable<Row>({
           </select>
         </div>
       )}
-      <ul className="md:hidden space-y-2" aria-label={caption}>
+      <ul className="space-y-2 @[40rem]:hidden" aria-label={caption}>
         {shown.map((row, i) => {
           const cardClass = "rounded-lg border border-border bg-card p-3";
           const body = renderCard ? (

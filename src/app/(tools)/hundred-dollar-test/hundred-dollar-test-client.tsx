@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { nanoid } from "nanoid";
 import { useShallow } from "zustand/react/shallow";
 import { BarChart3, Plus, Radio, Vote } from "lucide-react";
@@ -33,6 +33,7 @@ import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { undoNote } from "@/lib/utils/undo-note";
+import { cn } from "@/lib/utils";
 import {
   HUNDRED_FRAMEWORK,
   allocationOf,
@@ -56,6 +57,7 @@ import { AddItemForm } from "./add-item-form";
 import { buildExample, type HundredDollarExample } from "./example";
 import { ItemRow } from "./item-row";
 import { toMarkdown } from "./markdown";
+import { Wallet } from "./money";
 import { RoundHistory, RoundPicker, TeamResults, roundLabel, roundWhen } from "./team-results";
 
 const keyOf = (x: PrioritizationItem) => x.id;
@@ -288,14 +290,22 @@ export function HundredDollarTestClient() {
       </p>
 
       <div ref={exportRef} className="space-y-4">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <KPI label="Items" value={String(rows.length)} />
-          <KPI label="Given out" value={dollars(split.total)} />
-          <KPI
-            label="Left to give"
-            value={dollars(split.remaining)}
-            tone={split.remaining < -0.005 ? "danger" : split.full ? "ok" : "default"}
-          />
+        <div className="@container">
+          <div className="grid grid-cols-2 gap-3 pt-2 @xl:grid-cols-4">
+            <KPI label="Items" value={String(rows.length)} />
+            <KPI label="Given out" value={dollars(split.total)} />
+            <KPI
+              label="Left to give"
+              value={dollars(split.remaining)}
+              tone={split.remaining < -0.005 ? "danger" : split.full ? "ok" : "default"}
+              className="col-span-2"
+            >
+              <Wallet
+                left={split.full ? 0 : split.remaining}
+                className="min-w-0 max-w-[18rem] flex-1"
+              />
+            </KPI>
+          </div>
         </div>
         {rows.length > 0 && split.given > 0 && !split.full && (
           <div
@@ -460,17 +470,32 @@ function KPI({
   label,
   value,
   tone = "default",
+  className,
+  children,
 }: {
   label: string;
   value: string;
   tone?: "default" | "ok" | "danger";
+  className?: string;
+  /** What the figure is, drawn beside it. */
+  children?: ReactNode;
 }) {
   const colorClass =
     tone === "danger" ? "text-danger" : tone === "ok" ? "text-success" : "text-text";
   return (
-    <div className="rounded-md border border-border bg-surface-deep p-3">
-      <div className="text-xs uppercase tracking-wider text-sub">{label}</div>
-      <div className={`mt-1 font-data text-xl font-semibold ${colorClass}`}>{value}</div>
+    <div
+      className={cn(
+        "taped flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-4",
+        className
+      )}
+    >
+      <div className={children ? "shrink-0" : "min-w-0"}>
+        <div className="text-sm text-sub">{label}</div>
+        <div className={cn("mt-1 font-data text-2xl font-bold sm:text-3xl", colorClass)}>
+          {value}
+        </div>
+      </div>
+      {children}
     </div>
   );
 }

@@ -12,8 +12,10 @@ import {
   ChevronDown,
   ChevronRight,
 } from "lucide-react";
+import { Meter } from "@/components/ink/meter";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
+import { StatCard } from "@/components/shared/stat-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { LongText } from "@/components/shared/long-text";
@@ -40,13 +42,15 @@ import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { toast } from "@/lib/utils/toast";
 import { focusPastDisabled } from "@/lib/utils/focus-soon";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
-import { themed, tint } from "@/lib/utils/theme-color";
+import { ALL_PROMPTS, DRAFTS, LAUNCHED, RETIRED } from "@/lib/ink/drawings/options/prompt-registry";
+import { cn } from "@/lib/utils";
 import {
   compareVersionsDesc,
   nameVersionClash,
   nameVersionClashMessage,
   nameVersionCopies,
 } from "@/lib/prompt-registry/versions";
+import { StatusTrail, VersionTrunk } from "./version-marks";
 
 // Lazy-load the run panel so prompt-registry stays out of the BYOK adapter
 // chunk for users who never use the Test feature.
@@ -59,12 +63,6 @@ const AiRunPanel = dynamic(
 );
 
 const STATUSES: PromptVersion["status"][] = ["draft", "review", "production", "deprecated"];
-const STATUS_COLORS: Record<PromptVersion["status"], string> = {
-  draft: "#888",
-  review: "#ffaa00",
-  production: "#00ff88",
-  deprecated: "#ff6b6b",
-};
 
 export function PromptRegistryClient() {
   const list = useWorkspaceStore((s) => s.prompts ?? []);
@@ -254,19 +252,32 @@ export function PromptRegistryClient() {
     >
       <div ref={exportRef} className="space-y-6">
         <div className="@container">
-          <div className="grid grid-cols-2 @xl:grid-cols-4 gap-3">
-            <KPI label="Total" value={String(list.length)} />
-            <KPI label="In production" value={String(inProd.length)} tone="ok" />
-            <KPI label="Drafts/Review" value={String(drafts.length)} />
-            <KPI
+          <div className="grid grid-cols-2 @[48rem]:grid-cols-4 gap-3">
+            <StatCard variant="compact" label="Total" value={list.length} art={ALL_PROMPTS} />
+            <StatCard
+              variant="compact"
+              label="In production"
+              value={inProd.length}
+              art={LAUNCHED}
+              tone={inProd.length > 0 ? "success" : "default"}
+            />
+            <StatCard variant="compact" label="Drafts/Review" value={drafts.length} art={DRAFTS} />
+            <StatCard
+              variant="compact"
               label="Deprecated"
-              value={String(list.filter((p) => p.status === "deprecated").length)}
+              value={list.filter((p) => p.status === "deprecated").length}
+              art={RETIRED}
             />
           </div>
         </div>
 
-        <SectionCard title="Draft new prompt version" icon={Plus} gateUntilHydrated>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <SectionCard
+          title="Draft new prompt version"
+          icon={Plus}
+          gateUntilHydrated
+          contentClassName="@container"
+        >
+          <div className="grid grid-cols-1 gap-2 @[28rem]:grid-cols-3">
             <Field label="Prompt name" hideLabel error={needs.missing.name}>
               {(field) => (
                 <Input
@@ -351,18 +362,16 @@ export function PromptRegistryClient() {
                 a body again under a new version.
               </p>
             )}
-            <ul className="space-y-2">
+            <ul>
               {[...list]
                 .sort(
                   (a, b) =>
                     a.name.localeCompare(b.name) || compareVersionsDesc(a.version, b.version)
                 )
-                .map((p) => {
-                  // Defensive lookup — a corrupted persisted record could carry
-                  // an unknown status string ("staging", "wip" from a future
-                  // schema, etc.). Falling back to draft's grey keeps the badge
-                  // readable rather than rendering broken CSS like `#undefined20`.
-                  const statusColor = STATUS_COLORS[p.status] ?? STATUS_COLORS.draft;
+                .map((p, i, sorted) => {
+                  // The versions of one prompt hang from one trunk, the newest on top.
+                  const newest = sorted[i - 1]?.name !== p.name;
+                  const oldest = sorted[i + 1]?.name !== p.name;
                   const isTesting = testingId === p.id;
                   // A copy's controls say which copy they act on, so two
                   // cards' Status/Publish/Remove aren't named alike.
@@ -371,124 +380,135 @@ export function PromptRegistryClient() {
                     ? `${p.name}@${p.version}, copy ${copy.copy} of ${copy.of}`
                     : `${p.name}@${p.version}`;
                   return (
-                    <li key={p.id} className="border border-border bg-surface-deep rounded p-3">
-                      <div className="flex items-center justify-between gap-2 mb-1 flex-wrap">
-                        <span className="flex items-center gap-2 min-w-0 flex-wrap">
-                          <span className="min-w-0 font-mono text-sm text-text">
-                            {p.name}@{p.version}
-                          </span>
-                          {copy && (
-                            <span className="text-xs px-1.5 py-0.5 rounded border border-warning/40 bg-warning/10 text-warning">
-                              copy {copy.copy} of {copy.of}
+                    <li
+                      key={p.id}
+                      className={cn("relative pl-7 md:pl-9", i > 0 && (newest ? "pt-6" : "pt-3"))}
+                    >
+                      <VersionTrunk
+                        status={p.status}
+                        newest={newest}
+                        oldest={oldest}
+                        first={i === 0}
+                      />
+                      <div
+                        className={cn(
+                          "p-3",
+                          p.status === "deprecated"
+                            ? "rounded-lg border-[1.75px] border-border bg-card"
+                            : "ink-box"
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1 flex-wrap">
+                          <span className="flex items-center gap-2 min-w-0 flex-wrap">
+                            <span className="min-w-0 font-mono text-sm text-text">
+                              {p.name}@{p.version}
                             </span>
-                          )}
-                          <span
-                            className="text-xs uppercase px-1.5 py-0.5 rounded font-bold"
-                            style={{
-                              backgroundColor: tint(statusColor, 13),
-                              color: themed(statusColor),
-                            }}
-                          >
-                            {p.status}
+                            {copy && (
+                              <span className="text-xs px-1.5 py-0.5 rounded border border-warning/40 bg-warning/10 text-warning">
+                                copy {copy.copy} of {copy.of}
+                              </span>
+                            )}
+                            <StatusTrail status={p.status} />
+                            {Number.isFinite(p.evalScore) && (
+                              <span className="inline-flex items-center gap-1.5 text-xs text-sub">
+                                eval: {(p.evalScore! * 100).toFixed(0)}%
+                                <Meter small value={p.evalScore! * 100} className="w-16" />
+                              </span>
+                            )}
                           </span>
-                          {Number.isFinite(p.evalScore) && (
-                            <span className="text-xs text-sub">
-                              eval: {(p.evalScore! * 100).toFixed(0)}%
-                            </span>
-                          )}
-                        </span>
-                        <span className="flex flex-wrap items-center gap-2">
-                          {/* Test button — only meaningful when a BYOK provider is
+                          <span className="flex flex-wrap items-center gap-2">
+                            {/* Test button — only meaningful when a BYOK provider is
                           configured. We keep the button visible (but disabled
                           with a tooltip) when off so the affordance is
                           discoverable; clicking it does nothing without a
                           provider, but the tooltip points the user at AI
                           settings. */}
-                          <button
-                            onClick={() => setTestingId(isTesting ? null : p.id)}
-                            disabled={!llm.isReady}
-                            className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-border text-sub hover:text-accent hover:border-accent/40 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-sub disabled:hover:border-border"
-                            title={
-                              llm.isReady
-                                ? isTesting
-                                  ? "Hide test panel"
-                                  : "Run this prompt with your BYOK provider"
-                                : "Configure an AI provider in settings to test prompts inline"
-                            }
-                            aria-label={isTesting ? "Hide test panel" : "Test prompt"}
-                            aria-expanded={isTesting}
-                          >
-                            {isTesting ? (
-                              <ChevronDown className="w-3 h-3" />
-                            ) : (
-                              <ChevronRight className="w-3 h-3" />
-                            )}
-                            <Play className="w-3 h-3" />
-                            Test
-                          </button>
-                          <Select
-                            value={p.status}
-                            onValueChange={(v) => setStatus(p, v as PromptVersion["status"])}
-                          >
-                            <SelectTrigger
-                              className="h-7 text-xs w-32"
-                              aria-label={`Status for ${label}`}
-                            >
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {STATUSES.map((s) => (
-                                <SelectItem key={s} value={s}>
-                                  {s}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          {p.status !== "production" && (
                             <button
-                              onClick={(e) => {
-                                focusPastDisabled(e.currentTarget);
-                                publish(p);
-                              }}
-                              className="text-success hover:text-success min-touch-coarse inline-flex items-center justify-center"
-                              aria-label={`Publish ${label}`}
+                              onClick={() => setTestingId(isTesting ? null : p.id)}
+                              disabled={!llm.isReady}
+                              className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-border text-sub hover:text-accent hover:border-accent/40 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-sub disabled:hover:border-border"
+                              title={
+                                llm.isReady
+                                  ? isTesting
+                                    ? "Hide test panel"
+                                    : "Run this prompt with your BYOK provider"
+                                  : "Configure an AI provider in settings to test prompts inline"
+                              }
+                              aria-label={isTesting ? "Hide test panel" : "Test prompt"}
+                              aria-expanded={isTesting}
                             >
-                              <CheckCircle2 className="w-4 h-4" />
+                              {isTesting ? (
+                                <ChevronDown className="w-3 h-3" />
+                              ) : (
+                                <ChevronRight className="w-3 h-3" />
+                              )}
+                              <Play className="w-3 h-3" />
+                              Test
                             </button>
-                          )}
-                          <button
-                            data-remove-row
-                            onClick={(e) =>
-                              removeFocusedRow(
-                                e.currentTarget,
-                                () => remove(p),
-                                () => exportRef.current?.querySelector<HTMLElement>("input")
-                              )
-                            }
-                            className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
-                            aria-label={`Remove ${label}`}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </span>
-                      </div>
-                      {p.changeNote && (
-                        <p className="text-xs text-sub italic mb-1">{p.changeNote}</p>
-                      )}
-                      <pre className="text-xs text-sub bg-surface rounded p-2 overflow-x-auto whitespace-pre-wrap">
-                        <LongText text={p.body} max={400} of={`the body of ${label}`} />
-                      </pre>
-                      {/* Inline test panel — uses the user's active BYOK provider
+                            <Select
+                              value={p.status}
+                              onValueChange={(v) => setStatus(p, v as PromptVersion["status"])}
+                            >
+                              <SelectTrigger
+                                className="h-7 text-xs w-32"
+                                aria-label={`Status for ${label}`}
+                              >
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {STATUSES.map((s) => (
+                                  <SelectItem key={s} value={s}>
+                                    {s}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            {p.status !== "production" && (
+                              <button
+                                onClick={(e) => {
+                                  focusPastDisabled(e.currentTarget);
+                                  publish(p);
+                                }}
+                                className="text-success hover:text-success min-touch-coarse inline-flex items-center justify-center"
+                                aria-label={`Publish ${label}`}
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                              </button>
+                            )}
+                            <button
+                              data-remove-row
+                              onClick={(e) =>
+                                removeFocusedRow(
+                                  e.currentTarget,
+                                  () => remove(p),
+                                  () => exportRef.current?.querySelector<HTMLElement>("input")
+                                )
+                              }
+                              className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
+                              aria-label={`Remove ${label}`}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </span>
+                        </div>
+                        {p.changeNote && (
+                          <p className="text-xs text-sub italic mb-1">{p.changeNote}</p>
+                        )}
+                        <pre className="text-xs text-sub bg-surface rounded p-2 overflow-x-auto whitespace-pre-wrap">
+                          <LongText text={p.body} max={400} of={`the body of ${label}`} />
+                        </pre>
+                        {/* Inline test panel — uses the user's active BYOK provider
                       to run the *full* prompt body (we don't truncate the
                       preview's 400-char clip; the panel sees the real text).
                       Lazy-loaded via next/dynamic so the adapter chunk only
                       lands when at least one panel is open. */}
-                      {isTesting && llm.isReady && (
-                        <AiRunPanel
-                          prompt={p.body}
-                          toolName={`Prompt Registry: ${p.name}@${p.version}`}
-                        />
-                      )}
+                        {isTesting && llm.isReady && (
+                          <AiRunPanel
+                            prompt={p.body}
+                            toolName={`Prompt Registry: ${p.name}@${p.version}`}
+                          />
+                        )}
+                      </div>
                     </li>
                   );
                 })}
@@ -497,24 +517,5 @@ export function PromptRegistryClient() {
         )}
       </div>
     </ToolPageWrapper>
-  );
-}
-
-function KPI({
-  label,
-  value,
-  tone = "default",
-}: {
-  label: string;
-  value: string;
-  tone?: "default" | "ok" | "danger";
-}) {
-  const colorClass =
-    tone === "danger" ? "text-danger" : tone === "ok" ? "text-success" : "text-text";
-  return (
-    <div className="rounded-md border border-border bg-surface-deep p-3">
-      <div className="text-xs text-sub uppercase tracking-wider">{label}</div>
-      <div className={`text-xl font-semibold mt-1 font-data ${colorClass}`}>{value}</div>
-    </div>
   );
 }

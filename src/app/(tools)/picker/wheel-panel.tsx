@@ -9,7 +9,10 @@
 
 import Link from "@/components/motion/transition-link";
 import { Disc3, Minus, MonitorUp, Plus, RotateCcw, Undo2, Users } from "lucide-react";
-import { PickerWheel, wheelLabel } from "@/components/picker/picker-wheel";
+import { Meter } from "@/components/ink/meter";
+import { Tally } from "@/components/ink/tally";
+import { NameCard } from "@/components/picker/name-card";
+import { PickerWheel, sliceTone, wheelLabel } from "@/components/picker/picker-wheel";
 import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
@@ -171,12 +174,19 @@ export function WheelPanel({
               label={wheelLabel(picture.names.length)}
             />
           )}
-          <p
-            className="min-h-8 text-center font-display text-2xl font-bold text-text"
-            data-testid="picker-result"
+          <NameCard
+            className={!spin.spinning && !result ? "border-transparent" : undefined}
+            tone={
+              !spin.spinning && result ? sliceTone(spin.winner ?? 0, picture.names.length) : null
+            }
           >
-            {spin.spinning ? "…" : (result ?? "")}
-          </p>
+            <p
+              className="min-h-8 min-w-0 break-words font-display text-2xl font-bold text-text"
+              data-testid="picker-result"
+            >
+              {spin.spinning ? "…" : (result ?? "")}
+            </p>
+          </NameCard>
           {status && (
             <div className="flex items-center justify-center gap-3">
               {roundOver && <AmrStill picture={AMR_ROUND_AGAIN} size="xs" decorative />}
@@ -184,6 +194,12 @@ export function WheelPanel({
                 {status}
               </p>
             </div>
+          )}
+          {state.everyoneOnce && !empty && (
+            <RoundSlips
+              had={view.roundOver ? view.shown.length : view.shown.length - view.left}
+              of={view.shown.length}
+            />
           )}
           {hadTurn.length > 0 && (
             <p className="text-center text-sm text-sub">Had a turn: {hadTurn.join(", ")}.</p>
@@ -280,7 +296,7 @@ export function WheelPanel({
       </div>
 
       {view.shown.length > 0 && (
-        <details className="rounded-lg border border-border bg-card px-3 pb-3 sm:px-4 sm:pb-4">
+        <details className="rounded-lg border border-border bg-card px-3 open:pb-3 sm:px-4 sm:open:pb-4">
           <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-text">
             Weights
           </summary>
@@ -304,7 +320,14 @@ export function WheelPanel({
                       <span className="ml-1 text-xs text-sub">(had a turn)</span>
                     )}
                   </span>
-                  <span className="flex items-center gap-1">
+                  <span className="flex shrink-0 items-center gap-1">
+                    <Tally
+                      shape="ball"
+                      count={e.weight}
+                      of={PICKER_LIMITS.maxWeight}
+                      className="mr-1 hidden sm:inline-flex"
+                      itemClassName="h-4 w-4"
+                    />
                     <Button
                       type="button"
                       size="icon"
@@ -343,6 +366,21 @@ export function WheelPanel({
         </details>
       )}
     </section>
+  );
+}
+
+/** A slip for every name on the wheel, ticked once it has come up this round. */
+export function RoundSlips({ had, of }: { had: number; of: number }) {
+  return of <= 20 ? (
+    <Tally
+      shape="slip"
+      count={had}
+      of={of}
+      className="flex w-full justify-center"
+      itemClassName="h-6 w-6"
+    />
+  ) : (
+    <Meter value={had} max={of} small className="mx-auto max-w-xs" />
   );
 }
 

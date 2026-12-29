@@ -13,6 +13,9 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { AmrBeside } from "@/components/shared/amr-still";
+import { HeadingIcon, paintedIn } from "@/components/ink/heading-icon";
+import { getSectionForTool } from "@/lib/constants/sections";
+import { SECTION_TONE } from "@/lib/ink/drawings/section-tone";
 import { getToolById, type ToolDefinition } from "@/lib/constants/tools";
 import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
 import { isShelved, isVipHidden } from "@/lib/tools/catalog";
@@ -231,14 +234,16 @@ function ToolItem({
   shelfNote?: boolean;
   onSelect: () => void;
 }) {
-  const Icon = tool.icon;
+  const paint = paintedIn(SECTION_TONE[getSectionForTool(tool.id)?.id ?? ""]);
   return (
     <CommandItem
       value={value ?? tool.id}
       onSelect={onSelect}
       className="flex items-center gap-2 sm:gap-3 cursor-pointer"
     >
-      <Icon className="w-4 h-4 text-accent flex-shrink-0" aria-hidden="true" />
+      <span className="flex shrink-0" style={paint}>
+        <HeadingIcon icon={tool.icon} seed={tool.id} />
+      </span>
       <div className="flex-1 min-w-0">
         <span className="font-medium">{tool.name}</span>
         <p className="text-xs text-sub truncate">{tool.description}</p>

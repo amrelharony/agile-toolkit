@@ -1,16 +1,19 @@
 "use client";
 
-import { memo, useMemo, type ReactElement } from "react";
+import { memo, useMemo } from "react";
 import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
-import { onPaper } from "@/lib/whiteboard/paper-ink";
 import { useBoardPaper } from "../hooks/use-board-paper";
-import { drawObject } from "./template-thumbnail";
+import { drawSmall } from "./small-picture";
+
+/** The slide in a row of the panel, px. */
+const SLIDE_W = 64;
+const SLIDE_H = 40;
 
 /**
- * A frame as a slide in the Frames panel: what it holds, drawn as plain
- * boxes (template-thumbnail), cut at the frame's own edge as Present shows
- * it. Decorative: the row's name says which frame it is.
+ * A frame as a slide in the Frames panel: what it holds, drawn small
+ * (small-picture) and cut at the frame's own edge, as Present shows it.
+ * Decorative: the row's name says which frame it is.
  */
 export const FrameThumbnail = memo(function FrameThumbnail({
   frame,
@@ -24,11 +27,11 @@ export const FrameThumbnail = memo(function FrameThumbnail({
   const paper = useBoardPaper();
   const items = useMemo(
     () =>
-      [...onPaper(frame.fill ? [frame, ...members] : members, paper)]
-        .filter((o) => o.id !== frame.id)
-        .sort((a, b) => a.z - b.z)
-        .map(drawObject)
-        .filter((x): x is ReactElement => x !== null),
+      drawSmall(members, {
+        paper,
+        u: Math.max(frame.w / SLIDE_W, frame.h / SLIDE_H),
+        ground: frame.fill ? frame : undefined,
+      }),
     [frame, members, paper]
   );
   return (
@@ -36,7 +39,7 @@ export const FrameThumbnail = memo(function FrameThumbnail({
       aria-hidden="true"
       data-frame-thumbnail=""
       className={cn(
-        "board-stage block overflow-hidden rounded border border-border bg-bg",
+        "board-stage block overflow-hidden rounded-[4px_3px_5px_3px/3px_4px_3px_5px] border-[1.5px] border-[color:color-mix(in_srgb,var(--text)_60%,var(--surface))] bg-bg shadow-sm",
         className
       )}
     >

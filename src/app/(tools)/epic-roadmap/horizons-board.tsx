@@ -5,7 +5,6 @@ import { SourceLink } from "@/components/handoff/source-link";
 import { Field } from "@/components/ui/field";
 import { AmrStill } from "@/components/shared/amr-still";
 import { AMR_WIP_OVER } from "@/lib/mascot/pictures/wip-over";
-import { colorVar } from "@/lib/roadmap/palette";
 import { normalizeQuarter } from "@/lib/roadmap/quarters";
 import { rollupLabel } from "@/lib/roadmap/rollup";
 import { cn } from "@/lib/utils";
@@ -22,6 +21,8 @@ import {
   type EpicHorizon,
   type StrategyMap,
 } from "@/lib/stores/workspace-types";
+import { EpicMark } from "./epic-mark";
+import { HorizonView } from "./horizon-view";
 import { boardItems, epicName, whyLine, type BoardItem, type EpicView } from "./view";
 
 const SELECT_CLASS =
@@ -56,7 +57,8 @@ export function HorizonsBoard({
   const id = useId();
   const columns = horizonColumns(boardItems(views), now);
   return (
-    <div className="space-y-3">
+    // Three columns where the board itself has room, whatever the menu beside it takes.
+    <div className="space-y-3 @container">
       {columns.now.length >= NOW_CROWDED && (
         <div className="flex items-center gap-3 rounded-md border border-warning/40 px-3 py-2">
           {/* With an epic overdue, the verdict above has the picture already. */}
@@ -66,13 +68,18 @@ export function HorizonsBoard({
           <p className="min-w-0 text-sm text-text">{crowdedNote(columns.now.length)}</p>
         </div>
       )}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 @xl:grid-cols-3">
         {EPIC_HORIZONS.map((h) => (
           <section
             key={h}
             aria-labelledby={`${id}-${h}`}
             className="min-w-0 space-y-2 rounded-lg border border-border p-3"
           >
+            <HorizonView
+              horizon={h}
+              views={columns[h].map((item) => item.view)}
+              className="-mx-3 -mt-3 rounded-t-[7px] border-b border-border"
+            />
             <h3 id={`${id}-${h}`} className="text-sm font-semibold text-text">
               {HORIZON_LABEL[h]} ({columns[h].length})
             </h3>
@@ -120,7 +127,7 @@ export function HorizonsBoard({
   );
 }
 
-/** One epic on the board: colour, name, owner, progress, quarters, where its place comes from, why. */
+/** One epic on the board: how far it is, name, owner, quarters, where its place comes from, why. */
 function HorizonCard({
   item,
   maps,
@@ -158,25 +165,21 @@ function HorizonCard({
       tabIndex={-1}
       data-epic-card={epic.id}
       className={cn(
-        "space-y-1.5 rounded-md border bg-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "ink-box space-y-1.5 p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring",
         highlighted ? "border-accent ring-2 ring-ring" : "border-border"
       )}
     >
-      <div className="flex items-start gap-2">
-        <span
-          aria-hidden="true"
-          className="mt-1.5 h-3 w-3 shrink-0 rounded-full"
-          style={{ background: colorVar(view.color) }}
-        />
-        <div className="min-w-0 flex-1">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1">
+        <EpicMark view={view} className="h-11 w-11 self-start" />
+        <div className="min-w-0">
           <h4 id={headingId} className="break-words text-sm font-medium text-text">
             {name}
           </h4>
           <p className="text-xs text-sub">{epic.owner ? `Owner: ${epic.owner}` : "No owner"}</p>
         </div>
-        <p className="shrink-0 font-data text-sm text-text">{view.rollup.pct}%</p>
+        <p className="text-center font-data text-sm text-text">{view.rollup.pct}%</p>
+        <p className="text-xs text-sub">{rollupLabel(view.rollup)}</p>
       </div>
-      <p className="text-xs text-sub">{rollupLabel(view.rollup)}</p>
       <p className="text-xs text-sub">
         <span className="font-data">{quarters}</span>
         {" · "}

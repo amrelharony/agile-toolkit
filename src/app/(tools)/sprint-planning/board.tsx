@@ -3,19 +3,10 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "@/components/motion/transition-link";
 import { nanoid } from "nanoid";
-import {
-  AlertTriangle,
-  ArrowRight,
-  ClipboardPaste,
-  FileUp,
-  History,
-  ListChecks,
-  Plus,
-  Rocket,
-  Target,
-  Users,
-  Wand2,
-} from "lucide-react";
+import { ArrowRight, ClipboardPaste, FileUp, Plus, Rocket, Wand2 } from "lucide-react";
+import { StepMark } from "@/components/ink/ink-circle";
+import { Ruler } from "@/components/ink/ruler";
+import { Tally } from "@/components/ink/tally";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -40,12 +31,19 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { SPRINT_PLANNING_ACTIONS } from "@/lib/history/event-actions";
+import {
+  INTO_THE_BOX,
+  MEASURED,
+  SPRINT_FLAG,
+  STAMPED,
+} from "@/lib/ink/drawings/options/sprint-planning";
 import { AMR_LEFTOVERS } from "@/lib/mascot/pictures/leftovers";
 import { AMR_NO_ESTIMATES } from "@/lib/mascot/pictures/no-estimates";
 import { AMR_NO_GOAL } from "@/lib/mascot/pictures/no-goal";
 import { AMR_OVER_CAPACITY } from "@/lib/mascot/pictures/over-capacity";
 import { AMR_READ_ONLY } from "@/lib/mascot/pictures/read-only";
 import type { AmrPicture } from "@/lib/mascot/pictures/picture";
+import { nib } from "@/lib/ink/draft";
 import type { CeremonyCadence } from "@/lib/sprints/cadence";
 import { forecastContext } from "@/lib/sprints/capacity";
 import { averageVelocity, completedSprints } from "@/lib/sprints/hub-view";
@@ -110,6 +108,7 @@ import {
   storiesCount,
   storyFromBacklogItem,
   suggestedPoints,
+  velocityRange,
   velocityRangeText,
   targetError,
   usesReadiness,
@@ -128,6 +127,8 @@ import { planCsv, planToMarkdown } from "./markdown";
 import { ImprovementsPanel } from "./improvements";
 import { PasteStories } from "./paste-stories";
 import { JiraImport } from "./jira-import";
+import { LeftoverBox } from "./leftover-box";
+import { LoadBar } from "./load-bar";
 import { jiraImportToast, jiraStories, type JiraImportPreview } from "./jira";
 import { StoryList, focusAfterMove, type FocusTarget } from "./story-list";
 import { placeStory, undoOfMove, type PlanningWriter } from "./writer";
@@ -142,6 +143,19 @@ const PLAN_PICTURE: Partial<Record<PlanWarning["id"], AmrPicture>> = {
   "over-capacity": AMR_OVER_CAPACITY,
   unestimated: AMR_NO_ESTIMATES,
 };
+
+/**
+ * A tick on the corner of a step's picture, once that part of the plan is there. It is
+ * placed from the card, whose header holds the picture at its left.
+ */
+function StepDone({ done, step }: { done: boolean; step: number }) {
+  if (!done) return null;
+  return (
+    <span className="absolute left-[3.35rem] top-[3rem] print:hidden" data-step-done={step}>
+      <StepMark state="done" seed={step} className="h-5 w-5" decorative />
+    </span>
+  );
+}
 
 export interface PlanningData {
   /** Every sprint, newest first. */
@@ -179,6 +193,9 @@ const shortTitle = (t: string, max = 40) => {
   const s = t.trim();
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 };
+
+/** A pen's exclamation mark, for a thing to check. */
+const EXCLAMATION = nib("M5.4 2L4.8 12.4M5 16.8L5.2 17.2", 3, 3);
 
 const DECIDE_ORDER_HREF = "/prioritizer?open=decide-order";
 
@@ -338,6 +355,10 @@ export function PlanningBoard({
   );
   const unsized = useMemo(() => inSprint.filter((s) => storyPoints(s) <= 0), [inSprint]);
   const planned = totalStoryPoints(inSprint);
+  const load = useMemo(
+    () => inSprint.map((s) => ({ id: s.id, points: storyPoints(s) })),
+    [inSprint]
+  );
   const closed = isClosed(sprint);
   // Stories left over come first: Amr stands beside those until they are settled.
   const planPicture =
@@ -925,6 +946,10 @@ export function PlanningBoard({
 
   // On a closed sprint it would read as a second forecast of the next one.
   const spread = closed ? null : velocityRangeText(expected, recent.points);
+  const range = closed ? null : velocityRange(expected, recent.points);
+  const target0 = targetPoints !== null && targetPoints > 0 ? targetPoints : null;
+  // Nought to a little past the furthest mark, so none stands at the very edge.
+  const rulerEnd = Math.max(velocity.average ?? 0, range?.[1] ?? 0, target0 ?? 0) * 1.1;
   const capacityNote = !capacity.plan
     ? "No capacity plan yet"
     : capacity.people === 0
@@ -966,16 +991,24 @@ export function PlanningBoard({
       </div>
 
       {/* 1. Capacity */}
-      <SectionCard title="1. Capacity and commitment" icon={Users}>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="rounded-lg border border-border bg-surface/40 p-3">
-            <p className="text-xs font-medium uppercase tracking-wide text-sub">Team capacity</p>
+      <SectionCard
+        title="1. Capacity and commitment"
+        art={MEASURED}
+        className="relative @container/capacity"
+      >
+        <StepDone step={1} done={target0 !== null} />
+        <div className="mt-1.5 grid grid-cols-1 gap-4 @[40rem]/capacity:grid-cols-3">
+          <div className="taped rounded-lg border border-border bg-card p-3">
+            <p className="text-xs font-medium text-sub">Team capacity</p>
             <p
               className="mt-1 font-data text-2xl font-semibold text-text"
               data-field="capacity-hours"
             >
               {capacity.hours !== null ? `${fmt(capacity.hours)} h` : "—"}
             </p>
+            {capacity.people > 0 && (
+              <Tally count={capacity.people} shape="head" className="mb-1.5 mt-1 flex" />
+            )}
             <p className="text-xs text-sub">
               {capacityNote}
               {" · "}
@@ -989,11 +1022,23 @@ export function PlanningBoard({
               </Link>
             </p>
           </div>
-          <div className="rounded-lg border border-border bg-surface/40 p-3">
-            <p className="text-xs font-medium uppercase tracking-wide text-sub">Recent velocity</p>
+          <div className="taped rounded-lg border border-border bg-card p-3">
+            <p className="text-xs font-medium text-sub">Recent velocity</p>
             <p className="mt-1 font-data text-2xl font-semibold text-text" data-field="velocity">
               {velocity.average === null ? "—" : `${fmt(velocity.average)} pts`}
             </p>
+            {velocity.average !== null && velocity.average > 0 && (
+              <Ruler
+                max={rulerEnd}
+                ticks={4}
+                marks={[
+                  ...(range ? [{ kind: "range", from: range[0], to: range[1] } as const] : []),
+                  { kind: "now", at: velocity.average },
+                  ...(target0 !== null ? [{ kind: "flag", at: target0 } as const] : []),
+                ]}
+                className="-mx-1 mb-1.5"
+              />
+            )}
             <p className="text-xs text-sub">
               {velocity.average === null
                 ? noVelocityReason(velocity)
@@ -1060,7 +1105,8 @@ export function PlanningBoard({
       </SectionCard>
 
       {/* 2. Goal */}
-      <SectionCard title="2. Sprint goal" icon={Target}>
+      <SectionCard title="2. Sprint goal" art={SPRINT_FLAG} className="relative">
+        <StepDone step={2} done={Boolean(sprint.goal?.trim())} />
         {!example && <ProductGoalLine goal={productGoal} className="mb-3" />}
         <GoalEditor key={sprint.id} goal={sprint.goal ?? ""} onSave={saveGoal} />
         <p className="mt-2 text-xs text-sub">
@@ -1073,7 +1119,8 @@ export function PlanningBoard({
       </SectionCard>
 
       {/* 3. Stories */}
-      <SectionCard title="3. Stories" icon={ListChecks}>
+      <SectionCard title="3. Stories" art={INTO_THE_BOX} className="relative">
+        <StepDone step={3} done={inSprint.length > 0} />
         <div className="space-y-5">
           {closedNote && (
             <AmrBeside picture={AMR_READ_ONLY}>
@@ -1166,6 +1213,15 @@ export function PlanningBoard({
             >
               In {sprint.name} <span className="font-normal text-sub">· {planLine(inSprint)}</span>
             </h3>
+            {inSprint.length > 0 && (
+              <LoadBar
+                stories={load}
+                target={targetPoints}
+                room={room?.room}
+                small
+                className="mb-3"
+              />
+            )}
             {inSprint.length === 0 ? (
               <p className="text-sm text-sub">
                 {closed
@@ -1199,7 +1255,7 @@ export function PlanningBoard({
                 <Field
                   label="New story"
                   hideLabel
-                  className="min-w-[12rem] flex-1"
+                  className="min-w-[min(100%,16.5rem)] flex-1"
                   error={form.errors.title}
                 >
                   {(control) => (
@@ -1340,7 +1396,9 @@ export function PlanningBoard({
       </SectionCard>
 
       {/* 4. Commit */}
-      <SectionCard title="4. Commit" icon={Rocket}>
+      <SectionCard title="4. Commit" art={STAMPED} className="relative">
+        <StepDone step={4} done={sprint.status === "active" || sprint.status === "completed"} />
+        <LoadBar stories={load} target={targetPoints} room={room?.room} className="mb-3" />
         <p className="text-sm text-text" data-field="commitment">
           <span className="font-semibold">{planLine(inSprint)}</span>
           {targetPoints !== null && targetPoints > 0 && (
@@ -1354,13 +1412,20 @@ export function PlanningBoard({
         {warnings.length > 0 && (
           <div className="mt-3 flex items-center gap-3">
             {planPicture && <AmrStill picture={planPicture} size="sm" decorative />}
-            <ul className="min-w-0 flex-1 space-y-1.5" aria-label="Things to check">
+            <ul className="min-w-0 flex-1 space-y-2" aria-label="Things to check">
               {warnings.map((w) => (
-                <li key={w.id} className="flex items-start gap-2 text-sm text-text">
-                  <AlertTriangle
-                    className="mt-0.5 h-4 w-4 shrink-0 text-warning"
+                <li
+                  key={w.id}
+                  className="ink-note flex items-start gap-2 px-2.5 py-1.5 text-sm text-text"
+                >
+                  <svg
+                    viewBox="0 0 10 20"
+                    className="mt-px h-[1.125rem] w-2.5 shrink-0"
                     aria-hidden="true"
-                  />
+                    focusable="false"
+                  >
+                    <path className="ink-fill-ink" d={EXCLAMATION} />
+                  </svg>
                   <span className="min-w-0">
                     {w.text}
                     {w.id === "not-ready" && (
@@ -1435,10 +1500,13 @@ function LeftoverSection({
       className="rounded-lg border border-warning/40 bg-warning/5 p-3"
     >
       <div className="flex items-center gap-3">
-        {amr && <AmrStill picture={AMR_LEFTOVERS} size="sm" decorative />}
+        {amr ? (
+          <AmrStill picture={AMR_LEFTOVERS} size="sm" decorative />
+        ) : (
+          <LeftoverBox count={group.stories.length} />
+        )}
         <div className="min-w-0 flex-1">
           <h3 className="flex items-center gap-1.5 text-sm font-semibold text-text">
-            {!amr && <History className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />}
             <span className="min-w-0">
               {leftoverTitle(group)}{" "}
               <span className="font-normal text-sub">

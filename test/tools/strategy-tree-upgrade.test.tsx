@@ -389,7 +389,10 @@ describe("status and the catchball", () => {
       },
     ]);
     expect(logged(STRATEGY_TREE_ACTIONS.NODE_UPDATED)).toHaveLength(1);
-    expect(screen.getByText(": Who owns win-back emails?")).toBeInTheDocument();
+    // Its colon is still read out; on screen the note starts its own line under the stamp.
+    expect(screen.getByText("Who owns win-back emails?")).toHaveTextContent(
+      ": Who owns win-back emails?"
+    );
   });
 
   it("saves only what the form changed, over another tab's change to the same part", async () => {

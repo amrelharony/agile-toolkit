@@ -10,6 +10,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import { CalendarPlus } from "lucide-react";
+import { Barrier } from "@/components/ink/barrier";
 import type { ItemFormState } from "@/components/shared/item-form";
 import { PersonPicker } from "@/components/team/person-picker";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ import {
 } from "@/lib/impediments/model";
 import { NAME_MAX, TEXT_MAX, TITLE_MAX } from "../constants";
 import { dayNear, daysText } from "../helpers";
+import { levelOf } from "./impediment-art";
 import { earliestDay, type ImpedimentDraft, type ImpedimentField } from "../form";
 
 /** Matches <Input>: 44 px / 16 px on touch, 36 px / 14 px for a mouse at md+. */
@@ -46,7 +48,12 @@ const SEVERITY_MEANING: Record<ImpedimentSeverity, string> = {
 
 const SEVERITY_OPTIONS: ToggleOption<ImpedimentSeverity>[] = IMPEDIMENT_SEVERITIES.map((s) => ({
   value: s,
-  label: IMPEDIMENT_SEVERITY_LABEL[s],
+  label: (
+    <span className="inline-flex items-center gap-1.5">
+      <Barrier level={levelOf(s)} className="h-7 w-7" />
+      {IMPEDIMENT_SEVERITY_LABEL[s]}
+    </span>
+  ),
   description: SEVERITY_MEANING[s],
 }));
 

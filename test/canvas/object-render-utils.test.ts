@@ -143,12 +143,12 @@ describe("embedIframeUrl", () => {
 });
 
 describe("arrowheadPoints", () => {
-  it("builds the triangular points string for a unit direction", () => {
-    expect(arrowheadPoints({ x: 10, y: 0 }, { x: 1, y: 0 }, 10)).toBe("10,0 0,5 0,-5");
+  it("builds the points of a notched head for a unit direction, its tip first", () => {
+    expect(arrowheadPoints({ x: 10, y: 0 }, { x: 1, y: 0 }, 10)).toBe("10,0 0,5 3.4,0 0,-5");
   });
   it("falls back to unit length for a degenerate (zero) direction — stays finite", () => {
     const out = arrowheadPoints({ x: 5, y: 5 }, { x: 0, y: 0 }, 10);
-    expect(out).toBe("5,5 5,5 5,5");
+    expect(out).toBe("5,5 5,5 5,5 5,5");
     expect(out).not.toContain("NaN");
   });
 });

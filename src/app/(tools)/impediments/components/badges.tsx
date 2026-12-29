@@ -37,6 +37,10 @@ export function SeverityBadge({ severity }: { severity: ImpedimentSeverity | str
 }
 
 export function StatusBadge({ status }: { status: ImpedimentStatus }) {
+  // The one state an impediment ends in is stamped on it.
+  if (status === "resolved") {
+    return <span className="ink-stamp text-success">{IMPEDIMENT_STATUS_LABEL[status]}</span>;
+  }
   return (
     <Chip className={cn("font-medium", STATUS_TONE[status])}>
       {IMPEDIMENT_STATUS_LABEL[status]}
@@ -59,7 +63,7 @@ export function AgeBadge({ days, resolved }: { days: number; resolved: boolean }
     );
   }
   return (
-    <Chip className={cn("font-data", ageTone(days))}>
+    <Chip className={ageTone(days)}>
       <Clock className="h-3 w-3" aria-hidden="true" />
       {days === 0 ? "Raised today" : `${daysText(days)} old`}
     </Chip>

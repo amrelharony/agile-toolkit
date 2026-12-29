@@ -55,7 +55,7 @@ import { AMR_ANSWER_LOCKED } from "@/lib/mascot/pictures/answer-locked";
 import { AMR_QUIZ_LOBBY } from "@/lib/mascot/pictures/quiz-lobby";
 import { AMR_RESULTS_ARE_IN } from "@/lib/mascot/pictures/results-are-in";
 import { AMR_WELL_PLAYED } from "@/lib/mascot/pictures/well-played";
-import { QuizBoard, pointsText } from "./quiz-board";
+import { QuizBoard, QuizPlace, pointsText } from "./quiz-board";
 import { QuizRevealBars, revealAnswerSentence } from "./quiz-reveal";
 import { QuizTimer } from "./quiz-timer";
 
@@ -371,7 +371,7 @@ function ParticipantQuizRoom({
             <section className="min-w-0 space-y-4" aria-label={`Question ${question.n}`}>
               <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1 basis-60">
-                  <QuizPrompt question={question} headingRef={promptRef} />
+                  <QuizPrompt question={question} headingRef={promptRef} trail />
                 </div>
                 {phase === "question" && <QuizTimer key={question.id} timer={screen.timer} />}
               </div>
@@ -437,9 +437,12 @@ function ParticipantQuizRoom({
             <div ref={boardRef} tabIndex={-1} className="outline-none">
               <QuizBoard rows={board} top={10} selfId={room.selfId} amr />
               {myRow && myRow.rank > 10 && (
-                <p className="mt-2 text-sm text-sub">
-                  You&apos;re number {myRow.rank}, with {pointsText(myRow.points)}.
-                </p>
+                <div className="mt-3 flex min-w-0 items-center gap-3">
+                  <QuizPlace rank={myRow.rank} size="lg" />
+                  <p className="min-w-0 text-sm text-text">
+                    You&apos;re number {myRow.rank}, with {pointsText(myRow.points)}.
+                  </p>
+                </div>
               )}
             </div>
           )}
@@ -466,9 +469,12 @@ function ParticipantQuizRoom({
                     showGain={false}
                   />
                   {myRow && (
-                    <p className="text-sm text-text">
-                      You came {ordinal(myRow.rank)}, with {pointsText(myRow.points)}.
-                    </p>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <QuizPlace rank={myRow.rank} size="xl" />
+                      <p className="min-w-0 text-lg font-medium text-text">
+                        You came {ordinal(myRow.rank)}, with {pointsText(myRow.points)}.
+                      </p>
+                    </div>
                   )}
                 </>
               ) : (

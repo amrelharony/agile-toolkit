@@ -3,14 +3,16 @@
 import Link from "@/components/motion/transition-link";
 import { getSectionForTool } from "@/lib/constants/sections";
 import { getToolById } from "@/lib/constants/tools";
-import { SECTION_TONE } from "@/lib/ink/drawings/section-tone";
 import { getVisibleTools, isShelved, isVipOnly } from "@/lib/tools/catalog";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
 import { cn } from "@/lib/utils";
-import { ToneIcon } from "@/components/ink/tone-icon";
-import { ToolDrawing } from "@/components/ink/tool-drawing";
+import { ToolPicture } from "@/components/ink/tool-picture";
 
 const MAX_RELATED = 4;
+
+/** Lines may break after a slash: "Progress/Plans/Problems" broke inside a word instead. */
+const breakable = (words: string) =>
+  words.split("/").flatMap((part, i) => (i === 0 ? [part] : ["/", <wbr key={i} />, part]));
 
 /**
  * "More in <section>" under a tool: the next few tools for the same job.
@@ -42,7 +44,6 @@ export function RelatedTools({ toolId, stacked = false }: { toolId: string; stac
     .filter((tool) => !isVipOnly(tool))
     .slice(0, MAX_RELATED);
   if (related.length === 0) return null;
-  const tone = SECTION_TONE[section.id];
 
   return (
     <nav
@@ -55,7 +56,6 @@ export function RelatedTools({ toolId, stacked = false }: { toolId: string; stac
       </h2>
       <ul className={cn("grid gap-2", !stacked && "@lg:grid-cols-2 @4xl:grid-cols-4")}>
         {related.map((tool) => {
-          const Icon = tool.icon;
           return (
             <li key={tool.id}>
               {/* Not a panel, so no frame: the next tool's header grows from
@@ -65,19 +65,11 @@ export function RelatedTools({ toolId, stacked = false }: { toolId: string; stac
                 frame="spot"
                 className="flex h-full items-start gap-3 rounded-xl border border-rule bg-card p-3 transition-colors hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                {tone ? (
-                  <ToolDrawing toolId={tool.id} className="-my-1 -ml-1 h-14 w-14">
-                    <ToneIcon tone={tone} seedKey={tool.id} className="h-9 w-9">
-                      <Icon className="h-5 w-5" aria-hidden="true" />
-                    </ToneIcon>
-                  </ToolDrawing>
-                ) : (
-                  <Icon className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                )}
+                <ToolPicture tool={tool} className="-my-1 -ml-1 h-14 w-14" />
                 <span className="min-w-0">
                   <span className="block text-sm font-medium text-text">{tool.name}</span>
                   <span className="mt-0.5 line-clamp-2 block text-xs text-sub">
-                    {tool.description}
+                    {breakable(tool.description)}
                   </span>
                 </span>
               </Link>

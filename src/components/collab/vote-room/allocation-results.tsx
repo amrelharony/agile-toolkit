@@ -3,8 +3,9 @@
 /**
  * A revealed allocation round (Buy-a-Feature, the $100 Test): what each
  * item got in all and on average, as one chart (bars of the average, as a
- * share of each person's budget) with a summary and "View as table", plus
- * "kept / over" for items with a cap.
+ * share of each person's budget, a medal at the three highest) with a summary
+ * and "View as table", plus "kept / over" for items with a cap: the money
+ * over it is the dashed end of the bar.
  *
  * Who gave an item anything, and how the amounts were spread (five bands
  * of the budget, and where the middle half of the people's amounts lie),
@@ -16,6 +17,7 @@
  */
 
 import { useEffect, useId, useRef } from "react";
+import { Medal } from "@/components/ink/medal";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
@@ -101,6 +103,17 @@ export function allocationChartSummary(
   return `Highest average: ${named(hi)}, ${avg(hi)}. Lowest: ${named(lo)}, ${avg(lo)}.`;
 }
 
+/**
+ * The medal each total earns, by its place: level totals share one (1, 1, 3),
+ * and nothing earns none.
+ */
+export function allocationMedals(totals: readonly number[]): (1 | 2 | 3 | null)[] {
+  return totals.map((t) => {
+    const place = 1 + totals.filter((o) => o > t).length;
+    return t > 0 && (place === 1 || place === 2 || place === 3) ? place : null;
+  });
+}
+
 /** One item's line: "Search: $180 in all, $36 on average, from 4 of 5 people." */
 export function allocationItemSummary(
   text: string,
@@ -133,6 +146,7 @@ export function AllocationResults({
     item,
     r: revealed[i] ?? { total: 0, backers: null, bands: null },
   }));
+  const medals = allocationMedals(rows.map((x) => x.r.total));
   const spreadShown = rows.some((x) => x.r.bands !== null);
   const overCap = rows
     .map(({ item, r }) => ({ item, ...cappedTotal(r.total, item.cap) }))
@@ -183,20 +197,33 @@ export function AllocationResults({
           table={table}
         >
           <ul className="space-y-1.5">
-            {rows.map(({ item, r }) => {
+            {rows.map(({ item, r }, i) => {
               const mean = allocationMean(r.total, ballots) ?? 0;
               const share = sheet.budget > 0 ? Math.min(1, mean / sheet.budget) : 0;
+              const { kept } = cappedTotal(r.total, item.cap);
+              const keptShare = r.total > 0 ? (share * kept) / r.total : 0;
+              const medal = medals[i];
               return (
                 <li
                   key={item.id}
-                  className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-2 text-xs"
+                  className="grid min-h-8 grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-xs sm:grid-cols-[1.5rem_minmax(0,8rem)_1fr_auto]"
                 >
+                  <span className="row-span-2 flex justify-center sm:row-span-1">
+                    {medal && <Medal place={medal} className="h-7 w-6" />}
+                  </span>
                   <span className="truncate text-sub">{item.text}</span>
-                  <span className="h-3 rounded bg-card-hover">
-                    <span
-                      className="block h-3 rounded bg-accent/70"
-                      style={{ width: `${Math.round(share * 100)}%` }}
-                    />
+                  {/* On a phone the bar takes the line under the name and the amount. */}
+                  <span className="meter col-span-2 col-start-2 row-start-2 sm:col-span-1 sm:col-start-3 sm:row-start-1">
+                    {keptShare > 0 && (
+                      <span className="meter-fill" style={{ width: `${keptShare * 100}%` }} />
+                    )}
+                    {kept < r.total && (
+                      <span
+                        className="h-full flex-none rounded-sm border-[1.5px] border-dashed border-text"
+                        style={{ width: `${(share - keptShare) * 100}%` }}
+                        data-refunded=""
+                      />
+                    )}
                   </span>
                   <span className="font-data text-text">{money(mean)}</span>
                 </li>

@@ -159,7 +159,12 @@ describe("On-call shifts still to come", () => {
   const row = (person: string) =>
     within(screen.getByRole("cell", { name: person }).closest("tr")!)
       .getAllByRole("cell")
-      .map((c) => c.textContent);
+      .map((c) => {
+        // What the cell says: without the initials of the badge before the name.
+        const copy = c.cloneNode(true) as HTMLElement;
+        copy.querySelectorAll('[aria-hidden="true"]').forEach((drawn) => drawn.remove());
+        return copy.textContent;
+      });
   const roster = (shifts: OncallShift[], paged: OncallPage[] = []) =>
     useWorkspaceStore.setState({
       oncallRosters: [{ id: "oncallRoster:current", shifts, pages: paged }],

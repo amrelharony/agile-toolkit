@@ -120,12 +120,15 @@ const tick = (seconds: number) =>
 const order = () =>
   within(screen.getByRole("list", { name: "Speaking order" }))
     .getAllByRole("listitem")
-    .map((li) =>
-      li.textContent
+    .map((li) => {
+      // The names, without the initials drawn beside them.
+      const row = li.cloneNode(true) as Element;
+      row.querySelectorAll('[aria-hidden="true"]').forEach((x) => x.remove());
+      return row.textContent
         ?.replace(/^\d+\./, "")
         .split(/\d/)[0]
-        .trim()
-    );
+        .trim();
+    });
 const lastToast = () => {
   const [label, opts] = toastSpy.mock.calls[toastSpy.mock.calls.length - 1];
   return { label: label as string, undo: () => act(() => opts.action.onClick()) };

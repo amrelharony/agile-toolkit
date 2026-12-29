@@ -18,7 +18,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -27,7 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useClientToday } from "@/hooks/use-client-today";
-import { Plus, Trash2, Eye, Clock, Layers, Pencil } from "lucide-react";
+import { Plus, Trash2, Eye, Layers, Pencil } from "lucide-react";
 import { ageDays } from "@/lib/analytics/backlog";
 import {
   a11yFixTimeText,
@@ -53,13 +52,25 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { A11Y_ACTIONS } from "@/lib/history/event-actions";
+import {
+  HALF_FIXED,
+  MISSED_LEVELS,
+  OPEN_ISSUES,
+  WORST_TWO,
+} from "@/lib/ink/drawings/options/a11y-tracker";
 import { AMR_A11Y } from "@/lib/mascot/pictures/a11y";
-import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
-import { tint } from "@/lib/utils/theme-color";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { useRequiredBoxes } from "@/hooks/use-required-boxes";
+import { SeverityTag } from "@/components/ink/severity-tag";
 import { focusAfterRemoval } from "../sprint-goal/focus";
 import { CriterionInput, FoundOnField, IssueEditor, foundError } from "./issue-editor";
+import {
+  IssueSquares,
+  LevelStamp,
+  PrinciplePicture,
+  SEVERITY_COLOR,
+  SEVERITY_RANK,
+} from "./issue-marks";
 
 // Recharts loads with the chart, not the page. ChartCard reserves the
 // chart's height while the chunk loads.
@@ -104,32 +115,18 @@ const SEVERITY_OPTIONS: { value: Severity; label: string }[] = [
   { value: "minor", label: "Minor" },
 ];
 
-const SEVERITY_COLOR: Record<Severity, string> = {
-  critical: SEVERITY_SCALE.critical,
-  serious: SEVERITY_SCALE.high,
-  moderate: SEVERITY_SCALE.medium,
-  minor: SEVERITY_SCALE.low,
-};
-
-const SEVERITY_RANK: Record<Severity, number> = {
-  critical: 4,
-  serious: 3,
-  moderate: 2,
-  minor: 1,
-};
-
 const STATUS_OPTIONS: { value: Status; label: string }[] = [
   { value: "open", label: "Open" },
   { value: "in_progress", label: "In Progress" },
   { value: "resolved", label: "Resolved" },
 ];
 
-/** " (AA)" after a criterion, or that its level isn't known; nothing for a best practice. */
-const levelText = (criterion: string): string => {
-  const known = findCriterion(criterion);
-  if (known) return ` (${known.level})`;
-  return countsForNoLevel(criterion) ? "" : " (level not known)";
-};
+/** Said after a criterion that isn't in WCAG 2.2; nothing for a best practice. */
+const unknownLevel = (criterion: string): string =>
+  countsForNoLevel(criterion) ? "" : " (level not known)";
+
+/** A resolved issue's paler sheet. Solid, or the page's grain shows through its words. */
+const DONE = { backgroundColor: "color-mix(in srgb, var(--success) 7%, var(--card))" };
 
 /** Longer histories are read once a week (lib/analytics/backlog). */
 const isWeekly = (rows: { date: string }[]) =>
@@ -297,21 +294,18 @@ export function A11yTrackerClient() {
 
   // Open issues by component (group by component, list issue count + worst severity).
   const componentRollup = useMemo(() => {
-    const map = new Map<string, { count: number; worst: Severity }>();
+    const map = new Map<string, Severity[]>();
     for (const i of state.issues) {
       if (i.status === "resolved") continue;
       const cur = map.get(i.component);
-      if (!cur) {
-        map.set(i.component, { count: 1, worst: i.severity });
-      } else {
-        cur.count++;
-        if (SEVERITY_RANK[i.severity] > SEVERITY_RANK[cur.worst]) {
-          cur.worst = i.severity;
-        }
-      }
+      if (cur) cur.push(i.severity);
+      else map.set(i.component, [i.severity]);
     }
     return Array.from(map.entries())
-      .map(([component, v]) => ({ component, ...v }))
+      .map(([component, all]) => {
+        const severities = [...all].sort((a, b) => SEVERITY_RANK[b] - SEVERITY_RANK[a]);
+        return { component, severities, count: all.length, worst: severities[0] };
+      })
       .sort((a, b) => {
         const r = SEVERITY_RANK[b.worst] - SEVERITY_RANK[a.worst];
         if (r !== 0) return r;
@@ -396,22 +390,24 @@ export function A11yTrackerClient() {
         </p>
       )}
 
-      <KpiGrid cols={4}>
+      <KpiGrid cols={[2, 2, 2, 4]}>
         <StatCard
           variant="compact"
-          icon={Eye}
+          art={OPEN_ISSUES[summary.open > 0 ? 1 : 0]}
           label="Open issues"
           value={summary.open}
           valueClassName="text-accent"
         />
         <StatCard
           variant="compact"
+          art={WORST_TWO[bySeverity.critical + bySeverity.serious > 0 ? 1 : 0]}
           label="Critical / Serious"
           value={bySeverity.critical + bySeverity.serious}
           tone={bySeverity.critical + bySeverity.serious > 0 ? "danger" : "default"}
         />
         <StatCard
           variant="compact"
+          art={MISSED_LEVELS[failing > 0 ? 1 : 0]}
           label="A and AA criteria missed"
           value={failing === 0 && summary.noLevel > 0 ? "—" : failing}
           hint={missedHint(summary)}
@@ -419,7 +415,7 @@ export function A11yTrackerClient() {
         />
         <StatCard
           variant="compact"
-          icon={Clock}
+          art={HALF_FIXED[summary.fixTime.medianDays === null ? 0 : 1]}
           label="Half fixed within"
           value={summary.fixTime.medianDays ?? "—"}
           unit={
@@ -549,25 +545,24 @@ export function A11yTrackerClient() {
           icon={Layers}
           className="mb-6 bg-surface border-border"
         >
-          <ul className="divide-y divide-border">
+          <ul className="@container divide-y divide-border">
             {componentRollup.map((c) => (
               <li
                 key={c.component}
-                className="flex items-center justify-between gap-3 py-2 text-xs"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-xs @xl:grid @xl:grid-cols-[minmax(0,16rem)_minmax(5rem,1fr)_auto]"
               >
-                <span className="text-text font-medium truncate">{c.component}</span>
-                <span className="flex items-center gap-2 shrink-0">
+                <span className="max-w-full font-medium text-text [overflow-wrap:anywhere]">
+                  {c.component}
+                </span>
+                {/* In a narrow card under the words, on a row of its own. */}
+                <span className="order-last basis-full @xl:order-none">
+                  <IssueSquares severities={c.severities} />
+                </span>
+                <span className="ml-auto flex shrink-0 items-center gap-2">
                   <span className="font-data text-sub">{c.count} open</span>
-                  <Badge
-                    variant="outline"
-                    className="font-data text-xs capitalize"
-                    style={{
-                      color: SEVERITY_COLOR[c.worst],
-                      borderColor: tint(SEVERITY_COLOR[c.worst], 40),
-                    }}
-                  >
-                    worst: {c.worst}
-                  </Badge>
+                  <SeverityTag severity={c.worst}>
+                    <span className="capitalize">worst: {c.worst}</span>
+                  </SeverityTag>
                 </span>
               </li>
             ))}
@@ -579,86 +574,90 @@ export function A11yTrackerClient() {
         {state.issues
           .slice()
           .sort(byUrgency(today))
-          .map((i, at) => (
-            <Card key={i.id} className="bg-surface border-border">
-              <CardContent className="p-3 space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge
-                    variant="outline"
-                    className="font-data uppercase tracking-wider text-xs"
-                    style={{
-                      color: SEVERITY_COLOR[i.severity],
-                      borderColor: tint(SEVERITY_COLOR[i.severity], 40),
-                    }}
-                  >
-                    {i.severity}
-                  </Badge>
-                  <span className="min-w-0 font-data text-xs text-text">
-                    WCAG {i.wcagCriterion}
-                    {levelText(i.wcagCriterion)}
-                  </span>
-                  <span className="text-text font-medium text-sm flex-1 basis-40 min-w-0 [overflow-wrap:anywhere]">
-                    {i.component}
-                  </span>
-                  <span className="text-xs text-sub font-data">{ageDays(i, today)}d</span>
-                  <Select value={i.status} onValueChange={(v) => setStatus(i.id, v as Status)}>
-                    <SelectTrigger
-                      className="h-8 w-32 bg-bg border-border text-xs capitalize"
-                      aria-label={`Status for ${issueLabel(i)}`}
+          .map((i, at) => {
+            const criterion = findCriterion(i.wcagCriterion);
+            const resolved = i.status === "resolved";
+            return (
+              <Card key={i.id} className="ink-box" style={resolved ? DONE : undefined}>
+                <CardContent className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 p-3">
+                  <PrinciplePicture criterion={criterion} resolved={resolved} />
+                  <div className="flex min-h-9 flex-wrap items-center gap-2 sm:min-h-10">
+                    <SeverityTag severity={i.severity}>
+                      <span className="capitalize">{i.severity}</span>
+                    </SeverityTag>
+                    <span className="min-w-0 font-data text-xs text-text">
+                      WCAG {i.wcagCriterion}
+                      {criterion ? (
+                        <LevelStamp level={criterion.level} />
+                      ) : (
+                        unknownLevel(i.wcagCriterion)
+                      )}
+                    </span>
+                    <span className="text-text font-medium text-sm flex-1 basis-40 min-w-0 [overflow-wrap:anywhere]">
+                      {i.component}
+                    </span>
+                    <span className="text-xs text-sub font-data">{ageDays(i, today)}d</span>
+                    <Select value={i.status} onValueChange={(v) => setStatus(i.id, v as Status)}>
+                      <SelectTrigger
+                        className="h-8 w-32 bg-bg border-border text-xs capitalize"
+                        aria-label={`Status for ${issueLabel(i)}`}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {STATUS_OPTIONS.map((o) => (
+                          <SelectItem key={o.value} value={o.value}>
+                            {o.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      id={`a11y-edit-${i.id}`}
+                      onClick={() => setEditing(editing === i.id ? null : i.id)}
+                      aria-expanded={editing === i.id}
+                      aria-label={`Edit ${issueLabel(i)}`}
+                      className="text-sub hover:text-text min-touch-coarse"
                     >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {STATUS_OPTIONS.map((o) => (
-                        <SelectItem key={o.value} value={o.value}>
-                          {o.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    id={`a11y-edit-${i.id}`}
-                    onClick={() => setEditing(editing === i.id ? null : i.id)}
-                    aria-expanded={editing === i.id}
-                    aria-label={`Edit ${issueLabel(i)}`}
-                    className="text-sub hover:text-text min-touch-coarse"
-                  >
-                    <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    data-remove-issue
-                    onClick={() => {
-                      remove(i);
-                      focusAfterRemoval(listRef, "[data-remove-issue]", at, () =>
-                        document.getElementById("a11y-component")
-                      );
-                    }}
-                    className="text-sub hover:text-danger min-touch-coarse"
-                    aria-label={`Remove issue ${issueLabel(i)}`}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </Button>
-                </div>
-                {i.description && (
-                  <div className="text-xs text-sub whitespace-pre-wrap break-words">
-                    {i.description}
+                      <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      data-remove-issue
+                      onClick={() => {
+                        remove(i);
+                        focusAfterRemoval(listRef, "[data-remove-issue]", at, () =>
+                          document.getElementById("a11y-component")
+                        );
+                      }}
+                      className="text-sub hover:text-danger min-touch-coarse"
+                      aria-label={`Remove issue ${issueLabel(i)}`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
                   </div>
-                )}
-                {editing === i.id && (
-                  <IssueEditor
-                    issue={i}
-                    today={today}
-                    onSave={(patch) => saveEdit(i, patch)}
-                    onCancel={() => closeEdit(i.id)}
-                  />
-                )}
-              </CardContent>
-            </Card>
-          ))}
+                  {i.description && (
+                    <div className="col-span-2 whitespace-pre-wrap break-words text-xs text-sub sm:col-span-1 sm:col-start-2">
+                      {i.description}
+                    </div>
+                  )}
+                  {editing === i.id && (
+                    <div className="col-span-2">
+                      <IssueEditor
+                        issue={i}
+                        today={today}
+                        onSave={(patch) => saveEdit(i, patch)}
+                        onCancel={() => closeEdit(i.id)}
+                      />
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
         {state.issues.length === 0 && (
           <EmptyState picture={AMR_A11Y} icon={Eye}>
             No accessibility issues logged. Add a component + WCAG criterion above to start tracking

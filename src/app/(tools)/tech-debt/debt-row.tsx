@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, CheckCircle2, ListPlus, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RankMark } from "@/components/ink/ink-circle";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { BlurInput } from "@/components/shared/blur-fields";
@@ -28,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { ageLabel } from "./analysis";
 import { parseInterest, raisedDayError, resolvedDayError } from "./debt-form";
 import { DEBT_EFFORT_STEPS, DEBT_IMPACT_STEPS } from "./scales";
+import { ScoreTag, SprintStrokes } from "./score-tag";
 import type { DebtPatch } from "./view";
 
 /** The backlog story an item was sent to, while it still exists. */
@@ -38,6 +40,8 @@ export interface BacklogStory {
 
 export interface DebtRowProps {
   ranked: RankedDebt;
+  /** Its place among the open items as the list lies, for the first three. */
+  place?: number;
   sprintLengthDays: number;
   /** YYYY-MM-DD, local. */
   today: string;
@@ -242,6 +246,7 @@ function Caption({ children }: { children: string }) {
  */
 export function DebtRow({
   ranked,
+  place,
   sprintLengthDays,
   today,
   example,
@@ -273,9 +278,9 @@ export function DebtRow({
             }
           />
         </div>
-        <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-accent/40 bg-accent/10 px-2 font-data text-sm text-text">
-          <span className="font-sans text-xs text-sub">Score</span>
-          {Math.round(score.total * 10) / 10}
+        <span className="flex shrink-0 items-center gap-1">
+          {place !== undefined && <RankMark rank={place} decorative className="h-9 w-9" />}
+          <ScoreTag score={score.total} />
         </span>
         <IconButton
           label={`Delete ${name}`}
@@ -287,12 +292,13 @@ export function DebtRow({
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sub">
         <span>{ageLabel(ageSprints, sprintLengthDays)}</span>
+        {open && <SprintStrokes sprints={ageSprints} />}
         <span>
           <span className="sr-only">Score: </span>
           {scoreParts(score)}
         </span>
         {!isInterestEstimated(t) && <span>Interest not estimated</span>}
-        {!open && <span className="text-success">Paid down {resolvedDay}</span>}
+        {!open && <span className="ink-stamp text-success">Paid down {resolvedDay}</span>}
         {/* Tags come from agents (tool.tech_debt.add_tag); shown so they aren't hidden data. */}
         {(t.tags ?? []).length > 0 && (
           <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
@@ -344,7 +350,7 @@ export function DebtRow({
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3">
         <div className="flex min-w-0 flex-col gap-1">
           <Caption>Area</Caption>
           <BlurInput

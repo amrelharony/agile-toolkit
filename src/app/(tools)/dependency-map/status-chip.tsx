@@ -3,6 +3,7 @@
 import type { DependencyStatus } from "@/lib/stores/workspace-types";
 import { DEPENDENCY_STATUS_LABEL } from "@/lib/dependencies/edges";
 import { cn } from "@/lib/utils";
+import { LinkMark } from "./map-art";
 
 const TONE: Record<DependencyStatus, string> = {
   open: "border-accent/40 text-accent",
@@ -12,7 +13,8 @@ const TONE: Record<DependencyStatus, string> = {
 
 /**
  * A dependency's live status, the same chip on the map, the PI board and
- * the Scrum of Scrums agenda. Text, not colour alone, carries the state.
+ * the Scrum of Scrums agenda, with the mark the graph draws on the link.
+ * Text, not colour alone, carries the state.
  */
 export function DependencyStatusChip({
   status,
@@ -31,6 +33,7 @@ export function DependencyStatusChip({
         className
       )}
     >
+      <LinkMark state={overdue ? "overdue" : status} className="h-3.5 w-3.5" />
       {DEPENDENCY_STATUS_LABEL[status]}
       {overdue && <span>· overdue</span>}
     </span>

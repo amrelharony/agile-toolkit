@@ -24,6 +24,7 @@ import { VISITOR_LIMITS } from "@/lib/realtime/visitor-rooms";
 import { DEFAULT_RETRO_VOTES } from "@/lib/retro/board";
 import type { BoardState } from "../types";
 import { columnGridClass } from "../helpers";
+import { columnPictures } from "../components/retro-art";
 import { RetroColumnPanel } from "../components/retro-column-panel";
 
 const noop = () => {};
@@ -79,6 +80,7 @@ export function ParticipantBoard({
     );
   }
   const votesUsed = canAct ? votesPerPerson - votesLeft : votesPerPerson;
+  const pictures = columnPictures(columns);
   const hiddenIn = (key: string) =>
     hiddenCounts && Object.prototype.hasOwnProperty.call(hiddenCounts, key) ? hiddenCounts[key] : 0;
   return (
@@ -87,6 +89,7 @@ export function ParticipantBoard({
         <RetroColumnPanel
           key={col.key}
           column={col}
+          picture={pictures?.[col.key]}
           cards={board.cards.filter((c) => c.columnKey === col.key)}
           allCards={board.cards}
           phase={board.phase}

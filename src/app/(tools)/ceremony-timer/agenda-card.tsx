@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
-  Check,
   CopyPlus,
   ListChecks,
   Pencil,
@@ -12,6 +11,7 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
+import { StepMark } from "@/components/ink/ink-circle";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -45,6 +45,7 @@ import {
   withoutRow,
   type AgendaDraft,
 } from "./agenda-form";
+import { SegmentRibbon } from "./agenda-strip";
 import type { RunView } from "./run";
 
 /** What the card shows: the segments, the editor, or the "save as" form. */
@@ -221,32 +222,45 @@ export function AgendaCard({
 
 /** Each segment: planned, then what it took (done), so far (on), or nothing yet. */
 function SegmentList({ agenda, view }: { agenda: Agenda; view: RunView }) {
+  const multi = agenda.segments.length > 1;
+  const longest = Math.max(
+    0,
+    ...view.lines.map((l) => Math.max(l.segment.seconds, l.spentSeconds))
+  );
   return (
     <ol className="flex flex-col gap-1" aria-label="Agenda segments">
       {view.lines.map((line) => {
         const { segment, state, spentSeconds } = line;
         const over = spentSeconds - segment.seconds;
         const reached = view.started && state !== "next";
+        const now = state === "current" && !view.finished;
         return (
           <li
             key={segment.id}
-            aria-current={state === "current" && !view.finished ? "step" : undefined}
+            aria-current={now ? "step" : undefined}
             className={cn(
-              "grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-start gap-x-2 rounded-lg px-2 py-2 text-sm",
-              state === "current" && !view.finished ? "bg-accent/10" : undefined
+              "relative grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-start gap-x-2.5 rounded-lg px-2 py-2 text-sm",
+              now && "bg-accent/10"
             )}
           >
-            <span className="pt-0.5 font-data text-xs text-sub">
-              {state === "done" ? (
-                <>
-                  <Check className="h-4 w-4 text-accent" aria-hidden="true" />
-                  <span className="sr-only">Done:</span>
-                </>
-              ) : (
-                `${line.index + 1}.`
-              )}
+            {line.index < view.lines.length - 1 && (
+              <span
+                className="absolute -bottom-3 left-5 top-8 w-0.5 -translate-x-1/2 bg-text/60 print:[print-color-adjust:exact]"
+                aria-hidden="true"
+              />
+            )}
+            <span className="font-data text-xs">
+              {state === "done" && <span className="sr-only">Done:</span>}
+              <StepMark
+                state={state === "current" ? "now" : state}
+                seed={line.index + 1}
+                className="h-6 w-6"
+              >
+                {line.index + 1}
+                <span className="sr-only">.</span>
+              </StepMark>
             </span>
-            <span className="min-w-0">
+            <span className="min-w-0 pt-0.5">
               <span className="flex flex-wrap items-center gap-x-2 text-text [overflow-wrap:anywhere]">
                 {segment.label}
                 {segment.speakers && (
@@ -256,11 +270,11 @@ function SegmentList({ agenda, view }: { agenda: Agenda; view: RunView }) {
                   </span>
                 )}
               </span>
-              {agenda.segments.length > 1 && segment.hint && (
+              {multi && segment.hint && (
                 <span className="block text-xs text-sub">{segment.hint}</span>
               )}
             </span>
-            <span className="text-right font-data text-xs tabular-nums">
+            <span className="pt-0.5 text-right font-data text-xs tabular-nums">
               <span className="block text-sub">
                 <span className="sr-only">Planned </span>
                 {durationText(segment.seconds)}
@@ -279,6 +293,11 @@ function SegmentList({ agenda, view }: { agenda: Agenda; view: RunView }) {
                 </span>
               )}
             </span>
+            {multi && (
+              <span className="col-span-2 col-start-2 pt-1.5">
+                <SegmentRibbon planned={segment.seconds} spent={spentSeconds} longest={longest} />
+              </span>
+            )}
           </li>
         );
       })}

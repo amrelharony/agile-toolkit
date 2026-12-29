@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, Clock, ListChecks, OctagonAlert, User } from "lucide-react";
+import { ChevronDown, Clock, OctagonAlert } from "lucide-react";
+import { Barrier } from "@/components/ink/barrier";
+import { TallyStrokes } from "@/components/ink/tally-strokes";
+import { TickBox } from "@/components/ink/tick-box";
 import { Button } from "@/components/ui/button";
 import { useInlineEdit } from "@/components/shared/inline-item-editor";
 import { PersonPicker } from "@/components/team/person-picker";
 import type { DodCriterion } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { HolderBadge } from "./lane-parts";
 
 /**
  * Who is working on a card, edited in place: the name is a button, and
@@ -93,11 +97,11 @@ export function PersonInPlace({
     return (
       <span
         className={cn(
-          "inline-flex min-w-0 max-w-full items-center gap-1 text-xs",
+          "inline-flex min-w-0 max-w-full items-center gap-1.5 text-xs",
           name ? "text-text" : "text-sub"
         )}
       >
-        <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <HolderBadge name={name} />
         <span className="sr-only">{role}: </span>
         <span className="min-w-0 [overflow-wrap:anywhere]">{name || emptyText}</span>
       </span>
@@ -114,11 +118,11 @@ export function PersonInPlace({
       title={`Change the ${role.toLowerCase()}`}
       aria-label={`${label}: ${name || emptyText.toLowerCase()}`}
       className={cn(
-        "min-touch-coarse inline-flex min-w-0 max-w-full items-center gap-1 rounded-sm text-left text-xs transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+        "min-touch-coarse inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm text-left text-xs transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
         name ? "text-text" : "text-sub"
       )}
     >
-      <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <HolderBadge name={name} />
       <span className="min-w-0 [overflow-wrap:anywhere]">{name || emptyText}</span>
     </button>
   );
@@ -161,11 +165,11 @@ export function ColumnPolicy({
   );
 }
 
-/** "Blocked", in the danger colour and in words, so it never relies on colour alone. */
+/** "Blocked", in words behind the barrier every tool puts across blocked work. */
 export function BlockedBadge() {
   return (
-    <span className="inline-flex items-center gap-1 rounded border border-danger/40 bg-danger/10 px-1.5 py-0.5 text-xs font-medium text-danger">
-      <OctagonAlert className="h-3.5 w-3.5" aria-hidden="true" />
+    <span className="inline-flex items-center gap-1 rounded border border-danger bg-card py-0.5 pl-1 pr-1.5 text-xs font-semibold text-danger">
+      <Barrier level={3} className="h-6 w-6" />
       Blocked
     </span>
   );
@@ -203,11 +207,15 @@ export function BlockedToggle({
   );
 }
 
+/** Three gates of strokes are as many as a card has room for. */
+const STROKE_DAYS = 15;
+
 /**
  * How long a card has sat in its column: "3d", or "—" when nothing says.
  * Screen readers hear it in full. `warn` tints a card that has waited long,
  * and `note` says why in words, on screen too with `showNote`: a colour
- * alone tells nobody what is wrong.
+ * alone tells nobody what is wrong. `strokes` marks the days the way a team
+ * does on a paper card, one for each morning it is still there.
  */
 export function AgeBadge({
   days,
@@ -215,28 +223,35 @@ export function AgeBadge({
   warn = false,
   note,
   showNote = false,
+  strokes = false,
 }: {
   days: number | null;
   column: string;
   warn?: boolean;
   note?: string;
   showNote?: boolean;
+  strokes?: boolean;
 }) {
   const base =
     days === null
       ? `Time in ${column} unknown`
       : `${days} ${days === 1 ? "day" : "days"} in ${column}`;
   const full = note ? `${base}, ${note}` : base;
+  const marked = strokes && days !== null && days > 0 && days <= STROKE_DAYS;
   return (
     <span
       title={full}
       className={cn(
-        "inline-flex items-center gap-1 font-data text-xs",
-        note && showNote ? "min-w-0" : "shrink-0",
+        "inline-flex gap-1.5 font-data text-xs",
+        note && showNote ? "min-w-0 items-start" : "shrink-0 items-center",
         warn ? "text-warning" : "text-sub"
       )}
     >
-      <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      {marked ? (
+        <TallyStrokes count={days} />
+      ) : (
+        <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      )}
       <span aria-hidden="true">
         {days === null ? "—" : `${days}d`}
         {note && showNote && <span className="font-sans"> · {note}</span>}
@@ -285,12 +300,15 @@ export function DodChecklist({
         aria-controls={listId}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          "min-touch-coarse inline-flex max-w-full items-center gap-1 rounded-sm text-left text-xs transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+          "min-touch-coarse inline-flex max-w-full items-center gap-1.5 rounded-sm text-left text-xs transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
           status === "met" ? "text-success" : "text-sub"
         )}
       >
-        <ListChecks className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span className="truncate">
+        <TickBox
+          state={status === "met" || done === ordered.length ? "done" : "open"}
+          className="-ml-0.5 h-[1.125rem] w-[1.125rem]"
+        />
+        <span className="min-w-0">
           DoD {done} of {ordered.length}
           {status && ` · ${status}`}
         </span>

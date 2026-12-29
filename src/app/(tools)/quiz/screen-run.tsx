@@ -20,6 +20,10 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Check, RotateCcw } from "lucide-react";
+import { RankMark } from "@/components/ink/ink-circle";
+import { Meter } from "@/components/ink/meter";
+import { PlaceMark } from "@/components/ink/place-mark";
+import { AnswerWheel, questionMarks } from "@/components/quiz/answer-marks";
 import { PracticeRunner } from "@/components/quiz/practice-runner";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { TOUCH_LINK } from "@/components/ui/touch-target";
@@ -44,13 +48,21 @@ export interface ScreenEnd {
 
 const pointsText = (n: number) => `${n.toLocaleString("en-GB")} ${n === 1 ? "point" : "points"}`;
 
-/** The board's table: each team's right answers and points, most points first. */
+/**
+ * The board's table: each team's right answers and points, most points first.
+ * A team's place is a circled number once it has points, and a medal at the end
+ * (teams level on points share one); its points lie in a tube that every question right
+ * would fill.
+ */
 function Board({
   rows,
+  full,
   caption,
   hideCaption = false,
 }: {
   rows: readonly TeamRow[];
+  /** The points a team would have with every question of the game right. */
+  full: number;
   caption: string;
   /** The heading above already names it. */
   hideCaption?: boolean;
@@ -77,20 +89,37 @@ function Board({
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
-            <tr key={r.team} className="border-b border-border">
-              <th
-                scope="row"
-                className="py-1.5 pr-3 font-normal text-text [overflow-wrap:anywhere]"
-              >
-                {r.name}
-              </th>
-              <td className="py-1.5 pr-3 font-data text-text">{r.right}</td>
-              <td className="py-1.5 pr-3 font-data text-text">
-                {r.points.toLocaleString("en-GB")}
-              </td>
-            </tr>
-          ))}
+          {rows.map((r) => {
+            const place = rows.filter((o) => o.points > r.points).length + 1;
+            return (
+              <tr key={r.team} className="border-b border-border">
+                <th
+                  scope="row"
+                  className="py-1.5 pr-3 font-normal text-text [overflow-wrap:anywhere]"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span
+                      className="flex h-9 w-8 shrink-0 items-center justify-center"
+                      aria-hidden="true"
+                    >
+                      {r.points > 0 &&
+                        (hideCaption ? (
+                          <PlaceMark place={place} />
+                        ) : (
+                          <RankMark rank={place} decorative />
+                        ))}
+                    </span>
+                    <span className="min-w-0">{r.name}</span>
+                  </span>
+                </th>
+                <td className="py-1.5 pr-3 font-data text-text">{r.right}</td>
+                <td className="py-1.5 pr-3 font-data text-text">
+                  {r.points.toLocaleString("en-GB")}
+                  <Meter small value={r.points} max={full} className="mt-1 w-24 sm:w-48" />
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -136,6 +165,9 @@ export function ScreenRun({
   useEffect(() => {
     if (end) endRef.current?.focus();
   }, [end]);
+
+  // A poll has no right answer, but the host may mark a team on it all the same.
+  const full = TEAM_POINTS * game.questions.length;
 
   const toggle = (questionId: string, team: number) =>
     setMarks((prev) => {
@@ -196,7 +228,7 @@ export function ScreenRun({
                       {pointsText(TEAM_POINTS)} for each team marked.
                     </p>
                   </fieldset>
-                  <Board rows={teamBoard(teams, marks)} caption="Scores so far" />
+                  <Board rows={teamBoard(teams, marks)} full={full} caption="Scores so far" />
                 </>
               )}
             </div>
@@ -216,30 +248,35 @@ export function ScreenRun({
 
   return (
     <section aria-labelledby="quiz-screen-end" className="min-w-0 space-y-4">
-      <AmrBeside picture={teams.length > 0 ? AMR_LEADERBOARD : AMR_WELL_PLAYED} size="md">
-        <div className="space-y-2">
-          <h3
-            ref={endRef}
-            id="quiz-screen-end"
-            tabIndex={-1}
-            className="text-lg font-semibold text-text outline-none"
-          >
-            {teams.length > 0
-              ? "Final scores"
-              : summary.of > 0
-                ? `${summary.right} of ${summary.of} right`
-                : "Nothing was scored this time"}
-          </h3>
-          {teams.length > 0 && <p className="text-sm text-text">{winnerLine(rows)}</p>}
-          {summary.left > 0 && (
-            <p className="text-sm text-sub">
-              You finished with {plural(summary.left, "question")} to go.
-            </p>
-          )}
-          {saveLine && <p className="text-sm text-sub">{saveLine}</p>}
-        </div>
-      </AmrBeside>
-      {rows.length > 0 && <Board rows={rows} caption="Final scores" hideCaption />}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3">
+        <AmrBeside picture={teams.length > 0 ? AMR_LEADERBOARD : AMR_WELL_PLAYED} size="md">
+          <div className="space-y-2">
+            <h3
+              ref={endRef}
+              id="quiz-screen-end"
+              tabIndex={-1}
+              className="text-lg font-semibold text-text outline-none"
+            >
+              {teams.length > 0
+                ? "Final scores"
+                : summary.of > 0
+                  ? `${summary.right} of ${summary.of} right`
+                  : "Nothing was scored this time"}
+            </h3>
+            {teams.length > 0 && <p className="text-sm text-text">{winnerLine(rows)}</p>}
+            {summary.left > 0 && (
+              <p className="text-sm text-sub">
+                You finished with {plural(summary.left, "question")} to go.
+              </p>
+            )}
+            {saveLine && <p className="text-sm text-sub">{saveLine}</p>}
+          </div>
+        </AmrBeside>
+        {teams.length === 0 && (
+          <AnswerWheel marks={questionMarks(end.state)} className="h-28 w-28" />
+        )}
+      </div>
+      {rows.length > 0 && <Board rows={rows} full={full} caption="Final scores" hideCaption />}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Button type="button" variant="toolkit" className="gap-1.5" onClick={onAgain}>
           <RotateCcw aria-hidden="true" />

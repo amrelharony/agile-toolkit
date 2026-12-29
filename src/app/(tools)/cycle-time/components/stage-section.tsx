@@ -14,6 +14,7 @@ import {
 } from "@/lib/flow";
 import { cn } from "@/lib/utils";
 import { barLabel, efficiencySentence, stageSplit } from "../stage-text";
+import { BRACKET, EfficiencyTube, WaitMarks, longestWait, partWidth } from "./wait-marks";
 
 /**
  * Each status's colour in the bars and the legend (theme tokens, solid).
@@ -62,6 +63,7 @@ export function StageSection({
   const shown = all ? newest : newest.slice(0, BARS_SHOWN);
   const longest = Math.max(0, ...shown.map((i) => i.elapsedDays));
   const waiting = new Set<string>(b.waiting);
+  const wait = longestWait(shown, waiting);
   const sentence = stageSentence(b);
   const efficiency = efficiencySentence(b);
   const notes = [
@@ -123,7 +125,10 @@ export function StageSection({
                     <th scope="row" className="px-2 py-2.5 sm:px-3 text-left font-normal text-text">
                       <span className="flex items-center gap-2">
                         <span
-                          className={cn("h-2.5 w-2.5 shrink-0 rounded-sm", STAGE_SWATCH[s.stage])}
+                          className={cn(
+                            "h-2.5 w-2.5 shrink-0 rounded-sm print:[print-color-adjust:exact]",
+                            STAGE_SWATCH[s.stage]
+                          )}
                           aria-hidden="true"
                         />
                         <span className="min-w-0">
@@ -181,6 +186,7 @@ export function StageSection({
                 reviews start as soon as the work arrives.
               </p>
             )}
+            {efficiency && <EfficiencyTube efficiency={b.efficiency} />}
             {efficiency ? (
               <p className="text-sm text-text" aria-live="polite">
                 {efficiency}
@@ -201,10 +207,15 @@ export function StageSection({
             <ul aria-label="Statuses in the bars" className="flex flex-wrap gap-x-3 gap-y-1">
               {b.stages.map((s) => (
                 <li key={s.stage} className="flex items-center gap-1.5 text-xs text-sub">
-                  <span
-                    className={cn("h-2.5 w-2.5 rounded-sm", STAGE_SWATCH[s.stage])}
-                    aria-hidden="true"
-                  />
+                  <span aria-hidden="true">
+                    <span
+                      className={cn(
+                        "block h-2.5 w-3.5 rounded-sm print:[print-color-adjust:exact]",
+                        STAGE_SWATCH[s.stage]
+                      )}
+                    />
+                    {s.waiting && <span className={cn("mt-0.5 block h-1.5", BRACKET)} />}
+                  </span>
                   {s.label}
                   {s.waiting ? " (waiting)" : ""}
                 </li>
@@ -225,12 +236,12 @@ export function StageSection({
                           : ""}
                       </span>
                     </div>
-                    <div className="mt-1 h-3 w-full rounded-full bg-surface-deep">
+                    <div className="meter mt-1 h-3.5">
                       {/* A gap between the parts, so they read apart without their colours. */}
                       <div
                         role="img"
                         aria-label={barLabel(item)}
-                        className="flex h-3 gap-0.5 overflow-hidden rounded-full"
+                        className="flex h-full gap-0.5 overflow-hidden rounded-[3px]"
                         style={{ width: `${width}%` }}
                       >
                         {item.stages.map((s) => (
@@ -238,13 +249,17 @@ export function StageSection({
                             key={s.stage}
                             data-stage={s.stage}
                             className={cn("h-full min-w-0.5", STAGE_SWATCH[s.stage])}
-                            style={{
-                              width: `${item.elapsedDays > 0 ? (s.days / item.elapsedDays) * 100 : 100 / item.stages.length}%`,
-                            }}
+                            style={{ width: partWidth(item, s.days) }}
                           />
                         ))}
                       </div>
                     </div>
+                    <WaitMarks
+                      item={item}
+                      waiting={waiting}
+                      width={width}
+                      longest={wait?.item === item ? wait.stage : null}
+                    />
                     {/* The split in words, for eyes; a screen reader hears it in the bar's label. */}
                     <p aria-hidden="true" className="mt-0.5 break-words text-xs text-sub">
                       {stageSplit(item)}

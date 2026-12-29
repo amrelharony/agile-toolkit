@@ -9,7 +9,7 @@
  * so the AI kit, the Send to menu and the team map's reader come with it.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, Shuffle, Square, Users } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
@@ -47,6 +47,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HandoffLink, MultiTeamRefinement, Story } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
+import { TeamMap } from "./team-map";
 import { PICK_REFUSED, type AcceptedSuggestions } from "./use-multi-team";
 
 /** The answer shown, with the session and refs it was asked for. */
@@ -103,7 +104,7 @@ export function MultiTeamSummaryCard({
 
   const summary = useMemo(() => multiTeamSummary(session, stories), [session, stories]);
   const byId = useMemo(() => new Map(stories.map((s) => [s.id, s])), [stories]);
-  const titleOf = (id: string) => byId.get(id)?.title;
+  const titleOf = useCallback((id: string) => byId.get(id)?.title, [byId]);
 
   // Sent stays sent only while the dependency is still on the map.
   const maps = useWorkspaceStore((s) => s.dependencyMaps);
@@ -211,13 +212,16 @@ export function MultiTeamSummaryCard({
         <span className="text-sub"> · {dayLabel(session.date)}</span>
       </p>
 
-      <ul aria-label="Stories by likely team" className="space-y-1 text-sm text-text">
-        {summary.byTeam.map((line) => (
-          <li key={line.team} className="break-words">
-            {teamLineText(line)}
-          </li>
-        ))}
-      </ul>
+      <div className="@container">
+        <TeamMap session={session} summary={summary} titleOf={titleOf} />
+        <ul aria-label="Stories by likely team" className="space-y-1 text-sm text-text">
+          {summary.byTeam.map((line) => (
+            <li key={line.team} className="break-words">
+              {teamLineText(line)}
+            </li>
+          ))}
+        </ul>
+      </div>
 
       <div className="space-y-2">
         <h3 className="text-sm font-medium text-text">Needs more than one team: {multi.length}</h3>

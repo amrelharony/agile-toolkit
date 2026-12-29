@@ -82,10 +82,12 @@ export function DeckCards({ ids, stepLabel }: { ids: readonly string[]; stepLabe
         {load.state === "ready" && (
           <ul
             aria-label={`Card Decks cards for ${stepLabel}`}
-            className="list-disc space-y-1 pl-5 text-sm text-text"
+            className="grid gap-2.5 pb-1 pr-1 text-sm text-text"
           >
             {load.cards.map((c) => (
-              <li key={c.id}>{c.text}</li>
+              <li key={c.id} className="ink-box px-3 py-2">
+                {c.text}
+              </li>
             ))}
           </ul>
         )}

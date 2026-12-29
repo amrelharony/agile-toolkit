@@ -15,6 +15,7 @@ import {
 } from "@/lib/ai/tasks/bug-triage.lite";
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import type { BugReport } from "@/lib/stores/workspace-types";
+import { cn } from "@/lib/utils";
 import { PRIORITY_LABEL, SEVERITY_LABEL, ageDays } from "@/lib/bug-triage/model";
 import { TriageForm, type Placement } from "./triage-form";
 import { ageText } from "./bug-detail";
@@ -56,6 +57,10 @@ export function keptSuggestions(
   }
   return out;
 }
+
+/** A second sheet showing from under the first: this bug may have been reported before. */
+const TWIN_SHEET =
+  "mb-1.5 mr-1.5 before:pointer-events-none before:absolute before:-bottom-1.5 before:-right-1.5 before:left-1.5 before:top-1.5 before:-z-10 before:rounded-lg before:border before:border-border before:bg-card before:content-['']";
 
 /** Did keyboard focus fall to the page (the focused control went away)? */
 const focusLost = () => {
@@ -201,16 +206,24 @@ export function TriageQueue({
           }
         />
       )}
-      <ul className="space-y-2" aria-label="Bugs to triage, oldest first">
+      <ul className="isolate grid gap-2" aria-label="Bugs to triage, oldest first">
         {queue.map((bug) => {
           const open = bug.id === active?.id;
           const like = hints.get(bug.id);
+          const twin = like !== undefined && titles.has(like);
           const age = ageDays(bug, today);
           return (
             <li
               key={bug.id}
               data-queue-bug={bug.id}
-              className="rounded-lg border border-border bg-card px-3 py-2"
+              className={cn(
+                "relative px-3 py-2",
+                // As long as half a sheet, so on paper it may go on over the page's end.
+                open
+                  ? "ink-box print:break-inside-auto"
+                  : "rounded-lg border border-border bg-card",
+                twin && TWIN_SHEET
+              )}
             >
               <div className="flex flex-wrap items-start gap-2">
                 <div className="min-w-0 flex-1 basis-48">
@@ -257,7 +270,7 @@ export function TriageQueue({
                   )}
                 </div>
               </div>
-              {like && titles.has(like) && (
+              {twin && (
                 <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-warning/40 px-2 py-1.5">
                   <p className="min-w-0 flex-1 basis-48 text-sm text-text">
                     Looks like: “{titles.get(like)}”

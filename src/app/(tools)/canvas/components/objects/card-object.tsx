@@ -10,12 +10,17 @@
  * the bidirectional update on title/description/assignee/etc.; we
  * just render and provide inline-edit for the title. The chips are set
  * from the property bar while the card is selected (card-sections).
+ *
+ * It is drawn as an index card: a strip along its top in the card's colour
+ * and a ruled line under its title.
  */
 
 import { memo, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import { User, Calendar, Tag as TagIcon } from "lucide-react";
 import type { WhiteboardCard } from "@/lib/stores/workspace-types";
 import { dueLabel, isOverdue } from "../../lib/card-due";
+import { CARD_CORNERS, cssCorners, inkMix } from "../../lib/object-ink";
+import { HeadMark, LeafMark, PEN, PEN_PX, sheetShadow } from "./drawn-parts";
+
 import { largestFitting } from "../../lib/fit-text";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -61,6 +66,68 @@ interface CardObjectProps {
   statusLabel?: string;
 }
 
+/** Within the pen line, so its words start 12 px in and 9 px from the other edges. */
+const CARD_PADDING = "7.5px 7.5px 7.5px 10.5px";
+
+/** The painted top of the card, over the words' own padding. */
+const STRIP_STYLE: React.CSSProperties = {
+  position: "absolute",
+  top: 0,
+  left: 0,
+  right: 0,
+  height: 5,
+  boxSizing: "border-box",
+  borderBottom: `1px solid ${PEN}`,
+  borderRadius: "2.5px 3.5px 0 0 / 3.5px 2.5px 0 0",
+  pointerEvents: "none",
+};
+
+/** Under the title, from edge to edge as an index card is ruled. */
+const TITLE_STYLE: React.CSSProperties = {
+  margin: "0 -7.5px 3px -10.5px",
+  padding: "0 7.5px 0 10.5px",
+  borderBottom: "1px solid",
+  fontSize: 13,
+  fontWeight: 600,
+  lineHeight: 1.3,
+  wordWrap: "break-word",
+};
+
+/**
+ * Room at the end of the title's first line for the tool the card came from,
+ * which is at that corner. A first word too long to stand beside it starts on
+ * the line under it, or it would be cut in two. Both widths are estimates.
+ */
+function sourceRoom(tool: string, title: string, cardWidth: number): React.CSSProperties {
+  const width = 18 + Array.from(tool).length * 6;
+  const firstWord = Array.from(title.trim().split(/\s/, 1)[0]).length * 7.5;
+  return firstWord > cardWidth - 21 - width
+    ? { float: "right", width: "100%", height: 16 }
+    : { float: "right", width, height: 12 };
+}
+
+/** A mark along the card's foot, 19 px tall whatever it holds. */
+const CHIP_STYLE: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 2,
+  maxWidth: "100%",
+  boxSizing: "border-box",
+  height: 19,
+  borderRadius: "4px 5px 4px 6px / 5px 4px 6px 4px",
+};
+
+/** The hole a label is tied on by. */
+const HOLE_STYLE: React.CSSProperties = {
+  flexShrink: 0,
+  width: 5,
+  height: 5,
+  boxSizing: "border-box",
+  border: `1px solid ${PEN}`,
+  borderRadius: "50%",
+  background: "var(--card)",
+};
+
 function CardObjectImpl({
   object: o,
   selected,
@@ -84,6 +151,7 @@ function CardObjectImpl({
   const late = isOverdue(o);
   useWordsFit(wordsRef, [
     o.title,
+    o.sourceRef?.tool,
     o.description,
     o.assignee,
     due,
@@ -114,30 +182,25 @@ function CardObjectImpl({
         transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
         width: o.w,
         height: o.h,
-        // Its box is its own: fitting its words lays out this card alone.
         contain: "layout size style",
-        background: "var(--wb-card, #1e293b)",
-        borderLeft: `4px solid ${accentColor}`,
-        borderTop: "1px solid var(--wb-line, #475569)",
-        borderRight: "1px solid var(--wb-line, #475569)",
-        borderBottom: "1px solid var(--wb-line, #475569)",
-        borderRadius: 6,
-        boxShadow: selected
-          ? "0 0 0 2px var(--accent), 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
-          : "0 1px 3px rgba(0,0,0,0.3)",
+        background: "var(--card)",
+        border: `${PEN_PX}px solid ${PEN}`,
+        borderRadius: cssCorners(CARD_CORNERS),
+        boxShadow: sheetShadow(selected),
         cursor: editing ? "text" : o.locked ? "default" : "move",
         zIndex: o.z,
         opacity: o.locked ? 0.85 : 1,
-        userSelect: editing ? "text" : "none",
         WebkitUserSelect: editing ? "text" : "none",
+        userSelect: editing ? "text" : "none",
         display: "flex",
         flexDirection: "column",
-        padding: 8,
+        padding: CARD_PADDING,
         boxSizing: "border-box",
-        color: "var(--wb-ink, #e5e7eb)",
+        color: "var(--text)",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
       }}
     >
+      <span aria-hidden="true" style={{ ...STRIP_STYLE, background: accentColor }} />
       {editing ? (
         <textarea
           ref={taRef}
@@ -159,11 +222,11 @@ function CardObjectImpl({
           style={{
             position: "absolute",
             inset: 0,
-            padding: 8,
+            padding: CARD_PADDING,
             background: "transparent",
             border: "none",
             outline: "2px solid var(--accent)",
-            color: "var(--wb-ink, #e5e7eb)",
+            color: "var(--text)",
             fontSize: 13,
             fontWeight: 600,
             fontFamily: "ui-sans-serif, system-ui, sans-serif",
@@ -186,22 +249,21 @@ function CardObjectImpl({
           >
             <div
               style={{
-                fontSize: 13,
-                fontWeight: 600,
-                color: "var(--wb-ink, #f1f5f9)",
-                marginBottom: 4,
-                lineHeight: 1.3,
-                wordWrap: "break-word",
+                ...TITLE_STYLE,
                 flexShrink: 0,
+                borderColor: inkMix(accentColor, "var(--card)", 0.5),
               }}
             >
+              {o.sourceRef && (
+                <span aria-hidden="true" style={sourceRoom(o.sourceRef.tool, o.title, o.w)} />
+              )}
               {o.title || <span style={{ opacity: 0.4 }}>Card title</span>}
             </div>
             {o.description && (
               <div
                 style={{
                   fontSize: 11,
-                  color: "var(--wb-soft, #94a3b8)",
+                  color: "var(--sub)",
                   marginBottom: 6,
                   lineHeight: 1.3,
                   overflow: "hidden",
@@ -218,27 +280,17 @@ function CardObjectImpl({
               style={{
                 display: "flex",
                 flexWrap: "wrap",
-                gap: 6,
+                gap: "6px 4px",
                 marginTop: "auto",
                 flexShrink: 0,
-                fontSize: 10,
-                color: "var(--wb-soft, #94a3b8)",
+                fontSize: 12,
+                lineHeight: "15px",
+                color: "var(--text)",
               }}
             >
               {o.assignee && (
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 3,
-                    maxWidth: "100%",
-                    boxSizing: "border-box",
-                    padding: "2px 6px",
-                    borderRadius: 10,
-                    background: "color-mix(in srgb, var(--accent) 10%, transparent)",
-                  }}
-                >
-                  <User style={{ width: 9, height: 9, flexShrink: 0 }} />
+                <span style={CHIP_STYLE}>
+                  <HeadMark name={o.assignee} />
                   <span dir="auto" className="truncate">
                     {o.assignee}
                   </span>
@@ -247,29 +299,32 @@ function CardObjectImpl({
               {due && (
                 <span
                   style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 3,
-                    padding: "2px 6px",
-                    borderRadius: 10,
-                    background: late ? "rgba(248,113,113,0.2)" : "rgba(245,158,11,0.1)",
-                    ...(late ? { color: "var(--wb-red, #fca5a5)", fontWeight: 700 } : null),
+                    ...CHIP_STYLE,
+                    ...(late
+                      ? {
+                          padding: "0 3px",
+                          background: "color-mix(in srgb, var(--danger) 14%, transparent)",
+                          color: "var(--danger)",
+                          fontWeight: 700,
+                        }
+                      : null),
                   }}
                   title={late ? "Overdue" : undefined}
                 >
-                  <Calendar style={{ width: 9, height: 9 }} />
+                  <LeafMark late={late} />
                   {due}
                 </span>
               )}
               {typeof o.points === "number" && (
                 <span
                   style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    padding: "2px 6px",
-                    borderRadius: 10,
-                    background: "rgba(167,139,250,0.15)",
-                    color: "var(--wb-violet, #c4b5fd)",
+                    ...CHIP_STYLE,
+                    justifyContent: "center",
+                    minWidth: 19,
+                    padding: "0 3px",
+                    border: `1.25px solid ${PEN}`,
+                    borderRadius: "52% 48% 50% 50% / 49% 52% 48% 51%",
+                    background: "color-mix(in srgb, var(--pigment-accent3) 20%, transparent)",
                     fontWeight: 700,
                   }}
                 >
@@ -279,14 +334,14 @@ function CardObjectImpl({
               {o.status && (
                 <span
                   style={{
+                    ...CHIP_STYLE,
                     // One line, whatever the length of the column's name.
-                    maxWidth: "100%",
+                    display: "block",
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                     whiteSpace: "nowrap",
-                    padding: "2px 6px",
-                    borderRadius: 10,
-                    background: "rgba(148,163,184,0.15)",
+                    padding: "2px 3px",
+                    background: "color-mix(in srgb, var(--text) 11%, transparent)",
                   }}
                 >
                   {statusLabel ?? o.status.replace(/_/g, " ")}
@@ -296,18 +351,14 @@ function CardObjectImpl({
                 <span
                   key={tag}
                   style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 3,
-                    maxWidth: "100%",
-                    boxSizing: "border-box",
-                    padding: "2px 6px",
-                    borderRadius: 10,
-                    background: "rgba(52,211,153,0.1)",
-                    color: "var(--wb-green, #6ee7b7)",
+                    ...CHIP_STYLE,
+                    padding: "0 4px",
+                    border: `1px solid ${PEN}`,
+                    borderRadius: "8px 3px 4px 8px / 9px 4px 3px 9px",
+                    background: "color-mix(in srgb, var(--pigment-success) 14%, transparent)",
                   }}
                 >
-                  <TagIcon style={{ width: 9, height: 9, flexShrink: 0 }} />
+                  <span aria-hidden="true" style={HOLE_STYLE} />
                   <span dir="auto" className="truncate">
                     {tag}
                   </span>
@@ -321,12 +372,11 @@ function CardObjectImpl({
               title={`Linked to ${o.sourceRef.tool}`}
               style={{
                 position: "absolute",
-                top: 4,
-                right: 4,
-                fontSize: 8,
-                color: "var(--wb-soft, #64748b)",
-                textTransform: "uppercase",
-                letterSpacing: 0.5,
+                top: 8,
+                right: 7,
+                fontSize: 12,
+                lineHeight: "16px",
+                color: "var(--sub)",
               }}
             >
               ↳ {o.sourceRef.tool}

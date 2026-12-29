@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { AmrStill } from "@/components/shared/amr-still";
+import { HeadingIcon } from "@/components/ink/heading-icon";
 import { InkArt } from "@/components/ink/ink-art";
 import { PUDDLE } from "@/lib/ink/drawings/marks";
 import type { AmrPicture } from "@/lib/mascot/pictures/picture";
@@ -12,7 +13,8 @@ interface EmptyStateProps {
    */
   picture?: AmrPicture;
   /**
-   * Optional Lucide icon, small, above the message inside the balloon.
+   * Optional Lucide icon, small, above the message inside the balloon, on a dab
+   * of the tool's own colour.
    */
   icon?: LucideIcon;
   /**
@@ -73,7 +75,11 @@ export function EmptyState({
       <div
         className={cn("balloon min-w-0 grow basis-48 text-center font-display", PADDING[padding])}
       >
-        {Icon && <Icon className="mx-auto mb-2 h-5 w-5 text-sub" aria-hidden="true" />}
+        {Icon && (
+          <div className="toolkit-empty-icon mb-3 mt-1 flex justify-center">
+            <HeadingIcon icon={Icon} className="h-5 w-5" />
+          </div>
+        )}
         {/* Announce the empty state to screen readers when this card replaces
             a previously populated one (e.g. user filters down to zero rows).
             Without role="status" the SR-only transition is silent. */}

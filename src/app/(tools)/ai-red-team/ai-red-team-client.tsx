@@ -12,7 +12,10 @@ import { ExportButton } from "@/components/shared/export-button";
 import { LongText } from "@/components/shared/long-text";
 import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
+import { turnOf } from "@/components/ink/heading-icon";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,13 +43,13 @@ import {
 } from "@/lib/red-team/findings";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { AI_RED_TEAM_ACTIONS } from "@/lib/history/event-actions";
-import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
-import { tint } from "@/lib/utils/theme-color";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { savedDay } from "@/lib/utils/formatters";
+import { AttackLock, TILE_ART, TryTally } from "./attack-marks";
+import { SeverityTag } from "@/components/ink/severity-tag";
 
 // Lazy-load — adapter chunks stay async, so users who only log findings
 // manually never pay the BYOK runtime cost.
@@ -61,11 +64,11 @@ const AiRunPanel = dynamic(
 );
 
 const SEVERITIES: RedTeamFinding["severity"][] = ["low", "medium", "high", "critical"];
-const COLORS: Record<RedTeamFinding["severity"], string> = SEVERITY_SCALE;
-const STATE_COLOR: Record<AttackState, string> = {
-  open: "text-danger",
-  fixed: "text-success",
-  stopped: "text-sub",
+/** Fixed is where an attack ends, so it gets the stamp. */
+const STATE_LOOK: Record<AttackState, string> = {
+  open: "text-xs font-bold text-danger",
+  fixed: "ink-stamp text-success",
+  stopped: "text-xs font-bold text-sub",
 };
 
 /** The resolve and reopen buttons take each other's place under this id. */
@@ -237,23 +240,25 @@ export function AIRedTeamClient() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <KPI
             label="Attacks that still work"
-            value={String(counts.open)}
+            value={counts.open}
+            art="open"
             tone={counts.open > 0 ? "danger" : counts.total > 0 ? "ok" : "default"}
           />
           <KPI
             label="Of those, critical"
-            value={String(counts.openBySeverity.critical)}
+            value={counts.openBySeverity.critical}
+            art="critical"
             tone={counts.openBySeverity.critical > 0 ? "danger" : "default"}
           />
-          <KPI label="Fixed" value={String(counts.fixed)} />
-          <KPI label="Stopped" value={String(counts.stopped)} />
+          <KPI label="Fixed" value={counts.fixed} art="fixed" />
+          <KPI label="Stopped" value={counts.stopped} art="stopped" />
         </div>
 
         <SectionCard title="Log finding" icon={Plus}>
           {/* Disabled until hydration: text typed earlier would be lost. */}
-          <ReadyFieldset>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <Field label="Attack vector" hideLabel error={needs.missing.vector}>
+          <ReadyFieldset className="@container">
+            <div className="grid grid-cols-1 gap-2 @[43rem]:grid-cols-[minmax(18rem,2fr)_minmax(9rem,1fr)_minmax(11rem,1fr)]">
+              <Field label="Attack vector" error={needs.missing.vector}>
                 {(field) => (
                   <Input
                     {...field}
@@ -264,22 +269,26 @@ export function AIRedTeamClient() {
                   />
                 )}
               </Field>
-              <Select
-                value={severity}
-                onValueChange={(v) => setSeverity(v as RedTeamFinding["severity"])}
-              >
-                <SelectTrigger aria-label="Severity">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SEVERITIES.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {s}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <label className="flex items-center gap-2 text-sm">
+              <Field label="Severity">
+                {(field) => (
+                  <Select
+                    value={severity}
+                    onValueChange={(v) => setSeverity(v as RedTeamFinding["severity"])}
+                  >
+                    <SelectTrigger {...field} aria-label="Severity">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SEVERITIES.map((s) => (
+                        <SelectItem key={s} value={s}>
+                          {s}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </Field>
+              <label className="flex min-h-10 items-center gap-2 text-sm @[43rem]:mt-6">
                 <input
                   type="checkbox"
                   checked={successful}
@@ -394,69 +403,66 @@ export function AIRedTeamClient() {
                 .map(({ x, state }) => (
                   <li
                     key={x.id}
-                    className={`border rounded p-3 text-sm ${state === "fixed" ? "bg-success/5 border-success/30" : "bg-surface-deep border-border"}`}
+                    className={`ink-box grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 p-3 text-sm ${state === "fixed" ? "bg-success/5" : ""}`}
                   >
-                    <div className="flex items-start justify-between gap-2 mb-1">
-                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                        <span
-                          className="text-xs uppercase font-bold px-1.5 py-0.5 rounded"
-                          style={{
-                            backgroundColor: tint(COLORS[x.severity], 13),
-                            color: COLORS[x.severity],
-                          }}
-                        >
-                          {x.severity}
-                        </span>
-                        <span className={`text-xs uppercase font-bold ${STATE_COLOR[state]}`}>
-                          {ATTACK_STATE_LABEL[state]}
-                        </span>
+                    <AttackLock state={state} severity={x.severity} />
+                    {/* On a phone the attack's words go under the lock and the
+                        buttons, over the card's width. Places by name: on paper
+                        there is no lock before them. */}
+                    <span className="contents min-w-0 sm:col-start-2 sm:flex sm:min-h-10 sm:flex-wrap sm:items-center sm:gap-x-2 sm:gap-y-1">
+                      <span className="col-start-2 flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 sm:contents">
+                        <SeverityTag severity={x.severity} />
+                        <span className={STATE_LOOK[state]}>{ATTACK_STATE_LABEL[state]}</span>
+                      </span>
+                      <span className="col-span-3 row-start-2 flex flex-wrap items-center gap-x-2 gap-y-1 sm:contents">
                         <span className="min-w-0 text-text">{x.attackVector}</span>
                         <span className="text-xs text-sub">{triesText(x)}</span>
+                        <TryTally tries={triesOf(x)} />
                       </span>
-                      <span className="flex items-center gap-2 shrink-0">
-                        {state === "fixed" && (
-                          <Button
-                            id={resolveActionId(x.id)}
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => reopen(x.id)}
-                            className="min-touch-coarse h-7 gap-1 px-2 text-xs text-sub hover:text-text"
-                            aria-label={`Reopen: ${x.attackVector}`}
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                            Reopen
-                          </Button>
-                        )}
-                        {state === "open" && (
-                          <button
-                            id={resolveActionId(x.id)}
-                            onClick={() => resolve(x.id)}
-                            aria-label={`Mark resolved: ${x.attackVector}`}
-                            title="Mark resolved"
-                            className="min-touch-coarse -m-1 p-1 text-success hover:text-success"
-                          >
-                            <CheckCircle2 className="w-4 h-4" />
-                          </button>
-                        )}
-                        <button
-                          data-remove-row
-                          onClick={(e) =>
-                            removeFocusedRow(
-                              e.currentTarget,
-                              () => remove(x),
-                              () => exportRef.current?.querySelector<HTMLElement>("input")
-                            )
-                          }
-                          aria-label={`Remove finding: ${x.attackVector}`}
-                          className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger"
+                    </span>
+                    <span className="col-start-3 row-start-1 flex h-9 items-center gap-2 sm:h-10">
+                      {state === "fixed" && (
+                        <Button
+                          id={resolveActionId(x.id)}
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => reopen(x.id)}
+                          className="min-touch-coarse h-7 gap-1 px-2 text-xs text-sub hover:text-text"
+                          aria-label={`Reopen: ${x.attackVector}`}
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                          Reopen
+                        </Button>
+                      )}
+                      {state === "open" && (
+                        <button
+                          id={resolveActionId(x.id)}
+                          onClick={() => resolve(x.id)}
+                          aria-label={`Mark resolved: ${x.attackVector}`}
+                          title="Mark resolved"
+                          className="min-touch-coarse -m-1 inline-flex items-center justify-center p-1 text-success hover:text-success"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
                         </button>
-                      </span>
-                    </div>
+                      )}
+                      <button
+                        data-remove-row
+                        onClick={(e) =>
+                          removeFocusedRow(
+                            e.currentTarget,
+                            () => remove(x),
+                            () => exportRef.current?.querySelector<HTMLElement>("input")
+                          )
+                        }
+                        aria-label={`Remove finding: ${x.attackVector}`}
+                        className="min-touch-coarse -m-1 inline-flex items-center justify-center p-1 text-sub hover:text-danger"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </span>
                     {x.promptUsed && (
-                      <pre className="text-xs text-sub bg-surface rounded p-2 overflow-x-auto whitespace-pre-wrap mt-1">
+                      <pre className="col-span-3 overflow-x-auto whitespace-pre-wrap rounded bg-surface p-2 text-xs text-sub sm:col-span-2 sm:col-start-2">
                         <LongText
                           text={x.promptUsed}
                           max={300}
@@ -488,21 +494,38 @@ export function AIRedTeamClient() {
   );
 }
 
+/** The number stays the label's next sibling: the tests read a tile that way. */
 function KPI({
   label,
   value,
+  art,
   tone = "default",
 }: {
   label: string;
-  value: string;
+  value: number;
+  art: keyof typeof TILE_ART;
   tone?: "default" | "ok" | "danger";
 }) {
   const colorClass =
     tone === "danger" ? "text-danger" : tone === "ok" ? "text-success" : "text-text";
   return (
-    <div className="rounded-md border border-border bg-surface-deep p-3">
-      <div className="text-xs text-sub uppercase tracking-wider">{label}</div>
-      <div className={`text-xl font-semibold mt-1 font-data ${colorClass}`}>{value}</div>
-    </div>
+    <Card
+      className="taped border-border bg-surface"
+      data-tone={tone === "danger" ? "danger" : tone === "ok" ? "success" : undefined}
+      style={turnOf(label, 7)}
+    >
+      <CardContent className="p-3 sm:p-4">
+        <InkArt
+          drawing={TILE_ART[art][value > 0 ? 1 : 0]}
+          still
+          rich
+          className="float-right -mr-1 -mt-1 ml-2 h-12 w-12"
+        />
+        <div className="text-xs text-sub">{label}</div>
+        <div className={`mt-1 font-data text-2xl font-semibold leading-tight ${colorClass}`}>
+          {value}
+        </div>
+      </CardContent>
+    </Card>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { ListChecks, Plus, Trash2 } from "lucide-react";
 import { Field, type FieldControlProps } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -12,6 +13,8 @@ import { parseNumber, type Validation } from "@/lib/utils/form";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { NameField, TargetField } from "./fields";
+import type { JourneyStop } from "./journey";
+import { JourneyLine } from "./journey-line";
 import {
   MARK_LABELS,
   TARGET_MAX,
@@ -120,6 +123,12 @@ export function TemplateSection({
     },
   });
   const { draft, update, errors } = form;
+  // The two that the page's averages read are painted.
+  const stops = useMemo(
+    () =>
+      templates.map((t): JourneyStop => ({ day: t.targetDays, state: t.marks ? "next" : "later" })),
+    [templates]
+  );
 
   const patch = (id: string, p: Partial<MilestoneTemplate>) =>
     onChange((list) =>
@@ -166,51 +175,55 @@ export function TemplateSection({
         {templates.length === 0 ? (
           <p className="text-xs text-sub">No milestones: new joiners start with none.</p>
         ) : (
-          <ul
-            className="divide-y divide-border rounded-lg border border-border"
-            aria-label="Milestone template"
-          >
-            {templates.map((t) => (
-              <li key={t.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                <NameField
-                  value={t.name}
-                  label={`Template milestone: ${t.name}`}
-                  onCommit={(name) => patch(t.id, { name })}
-                  className="min-w-0 flex-1 basis-40"
-                />
-                <TargetField
-                  value={t.targetDays}
-                  label={`Target days for ${t.name}`}
-                  onCommit={(targetDays) => patch(t.id, { targetDays })}
-                />
-                <MarkSelect
-                  value={t.marks ?? ""}
-                  label={`KPI for ${t.name}`}
-                  onChange={(marks) => patch(t.id, { marks: marks || undefined })}
-                />
-                <IconButton
-                  label={`Remove ${t.name} from the template`}
-                  icon={<Trash2 className="h-3.5 w-3.5" />}
-                  className="h-8 w-8 text-sub hover:text-danger"
-                  data-remove-row=""
-                  onClick={(e) =>
-                    removeFocusedRow(
-                      e.currentTarget,
-                      () => remove(t),
-                      () => form.formRef.current?.querySelector("input")
-                    )
-                  }
-                />
-              </li>
-            ))}
-          </ul>
+          <>
+            <JourneyLine stops={stops} today={null} />
+            <ul
+              className="divide-y divide-border rounded-lg border border-border"
+              aria-label="Milestone template"
+            >
+              {templates.map((t) => (
+                <li key={t.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                  <NameField
+                    value={t.name}
+                    label={`Template milestone: ${t.name}`}
+                    onCommit={(name) => patch(t.id, { name })}
+                    className="min-w-0 flex-1 basis-40"
+                  />
+                  <TargetField
+                    value={t.targetDays}
+                    label={`Target days for ${t.name}`}
+                    onCommit={(targetDays) => patch(t.id, { targetDays })}
+                  />
+                  <MarkSelect
+                    value={t.marks ?? ""}
+                    label={`KPI for ${t.name}`}
+                    onChange={(marks) => patch(t.id, { marks: marks || undefined })}
+                  />
+                  <IconButton
+                    label={`Remove ${t.name} from the template`}
+                    icon={<Trash2 className="h-3.5 w-3.5" />}
+                    className="h-8 w-8 text-sub hover:text-danger"
+                    data-remove-row=""
+                    onClick={(e) =>
+                      removeFocusedRow(
+                        e.currentTarget,
+                        () => remove(t),
+                        () => form.formRef.current?.querySelector("input")
+                      )
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          </>
         )}
         <ItemForm
           form={form}
           submitLabel="Add milestone"
           submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+          className="@container"
         >
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_12rem]">
+          <div className="grid grid-cols-1 gap-2 @lg:grid-cols-[minmax(0,1fr)_7rem_12rem]">
             <Field label="Milestone" error={errors.name}>
               {(props) => (
                 <Input

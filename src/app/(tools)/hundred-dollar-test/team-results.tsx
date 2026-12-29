@@ -2,6 +2,8 @@
 
 import { useId } from "react";
 import { Trash2 } from "lucide-react";
+import { Meter } from "@/components/ink/meter";
+import { PoleFlag } from "@/components/ink/ruler";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
@@ -9,7 +11,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Label } from "@/components/ui/label";
 import { NO_VALUE } from "@/lib/charts/chart-text";
 import type { AllocationRound, PrioritizationItem } from "@/lib/stores/workspace-types";
-import { ALLOCATION_BANDS, allocationAmount } from "@/lib/realtime/vote-room/allocation";
+import { ALLOCATION_BANDS, allocationAmount, bandAt } from "@/lib/realtime/vote-room/allocation";
 import { VOTE_LIMITS } from "@/lib/realtime/vote-room/protocol";
 import {
   bandLabels,
@@ -19,6 +21,8 @@ import {
   teamAverages,
   type SplitComparison,
 } from "@/lib/hundred-dollar/allocation";
+import { nib } from "@/lib/ink/draft";
+import { disc, ring } from "@/lib/ink/pen";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 
 /** "20 Oct 2026" */
@@ -57,6 +61,59 @@ export function resultsSummary(rows: readonly SplitComparison[], unit: string): 
   return `Highest team average: ${name(top)}, ${money(top)}. Lowest: ${name(lo)}, ${money(lo)}.`;
 }
 
+/* ── People at a band ─────────────────────────────────────────────────── */
+
+const A_ROW = 5;
+const HEADS_MAX = 2 * A_ROW;
+const BODY = 20;
+const SHOULDERS = "M2.6 18.8Q3.2 12.6 10 12.4Q17 12.6 17.4 18.8Z";
+const PERSON = `${disc(10, 6.6, 4.4)}${SHOULDERS}`;
+const PERSON_LINE = nib(`${ring(10, 6.6, 4.4, 4.4, -2.2, 0.3)}${SHOULDERS}`, 1.6, 3);
+const TOOL_PAINT = { fill: "var(--tool-pigment, var(--pigment-accent))" };
+
+/** How many people one head stands for, so that no band needs more than two rows of five. */
+export function peoplePerHead(most: number): number {
+  return [1, 2, 5, 10, 20, 50, 100].find((per) => most / per <= HEADS_MAX) ?? 200;
+}
+
+/**
+ * The people who gave an amount in one band, in rows of five from the floor up.
+ * When a head stands for several, the last is painted for the part of it there is.
+ */
+function Crowd({ people, per }: { people: number; per: number }) {
+  const heads = Math.min(HEADS_MAX, people / per);
+  const drawn = Math.ceil(heads);
+  const rows = Math.max(1, Math.ceil(drawn / A_ROW));
+  return (
+    <svg
+      viewBox={`0 0 ${A_ROW * BODY} ${rows * BODY}`}
+      className="pointer-events-none mx-auto block h-auto w-full max-w-[5.5rem] self-end"
+      aria-hidden="true"
+      focusable="false"
+      data-heads={heads}
+    >
+      {Array.from({ length: drawn }, (_, i) => {
+        const row = Math.floor(i / A_ROW);
+        const inRow = Math.min(A_ROW, drawn - row * A_ROW);
+        const x = ((A_ROW - inRow) / 2 + (i % A_ROW)) * BODY;
+        const painted = Math.min(1, heads - i) * BODY;
+        return (
+          <g key={i} transform={`translate(${x} ${(rows - 1 - row) * BODY})`}>
+            {/* An svg inside another shows nothing past its own edge. */}
+            <svg width={painted} height={BODY} viewBox={`0 0 ${painted} ${BODY}`}>
+              <path className="ink-paint" d={PERSON} style={TOOL_PAINT} />
+            </svg>
+            <path className="ink-fill-ink" d={PERSON_LINE} />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** The average and the agreed split are bracketed once they are this share of the budget apart. */
+const APART = 0.05;
+
 /**
  * One saved team round: each item's team average as a bar, beside the
  * agreed split, with the round's spread (five bands of the $100, and where
@@ -77,6 +134,7 @@ export function TeamResults({
   const averages = new Map(teamAverages(round).map((a) => [a.itemId, a]));
   const labels = bandLabels(round);
   const spreadShown = round.items.some((x) => x.bands !== null);
+  const per = peoplePerHead(Math.max(0, ...round.items.flatMap((x) => x.bands ?? [])));
   const spreadNeed = Math.max(round.minN, VOTE_LIMITS.minNSpread);
 
   const table = {
@@ -102,11 +160,13 @@ export function TeamResults({
           summary={resultsSummary(compare, round.unit)}
           table={table}
         >
-          <ul className="space-y-3">
+          <ul className="space-y-5">
             {compare.map((c) => {
-              const share = c.mean === null ? 0 : Math.min(1, c.mean / round.budget);
-              const agreed = c.agreed === null ? null : Math.min(1, c.agreed / round.budget);
+              const share = (v: number | null) =>
+                v === null ? null : Math.max(0, Math.min(1, v / round.budget));
+              const [mean, agreed] = [share(c.mean), share(c.agreed)];
               const bands = averages.get(c.itemId)?.bands ?? null;
+              const half = bands && ([bandAt(bands, 0.25), bandAt(bands, 0.75)] as const);
               return (
                 <li key={c.itemId} className="space-y-1">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs">
@@ -119,38 +179,62 @@ export function TeamResults({
                       {c.agreed !== null && ` · agreed ${dollars(c.agreed)}`}
                     </span>
                   </div>
-                  <span className="relative block h-3 rounded bg-card-hover">
-                    <span
-                      className="block h-3 rounded bg-accent/70"
-                      style={{ width: `${Math.round(share * 100)}%` }}
+                  <div className="relative pb-2">
+                    {/* The agreed split's tick through the tube is its flag's pole. */}
+                    <Meter
+                      value={(mean ?? 0) * 100}
+                      flag={agreed === null ? undefined : agreed * 100}
+                      flagColor="var(--tool-pigment, var(--pigment-warning))"
                     />
-                    {agreed !== null && (
-                      // The agreed split as a tick on the same scale.
-                      <span
-                        className="absolute top-0 h-3 w-0.5 bg-text"
-                        style={{ left: `calc(${Math.round(agreed * 100)}% - 1px)` }}
-                      />
-                    )}
-                  </span>
+                    {mean !== null &&
+                      agreed !== null &&
+                      Math.abs(mean - agreed) >= APART - 1e-9 && (
+                        <span
+                          className="absolute bottom-0 h-1.5 rounded-b-sm border-x-[1.5px] border-b-[1.5px] border-text"
+                          style={{
+                            left: `${Math.min(mean, agreed) * 100}%`,
+                            width: `${Math.abs(mean - agreed) * 100}%`,
+                          }}
+                          data-apart=""
+                        />
+                      )}
+                  </div>
                   {bands && (
-                    <div className="space-y-1">
+                    <div className="@container">
                       <ol
-                        className="grid grid-cols-5 gap-1"
+                        className="grid grid-cols-5 grid-rows-[auto_auto_auto]"
                         aria-label={`How many people gave ${c.text} each amount`}
                       >
                         {bands.map((n, k) => (
                           <li
                             key={k}
-                            className="flex min-w-0 flex-col justify-between rounded border border-border bg-surface px-1 py-0.5 text-center text-xs"
+                            className="row-span-3 grid min-w-0 grid-rows-subgrid text-center text-xs"
                           >
-                            {/* On a phone "$26–$50" takes two lines: cut, the bands read alike. */}
-                            <span className="break-words text-sub">{labels[k]}</span>
-                            <span className="font-data text-text">{n}</span>
+                            <Crowd people={n} per={per} />
+                            {/* On a phone every band breaks after its dash: "$51–$100" had no room on
+                                one line, and stood alone on two. */}
+                            <span className="border-t-2 border-text px-0.5 pt-1 text-sub">
+                              <span className="mx-auto block w-min break-words @xs:w-auto">
+                                {labels[k]}
+                              </span>
+                            </span>
+                            <span className="font-data text-sm font-semibold text-text">{n}</span>
                           </li>
                         ))}
                       </ol>
+                      {half && half[0] !== null && half[1] !== null && (
+                        <div className="grid grid-cols-5" aria-hidden="true">
+                          <span
+                            className="mx-1 h-1.5 rounded-b border-x-2 border-b-2 border-text"
+                            style={{ gridColumn: `${half[0] + 1} / ${half[1] + 2}` }}
+                            data-middle-half={`${half[0]}-${half[1]}`}
+                          />
+                        </div>
+                      )}
                       {c.middleHalf && (
-                        <p className="text-xs text-sub">The middle half gave {c.middleHalf}.</p>
+                        <p className="mt-1 text-xs text-sub">
+                          The middle half gave {c.middleHalf}.
+                        </p>
                       )}
                     </div>
                   )}
@@ -159,8 +243,17 @@ export function TeamResults({
             })}
           </ul>
         </ChartFigure>
-        <p className="text-xs text-sub">
-          The bar is the team&apos;s average; the tick marks the agreed split.
+        <p className="text-xs leading-6 text-sub sm:leading-4">
+          <Meter value={62} small className="mr-1.5 inline-block w-8 align-middle" />
+          The bar is the team&apos;s average;{" "}
+          {/* On a phone the flag starts the line its words are on. */}
+          <br className="sm:hidden" />
+          <PoleFlag
+            color="var(--tool-pigment, var(--pigment-warning))"
+            className="-mt-1.5 mr-0.5 inline-block align-middle sm:ml-1"
+          />
+          the flag marks the agreed split.
+          {spreadShown && per > 1 && <span aria-hidden="true"> Each head is {per} people.</span>}
         </p>
       </div>
 

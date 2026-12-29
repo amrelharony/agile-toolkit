@@ -8,6 +8,7 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { STORY_TITLE_MAX } from "@/lib/handoffs/targets/backlog-story";
+import { LAYER_ART } from "@/lib/ink/drawings/options/walking-skeleton";
 import type { Validation } from "@/lib/utils/form";
 import { LAYERS, isLayer } from "./skeleton";
 import type { Layer, SkeletonStep } from "./store";
@@ -47,12 +48,15 @@ function LayerPicker({
   value,
   onChange,
   error,
+  pictures,
 }: {
   /** The radio group's name: "Layer", or "Layer of step 3" in a row editor. */
   label: string;
   value: Layer | null;
   onChange: (layer: Layer) => void;
   error?: string;
+  /** Show what each layer is, with its meaning under it. A row's editor has no room to. */
+  pictures: boolean;
 }) {
   const errorId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -72,7 +76,7 @@ function LayerPicker({
   return (
     <div
       ref={wrapRef}
-      className="flex min-w-0 flex-col gap-1.5"
+      className="flex min-w-0 flex-col gap-1.5 @container"
       data-scale-invalid={error ? "true" : undefined}
     >
       {/* The radio group carries the name; this is the visible label. */}
@@ -82,9 +86,17 @@ function LayerPicker({
       </span>
       <ToggleGroup
         label={label}
-        options={LAYERS.map((l) => ({ value: l.id, label: l.label, description: l.meaning }))}
+        options={LAYERS.map((l) => ({
+          value: l.id,
+          label: l.label,
+          description: l.meaning,
+          art: pictures ? LAYER_ART[l.id] : undefined,
+        }))}
         value={value}
         onValueChange={onChange}
+        showDescriptions={pictures}
+        // Two by two or four in a row, never three and one.
+        className={pictures ? "grid w-full max-w-3xl grid-cols-2 gap-2 @xl:grid-cols-4" : undefined}
       />
       {error && (
         <p id={errorId} className="text-xs text-danger" role="alert">
@@ -128,6 +140,7 @@ function StepFields({
         value={draft.layer}
         onChange={(layer) => update({ layer })}
         error={errors.layer}
+        pictures={!position}
       />
     </>
   );

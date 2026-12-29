@@ -152,7 +152,7 @@ export const InterviewPane = forwardRef<HTMLHeadingElement, InterviewPaneProps>(
             Quotes ({(i.quotes ?? []).length})
           </h3>
           {(i.quotes ?? []).length > 0 && (
-            <ul className="space-y-2" aria-label={`Quotes from ${name}`}>
+            <ul className="space-y-5" aria-label={`Quotes from ${name}`}>
               {(i.quotes ?? []).map((q, idx) => (
                 <QuoteCard
                   key={q.id}

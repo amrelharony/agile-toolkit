@@ -18,6 +18,7 @@ import { communityHealth } from "@/lib/community/health";
 import type { CommunityPulse, CommunitySession, TrainingPlan } from "@/lib/stores/workspace-types";
 import { CharterTab } from "./charter-tab";
 import type { CommunityHandle, PulseSave } from "./handle";
+import { HealthLines } from "./health-lines";
 import { PeopleTab } from "./people-tab";
 import { PulsePanel } from "./pulse-panel";
 import { SessionsTab } from "./sessions-tab";
@@ -121,21 +122,7 @@ export function CommunityView({
             />
           </TabsContent>
           <TabsContent value="health">
-            {health.length === 0 ? (
-              <p className="text-sm text-sub">
-                Nothing stands out. This looks at how regularly it meets, attendance, its core
-                members, topics waiting a long time and the pulse.
-              </p>
-            ) : (
-              <ul
-                aria-label="How it's going"
-                className="list-disc space-y-1 pl-5 text-sm text-text"
-              >
-                {health.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            )}
+            <HealthLines lines={health} />
           </TabsContent>
         </div>
       </Tabs>

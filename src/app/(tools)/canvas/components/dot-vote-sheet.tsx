@@ -11,6 +11,11 @@ import {
   Square,
   Vote,
 } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { Tally } from "@/components/ink/tally";
+import { nib } from "@/lib/ink/draft";
+import { VOTE_SCOPE_ART } from "@/lib/ink/drawings/options/canvas-people";
+import { disc, ring } from "@/lib/ink/pen";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -34,6 +39,7 @@ import {
 import { useBoardPeopleStore } from "../lib/board-people";
 import { dotVoteScopeChoices, type DotVoteScopeChoices } from "../lib/dot-vote-scope";
 import type { DotVoteStatusInput } from "../lib/pick-status";
+import { SWIPE } from "./bar-parts";
 import { CanvasSheet } from "./canvas-sheet";
 
 /**
@@ -45,6 +51,49 @@ const BUTTON =
   "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-sm text-text hover:bg-surface-deep focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 disabled:hover:bg-transparent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent";
 const PRIMARY =
   "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-accent px-4 text-sm font-semibold text-bg hover:bg-accent/90 focus-visible:outline-2 focus-visible:outline-accent";
+
+const DOT = disc(10, 10, 7.4);
+const DOT_RIM = nib(ring(10, 10, 7.4, 7.2, -2.2, 0.3), 2, 4);
+const DOT_TICK = nib("M6.2 10.6Q8.2 12 9.4 14Q11.2 9.6 14.6 6.8", 2.4, 5);
+
+/**
+ * The dots a person has, as many as they are, one on the next where they have
+ * many: whole while in hand, a ticked ring once stuck on. Decorative: the
+ * number is beside them.
+ */
+function Dots({
+  budget,
+  left = budget,
+  className,
+}: {
+  budget: number;
+  left?: number;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn("pointer-events-none inline-flex shrink-0", className)}
+      data-budget-dots={`${left}/${budget}`}
+    >
+      {Array.from({ length: budget }, (_, i) => (
+        <svg
+          key={i}
+          viewBox="0 0 20 20"
+          className={cn("h-5 w-5 shrink-0", i > 0 && (budget > 5 ? "-ml-1" : "ml-0.5"))}
+          focusable="false"
+        >
+          <path d={DOT} fill={i < left ? "var(--pigment-accent3)" : "var(--card)"} />
+          <path className="ink-fill-ink" d={DOT_RIM} />
+          {i >= left && <path className="ink-fill-ink" d={DOT_TICK} />}
+        </svg>
+      ))}
+    </span>
+  );
+}
+
+/** The most voters drawn. A row cut short would leave out the ones still to vote: the words do for more. */
+const MOST_HEADS = 20;
 
 function plural(n: number, one: string): string {
   return `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -142,6 +191,7 @@ export function DotVoteSheet({
     (kind?.of === choices ? choices?.find((c) => c.kind === kind.kind) : null) ??
     choices?.[0] ??
     null;
+  const voters = status?.voters ?? 1;
   const fewest = budget <= DOT_VOTE_BUDGET_MIN;
   const most = budget >= DOT_VOTE_BUDGET_MAX;
 
@@ -168,18 +218,26 @@ export function DotVoteSheet({
       description="A vote on the board's stickies, for everyone on the board."
       closeLabel="Close dot vote"
       data-testid="dot-vote-sheet"
-      bodyClassName="space-y-4 px-3 pb-4"
+      bodyClassName="space-y-4 px-3 pb-4 pt-3"
     >
       {vote ? (
         <section aria-label="This vote" className="space-y-3">
           <p className="text-sm text-text">
-            {vote.revealed
-              ? "Votes revealed"
-              : `${status?.voted ?? 0} of ${status?.voters ?? 1} voted`}
+            {vote.revealed ? "Votes revealed" : `${status?.voted ?? 0} of ${voters} voted`}
             <span className="text-sub">
               {` · ${plural(vote.budget, "dot")} each${vote.stacking ? "" : ", one per sticky"}`}
             </span>
           </p>
+          {!vote.revealed && voters <= MOST_HEADS && (
+            <Tally
+              shape="head"
+              count={status?.voted ?? 0}
+              of={voters}
+              limit={MOST_HEADS}
+              tone="success"
+              itemClassName="h-6 w-6"
+            />
+          )}
           {!vote.revealed && canVote && (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm text-sub">
@@ -188,6 +246,12 @@ export function DotVoteSheet({
               <button type="button" className={BUTTON} onClick={() => setDotVoting(!voting)}>
                 {voting ? "Done voting" : "Vote"}
               </button>
+              {/* A row of its own that keeps its place, so neither button moves when one is pressed. */}
+              <Dots
+                budget={vote.budget}
+                left={status?.left ?? 0}
+                className={cn("w-full", !voting && "invisible")}
+              />
             </div>
           )}
           <div className="flex flex-wrap gap-2">
@@ -272,7 +336,10 @@ export function DotVoteSheet({
               {(choices ?? []).map((c) => (
                 <label
                   key={c.kind}
-                  className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-text hover:bg-surface-deep"
+                  className={cn(
+                    "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1 text-sm text-text hover:bg-surface-deep",
+                    picked?.kind === c.kind && SWIPE
+                  )}
                 >
                   <input
                     type="radio"
@@ -281,6 +348,12 @@ export function DotVoteSheet({
                     checked={picked?.kind === c.kind}
                     onChange={() => setKind({ of: choices, kind: c.kind })}
                     className="h-4 w-4 accent-[var(--accent)]"
+                  />
+                  <InkArt
+                    drawing={VOTE_SCOPE_ART[c.kind]}
+                    still
+                    rich
+                    className={cn("h-11 w-11 shrink-0", c.count === 0 && "opacity-50")}
                   />
                   <span className="min-w-0 truncate">{c.label}</span>
                   <span className="ml-auto shrink-0 text-xs text-sub">
@@ -321,6 +394,8 @@ export function DotVoteSheet({
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
               </button>
+              {/* A row of its own: nothing beside it moves as it fills. */}
+              <Dots budget={budget} className="mt-1 w-full" />
             </div>
             <button
               type="button"

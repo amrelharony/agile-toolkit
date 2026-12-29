@@ -13,7 +13,9 @@
  * The form owns the choice; this only shows it and reports changes.
  */
 
-import { useId } from "react";
+import { useId, type CSSProperties } from "react";
+import { ChosenTick } from "@/components/ink/choice-picture";
+import { InkArt } from "@/components/ink/ink-art";
 import { BOOK_EPISODES } from "@/lib/comics/book-episodes";
 import {
   cardDesign,
@@ -26,6 +28,8 @@ import {
   type HabitDesigns,
 } from "@/lib/kudos/card-designs";
 import { cardPanelUrl } from "@/lib/kudos/card-panels";
+import { HABIT_ART } from "@/lib/ink/drawings/options/kudos";
+import { cn } from "@/lib/utils";
 
 const THEMES: readonly HabitDesigns[] = designsByHabit();
 
@@ -37,9 +41,8 @@ const CHOICE_OFF = "border-border bg-surface-deep text-sub hover:text-text";
 const SELECT_CLASS =
   "h-10 [@media(pointer:coarse)]:h-11 rounded-md bg-surface-deep border border-border px-3 text-sm text-text";
 
-// The panel's own paper and the print's ink, as on the card (inline: print colours).
+// The panel's own paper, as on the card (inline: a print colour).
 const BLANK_PANEL = "#F2EFE8";
-const PRINT_INK = "#14252A";
 
 interface Props {
   design: CardDesignKey;
@@ -49,11 +52,53 @@ interface Props {
   onRemindsOfChange: (ep: number | null) => void;
 }
 
-/** A card's panel, small: decoration beside the words that name the card. */
-function Thumbnail({ design }: { design: CardDesign }) {
+/** The chosen card is picked up a little and ticked. */
+const LIFTED = "-translate-y-0.5 -rotate-3";
+
+/**
+ * A habit's card, face up: its printed colour, and a drawing in the print's ink on
+ * it (the drawing's ink and paper are the two variables, so they stay the print's).
+ */
+function HabitCard({ theme, chosen }: { theme: HabitDesigns; chosen: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "relative block shrink-0 rounded-md border-[1.5px] border-text shadow-sm",
+        chosen && LIFTED
+      )}
+    >
+      <span
+        className="flex h-14 w-12 items-center justify-center rounded-[4px]"
+        style={
+          { background: theme.colour, "--text": theme.ink, "--card": theme.colour } as CSSProperties
+        }
+      >
+        <InkArt drawing={HABIT_ART[theme.habit]} still prints className="h-10 w-10" />
+      </span>
+      {chosen && <ChosenTick className="absolute -right-2.5 -top-2" />}
+    </span>
+  );
+}
+
+/** A small copy of the card itself, its band over its panel, beside the words that name it. */
+function Thumbnail({ design, chosen }: { design: CardDesign; chosen: boolean }) {
+  return (
+    <span className={cn("relative block shrink-0", chosen && LIFTED)}>
+      {/* The frame is the page's own ink: the print's is as dark as the dark theme's ground. */}
+      <span className="block w-12 overflow-hidden rounded border-[1.5px] border-text">
+        <span aria-hidden="true" className="block h-2.5" style={{ background: design.colour }} />
+        <Panel design={design} />
+      </span>
+      {chosen && <ChosenTick className="absolute -right-2 -top-2" />}
+    </span>
+  );
+}
+
+function Panel({ design }: { design: CardDesign }) {
   const src = cardPanelUrl(design.key, "small");
-  const shape = "h-12 w-12 shrink-0 rounded";
-  const style = { background: BLANK_PANEL, border: `1px solid ${PRINT_INK}` };
+  const shape = "aspect-square w-full";
+  const style = { background: BLANK_PANEL };
   if (!src) return <span aria-hidden="true" className={`block ${shape}`} style={style} />;
   return (
     // Plain <img>: the 360 px art is already sized, and the optimiser would add
@@ -107,13 +152,9 @@ export function CardPicker({ design, remindsOf, onDesignChange, onRemindsOfChang
                 type="button"
                 aria-pressed={on}
                 onClick={() => pickTheme(t)}
-                className={`${CHOICE} justify-center text-xs font-medium ${on ? CHOICE_ON : CHOICE_OFF}`}
+                className={`${CHOICE} flex-col justify-center text-xs font-medium ${on ? CHOICE_ON : CHOICE_OFF}`}
               >
-                <span
-                  aria-hidden="true"
-                  className="h-3 w-3 shrink-0 rounded-full border border-border"
-                  style={{ background: t.colour }}
-                />
+                <HabitCard theme={t} chosen={on} />
                 <span>{t.habit}</span>
               </button>
             );
@@ -139,7 +180,7 @@ export function CardPicker({ design, remindsOf, onDesignChange, onRemindsOfChang
                   onClick={pick}
                   className={`${CHOICE} text-sm font-semibold ${on ? CHOICE_ON : CHOICE_OFF}`}
                 >
-                  <Thumbnail design={d} />
+                  <Thumbnail design={d} chosen={on} />
                   <span className="min-w-0">{d.title}</span>
                 </button>
               );
@@ -154,7 +195,7 @@ export function CardPicker({ design, remindsOf, onDesignChange, onRemindsOfChang
                 onClick={pick}
                 className={`${CHOICE} ${on ? CHOICE_ON : CHOICE_OFF}`}
               >
-                <Thumbnail design={d} />
+                <Thumbnail design={d} chosen={on} />
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-xs font-bold">{epLabel(d.ep)}</span>
                   <span className="text-sm leading-snug">{rest}</span>

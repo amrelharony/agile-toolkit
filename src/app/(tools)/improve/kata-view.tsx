@@ -11,20 +11,10 @@
  */
 
 import { useEffect, useId, useRef, useState } from "react";
-import {
-  CalendarClock,
-  CircleAlert,
-  FlaskConical,
-  Flag,
-  Map as MapIcon,
-  MapPin,
-  MessagesSquare,
-  Mountain,
-  Trash2,
-  Trophy,
-} from "lucide-react";
+import { CalendarClock, CircleAlert, MessagesSquare, Trash2, Trophy } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { InkArt } from "@/components/ink/ink-art";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -40,10 +30,13 @@ import {
   workingObstacle,
   type StepDone,
 } from "@/lib/improve/model";
+import { CLIMBER, LOOKED_BACK, PEAK, STONE } from "@/lib/ink/drawings/options/improve";
+import { FLAG_PLANTED } from "@/lib/ink/drawings/options/signs";
 import { TOOL_LIST_MAX, TOOL_TEXT_MAX, type Improvement } from "@/lib/stores/workspace-types";
 import { savedDay } from "@/lib/utils/formatters";
 import { CoachWalk } from "./coach-walk";
 import { ConditionFields, FieldLabel, ItemStatusSelect, PersonField } from "./fields";
+import { KataStairs } from "./kata-stairs";
 import { ObstacleList } from "./obstacle-list";
 import { Readings } from "./readings";
 import { StepList } from "./step-list";
@@ -181,6 +174,8 @@ export function KataView({
 
   return (
     <div className="space-y-4">
+      <KataStairs item={item} />
+
       <SectionCard title="Coaching" icon={MessagesSquare}>
         {coaching ? (
           <CoachWalk
@@ -239,7 +234,7 @@ export function KataView({
         </ul>
       )}
 
-      <SectionCard title="Challenge" icon={Mountain}>
+      <SectionCard title="Challenge" art={PEAK}>
         <FieldLabel htmlFor={`kata-challenge-${item.id}`}>
           Where the team wants to be in the long run
         </FieldLabel>
@@ -253,7 +248,7 @@ export function KataView({
         />
       </SectionCard>
 
-      <SectionCard title="Next target" icon={Flag}>
+      <SectionCard title="Next target" art={FLAG_PLANTED}>
         <div ref={targetRef} className="space-y-3">
           <ConditionFields
             condition={item.target}
@@ -296,6 +291,7 @@ export function KataView({
                     key={`${t.reachedAt}-${i}`}
                     className="flex flex-wrap items-center gap-2 rounded-md border border-border px-3 py-1 text-sm"
                   >
+                    <InkArt drawing={FLAG_PLANTED} still className="h-8 w-8 shrink-0" />
                     <span className="min-w-0 flex-1 break-words text-text">
                       {composeCondition(t) || "A target with no words"}
                     </span>
@@ -319,7 +315,7 @@ export function KataView({
         </div>
       </SectionCard>
 
-      <SectionCard title="Where we are" icon={MapPin}>
+      <SectionCard title="Where we are" art={CLIMBER}>
         <div className="space-y-4">
           <ConditionFields
             condition={item.current}
@@ -332,11 +328,11 @@ export function KataView({
         </div>
       </SectionCard>
 
-      <SectionCard title="Obstacles" icon={MapIcon}>
+      <SectionCard title="Obstacles" art={STONE} className="print:break-inside-avoid">
         <ObstacleList item={item} actions={actions} />
       </SectionCard>
 
-      <SectionCard title="Experiments" icon={FlaskConical}>
+      <SectionCard title="Experiments" art={LOOKED_BACK}>
         <StepList
           item={item}
           done={done}

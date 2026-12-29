@@ -36,6 +36,7 @@
 
 import { useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { Check, Download } from "lucide-react";
+import { VoteStrip } from "@/components/retro/vote-dots";
 import { Button } from "@/components/ui/button";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -476,8 +477,8 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
 
       {showBoard && board && (
         <>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="space-y-2">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 grow basis-80 space-y-2">
               {hosting ? (
                 <PhaseIndicator
                   current={board.phase}
@@ -496,8 +497,11 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
               <div className="flex items-center gap-3 text-xs text-sub">
                 <span>{cardCount} cards</span>
                 {board.phase === "vote" && room.admitted && active && (
-                  <span className="text-accent font-semibold">
-                    {room.votesLeft} {room.votesLeft === 1 ? "vote" : "votes"} left
+                  <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                    <VoteStrip left={room.votesLeft} of={room.votesPerPerson} />
+                    <span className="text-accent font-semibold">
+                      {room.votesLeft} {room.votesLeft === 1 ? "vote" : "votes"} left
+                    </span>
                   </span>
                 )}
               </div>

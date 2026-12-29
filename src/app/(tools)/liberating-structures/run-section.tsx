@@ -122,6 +122,7 @@ export function RunSection({
   def,
   actions,
   children,
+  itemLabel,
   className,
 }: {
   handle: RunHandle;
@@ -130,6 +131,8 @@ export function RunSection({
   actions?: ReactNode;
   /** Under the lines: the section's own extras (the reframe, a batch send). */
   children?: ReactNode;
+  /** Just before a line's words: its mark on the run's map. */
+  itemLabel?: (item: WorkshopRunItem) => ReactNode;
   className?: string;
 }) {
   const { run, write, log, example, done, structureName } = handle;
@@ -288,6 +291,7 @@ export function RunSection({
       makeItem={(text) => ({ id: newRunItemId(), text })}
       renderExtras={renderExtras}
       renderActions={renderActions}
+      itemLabel={itemLabel}
       disabled={done || Boolean(def.fixed)}
       actions={actions}
       className={className}

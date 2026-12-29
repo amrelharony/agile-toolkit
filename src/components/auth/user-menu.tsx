@@ -23,6 +23,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { AmrStill } from "@/components/shared/amr-still";
+import { cn } from "@/lib/utils";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -365,13 +367,17 @@ function OwnerMenu() {
           <button
             type="button"
             data-account-menu-trigger=""
-            className="relative min-touch-coarse w-9 h-9 rounded-full ring-1 ring-border hover:ring-accent/40 transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className={cn(
+              "relative min-touch-coarse w-9 h-9 rounded-full hover:ring-1 hover:ring-accent/40 transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              // Drawn initials bring their own inked ring; a photo needs one.
+              profile?.avatar_url && "ring-1 ring-border"
+            )}
             aria-label={withUnread(`Account menu for ${displayName}`, unread)}
           >
             <Avatar className="w-9 h-9">
               {profile?.avatar_url && <AvatarImage src={profile.avatar_url} alt={displayName} />}
-              <AvatarFallback className="text-xs font-medium bg-accent/15 text-accent">
-                {initials}
+              <AvatarFallback className="bg-transparent">
+                <PersonBadge name={displayName} initials={initials} />
               </AvatarFallback>
             </Avatar>
             <ActivityDot />

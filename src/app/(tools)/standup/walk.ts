@@ -151,6 +151,11 @@ export function turnRemaining(walk: Walk, now: number): number {
   return Math.ceil((walk.endsAt - now) / 1000);
 }
 
+/** The share of the turn that is left, 0 to 1, for its dial. */
+export function turnShare(walk: Walk, remaining: number): number {
+  return walk.turnSeconds > 0 ? Math.max(0, Math.min(1, remaining / walk.turnSeconds)) : 0;
+}
+
 export function pauseTurn(walk: Walk, now: number): Walk {
   if (walk.endsAt === null) return walk;
   return { ...walk, endsAt: null, pausedRemaining: turnRemaining(walk, now) };

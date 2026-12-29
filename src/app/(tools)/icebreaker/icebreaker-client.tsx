@@ -32,6 +32,7 @@ import { DockClock } from "./components/dock-clock";
 import { FeaturedCard } from "./components/featured-card";
 import { ChipGroup, Choices, FilterChip } from "./components/filter-chips";
 import { IcebreakerCard } from "./components/icebreaker-card";
+import { CategoryMark, EnergyMark, PickDeck, TimeMark } from "./components/marks";
 import { PeopleField } from "./components/people-field";
 import { RecentlyUsed } from "./components/recently-used";
 import { EXAMPLE_SELECTED_ID, buildExample } from "./example";
@@ -91,6 +92,14 @@ function playHintOf(game: IcebreakerGame): string {
     return "On this screen or on everyone's phones, with clues on phones or paper.";
   return playsLive(game) ? "On this screen, or on everyone's phones." : "On this screen.";
 }
+
+/** What a filter's chip lets through, drawn as on the cards; "All" (null) has nothing to show. */
+const timeMark = (minutes: number | null) =>
+  minutes === null ? null : <TimeMark minutes={minutes} className="h-5 w-5" />;
+const energyMark = (level: Energy | null) =>
+  level === null ? null : <EnergyMark level={level} className="h-5 w-5" />;
+const categoryMark = (category: Category | null) =>
+  category === null ? null : <CategoryMark category={category} />;
 
 /** Flashes before Random Pick lands, unless the user asked for less motion. */
 const SPIN_FLASHES = 6;
@@ -503,7 +512,12 @@ export function IceBreakerClient() {
               icon={<Clock className="w-3.5 h-3.5" aria-hidden="true" />}
               label="Time"
             >
-              <Choices choices={TIME_CHOICES} value={maxMinutes} onChange={setMaxMinutes} />
+              <Choices
+                choices={TIME_CHOICES}
+                value={maxMinutes}
+                onChange={setMaxMinutes}
+                markOf={timeMark}
+              />
             </ChipGroup>
 
             <ChipGroup
@@ -511,7 +525,12 @@ export function IceBreakerClient() {
               icon={<Zap className="w-3.5 h-3.5" aria-hidden="true" />}
               label="Energy Level"
             >
-              <Choices choices={ENERGY_CHOICES} value={energy} onChange={setEnergy} />
+              <Choices
+                choices={ENERGY_CHOICES}
+                value={energy}
+                onChange={setEnergy}
+                markOf={energyMark}
+              />
             </ChipGroup>
 
             <ChipGroup
@@ -526,6 +545,7 @@ export function IceBreakerClient() {
                   setCategory(next);
                   log(ICEBREAKER_ACTIONS.CATEGORY_CHANGED, { category: next ?? "all" });
                 }}
+                markOf={categoryMark}
               />
             </ChipGroup>
 
@@ -556,6 +576,10 @@ export function IceBreakerClient() {
 
         {/* ── Random Pick and the verdict ────────────────── */}
         <div className="flex flex-wrap items-center gap-4">
+          <PickDeck
+            count={peopleInvalid ? 0 : matches.length}
+            passing={flashId ? (shown?.category ?? null) : null}
+          />
           <Button
             onClick={handleRandomPick}
             disabled={matches.length === 0 || isSpinning || peopleInvalid}

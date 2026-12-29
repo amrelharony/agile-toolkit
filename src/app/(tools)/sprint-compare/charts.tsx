@@ -9,11 +9,12 @@ import {
   PolarAngleAxis,
   PolarRadiusAxis,
   Polygon,
-  Legend,
   Tooltip,
   useChartWidth,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { Legend } from "@/components/charts/chart-legend";
+import { asDrawn, chartTheme, radarScale } from "@/components/charts/chart-theme";
+import { legendWithPale } from "@/components/charts/marks";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 /** A point of a sprint's shape as Recharts hands it over: where, and the score (null = not scored). */
@@ -70,26 +71,24 @@ function DimensionTick({
   x,
   y,
   textAnchor,
+  verticalAnchor,
   payload,
 }: {
   x?: number;
   y?: number;
   textAnchor?: "start" | "middle" | "end" | "inherit";
+  verticalAnchor?: "start" | "middle" | "end";
   payload?: { value?: unknown };
 }) {
   const narrow = (useChartWidth() ?? NARROW_CHART) < NARROW_CHART;
   const name = String(payload?.value ?? "");
   const lines = narrow && textAnchor !== "middle" ? name.split(" ") : [name];
+  // Over the top of the radar the name stands clear of the scale's "10".
+  const alone = verticalAnchor === "end" ? -5 : verticalAnchor === "start" ? "0.8em" : "0.35em";
   return (
-    <text
-      x={x}
-      y={y}
-      textAnchor={textAnchor}
-      fill={chartTheme.axisColor}
-      fontSize={narrow ? 11 : 12}
-    >
+    <text x={x} y={y} textAnchor={textAnchor} fill={chartTheme.axisColor} fontSize={12}>
       {lines.map((line, i) => (
-        <tspan key={i} x={x} dy={i === 0 ? (lines.length > 1 ? "-0.2em" : "0.35em") : "1.1em"}>
+        <tspan key={i} x={x} dy={i === 0 ? (lines.length > 1 ? "-0.2em" : alone) : "1.1em"}>
           {line}
         </tspan>
       ))}
@@ -106,6 +105,10 @@ interface SprintRadarChartProps {
   height?: number;
 }
 
+/** The shapes lie on each other: pale, each in its own line, with keys to match. */
+const SHAPE_OPACITY = 0.15;
+const shapeLegend = legendWithPale(SHAPE_OPACITY);
+
 export function SprintRadarChart({ data, series, width, height }: SprintRadarChartProps) {
   const chartMotion = useChartMotion();
   return (
@@ -114,7 +117,8 @@ export function SprintRadarChart({ data, series, width, height }: SprintRadarCha
       height={height}
       data={data}
       // The sides leave a phone room for the names; a wider chart's height sets its size.
-      margin={{ top: 10, right: 60, left: 60, bottom: 10 }}
+      outerRadius="88%"
+      margin={{ top: 20, right: 56, left: 56, bottom: 14 }}
       // ChartCard hides the plot from assistive tech behind its summary and
       // table, so the SVG mustn't be a tab stop.
       accessibilityLayer={false}
@@ -122,14 +126,16 @@ export function SprintRadarChart({ data, series, width, height }: SprintRadarCha
       <PolarGrid stroke={chartTheme.gridColor} />
       <PolarAngleAxis dataKey="dimension" tick={<DimensionTick />} />
       <PolarRadiusAxis
+        {...radarScale}
+        angle={72}
         domain={[0, 10]}
-        tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-        tickCount={6}
-        stroke={chartTheme.gridColor}
+        tickCount={3}
+        tick={{ ...radarScale.tick, stroke: "var(--card)", strokeWidth: 3, paintOrder: "stroke" }}
       />
       <Tooltip
         contentStyle={chartTheme.tooltipStyle}
         formatter={(value) => (value == null ? "Not scored" : value)}
+        itemSorter={asDrawn}
       />
       {series.map((sp) => (
         <Radar
@@ -139,14 +145,14 @@ export function SprintRadarChart({ data, series, width, height }: SprintRadarCha
           dataKey={sp.id}
           stroke={sp.color}
           fill={sp.color}
-          fillOpacity={0.15}
+          fillOpacity={SHAPE_OPACITY}
           strokeWidth={2}
           shape={ScoredRadarShape}
         />
       ))}
       <Legend
-        // As wide as the chart, not the room between its side margins.
-        wrapperStyle={{ paddingTop: "12px", left: 0, width: "100%", ...chartTheme.legendStyle }}
+        content={shapeLegend}
+        wrapperStyle={{ paddingTop: "12px", ...chartTheme.legendStyle }}
         // One line a sprint: wrapped, long names took the chart's height. The
         // table and the scores below show each name in full.
         formatter={(name: string) => (
@@ -158,6 +164,7 @@ export function SprintRadarChart({ data, series, width, height }: SprintRadarCha
             {name}
           </span>
         )}
+        itemSorter={null}
       />
     </RadarChart>
   );

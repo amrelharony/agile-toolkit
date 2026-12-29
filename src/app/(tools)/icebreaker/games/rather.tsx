@@ -19,9 +19,15 @@ import {
 import { isPlayable } from "@/lib/quiz/bank";
 import type { QuizBank, QuizItem } from "@/lib/stores/workspace-types";
 import { createRng, shuffle } from "@/lib/utils/random";
+import { Crowd, crowdUnit } from "../components/crowd";
+import { PaintBand } from "../components/marks";
+import { Signpost, WAY_TONES } from "../components/signpost";
 import { PairLists, useIcebreakerBanks } from "./pair-lists";
 import { CountField, PlayButtons, readCount } from "./parts";
 import type { GameApi } from "./types";
+
+/** The most hands drawn for one side; past that a hand stands for several people. */
+const HANDS_MAX = 20;
 
 /** "How many pairs": a whole number from 3 to 10. */
 export function validatePairCount(text: string): { value: number } | { error: string } {
@@ -249,6 +255,25 @@ function RatherPlay({ api, banks }: { api: GameApi; banks: readonly QuizBank[] }
   const x = readCount(counts[0]);
   const y = readCount(counts[1]);
   const counted = x !== null || y !== null;
+  const unit = crowdUnit(Math.max(x ?? 0, y ?? 0), HANDS_MAX);
+  const side = (i: 0 | 1, option: string) => (
+    <div className="ink-box relative flex min-w-0 flex-col gap-3 p-3 pt-4 sm:p-4 sm:pt-5">
+      <PaintBand tone={WAY_TONES[i]} />
+      <CountField
+        className="flex-1"
+        label={
+          <>
+            Hands for <span className="block text-base font-semibold">{option}</span>
+          </>
+        }
+        value={counts[i]}
+        onChange={(v) => setCounts((c) => (i === 0 ? [v, c[1]] : [c[0], v]))}
+      />
+      <div className="flex min-h-[3.625rem] flex-wrap content-start gap-0.5">
+        <Crowd shape="hand" count={(i === 0 ? x : y) ?? 0} unit={unit} tone={WAY_TONES[i]} />
+      </div>
+    </div>
+  );
   const next = (save: boolean) => {
     if (save) {
       api.saveRound({ prompt: at.item.prompt, totals: counted ? [x ?? 0, y ?? 0] : [] });
@@ -269,17 +294,23 @@ function RatherPlay({ api, banks }: { api: GameApi; banks: readonly QuizBank[] }
       >
         {at.item.prompt}
       </h3>
-      <div className="flex flex-wrap gap-4">
-        <CountField
-          label={`Hands for ${pair.a}`}
-          value={counts[0]}
-          onChange={(v) => setCounts([v, counts[1]])}
-        />
-        <CountField
-          label={`Hands for ${pair.b}`}
-          value={counts[1]}
-          onChange={(v) => setCounts([counts[0], v])}
-        />
+      <div className="@container">
+        <div className="grid grid-cols-2 gap-3 @md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+          {side(0, pair.a)}
+          {/* The scale's line has its place from the start, so the post never moves for it. */}
+          <div
+            className="order-first col-span-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2 @md:order-none @md:col-span-1 @md:flex @md:flex-col @md:justify-center"
+            aria-hidden="true"
+          >
+            <Signpost
+              first={x ?? 0}
+              second={y ?? 0}
+              className="col-start-2 h-24 w-20 @md:h-32 @md:w-[6.5rem]"
+            />
+            <p className="min-h-4 text-xs text-sub">{unit > 1 && `1 hand = ${unit}`}</p>
+          </div>
+          {side(1, pair.b)}
+        </div>
       </div>
       {counted && (
         <p className="text-sm font-medium text-text">

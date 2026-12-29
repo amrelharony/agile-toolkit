@@ -121,6 +121,20 @@ export function radarData(rows: readonly CompareRow[]): Record<string, string | 
   });
 }
 
+/**
+ * The highest score of each dimension, where it stands out: at least two sprints have one
+ * and they aren't all the same. Several sprints may share it.
+ */
+export function bestScores(rows: readonly CompareRow[]): Partial<Record<Dimension, number>> {
+  const out: Partial<Record<Dimension, number>> = {};
+  for (const dim of DIMENSIONS) {
+    const values = rows.flatMap((r) => r.scores[dim].value ?? []);
+    const high = Math.max(...values);
+    if (values.length > 1 && Math.min(...values) < high) out[dim] = high;
+  }
+  return out;
+}
+
 /** The scored values only, for the AI prompts (an unscored dimension is absent, not 0). */
 export function scoredValues(scores: SprintScores): Partial<Record<Dimension, number>> {
   const out: Partial<Record<Dimension, number>> = {};

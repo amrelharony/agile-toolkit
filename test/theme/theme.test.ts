@@ -120,6 +120,21 @@ describe("theme", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
+  it("prints in the light colours, then puts the screen's theme back", () => {
+    localStorage.setItem("ae-theme", "hc");
+    const { unmount } = render(createElement(ThemeRestore));
+    const root = document.documentElement;
+    window.dispatchEvent(new Event("beforeprint"));
+    expect(root.classList.contains("light")).toBe(true);
+    expect(root.classList.contains("hc")).toBe(false);
+    window.dispatchEvent(new Event("afterprint"));
+    expect(root.classList.contains("light")).toBe(false);
+    expect(root.classList.contains("hc")).toBe(true);
+    unmount();
+    window.dispatchEvent(new Event("beforeprint"));
+    expect(root.classList.contains("hc")).toBe(true);
+  });
+
   it("uses the shared choice before first paint but preserves high contrast", () => {
     document.cookie = "amr_theme=dark; Path=/";
     localStorage.setItem("ae-theme", "light");

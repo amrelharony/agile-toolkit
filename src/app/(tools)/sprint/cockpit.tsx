@@ -14,6 +14,7 @@ import {
 import { SprintPicker, nextSprintName } from "@/components/sprints/sprint-picker";
 import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 import { SprintHeader } from "@/components/sprints/sprint-header";
+import { SprintDays } from "@/components/sprints/sprint-days";
 import { SprintTiles } from "@/components/sprints/sprint-tiles";
 import { CloseSprintDialog, type CarryOverPlan } from "@/components/sprints/close-sprint-dialog";
 import { AddToCalendar } from "@/components/sprints/add-to-calendar";
@@ -609,6 +610,7 @@ function CockpitBody({
           {(tick) => (
             <CockpitWallContent
               dayLine={daysLeftLine(sprintDayLine(sprint, today))}
+              days={<SprintDays sprint={sprint} today={today} className="max-w-2xl" />}
               goal={sprint.goal?.trim() || undefined}
               verdict={verdict}
               risk={data.risk}

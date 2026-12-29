@@ -12,7 +12,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, onPlot, valueAxis } from "@/components/charts/chart-theme";
+import { dotMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 
 export interface ReadingPoint {
   /** The day, YYYY-MM-DD. */
@@ -53,22 +55,19 @@ export function ReadingsChart({
     <ResponsiveContainer width="100%" height={220}>
       <LineChart
         data={data}
-        margin={{ top: 12, right: 8, left: 0, bottom: 0 }}
+        // Room for the first date, which stands half outside the plot: it was left out.
+        margin={{ top: 12, right: 12, left: 12, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
+        <CartesianGrid {...ruledRows} />
         <XAxis
+          {...baseAxis}
           dataKey="date"
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
           tickFormatter={(d: string) => d.slice(5)}
           minTickGap={16}
         />
         <YAxis
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={false}
-          tickLine={false}
+          {...valueAxis}
           // As wide as its longest number: "12500" or "0.004" as well as "8".
           width="auto"
           domain={[floor, "auto"]}
@@ -87,7 +86,7 @@ export function ReadingsChart({
             label={{
               value: "Target",
               fill: chartTheme.colors.green,
-              fontSize: 12,
+              ...onPlot,
               position: "insideTopRight",
             }}
           />
@@ -106,7 +105,7 @@ export function ReadingsChart({
           name="Reading"
           stroke={chartTheme.colors.cyan}
           strokeWidth={2}
-          dot={{ r: 3 }}
+          dot={dotMark(chartTheme.colors.cyan)}
           isAnimationActive={false}
         />
       </LineChart>

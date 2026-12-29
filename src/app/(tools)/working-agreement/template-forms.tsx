@@ -36,7 +36,6 @@ import {
   appliedValues,
   coreHoursFor,
   coreHoursFromTeamTime,
-  localCoreText,
   previewTemplate,
   templateName,
   validateTemplate,
@@ -49,6 +48,8 @@ import {
   type UrgencyLadderValues,
 } from "@/lib/working-agreement/templates";
 import { cn } from "@/lib/utils";
+import { CoreClocks } from "./core-clocks";
+import { LadderSide } from "./ladder-side";
 
 const M = CHARTER_TEMPLATE_MAX;
 
@@ -373,9 +374,9 @@ export function UrgencyLadderForm({
                 {errors.levels}
               </p>
             )}
-            <ol ref={levelsRef} className="space-y-3">
+            <ol ref={levelsRef} className="space-y-3 pl-11 sm:pl-14">
               {draft.levels.map((l, i) => (
-                <li key={l.id} className="space-y-2 rounded-md border border-border p-3">
+                <li key={l.id} className="relative space-y-2 rounded-md border border-border p-3">
                   <div className="flex flex-wrap items-center gap-1">
                     <h5 id={`${l.id}-name`} className="flex-1 text-sm font-medium text-text">
                       Level {i + 1}
@@ -449,6 +450,7 @@ export function UrgencyLadderForm({
                       )}
                     </Field>
                   </div>
+                  <LadderSide at={i} of={draft.levels.length} />
                 </li>
               ))}
             </ol>
@@ -643,17 +645,7 @@ export function CoreHoursForm({
                 <h5 className="text-xs font-semibold uppercase tracking-wider text-sub">
                   On each person&apos;s clock
                 </h5>
-                <ul className="space-y-0.5 text-sm">
-                  {clocks.people.map((p) => (
-                    <li
-                      key={p.id}
-                      className={cn("break-words", p.outside ? "text-warning" : "text-text")}
-                    >
-                      {p.name}: {localCoreText(p)} {zoneLabel(p.zone)}
-                      {p.outside ? " (outside their hours)" : ""}
-                    </li>
-                  ))}
-                </ul>
+                <CoreClocks core={draft} clocks={clocks} people={teamTime.people} />
                 {clocks.outside.length > 0 && (
                   <p role="status" className="text-xs text-warning">
                     These hours fall outside the working hours of {clocks.outside.join(", ")}.

@@ -71,6 +71,7 @@ import {
   type Story,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { cn } from "@/lib/utils";
 import { undoNote } from "@/lib/utils/undo-note";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { buildExample } from "./example";
@@ -87,6 +88,7 @@ import {
   type ScopeField,
 } from "./form";
 import { HillView } from "./hill";
+import { SmallHill } from "./hill-art";
 import { hillChartMarkdown } from "./markdown";
 import { ScopeRow } from "./scope-row";
 import { currentCharts, findChart, patchChart, removeChart, saveChart } from "./store";
@@ -844,7 +846,12 @@ function ChartBody({
                 {over === 1 || chart.scopes.length === 1 ? "is" : "are"} over the hill
                 {stuckIds.size > 0 ? `; ${stuckIds.size} stuck uphill` : ""}.
               </p>
-              <HillView scopes={chart.scopes} stuckIds={stuckIds} onMove={onMove} />
+              <HillView
+                scopes={chart.scopes}
+                stuckIds={stuckIds}
+                since={moveById}
+                onMove={onMove}
+              />
               <p className="text-xs text-sub">
                 The top of the hill is where the last unknown is solved. Drag a dot, use its arrow
                 keys, or type its position below.
@@ -970,11 +977,12 @@ function ChartBody({
                   </select>
                 )}
               </Field>
-              <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-                <MoveGroup term="Forward" list={forward} />
+              {/* What moved on at the left, the shorter lists under each other beside it. */}
+              <dl className="grid grid-cols-1 items-start gap-2 text-sm sm:grid-cols-2 sm:grid-rows-[auto_auto_1fr]">
+                <MoveGroup term="Forward" list={forward} className="sm:row-span-3" />
                 <MoveGroup term="Back" list={back} />
                 <MoveGroup term="Not moved" list={unmoved} />
-                {added.length > 0 && <MoveGroup term="New since then" list={added} />}
+                {added.length > 0 && <MoveGroup term="New since then" list={added} fresh />}
               </dl>
             </div>
           </SectionCard>
@@ -1019,6 +1027,7 @@ function ChartBody({
                       : undefined
                   }
                   since={m ? movementText(m) : undefined}
+                  from={m?.from}
                   stories={storyOptions}
                   epics={epicOptions}
                   editing={editingScope === s.id}
@@ -1048,31 +1057,44 @@ function ChartBody({
 function MoveGroup({
   term,
   list,
+  fresh = false,
+  className,
 }: {
   term: string;
   list: readonly { scopeId: string; title: string; from: number | null; to: number }[];
+  /** These weren't on the hill at that check-in. */
+  fresh?: boolean;
+  className?: string;
 }) {
   return (
-    <div className="rounded-md border border-border bg-bg p-2">
-      <dt className="text-xs font-semibold uppercase tracking-wider text-sub">
+    <div className={cn("rounded-md border border-border bg-bg p-2 @container", className)}>
+      <dt className="text-xs font-semibold text-sub">
         {term} ({list.length})
       </dt>
-      <dd className="mt-1 text-text">
-        {list.length === 0 ? (
+      {list.length === 0 ? (
+        <dd className="mt-1 text-text">
           <span className="text-sub">None</span>
-        ) : (
-          <ul className="space-y-0.5">
+        </dd>
+      ) : (
+        <dd className="mt-1 flex flex-col gap-2 text-text @[17rem]:flex-row @[17rem]:items-start @[17rem]:justify-between">
+          <ul className="min-w-0 space-y-0.5">
             {list.map((m) => (
               <li key={m.scopeId}>
-                {m.title}
-                <span className="text-sub">
-                  {m.from === null ? ` (at ${m.to})` : ` (${m.from} → ${m.to})`}
+                {m.title}{" "}
+                <span className="whitespace-nowrap text-sub">
+                  {m.from === null ? `(at ${m.to})` : `(${m.from} → ${m.to})`}
                 </span>
               </li>
             ))}
           </ul>
-        )}
-      </dd>
+          {/* With room for both it stands beside the group's name too, so a short list keeps
+              its height; without, it goes under the list. */}
+          <SmallHill
+            className="@[17rem]:-mt-4 @[22rem]:h-[4.35rem] @[22rem]:w-32"
+            marks={list.map((m) => ({ id: m.scopeId, from: m.from, to: m.to, fresh }))}
+          />
+        </dd>
+      )}
     </div>
   );
 }

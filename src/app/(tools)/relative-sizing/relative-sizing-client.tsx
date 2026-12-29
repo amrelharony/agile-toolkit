@@ -31,6 +31,7 @@ import { findLink } from "@/lib/handoffs/registry";
 import { sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import { RELATIVE_SIZING_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { ANCHOR_AND_CARDS, FINGER_ON_LIPS } from "@/lib/ink/drawings/options/relative-sizing";
 import { AMR_RELATIVE_SIZING } from "@/lib/mascot/pictures/relative-sizing";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import { placementsFromRound, withoutRoundPlacements } from "@/lib/relative-sizing/live";
@@ -964,8 +965,8 @@ function BoardView({
             value={board.mode}
             onValueChange={a.setMode}
             options={[
-              { value: "silent", label: "Silent sort" },
-              { value: "buckets", label: "Anchor and deal" },
+              { value: "silent", label: "Silent sort", art: FINGER_ON_LIPS },
+              { value: "buckets", label: "Anchor and deal", art: ANCHOR_AND_CARDS },
             ]}
           />
           <DockTimebox

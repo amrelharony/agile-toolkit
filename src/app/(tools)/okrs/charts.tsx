@@ -12,7 +12,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { dotMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import type { ConfidencePoint, ProgressPoint } from "@/lib/okrs/progress";
 import { dayLabel, progressPct } from "./chart-text";
 
@@ -30,25 +32,21 @@ export function ProgressTrendChart({ data }: { data: ProgressPoint[] }) {
           mustn't be a tab stop. */}
       <LineChart
         data={data}
-        margin={{ top: 8, right: 12, left: -20, bottom: 0 }}
+        margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
+        <CartesianGrid {...ruledRows} />
         <XAxis
+          {...baseAxis}
           dataKey="date"
           tickFormatter={(d: string) => dayLabel(d).replace(/ \d{4}$/, "")}
-          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
           interval="preserveStartEnd"
         />
         <YAxis
+          {...valueAxis}
           domain={[0, 100]}
           ticks={[0, 50, 100]}
           tickFormatter={(v: number) => `${v}%`}
-          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-          axisLine={false}
-          tickLine={false}
         />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
@@ -64,7 +62,7 @@ export function ProgressTrendChart({ data }: { data: ProgressPoint[] }) {
           name="Progress"
           stroke={colors.green}
           strokeWidth={2}
-          dot={{ r: 3 }}
+          dot={dotMark(colors.green)}
           isAnimationActive={false}
         />
       </LineChart>
@@ -85,25 +83,17 @@ export function ConfidenceTrendChart({ data }: { data: ConfidencePoint[] }) {
           mustn't be a tab stop. */}
       <LineChart
         data={data}
-        margin={{ top: 8, right: 12, left: -20, bottom: 0 }}
+        margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
+        <CartesianGrid {...ruledRows} />
         <XAxis
+          {...baseAxis}
           dataKey="date"
           tickFormatter={(d: string) => dayLabel(d).replace(/ \d{4}$/, "")}
-          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
           interval="preserveStartEnd"
         />
-        <YAxis
-          domain={[0, 10]}
-          ticks={[0, 3, 7, 10]}
-          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-          axisLine={false}
-          tickLine={false}
-        />
+        <YAxis {...valueAxis} domain={[0, 10]} ticks={[0, 3, 7, 10]} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           labelFormatter={(d) => dayLabel(String(d))}
@@ -120,7 +110,7 @@ export function ConfidenceTrendChart({ data }: { data: ConfidencePoint[] }) {
           name="Confidence"
           stroke={colors.cyan}
           strokeWidth={2}
-          dot={{ r: 3 }}
+          dot={dotMark(colors.cyan)}
           isAnimationActive={false}
         />
       </LineChart>

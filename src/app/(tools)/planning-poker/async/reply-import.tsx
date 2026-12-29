@@ -13,8 +13,10 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Inbox } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { Button } from "@/components/ui/button";
+import { SEALED_ENVELOPE } from "@/lib/ink/drawings/options/planning-poker";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -94,8 +96,13 @@ export function ReplyImport({ code, onDone }: { code: string; onDone: () => void
       aria-label="A reply to a round without a meeting"
       className="mx-auto mb-4 flex max-w-xl flex-col gap-3 rounded-lg border border-accent/30 bg-accent/10 px-4 py-3 focus:outline-none"
     >
-      <p className="flex items-start gap-2 text-sm text-text">
-        <Inbox className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+      <p className="flex items-center gap-4 text-sm text-text">
+        <span className="ink-slot relative shrink-0" aria-hidden="true">
+          <InkArt drawing={SEALED_ENVELOPE} still rich className="h-11 w-11" />
+          {reply && (
+            <PersonBadge name={reply.name} className="absolute -bottom-2 -right-3 h-7 w-7" />
+          )}
+        </span>
         <span role="status" className="min-w-0">
           {done
             ? done

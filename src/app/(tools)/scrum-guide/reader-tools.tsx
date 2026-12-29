@@ -14,6 +14,7 @@ import {
   type GuideMatch,
   type GuideSearchSection,
 } from "@/lib/scrum-guide/search";
+import { ReadingPages } from "./reading-marks";
 import { readReadingPlace, setShowNotes, useGuideReading } from "./reading-store";
 import { AmrStill } from "@/components/shared/amr-still";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
@@ -138,9 +139,12 @@ export function ReaderTools({ readerRef }: { readerRef: RefObject<HTMLElement | 
       )}
 
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        <p className="text-sub" data-testid="sg-read-count">
-          {readCountText(read.length, total)}
-        </p>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+          <ReadingPages read={read} pickUp={pickUp?.id} />
+          <p className="text-sub" data-testid="sg-read-count">
+            {readCountText(read.length, total)}
+          </p>
+        </div>
         {pickUp && (
           <a
             href={`#sg-${pickUp.id}`}

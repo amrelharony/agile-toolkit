@@ -22,6 +22,11 @@ interface InkArtProps {
    * see it, and the plain line costs less.
    */
   rich?: boolean;
+  /**
+   * It prints, as pen lines: for the picture that data lies on (pins on a map).
+   * Any other drawing stays off the paper.
+   */
+  prints?: boolean;
   /** Milliseconds before the first stroke starts. */
   delay?: number;
   /** Rough time the whole drawing takes to ink in. */
@@ -94,6 +99,7 @@ export const InkArt = memo(function InkArt({
   boil = false,
   still = false,
   rich = false,
+  prints = false,
   delay = 0,
   pace = 900,
 }: InkArtProps) {
@@ -158,6 +164,7 @@ export const InkArt = memo(function InkArt({
       aria-hidden="true"
       focusable="false"
       data-ink={drawing.name}
+      data-paper={prints ? "lines" : undefined}
     >
       {nib && (
         <defs>

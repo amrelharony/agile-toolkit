@@ -1,18 +1,20 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Trash2, Waves } from "lucide-react";
+import { ArrowLeft, ArrowRight, Trash2 } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { InkCircle } from "@/components/ink/ink-circle";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { IconButton } from "@/components/ui/icon-button";
 import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
 import { useTypedDraft } from "@/hooks/use-typed-draft";
-import { cn } from "@/lib/utils";
 import { fmt } from "@/lib/charts/chart-text";
+import { BOTTLENECK } from "@/lib/ink/drawings/options/value-stream";
 import type { ValueStreamStage } from "@/lib/stores/workspace-types";
-import { waitOf, type Bottleneck } from "@/lib/value-stream/summary";
+import { accuracyOf, waitOf, type Bottleneck } from "@/lib/value-stream/summary";
 import { STAGE_DESCRIPTION_MAX, STAGE_NAME_MAX, editError } from "./form";
+import { AccuracySheets } from "./stream-art";
 
 type NumberField = "processTime" | "leadTime" | "completeAccurate";
 
@@ -75,30 +77,32 @@ function NumberCell({
   };
   return (
     <div>
-      <label htmlFor={id} className="block text-xs text-sub">
-        {label}
-        <span className="sr-only"> of {subject}</span>
-      </label>
-      <Input
-        id={id}
-        type="number"
-        inputMode="decimal"
-        min={0}
-        max={max}
-        value={draft}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-          if (e.key === "Escape") {
-            setDraft(String(value));
-            setError(null);
-          }
-        }}
-        className="h-8 bg-bg border-border font-data"
-      />
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id} className="min-w-0 text-xs text-sub">
+          {label}
+          <span className="sr-only"> of {subject}</span>
+        </label>
+        <Input
+          id={id}
+          type="number"
+          inputMode="decimal"
+          min={0}
+          max={max}
+          value={draft}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+            if (e.key === "Escape") {
+              setDraft(String(value));
+              setError(null);
+            }
+          }}
+          className="h-8 w-[4.5rem] shrink-0 bg-bg border-border font-data"
+        />
+      </div>
       {error && (
         <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-danger">
           {error}
@@ -144,72 +148,90 @@ export function StageCard({
   const isBottleneck = bottleneck?.stage.id === stage.id;
   const wait = waitOf(stage);
   return (
-    <Card
-      className={cn(
-        "h-full bg-surface border-border",
-        isBottleneck && "border-warning/60 bg-warning/5"
-      )}
-    >
-      <CardContent className="p-3 space-y-2">
-        <div className="flex items-center gap-1">
-          <Waves className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-          <span className="text-xs font-mono text-sub">
-            {index + 1}/{count}
-          </span>
-          <div className="ml-auto flex items-center">
-            {/* The data attributes let the page put focus back after a move or a delete. */}
-            <IconButton
-              label={`Move ${name} earlier`}
-              icon={<ArrowLeft aria-hidden="true" />}
-              disabled={index === 0}
-              onClick={() => onMove(-1)}
-              className="text-sub"
-              data-stage-move={`${stage.id}:earlier`}
-            />
-            <IconButton
-              label={`Move ${name} later`}
-              icon={<ArrowRight aria-hidden="true" />}
-              disabled={index === count - 1}
-              onClick={() => onMove(1)}
-              className="text-sub"
-              data-stage-move={`${stage.id}:later`}
-            />
-            <IconButton
-              label={`Delete stage ${name}`}
-              icon={<Trash2 aria-hidden="true" />}
-              onClick={onDelete}
-              className="text-sub hover:text-danger"
-              data-stage-delete={stage.id}
-            />
+    // The stage as such a map draws it: a process box, and its data box under it.
+    <div className="ink-box flex flex-1 flex-col overflow-hidden">
+      <div className="relative isolate border-b-[1.75px] border-text">
+        <span
+          className="ink-tint absolute inset-0 -z-10"
+          style={{ background: isBottleneck ? "var(--pigment-warning)" : TOOL_PAINT }}
+          aria-hidden="true"
+        />
+        <div className="space-y-2 p-3">
+          <div className="flex items-center gap-1">
+            <InkCircle
+              decorative
+              seed={index}
+              paint={isBottleneck ? "warning" : "tool"}
+              className="h-8 w-8 font-data text-sm"
+            >
+              {index + 1}
+            </InkCircle>
+            <span className="text-xs font-mono text-sub">
+              <span className="sr-only">{index + 1}</span>/{count}
+            </span>
+            <div className="ml-auto flex items-center">
+              {/* The data attributes let the page put focus back after a move or a delete. */}
+              <IconButton
+                label={`Move ${name} earlier`}
+                icon={<ArrowLeft aria-hidden="true" />}
+                disabled={index === 0}
+                onClick={() => onMove(-1)}
+                className="text-sub"
+                data-stage-move={`${stage.id}:earlier`}
+              />
+              <IconButton
+                label={`Move ${name} later`}
+                icon={<ArrowRight aria-hidden="true" />}
+                disabled={index === count - 1}
+                onClick={() => onMove(1)}
+                className="text-sub"
+                data-stage-move={`${stage.id}:later`}
+              />
+              <IconButton
+                label={`Delete stage ${name}`}
+                icon={<Trash2 aria-hidden="true" />}
+                onClick={onDelete}
+                className="text-sub hover:text-danger"
+                data-stage-delete={stage.id}
+              />
+            </div>
           </div>
+          {isBottleneck && bottleneck && (
+            <div className="flex items-center gap-2">
+              <InkArt drawing={BOTTLENECK} still rich className="h-12 w-12 shrink-0" />
+              <Badge
+                variant="outline"
+                className="min-w-0 text-balance border-warning/50 bg-warning/10 px-2 text-warning"
+              >
+                Bottleneck: waits {fmt(bottleneck.waitDays)}&nbsp;d, {fmt(bottleneck.sharePct, 0)}%
+                of the lead time
+              </Badge>
+            </div>
+          )}
+          <BlurInput
+            key={nameKey}
+            value={stage.name}
+            // An emptied name puts the old one back rather than leaving a blank stage.
+            onCommit={(v) =>
+              v.trim() ? onRename(v.trim().slice(0, STAGE_NAME_MAX)) : setNameKey((k) => k + 1)
+            }
+            aria-label={`Name of stage ${index + 1}`}
+            maxLength={STAGE_NAME_MAX}
+            className="h-8 bg-bg border-border text-sm"
+          />
+          <BlurTextarea
+            value={stage.description ?? ""}
+            onCommit={(v) =>
+              onDescription(v.trim() ? v.trim().slice(0, STAGE_DESCRIPTION_MAX) : undefined)
+            }
+            placeholder="Description (optional)"
+            rows={2}
+            className="bg-bg border-border resize-none text-xs leading-normal"
+            aria-label={`Description of ${name}`}
+          />
         </div>
-        {isBottleneck && bottleneck && (
-          <Badge variant="outline" className="border-warning/50 bg-warning/10 text-warning">
-            Bottleneck: waits {fmt(bottleneck.waitDays)} d, {fmt(bottleneck.sharePct, 0)}% of the
-            lead time
-          </Badge>
-        )}
-        <BlurInput
-          key={nameKey}
-          value={stage.name}
-          // An emptied name puts the old one back rather than leaving a blank stage.
-          onCommit={(v) =>
-            v.trim() ? onRename(v.trim().slice(0, STAGE_NAME_MAX)) : setNameKey((k) => k + 1)
-          }
-          aria-label={`Name of stage ${index + 1}`}
-          maxLength={STAGE_NAME_MAX}
-          className="h-8 bg-bg border-border text-sm"
-        />
-        <BlurTextarea
-          value={stage.description ?? ""}
-          onCommit={(v) =>
-            onDescription(v.trim() ? v.trim().slice(0, STAGE_DESCRIPTION_MAX) : undefined)
-          }
-          placeholder="Description (optional)"
-          rows={2}
-          className="bg-bg border-border resize-none text-xs"
-          aria-label={`Description of ${name}`}
-        />
+      </div>
+      <div className="flex-1 space-y-2 p-3">
         <NumberCell
           label="Process time (days)"
           subject={name}
@@ -234,8 +256,11 @@ export function StageCard({
           check={(raw) => editError(stage, "completeAccurate", raw)}
           onCommit={(n) => onNumber("completeAccurate", n)}
         />
+        <AccuracySheets percent={accuracyOf(stage)} />
         <p className="pt-1 text-xs text-sub">Waits {fmt(wait)} d</p>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
+
+const TOOL_PAINT = "var(--tool-pigment, var(--pigment-accent))";

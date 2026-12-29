@@ -1,11 +1,17 @@
 "use client";
 
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import type { Vec2 } from "@/lib/geometry/bbox";
+import { widthOf } from "@/lib/whiteboard/svg-boxes";
+import { labelTab } from "../lib/object-ink";
+import { PEN } from "./objects/drawn-parts";
+
+const LABEL_PX = 12;
 
 /**
- * The words on a line, an arrow or a connector, over the middle of it, in
- * the SVG that draws it; while `editing`, a field in their place.
+ * The words on a line, an arrow or a connector, on a paper tab over the
+ * middle of it, in the SVG that draws it; while `editing`, a field in their
+ * place.
  */
 export function LineLabel({
   id,
@@ -31,6 +37,7 @@ export function LineLabel({
   onEdit?: () => void;
   onCommit?: (text: string) => void;
 }) {
+  const width = useMemo(() => (label ? widthOf(label, LABEL_PX) : 0), [label]);
   if (editing) {
     return (
       <LineLabelEditor
@@ -43,28 +50,37 @@ export function LineLabel({
     );
   }
   if (!label) return null;
+  // They're part of the line, above its hit stroke: a press on them or on
+  // their tab picks it and a double-click edits them, as on the line.
+  const press = {
+    "data-canvas-object-id": id,
+    onPointerDown,
+    onDoubleClick: onEdit,
+  };
+  const pressStyle = {
+    pointerEvents: "auto",
+    cursor: onPointerDown ? "pointer" : "inherit",
+  } as const;
   return (
-    <text
-      data-canvas-object-id={id}
-      x={at.x}
-      y={at.y - 4}
-      fontSize={12}
-      fill={color}
-      textAnchor="middle"
-      style={{
-        paintOrder: "stroke",
-        stroke: "var(--wb-ground, #0b0f17)",
-        strokeWidth: 3,
-        // They're part of the line, above its hit stroke: a press on them
-        // picks it and a double-click edits them, as on the line.
-        pointerEvents: "auto",
-        cursor: onPointerDown ? "pointer" : "inherit",
-      }}
-      onPointerDown={onPointerDown}
-      onDoubleClick={onEdit}
-    >
-      {label}
-    </text>
+    <>
+      <path
+        {...press}
+        d={labelTab(at.x, at.y - 4, width)}
+        strokeWidth={1.25}
+        style={{ ...pressStyle, fill: "var(--card)", stroke: PEN }}
+      />
+      <text
+        {...press}
+        x={at.x}
+        y={at.y - 4}
+        fontSize={LABEL_PX}
+        fill={color}
+        textAnchor="middle"
+        style={pressStyle}
+      >
+        {label}
+      </text>
+    </>
   );
 }
 
@@ -150,10 +166,10 @@ function LineLabelEditor({
           fontSize: 12,
           textAlign: "center",
           padding: "0 4px",
-          border: "1px solid var(--accent)",
-          borderRadius: 3,
-          background: "var(--wb-ground, #0b0f17)",
-          color: "var(--wb-ink, #e5e7eb)",
+          border: "1.5px solid var(--accent)",
+          borderRadius: "5px 6px 4px 6px / 6px 4px 5px 5px",
+          background: "var(--card)",
+          color: "var(--text)",
           fontFamily: "ui-sans-serif, system-ui, sans-serif",
           outline: "none",
         }}

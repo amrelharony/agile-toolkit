@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ClipboardCheck, Pencil, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { ChevronDown, ArrowDown, ArrowUp, ClipboardCheck, Pencil, Trash2 } from "lucide-react";
+import { TrafficLight } from "@/components/ink/traffic-light";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { Progress } from "@/components/ui/progress";
 import type { KeyResult, KeyResultCheckIn } from "@/lib/stores/workspace-types";
 import {
   CHECK_IN_STALE_DAYS,
@@ -28,6 +28,7 @@ import { dayLabel } from "./chart-text";
 import { keyResultDraft, type KeyResultValues } from "./forms";
 import { KeyResultForm } from "./key-result-form";
 import { useReportsOpen } from "./use-reports-open";
+import { BAND_LAMP, BAND_PAINT, MeasureRuler } from "./okr-art";
 
 /** Theme tokens per band: the word is always shown too, so colour is never the only cue. */
 export const BAND_TONE: Record<ConfidenceBand, string> = {
@@ -41,15 +42,21 @@ export function ConfidenceBadge({ confidence }: { confidence: number | null | un
   const band = confidenceBand(confidence);
   if (!band || !isConfidence(confidence)) {
     return (
-      <Badge variant="outline" className="text-sub">
-        Confidence not scored
-      </Badge>
+      <span className="inline-flex max-w-full items-center gap-1.5">
+        <TrafficLight lit={null} className="h-9" />
+        <Badge variant="outline" className="text-sub">
+          Confidence not scored
+        </Badge>
+      </span>
     );
   }
   return (
-    <Badge variant="outline" className={BAND_TONE[band]}>
-      Confidence {fmt(confidence)}/10 · {CONFIDENCE_BAND_LABEL[band]}
-    </Badge>
+    <span className="inline-flex max-w-full items-center gap-1.5">
+      <TrafficLight lit={BAND_LAMP[band]} className="h-9" />
+      <Badge variant="outline" className={BAND_TONE[band]}>
+        Confidence {fmt(confidence)}/10 · {CONFIDENCE_BAND_LABEL[band]}
+      </Badge>
+    </span>
   );
 }
 
@@ -181,13 +188,11 @@ export function KeyResultRow({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Progress
-          value={pct}
-          className="h-2 min-w-[120px] flex-1"
-          aria-label={`${title}: ${pct}% of the way`}
-        />
-        <span className="font-data text-sm text-text">{pct}%</span>
+      <div className="flex items-start gap-2">
+        <div className="min-w-[120px] flex-1">
+          <MeasureRuler kr={kr} pct={pct} label={`${title}: ${pct}% of the way`} />
+        </div>
+        <span className="mt-2.5 w-10 shrink-0 text-right font-data text-sm text-text">{pct}%</span>
       </div>
       <p className="text-xs text-sub">
         <span className="inline-flex max-w-full items-center gap-1">
@@ -237,38 +242,48 @@ export function KeyResultRow({
         <details className="group rounded-md border border-border bg-surface">
           <summary className="flex min-h-9 cursor-pointer select-none list-none items-center gap-2 px-3 py-1.5 text-xs text-sub [&::-webkit-details-marker]:hidden">
             {history.length === 1 ? "1 check-in" : `${history.length} check-ins`}
+            <ChevronDown
+              className="ml-auto h-4 w-4 shrink-0 text-sub transition-transform group-open:rotate-180"
+              aria-hidden="true"
+            />
           </summary>
           <ul
             ref={historyRef}
-            className="divide-y divide-border border-t border-border"
+            className="ink-thread border-t border-border px-3 py-1"
             aria-label={`Check-ins on ${title}`}
           >
-            {history.map((c, i) => (
-              <li
-                key={c.id}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs"
-              >
-                <span className="font-data text-text">{dayLabel(c.date)}</span>
-                <span className="min-w-0 font-data text-text">{withUnit(kr, c.value)}</span>
-                <span className="text-sub">
-                  {krPercent({ ...kr, current: c.value })}% of the way
-                </span>
-                <span className="text-sub">
-                  {isConfidence(c.confidence) ? `Confidence ${fmt(c.confidence)}/10` : "Not scored"}
-                </span>
-                {c.note && (
-                  <span className="min-w-0 flex-1 basis-40 break-words text-sub">“{c.note}”</span>
-                )}
-                <IconButton
-                  // The value tells two check-ins of one day apart.
-                  label={`Delete the check-in of ${dayLabel(c.date)} (${withUnit(kr, c.value)}) on ${title}`}
-                  icon={<Trash2 className="h-3.5 w-3.5" />}
-                  onClick={() => removeCheckIn(c, i)}
-                  className="ml-auto text-sub hover:text-danger"
-                  data-check-in-delete=""
-                />
-              </li>
-            ))}
+            {history.map((c, i) => {
+              const band = confidenceBand(c.confidence);
+              return (
+                <li
+                  key={c.id}
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 pl-7 text-xs [--knot:1.1rem]"
+                  style={{ "--note": band ? BAND_PAINT[band] : "var(--card)" } as CSSProperties}
+                >
+                  <span className="font-data text-text">{dayLabel(c.date)}</span>
+                  <span className="min-w-0 font-data text-text">{withUnit(kr, c.value)}</span>
+                  <span className="text-sub">
+                    {krPercent({ ...kr, current: c.value })}% of the way
+                  </span>
+                  <span className="text-sub">
+                    {isConfidence(c.confidence)
+                      ? `Confidence ${fmt(c.confidence)}/10`
+                      : "Not scored"}
+                  </span>
+                  {c.note && (
+                    <span className="min-w-0 flex-1 basis-40 break-words text-sub">“{c.note}”</span>
+                  )}
+                  <IconButton
+                    // The value tells two check-ins of one day apart.
+                    label={`Delete the check-in of ${dayLabel(c.date)} (${withUnit(kr, c.value)}) on ${title}`}
+                    icon={<Trash2 className="h-3.5 w-3.5" />}
+                    onClick={() => removeCheckIn(c, i)}
+                    className="ml-auto text-sub hover:text-danger"
+                    data-check-in-delete=""
+                  />
+                </li>
+              );
+            })}
           </ul>
         </details>
       )}

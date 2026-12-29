@@ -2,10 +2,13 @@
 
 import Link from "@/components/motion/transition-link";
 import { Pencil, ShieldAlert, Trash2 } from "lucide-react";
+import { InkCircle } from "@/components/ink/ink-circle";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
 import { PersonPicker } from "@/components/team/person-picker";
 import { IconButton } from "@/components/ui/icon-button";
 import { useTypedDraft } from "@/hooks/use-typed-draft";
+import { nib } from "@/lib/ink/draft";
+import { ring } from "@/lib/ink/pen";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { findRosterMember } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
@@ -60,7 +63,7 @@ export function CauseText({
   }
   return (
     <div className={cn("flex items-start gap-1", CAUSE_WIDTH)}>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 self-center">
         <p className="break-words text-sm text-text">{cause.text || "(untitled)"}</p>
         {cause.description && (
           <p className="mt-0.5 break-words text-xs text-sub">{cause.description}</p>
@@ -103,10 +106,44 @@ export function RemoveCauseButton({
   );
 }
 
-/** "Top 3", on the causes that go to the Risk Register. */
+/** A cause's place in the ranking, in a pen ring: painted for the ones marked "Top 3". */
+export function CauseRank({
+  rank,
+  top,
+  className,
+}: {
+  rank: number;
+  top: boolean;
+  className?: string;
+}) {
+  return (
+    <span className={cn("shrink-0", className)} aria-label={`Rank ${rank}`}>
+      <InkCircle
+        seed={rank}
+        paint={top ? "tool" : undefined}
+        tone={top ? "ink" : "sub"}
+        className={cn("font-data", !top && "font-medium text-sub")}
+      >
+        {rank}
+      </InkCircle>
+    </span>
+  );
+}
+
+const LOOP = nib(ring(32, 14, 28.6, 11.2, -2.5, 0.55, -2), 2, 3);
+
+/** "Top 3", ringed by hand, on the causes that go to the Risk Register. */
 export function TopBadge({ rank }: { rank: number }) {
   return (
-    <span className="inline-flex shrink-0 items-center rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 text-xs font-medium text-accent">
+    <span className="relative isolate inline-flex h-7 w-16 shrink-0 items-center justify-center text-xs font-semibold text-text">
+      <svg
+        viewBox="0 0 64 28"
+        className="pointer-events-none absolute inset-0 -z-10 h-full w-full overflow-visible"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path className="ink-fill-danger" d={LOOP} />
+      </svg>
       Top 3<span className="sr-only">{`, rank ${rank}`}</span>
     </span>
   );

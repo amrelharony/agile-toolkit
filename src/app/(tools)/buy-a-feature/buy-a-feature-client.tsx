@@ -4,17 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { nanoid } from "nanoid";
 import { useShallow } from "zustand/react/shallow";
-import {
-  BarChart3,
-  Check,
-  CircleDollarSign,
-  PackageCheck,
-  Plus,
-  Radio,
-  Settings2,
-} from "lucide-react";
+import { BarChart3, CircleDollarSign, PackageCheck, Plus, Radio, Settings2 } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
+import { StatCard } from "@/components/shared/stat-card";
+import { InkTick } from "@/components/ink/ink-tick";
+import { notePaper } from "@/components/boards/board-art";
 import { ActionRow } from "@/components/shared/action-row";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -87,6 +82,13 @@ import {
   withRaised,
   type FeatureLedger,
 } from "@/lib/buy-a-feature/game";
+import {
+  FUNDED_TICKET,
+  GAME_ART,
+  LEFT_JAR,
+  POOL_PURSE,
+  SPENT_RECEIPT,
+} from "@/lib/ink/drawings/options/buy-a-feature";
 import { AMR_PLAY_MONEY } from "@/lib/mascot/pictures/play-money";
 import { DayField } from "../health-check/day-field";
 import { buildExample, type BuyAFeatureExample } from "./example";
@@ -95,6 +97,7 @@ import { FeatureRow } from "./feature-row";
 import { FundingChart, GameRounds } from "./funding";
 import { GameSettings } from "./game-settings";
 import { SavedRoundNote, sheetKeyOf, useHeldSheet } from "./held-sheet";
+import { Till } from "./market-art";
 import { toMarkdown } from "./markdown";
 import { UndoableReset } from "./undoable-reset";
 import type { GamesRoom, RoomChange } from "./games/product-games";
@@ -123,6 +126,8 @@ const PitchClock = dynamic(
     loading: () => null,
   }
 );
+
+const TICKET_PAPER = notePaper("warning");
 
 /** The page that owns the pitch timer (games/pitch-clock's PITCH_HREF, pinned equal by a test). */
 export const PITCH_DOCK_HREF = "/buy-a-feature";
@@ -716,26 +721,21 @@ export function BuyAFeatureClient({
         <p aria-hidden="true" className="text-sm font-medium text-text">
           Game
         </p>
-        <ToggleGroup
-          label="Game"
-          value={tab}
-          onValueChange={(v) => {
-            if (v !== tab) goTo(v);
-          }}
-          options={GAME_TABS.map((t) => ({
-            value: t.value,
-            // The tick keeps the chosen game plain in every theme, high contrast included.
-            label:
-              t.value === tab ? (
-                <span className="inline-flex items-center gap-1">
-                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t.label}
-                </span>
-              ) : (
-                t.label
-              ),
-          }))}
-        />
+        <div className="@container">
+          <ToggleGroup
+            label="Game"
+            value={tab}
+            onValueChange={(v) => {
+              if (v !== tab) goTo(v);
+            }}
+            options={GAME_TABS.map((t) => ({
+              value: t.value,
+              label: t.label,
+              art: GAME_ART[t.value],
+            }))}
+            className="grid grid-cols-2 @[31rem]:inline-flex"
+          />
+        </div>
         {gameNote && (
           <p role="status" className="text-sm text-sub">
             {gameNote}
@@ -788,14 +788,33 @@ export function BuyAFeatureClient({
         </p>
 
         <div ref={exportRef} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <KPI label="Pool" value={pool ? money(pool.pool) : "Not set"} />
-            <KPI label="Spent" value={spent > 0 || pool ? money(spent) : "—"} />
-            <KPI label="Left" value={pool ? money(pool.left) : "—"} />
-            <KPI
-              label="Funded"
-              value={priced.length === 0 ? "—" : `${funded.length} of ${priced.length}`}
-            />
+          <div className="@container">
+            <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-4">
+              <StatCard
+                variant="compact"
+                label="Pool"
+                art={POOL_PURSE}
+                value={pool ? money(pool.pool) : "Not set"}
+              />
+              <StatCard
+                variant="compact"
+                label="Spent"
+                art={SPENT_RECEIPT}
+                value={spent > 0 || pool ? money(spent) : "—"}
+              />
+              <StatCard
+                variant="compact"
+                label="Left"
+                art={LEFT_JAR}
+                value={pool ? money(pool.left) : "—"}
+              />
+              <StatCard
+                variant="compact"
+                label="Funded"
+                art={FUNDED_TICKET}
+                value={priced.length === 0 ? "—" : `${funded.length} of ${priced.length}`}
+              />
+            </div>
           </div>
 
           <SectionCard title="The game" icon={Settings2}>
@@ -893,8 +912,16 @@ export function BuyAFeatureClient({
               }
             >
               {buyOff && !preview && <p className="mb-3 text-sm text-sub">{buyOff}</p>}
-              <ResortChip isStale={isStale} onResort={resort} what="Amounts" />
-              <ul className="space-y-2" aria-label="Features, most raised first">
+              <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+                {pool && (
+                  <Till left={pool.left} pool={pool.pool} caption={`${money(pool.left)} left`} />
+                )}
+                {/* On a phone beside what is left, with room for its three short lines. */}
+                <div className="min-w-0 flex-1 basis-44 pointer-coarse:min-h-14">
+                  <ResortChip isStale={isStale} onResort={resort} what="Amounts" />
+                </div>
+              </div>
+              <ul className="space-y-3" aria-label="Features, most raised first">
                 {ordered.map((f) => (
                   <FeatureRow
                     key={f.id}
@@ -914,16 +941,32 @@ export function BuyAFeatureClient({
           )}
 
           {funded.length > 0 && (
-            <SectionCard title="Funded" icon={PackageCheck} contentClassName="space-y-3">
-              <ul className="space-y-1 text-sm" aria-label="Funded features">
-                {funded.map((f) => (
-                  <li key={f.id} className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="min-w-0 text-text">{f.title}</span>
-                    <span className="text-xs text-sub">
-                      {inBacklog(rowById.get(f.id)) ? "In the backlog" : "Not in the backlog yet"}
-                    </span>
-                  </li>
-                ))}
+            <SectionCard title="Funded" icon={PackageCheck} contentClassName="@container space-y-3">
+              <ul className="grid gap-2.5 text-sm @2xl:grid-cols-2" aria-label="Funded features">
+                {funded.map((f) => {
+                  const sent = inBacklog(rowById.get(f.id));
+                  return (
+                    <li
+                      key={f.id}
+                      className="ink-note flex items-stretch gap-3 pr-3"
+                      style={TICKET_PAPER}
+                    >
+                      {/* The stub that is torn off once the feature is a story. */}
+                      <span
+                        className="flex w-10 shrink-0 items-center justify-center border-r-2 border-dashed border-sub"
+                        aria-hidden="true"
+                      >
+                        {sent && <InkTick still />}
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 py-2.5">
+                        <span className="min-w-0 break-words font-medium text-text">{f.title}</span>
+                        <span className="text-xs text-sub">
+                          {sent ? "In the backlog" : "Not in the backlog yet"}
+                        </span>
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
               {toSend.length > 0 ? (
                 <Button type="button" variant="toolkit" disabled={preview} onClick={pushFunded}>
@@ -1047,14 +1090,5 @@ export function BuyAFeatureClient({
         onConfirm={confirmPending}
       />
     </ToolPageWrapper>
-  );
-}
-
-function KPI({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-md border border-border bg-surface-deep p-3">
-      <div className="text-xs uppercase tracking-wider text-sub">{label}</div>
-      <div className="mt-1 font-data text-xl font-semibold">{value}</div>
-    </div>
   );
 }

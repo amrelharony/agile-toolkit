@@ -19,7 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Trash2, Map as MapIcon, GitBranch, TrendingUp } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { generateWardleyMapPrompts } from "@/lib/ai-prompts/wardley-map";
 import { NO_VALUE } from "@/lib/charts/chart-text";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -35,7 +35,11 @@ import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { toast } from "@/lib/utils/toast";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { isMetric, metricProblem } from "@/lib/metrics/validate";
-import { labelSpots, type LabelSpot } from "./labels";
+import { InkArt } from "@/components/ink/ink-art";
+import { Ruler } from "@/components/ink/ruler";
+import { COMPONENT, LINKED, TAP } from "@/lib/ink/drawings/options/wardley-map";
+import { STAGE_ART, evolutionStage } from "./stages";
+import { WardleyPlot } from "./wardley-plot";
 
 interface Component {
   id: string;
@@ -79,27 +83,8 @@ function useWardleyMap(): [State, (u: State | ((p: State) => State)) => void] {
   return [state, setState];
 }
 
-const STAGES = ["Genesis", "Custom", "Product", "Commodity"] as const;
-
-function evolutionStage(e: number): (typeof STAGES)[number] {
-  if (e < 0.25) return "Genesis";
-  if (e < 0.5) return "Custom";
-  if (e < 0.75) return "Product";
-  return "Commodity";
-}
-
 function newId(): string {
   return crypto.randomUUID();
-}
-
-/**
- * Where a stored coordinate is drawn: inside the plot. Only for drawing;
- * what is stored is never clamped (a value from before the 0–1 rule, or an
- * import, still shows at the edge).
- */
-function clamp01(n: number): number {
-  if (!Number.isFinite(n)) return 0.5;
-  return Math.min(1, Math.max(0, n));
 }
 
 /**
@@ -192,25 +177,6 @@ function NumDraftInput({ value, onCommit, ariaLabel }: NumDraftInputProps) {
       )}
     </div>
   );
-}
-
-// SVG canvas geometry constants. Compact ~300x250 plot area per spec.
-const PAD_LEFT = 60;
-const PAD_RIGHT = 16;
-const PAD_TOP = 16;
-const PAD_BOTTOM = 32;
-const PLOT_W = 300;
-const PLOT_H = 250;
-const SVG_W = PAD_LEFT + PLOT_W + PAD_RIGHT;
-const SVG_H = PAD_TOP + PLOT_H + PAD_BOTTOM;
-
-// Map (visibility, evolution) ∈ [0,1]² to SVG coordinates. Visibility is
-// inverted: 1 (visible to user) is at the top.
-function toX(evolution: number): number {
-  return PAD_LEFT + clamp01(evolution) * PLOT_W;
-}
-function toY(visibility: number): number {
-  return PAD_TOP + (1 - clamp01(visibility)) * PLOT_H;
 }
 
 export function WardleyMapClient() {
@@ -419,24 +385,13 @@ export function WardleyMapClient() {
 
   const componentById = (id: string) => state.components.find((c) => c.id === id);
 
-  // Where each name is drawn: components at the same spot get their names
-  // stacked a line apart instead of printed over each other (T075), and a
-  // name with no room before the right edge goes left of its dot. The dots
-  // and stored coordinates don't move.
-  const labels = useMemo(
-    () =>
-      labelSpots(
-        state.components.map((c) => ({
-          id: c.id,
-          name: c.name,
-          cx: toX(c.evolution),
-          cy: toY(c.visibility),
-        })),
-        SVG_H,
-        SVG_W
-      ),
-    [state.components]
-  );
+  // Where the form's numbers would put the next component; none while either
+  // is blank or outside 0–1.
+  const [nextEvolution, nextVisibility] = [draft.evolution, draft.visibility].map(parseNumber);
+  const next =
+    isMetric("fraction", nextEvolution) && isMetric("fraction", nextVisibility)
+      ? { evolution: nextEvolution, visibility: nextVisibility }
+      : null;
 
   return (
     <ToolPageWrapper
@@ -493,259 +448,145 @@ export function WardleyMapClient() {
       <KpiGrid cols={4} gap="lg">
         <StatCard
           variant="compact"
-          icon={MapIcon}
+          art={COMPONENT}
           label="Components"
           value={stats.total}
           valueClassName="text-accent"
         />
-        <StatCard variant="compact" icon={GitBranch} label="Links" value={stats.links} />
+        <StatCard variant="compact" art={LINKED} label="Links" value={stats.links} />
         <StatCard
           variant="compact"
+          art={TAP}
           label="Commodity"
           value={stats.commodity}
           hint="evolution ≥ 0.75"
         />
         <StatCard
           variant="compact"
-          icon={TrendingUp}
           label="Avg evolution"
-          value={stats.total === 0 ? NO_VALUE : stats.avgEvo.toFixed(2)}
+          value={
+            <>
+              {stats.total === 0 ? NO_VALUE : stats.avgEvo.toFixed(2)}
+              {/* The four stages as equal lengths, and where the average stands. */}
+              <Ruler
+                min={0}
+                max={1}
+                ticks={4}
+                marks={
+                  stats.total > 0 && Number.isFinite(stats.avgEvo)
+                    ? [{ kind: "flag", at: stats.avgEvo }]
+                    : []
+                }
+                className="mt-0.5 px-1"
+              />
+            </>
+          }
         />
       </KpiGrid>
 
       {/* Canvas + add */}
-      <div className="grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 mb-6">
-        <Card className="bg-surface border-border">
-          <CardContent className="p-3">
-            <svg
-              viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-              className="w-full max-w-[420px] h-auto"
-              role="img"
-              aria-label="Wardley map canvas"
-            >
-              {/* Background plot */}
-              <rect
-                x={PAD_LEFT}
-                y={PAD_TOP}
-                width={PLOT_W}
-                height={PLOT_H}
-                fill="var(--bg)"
-                stroke="var(--border)"
-              />
+      <div className="@container">
+        <div className="grid grid-cols-1 items-start gap-4 mb-6 @[52rem]:grid-cols-[minmax(0,1fr)_18rem]">
+          <Card className="bg-surface border-border print:break-inside-avoid">
+            <CardContent className="p-3 sm:p-4">
+              <WardleyPlot components={state.components} links={validLinks} next={next} />
+            </CardContent>
+          </Card>
 
-              {/* Quadrant guides — vertical evolution lines at 0.25/0.5/0.75 */}
-              {[0.25, 0.5, 0.75].map((e) => (
-                <line
-                  key={`v-${e}`}
-                  x1={toX(e)}
-                  y1={PAD_TOP}
-                  x2={toX(e)}
-                  y2={PAD_TOP + PLOT_H}
-                  stroke="var(--border)"
-                  strokeDasharray="3 3"
+          {/* Add-component form */}
+          <Card className="bg-surface border-border">
+            <CardContent ref={addFormRef} className="p-4 space-y-2">
+              <div className="text-sm font-semibold text-text">Add component</div>
+              {/* Disabled until hydration: values typed earlier would be lost. */}
+              <ReadyFieldset className="space-y-2">
+                <Input
+                  value={draft.name}
+                  onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+                  onKeyDown={(e) => e.key === "Enter" && addComponent()}
+                  placeholder="Component name"
+                  className="bg-bg border-border"
+                  aria-label="Component name"
                 />
-              ))}
-
-              {/* Stage labels along bottom */}
-              {STAGES.map((label, i) => {
-                const cx = toX(i / 4 + 0.125);
-                return (
-                  <text
-                    key={label}
-                    x={cx}
-                    y={PAD_TOP + PLOT_H + 14}
-                    textAnchor="middle"
-                    fontSize={10}
-                    fill="var(--sub)"
-                  >
-                    {label}
-                  </text>
-                );
-              })}
-
-              {/* X axis title */}
-              <text
-                x={PAD_LEFT + PLOT_W / 2}
-                y={PAD_TOP + PLOT_H + 28}
-                textAnchor="middle"
-                fontSize={10}
-                fill="var(--sub)"
-                fontWeight="bold"
-              >
-                Evolution →
-              </text>
-
-              {/* Y axis title */}
-              <text
-                transform={`translate(14 ${PAD_TOP + PLOT_H / 2}) rotate(-90)`}
-                textAnchor="middle"
-                fontSize={10}
-                fill="var(--sub)"
-                fontWeight="bold"
-              >
-                Visibility ↑
-              </text>
-              <text
-                x={PAD_LEFT - 6}
-                y={PAD_TOP + 10}
-                textAnchor="end"
-                fontSize={9}
-                fill="var(--sub)"
-              >
-                user
-              </text>
-              <text
-                x={PAD_LEFT - 6}
-                y={PAD_TOP + PLOT_H - 2}
-                textAnchor="end"
-                fontSize={9}
-                fill="var(--sub)"
-              >
-                infra
-              </text>
-
-              {/* Links */}
-              {validLinks.map((l) => {
-                const from = componentById(l.fromId)!;
-                const to = componentById(l.toId)!;
-                return (
-                  <line
-                    key={l.id}
-                    x1={toX(from.evolution)}
-                    y1={toY(from.visibility)}
-                    x2={toX(to.evolution)}
-                    y2={toY(to.visibility)}
-                    stroke="var(--accent)"
-                    strokeOpacity={0.5}
-                    strokeWidth={1.5}
-                  />
-                );
-              })}
-
-              {/* Component dots + labels */}
-              {state.components.map((c) => {
-                const cx = toX(c.evolution);
-                const cy = toY(c.visibility);
-                const label: LabelSpot = labels.get(c.id) ?? { x: cx + 8, y: cy + 3 };
-                return (
-                  <g key={c.id}>
-                    <circle
-                      cx={cx}
-                      cy={cy}
-                      r={5}
-                      fill="var(--accent)"
-                      stroke="var(--bg)"
-                      strokeWidth={2}
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label
+                      htmlFor="wardley-evolution"
+                      className="text-xs uppercase tracking-wider text-sub"
+                    >
+                      Evolution (0-1)
+                    </label>
+                    <Input
+                      id="wardley-evolution"
+                      type="number"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={draft.evolution}
+                      onChange={(e) => setDraft((d) => ({ ...d, evolution: e.target.value }))}
+                      className="bg-bg border-border font-data"
+                      aria-invalid={errors.evolution ? true : undefined}
+                      aria-describedby={errors.evolution ? `${errorId}-evolution` : undefined}
                     />
-                    <text
-                      x={label.x}
-                      y={label.y}
-                      textAnchor={label.anchor}
-                      fontSize={10}
-                      fill="var(--text)"
+                    {errors.evolution && (
+                      <p
+                        id={`${errorId}-evolution`}
+                        className="mt-1 text-xs text-danger"
+                        role="alert"
+                      >
+                        {errors.evolution}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="wardley-visibility"
+                      className="text-xs uppercase tracking-wider text-sub"
                     >
-                      {label.text ?? c.name}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
-          </CardContent>
-        </Card>
-
-        {/* Add-component form */}
-        <Card className="bg-surface border-border">
-          <CardContent ref={addFormRef} className="p-4 space-y-2">
-            <div className="text-sm font-semibold text-text">Add component</div>
-            {/* Disabled until hydration: values typed earlier would be lost. */}
-            <ReadyFieldset className="space-y-2">
-              <Input
-                value={draft.name}
-                onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-                onKeyDown={(e) => e.key === "Enter" && addComponent()}
-                placeholder="Component name"
-                className="bg-bg border-border"
-                aria-label="Component name"
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label
-                    htmlFor="wardley-evolution"
-                    className="text-xs uppercase tracking-wider text-sub"
-                  >
-                    Evolution (0-1)
-                  </label>
-                  <Input
-                    id="wardley-evolution"
-                    type="number"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={draft.evolution}
-                    onChange={(e) => setDraft((d) => ({ ...d, evolution: e.target.value }))}
-                    className="bg-bg border-border font-data"
-                    aria-invalid={errors.evolution ? true : undefined}
-                    aria-describedby={errors.evolution ? `${errorId}-evolution` : undefined}
-                  />
-                  {errors.evolution && (
-                    <p
-                      id={`${errorId}-evolution`}
-                      className="mt-1 text-xs text-danger"
-                      role="alert"
-                    >
-                      {errors.evolution}
-                    </p>
-                  )}
+                      Visibility (0-1)
+                    </label>
+                    <Input
+                      id="wardley-visibility"
+                      type="number"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={draft.visibility}
+                      onChange={(e) => setDraft((d) => ({ ...d, visibility: e.target.value }))}
+                      className="bg-bg border-border font-data"
+                      aria-invalid={errors.visibility ? true : undefined}
+                      aria-describedby={errors.visibility ? `${errorId}-visibility` : undefined}
+                    />
+                    {errors.visibility && (
+                      <p
+                        id={`${errorId}-visibility`}
+                        className="mt-1 text-xs text-danger"
+                        role="alert"
+                      >
+                        {errors.visibility}
+                      </p>
+                    )}
+                  </div>
                 </div>
-                <div>
-                  <label
-                    htmlFor="wardley-visibility"
-                    className="text-xs uppercase tracking-wider text-sub"
-                  >
-                    Visibility (0-1)
-                  </label>
-                  <Input
-                    id="wardley-visibility"
-                    type="number"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={draft.visibility}
-                    onChange={(e) => setDraft((d) => ({ ...d, visibility: e.target.value }))}
-                    className="bg-bg border-border font-data"
-                    aria-invalid={errors.visibility ? true : undefined}
-                    aria-describedby={errors.visibility ? `${errorId}-visibility` : undefined}
-                  />
-                  {errors.visibility && (
-                    <p
-                      id={`${errorId}-visibility`}
-                      className="mt-1 text-xs text-danger"
-                      role="alert"
-                    >
-                      {errors.visibility}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <Textarea
-                value={draft.description}
-                onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
-                placeholder="Description (optional)..."
-                rows={2}
-                className="bg-bg border-border resize-none text-xs"
-                aria-label="Description"
-              />
-              <Button
-                onClick={addComponent}
-                disabled={!draft.name.trim()}
-                className="gap-2 bg-accent text-bg hover:bg-accent/90 disabled:opacity-50 w-full"
-              >
-                <Plus className="w-4 h-4" />
-                Add component
-              </Button>
-            </ReadyFieldset>
-          </CardContent>
-        </Card>
+                <Textarea
+                  value={draft.description}
+                  onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+                  placeholder="Description (optional)..."
+                  rows={2}
+                  className="bg-bg border-border resize-none text-xs"
+                  aria-label="Description"
+                />
+                <Button
+                  onClick={addComponent}
+                  disabled={!draft.name.trim()}
+                  className="gap-2 bg-accent text-bg hover:bg-accent/90 disabled:opacity-50 w-full"
+                >
+                  <Plus className="w-4 h-4" />
+                  Add component
+                </Button>
+              </ReadyFieldset>
+            </CardContent>
+          </Card>
+        </div>
       </div>
 
       {/* Component list — edit position numerically */}
@@ -759,6 +600,11 @@ export function WardleyMapClient() {
                   key={c.id}
                   className="flex flex-wrap items-center gap-2 rounded border border-border bg-bg p-2"
                 >
+                  <InkArt
+                    drawing={STAGE_ART[evolutionStage(c.evolution)]}
+                    still
+                    className="h-9 w-9 shrink-0"
+                  />
                   <div className="flex-1 min-w-[140px]">
                     <div className="text-sm text-text">{c.name}</div>
                     <div className="text-xs text-sub uppercase tracking-wider">

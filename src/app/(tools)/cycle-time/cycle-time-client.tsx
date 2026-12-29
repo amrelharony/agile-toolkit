@@ -32,6 +32,7 @@ import {
 import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CYCLE_TIME_ACTIONS } from "@/lib/history/event-actions";
+import { AVERAGE, MEDIAN, MOST, SPREAD } from "@/lib/ink/drawings/options/cycle-time";
 import { AMR_CYCLE_TIME } from "@/lib/mascot/pictures/cycle-time";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { KANBAN_BOARD_ID, type KanbanCard, type Story } from "@/lib/stores/workspace-types";
@@ -73,6 +74,7 @@ import { buildExample, type CycleTimeExample } from "./example";
 import { StatCard } from "./components/stat-card";
 import { HistogramTab } from "./components/histogram-tab";
 import { ScatterTab } from "./components/scatter-tab";
+import { SlePromise } from "./components/sle-promise";
 import { WorkItemsTable, typedItemRows, type ItemRow } from "./components/work-items-table";
 import { AgeingTable } from "./components/ageing-table";
 import { AddItemForm } from "./components/add-item-form";
@@ -609,29 +611,36 @@ export function CycleTimeClient() {
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-              <StatCard
-                label="Average"
-                value={daysOrDash(stats.summary.average, stats.averageQuoted)}
-                unit={dayUnit(daysOrDash(stats.summary.average, stats.averageQuoted))}
-                accent
-              />
-              <StatCard
-                label="Median (50th %ile)"
-                value={daysOrDash(stats.summary.median, stats.distributionQuoted)}
-                unit={dayUnit(daysOrDash(stats.summary.median, stats.distributionQuoted))}
-              />
-              <StatCard
-                label="85th percentile"
-                value={daysOrDash(stats.summary.p85, stats.distributionQuoted)}
-                unit={dayUnit(daysOrDash(stats.summary.p85, stats.distributionQuoted))}
-                accent
-              />
-              <StatCard
-                label="Spread (std dev)"
-                value={daysOrDash(stats.summary.spread, stats.distributionQuoted)}
-                unit={dayUnit(daysOrDash(stats.summary.spread, stats.distributionQuoted))}
-              />
+            {/* By its own width: four across only where a tile holds its label. */}
+            <div className="@container">
+              <div className="grid grid-cols-2 gap-4 @xl:grid-cols-4">
+                <StatCard
+                  label="Average"
+                  art={AVERAGE}
+                  value={daysOrDash(stats.summary.average, stats.averageQuoted)}
+                  unit={dayUnit(daysOrDash(stats.summary.average, stats.averageQuoted))}
+                  accent
+                />
+                <StatCard
+                  label="Median (50th %ile)"
+                  art={MEDIAN}
+                  value={daysOrDash(stats.summary.median, stats.distributionQuoted)}
+                  unit={dayUnit(daysOrDash(stats.summary.median, stats.distributionQuoted))}
+                />
+                <StatCard
+                  label="85th percentile"
+                  art={MOST}
+                  value={daysOrDash(stats.summary.p85, stats.distributionQuoted)}
+                  unit={dayUnit(daysOrDash(stats.summary.p85, stats.distributionQuoted))}
+                  accent
+                />
+                <StatCard
+                  label="Spread (std dev)"
+                  art={SPREAD}
+                  value={daysOrDash(stats.summary.spread, stats.distributionQuoted)}
+                  unit={dayUnit(daysOrDash(stats.summary.spread, stats.distributionQuoted))}
+                />
+              </div>
             </div>
             {stats.summary.count > 0 && !stats.distributionQuoted && (
               <NotEnoughData
@@ -647,9 +656,9 @@ export function CycleTimeClient() {
             {rows.length > 0 && (
               <SectionCard title="Analysis" icon={Clock}>
                 <Tabs defaultValue="histogram">
-                  {/* Three equal columns on a phone, each label wrapping in its own
+                  {/* Three columns on a phone, each label wrapping in its own
                       cell, so SLE is never scrolled out of sight. */}
-                  <TabsList className="mb-6 grid h-auto w-full grid-cols-3 border border-border bg-surface-deep sm:inline-flex sm:w-auto">
+                  <TabsList className="mb-6 grid h-auto w-full grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,0.65fr)] border border-border bg-surface-deep sm:inline-flex sm:w-auto">
                     <TabsTrigger value="histogram" className={ANALYSIS_TAB}>
                       <BarChart3 className={ANALYSIS_TAB_ICON} aria-hidden="true" />
                       Histogram
@@ -697,13 +706,7 @@ export function CycleTimeClient() {
                       />
                     ) : (
                       <div className="space-y-6">
-                        <div className="rounded-xl border border-accent/20 bg-accent/5 p-5 text-center">
-                          <p className="mb-1 text-sm text-sub">Service level expectation</p>
-                          <p className="text-2xl font-data font-bold text-text">
-                            <span className="text-accent">{sle.pct}%</span> of items finish within{" "}
-                            <span className="text-accent-green">{dayCount(sle.days)}</span>
-                          </p>
-                        </div>
+                        <SlePromise pct={sle.pct} days={sle.days} label={dayCount(sle.days)} />
 
                         <div className="flex flex-wrap items-start gap-4">
                           <div className="flex flex-col gap-1.5">
@@ -864,6 +867,7 @@ export function CycleTimeClient() {
                 <AgeingTable
                   items={ageing}
                   sleDays={p85}
+                  medianDays={quoted.median}
                   goalDays={goalDays}
                   paces={paces}
                   preview={preview}

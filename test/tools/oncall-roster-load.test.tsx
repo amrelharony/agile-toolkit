@@ -83,6 +83,12 @@ const show = (doc: Record<string, unknown>) => {
 };
 const tile = (label: string) => screen.getByText(label).parentElement!.parentElement!;
 const row = (person: string) => screen.getByRole("row", { name: new RegExp(`^${person}`) });
+/** What a row says: without the initials of the badge before its name. */
+const said = (el: HTMLElement) => {
+  const copy = el.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('[aria-hidden="true"]').forEach((drawn) => drawn.remove());
+  return copy.textContent;
+};
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -115,7 +121,7 @@ describe("planned shifts on the page", () => {
     expect(planned).toHaveTextContent(/Planned$/);
     expect(planned).not.toHaveTextContent("/ 7 days");
     expect(planned.className).not.toMatch(/success|warning|danger/);
-    expect(row("Cleo").textContent).toBe("Cleo13 planned————");
+    expect(said(row("Cleo"))).toBe("Cleo13 planned————");
   });
 
   it("leave the tile without a number until someone has been on call", () => {
@@ -139,7 +145,7 @@ describe("a bad month after a quiet half year", () => {
     for (const person of ["Ana", "Ben", "Chen", "Dee"])
       expect(within(row(person)).getByText("4.00").className).toMatch(/text-warning/);
     // Shifts, days and pages are everything so far, and no colour is on them.
-    expect(row("Ana").textContent).toBe("Ana749162.294.00");
+    expect(said(row("Ana"))).toBe("Ana749162.294.00");
     expect(within(row("Ana")).getByText("16").className).not.toMatch(/success|warning|danger/);
     expect(
       screen.getByRole("columnheader", { name: "Pages / 7 days, last 12 weeks" })
@@ -156,7 +162,7 @@ describe("a bad month after a quiet half year", () => {
   it("gives no colour to someone with no shift in the last 12 weeks, and says so", () => {
     const stayed = HALF_YEAR.filter((s) => s.person !== "Dee" || s.endDate < "2026-07-27");
     show({ shifts: stayed, pages: stayed.flatMap((s) => pages(s.id, 6, s.startDate)) });
-    expect(row("Dee").textContent).toBe("Dee321186.00No shift in the last 12 weeks");
+    expect(said(row("Dee"))).toBe("Dee321186.00No shift in the last 12 weeks");
     expect(row("Dee").innerHTML).not.toMatch(/success|warning|danger/);
     expect(within(row("Ana")).getAllByText("6.00")[1].className).toMatch(/text-danger/);
   });

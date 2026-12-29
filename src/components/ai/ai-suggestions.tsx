@@ -38,7 +38,9 @@
  */
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Check, PenLine, Plus, X } from "lucide-react";
+import { PenLine, Plus, X } from "lucide-react";
+import { HeadingIcon } from "@/components/ink/heading-icon";
+import { InkTick } from "@/components/ink/ink-tick";
 import { AmrStill } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -359,11 +361,9 @@ export function AiSuggestions<T>({
               id={headingId}
               ref={headingRef}
               tabIndex={-1}
-              className="flex items-center gap-1.5 rounded-sm text-sm font-semibold text-text [overflow-wrap:anywhere] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex items-center gap-2.5 rounded-sm text-sm font-semibold text-text [overflow-wrap:anywhere] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {source === "fallback" && (
-                <PenLine className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-              )}
+              {source === "fallback" && <HeadingIcon icon={PenLine} seed={title} />}
               {title}
             </h3>
             <p className="mt-0.5 text-xs text-sub">
@@ -388,7 +388,7 @@ export function AiSuggestions<T>({
 
       {left.length === 0 ? (
         <p role="status" className="mt-2 flex items-center gap-1.5 text-sm text-text">
-          <Check className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+          <InkTick />
           {doneLine(acceptLabel, taken.size)}
         </p>
       ) : (
@@ -397,9 +397,10 @@ export function AiSuggestions<T>({
             {left.map(({ item, index, key }) => {
               const { title: line, detail } = textOf(show(item));
               return (
+                // Dashed: pencilled in, and nobody's until it is added.
                 <li
                   key={key}
-                  className="flex items-start justify-between gap-2 rounded-md border border-border bg-surface px-2 py-2"
+                  className="flex items-start justify-between gap-2 rounded-md border-[1.5px] border-dashed border-border bg-surface px-2.5 py-2"
                 >
                   <div className="min-w-0 break-words">
                     <p className="text-sm text-text">{line}</p>

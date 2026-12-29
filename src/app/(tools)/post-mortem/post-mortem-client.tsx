@@ -3,6 +3,8 @@
 import dynamic from "next/dynamic";
 import { useMemo, useRef, useState } from "react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
+import { DRAFT, LATE, PUBLISHED, REVIEW } from "@/lib/ink/drawings/options/post-mortem";
+import { unpainted } from "@/lib/ink/unpainted";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -100,6 +102,14 @@ function analyzeFactor(pm: PostMortem, factor: string) {
     sourceRef: postMortemFactorRef(pm.id, factor),
   });
 }
+
+/** What the tiles count, without its paint: there is none of it. */
+const NONE = {
+  drafts: unpainted(DRAFT),
+  inReview: unpainted(REVIEW),
+  published: unpainted(PUBLISHED),
+  overdue: unpainted(LATE),
+};
 
 export function PostMortemClient() {
   const [state, setState] = usePostMortemLog();
@@ -513,6 +523,7 @@ export function PostMortemClient() {
           icon={ScrollText}
           label="Drafts"
           value={drafts}
+          art={drafts > 0 ? DRAFT : NONE.drafts}
           hint="not yet in review"
         />
         <StatCard
@@ -520,6 +531,7 @@ export function PostMortemClient() {
           icon={BookOpenCheck}
           label="In review"
           value={inReview}
+          art={inReview > 0 ? REVIEW : NONE.inReview}
           tone={inReview > 0 ? "warning" : "default"}
         />
         <StatCard
@@ -527,6 +539,7 @@ export function PostMortemClient() {
           icon={BookOpenCheck}
           label="Published (qtr)"
           value={publishedThisQuarter}
+          art={publishedThisQuarter > 0 ? PUBLISHED : NONE.published}
           hint="this quarter"
           tone={publishedThisQuarter > 0 ? "success" : "default"}
         />
@@ -535,6 +548,7 @@ export function PostMortemClient() {
           icon={AlertTriangle}
           label="Overdue actions"
           value={overdueActions}
+          art={overdueActions > 0 ? LATE : NONE.overdue}
           tone={overdueActions > 0 ? "danger" : "default"}
         />
       </KpiGrid>
@@ -561,8 +575,8 @@ export function PostMortemClient() {
         {/* Disabled until hydration: text typed earlier would be lost. */}
         <ReadyFieldset>
           <div ref={formRef} className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="sm:col-span-2">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
+              <div className="min-w-0">
                 <Label htmlFor="pm-title" className="text-xs text-sub">
                   Title
                 </Label>

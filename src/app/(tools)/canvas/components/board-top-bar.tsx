@@ -2,13 +2,16 @@
 
 import { ChevronDown, Menu, MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { firstChars } from "@/lib/utils/first-chars";
 import { openSiteMenu } from "@/lib/layout/site-menu";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useBoardManagement } from "../hooks/use-board-management";
 import { useOpenBoardPresence, type BoardPeer } from "../hooks/use-board-presence";
+import { useBoardOwnerId, useFacilitatorIds } from "../hooks/use-board-session";
 import type { VoiceInput } from "../hooks/use-voice-input";
 import { BOARD_Z } from "../lib/layers";
+import { BOARD_PAPER, DOCK_CORNERS } from "./bar-parts";
+import { facilitatorRole } from "./canvas-overlays";
+import { PresenceBadge } from "./presence-badge";
 import { UndoRedo } from "./undo-redo";
 import { VoiceTrigger } from "./voice-input-button";
 
@@ -27,6 +30,8 @@ export function PresenceStack({
   peers: readonly BoardPeer[];
   onOpen: () => void;
 }) {
+  const ownerId = useBoardOwnerId();
+  const facilitators = useFacilitatorIds();
   const shown = peers.slice(0, TOP_BAR_AVATARS);
   const more = peers.length - shown.length;
   return (
@@ -40,25 +45,22 @@ export function PresenceStack({
       {/* The avatars where the bar has room; a count where it hasn't. */}
       <span className="hidden items-center @[26rem]:flex" aria-hidden="true">
         {shown.map((p, i) => (
-          <span
+          <PresenceBadge
             key={p.id}
-            className={cn(
-              "flex h-8 w-8 items-center justify-center rounded-full border-2 border-surface text-xs font-bold text-bg",
-              i > 0 && "-ml-2"
-            )}
-            style={{ background: p.color }}
-          >
-            {firstChars(p.name).toUpperCase()}
-          </span>
+            name={p.name}
+            color={p.color}
+            star={facilitatorRole(p, ownerId, facilitators) !== null}
+            className={i > 0 ? "-ml-2" : undefined}
+          />
         ))}
         {more > 0 && (
-          <span className="-ml-2 flex h-8 min-w-8 items-center justify-center rounded-full border-2 border-surface bg-surface-deep px-1 text-xs font-mono text-text">
+          <span className="-ml-2 flex h-8 min-w-8 items-center justify-center rounded-[50%_46%_52%_48%/47%_52%_48%_53%] border-[1.75px] border-text bg-surface px-1 font-mono text-xs text-text">
             +{more}
           </span>
         )}
       </span>
       <span
-        className="flex h-8 min-w-8 items-center justify-center rounded-full bg-surface-deep px-2 text-xs font-mono text-text @[26rem]:hidden"
+        className="flex h-8 min-w-8 items-center justify-center rounded-[50%_46%_52%_48%/47%_52%_48%_53%] border-[1.75px] border-text bg-surface px-1 font-mono text-xs text-text @[26rem]:hidden"
         aria-hidden="true"
       >
         {peers.length}
@@ -108,7 +110,9 @@ export function BoardTopBar({
       // Fits keep below it (board-safe-rect), and the selection's bars.
       data-board-chrome="top"
       className={cn(
-        "@container absolute inset-x-2 top-2 hidden h-11 items-center gap-1 rounded-xl border border-border bg-surface/95 px-1 shadow-lg backdrop-blur-sm",
+        "@container absolute inset-x-2 top-2 hidden h-11 items-center gap-1 px-1",
+        DOCK_CORNERS,
+        BOARD_PAPER,
         BOARD_Z.topBar,
         // Find takes its place while it's open.
         !findOpen && "compact-board:flex"

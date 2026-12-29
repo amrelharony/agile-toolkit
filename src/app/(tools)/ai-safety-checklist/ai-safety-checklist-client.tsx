@@ -2,8 +2,9 @@
 
 import { useMemo, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { ShieldHalf, CheckCircle2, Circle } from "lucide-react";
+import { ShieldHalf } from "lucide-react";
 import Link from "@/components/motion/transition-link";
+import { TickBox } from "@/components/ink/tick-box";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -16,6 +17,8 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { AI_SAFETY_ACTIONS } from "@/lib/history/event-actions";
 import { countAttacks, openAttacksNote } from "@/lib/red-team/findings";
 import { SECTIONS, checklistSummary, withItem, withSection } from "@/lib/ai-safety/checklist";
+import { SECTION_ART } from "@/lib/ink/drawings/options/ai-safety-checklist";
+import { SectionShield } from "./section-shield";
 
 const CHECKLIST_ID = "aiSafetyChecklist:current"; // MUST match ai-safety-checklist.ts.
 // Stable empty document when nothing's saved — avoids a re-render loop in the
@@ -133,31 +136,42 @@ export function AISafetyChecklistClient() {
             </>
           }
         >
+          <SectionShield sections={state.sections} />
           <div
-            className="w-full bg-surface-deep h-2 rounded overflow-hidden"
+            className="meter"
             role="progressbar"
             aria-label={`Checklist completion ${done} of ${total}`}
             aria-valuenow={pct}
             aria-valuemin={0}
             aria-valuemax={100}
           >
-            <div className="h-2 bg-success" style={{ width: `${pct}%` }} />
+            <div className="meter-fill bg-success" style={{ width: `${pct}%` }} />
           </div>
           {state.addedSince && <p className="mt-3 text-sm text-text">{state.addedSince}</p>}
         </SectionCard>
 
         {state.sections.map((sec) => (
-          <SectionCard key={sec.id} title={sec.title}>
+          <SectionCard
+            key={sec.id}
+            // Whole, on two lines where a phone needs them: on the shield there it has no name.
+            title={<span className="block whitespace-normal">{sec.title}</span>}
+            art={SECTION_ART[sec.id]}
+          >
             {closeLabel(sec.id) && (
               <ReadyFieldset className="mb-3">
-                <label className="flex items-center gap-2 text-sm text-text">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded p-1.5 text-sm text-text hover:bg-surface-deep">
                   <input
+                    className="peer sr-only"
                     type="checkbox"
                     checked={!sec.applies}
                     onChange={(e) => {
                       setApplies(sec.id, !e.target.checked);
                       log(AI_SAFETY_ACTIONS.ITEM_TOGGLED, { id: sec.id, on: e.target.checked });
                     }}
+                  />
+                  <TickBox
+                    state={sec.applies ? "open" : "done"}
+                    className="-my-0.5 rounded-sm peer-focus-visible:ring-2 peer-focus-visible:ring-accent"
                   />
                   {closeLabel(sec.id)}
                 </label>
@@ -186,19 +200,13 @@ export function AISafetyChecklistClient() {
                       }}
                       className="flex items-center gap-2 w-full text-left rounded p-1.5 hover:bg-surface-deep"
                     >
-                      {checked ? (
-                        <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
-                      ) : (
-                        <Circle className="w-4 h-4 text-sub shrink-0" />
-                      )}
-                      <span
-                        className={`text-sm ${checked ? "text-sub line-through" : "text-text"}`}
-                      >
+                      <TickBox state={checked ? "done" : "open"} className="-my-0.5" />
+                      <span className={`text-sm ${checked ? "text-sub" : "text-text"}`}>
                         {it.text}
                       </span>
                     </button>
                     {note && (
-                      <p className="mb-1 ml-8 text-xs text-text">
+                      <p className="mb-1 ml-10 text-xs text-text">
                         <span id={`note-${it.id}`}>{note}</span>{" "}
                         <Link href="/ai-red-team" className="text-accent underline">
                           Open the red-team log

@@ -15,7 +15,9 @@ import {
   useChartWidth,
   useXAxisScale,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, onPlot, valueAxis } from "@/components/charts/chart-theme";
+import { HaloLine } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 /* -------------------------------------------------------------------------- */
@@ -195,6 +197,7 @@ function PercentileLines({ groups }: { groups: readonly PercentileGroup[] }) {
           stroke={group.members[group.members.length - 1].colour}
           strokeWidth={2}
           strokeDasharray="5 3"
+          shape={HaloLine}
           label={<PercentileLabel group={group} dx={shifts[i]} />}
         />
       ))}
@@ -262,18 +265,17 @@ export function SimulationHistogramChart({
         data={histogram}
         // Room above the plot for the percentile labels (10 px cut them in
         // half) and below the ticks for the "Sprints needed" axis label.
-        margin={{ top: 24, right: 20, left: 0, bottom: 20 }}
-        barSize={histogram.length > 30 ? 4 : histogram.length > 15 ? 8 : 16}
+        margin={{ top: target === null ? 24 : 43, right: 30, left: 0, bottom: 20 }}
+        // A histogram's bars fill their bins: thin ones were hidden behind the lines.
+        barCategoryGap="8%"
         // ChartFigure hides the plot from assistive tech behind its summary
         // and table, so the SVG mustn't be a tab stop.
         accessibilityLayer={false}
       >
-        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
+        <CartesianGrid {...ruledRows} />
         <XAxis
+          {...baseAxis}
           dataKey="sprints"
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
           label={{
             value: "Sprints needed",
             position: "insideBottomRight",
@@ -283,9 +285,7 @@ export function SimulationHistogramChart({
           }}
         />
         <YAxis
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={false}
-          tickLine={false}
+          {...valueAxis}
           label={{
             value: "Runs",
             angle: -90,
@@ -305,17 +305,19 @@ export function SimulationHistogramChart({
             x={target}
             stroke={green}
             strokeWidth={2}
+            shape={HaloLine}
             label={{
               value: "Target",
-              position: "insideTop",
+              position: "top",
+              offset: 23,
               fill: green,
-              fontSize: 12,
+              ...onPlot,
               fontWeight: 600,
             }}
           />
         )}
 
-        <Bar {...chartMotion} dataKey="count" fill={cyan} fillOpacity={0.7} radius={[2, 2, 0, 0]} />
+        <Bar {...chartMotion} dataKey="count" fill={cyan} radius={[2, 2, 0, 0]} />
       </BarChart>
     </ResponsiveContainer>
   );

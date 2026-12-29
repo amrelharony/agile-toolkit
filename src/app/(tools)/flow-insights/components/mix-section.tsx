@@ -2,8 +2,8 @@
 
 /**
  * Work mix: one stacked bar per sprint or week (Feature, Defect, Debt, Risk,
- * Not sorted), the guessed part of each kind hatched, and each bar's split
- * said in words under it, so colour is never the only cue. A table holds the
+ * Not sorted), a striped strip under the guessed part of each kind, and each
+ * bar's split said in words under it, so colour is never the only cue. A table holds the
  * same numbers. Below: the target mix, its form, and the gaps to it.
  */
 
@@ -13,14 +13,11 @@ import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { WORK_TYPE_LABEL, type TargetSplit } from "@/lib/flow/work-types";
 import { gapLabel, type FlowInsights } from "@/lib/flow/distribution";
+import { SlideX } from "@/components/shared/slide-x";
 import { cn } from "@/lib/utils";
-import { SEGMENT_LABEL, SEGMENT_SWATCH, segmentsOf, splitWords, type SegmentKey } from "../model";
+import { SEGMENT_LABEL, SEGMENT_SWATCH, splitWords, type SegmentKey } from "../model";
+import { GAP_SHOWN, GapMeter, GuessStrip, KindMark, MixBar } from "./mix-art";
 import { TargetForm } from "./target-form";
-
-/** Stripes over a segment's guessed part (the card colour over the kind's own). */
-const HATCH = {
-  backgroundImage: "repeating-linear-gradient(135deg, transparent 0 3px, var(--card) 3px 5px)",
-} as const;
 
 const LEGEND: SegmentKey[] = ["feature", "defect", "debt", "risk", "unsorted"];
 
@@ -37,15 +34,25 @@ export function MixSection({
 
   return (
     <SectionCard title="Work mix" icon={ChartColumnStacked} contentClassName="space-y-4">
-      <ul aria-label="Kinds of work in the bars" className="flex flex-wrap gap-x-3 gap-y-1">
+      <ul aria-label="Kinds of work in the bars" className="flex flex-wrap gap-x-4 gap-y-1">
         {LEGEND.map((k) => (
           <li key={k} className="flex items-center gap-1.5 text-xs text-sub">
-            <span className={cn("h-2.5 w-2.5 rounded-sm", SEGMENT_SWATCH[k])} aria-hidden="true" />
+            <span className="flex flex-col items-center gap-0.5" aria-hidden="true">
+              <KindMark kind={k} />
+              <span
+                className={cn(
+                  "h-1.5 w-7 rounded-sm print:[print-color-adjust:exact]",
+                  SEGMENT_SWATCH[k]
+                )}
+              />
+            </span>
             {SEGMENT_LABEL[k]}
           </li>
         ))}
         <li className="flex items-center gap-1.5 text-xs text-sub">
-          <span className="h-2.5 w-2.5 rounded-sm bg-sub" style={HATCH} aria-hidden="true" />
+          <span aria-hidden="true">
+            <GuessStrip className="w-7" />
+          </span>
           Striped: a guess, not set by hand
         </li>
       </ul>
@@ -64,20 +71,7 @@ export function MixSection({
                 </span>
               </div>
               {p.finished > 0 ? (
-                <div className="flex h-4 w-full gap-px overflow-hidden rounded" aria-hidden="true">
-                  {segmentsOf(p).map((s) => (
-                    <div key={s.key} className="flex h-full" style={{ width: `${s.pct}%` }}>
-                      <span
-                        className={cn("h-full", SEGMENT_SWATCH[s.key])}
-                        style={{ width: `${((s.count - s.guessed) / s.count) * 100}%` }}
-                      />
-                      <span
-                        className={cn("h-full", SEGMENT_SWATCH[s.key])}
-                        style={{ width: `${(s.guessed / s.count) * 100}%`, ...HATCH }}
-                      />
-                    </div>
-                  ))}
-                </div>
+                <MixBar period={p} />
               ) : (
                 <div
                   className="h-4 w-full rounded border border-dashed border-border"
@@ -91,7 +85,7 @@ export function MixSection({
       )}
 
       {x.periods.length > 0 && (
-        <div className="relative overflow-x-auto rounded-lg border border-border">
+        <SlideX className="relative rounded-lg border border-border">
           <table className="w-full min-w-[32rem] text-sm">
             <caption className="sr-only">Finished work by kind, per {unit.toLowerCase()}</caption>
             <thead>
@@ -136,7 +130,7 @@ export function MixSection({
               ))}
             </tbody>
           </table>
-        </div>
+        </SlideX>
       )}
 
       <div className="space-y-2 rounded-lg border border-border p-3">
@@ -165,21 +159,27 @@ export function MixSection({
                 .map((t) => `${WORK_TYPE_LABEL[t]} ${x.target?.[t]}%`)
                 .join(" · ")}
             </p>
-            <ul className="flex flex-wrap gap-2" aria-label="Against the target">
-              {x.gaps.map((g) => (
-                <li
-                  key={g.type}
-                  className={cn(
-                    "rounded-full border px-2.5 py-0.5 text-xs",
-                    g.gap !== null && Math.abs(g.gap) >= 5
-                      ? "border-warning/40 text-warning"
-                      : "border-border text-sub"
-                  )}
-                >
-                  {gapLabel(g)}
-                </li>
-              ))}
-            </ul>
+            <div className="@container">
+              <ul className="grid gap-x-6 gap-y-3 @xl:grid-cols-2" aria-label="Against the target">
+                {x.gaps.map((g) => (
+                  <li key={g.type} className="flex items-start gap-2.5 text-xs">
+                    <KindMark kind={g.type} className="h-9 w-9" />
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={
+                          g.gap !== null && Math.abs(g.gap) >= GAP_SHOWN
+                            ? "font-medium text-warning"
+                            : "text-sub"
+                        }
+                      >
+                        {gapLabel(g)}
+                      </p>
+                      <GapMeter gap={g} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
             <p className="text-xs text-sub">
               Shares of the sorted work in the window; items not sorted yet are left out.
               Kanban&apos;s Definition of Workflow shows the same target.

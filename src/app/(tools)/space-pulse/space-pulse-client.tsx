@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import dynamic from "next/dynamic";
+import { ScoreTrack } from "@/components/assessments/score-track";
+import { InkArt } from "@/components/ink/ink-art";
+import { Meter } from "@/components/ink/meter";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -9,15 +11,15 @@ import { ActionRow } from "@/components/shared/action-row";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
-import { ChartCard } from "@/components/shared/chart-card";
-import { part } from "@/components/shared/page-part";
 import { QuarterPicker } from "@/components/shared/quarter-picker";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
-import { Plus, Trash2, ArrowUp, ArrowDown, Minus } from "lucide-react";
+import { Plus, Trash2, ArrowUp, ArrowDown, History, Minus } from "lucide-react";
 import { generateSpacePrompts } from "@/lib/ai-prompts/space-pulse";
+import { SPACE_PICTURES } from "@/lib/ink/drawings/options/space-pulse";
+import type { InkDrawing } from "@/lib/ink/types";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPACE_ACTIONS } from "@/lib/history/event-actions";
 import { useShallow } from "zustand/react/shallow";
@@ -36,15 +38,7 @@ import {
   withSpaceScore,
 } from "@/lib/space-pulse/score";
 import { ReplacePulseDialog, type PendingReplace } from "./replace-pulse-dialog";
-
-// Recharts loads with the chart, not the page; ChartCard's fixed-height box
-// reserves the space while it does.
-const SpaceRadarChart = dynamic(
-  part(() => import("./charts").then((m) => m.SpaceRadarChart)),
-  {
-    ssr: false,
-  }
-);
+import { SpaceRadar } from "./space-radar";
 
 type SpaceDimensionKey =
   | "satisfaction"
@@ -85,6 +79,14 @@ const DIMENSIONS: { key: SpaceDimensionKey; label: string }[] = [
   { key: "communication", label: "Communication" },
   { key: "efficiency", label: "Efficiency" },
 ];
+
+const RADAR_AXES = DIMENSIONS.map((d) => ({ id: d.key, label: d.label }));
+
+/** A rating fills one place of five for each point. */
+const PLACES = { min: 0, max: 5 };
+const PLACE_NOTCHES = [1, 2, 3, 4];
+/** The five stops of a rating slider, as a share of its thumb's way. */
+const STOPS = [0, 25, 50, 75, 100];
 
 /** How many years back the quarter picker reaches (as the DORA Scorecard's does). */
 const YEARS_BACK = 6;
@@ -222,16 +224,8 @@ export function SpacePulseClient() {
   // Quarters already holding a pulse, tagged "logged" in the picker.
   const logged = useMemo(() => new Set(dated.map((s) => canonicalQuarter(s.quarter))), [dated]);
 
-  const radarData = useMemo(() => {
-    if (!latest) {
-      return DIMENSIONS.map((d) => ({ subject: d.label, value: 0, fullMark: 5 }));
-    }
-    return DIMENSIONS.map((d) => ({
-      subject: d.label,
-      value: latest[d.key],
-      fullMark: 5,
-    }));
-  }, [latest]);
+  const onRadar = (s: SpaceScore | undefined) =>
+    s && { quarter: s.quarter, values: DIMENSIONS.map((d) => s[d.key]) };
 
   const workspace = useWorkspaceStore(
     useShallow(
@@ -294,20 +288,33 @@ export function SpacePulseClient() {
       </ActionRow>
 
       {latest ? (
-        <KpiGrid cols={5} gap="md">
+        <KpiGrid cols={TILES_ACROSS} gap="md">
           {DIMENSIONS.map((d) => (
             <DimensionStat
               key={d.key}
               label={d.label}
+              art={SPACE_PICTURES[d.key]}
               current={latest[d.key]}
               prior={prior?.[d.key]}
             />
           ))}
         </KpiGrid>
       ) : (
-        <KpiGrid cols={5} gap="md">
+        <KpiGrid cols={TILES_ACROSS} gap="md">
           {DIMENSIONS.map((d) => (
-            <StatCard key={d.key} variant="compact" label={d.label} value="—" hint="No data" />
+            <StatCard
+              key={d.key}
+              variant="compact"
+              label={d.label}
+              art={SPACE_PICTURES[d.key]}
+              className={TILE_PICTURE}
+              value={
+                <>
+                  —<PlacesTrack rating={null} />
+                </>
+              }
+              hint="No data"
+            />
           ))}
         </KpiGrid>
       )}
@@ -331,21 +338,32 @@ export function SpacePulseClient() {
               required
             />
             {DIMENSIONS.map((dim) => (
-              <div key={dim.key} className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-text">{dim.label}</span>
-                  <span className="text-xs font-data text-accent">{draft[dim.key]} / 5</span>
-                </div>
-                <Slider
-                  min={1}
-                  max={5}
-                  step={1}
-                  value={[draft[dim.key]]}
-                  onValueChange={([v]) => setDraft((d) => ({ ...d, [dim.key]: v }))}
-                  aria-label={dim.label}
-                  thumbProps={{ "aria-valuetext": `${draft[dim.key]} of 5` }}
-                  className="w-full"
+              <div key={dim.key} className="flex items-center gap-3">
+                <InkArt
+                  drawing={SPACE_PICTURES[dim.key]}
+                  still
+                  rich
+                  className="ink-slot h-10 w-10 shrink-0"
                 />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-text">{dim.label}</span>
+                    <span className="text-xs font-data text-accent">{draft[dim.key]} / 5</span>
+                  </div>
+                  <div className="relative">
+                    <SliderStops />
+                    <Slider
+                      min={1}
+                      max={5}
+                      step={1}
+                      value={[draft[dim.key]]}
+                      onValueChange={([v]) => setDraft((d) => ({ ...d, [dim.key]: v }))}
+                      aria-label={dim.label}
+                      thumbProps={{ "aria-valuetext": `${draft[dim.key]} of 5` }}
+                      className="w-full"
+                    />
+                  </div>
+                </div>
               </div>
             ))}
             <div>
@@ -372,13 +390,11 @@ export function SpacePulseClient() {
           </div>
         </SectionCard>
 
-        <ChartCard title={latest ? `Radar — ${latest.quarter}` : "Radar"} height={360}>
-          <SpaceRadarChart data={radarData} />
-        </ChartCard>
+        <SpaceRadar axes={RADAR_AXES} latest={onRadar(latest)} prior={onRadar(prior)} />
       </div>
 
       {state.scores.length > 0 && (
-        <SectionCard title="Pulses" titleSize="lg" className="mt-6">
+        <SectionCard title="Pulses" icon={History} titleSize="lg" className="mt-6">
           {undated.length > 0 && (
             <p className="mb-3 text-xs text-sub">
               {undated.length === 1
@@ -387,17 +403,18 @@ export function SpacePulseClient() {
             </p>
           )}
           <div className="table-wrap-responsive -mx-4 px-4">
-            <table className="w-full text-xs min-w-full md:min-w-[640px]">
+            <table className="w-full text-xs min-w-full md:min-w-[640px] md:print:min-w-0">
               <thead>
                 <tr className="text-left text-sub border-b border-border">
                   <th className="py-2 pr-3">Quarter</th>
                   {DIMENSIONS.map((d) => (
                     <th key={d.key} className="py-2 pr-3">
+                      <InkArt drawing={SPACE_PICTURES[d.key]} still rich className="mb-1 h-6 w-6" />
                       {d.label.slice(0, 4)}
                     </th>
                   ))}
                   <th className="py-2 pr-3">Description</th>
-                  <th className="py-2 pr-3 w-10"></th>
+                  <th className="py-2 pr-3 w-10 print:hidden"></th>
                 </tr>
               </thead>
               <tbody>
@@ -414,15 +431,19 @@ export function SpacePulseClient() {
                     </td>
                     {DIMENSIONS.map((d) => (
                       <td key={d.key} className="py-2 pr-3 font-data">
-                        {s[d.key]}
+                        <span className="flex items-center gap-2">
+                          {s[d.key]}
+                          {/* A phone's table has no room for them. */}
+                          <Meter value={s[d.key]} max={5} small className="hidden w-12 md:block" />
+                        </span>
                       </td>
                     ))}
                     <td className="py-2 pr-3 text-sub max-w-[26rem]">
-                      <span className="block min-w-[10rem] whitespace-pre-wrap [overflow-wrap:anywhere]">
+                      <span className="block min-w-[10rem] whitespace-pre-wrap [overflow-wrap:anywhere] print:min-w-0">
                         {s.description ?? "—"}
                       </span>
                     </td>
-                    <td className="py-2 pr-3 text-right">
+                    <td className="py-2 pr-3 text-right print:hidden">
                       <Button
                         variant="ghost"
                         size="sm"
@@ -457,6 +478,59 @@ export function SpacePulseClient() {
   );
 }
 
+/** Five in a row only where each tile holds "Communication" whole: from 48 rem. */
+const TILES_ACROSS: [2, 3, 3, 5] = [2, 3, 3, 5];
+
+/**
+ * "Communication" is one word and 88 px wide: a tile shows its picture only
+ * where the word stays whole beside it.
+ */
+const TILE_PICTURE =
+  "[&_.ink-art]:hidden [&_.ink-art]:h-7 [&_.ink-art]:w-7 @[7.5rem]:[&_.ink-art]:block @[9rem]:[&_.ink-art]:h-10 @[9rem]:[&_.ink-art]:w-10";
+
+/** A rating as five places, the filled ones up to it, and a hollow dot at the quarter before. */
+function PlacesTrack({
+  rating,
+  before,
+  fill,
+}: {
+  rating: number | null;
+  before?: number;
+  fill?: string;
+}) {
+  return (
+    <ScoreTrack
+      score={rating}
+      range={PLACES}
+      breaks={PLACE_NOTCHES}
+      before={before ?? null}
+      fill={fill}
+      className="mt-3 w-20 max-w-full"
+    />
+  );
+}
+
+/** The track's paint follows the tile's tone. */
+const TRACK_FILL = { default: undefined, success: "bg-success", danger: "bg-danger" };
+
+/** The five places a rating can stand at, over the slider's track where its thumb stops. */
+function SliderStops() {
+  return (
+    <span
+      className="pointer-events-none absolute inset-x-2 inset-y-0 [@media(pointer:coarse)]:inset-x-3"
+      aria-hidden="true"
+    >
+      {STOPS.map((at) => (
+        <span
+          key={at}
+          className="absolute top-1/2 h-3.5 w-0.5 -translate-x-1/2 -translate-y-1/2 bg-sub"
+          style={{ left: `${at}%` }}
+        />
+      ))}
+    </span>
+  );
+}
+
 /**
  * Per-dimension stat card with a trend arrow vs the prior pulse.
  *
@@ -466,10 +540,12 @@ export function SpacePulseClient() {
  */
 function DimensionStat({
   label,
+  art,
   current,
   prior,
 }: {
   label: string;
+  art: InkDrawing;
   current: number;
   prior?: number;
 }) {
@@ -484,11 +560,16 @@ function DimensionStat({
     <StatCard
       variant="compact"
       label={label}
+      art={art}
+      className={TILE_PICTURE}
       value={
-        <span className="inline-flex items-center gap-1.5">
-          <span>{current}</span>
-          <ArrowIcon className={`w-3.5 h-3.5 ${trendColor}`} aria-hidden="true" />
-        </span>
+        <>
+          <span className="inline-flex items-center gap-1.5">
+            <span>{current}</span>
+            <ArrowIcon className={`w-3.5 h-3.5 ${trendColor}`} aria-hidden="true" />
+          </span>
+          <PlacesTrack rating={current} before={prior} fill={TRACK_FILL[tone]} />
+        </>
       }
       tone={tone}
       hint={

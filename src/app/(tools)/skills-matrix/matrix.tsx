@@ -1,13 +1,17 @@
 "use client";
 
 import { useRef, useState, type MouseEvent } from "react";
-import { Star, Trash2, UserPlus } from "lucide-react";
+import { Trash2, UserPlus } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Badge } from "@/components/ui/badge";
 import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { EditableName } from "@/components/shared/editable-name";
 import { ScalePicker } from "@/components/shared/scale-picker";
+import { SlideX } from "@/components/shared/slide-x";
+import { useBoxWidth } from "@/hooks/use-box-width";
 import { useIsMobile } from "@/hooks/use-media-query";
+import { EMPTY_CHAIR, HELD_BY_ONE } from "@/lib/ink/drawings/options/skills-matrix";
 import { cn } from "@/lib/utils";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import type {
@@ -28,6 +32,7 @@ import {
   type SkillCoverage,
   type SkillTargetLevel,
 } from "@/lib/skills/coverage";
+import { LevelMark, PersonMark, TargetHeads } from "./marks";
 
 /** Token tints per level: no colour carries meaning alone (each cell names its level). */
 const LEVEL_CLASS: Record<SkillProficiency, string> = {
@@ -57,6 +62,7 @@ function RatingCell({
   column,
   level,
   listed,
+  tall = false,
   onPick,
 }: {
   skill: string;
@@ -64,6 +70,8 @@ function RatingCell({
   level: SkillProficiency | null;
   /** The person lists this skill on the Team page. */
   listed: boolean;
+  /** A cell of the table, which fills its row: the circle stands over the level's name. */
+  tall?: boolean;
   onPick: (level: SkillProficiency | null) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -101,17 +109,18 @@ function RatingCell({
           className={cn(
             // scroll-ml-64: scrolled to (Go to the first unrated cell, or Tab),
             // a cell clears the sticky Skill column, 16rem at most.
-            "min-touch-coarse flex min-h-10 w-full scroll-ml-64 flex-col items-center justify-center rounded border px-1 py-0.5 text-xs transition-colors hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+            "min-touch-coarse flex min-h-10 w-full scroll-ml-64 items-center justify-center rounded border px-1 text-xs transition-colors hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+            tall ? "h-full flex-col gap-1 py-2" : "gap-1.5 py-0.5",
             level === null
               ? "border-dashed border-border bg-transparent text-sub"
               : LEVEL_CLASS[level]
           )}
         >
-          <span className="flex items-center gap-0.5">
-            {level === 4 && <Star className="h-3 w-3 fill-current" aria-hidden="true" />}
+          <LevelMark level={level} className={tall ? "h-10 w-10" : "h-7 w-7"} />
+          <span className="flex min-w-0 flex-col items-center">
             {proficiencyName(level)}
+            {level === null && listed && <span className="text-sub">listed on Team page</span>}
           </span>
-          {level === null && listed && <span className="text-sub">listed on Team page</span>}
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-64" align="center" onClick={saveOnActivate}>
@@ -124,10 +133,14 @@ function RatingCell({
           onValueChange={(v) => choose(v as SkillProficiency)}
           onClear={() => pick(null)}
           hint={
-            <>
-              {choice === null ? `${NOT_RATED} yet.` : PROFICIENCY_STEPS[choice]?.meaning}
-              <span className="mt-0.5 block">Arrow keys choose; Enter or a click saves.</span>
-            </>
+            <span className="flex items-center gap-2.5">
+              {/* The circle the cell gets. */}
+              <LevelMark level={choice} className="h-10 w-10" />
+              <span className="min-w-0">
+                {choice === null ? `${NOT_RATED} yet.` : PROFICIENCY_STEPS[choice]?.meaning}
+                <span className="mt-0.5 block">Arrow keys choose; Enter or a click saves.</span>
+              </span>
+            </span>
           }
         />
       </PopoverContent>
@@ -146,38 +159,43 @@ function coverageLine(c: SkillCoverage): string {
   return `${c.capable} at Intermediate or above${who}${soFar}`;
 }
 
-/** The status badges, in words: never colour alone. */
+/** The status badges, in words: never colour alone. The drawing shows how the skill is held. */
 function Flags({ c }: { c: SkillCoverage }) {
+  const held = c.gap ? EMPTY_CHAIR : c.spof ? HELD_BY_ONE : null;
   return (
-    <div className="flex flex-wrap gap-1">
-      {c.notRatedYet && (
-        <Badge variant="outline" className="border-border text-sub">
-          Not rated yet
-        </Badge>
-      )}
-      {c.gap && (
-        <Badge variant="outline" className="border-danger/50 bg-danger/10 text-danger">
-          Gap: nobody at Intermediate+
-        </Badge>
-      )}
-      {c.spof && (
-        <Badge
-          variant="outline"
-          className="max-w-full border-warning/50 bg-warning/10 text-warning [overflow-wrap:anywhere]"
-        >
-          Single point of failure: {c.holders[0]}
-        </Badge>
-      )}
-      {c.meetsTarget === false && (
-        <Badge variant="outline" className="border-warning/50 bg-warning/10 text-warning">
-          Below target {c.atTarget}/{c.target}
-        </Badge>
-      )}
-      {c.meetsTarget === true && (
-        <Badge variant="outline" className="border-success/50 bg-success/10 text-success">
-          At target {c.atTarget}/{c.target}
-        </Badge>
-      )}
+    <div className="flex items-center gap-2">
+      {held && <InkArt drawing={held} still rich className="h-11 w-11 shrink-0" />}
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
+        {c.notRatedYet && (
+          <Badge variant="outline" className="border-border text-sub">
+            Not rated yet
+          </Badge>
+        )}
+        {c.gap && (
+          <Badge variant="outline" className="border-danger/50 bg-danger/10 text-danger">
+            Gap: nobody at Intermediate+
+          </Badge>
+        )}
+        {c.spof && (
+          <Badge
+            variant="outline"
+            className="max-w-full border-warning/50 bg-warning/10 text-warning [overflow-wrap:anywhere]"
+          >
+            Single point of failure: {c.holders[0]}
+          </Badge>
+        )}
+        {c.meetsTarget === false && (
+          <Badge variant="outline" className="border-warning/50 bg-warning/10 text-warning">
+            Below target {c.atTarget}/{c.target}
+          </Badge>
+        )}
+        {c.meetsTarget === true && (
+          <Badge variant="outline" className="border-success/50 bg-success/10 text-success">
+            At target {c.atTarget}/{c.target}
+          </Badge>
+        )}
+        {c.meetsTarget !== null && <TargetHeads c={c} />}
+      </div>
     </div>
   );
 }
@@ -274,10 +292,12 @@ function OffTeamActions({
   col,
   preview,
   handlers,
+  className,
 }: {
   col: SkillColumn;
   preview: boolean;
   handlers: MatrixHandlers;
+  className?: string;
 }) {
   // Both buttons leave with the press: the keyboard goes on to the matrix's first control.
   const act = (e: MouseEvent<HTMLButtonElement>, run: (column: SkillColumn) => void) => {
@@ -286,7 +306,12 @@ function OffTeamActions({
     if (e.detail === 0) focusSoon(() => matrix?.querySelector<HTMLElement>("button"));
   };
   return (
-    <span className="mt-1 flex flex-wrap items-center gap-1 text-xs font-normal text-sub">
+    <span
+      className={cn(
+        "mt-1 flex flex-wrap items-center gap-1 text-xs font-normal text-sub",
+        className
+      )}
+    >
       Not on the team
       {!preview && (
         <button
@@ -319,15 +344,21 @@ interface GridProps {
   handlers: MatrixHandlers;
 }
 
+/** Under this many px the pinned skill column leaves room for one person beside it. */
+const GRID_FROM = 480;
+
 /**
  * The matrix: a row per skill and a column per person, or on a phone a
  * card per skill with each person's level under it. The pinned skill
  * column of the grid (name, coverage, flags and targets) took most of a
- * 375 px screen, leaving no person's column fully in view beside it.
+ * 375 px screen, leaving no person's column fully in view beside it. A
+ * tablet with the site's menu open has no more room than that.
  */
 export function SkillsGrid(props: GridProps) {
   const mobile = useIsMobile();
-  return mobile ? <SkillCards {...props} /> : <SkillsTable {...props} />;
+  const [box, room] = useBoxWidth<HTMLDivElement>();
+  const cards = mobile || (room > 0 && room < GRID_FROM);
+  return <div ref={box}>{cards ? <SkillCards {...props} /> : <SkillsTable {...props} />}</div>;
 }
 
 /**
@@ -337,7 +368,7 @@ export function SkillsGrid(props: GridProps) {
 function SkillsTable({ doc, columns, coverage, preview, handlers }: GridProps) {
   const bySkill = new Map(coverage.map((c) => [c.skillId, c]));
   return (
-    <div className="relative overflow-x-auto rounded-lg border border-border" data-skills-grid>
+    <SlideX className="relative rounded-lg border border-border" data-skills-grid>
       <table className="w-full border-collapse text-sm">
         <caption className="sr-only">
           Skills by person. Each cell opens the five levels; Not rated never counts.
@@ -346,7 +377,7 @@ function SkillsTable({ doc, columns, coverage, preview, handlers }: GridProps) {
           <tr>
             <th
               scope="col"
-              className="sticky left-0 z-10 min-w-[13rem] max-w-[16rem] border-b border-r border-border bg-surface-deep p-2 text-left text-xs font-medium uppercase tracking-wider text-sub"
+              className="sticky left-0 z-10 min-w-[13rem] max-w-[16rem] print:min-w-[10rem] border-b border-r border-border bg-surface-deep p-2 text-left text-xs font-medium uppercase tracking-wider text-sub"
             >
               Skill
             </th>
@@ -354,13 +385,19 @@ function SkillsTable({ doc, columns, coverage, preview, handlers }: GridProps) {
               <th
                 key={col.id}
                 scope="col"
-                className="min-w-[7.5rem] max-w-[11rem] border-b border-border bg-surface-deep p-2 text-left align-top"
+                className="min-w-[6.25rem] max-w-[11rem] print:min-w-[5.75rem] border-b border-border bg-surface-deep p-2 text-center align-top"
               >
-                <span className="block text-xs font-semibold text-text [overflow-wrap:anywhere]">
+                <PersonMark person={col} />
+                <span className="mt-1 block text-xs font-semibold text-text [overflow-wrap:anywhere]">
                   {col.name}
                 </span>
                 {!col.onRoster && (
-                  <OffTeamActions col={col} preview={preview} handlers={handlers} />
+                  <OffTeamActions
+                    col={col}
+                    preview={preview}
+                    handlers={handlers}
+                    className="justify-center"
+                  />
                 )}
               </th>
             ))}
@@ -382,8 +419,10 @@ function SkillsTable({ doc, columns, coverage, preview, handlers }: GridProps) {
                   <SkillDetails skill={skill} c={c} teamSize={columns.length} handlers={handlers} />
                 </th>
                 {columns.map((col) => (
-                  <td key={col.id} className="p-1.5 align-top">
+                  // A height of its own lets the cell's button fill the row.
+                  <td key={col.id} className="h-px p-1 align-top">
                     <RatingCell
+                      tall
                       skill={skill.name}
                       column={col}
                       level={ratingOf(doc, skill.id, col)}
@@ -397,7 +436,7 @@ function SkillsTable({ doc, columns, coverage, preview, handlers }: GridProps) {
           })}
         </tbody>
       </table>
-    </div>
+    </SlideX>
   );
 }
 
@@ -410,9 +449,12 @@ function SkillCards({ doc, columns, coverage, preview, handlers }: GridProps) {
       {offTeam.length > 0 && (
         <ul className="space-y-1 rounded-lg border border-border bg-card p-3">
           {offTeam.map((col) => (
-            <li key={col.id} className="text-sm">
-              <span className="font-medium text-text">{col.name}</span>
-              <OffTeamActions col={col} preview={preview} handlers={handlers} />
+            <li key={col.id} className="flex items-start gap-2 text-sm">
+              <PersonMark person={col} />
+              <span className="min-w-0">
+                <span className="font-medium text-text [overflow-wrap:anywhere]">{col.name}</span>
+                <OffTeamActions col={col} preview={preview} handlers={handlers} />
+              </span>
             </li>
           ))}
         </ul>
@@ -431,6 +473,7 @@ function SkillCards({ doc, columns, coverage, preview, handlers }: GridProps) {
                 <ul className="mt-3 divide-y divide-border border-t border-border">
                   {columns.map((col) => (
                     <li key={col.id} className="flex items-center gap-2 py-1.5">
+                      <PersonMark person={col} className="h-8 w-8" />
                       <span className="min-w-0 flex-1 break-words text-sm text-text">
                         {col.name}
                         {!col.onRoster && (
@@ -458,24 +501,36 @@ function SkillCards({ doc, columns, coverage, preview, handlers }: GridProps) {
   );
 }
 
+/** On a phone the meaning stands under the name: beside it, it was four words wide. */
+const LEGEND_ROW = "sm:flex sm:items-center sm:gap-2";
+const LEGEND_NAME = "flex shrink-0 items-center gap-2 font-medium text-text sm:w-36";
+
 /** The five levels and what each means, under the grid. */
 export function LevelLegend() {
   return (
     <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
       {PROFICIENCY_STEPS.map((s) => (
-        <div key={s.value} className="flex items-start gap-2">
-          <dt className="w-28 shrink-0 font-medium text-text">
-            {s.value} {s.name}
+        <div key={s.value} className={LEGEND_ROW}>
+          <dt className={LEGEND_NAME}>
+            <LevelMark level={s.value} className="h-7 w-7" />
+            <span>
+              {s.value} {s.name}
+            </span>
           </dt>
-          <dd className="text-sub">
+          <dd className="pl-9 text-sub sm:pl-0">
             {s.meaning}
             {s.value === CAPABLE_LEVEL && " Counts as capable."}
           </dd>
         </div>
       ))}
-      <div className="flex items-start gap-2">
-        <dt className="w-28 shrink-0 font-medium text-text">{NOT_RATED}</dt>
-        <dd className="text-sub">Nobody has rated it yet. It never counts, unlike None.</dd>
+      <div className={LEGEND_ROW}>
+        <dt className={LEGEND_NAME}>
+          <LevelMark level={null} className="h-7 w-7" />
+          {NOT_RATED}
+        </dt>
+        <dd className="pl-9 text-sub sm:pl-0">
+          Nobody has rated it yet. It never counts, unlike None.
+        </dd>
       </div>
     </dl>
   );

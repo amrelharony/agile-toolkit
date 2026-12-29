@@ -170,6 +170,44 @@ export function targetText(t: HypothesisTarget): string {
   return `${bound} ${formatMetric(t.value, t.unit)}${from}`;
 }
 
+const isNumber = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+
+/** The ruler a target is read on: its two ends, and its lines, each a round number. */
+export interface TargetScale {
+  min: number;
+  max: number;
+  lines: { at: number; numbered: boolean }[];
+}
+
+/**
+ * From where the number began (or zero) to a little past the target on its good
+ * side, and as far as the result went. Numbers that can't be below zero, or a
+ * share that can't be above 100%, stop there.
+ */
+export function targetScale(t: HypothesisTarget, actual?: number): TargetScale {
+  const marks = [t.value, isNumber(t.baseline) ? t.baseline : 0];
+  if (isNumber(actual)) marks.push(actual);
+  const low = Math.min(...marks);
+  // Everything on one number ("at most 0 bugs", none found) still needs a line to stand on.
+  const high = Math.max(...marks) > low ? Math.max(...marks) : low + 4;
+  const room = (high - low) * 0.2;
+  const falls = t.direction === "decrease";
+  let min = low - room * (falls ? 1 : 0.25);
+  let max = high + room * (falls ? 0.25 : 1);
+  if (low >= 0) min = Math.max(0, min);
+  if (t.unit?.trim() === "%" && high <= 100) max = Math.min(100, max);
+
+  const about = (max - min) / 6;
+  const size = 10 ** Math.floor(Math.log10(about));
+  const lead = [1, 2, 5].find((n) => n * size >= about) ?? 10;
+  const parts = lead === 2 ? 4 : 5;
+  const step = (lead * size) / parts;
+  const lines: TargetScale["lines"] = [];
+  for (let i = Math.ceil(min / step); i <= Math.floor(max / step); i++)
+    lines.push({ at: Number((i * step).toPrecision(12)), numbered: i % parts === 0 });
+  return { min, max, lines };
+}
+
 /* ── What the rate counts ────────────────────────────────────────────── */
 
 export interface Counted {

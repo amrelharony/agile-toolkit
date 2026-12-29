@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo, useId } from "react";
+import { useEffect, useState, useMemo, useId, type CSSProperties } from "react";
 import Link from "@/components/motion/transition-link";
 import {
   DragOverlay,
@@ -40,12 +40,16 @@ import type {
   HandoffLink,
   HandoffRouteId,
 } from "@/lib/stores/workspace-types";
+import { useBoxWidth } from "@/hooks/use-box-width";
 import { withRefinedPutBack } from "@/lib/sprints/story-status";
 import { SendToMenuItems, preloadSendToMenuItems } from "@/components/handoff/send-to-menu";
 import { EditableName } from "@/components/shared/editable-name";
 import { useHistoryLogger, type HistoryLogger } from "@/lib/history/use-history-logger";
 import { STORY_MAPPER_ACTIONS } from "@/lib/history/event-actions";
 import { plural } from "@/lib/charts/chart-text";
+import { InkCircle } from "@/components/ink/ink-circle";
+import { Meter } from "@/components/ink/meter";
+import { Tally } from "@/components/ink/tally";
 import { AMR_BOARD } from "@/lib/mascot/pictures/board";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -58,7 +62,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Badge } from "@/components/ui/badge";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -77,8 +80,9 @@ import {
 import { buildExampleSlices, buildExampleSteps } from "./example";
 import { toMarkdown, toPlainText, toShareState } from "./markdown";
 import { CardEditor, sameCardValues, withCardValues, type CardValues } from "./card-editor";
-import { DEFAULT_CARD_COLOR, cardColor } from "./card-colors";
+import { DEFAULT_CARD_COLOR, cardColor, type CardColor } from "./card-colors";
 import { InlineAdd } from "./inline-add";
+import { CardMark, ReleaseLine, Road, RoadStart, SliceFlag, paperFit } from "./map-art";
 import {
   placedCards,
   removedBetween,
@@ -941,11 +945,9 @@ function DraggableCard({
     <div
       ref={setNodeRef}
       style={style}
-      className={cn(
-        "group relative rounded-md border text-sm p-2.5 bg-surface-deep hover:bg-surface transition-colors cursor-default",
-        color.border
-      )}
+      className={cn("ink-note group relative p-2.5 text-sm cursor-default", color.note)}
     >
+      <CardStrip color={color} />
       {/* Drag handle — stays visible on touch devices since hover doesn't exist.
           It is the drag activator: focusable, and it gets both the sortable
           attributes and the listeners, so the KeyboardSensor (Space to pick
@@ -956,7 +958,7 @@ function DraggableCard({
         data-card-grip={card.id}
         {...attributes}
         {...listeners}
-        className="min-touch-coarse absolute left-1 top-1/2 -translate-y-1/2 flex items-center justify-center text-sub hover:text-sub cursor-grab active:cursor-grabbing touch-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity"
+        className="print:hidden min-touch-coarse absolute left-1 top-1/2 -translate-y-1/2 flex items-center justify-center text-sub hover:text-sub cursor-grab active:cursor-grabbing touch-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity"
         aria-label={`Drag ${card.title}`}
       >
         <GripVertical
@@ -965,19 +967,19 @@ function DraggableCard({
         />
       </button>
 
-      <div className="pl-5 pr-8 [@media(pointer:coarse)]:pl-7 [@media(pointer:coarse)]:pr-0">
-        {/* Color dot + title */}
+      {/* On paper there is nothing to press: the words take the buttons' room. */}
+      <div className="pl-5 pr-8 [@media(pointer:coarse)]:pl-7 [@media(pointer:coarse)]:pr-0 print:!pl-0.5 print:!pr-0">
+        {/* Colour mark + title */}
         <div className="flex items-start gap-1.5">
-          <span
-            className={cn("mt-1 flex-shrink-0 w-2 h-2 rounded-full", color.dot)}
-            aria-hidden="true"
-          />
-          <span className="min-w-0 font-medium text-text leading-snug line-clamp-2">
+          <CardMark shape={color.shape} tone={color.ink} className="mt-[3px]" />
+          <span className="min-w-0 font-medium text-text leading-snug line-clamp-2 print:line-clamp-none pointer-coarse:line-clamp-4">
             {card.title}
           </span>
         </div>
         {card.description && (
-          <p className="mt-1 text-xs text-sub line-clamp-2 pl-3.5">{card.description}</p>
+          <p className="mt-1 text-xs text-sub line-clamp-2 pl-[18px] print:line-clamp-none pointer-coarse:line-clamp-4">
+            {card.description}
+          </p>
         )}
         <CardMeta card={card} />
         <SentDrift card={card} log={log} />
@@ -987,7 +989,7 @@ function DraggableCard({
           show, 44 px each, so they get a row of their own: over the card they
           covered its title. The card's own colour behind them keeps a title
           that runs that far from showing through. */}
-      <div className="absolute top-1 right-1 flex gap-0.5 rounded bg-inherit [@media(pointer:coarse)]:static [@media(pointer:coarse)]:justify-end opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity">
+      <div className="print:hidden absolute top-1 right-1 flex gap-0.5 rounded bg-inherit [@media(pointer:coarse)]:static [@media(pointer:coarse)]:justify-end opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity">
         <button
           type="button"
           data-card-edit={card.id}
@@ -1050,34 +1052,56 @@ function focusHeader(kind: "step" | "slice", id: string) {
 /** Names a cell's "Add card" button, for focus once the cell's last card is deleted. */
 const cellKey = (sliceId: string, stepId: string) => `${sliceId}::${stepId}`;
 
+/** "5 pts" with the number ringed, as the points stand in a story card's corner. */
+function Points({ label }: { label: string }) {
+  const [n, unit] = label.split(" ");
+  // A long one ("0.125") doesn't fit in the ring.
+  if (n.length > 3) return <span className="font-data">{label}</span>;
+  return (
+    <span className="inline-flex items-center gap-1">
+      <InkCircle seed={n.length + 1} className={cn("font-data text-xs", n.length > 2 && "h-9 w-9")}>
+        {n}
+      </InkCircle>
+      <span className="font-data text-sub"> {unit}</span>
+    </span>
+  );
+}
+
+/** The card's colour, painted down its left edge. */
+function CardStrip({ color }: { color: CardColor }) {
+  return (
+    <span
+      className={cn("absolute inset-y-0 left-0 w-1.5 rounded-l-[2px]", color.dot)}
+      aria-hidden="true"
+    />
+  );
+}
+
 /** The card's estimate and whether it's on the backlog. */
 function CardMeta({ card }: { card: StoryCard }) {
   const kind = estimateKind(card.estimate);
   const backlog = inBacklog(card);
   if (kind === "none" && !backlog) return null;
   return (
-    <p className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-3.5">
-      {kind !== "none" && (
+    <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 pl-[18px]">
+      {kind === "points" && (
+        <span className="inline-flex items-center text-xs" title="Estimate in story points">
+          <span className="sr-only">Estimate: </span>
+          <Points label={pointsShort(estimatePoints(card.estimate) as number)} />
+        </span>
+      )}
+      {kind === "custom" && (
         <span
-          className={cn(
-            "inline-flex items-center gap-1 rounded border px-1.5 text-xs font-data",
-            kind === "points"
-              ? "border-accent/30 bg-accent/10 text-accent"
-              : "border-border bg-surface text-sub"
-          )}
-          title={
-            kind === "points"
-              ? "Estimate in story points"
-              : "Custom estimate, not in points: kept, not counted in the slice total"
-          }
+          className="inline-flex items-center gap-1 rounded border border-border bg-surface px-1.5 text-xs font-data text-sub"
+          title="Custom estimate, not in points: kept, not counted in the slice total"
         >
           <span className="sr-only">Estimate: </span>
-          {kind === "points" ? pointsShort(estimatePoints(card.estimate) as number) : card.estimate}
-          {kind === "custom" && <span className="font-sans">custom</span>}
+          {card.estimate}
+          <span className="font-sans">custom</span>
         </span>
       )}
       {backlog && (
-        <span className="inline-flex items-center gap-0.5 text-xs text-success">
+        <span className="ink-stamp inline-flex items-center gap-0.5 text-success">
           <Check className="h-3 w-3" aria-hidden="true" />
           In backlog
         </span>
@@ -1105,9 +1129,9 @@ function SentDrift({ card, log }: { card: StoryCard; log: LogFn }) {
     focusCardEdit(card.id);
   };
   const button =
-    "min-touch-coarse rounded px-1 py-0.5 text-sub underline underline-offset-2 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+    "print:hidden min-touch-coarse rounded px-1 py-0.5 text-sub underline underline-offset-2 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
   return (
-    <div className="mt-1 pl-3.5 text-xs">
+    <div className="mt-1 pl-[18px] text-xs">
       <p className="text-warning">Changed since sent</p>
       <p className="text-sub">
         Sent as “{shortName(was.title, 30)}”,{" "}
@@ -1142,12 +1166,11 @@ function SentDrift({ card, log }: { card: StoryCard; log: LogFn }) {
 function StaticCard({ card }: { card: StoryCard }) {
   const color = cardColor(card.color);
   return (
-    <div className={cn("rounded-md border text-sm p-2.5 bg-surface-deep shadow-xl", color.border)}>
+    // Off the wall and in the hand: tilted, its shadow further away.
+    <div className={cn("ink-note relative rotate-2 p-2.5 pl-7 text-sm shadow-xl", color.note)}>
+      <CardStrip color={color} />
       <div className="flex items-start gap-1.5">
-        <span
-          className={cn("mt-1 flex-shrink-0 w-2 h-2 rounded-full", color.dot)}
-          aria-hidden="true"
-        />
+        <CardMark shape={color.shape} tone={color.ink} className="mt-[3px]" />
         <span className="min-w-0 font-medium text-text leading-snug">{card.title}</span>
       </div>
     </div>
@@ -1228,6 +1251,9 @@ function CellDropZone({
 /* -------------------------------------------------------------------------- */
 /*  Main Component                                                             */
 /* -------------------------------------------------------------------------- */
+
+/** What a narrow board holds beside a step: the slice names, its padding and its border. */
+const NARROW_BESIDE = 120 + 24 + 2;
 
 export function StoryMapperClient() {
   const {
@@ -1531,9 +1557,21 @@ export function StoryMapperClient() {
   // step sits beside its slice labels and the board snaps column by column
   // inside its own scroller; the page never scrolls sideways. The scroll
   // padding is the sticky column's width (plus the board's padding), so a
-  // snapped column lands just right of it instead of under it.
-  const colWidth = Math.max(160, Math.min(260, Math.floor(960 / Math.max(steps.length, 1))));
-  const sliceColumn = "w-[140px] sm:w-[172px]";
+  // snapped column lands just right of it instead of under it. In a narrow
+  // board a step takes the room beside the labels and no more: a card, or
+  // the form that edits it, is never half under them.
+  const [boardRef, boardWidth] = useBoxWidth<HTMLDivElement>();
+  const narrow = boardWidth > 0 && boardWidth < 480;
+  const colWidth = Math.max(
+    160,
+    Math.min(
+      260,
+      Math.floor(960 / Math.max(steps.length, 1)),
+      narrow ? boardWidth - NARROW_BESIDE : Infinity
+    )
+  );
+  const sliceColumn = narrow ? "w-[120px]" : "w-[172px]";
+  const paper = paperFit(steps.length, colWidth);
 
   return (
     <ToolPageWrapper
@@ -1596,38 +1634,69 @@ export function StoryMapperClient() {
 
           {/* ---- Board ---- */}
           <div
+            ref={boardRef}
             role="region"
             aria-label="Story map"
             // scroll-pt keeps a focused card clear of the sticky step headers
             // (WCAG 2.4.11), as scroll-pl does for the sticky slice column;
             // the headers grow with 44 px touch targets on a coarse pointer.
-            className="relative max-h-[75vh] w-full overflow-auto overscroll-x-contain rounded-xl border border-border bg-surface snap-x snap-proximity scroll-pl-[152px] scroll-pt-12 sm:scroll-pl-[184px] [@media(pointer:coarse)]:scroll-pt-16"
+            className={cn(
+              "relative w-full overflow-auto overscroll-x-contain rounded-xl border border-border bg-surface snap-x snap-proximity scroll-pt-12 [@media(pointer:coarse)]:scroll-pt-20",
+              // A phone shows whole slices and scrolls the page: a box that scrolls
+              // inside it ended in the middle of one.
+              "sm:max-h-[75vh]",
+              narrow ? "scroll-pl-[132px]" : "scroll-pl-[184px]"
+            )}
           >
-            <div className="w-max min-w-full p-3">
+            <div
+              className="w-max min-w-full p-3 print:[zoom:var(--paper-zoom)]"
+              style={
+                {
+                  "--paper-column": `${paper.column}px`,
+                  "--paper-zoom": paper.zoom,
+                } as CSSProperties
+              }
+            >
               {/* Header row: steps, stuck to the top of the board */}
               <div className="sticky top-0 z-20 flex items-stretch bg-surface">
-                {/* Slice label column spacer, stuck in the corner */}
-                <div className={cn("sticky left-0 z-30 shrink-0 bg-surface", sliceColumn)} />
+                {/* Over the slice labels, stuck in the corner: where the road starts */}
+                <div className={cn("sticky left-0 z-30 shrink-0 bg-surface", sliceColumn)}>
+                  {/* A box of its own to stand in: on paper nothing is sticky. */}
+                  <div className="relative h-full">
+                    <RoadStart />
+                  </div>
+                </div>
 
-                {/* Step headers */}
-                {steps.map((step) => (
+                {/* Step headers: signs along the road */}
+                {steps.map((step, stepIdx) => (
                   <div
                     key={step.id}
                     data-step-header={step.id}
-                    className="group flex-shrink-0 mr-3 last:mr-0 snap-start"
+                    className="group flex flex-col flex-shrink-0 mr-3 last:mr-0 snap-start print:!w-[var(--paper-column)]"
                     style={{ width: colWidth }}
                   >
-                    <div className="flex items-center gap-1 px-2 py-1.5 rounded-t-lg bg-accent/10 border border-accent/20 border-b-0">
+                    <div className="ink-box relative isolate flex flex-1 items-center gap-1.5 px-2 py-[3px]">
+                      <span className="ink-tint absolute inset-0 -z-10 rounded-[inherit] bg-[var(--tool-pigment,var(--pigment-accent))]" />
+                      <InkCircle
+                        decorative
+                        seed={stepIdx}
+                        paint="tool"
+                        className="h-6 w-6 font-data text-xs"
+                      >
+                        {stepIdx + 1}
+                      </InkCircle>
                       <EditableName
                         value={step.name}
                         onChange={(name) => renameStep(step.id, name)}
-                        className="flex-1 text-sm font-semibold text-accent truncate"
+                        className="flex-1 text-sm font-semibold text-text truncate print:whitespace-normal"
+                        // As tall as the name it takes the place of, or the road would drop.
+                        inputClassName="px-1.5 pointer-fine:md:h-6"
                       />
                       {steps.length > 1 && (
                         <button
                           type="button"
                           onClick={() => removeStep(step.id)}
-                          className="btn-danger-ghost min-touch-coarse flex-shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 p-0.5 rounded inline-flex items-center justify-center"
+                          className="print:hidden btn-danger-ghost min-touch-coarse flex-shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 p-0.5 rounded inline-flex items-center justify-center"
                           title="Remove step"
                           aria-label={`Remove step ${step.name}`}
                         >
@@ -1635,11 +1704,12 @@ export function StoryMapperClient() {
                         </button>
                       )}
                     </div>
+                    <Road width={colWidth} seed={stepIdx + 2} last={stepIdx === steps.length - 1} />
                   </div>
                 ))}
 
                 {/* Add step */}
-                <div className="ml-3 flex shrink-0 items-start">
+                <div className="ml-3 flex shrink-0 items-start print:hidden">
                   <InlineAdd
                     className="w-48"
                     triggerClassName="h-8 text-accent"
@@ -1655,7 +1725,8 @@ export function StoryMapperClient() {
 
               {/* Slice rows */}
               {slices.map((slice, sliceIdx) => (
-                <div key={slice.id} className="flex items-stretch mt-3">
+                <div key={slice.id} className="relative flex items-stretch pt-3">
+                  <ReleaseLine />
                   {/* Slice label, stuck to the left of the board */}
                   <div
                     data-slice-header={slice.id}
@@ -1664,24 +1735,24 @@ export function StoryMapperClient() {
                       sliceColumn
                     )}
                   >
-                    <div className="flex h-full flex-col gap-1.5 rounded-lg border border-border bg-surface-deep px-2 py-1.5">
-                      {/* The delete button sits beside the badge, so the name has the
+                    {/* The column hides the cells that scroll under it, and the line with them. */}
+                    <ReleaseLine />
+                    <div className="relative flex h-full flex-col gap-1.5 pb-5 pl-2.5">
+                      {/* The delete button sits beside the flag, so the name has the
                           column's whole width: beside it, "Foundation" broke in two on
                           a phone. */}
-                      <div className="relative">
-                        <Badge variant="outline" className="mb-1 text-xs border-border text-sub">
-                          Slice {sliceIdx + 1}
-                        </Badge>
+                      <div>
+                        <SliceFlag>Slice {sliceIdx + 1}</SliceFlag>
                         <EditableName
                           value={slice.name}
                           onChange={(name) => renameSlice(slice.id, name)}
-                          className="block w-full whitespace-normal text-sm font-medium text-text [overflow-wrap:anywhere]"
+                          className="mt-1 block w-full whitespace-normal text-sm font-medium text-text [overflow-wrap:anywhere]"
                         />
                         {slices.length > 1 && (
                           <button
                             type="button"
                             onClick={() => removeSlice(slice.id)}
-                            className="btn-danger-ghost min-touch-coarse absolute right-0 top-0.5 [@media(pointer:coarse)]:-top-2.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 p-0.5 rounded inline-flex items-center justify-center"
+                            className="print:hidden btn-danger-ghost min-touch-coarse absolute right-0 top-0.5 [@media(pointer:coarse)]:-top-2.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 p-0.5 rounded inline-flex items-center justify-center"
                             title="Remove slice"
                             aria-label={`Remove slice ${slice.name}`}
                           >
@@ -1697,7 +1768,7 @@ export function StoryMapperClient() {
                   {steps.map((step) => (
                     <div
                       key={step.id}
-                      className="flex-shrink-0 mr-3 last:mr-0 snap-start rounded-lg border border-border bg-surface-deep/60 p-2"
+                      className="mb-5 flex-shrink-0 mr-3 last:mr-0 snap-start rounded-lg bg-surface-deep p-2 print:!w-[var(--paper-column)] print:p-0"
                       style={{ width: colWidth }}
                     >
                       <CellDropZone
@@ -1763,6 +1834,19 @@ function SliceFooter({ slice, steps, log }: { slice: Slice; steps: Step[]; log: 
     "min-touch-coarse inline-flex items-center gap-1 rounded px-1.5 py-1 text-xs text-sub underline-offset-2 hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
   return (
     <div className="mt-auto space-y-0.5">
+      {/* A card per story, painted once it is sized. */}
+      {totals.cards > 16 ? (
+        <Meter value={totals.estimated} max={totals.cards} small className="mb-1.5 mr-1" />
+      ) : (
+        totals.cards > 0 && (
+          <Tally
+            shape="card"
+            count={totals.estimated}
+            of={totals.cards}
+            itemClassName="h-4 w-3.5"
+          />
+        )
+      )}
       <p className="px-0.5 font-data text-xs text-sub">
         <span className="sr-only">Slice total: </span>
         {sliceSummary(totals)}
@@ -1786,7 +1870,7 @@ function SliceFooter({ slice, steps, log }: { slice: Slice; steps: Step[]; log: 
           }}
           // Wraps in the 140 px slice column at 375 px rather than running
           // past its border (the base Button is nowrap).
-          className="h-auto md-fine:h-auto w-full justify-start gap-1 whitespace-normal px-1.5 py-1 text-left text-xs text-sub hover:bg-accent/10 hover:text-accent"
+          className="print:hidden h-auto md-fine:h-auto w-full justify-start gap-1 whitespace-normal px-1.5 py-1 text-left text-xs text-sub hover:bg-accent/10 hover:text-accent"
         >
           <Send className="h-3.5 w-3.5" aria-hidden="true" />
           <span>
@@ -1806,7 +1890,10 @@ function SliceFooter({ slice, steps, log }: { slice: Slice; steps: Step[]; log: 
         </Link>
       )}
       {totals.cards > 0 && (
-        <Link href={`/release-planner?slice=${encodeURIComponent(slice.id)}`} className={link}>
+        <Link
+          href={`/release-planner?slice=${encodeURIComponent(slice.id)}`}
+          className={cn(link, "print:hidden")}
+        >
           <CalendarRange className="h-3.5 w-3.5" aria-hidden="true" />
           Plan this release
           <span className="sr-only">: {slice.name}</span>

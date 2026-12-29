@@ -49,9 +49,9 @@ export function StartCommunity({
       submitLabel="Start the community"
       submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
       onCancel={onCancel}
-      className="space-y-4"
+      className="space-y-4 @container"
     >
-      <div className="grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid gap-3 @lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Field label="Name" error={errors.name} required className="min-w-0">
           {(props) => (
             <Input

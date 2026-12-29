@@ -1,16 +1,19 @@
 "use client";
 
 /**
- * The plan at a glance: per module a stacked bar of its four parts with the
- * same in words, its start and end when the plan has a start time, the
- * breaks, and the total against the time you have. Then What to check: our
- * own rules of thumb (lib/training/model `trainingGaps`), always shown, no AI.
+ * The plan at a glance: one ruled line with a block per module (on a phone a
+ * bar in each module's own row), and under it each module in words, with its
+ * start and end when the plan has a start time, the breaks, and the total
+ * against the time you have. Then What to check: our own rules of thumb
+ * (lib/training/model `trainingGaps`), always shown, no AI.
  */
 
-import { AlertTriangle } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { TickBox } from "@/components/ink/tick-box";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
-import type { FourC, TrainingPlan } from "@/lib/stores/workspace-types";
+import { BREAK_CUP } from "@/lib/ink/drawings/options/training-planner";
+import type { TrainingPlan } from "@/lib/stores/workspace-types";
 import {
   durationWords,
   moduleMinutes,
@@ -19,15 +22,8 @@ import {
   schedule,
   trainingGaps,
 } from "@/lib/training/model";
-import { cn } from "@/lib/utils";
-
-/** Each part's shade in the bar (own-colour tints, /20 at most). */
-const PART_SHADE: Record<FourC, string> = {
-  connections: "bg-info/20",
-  concepts: "bg-accent/20",
-  practice: "bg-success/20",
-  conclusions: "bg-warning/20",
-};
+import { timedParts } from "./plan-line";
+import { PartsBlock, PartsKey, PlanStrip } from "./plan-strip";
 
 export function Timeline({ plan }: { plan: TrainingPlan }) {
   const totals = planTotals(plan);
@@ -35,8 +31,15 @@ export function Timeline({ plan }: { plan: TrainingPlan }) {
   if (plan.modules.length === 0) {
     return <p className="text-sm text-sub">Add a module to see the timeline.</p>;
   }
+  const longest = Math.max(...plan.modules.map(moduleMinutes));
   return (
-    <div className="space-y-3">
+    <div className="space-y-4 @container">
+      {longest > 0 && (
+        <div className="break-inside-avoid space-y-4">
+          <PartsKey />
+          <PlanStrip plan={plan} className="hidden @lg:block" />
+        </div>
+      )}
       <ol className="space-y-3" aria-label="Timeline">
         {plan.modules.map((m, i) => {
           const at = times.get(m.id);
@@ -53,24 +56,17 @@ export function Timeline({ plan }: { plan: TrainingPlan }) {
                 </span>
               </p>
               {total > 0 && (
-                <div
-                  aria-hidden="true"
-                  className="flex h-3 w-full overflow-hidden rounded-full border border-border"
-                >
-                  {m.parts.map((p) =>
-                    p.minutes > 0 ? (
-                      <span
-                        key={p.c}
-                        className={cn("h-full basis-0", PART_SHADE[p.c])}
-                        style={{ flexGrow: p.minutes }}
-                      />
-                    ) : null
-                  )}
+                // As long as its minutes, against the longest module.
+                <div className="@lg:hidden" style={{ width: `${(total / longest) * 100}%` }}>
+                  <PartsBlock parts={timedParts(m)} className="h-10" />
                 </div>
               )}
               <p className="text-xs text-sub">{partsText(m)}</p>
               {(m.breakAfter ?? 0) > 0 && i < plan.modules.length - 1 && (
-                <p className="text-xs text-sub">Then a break, {m.breakAfter} min.</p>
+                <p className="flex items-center gap-2 pt-2 text-xs text-sub">
+                  <InkArt drawing={BREAK_CUP} still rich prints className="h-8 w-8 shrink-0" />
+                  <span>Then a break, {m.breakAfter} min.</span>
+                </p>
               )}
             </li>
           );
@@ -98,7 +94,7 @@ export function WhatToCheck({ plan }: { plan: TrainingPlan }) {
     <ul className="space-y-1.5" aria-label="What to check">
       {gaps.map((g, i) => (
         <li key={`${g.kind}-${g.moduleId ?? ""}-${i}`} className="flex items-start gap-2 text-sm">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+          <TickBox state="late" className="-mt-0.5" />
           <span className="min-w-0 break-words text-text">{g.text}</span>
         </li>
       ))}

@@ -6,14 +6,22 @@ import {
   Bar,
   CartesianGrid,
   ComposedChart,
-  Legend,
   Line,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { Legend } from "@/components/charts/chart-legend";
+import {
+  asDrawn,
+  baseAxis,
+  chartLegend,
+  chartTheme,
+  valueAxis,
+} from "@/components/charts/chart-theme";
+import { columnMark, dotMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 export interface OpenRiskPoint {
@@ -36,38 +44,28 @@ export function OpenRisksChart({ data }: { data: OpenRiskPoint[] }) {
           mustn't be a tab stop. */}
       <ComposedChart
         data={data}
-        margin={{ top: 10, right: 12, left: -20, bottom: 0 }}
+        margin={{ top: 10, right: 12, left: -12, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
-        <XAxis
-          dataKey="week"
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
-          interval="preserveStartEnd"
-        />
-        <YAxis
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={false}
-          tickLine={false}
-          allowDecimals={false}
-        />
-        <Tooltip contentStyle={chartTheme.tooltipStyle} />
-        <Legend wrapperStyle={chartTheme.legendStyle} />
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="week" interval="preserveStartEnd" />
+        <YAxis {...valueAxis} allowDecimals={false} />
+        <Tooltip contentStyle={chartTheme.tooltipStyle} itemSorter={asDrawn} />
+        <Legend {...chartLegend} />
         <Bar
           {...chartMotion}
+          {...columnMark}
           dataKey="raised"
           name="Raised"
           fill={chartTheme.colors.purple}
-          radius={[3, 3, 0, 0]}
         />
         <Line
           dataKey="open"
           name="Open at week end"
           stroke={chartTheme.colors.cyan}
+          legendType="plainline"
           strokeWidth={2}
-          dot={{ fill: chartTheme.colors.cyan, r: 3 }}
+          dot={dotMark(chartTheme.colors.cyan)}
           isAnimationActive={false}
         />
       </ComposedChart>

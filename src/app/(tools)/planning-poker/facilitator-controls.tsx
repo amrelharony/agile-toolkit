@@ -13,6 +13,8 @@ import { Check, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
+import { InkArrow } from "@/components/ink/diagram";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { AMR_HIDDEN_UNTIL_REVEAL } from "@/lib/mascot/pictures/hidden-until-reveal";
@@ -241,6 +243,15 @@ export function PassScreen({
       contentClassName="flex flex-col items-center gap-3 pb-6 text-center"
     >
       <AmrStill picture={next ? AMR_PASS_IT_ON : AMR_HIDDEN_UNTIL_REVEAL} decorative />
+      {last && next && (
+        <span className="flex items-center gap-1.5" aria-hidden="true">
+          <PersonBadge name={last.name} className="h-8 w-8" />
+          <svg viewBox="0 0 44 16" className="h-4 w-11" focusable="false">
+            <InkArrow from={[3, 8]} to={[41, 8]} seed={4} width={2.2} head={8} />
+          </svg>
+          <PersonBadge name={next.name} className="h-8 w-8" />
+        </span>
+      )}
       {last && (
         <p className="flex max-w-full items-center gap-1.5 text-sm text-text">
           <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{last.name}</span>

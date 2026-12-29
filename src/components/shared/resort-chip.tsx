@@ -35,7 +35,7 @@ export function ResortChip({
       tabIndex={-1}
       role="status"
       aria-live="polite"
-      className="mb-2 flex min-h-9 items-center gap-2 rounded-sm text-xs text-sub focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring pointer-coarse:min-h-11"
+      className="mb-2 flex min-h-9 items-center gap-2 rounded-sm text-xs text-sub focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring pointer-coarse:min-h-11 print:hidden"
     >
       {isStale && (
         <>

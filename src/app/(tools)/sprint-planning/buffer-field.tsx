@@ -12,11 +12,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
-import { Shield } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useFollowedDraft } from "@/hooks/use-followed-draft";
+import { SANDBAGS } from "@/lib/ink/drawings/options/sprint-planning";
 import type { Sprint, SprintInterruptBuffer } from "@/lib/stores/workspace-types";
 import {
   BUFFER_FORM_TEXT,
@@ -33,6 +34,9 @@ import {
 } from "@/lib/sprints/interrupts";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
 import { sameStored } from "@/lib/utils/put-back";
+import { LoadBar, type LoadStory } from "./load-bar";
+
+const NONE: readonly LoadStory[] = [];
 
 const SELECT =
   "flex h-11 pointer-fine:md:h-9 w-full rounded-md border border-input bg-card px-3 text-base pointer-fine:md:text-sm text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -132,11 +136,14 @@ export function PlanningBuffer({
   };
 
   const line = bufferPlanLine(sprint, plannedPoints, targetPoints, logged);
+  const fits = storyRoom(targetPoints, sprint, logged);
   return (
     <div className="mt-4 rounded-lg border border-border bg-surface/40 p-3" data-field="buffer">
-      <p className="flex items-center gap-1.5 text-sm font-medium text-text">
-        <Shield className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-        Interrupt buffer <span className="font-normal text-sub">· {bufferLabel(sprint)}</span>
+      <p className="flex items-center gap-2.5 text-sm font-medium text-text">
+        <InkArt drawing={SANDBAGS} still className="h-10 w-10 shrink-0" />
+        <span className="min-w-0">
+          Interrupt buffer <span className="font-normal text-sub">· {bufferLabel(sprint)}</span>
+        </span>
       </p>
       <form
         noValidate
@@ -181,6 +188,10 @@ export function PlanningBuffer({
           Save the buffer
         </Button>
       </form>
+      {/* The target with the end of it that is kept. */}
+      {fits && fits.room < (targetPoints ?? 0) && (
+        <LoadBar stories={NONE} target={targetPoints} room={fits.room} small className="mt-1" />
+      )}
       <p className="mt-2 text-xs text-sub">
         {line ??
           `${BUFFER_FORM_TEXT.empty} A team that supports a live product usually keeps 10–20%.`}{" "}

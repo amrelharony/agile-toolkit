@@ -24,6 +24,7 @@ import { IMPROVE_TOOL, OBSTACLE_REFUSAL_TEXT, OBSTACLE_STATUS_LABEL } from "@/li
 import type { Validation } from "@/lib/utils/form";
 import { cn } from "@/lib/utils";
 import { FieldLabel, RequiredBlurInput } from "./fields";
+import { ObstaclePicture } from "./improve-art";
 import { short, type ItemActions } from "./use-item-actions";
 
 /** A new obstacle's draft checked: what's in the way, within its cap. */
@@ -61,28 +62,31 @@ function ObstacleRow({
         working ? "border-accent" : "border-border"
       )}
     >
-      <div className="min-w-0 space-y-1">
-        <FieldLabel htmlFor={`${rowId}-text`}>
-          Obstacle · {OBSTACLE_STATUS_LABEL[obstacle.status]}
-        </FieldLabel>
-        <RequiredBlurInput
-          id={`${rowId}-text`}
-          value={obstacle.text}
-          maxLength={TOOL_TEXT_MAX.text}
-          className={cleared ? "text-sub line-through" : undefined}
-          aria-describedby={error ? `${rowId}-error` : undefined}
-          onBlank={() => setError(OBSTACLE_REFUSAL_TEXT.blank)}
-          onCommit={(text) => {
-            setError(null);
-            actions.patchObstacle(obstacle, { text });
-          }}
-        />
-        {error && (
-          <p id={`${rowId}-error`} role="alert" className="text-xs text-danger">
-            {error}
-          </p>
-        )}
+      <div className="flex items-start gap-3">
+        <ObstaclePicture status={obstacle.status} className="mt-3" />
+        <div className="min-w-0 flex-1 space-y-1">
+          <FieldLabel htmlFor={`${rowId}-text`}>
+            Obstacle · {OBSTACLE_STATUS_LABEL[obstacle.status]}
+          </FieldLabel>
+          <RequiredBlurInput
+            id={`${rowId}-text`}
+            value={obstacle.text}
+            maxLength={TOOL_TEXT_MAX.text}
+            className={cleared ? "text-sub line-through" : undefined}
+            aria-describedby={error ? `${rowId}-error` : undefined}
+            onBlank={() => setError(OBSTACLE_REFUSAL_TEXT.blank)}
+            onCommit={(text) => {
+              setError(null);
+              actions.patchObstacle(obstacle, { text });
+            }}
+          />
+        </div>
       </div>
+      {error && (
+        <p id={`${rowId}-error`} role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-1">
         {!cleared && (
           <Button

@@ -42,6 +42,7 @@ import {
 } from "@/lib/site/feedback-disclosure";
 import type { TeamMember } from "@/lib/stores/workspace-types";
 import { findRosterMember } from "@/lib/team/names";
+import { ABOUT_ART } from "./feedback-art";
 import { SELECT_CLASS } from "./fields";
 
 /** The live room's size, the host included: past this, say to pass a phone or count slips. */
@@ -118,9 +119,14 @@ export function AskForm({ asks, roster, today, instruments, onCreate, onCancel }
             setAbout(v);
             setErrors({});
           }}
+          className="flex flex-nowrap sm:inline-flex [&>button]:flex-1 sm:[&>button]:flex-none"
           options={[
-            { value: "me", label: "Me (upward feedback)" },
-            { value: "colleague", label: "A colleague who asked (a 360)" },
+            { value: "me", label: "Me (upward feedback)", art: ABOUT_ART.me },
+            {
+              value: "colleague",
+              label: "A colleague who asked (a 360)",
+              art: ABOUT_ART.colleague,
+            },
           ]}
         />
       </div>
@@ -234,7 +240,7 @@ export function AskForm({ asks, roster, today, instruments, onCreate, onCancel }
           <summary className="cursor-pointer text-text pointer-coarse:min-h-11 pointer-coarse:py-2">
             The {inst.items.length} statements people rate
           </summary>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sub">
+          <ul className="ink-points mt-2 space-y-1 text-sub">
             {inst.items.map((item) => (
               <li key={item.id} className="break-words">
                 {item.text}

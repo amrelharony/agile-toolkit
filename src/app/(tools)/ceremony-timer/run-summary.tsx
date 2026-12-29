@@ -2,6 +2,8 @@
 
 import type { Ref } from "react";
 import { Flag } from "lucide-react";
+import { Meter } from "@/components/ink/meter";
+import { PoleFlag } from "@/components/ink/ruler";
 import { AmrStill } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
@@ -123,33 +125,39 @@ export function RunSummary({
                       {formatClock(actual)} / {formatClock(s.plannedSeconds)}
                     </span>
                   </div>
-                  <span className="block h-2 overflow-hidden rounded-full bg-sub/15">
-                    <span
-                      className="block h-full rounded-full bg-sub/40"
-                      style={{ width: `${(s.plannedSeconds / longest) * 100}%` }}
-                    />
-                  </span>
-                  <span className="block h-2 overflow-hidden rounded-full bg-sub/15">
-                    <span
-                      className={cn("block h-full rounded-full", over ? "bg-warning" : "bg-accent")}
-                      style={{ width: `${(actual / longest) * 100}%` }}
-                    />
-                  </span>
+                  {/* One tube: the flag at the plan, and what ran past it in its own part. */}
+                  <Meter
+                    value={Math.min(actual, s.plannedSeconds)}
+                    max={longest}
+                    flag={s.plannedSeconds}
+                    flagColor="var(--card)"
+                  >
+                    {over && (
+                      <div
+                        className="meter-fill bg-warning"
+                        style={{ width: `${((actual - s.plannedSeconds) / longest) * 100}%` }}
+                      />
+                    )}
+                  </Meter>
                 </li>
               );
             })}
           </ul>
           <p className="mt-3 flex flex-wrap gap-4 text-xs text-sub">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-4 rounded-full bg-sub/40" aria-hidden="true" />
+              <PoleFlag color="var(--card)" className="h-4 w-2.5" />
               Planned
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-4 rounded-full bg-accent" aria-hidden="true" />
+              <span className="meter meter-sm w-6" aria-hidden="true">
+                <span className="meter-fill w-full" />
+              </span>
               Actual
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-4 rounded-full bg-warning" aria-hidden="true" />
+              <span className="meter meter-sm w-6" aria-hidden="true">
+                <span className="meter-fill w-full bg-warning" />
+              </span>
               Over
             </span>
           </p>

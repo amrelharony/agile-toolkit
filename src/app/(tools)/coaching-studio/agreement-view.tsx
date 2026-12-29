@@ -13,6 +13,7 @@
 import { useId, useRef, useState } from "react";
 import { CalendarClock, CheckCircle2, CircleDot, Trash2, Users } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
 import { SectionItemsCard } from "@/components/sectioned/section-items-card";
 import { DayInput } from "@/components/shared/day-input";
 import { SectionCard } from "@/components/shared/section-card";
@@ -34,6 +35,7 @@ import {
   withReviewOn,
 } from "@/lib/coaching/model";
 import { COACHING_STUDIO_ACTIONS } from "@/lib/history/event-actions";
+import { AGREEMENT_SECTION_ART } from "@/lib/ink/drawings/options/coaching-studio-agreement";
 import {
   COACHING_MAX,
   type AgreementPartyRole,
@@ -45,6 +47,8 @@ import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import type { AgreementHandle } from "./coaching-handle";
+import { SignedSheet } from "./signed-sheet";
+import { StatusStops } from "./status-stops";
 
 const ROLES: readonly AgreementPartyRole[] = ["coach", "coachee", "sponsor"];
 
@@ -70,8 +74,12 @@ function Parties({ handle }: { handle: AgreementHandle }) {
     }
   };
   const present = new Set(a.parties.map((p) => p.role));
+  const signers = ROLES.flatMap((role) =>
+    a.parties.filter((p) => p.role === role && p.name?.trim())
+  );
   return (
     <SectionCard title="Who's in it" icon={Users} contentClassName="space-y-3">
+      <SignedSheet parties={signers} />
       <ul className="space-y-2" aria-label="Who's in it">
         {ROLES.filter((role) => present.has(role) || (draft && role === "sponsor")).map((role) => {
           const party = a.parties.find((p) => p.role === role);
@@ -176,12 +184,8 @@ function StatusBar({ handle }: { handle: AgreementHandle }) {
       className="flex flex-col gap-2 rounded-lg border border-border bg-surface/40 p-3 sm:flex-row sm:items-center sm:justify-between"
       data-status={a.status}
     >
-      <p className="flex min-w-0 items-start gap-1.5 text-sm text-text">
-        {a.status === "agreed" ? (
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-        ) : (
-          <CircleDot className="mt-0.5 h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
-        )}
+      <p className="flex min-w-0 flex-col gap-2 text-sm text-text">
+        <StatusStops status={a.status} />
         <span
           ref={lineRef}
           tabIndex={-1}
@@ -261,6 +265,7 @@ function Reviews({ handle, today }: { handle: AgreementHandle; today: string }) 
       contentClassName="space-y-3"
     >
       <div className="flex min-w-0 flex-wrap items-end gap-3">
+        {a.reviewOn && <CalendarLeaf date={a.reviewOn} tone={due ? "warning" : undefined} />}
         <div ref={dayBox} className="flex min-w-0 flex-col gap-1.5">
           <span aria-hidden="true" className="text-sm text-text">
             Next review
@@ -304,9 +309,9 @@ function Reviews({ handle, today }: { handle: AgreementHandle; today: string }) 
         </div>
       )}
       {a.reviews.length > 0 ? (
-        <ul aria-label="Reviews logged" className="space-y-1.5 text-sm text-text">
+        <ul aria-label="Reviews logged" className="ink-thread space-y-2 text-sm text-text">
           {[...a.reviews].reverse().map((r, i) => (
-            <li key={`${r.at}-${i}`} className="break-words">
+            <li key={`${r.at}-${i}`} className="break-words pl-7">
               <span className="font-medium">{dayLabel(localStampDay(r.at))}</span>
               {r.note ? <> · {r.note}</> : null}
             </li>
@@ -336,6 +341,7 @@ function AgreementSection({ handle, sectionId }: { handle: AgreementHandle; sect
   return (
     <SectionItemsCard<SectionItem>
       def={def}
+      art={AGREEMENT_SECTION_ART[def.id]}
       items={agreementItems(a, def.id)}
       itemMax={def.kind === "long" ? COACHING_MAX.long : COACHING_MAX.item}
       onChange={onChange}
@@ -358,7 +364,7 @@ export function AgreementView({
   const { record: a } = handle;
   const threeWay = a.parties.some((p) => p.role === "sponsor");
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 @container">
       <p className="text-sm text-sub">
         {[
           AGREEMENT_FORMAT.name,
@@ -370,11 +376,11 @@ export function AgreementView({
       </p>
       <Parties handle={handle} />
       <StatusBar handle={handle} />
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 @xl:grid-cols-2">
         {AGREEMENT_FORMAT.sections.map((def) => (
           <div
             key={`${a.id}:${def.id}`}
-            className={cn("min-w-0", def.kind === "long" && "md:col-span-2")}
+            className={cn("min-w-0", def.kind === "long" && "@xl:col-span-2")}
           >
             <AgreementSection handle={handle} sectionId={def.id} />
           </div>

@@ -12,7 +12,8 @@
 
 import { useRef } from "react";
 import dynamic from "next/dynamic";
-import { ListChecks, Loader2, Radio } from "lucide-react";
+import { ListChecks, Radio } from "lucide-react";
+import { InkSpinner } from "@/components/ink/ink-spinner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
@@ -22,7 +23,10 @@ import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
 import { RunModeChoice } from "@/components/collab/run-modes";
 import { part } from "@/components/shared/page-part";
+import { ChoicePicture } from "@/components/ink/choice-picture";
+import { ValueCard } from "@/components/stories/value-card";
 import { cn } from "@/lib/utils";
+import { DECK_ART } from "./deck-art";
 import { SCALE_LABELS, type ScaleType } from "./types";
 import type { AsyncLiveStart } from "./async/async-round-card";
 import { DEFAULT_DISPLAY_NAME } from "./example";
@@ -158,12 +162,17 @@ export function LobbyScreen({
                     onClick={() => update({ scaleType: s })}
                     aria-pressed={draft.scaleType === s}
                     className={cn(
-                      "flex-1 rounded-lg border py-2 px-3 text-sm font-medium transition-colors pointer-coarse:min-h-11",
+                      "flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg border py-2 px-3 text-sm font-medium transition-colors pointer-coarse:min-h-11",
                       draft.scaleType === s
                         ? "border-accent/60 bg-accent/10 text-accent"
                         : "border-border bg-surface-deep text-sub hover:text-text"
                     )}
                   >
+                    <ChoicePicture
+                      drawing={DECK_ART[s]}
+                      chosen={draft.scaleType === s}
+                      className="h-14 w-14"
+                    />
                     {SCALE_LABELS[s]}
                   </button>
                 ))}
@@ -187,12 +196,7 @@ export function LobbyScreen({
               )}
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {preview.map((v, i) => (
-                  <span
-                    key={`${v}-${i}`}
-                    className="rounded-md border border-border bg-surface-deep px-2 py-0.5 text-xs text-sub"
-                  >
-                    {v}
-                  </span>
+                  <ValueCard key={`${v}-${i}`} value={v} />
                 ))}
               </div>
             </div>
@@ -222,7 +226,7 @@ export function LobbyScreen({
                     "Everyone votes from their own phone or laptop, through a link or a QR code.",
                   action: liveRoomPending ? (
                     <div className="flex flex-wrap items-center gap-2" role="status">
-                      <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
+                      <InkSpinner className="h-4 w-4 text-accent" />
                       <span className="text-sm text-text">Opening the live room…</span>
                       {onCancelLive && (
                         <Button type="button" variant="ghost" size="sm" onClick={onCancelLive}>

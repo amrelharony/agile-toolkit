@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, Download } from "lucide-react";
+import { ChoicePicture } from "@/components/ink/choice-picture";
+import { Meter } from "@/components/ink/meter";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -44,6 +46,8 @@ import {
 import { carryOver, storyProgress } from "@/lib/sprints/progress";
 import { storyPoints } from "@/lib/sprints/plan";
 import { isExampleSprintId } from "@/lib/sprints/example";
+import { GOAL_FLAGS } from "@/lib/ink/drawings/options/signs";
+import { CARRY_BACKLOG, CARRY_NEXT, CARRY_STAY } from "@/lib/ink/drawings/options/sprints";
 import { AMR_SPRINT_CLOSED } from "@/lib/mascot/pictures/sprint-closed";
 import { DEFAULT_CADENCE, type CeremonyCadence } from "@/lib/sprints/cadence";
 import { sprintAfter, teamCycleDays } from "@/lib/sprints/next-sprint";
@@ -55,6 +59,8 @@ import { nextSprintName } from "./sprint-picker";
 
 /** Where a closing sprint's unfinished stories go. */
 export type CarryOverTarget = "next" | "backlog" | "later";
+
+const CARRY_ART = { next: CARRY_NEXT, backlog: CARRY_BACKLOG, later: CARRY_STAY } as const;
 
 export interface CarryOverPlan {
   target: CarryOverTarget;
@@ -230,6 +236,15 @@ function ClosedStep({
               : "; no commitment was recorded. "}
             Velocity, Release Planner and the dashboard now count it.
           </DialogDescription>
+          {sprint.pointsPlanned > 0 && (
+            // The flag is the commitment; more than that runs past it.
+            <Meter
+              value={sprint.pointsCompleted ?? 0}
+              max={Math.max(sprint.pointsPlanned, sprint.pointsCompleted ?? 0)}
+              flag={sprint.pointsPlanned}
+              className="mt-5"
+            />
+          )}
         </DialogHeader>
       </AmrBeside>
 
@@ -246,6 +261,7 @@ function ClosedStep({
                 value: met,
                 label: GOAL_OUTCOME_LABEL[met],
                 description: GOAL_OUTCOME_MEANING[met],
+                art: GOAL_FLAGS[met],
               }))}
               value={draft.met}
               onValueChange={(met) => setDraft((d) => ({ ...d, met }))}
@@ -650,6 +666,11 @@ export function CloseSprintDialog({
                           onChange={() => form.update({ carry: o.value })}
                           aria-describedby={`${id}-detail`}
                           className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                        />
+                        <ChoicePicture
+                          drawing={CARRY_ART[o.value]}
+                          chosen={checked}
+                          className="h-11 w-11"
                         />
                         <div className="min-w-0">
                           <label

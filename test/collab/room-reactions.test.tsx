@@ -95,13 +95,16 @@ describe("RoomReactions", () => {
 });
 
 describe("ReactionLayer", () => {
-  it("draws each reaction's emoji in a decorative, click-through band", () => {
+  it("draws each reaction as a sticker in a decorative, click-through band", () => {
     setReducedMotion(false);
     const { container } = render(<ReactionLayer reactions={REACTIONS} />);
     const band = container.querySelector("[data-reaction-layer]")!;
     expect(band).toHaveAttribute("aria-hidden", "true");
     expect(band).toHaveClass("pointer-events-none", "absolute", "overflow-hidden");
-    expect(band.textContent).toBe("👍😂");
+    // Drawn stickers, not the device's own emoji.
+    const stickers = Array.from(band.querySelectorAll("[data-reaction] [data-sticker]"));
+    expect(stickers.map((s) => s.getAttribute("data-sticker"))).toEqual(["thumbs-up", "laughing"]);
+    expect(band.textContent).toBe("");
     const first = band.querySelector("[data-reaction]") as HTMLElement;
     expect(first.style.left).toBe("25%");
   });

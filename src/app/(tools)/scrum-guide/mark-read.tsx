@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Circle } from "lucide-react";
+import { StepMark } from "@/components/ink/ink-circle";
 import { Button } from "@/components/ui/button";
 import type { GuideSectionId } from "@/lib/scrum-guide/ids";
 import { cn } from "@/lib/utils";
@@ -22,9 +22,9 @@ export function MarkRead({ id, title }: { id: GuideSectionId; title: string }) {
       aria-pressed={read}
       aria-label={`Mark this part read: ${title}`}
       onClick={() => setPartRead(id, !read)}
-      className={cn("gap-1", read ? "font-semibold text-success" : "text-sub")}
+      className={cn("gap-1.5 [&_svg]:size-5", read ? "font-semibold text-success" : "text-sub")}
     >
-      {read ? <Check aria-hidden="true" /> : <Circle aria-hidden="true" />}
+      <StepMark state={read ? "done" : "next"} decorative className="h-5 w-5" />
       Mark this part read
     </Button>
   );

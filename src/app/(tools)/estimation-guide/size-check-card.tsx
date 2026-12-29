@@ -19,11 +19,25 @@ import {
   type SizeRow,
 } from "@/lib/estimation/size-check";
 import type { Story } from "@/lib/stores/workspace-types";
+import { DaysTube } from "./guide-art";
 
 export function SizeCheckCard({ stories }: { stories: readonly Story[] }) {
   const check = useMemo(() => sizeCheck(sizedTimes(stories)), [stories]);
   const verdict = sizeVerdict(check);
   const longest = Math.max(1, ...check.sizes.map((s) => s.maxDays));
+  const stuck = new Set(check.blurred.map((b) => b.bigger.points));
+  const tube = (s: SizeRow, className: string) => (
+    <DaysTube
+      key={s.points}
+      className={className}
+      points={s.points}
+      shortest={s.minDays}
+      typical={s.medianDays}
+      longest={s.maxDays}
+      scale={longest}
+      stuck={stuck.has(s.points)}
+    />
+  );
 
   return (
     <SectionCard title="Do your sizes hold?" icon={Ruler} className="mt-6">
@@ -44,7 +58,7 @@ export function SizeCheckCard({ stories }: { stories: readonly Story[] }) {
           </p>
         )}
         {check.sizes.length > 0 && (
-          <>
+          <div className="space-y-3 @container">
             <table className="w-full text-sm">
               <caption className="sr-only">
                 Days from start to done for finished stories, by points
@@ -60,7 +74,7 @@ export function SizeCheckCard({ stories }: { stories: readonly Story[] }) {
                   <th scope="col" className="py-1.5 pr-3 font-medium">
                     Typical days
                   </th>
-                  <th scope="col" className="py-1.5 font-medium sm:w-1/2">
+                  <th scope="col" className="py-1.5 font-medium @[34rem]:w-1/2">
                     Shortest to longest
                   </th>
                 </tr>
@@ -74,12 +88,21 @@ export function SizeCheckCard({ stories }: { stories: readonly Story[] }) {
                     <td className="py-2 pr-3 font-data text-text">{s.n}</td>
                     <td className="py-2 pr-3 font-data text-text">{s.medianDays}</td>
                     <td className="py-2">
-                      <Span size={s} longest={longest} />
+                      <div className="flex items-center gap-3">
+                        <span className="w-16 shrink-0 font-data text-text">
+                          {s.minDays === s.maxDays ? s.minDays : `${s.minDays} to ${s.maxDays}`}
+                        </span>
+                        {tube(s, "hidden flex-1 @[34rem]:block")}
+                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            {/* No room for the tubes in a narrow table: they stand under it, as wide as it is. */}
+            <div className="@[34rem]:hidden" aria-hidden="true">
+              {check.sizes.map((s) => tube(s, "block"))}
+            </div>
             <p className="text-xs text-sub">
               The latest {SIZE_CHECK_LIMIT} finished stories at most, counted from start to done
               with both days included, waiting time too. Use it to talk about sizes, not to judge
@@ -88,34 +111,9 @@ export function SizeCheckCard({ stories }: { stories: readonly Story[] }) {
                 See each story in Cycle Time
               </Link>
             </p>
-          </>
+          </div>
         )}
       </div>
     </SectionCard>
-  );
-}
-
-/** "2 to 9", with a bar from the shortest to the longest and a mark at the typical one. */
-function Span({ size, longest }: { size: SizeRow; longest: number }) {
-  const at = (d: number) => `${(d / longest) * 100}%`;
-  return (
-    <div className="flex items-center gap-3">
-      <span className="w-16 shrink-0 font-data text-text">
-        {size.minDays === size.maxDays ? size.minDays : `${size.minDays} to ${size.maxDays}`}
-      </span>
-      <span
-        aria-hidden="true"
-        className="relative mr-1.5 hidden h-2 min-w-0 flex-1 rounded-full bg-surface-deep sm:block"
-      >
-        <span
-          className="absolute inset-y-0 min-w-1 rounded-full bg-accent/40"
-          style={{ left: at(size.minDays), width: at(size.maxDays - size.minDays) }}
-        />
-        <span
-          className="absolute top-1/2 h-3 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-sm bg-accent"
-          style={{ left: at(size.medianDays) }}
-        />
-      </span>
-    </div>
   );
 }

@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Check, CircleSlash, Pencil, RotateCcw, Send, Trash2 } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { personPaint } from "@/components/ink/person-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +20,8 @@ import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PersonPicker } from "@/components/team/person-picker";
 import { cn } from "@/lib/utils";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
+import { nib } from "@/lib/ink/draft";
+import { carIn } from "@/lib/ink/drawings/options/parking-lot";
 import { TOOL_TEXT_MAX, type HandoffLink, type ParkingLotItem } from "@/lib/stores/workspace-types";
 import {
   PARKING_ROUTES,
@@ -39,12 +43,43 @@ export const ROUTE_MENU_LABEL: Readonly<Record<ParkingRoute, string>> = {
   "retro-action": "Retro action",
 };
 
-const STATUS_TONE: Record<ParkingLotItem["status"], string> = {
-  open: "border-accent/40 text-text",
-  discussed: "border-border text-sub",
-  sent: "border-success/40 text-success",
-  dropped: "border-border text-sub",
+/** The stamp a decided point carries; an open one keeps a plain badge. */
+const STAMP: Record<Exclude<ParkingLotItem["status"], "open">, string> = {
+  discussed: "text-text",
+  sent: "text-success",
+  dropped: "text-sub",
 };
+
+/** One slanted line of the car park, along the top of its bay. */
+const BAY_LINE = nib("M5 20Q40 12 83 3", 2, 4);
+
+/** An open point's place in the car park: a bay, and a car in the paint of whoever raised it. */
+function Bay({ raisedBy }: { raisedBy?: string }) {
+  return (
+    <span
+      className="pointer-events-none relative block sm:row-span-2 print:hidden"
+      aria-hidden="true"
+    >
+      <svg
+        viewBox="0 0 88 22"
+        className="absolute inset-x-0 top-2 h-auto w-full text-sub"
+        focusable="false"
+        data-bay=""
+      >
+        <path className="ink-fill-sub" d={BAY_LINE} />
+      </svg>
+      <span className="absolute left-1/2 top-5 block h-12 w-12 -translate-x-1/2 -rotate-12 sm:top-6 sm:h-14 sm:w-14">
+        {/* Nobody named: a car without paint. */}
+        <InkArt
+          drawing={carIn(raisedBy ? personPaint(raisedBy) : "paper")}
+          still
+          rich
+          className="h-full w-full"
+        />
+      </span>
+    </span>
+  );
+}
 
 /** A point's words, short enough for a button's name. */
 export function shortText(text: string, max = 40): string {
@@ -266,6 +301,7 @@ export function ParkingRow({
   const name = shortText(item.text);
   // A sent point whose every item was removed there is decided by nothing:
   // it can be dropped or opened again, as Amr's set_status allows.
+  const parked = item.status === "open" && !editing;
   const sentGone = item.status === "sent" && !hasLiveSend(item);
   const meta = [
     item.meeting,
@@ -273,7 +309,18 @@ export function ParkingRow({
     parkedWhen(item, now),
   ].filter(Boolean);
   return (
-    <li id={`parking-${item.id}`} className="rounded-lg border border-border bg-card p-3">
+    <li
+      id={`parking-${item.id}`}
+      className={cn(
+        item.status === "open"
+          ? // The lines between bays run on under the words.
+            "border-t border-border p-3 first:border-t-0"
+          : "rounded-lg border border-border bg-card p-3",
+        parked &&
+          "grid min-h-28 grid-cols-[4rem_minmax(0,1fr)] gap-x-3 py-0 pl-0 pr-3 sm:grid-cols-[5.5rem_minmax(0,1fr)] sm:gap-x-4 print:block print:min-h-0 print:p-3"
+      )}
+    >
+      {parked && <Bay raisedBy={item.raisedBy} />}
       {editing ? (
         <EditForm
           item={item}
@@ -283,26 +330,42 @@ export function ParkingRow({
         />
       ) : (
         <>
-          <div className="flex min-w-0 items-start justify-between gap-2">
-            <p
-              data-parking-text={item.id}
-              tabIndex={-1}
-              className={cn(
-                "min-w-0 break-words rounded-sm text-sm text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                item.status === "dropped" && "text-sub line-through"
+          {/* On a phone the buttons go under the car: a short point still leaves it its room. */}
+          <div
+            className={cn("min-w-0", parked && "min-h-20 pt-3 sm:min-h-0 print:min-h-0 print:pt-0")}
+          >
+            <div className="flex min-w-0 items-start justify-between gap-2">
+              <p
+                data-parking-text={item.id}
+                tabIndex={-1}
+                className={cn(
+                  "min-w-0 break-words rounded-sm text-sm text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  item.status === "dropped" && "text-sub line-through"
+                )}
+              >
+                {item.text}
+              </p>
+              {item.status === "open" ? (
+                <Badge variant="outline" className="shrink-0 border-accent/40 text-text">
+                  {STATUS_LABEL[item.status]}
+                </Badge>
+              ) : (
+                <span className={cn("ink-stamp -my-0.5", STAMP[item.status])}>
+                  {STATUS_LABEL[item.status]}
+                </span>
               )}
-            >
-              {item.text}
-            </p>
-            <Badge variant="outline" className={cn("shrink-0", STATUS_TONE[item.status])}>
-              {STATUS_LABEL[item.status]}
-            </Badge>
+            </div>
+            {meta.length > 0 && (
+              <p className="mt-1 break-words text-xs text-sub">{meta.join(" · ")}</p>
+            )}
+            <SentLinks links={item.sentTo} name={name} />
           </div>
-          {meta.length > 0 && (
-            <p className="mt-1 break-words text-xs text-sub">{meta.join(" · ")}</p>
-          )}
-          <SentLinks links={item.sentTo} name={name} />
-          <div className="mt-2 flex flex-wrap items-center gap-1">
+          <div
+            className={cn(
+              "mt-2 flex flex-wrap items-center gap-1",
+              parked && "col-span-2 -mr-2 self-start pb-3 pl-1 sm:col-span-1 sm:col-start-2 sm:pl-0"
+            )}
+          >
             {item.status === "open" && (
               <Button
                 type="button"

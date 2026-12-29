@@ -5,6 +5,8 @@ import Link from "@/components/motion/transition-link";
 import { Button } from "@/components/ui/button";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { AmrStill } from "@/components/shared/amr-still";
+import { HeadingIcon } from "@/components/ink/heading-icon";
+import { Tally } from "@/components/ink/tally";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { AMR_NO_TEAM } from "@/lib/mascot/pictures/no-team";
@@ -163,7 +165,7 @@ export function SquadsClient() {
       {/* Create form */}
       <div className="bg-surface border border-border rounded-lg p-4">
         <div className="flex items-center gap-2 mb-3">
-          <Plus className="w-4 h-4 text-accent" aria-hidden="true" />
+          <HeadingIcon icon={Plus} seed="New squad" />
           <h2 className="text-sm font-semibold text-text">New squad</h2>
         </div>
         {/* Disabled until hydration: text typed earlier would be lost. */}
@@ -217,6 +219,7 @@ export function SquadsClient() {
               <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-2">
                 <div className="min-w-0">
                   <h3 className="text-base font-semibold text-text break-words">{s.name}</h3>
+                  <Tally count={s.profileCount} shape="head" limit={12} className="mt-1" />
                   <p className="text-xs text-sub mt-0.5">
                     {s.profileCount} guest{s.profileCount === 1 ? "" : "s"} • created{" "}
                     {new Date(s.createdAt).toLocaleDateString()}
@@ -247,7 +250,8 @@ export function SquadsClient() {
                   </Button>
                 </div>
               </div>
-              <div className="bg-surface-deep border border-border rounded px-3 py-2 flex flex-wrap items-center gap-2">
+              {/* The code as the ticket it is: whoever holds it gets in. */}
+              <div className="ink-note px-3 py-2 flex flex-wrap items-center gap-2">
                 <code className="font-mono text-xs text-text break-all flex-1 min-w-0 basis-full sm:basis-0">
                   {s.code}
                 </code>

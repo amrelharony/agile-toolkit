@@ -1290,6 +1290,29 @@ describe("the page, with no sprint (the draft)", () => {
     expect(await screen.findByText("Enter who gave the feedback.")).toBeInTheDocument();
   });
 
+  it("badges a stakeholder with their own initials, not their job's", async () => {
+    const said = (id: string, stakeholder: string) =>
+      ({ id, stakeholder, feedback: `Said by ${id}`, category: "positive" }) as const;
+    seed({
+      sprintReviews: [
+        {
+          ...legacyDraft(),
+          feedbackItems: [
+            said("a", "Priya, Head of Payments"),
+            said("b", "Marco Rossi, Support lead"),
+            said("c", "Lena Berg"),
+          ],
+        },
+      ],
+    });
+    renderReview();
+    await screen.findByText("Checkout redesign");
+    openTab("Stakeholder Feedback");
+    for (const initials of ["P", "MR", "LB"]) {
+      expect(screen.getByText(initials)).toBeInTheDocument();
+    }
+  });
+
   it("shows the untouched starter draft as empty, and the first edit replaces it", async () => {
     seed({ sprintReviews: [{ id: SR_ID, ...LEGACY_STARTER, meetingDate: "2026-04-02" }] });
     renderReview();

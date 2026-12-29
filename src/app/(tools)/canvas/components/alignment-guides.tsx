@@ -11,10 +11,10 @@ interface AlignmentGuidesProps {
 }
 
 /**
- * Cyan guide lines extending across the canvas during drag — drawn at
+ * Accent guide lines extending across the canvas during drag — drawn at
  * the moment the dragged object's edge / center aligns with another
  * object's edge / center. The snap engine returns these in world
- * coordinates; we project to screen here so the lines stay 1 px at any
+ * coordinates; we project to screen here so the lines stay a hair wide at any
  * zoom and naturally clip to the viewport. An equal gap (`gap`) is drawn
  * as a measure across it.
  */
@@ -46,8 +46,9 @@ function AlignmentGuidesImpl({ guides, camera }: AlignmentGuidesProps) {
               x2={x}
               y2={y2}
               stroke="var(--accent)"
-              strokeWidth={1}
-              strokeDasharray="3 3"
+              strokeWidth={1.25}
+              strokeLinecap="round"
+              strokeDasharray="5 4"
             />
           );
         }
@@ -62,8 +63,9 @@ function AlignmentGuidesImpl({ guides, camera }: AlignmentGuidesProps) {
             x2={x2}
             y2={y}
             stroke="var(--accent)"
-            strokeWidth={1}
-            strokeDasharray="3 3"
+            strokeWidth={1.25}
+            strokeLinecap="round"
+            strokeDasharray="5 4"
           />
         );
       })}
@@ -86,16 +88,22 @@ function GapMeasure({ guide: g, camera }: { guide: AlignmentGuide; camera: Camer
         d={[seg(a, at, b, at), seg(a, at - 4, a, at + 4), seg(b, at - 4, b, at + 4)].join(" ")}
         fill="none"
         stroke="var(--accent)"
-        strokeWidth={1.5}
+        strokeWidth={1.75}
+        strokeLinecap="round"
       />
       <text
         x={across ? mid : at + 6}
         y={across ? at - 6 : mid + 4}
         textAnchor={across ? "middle" : "start"}
-        fontSize={11}
+        fontSize={12}
         fontWeight={600}
         fill="var(--accent)"
-        style={{ paintOrder: "stroke", stroke: "var(--wb-ground, #0b0f17)", strokeWidth: 3 }}
+        style={{
+          paintOrder: "stroke",
+          stroke: "var(--bg)",
+          strokeWidth: 4,
+          strokeLinejoin: "round",
+        }}
       >
         {g.gap}
       </text>

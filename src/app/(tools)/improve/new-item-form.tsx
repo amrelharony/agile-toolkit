@@ -10,11 +10,13 @@
 
 import { useId } from "react";
 import { Play } from "lucide-react";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { TOOL_TEXT_MAX, type ImprovementMethod } from "@/lib/stores/workspace-types";
 import { METHOD_LABEL, validateImprovementDraft, type ImprovementDraft } from "@/lib/improve/model";
+import { A3_SHEET, KATA_STAIRS } from "@/lib/ink/drawings/options/improve";
 import { cn } from "@/lib/utils";
 
 export { validateImprovementDraft };
@@ -23,6 +25,8 @@ const METHOD_HINT: Record<ImprovementMethod, string> = {
   a3: "One page: why it matters, where things stand, the cause, what you'll change and whether it worked.",
   kata: "A target a few weeks away, reached in small experiments with a short coaching talk after each.",
 };
+
+const METHOD_ART = { a3: A3_SHEET, kata: KATA_STAIRS } as const;
 
 export interface NewItemValues {
   title: string;
@@ -93,6 +97,11 @@ export function NewItemForm({
                 checked={draft.method === m}
                 onChange={() => update({ method: m })}
                 className="mt-1 h-4 w-4 shrink-0 accent-accent"
+              />
+              <ChoicePicture
+                drawing={METHOD_ART[m]}
+                chosen={draft.method === m}
+                className="mr-1 h-14 w-14"
               />
               <span className="min-w-0">
                 <span className="block font-medium text-text">{METHOD_LABEL[m]}</span>

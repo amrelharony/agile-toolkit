@@ -11,15 +11,17 @@ import {
 } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
-import { LayoutTemplate, FileInput, Sparkles } from "lucide-react";
+import { LayoutTemplate, FileInput } from "lucide-react";
 import { hydrateWorkspace, useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { generateCanvasPrompts } from "@/lib/ai-prompts/canvas";
 import { boardInsights, boardInsightsCross } from "@/lib/analytics/board-insights";
+import { BOARD_START } from "@/lib/ink/drawings/options/canvas-tools";
 import { clusterObjects } from "@/lib/whiteboard/cluster-bridge";
 import { resolveShareToken } from "@/lib/whiteboard/share-link";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
@@ -32,6 +34,7 @@ import type { WhiteboardCard, WhiteboardObject } from "@/lib/stores/workspace-ty
 import { useCanvasStore } from "./use-canvas-store";
 import { WhiteboardCanvas } from "./components/whiteboard-canvas";
 import { ToolbarLeft } from "./components/toolbar-left";
+import { BOARD_PAPER, DOCK_CORNERS } from "./components/bar-parts";
 import { BoardBar } from "./components/board-bar";
 import { PRESENT_BUTTON_ATTR, SessionBar } from "./components/session-bar";
 import { ViewMenu } from "./components/view-menu";
@@ -45,6 +48,7 @@ import { FramePager } from "./components/frame-pager";
 import { TemplateGallery } from "./components/template-gallery";
 import { ImportModal } from "./components/import-modal";
 import { FindBar } from "./components/find-bar";
+import { KeyCap } from "./components/key-cap";
 import { ShareModal } from "./components/share-modal";
 import { ActivityStream } from "./components/activity-stream";
 import { CommentsPanel } from "./components/comments-panel";
@@ -100,8 +104,8 @@ export const BOARD_COMPACT_ATTR = "data-board-compact";
 /**
  * The empty-board card keeps clear of the bars over the board: the top row
  * (ends by 66 px), the bottom one, and, on a short tablet, the tool rail
- * (ends 66 px in). It loses its decorative icon on a touch screen, and some
- * padding on short (landscape) ones.
+ * (ends 66 px in). On a short (landscape) touch screen it loses its picture
+ * and some padding.
  *
  * A compact board has neither rail nor view bar: the card centres between
  * its top bar (8 px in, 44 px tall) and its bottom row (the dock and the
@@ -831,23 +835,25 @@ export function CanvasClient() {
               )}
             >
               <div
-                className="text-center w-[min(360px,calc(100%-2rem))] px-5 py-5 rounded-xl bg-surface/90 border border-border backdrop-blur-md shadow-xl pointer-coarse:w-[min(420px,calc(100%-2rem))] pointer-coarse:[@media(max-height:480px)]:py-3"
+                className={cn(
+                  "text-center w-[min(360px,calc(100%-2rem))] px-5 pb-5 pt-4 pointer-coarse:w-[min(420px,calc(100%-2rem))] pointer-coarse:[@media(max-height:480px)]:py-3",
+                  DOCK_CORNERS,
+                  BOARD_PAPER
+                )}
                 data-canvas-export-ignore="true"
               >
-                <Sparkles
-                  className="w-7 h-7 text-accent mx-auto mb-2 opacity-70 pointer-coarse:hidden"
-                  aria-hidden="true"
+                <InkArt
+                  drawing={BOARD_START}
+                  still
+                  rich
+                  className="mx-auto mb-1 h-24 w-24 pointer-coarse:[@media(max-height:639px)]:hidden"
                 />
                 <h3 className="text-sm font-semibold text-text mb-1">Start your board</h3>
                 <p className="text-xs text-sub mb-3">
                   Pick a template or import
                   <span className="pointer-coarse:hidden">
                     {" "}
-                    — or press{" "}
-                    <kbd className="font-mono text-xs bg-surface-deep border border-border rounded px-1 py-0.5">
-                      N
-                    </kbd>{" "}
-                    for a sticky.
+                    — or press <KeyCap>N</KeyCap> for a sticky.
                   </span>
                   {/* No N key on a touch screen. */}
                   <span className="hidden pointer-coarse:inline">

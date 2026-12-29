@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PersonPicker } from "@/components/team/person-picker";
@@ -22,6 +23,7 @@ import {
   type ConsentField,
   type ConsentValues,
 } from "./form";
+import { SignMark } from "./marks";
 
 type VoteChoice = CharterConsentVote | "none";
 
@@ -63,8 +65,10 @@ function ConsentRow({
   return (
     <li className="space-y-1.5 py-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span className="min-w-0 flex-1 basis-28 text-sm text-text [overflow-wrap:anywhere]">
-          {name}
+        <span className="flex min-w-0 flex-1 basis-44 items-center gap-2 text-sm text-text">
+          <PersonBadge name={name} className="h-7 w-7" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+          <SignMark vote={entry?.vote} className="ml-auto h-6 w-[35px]" />
         </span>
         <ToggleGroup
           label={`${name}'s answer to “${ruleText}”`}

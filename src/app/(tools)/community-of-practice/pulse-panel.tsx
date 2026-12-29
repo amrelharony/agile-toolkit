@@ -39,6 +39,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import type { CommunityHandle, PulseSave } from "./handle";
+import { PulseTrack } from "./pulse-track";
 
 const PulseRoom = dynamic(
   part(() => import("./pulse-room").then((m) => m.PulseRoom)),
@@ -82,7 +83,7 @@ function PastPulse({
   const lines = pulseLines(pulse);
   const moves = earlier ? pulseMoves(earlier, pulse, members) : null;
   return (
-    <li className="space-y-2 p-3">
+    <li className="space-y-2 p-3 @container">
       <div className="flex flex-wrap items-center gap-2">
         <h4 className="min-w-0 flex-1 text-sm font-semibold text-text">{pulseLabel(pulse)}</h4>
         <IconButton
@@ -91,12 +92,20 @@ function PastPulse({
           onClick={onDelete}
         />
       </div>
-      <ul className="space-y-1">
+      <ul className="space-y-4 @lg:space-y-2">
         {lines.map((q) => {
           const move = moves?.find((m) => m.id === q.id);
           return (
-            <li key={q.id} className="flex flex-wrap gap-x-2 text-sm">
-              <span className="min-w-0 flex-1 basis-56 text-text">{q.text}</span>
+            <li
+              key={q.id}
+              className="grid items-center gap-x-3 gap-y-0.5 text-sm @lg:grid-cols-[minmax(0,1fr)_8rem_minmax(0,11rem)]"
+            >
+              <span className="min-w-0 text-text">{q.text}</span>
+              <PulseTrack
+                mean={q.mean}
+                before={move?.from}
+                className="-mx-2 max-w-60 @lg:-top-1.5 @lg:relative @lg:mx-0 @lg:max-w-none"
+              />
               <span className="text-sub">
                 {q.mean === null
                   ? `Held back: fewer than ${PULSE_MIN_N} answers`

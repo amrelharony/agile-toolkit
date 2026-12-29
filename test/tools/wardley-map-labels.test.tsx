@@ -60,7 +60,7 @@ describe("Wardley Map labels at the same spot", () => {
     // The dots stay where the coordinates put them.
     expect([b.cx, b.cy]).toEqual([a.cx, a.cy]);
     // The first keeps its place; the others take free lines a line apart.
-    expect([a.x, a.y]).toEqual([a.cx + 8, a.cy + 3]);
+    expect([a.x, a.y]).toEqual([a.cx + 11, a.cy + 4]);
     const ys = [a.y, b.y, c.y].sort((p, q) => p - q);
     expect(ys[1] - ys[0]).toBeGreaterThanOrEqual(LABEL_LINE - 3);
     expect(ys[2] - ys[1]).toBeGreaterThanOrEqual(LABEL_LINE - 3);
@@ -69,7 +69,7 @@ describe("Wardley Map labels at the same spot", () => {
   it("leaves a label with room where it was, and the stored coordinates as they were", () => {
     render(<WardleyMapClient />);
     const d = labelOf("Power");
-    expect([d.x, d.y]).toEqual([d.cx + 8, d.cy + 3]);
+    expect([d.x, d.y]).toEqual([d.cx + 11, d.cy + 4]);
     const stored = useWorkspaceStore.getState().wardleyMaps?.[0].components;
     expect(stored).toEqual(COMPONENTS);
     // Both stay in the list.
@@ -78,19 +78,19 @@ describe("Wardley Map labels at the same spot", () => {
 });
 
 /**
- * Widths of names at the map's font and size (10), measured in Chromium
- * (getBBox): jsdom has no layout, and the map is 376 wide.
+ * Widths of names at the map's font and size (12), measured in Chromium
+ * (getBBox): jsdom has no layout, and this map is 376 wide.
  */
 const WIDTH: Record<string, number> = {
-  Electricity: 47.5,
-  "Cloud hosting": 65.7,
-  "Card payments": 71.7,
-  "Database hosting": 82.6,
-  "Payment gateway": 84.6,
-  Power: 30.2,
-  "Data centre": 55.2,
-  WWWWWWWWWW: 101.4,
-  "بوابة الدفع": 42.8,
+  Electricity: 57.4,
+  "Cloud hosting": 79.6,
+  "Card payments": 87.6,
+  "Database hosting": 100.2,
+  "Payment gateway": 102,
+  Power: 36.5,
+  "Data centre": 66.4,
+  WWWWWWWWWW: 122.9,
+  "بوابة الدفع": 42.2,
 };
 const MAP_W = 376;
 const MAP_H = 298;
@@ -98,7 +98,7 @@ const MAP_H = 298;
 const drawn = (name: string, spot: { x: number; y: number; anchor?: "end" }) => {
   const w = WIDTH[name];
   const x0 = spot.anchor === "end" ? spot.x - w : spot.x;
-  return { x0, x1: x0 + w, y0: spot.y - 8, y1: spot.y + 3 };
+  return { x0, x1: x0 + w, y0: spot.y - 10, y1: spot.y + 4 };
 };
 
 describe("names on the Commodity side (137)", () => {
@@ -113,12 +113,12 @@ describe("names on the Commodity side (137)", () => {
       expect(box.x0, `${name} at ${cx}`).toBeGreaterThanOrEqual(0);
       expect(box.x1, `${name} at ${cx}`).toBeLessThanOrEqual(MAP_W);
       // Beside its dot, on its line.
-      expect(spot.y).toBe(103);
-      expect([cx + 8, cx - 8]).toContain(spot.x);
+      expect(spot.y).toBe(104);
+      expect([cx + 11, cx - 11]).toContain(spot.x);
     }
     // A name that fits on the right stays there.
-    const fits = labelSpots([{ id: "a", name: "Payment gateway", cx: 276, cy: 66 }], MAP_H, MAP_W);
-    expect(fits.get("a")).toEqual({ x: 284, y: 69 });
+    const fits = labelSpots([{ id: "a", name: "Payment gateway", cx: 240, cy: 66 }], MAP_H, MAP_W);
+    expect(fits.get("a")).toEqual({ x: 251, y: 70 });
   });
 
   it("keeps a name drawn on the left off the dots and names there, and names apart", () => {
@@ -137,7 +137,7 @@ describe("names on the Commodity side (137)", () => {
       }
       for (const dot of dots) {
         const over =
-          a.x0 < dot.cx + 5 && a.x1 > dot.cx - 5 && a.y0 < dot.cy + 5 && a.y1 > dot.cy - 5;
+          a.x0 < dot.cx + 7 && a.x1 > dot.cx - 7 && a.y0 < dot.cy + 7 && a.y1 > dot.cy - 7;
         expect(over, `${dots[i].name} over ${dot.name}'s dot`).toBe(false);
       }
     });
@@ -153,9 +153,9 @@ describe("names on the Commodity side (137)", () => {
       MAP_H,
       MAP_W
     );
-    expect(spots.get("left")).toMatchObject({ x: 108, y: 63 });
+    expect(spots.get("left")).toMatchObject({ x: 111, y: 64 });
     expect(spots.get("left")!.text).toMatch(/^A very long component name .*…$/);
-    expect(spots.get("right")).toMatchObject({ x: 322, y: 203, anchor: "end" });
+    expect(spots.get("right")).toMatchObject({ x: 319, y: 204, anchor: "end" });
     expect(spots.get("right")!.text).toMatch(/^A very long component name .*…$/);
   });
 
@@ -171,7 +171,7 @@ describe("names on the Commodity side (137)", () => {
     });
     render(<WardleyMapClient />);
     const e = labelOf("Electricity");
-    expect([e.x, e.y]).toEqual([e.cx - 8, e.cy + 3]);
+    expect([e.x, e.y]).toEqual([e.cx - 11, e.cy + 4]);
     const text = Array.from(document.querySelectorAll("svg text")).find(
       (t) => t.textContent === "Electricity"
     );
@@ -189,9 +189,9 @@ describe("labelSpots", () => {
       ],
       300
     );
-    expect(spots.get("a")).toEqual({ x: 108, y: 103 });
-    expect(spots.get("b")).toEqual({ x: 108, y: 103 + LABEL_LINE });
-    expect(spots.get("c")).toEqual({ x: 108, y: 103 - LABEL_LINE });
+    expect(spots.get("a")).toEqual({ x: 111, y: 104 });
+    expect(spots.get("b")).toEqual({ x: 111, y: 104 + LABEL_LINE });
+    expect(spots.get("c")).toEqual({ x: 111, y: 104 - LABEL_LINE });
   });
 
   it("leaves labels that don't touch alone, side by side or a line apart", () => {
@@ -203,9 +203,9 @@ describe("labelSpots", () => {
       ],
       300
     );
-    expect(spots.get("a")).toEqual({ x: 108, y: 103 });
-    expect(spots.get("b")).toEqual({ x: 208, y: 103 });
-    expect(spots.get("c")).toEqual({ x: 108, y: 103 + LABEL_LINE });
+    expect(spots.get("a")).toEqual({ x: 111, y: 104 });
+    expect(spots.get("b")).toEqual({ x: 211, y: 104 });
+    expect(spots.get("c")).toEqual({ x: 111, y: 104 + LABEL_LINE });
   });
 
   it("never moves a label level with another component's dot", () => {
@@ -217,14 +217,14 @@ describe("labelSpots", () => {
       { id: "c", name: "Gamma", cx: 100, cy: 100 + LABEL_LINE },
     ];
     const spots = labelSpots(dots, 300);
-    expect(spots.get("a")).toEqual({ x: 108, y: 103 });
-    expect(spots.get("c")).toEqual({ x: 108, y: 103 + LABEL_LINE });
-    expect(spots.get("b")).toEqual({ x: 108, y: 103 - LABEL_LINE });
+    expect(spots.get("a")).toEqual({ x: 111, y: 104 });
+    expect(spots.get("c")).toEqual({ x: 111, y: 104 + LABEL_LINE });
+    expect(spots.get("b")).toEqual({ x: 111, y: 104 - LABEL_LINE });
     // No moved label sits on another dot's line (its own label's spot).
     for (const dot of dots) {
       for (const other of dots) {
         if (other.id === dot.id || other.cy === dot.cy) continue;
-        expect(spots.get(dot.id)!.y).not.toBe(other.cy + 3);
+        expect(spots.get(dot.id)!.y).not.toBe(other.cy + 4);
       }
     }
   });
@@ -238,6 +238,6 @@ describe("labelSpots", () => {
       300
     );
     // Below the bottom there's no room, so the second goes up a line.
-    expect(spots.get("b")).toEqual({ x: 108, y: 299 - LABEL_LINE });
+    expect(spots.get("b")).toEqual({ x: 111, y: 300 - LABEL_LINE });
   });
 });

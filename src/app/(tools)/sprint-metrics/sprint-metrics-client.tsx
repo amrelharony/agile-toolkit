@@ -13,9 +13,14 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { SectionCard } from "@/components/shared/section-card";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { ChoicePicture } from "@/components/ink/choice-picture";
+import { Gauge } from "@/components/ink/gauge";
+import { InkArt } from "@/components/ink/ink-art";
+import { TrendArrow } from "@/components/ink/trend-arrow";
 import { part } from "@/components/shared/page-part";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
+import { SprintDays } from "@/components/sprints/sprint-days";
 import { nextSprintName } from "@/components/sprints/sprint-picker";
 import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 import { CloseSprintDialog } from "@/components/sprints/close-sprint-dialog";
@@ -29,6 +34,8 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPRINT_METRICS_ACTIONS } from "@/lib/history/event-actions";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
+import { SAY_DO_FLAGS } from "@/lib/ink/drawings/options/signs";
+import { CARRIED_ON, NOTE_TICKED, SCOPE_MOVED } from "@/lib/ink/drawings/options/sprint-metrics";
 import { AMR_SPRINT_METRICS } from "@/lib/mascot/pictures/sprint-metrics";
 import { SAY_DO_GRADE_LABEL } from "@/lib/sprints/metrics";
 import { points, sprintDayLine, sprintNudges } from "@/lib/sprints/hub-view";
@@ -89,6 +96,14 @@ const NO_IDS: string[] = [];
 export const CHECKED_SPRINTS_KEY = "agile-toolkit:sprint-metrics:checked";
 const CHECKED_CAP = 200;
 
+/** The say/do grades as the dial shows them, at the limits in lib/sprints/metrics. */
+const SAY_DO_BANDS = [
+  { to: 70, color: "var(--danger)" },
+  { to: 90, color: "var(--warning)" },
+  { to: 110, color: "var(--success)" },
+  { to: 150, color: "var(--info)" },
+];
+
 const isOpen = (s: Sprint) => s.status === "planned" || s.status === "active";
 
 /**
@@ -97,7 +112,10 @@ const isOpen = (s: Sprint) => s.status === "planned" || s.status === "active";
  * split everyday words ("Personali-sation").
  */
 const NAME_CLASS =
-  "inline-block max-w-full break-words font-medium text-text md:max-w-[8rem] lg:max-w-[16rem]";
+  "inline-block min-w-16 max-w-full break-words font-medium text-text md:max-w-[8rem] lg:max-w-[16rem]";
+
+/** One of the averages under the table: its picture, then its words. */
+const FIGURE_CLASS = "mt-1 flex items-center gap-3 text-text print:!block print:[&>svg]:hidden";
 
 /** The trend table; in the example preview the names are plain text (its sprints aren't the team's). */
 const columnsFor = (preview: boolean): DataTableColumn<SprintTrendRow>[] => [
@@ -124,7 +142,14 @@ const columnsFor = (preview: boolean): DataTableColumn<SprintTrendRow>[] => [
     key: "sayDo",
     header: "Say/do",
     cell: (r) =>
-      r.sayDo ? `${r.sayDo.pct}% · ${SAY_DO_GRADE_LABEL[r.sayDo.grade]}` : "No commitment",
+      r.sayDo ? (
+        <span className="inline-flex items-center gap-1.5">
+          <InkArt drawing={SAY_DO_FLAGS[r.sayDo.grade]} still className="h-6 w-6 shrink-0" />
+          <span>{`${r.sayDo.pct}% · ${SAY_DO_GRADE_LABEL[r.sayDo.grade]}`}</span>
+        </span>
+      ) : (
+        "No commitment"
+      ),
     sortValue: (r) => r.sayDo?.pct,
   },
   {
@@ -420,6 +445,7 @@ export function SprintMetricsClient() {
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           )}
+          <SprintDays sprint={running} today={today} className="basis-full" />
         </div>
       )}
 
@@ -477,50 +503,71 @@ export function SprintMetricsClient() {
           </p>
           <DataTable columns={columns} rows={summary.rows} rowKey={(r) => r.sprint.id} />
           {charts && (
-            <dl
-              className={`mt-4 grid gap-3 border-t border-border pt-3 text-sm ${
-                followThrough ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
-              }`}
-            >
-              <div>
-                <dt className="text-xs text-sub">Say/do</dt>
-                <dd className="text-text">
-                  {summary.sayDo.meanPct === null ? "—" : `${summary.sayDo.meanPct}% on average`} ·{" "}
-                  {summary.sayDo.met} met, {summary.sayDo.close} close, {summary.sayDo.missed}{" "}
-                  missed, {summary.sayDo.over} over
-                </dd>
-              </div>
-              {followThrough && (
-                <div data-field="retro-follow-through">
-                  <dt className="text-xs text-sub">Retro follow-through</dt>
-                  <dd className="text-text">
-                    {followThroughText(followThrough)}
-                    {followThrough.retros > 0 && (
-                      <>
-                        {" · "}
-                        <Link href="/retro-actions" className="text-accent hover:underline">
-                          Retro Actions
-                        </Link>
-                      </>
-                    )}
+            <div className="@container">
+              <dl
+                className={`mt-4 grid gap-3 border-t border-border pt-3 text-sm print:break-inside-avoid ${
+                  followThrough ? "@md:grid-cols-2 @[52rem]:grid-cols-4" : "@xl:grid-cols-3"
+                }`}
+              >
+                <div>
+                  <dt className="text-xs text-sub">Say/do</dt>
+                  <dd className={FIGURE_CLASS}>
+                    <Gauge
+                      value={summary.sayDo.meanPct}
+                      max={150}
+                      bands={SAY_DO_BANDS}
+                      className="h-11"
+                    />
+                    <span className="min-w-0">
+                      {summary.sayDo.meanPct === null
+                        ? "—"
+                        : `${summary.sayDo.meanPct}% on average`}{" "}
+                      · {summary.sayDo.met} met, {summary.sayDo.close} close, {summary.sayDo.missed}{" "}
+                      missed, {summary.sayDo.over} over
+                    </span>
                   </dd>
                 </div>
-              )}
-              <div>
-                <dt className="text-xs text-sub">Carry-over</dt>
-                <dd className="text-text">
-                  {carryOverMeanText(summary.carryOver) ?? "Not enough sprints say yet"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-sub">Scope churn</dt>
-                <dd className="text-text">
-                  {summary.churn.meanPct === null
-                    ? "Not enough sprints record it yet"
-                    : `${summary.churn.meanPct}% of the commitment`}
-                </dd>
-              </div>
-            </dl>
+                {followThrough && (
+                  <div data-field="retro-follow-through">
+                    <dt className="text-xs text-sub">Retro follow-through</dt>
+                    <dd className={FIGURE_CLASS}>
+                      <ChoicePicture drawing={NOTE_TICKED} className="h-11 w-11" />
+                      <span className="min-w-0">
+                        {followThroughText(followThrough)}
+                        {followThrough.retros > 0 && (
+                          <>
+                            {" · "}
+                            <Link href="/retro-actions" className="text-accent hover:underline">
+                              Retro Actions
+                            </Link>
+                          </>
+                        )}
+                      </span>
+                    </dd>
+                  </div>
+                )}
+                <div>
+                  <dt className="text-xs text-sub">Carry-over</dt>
+                  <dd className={FIGURE_CLASS}>
+                    <ChoicePicture drawing={CARRIED_ON} className="h-11 w-11" />
+                    <span className="min-w-0">
+                      {carryOverMeanText(summary.carryOver) ?? "Not enough sprints say yet"}
+                    </span>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-sub">Scope churn</dt>
+                  <dd className={FIGURE_CLASS}>
+                    <ChoicePicture drawing={SCOPE_MOVED} className="h-11 w-11" />
+                    <span className="min-w-0">
+                      {summary.churn.meanPct === null
+                        ? "Not enough sprints record it yet"
+                        : `${summary.churn.meanPct}% of the commitment`}
+                    </span>
+                  </dd>
+                </div>
+              </dl>
+            </div>
           )}
         </SectionCard>
       )}
@@ -529,6 +576,7 @@ export function SprintMetricsClient() {
         <AdvancedAnalysis summary="Advanced analysis: is it drifting?">
           {tests.sayDo ? (
             <p className="text-sm text-text">
+              <TrendArrow trend={tests.sayDo.significant ? tests.sayDo.trend : "none"} />
               Say/do:{" "}
               {tests.sayDo.significant
                 ? `trending ${tests.sayDo.trend} (Mann-Kendall, ${pText(tests.sayDo.pValue)}).`
@@ -545,6 +593,7 @@ export function SprintMetricsClient() {
           )}
           {tests.churn ? (
             <p className="text-sm text-text">
+              <TrendArrow trend={tests.churn.significant ? tests.churn.trend : "none"} />
               Scope churn:{" "}
               {tests.churn.significant
                 ? `trending ${tests.churn.trend} (Mann-Kendall, ${pText(tests.churn.pValue)}).`

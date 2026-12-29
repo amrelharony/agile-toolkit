@@ -30,12 +30,15 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Check, Eye, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { InkArt } from "@/components/ink/ink-art";
+import { Tally } from "@/components/ink/tally";
 import { VoteAnswerForm } from "@/components/collab/vote-room/vote-answer-form";
 import { addSheet, withheldBelow, type AssessmentCounts } from "@/lib/assessments/counts";
 import { questionnaireOf } from "@/lib/assessments/questionnaire";
 import type { AssessmentRoundDraft, AssessmentSaveMeta } from "@/lib/assessments/rounds";
 import { scoreRound } from "@/lib/assessments/score";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
+import { PHONE_PASSED_ON } from "@/lib/ink/drawings/options/assessments";
 import type { AnswerDraft } from "@/lib/realtime/vote-room/protocol";
 import type { VoteSubmitResult } from "@/lib/realtime/vote-room/use-vote-room";
 import { passDeviceNote } from "@/lib/site/assessment-disclosure";
@@ -258,9 +261,20 @@ export function PassDeviceRound(props: PassDeviceRoundProps) {
 
       {!shown ? (
         <>
-          <p ref={statusRef} tabIndex={-1} className="text-sm font-medium text-text outline-none">
-            {answeredSoFar(sheets)}
-          </p>
+          <div className="flex min-w-0 items-center gap-3">
+            <InkArt drawing={PHONE_PASSED_ON} still rich className="ink-slot h-12 w-12 shrink-0" />
+            <div className="min-w-0 space-y-1.5">
+              <p
+                ref={statusRef}
+                tabIndex={-1}
+                className="text-sm font-medium text-text outline-none"
+              >
+                {answeredSoFar(sheets)}
+              </p>
+              {/* How many have answered, and how many still have to before results can show. */}
+              <Tally shape="head" count={sheets} of={Math.max(minN, sheets)} />
+            </div>
+          </div>
           <VoteAnswerForm
             key={sheets}
             questionnaire={questionnaireOf(inst, { title })}

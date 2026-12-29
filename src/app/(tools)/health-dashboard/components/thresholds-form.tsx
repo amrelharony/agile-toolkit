@@ -28,12 +28,31 @@ import {
   limitText,
   settingsDraft,
   settingsOf,
+  checkSettings,
+  settingsInput,
   validateThresholds,
+  type HealthKpiId,
   type HealthSettings,
   type HealthWindowKey,
   type SettingsDraft,
   type ThresholdField,
 } from "@/lib/health-dashboard/settings";
+import { LimitStrip } from "./kpi-dial";
+
+/**
+ * A KPI's limits as they are typed, so the strip shows what they would do; the
+ * ones in force while a box holds something that can't be a limit.
+ */
+function typedLimits(draft: SettingsDraft, id: HealthKpiId, settings: HealthSettings) {
+  const input = settingsInput(settings);
+  const typed = (field: ThresholdField) => {
+    const text = draft[field].trim();
+    return text === "" ? undefined : Number(text);
+  };
+  input.thresholds[id] = { green: typed(`${id}.green`), amber: typed(`${id}.amber`) };
+  const checked = checkSettings(input);
+  return checked.ok ? checked.values.thresholds[id] : settings.thresholds[id];
+}
 
 const UNIT_HINT = { percent: "%", count: "items", days: "days" } as const;
 
@@ -91,12 +110,15 @@ function NumberInput({
 
 export function ThresholdsForm({
   settings,
+  values,
   custom,
   onSave,
   onReset,
   onUndoReset,
 }: {
   settings: HealthSettings;
+  /** Today's value of each KPI, for the flag over its limits. */
+  values: Record<HealthKpiId, number | null>;
   /** Whether anything differs from the defaults (Reset has something to do). */
   custom: boolean;
   onSave: (next: HealthSettings) => void;
@@ -184,12 +206,16 @@ export function ThresholdsForm({
           const d = DEFAULT_THRESHOLDS[id];
           const word = def.higherIsBetter ? "from" : "up to";
           return (
-            <fieldset key={id} className="min-w-0 rounded-lg border border-border p-3">
+            <fieldset
+              key={id}
+              className="min-w-0 rounded-lg border border-border p-3 print:break-inside-avoid"
+            >
               <legend className="px-1 text-sm font-medium text-text">{def.name}</legend>
               <p className="mb-2 text-xs text-sub">
                 {def.higherIsBetter ? "Higher is better" : "Lower is better"} ({UNIT_HINT[def.unit]}
                 ). Default: green {limitText(id, d.green)}, amber {limitText(id, d.amber)}.
               </p>
+              <LimitStrip id={id} limits={typedLimits(draft, id, settings)} value={values[id]} />
               <div className="grid grid-cols-2 gap-3">
                 <NumberInput form={form} field={`${id}.green`} label={`Green ${word}`} />
                 <NumberInput form={form} field={`${id}.amber`} label={`Amber ${word}`} />
@@ -198,9 +224,9 @@ export function ThresholdsForm({
           );
         })}
       </div>
-      <fieldset className="min-w-0 rounded-lg border border-border p-3">
+      <fieldset className="min-w-0 rounded-lg border border-border p-3 print:break-inside-avoid">
         <legend className="px-1 text-sm font-medium text-text">Windows</legend>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3">
           {(Object.keys(WINDOW_LABEL) as HealthWindowKey[]).map((key) => (
             <NumberInput
               key={key}

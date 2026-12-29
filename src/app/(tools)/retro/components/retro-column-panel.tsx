@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * One retro column: header (icon/label/count), the card list (top-level cards
+ * One retro column: header (picture/label/count), the card list (top-level cards
  * with their grouped children rendered immediately after), and the add-card
  * input. The input is always open in the Write phase; in later phases it sits
  * behind an "Add a card" button so a late idea can still land on the board.
@@ -33,9 +33,12 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { InkArt } from "@/components/ink/ink-art";
+import { columnPaper } from "@/components/retro/column-paper";
 import { useItemForm } from "@/components/shared/item-form";
 import type { RetroColumn } from "@/lib/constants/retro-formats";
 import type { HandoffLink } from "@/lib/handoffs/types";
+import type { InkDrawing } from "@/lib/ink/types";
 import type { Validation } from "@/lib/utils/form";
 import { PASTE_LINE_CAP, leftOutMessage, splitPastedLines } from "@/lib/utils/paste-lines";
 import { toast } from "@/lib/utils/toast";
@@ -44,7 +47,6 @@ import { isGrouped, withDrawnFields } from "@/lib/retro/cards";
 import type { BoardPhase, RetroCard } from "../types";
 import { sortedByVotes } from "../helpers";
 import { RetroCardItem } from "./retro-card-item";
-import { themed } from "@/lib/utils/theme-color";
 
 interface CardDraft {
   text: string;
@@ -64,6 +66,7 @@ export function validateCardText(draft: CardDraft, maxLength?: number): Validati
 
 export function RetroColumnPanel({
   column,
+  picture,
   cards,
   allCards,
   phase,
@@ -94,6 +97,8 @@ export function RetroColumnPanel({
   onTeamChange,
 }: {
   column: RetroColumn;
+  /** Its picture, on a board whose columns all have one. */
+  picture?: InkDrawing | null;
   cards: RetroCard[];
   allCards: RetroCard[];
   phase: BoardPhase;
@@ -224,27 +229,23 @@ export function RetroColumnPanel({
   }
 
   return (
-    <div className="flex flex-col min-h-0" data-retro-column="">
-      {/* Column header */}
+    <div className="flex flex-col min-h-0 print:block print:min-h-fit" data-retro-column="">
+      {/* Column header: a strip of the column's own paper, laid over the top of the column */}
       <div
-        className="flex items-center justify-between gap-2 px-3 py-2 rounded-t-lg border-t-2 border-x border-border mb-0"
-        style={{ borderTopColor: themed(column.color) }}
+        className="ink-note relative z-[1] -mx-1 flex min-h-12 items-center justify-between gap-2 px-2.5 py-1.5"
+        style={columnPaper(column.color)}
       >
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="shrink-0 text-base" aria-hidden="true">
-            {column.icon}
-          </span>
-          <span className="min-w-0 text-sm font-bold" style={{ color: themed(column.color) }}>
-            {column.label}
-          </span>
+        <div className="flex min-w-0 items-center gap-2.5">
+          {picture && <InkArt drawing={picture} still rich className="h-11 w-11 shrink-0" />}
+          <span className="min-w-0 text-sm font-bold text-text">{column.label}</span>
         </div>
-        <Badge variant="outline" className="shrink-0 text-xs bg-cardH border-border text-sub">
+        <Badge variant="outline" className="shrink-0 text-xs bg-card border-border text-sub">
           {cards.length + hiddenCount}
         </Badge>
       </div>
 
       {/* Cards */}
-      <div className="flex-1 bg-card border border-t-0 border-border rounded-b-lg p-2 space-y-2 min-h-[120px]">
+      <div className="flex-1 bg-card border border-t-0 border-border rounded-b-lg p-2 pt-3 space-y-3 min-h-[120px]">
         <AnimatePresence initial={false}>
           {displayCards
             // A card written without groupedWith is top-level too, so it is
@@ -254,7 +255,7 @@ export function RetroColumnPanel({
               // Include grouped children right after parent
               const children = displayCards.filter((c) => c.groupedWith === card.id);
               return (
-                <div key={card.id} className="space-y-1" data-card-group="">
+                <div key={card.id} className="space-y-2" data-card-group="">
                   <RetroCardItem
                     card={card}
                     allCards={boardCards}

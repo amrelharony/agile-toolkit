@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { History, RotateCcw } from "lucide-react";
+import { HeadingIcon } from "@/components/ink/heading-icon";
 import { AmrStill } from "@/components/shared/amr-still";
 import { EventDetails } from "@/components/history/event-details";
 import { useHistory } from "@/lib/history/use-history";
@@ -16,8 +17,8 @@ import { useTimeTravel } from "@/lib/stores/use-time-travel";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { toast } from "@/lib/utils/toast";
 import { cn } from "@/lib/utils";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import type { HistoryEvent } from "@/lib/history/types";
+import { byDay, dayLabel } from "./days";
 
 /**
  * Heavy body of the per-tool history drawer. Split into its own file so
@@ -39,38 +40,6 @@ function timeAgo(iso: string): string {
   if (hr < 24) return `${hr}h ago`;
   const day = Math.round(hr / 24);
   return `${day}d ago`;
-}
-
-function dayKey(iso: string): string {
-  // A single stored event can have a malformed `occurredAt` (corruption,
-  // manual storage edit, future schema migration that drops a field).
-  // Guard with isFinite first and bucket bad entries under "unknown" so
-  // they remain visible but grouped together. The day is the reader's own,
-  // as dayLabel names it: grouped by the UTC day, "Today" could show twice.
-  const d = new Date(iso);
-  if (!Number.isFinite(d.getTime())) return "unknown";
-  return todayLocalISO(d);
-}
-
-function dayLabel(iso: string): string {
-  const d = new Date(iso);
-  // Mirror dayKey's invalid-date defence so a malformed timestamp
-  // surfaces as "Unknown date" rather than literal "Invalid Date".
-  if (!Number.isFinite(d.getTime())) return "Unknown date";
-  const today = new Date();
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  const sameDay = (a: Date, b: Date) =>
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate();
-  if (sameDay(d, today)) return "Today";
-  if (sameDay(d, yesterday)) return "Yesterday";
-  return d.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: d.getFullYear() === today.getFullYear() ? undefined : "numeric",
-  });
 }
 
 /** The two things of an event worth a line under its name. */
@@ -108,18 +77,9 @@ export default function ToolHistoryDrawerContent({ toolId, onClose }: Props) {
     setRenderLimit(INITIAL_RENDER_LIMIT);
   }, [oldestId, toolId]);
 
-  const grouped = useMemo(() => {
-    const groups = new Map<string, HistoryEvent[]>();
-    // R10-deferred: cap at `renderLimit` — the rest is reachable via
-    // "Load more" which expands the limit in chunks.
-    for (const event of events.slice(0, renderLimit)) {
-      const k = dayKey(event.occurredAt);
-      const arr = groups.get(k) ?? [];
-      arr.push(event);
-      groups.set(k, arr);
-    }
-    return Array.from(groups.entries());
-  }, [events, renderLimit]);
+  // R10-deferred: cap at `renderLimit` — the rest is reachable via
+  // "Load more" which expands the limit in chunks.
+  const grouped = useMemo(() => byDay(events.slice(0, renderLimit)), [events, renderLimit]);
 
   const hasMore = events.length > renderLimit;
 
@@ -158,7 +118,7 @@ export default function ToolHistoryDrawerContent({ toolId, onClose }: Props) {
     <SheetContent side="right" className="w-full sm:max-w-md" bodyClassName="p-0">
       <SheetHeader className="p-4 sm:p-5 border-b border-border">
         <SheetTitle className="flex items-center gap-2">
-          <History className="w-4 h-4 text-accent" aria-hidden="true" />
+          <HeadingIcon icon={History} />
           Tool history
         </SheetTitle>
         <SheetDescription>
@@ -181,69 +141,82 @@ export default function ToolHistoryDrawerContent({ toolId, onClose }: Props) {
           <div className="divide-y divide-border">
             {grouped.map(([day, dayEvents]) => (
               <div key={day}>
-                <div className="sticky top-0 bg-[var(--card)]/90 backdrop-blur-sm px-4 py-1.5 text-xs font-medium text-sub uppercase tracking-wide border-b border-border">
+                <div className="sticky top-0 z-10 border-b border-border bg-[var(--card)] px-4 py-1.5 text-xs font-semibold text-text">
                   {dayLabel(dayEvents[0].occurredAt)}
                 </div>
-                {dayEvents.map((event) => {
-                  const isSelected = selected?.clientEventId === event.clientEventId;
-                  const detailsId = `history-event-${event.clientEventId}`;
-                  // The row toggle and the expanded details are siblings: the
-                  // details hold their own "Restore to here" button, and a
-                  // button can't contain another button.
-                  return (
-                    <div
-                      key={event.clientEventId}
-                      className={cn("hover:bg-accent/5 transition", isSelected && "bg-accent/5")}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setSelected(isSelected ? null : event)}
-                        aria-expanded={isSelected}
-                        aria-controls={isSelected ? detailsId : undefined}
+                <div className="ink-thread px-3 py-1 [--knot:0.85rem]">
+                  {dayEvents.map((event) => {
+                    const isSelected = selected?.clientEventId === event.clientEventId;
+                    const detailsId = `history-event-${event.clientEventId}`;
+                    // The row toggle and the expanded details are siblings: the
+                    // details hold their own "Restore to here" button, and a
+                    // button can't contain another button.
+                    return (
+                      <div
+                        key={event.clientEventId}
                         className={cn(
-                          "w-full text-left px-4 pt-2.5",
-                          isSelected ? "pb-0" : "pb-2.5"
+                          "rounded-md pl-4 transition hover:bg-accent/5",
+                          isSelected && "bg-accent/5"
                         )}
+                        // The thread's knot: a milestone's is painted in its own colour.
+                        style={
+                          event.isMilestone
+                            ? ({ "--note": "var(--pigment-warning)" } as CSSProperties)
+                            : undefined
+                        }
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-sm font-medium text-text truncate">
-                              {formatActionLabel(event.action)}
+                        <button
+                          type="button"
+                          onClick={() => setSelected(isSelected ? null : event)}
+                          aria-expanded={isSelected}
+                          aria-controls={isSelected ? detailsId : undefined}
+                          className={cn(
+                            "w-full text-left px-4 pt-2.5",
+                            isSelected ? "pb-0" : "pb-2.5"
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-sm font-medium text-text truncate">
+                                {formatActionLabel(event.action)}
+                              </span>
+                              {event.isMilestone && (
+                                <Badge variant="outline" className="text-xs px-1 py-0 h-4">
+                                  milestone
+                                </Badge>
+                              )}
+                            </div>
+                            <span className="text-xs text-sub shrink-0">
+                              {timeAgo(event.occurredAt)}
                             </span>
-                            {event.isMilestone && (
-                              <Badge variant="outline" className="text-xs px-1 py-0 h-4">
-                                milestone
-                              </Badge>
+                          </div>
+                          {summaryOf(event) && (
+                            <div className="text-xs text-sub mt-0.5 truncate">
+                              {summaryOf(event)}
+                            </div>
+                          )}
+                        </button>
+                        {isSelected && (
+                          <div id={detailsId} className="mt-2 space-y-2 px-4 pb-2.5">
+                            <EventDetails payload={event.payload} />
+                            {timeTravel.available && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => restoreToEvent(event)}
+                                disabled={!timeTravel.canUndo}
+                                className="w-full gap-1.5 text-xs"
+                              >
+                                <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                                Restore to here
+                              </Button>
                             )}
                           </div>
-                          <span className="text-xs text-sub shrink-0">
-                            {timeAgo(event.occurredAt)}
-                          </span>
-                        </div>
-                        {summaryOf(event) && (
-                          <div className="text-xs text-sub mt-0.5 truncate">{summaryOf(event)}</div>
                         )}
-                      </button>
-                      {isSelected && (
-                        <div id={detailsId} className="mt-2 space-y-2 px-4 pb-2.5">
-                          <EventDetails payload={event.payload} />
-                          {timeTravel.available && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => restoreToEvent(event)}
-                              disabled={!timeTravel.canUndo}
-                              className="w-full gap-1.5 text-xs"
-                            >
-                              <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                              Restore to here
-                            </Button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             ))}
             {hasMore && (

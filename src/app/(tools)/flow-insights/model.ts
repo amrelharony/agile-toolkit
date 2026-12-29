@@ -173,7 +173,7 @@ export const SEGMENT_LABEL: Record<SegmentKey, string> = {
 export const SEGMENT_SWATCH: Record<SegmentKey, string> = {
   feature: "bg-accent",
   defect: "bg-danger",
-  debt: "bg-warning",
+  debt: "bg-warning [.hc_&]:bg-[var(--accent2)]",
   risk: "bg-info",
   unsorted: "bg-sub",
 };

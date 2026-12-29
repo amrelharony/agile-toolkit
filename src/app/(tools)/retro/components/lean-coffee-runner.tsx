@@ -35,15 +35,23 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Coffee, Play, SkipForward, ThumbsDown, ThumbsUp, TimerReset } from "lucide-react";
+import { Coffee, Play, SkipForward, TimerReset } from "lucide-react";
+import { VoteDots } from "@/components/retro/vote-dots";
 import { Button } from "@/components/ui/button";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { ThumbSign } from "@/components/ink/hand-sign";
+import { InkArt } from "@/components/ink/ink-art";
+import { InkCircle } from "@/components/ink/ink-circle";
+import { Tally } from "@/components/ink/tally";
+import { columnPaper } from "@/components/retro/column-paper";
+import { formatPicture } from "@/components/retro/retro-formats/format-art";
 import { AmrStill } from "@/components/shared/amr-still";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { groupTopicsTask } from "@/lib/ai/tasks/retro.lite";
 import type { AiSource } from "@/lib/ai/task-types";
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import {
+  LEAN_COFFEE_COLUMNS,
   LEAN_COFFEE_EXTEND_CHOICES,
   LEAN_COFFEE_TIMEBOX_CHOICES,
   currentTopic,
@@ -64,6 +72,8 @@ import type { BoardState, RetroCard } from "../types";
 import { useLeanCoffeeSettings } from "../lean-coffee-store";
 import type { RetroThumbsHost } from "../room/use-retro-room";
 import { shownTotals, thumbsHiddenLine, thumbsVerdict } from "../room/thumbs-vote-card";
+import { CoffeeCup } from "./coffee-cup";
+import { ThumbRows } from "./thumb-rows";
 
 /** History actions the runner logs, from RETRO_ACTIONS (lib/history/event-actions.ts). */
 export const LEAN_COFFEE_LOG = {
@@ -72,6 +82,10 @@ export const LEAN_COFFEE_LOG = {
   TOPIC_DONE: RETRO_ACTIONS.TOPIC_DONE,
   TOPICS_MERGED: RETRO_ACTIONS.TOPICS_MERGED,
 } as const;
+
+/** A hand held up, big enough to count from across the table, on the button that counts it. */
+const THUMB_BUTTON =
+  "h-auto min-h-14 gap-2 px-3 py-1 text-base font-semibold tabular-nums md-fine:h-auto [&_[data-hand]]:size-11";
 
 const short = (s: string, max = 60) => {
   const t = s.replace(/\s+/g, " ").trim();
@@ -126,6 +140,7 @@ export function LeanCoffeeRunner({
   shownCards,
   onUpdate,
   timeUp,
+  timeLeft,
   thumbs,
   log,
 }: {
@@ -135,6 +150,8 @@ export function LeanCoffeeRunner({
   onUpdate: (updater: (prev: BoardState) => BoardState) => void;
   /** The board's timer ran out and hasn't been set again. */
   timeUp: boolean;
+  /** Seconds left on the board's timer, for how much coffee is left in the cup. */
+  timeLeft?: number;
   /** A live room's thumbs vote; null on one screen. */
   thumbs: RetroThumbsHost | null;
   log: (action: string, payload?: Record<string, unknown>) => void;
@@ -368,12 +385,19 @@ export function LeanCoffeeRunner({
         className="space-y-3 rounded-lg border border-border bg-card px-4 py-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="flex items-center gap-1.5 text-sm text-text">
-            <Coffee className="h-4 w-4 text-accent" aria-hidden="true" />
-            {state.phase === "write"
-              ? "Lean Coffee: everyone writes topics in To Discuss, then the team dot-votes them."
-              : "Lean Coffee: dot-vote the topics. In Discuss they're taken in vote order, one timebox each."}
-          </p>
+          <div className="flex min-w-0 items-center gap-3">
+            <InkArt
+              drawing={formatPicture(state.format)}
+              still
+              rich
+              className="h-14 w-14 shrink-0"
+            />
+            <p className="min-w-0 text-sm text-text">
+              {state.phase === "write"
+                ? "Lean Coffee: everyone writes topics in To Discuss, then the team dot-votes them."
+                : "Lean Coffee: dot-vote the topics. In Discuss they're taken in vote order, one timebox each."}
+            </p>
+          </div>
           <div ref={askRef}>
             <AiButton
               task={groupTopicsTask}
@@ -440,22 +464,26 @@ export function LeanCoffeeRunner({
   const decision = tally ? thumbsDecision(tally) : "none";
   const totalsClass =
     "rounded-sm text-sm text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  /** A slip of the paper the board's column is made of. */
+  const paper = (key: string) => {
+    const column = state.format.columns.find((c) => c.key === key);
+    return column && columnPaper(column.color);
+  };
+  const waiting = queue.filter((t) => t.id !== current?.id);
   // The room's vote as the host sees it: how many voted while it's open
   // (with Close), the totals once closed (or why there are none). Shown
   // whether it opened at time's up or early, with "Ask the room now".
   const roomPollStatus =
     thumbs && roomPoll ? (
       <div className="flex flex-wrap items-center gap-2">
+        {roomTotals && <ThumbRows keep={roomTotals.keep} move={roomTotals.move} />}
         {roomPoll.open ? (
           <p role="status" className="text-sm text-text">
             {roomPoll.voters} {roomPoll.voters === 1 ? "person has" : "people have"} voted so far.
           </p>
         ) : roomTotals ? (
           <p ref={totalsRef} role="status" tabIndex={-1} className={totalsClass}>
-            <ThumbsUp className="mr-1 inline h-4 w-4" aria-hidden="true" />
-            Keep going {roomTotals.keep} ·{" "}
-            <ThumbsDown className="mr-1 inline h-4 w-4" aria-hidden="true" />
-            Move on {roomTotals.move}{" "}
+            Keep going {roomTotals.keep} · Move on {roomTotals.move}{" "}
             <span className="text-xs text-sub">({roomPoll.voters} voted)</span>
           </p>
         ) : (
@@ -510,16 +538,32 @@ export function LeanCoffeeRunner({
       </div>
 
       {current ? (
-        <div className="space-y-2">
-          <p ref={nowRef} tabIndex={-1} className={totalsClass}>
-            <span className="font-semibold">Now:</span> {current.text}{" "}
-            <span className="text-xs text-sub">
-              · {current.votes} {current.votes === 1 ? "vote" : "votes"}
-              {extendedTimes > 0
-                ? ` · kept going ${extendedTimes === 1 ? "once" : `${extendedTimes} times`}`
-                : ""}
-            </span>
-          </p>
+        <div className="space-y-3">
+          <div className="flex items-end gap-3 sm:gap-4">
+            <CoffeeCup
+              level={timeUp ? 0 : (timeLeft ?? 0) / (settings.timeboxMin * 60)}
+              className="h-[4.5rem] w-[4.3rem] sm:h-24 sm:w-[5.75rem]"
+            />
+            <div
+              className="ink-note relative min-w-0 max-w-2xl flex-1 px-4 pb-4 pt-3"
+              style={paper(LEAN_COFFEE_COLUMNS.now)}
+            >
+              <p
+                ref={nowRef}
+                tabIndex={-1}
+                className={cn(totalsClass, "break-words text-base sm:text-lg")}
+              >
+                <span className="font-semibold">Now:</span> {current.text}{" "}
+                <span className="text-xs text-sub">
+                  · {current.votes} {current.votes === 1 ? "vote" : "votes"}
+                  {extendedTimes > 0
+                    ? ` · kept going ${extendedTimes === 1 ? "once" : `${extendedTimes} times`}`
+                    : ""}
+                </span>
+              </p>
+              <VoteDots votes={current.votes} />
+            </div>
+          </div>
           {timeUp ? (
             <div className="space-y-2 rounded-md border border-warning/60 bg-warning/10 px-3 py-2">
               <p className="text-sm font-semibold text-text">
@@ -549,22 +593,22 @@ export function LeanCoffeeRunner({
                     size="sm"
                     variant="outline"
                     ref={countRef}
-                    className="gap-1"
+                    className={THUMB_BUTTON}
                     onClick={() => setHand((h) => ({ ...h, keep: h.keep + 1 }))}
                     aria-label={`One more thumb up, ${hand.keep} so far`}
                   >
-                    <ThumbsUp className="h-4 w-4" aria-hidden="true" />
+                    <ThumbSign thumb="up" />
                     {hand.keep}
                   </Button>
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="gap-1"
+                    className={THUMB_BUTTON}
                     onClick={() => setHand((h) => ({ ...h, move: h.move + 1 }))}
                     aria-label={`One more thumb down, ${hand.move} so far`}
                   >
-                    <ThumbsDown className="h-4 w-4" aria-hidden="true" />
+                    <ThumbSign thumb="down" />
                     {hand.move}
                   </Button>
                   {(hand.keep > 0 || hand.move > 0) && (
@@ -640,13 +684,23 @@ export function LeanCoffeeRunner({
           )}
         </div>
       ) : next ? (
-        <div className="space-y-2">
-          <p className="break-words text-sm text-text">
-            <span className="font-semibold">Next:</span> {next.text}{" "}
-            <span className="text-xs text-sub">
-              · {next.votes} {next.votes === 1 ? "vote" : "votes"}
-            </span>
-          </p>
+        <div className="space-y-3">
+          <div className="flex items-end gap-3 sm:gap-4">
+            {/* A fresh cup: the topic gets a whole timebox. */}
+            <CoffeeCup level={1} className="h-[4.5rem] w-[4.3rem] sm:h-24 sm:w-[5.75rem]" />
+            <div
+              className="ink-note relative min-w-0 max-w-2xl flex-1 px-4 pb-4 pt-3"
+              style={paper(next.columnKey)}
+            >
+              <p className="break-words text-base text-text sm:text-lg">
+                <span className="font-semibold">Next:</span> {next.text}{" "}
+                <span className="text-xs text-sub">
+                  · {next.votes} {next.votes === 1 ? "vote" : "votes"}
+                </span>
+              </p>
+              <VoteDots votes={next.votes} />
+            </div>
+          </div>
           <Button
             type="button"
             className="gap-1.5"
@@ -668,27 +722,40 @@ export function LeanCoffeeRunner({
         </div>
       )}
 
-      {queue.filter((t) => t.id !== current?.id).length > 0 && (
+      {waiting.length > 0 && (
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-sub">Up next</p>
-          <ol className="mt-1 space-y-0.5 text-sm text-text">
-            {queue
-              .filter((t) => t.id !== current?.id)
-              .map((t, i) => (
-                <li key={t.id} className={cn("break-words", i > 0 && "text-sub")}>
-                  {i + 1}. {t.text}{" "}
+          <ol className="mt-1.5 grid gap-x-4 gap-y-3 pb-1 text-sm text-text sm:grid-cols-2 lg:grid-cols-3">
+            {waiting.map((t, i) => (
+              <li
+                key={t.id}
+                className="ink-note relative flex min-w-0 items-start gap-2 px-3 pb-3 pt-2"
+                style={paper(t.columnKey)}
+              >
+                <InkCircle seed={i} className="-ml-1 h-6 w-6">
+                  {i + 1}
+                  <span className="sr-only">.</span>
+                </InkCircle>
+                <span className="min-w-0 flex-1 break-words pt-0.5">
+                  {" "}
+                  {t.text}{" "}
                   <span className="text-xs text-sub">
                     · {t.votes} {t.votes === 1 ? "vote" : "votes"}
                   </span>
-                </li>
-              ))}
+                </span>
+                <VoteDots votes={t.votes} />
+              </li>
+            ))}
           </ol>
         </div>
       )}
       {done.length > 0 && (
-        <p className="text-xs text-sub">
-          Discussed: {done.length} {done.length === 1 ? "topic" : "topics"}.
-        </p>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Tally shape="slip" tone="success" count={done.length} limit={12} className="gap-1" />
+          <p className="text-xs text-sub">
+            Discussed: {done.length} {done.length === 1 ? "topic" : "topics"}.
+          </p>
+        </div>
       )}
     </section>
   );

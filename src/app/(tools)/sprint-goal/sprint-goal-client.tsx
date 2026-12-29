@@ -27,19 +27,14 @@ import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
-import {
-  ChevronRight,
-  ChevronLeft,
-  Target,
-  CheckCircle2,
-  Lightbulb,
-  BarChart3,
-} from "lucide-react";
+import { ChevronRight, ChevronLeft, Target } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { GOAL } from "@/lib/ink/drawings/options/sprint-goal";
 import { listAnd } from "@/lib/charts/chart-text";
 import { AMR_NO_GOAL } from "@/lib/mascot/pictures/no-goal";
 import { EXAMPLE_OKR_ID, buildExample, buildExampleOkr, withoutExample } from "./example";
 import { toMarkdown } from "./markdown";
-import { GOAL_LABELS, goalSmart, smartMissing, validateSmart } from "./smart";
+import { GOAL_LABELS, SMART_KEYS, goalSmart, smartMissing, validateSmart } from "./smart";
 import { GOAL_TIPS, SmartBadges } from "./smart-badges";
 import {
   DRAFT_GOAL_ID,
@@ -58,13 +53,7 @@ import {
   viewGoal,
 } from "./doc";
 import { focusSoon } from "./focus";
-import {
-  krProgressText,
-  okrMeasuredPercent,
-  okrProgressLabel,
-  resolveLinkedOkrs,
-  toggleOkrLink,
-} from "./okr-links";
+import { krProgressText, okrMeasuredPercent, resolveLinkedOkrs, toggleOkrLink } from "./okr-links";
 import { goalVerdict } from "./verdict";
 import {
   GOAL_OUTCOME_LABEL,
@@ -76,6 +65,8 @@ import {
 import { CriteriaStep } from "./criteria-step";
 import { OkrStep } from "./okr-step";
 import { OutcomeCard } from "./outcome-card";
+import { GoalSheet } from "./goal-sheet";
+import { StepOnTrail } from "./step-trail";
 import { GoalConflictBanner, GoalNextStep, GoalScope } from "./goal-scope";
 import { ProductGoalLine, useActiveProductGoal } from "@/components/product-goal/product-goal-line";
 import { objectiveNamesGoal, objectiveServingGoal } from "@/lib/product-goal/model";
@@ -95,7 +86,7 @@ const STEP_LABELS: Record<Step, string> = {
 };
 
 /**
- * What a step tab shows, under its icon, where the bar is too narrow for the
+ * What a step tab shows, under its picture, where the bar is too narrow for the
  * four full labels: a phone, and the card beside the preview at 1024 px. Each is a word of the full label, which stays the
  * tab's name (`aria-label`), so what a voice user sees is what they can say.
  */
@@ -104,13 +95,6 @@ const SHORT_STEP_LABELS: Record<Step, string> = {
   goal: "Goal",
   criteria: "Criteria",
   results: "Results",
-};
-
-const STEP_ICONS: Record<Step, React.ReactNode> = {
-  objective: <Target className="w-4 h-4" />,
-  goal: <Lightbulb className="w-4 h-4" />,
-  criteria: <CheckCircle2 className="w-4 h-4" />,
-  results: <BarChart3 className="w-4 h-4" />,
 };
 
 const TIPS = [
@@ -708,6 +692,12 @@ export function SprintGoalClient() {
 
   const goalCheck = goalSmart(cur, sprint);
   const goalMissing = smartMissing(goalCheck, GOAL_LABELS);
+  const stepsWritten = [
+    Boolean(businessObjective.trim()),
+    Boolean(sprintGoal.trim()),
+    written.length > 0,
+    linkedOkrs.length > 0 || notes.length > 0,
+  ];
   const plannedStories = sprint ? stories.filter((s) => s.sprintId === sprint.id).length : 0;
 
   // ── Transition wrapper ──────────────────────────────────────────────────
@@ -804,290 +794,220 @@ export function SprintGoalClient() {
           onClear={clearOutcome}
         />
       )}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* ── Wizard Panel ─────────────────────────────────────────── */}
-        <div className="lg:col-span-2 min-w-0">
-          <Card className="bg-card border-border p-4 sm:p-6">
-            <Tabs value={activeStep} onValueChange={(v) => setActiveStep(v as Step)}>
-              {/* The full labels need the bar to be 40rem wide, not the screen. */}
-              <div className="mb-6 @container">
-                <TabsList className="h-auto w-full bg-card border border-border">
-                  {STEPS.map((step) => (
-                    <TabsTrigger
-                      key={step}
-                      value={step}
-                      aria-label={STEP_LABELS[step]}
-                      className="flex-1 flex-col gap-0.5 px-1.5 @[40rem]:flex-row @[40rem]:gap-2 @[40rem]:px-3 data-[state=active]:bg-accent-cyan/15 data-[state=active]:text-accent data-[state=active]:shadow-none text-sub"
-                    >
-                      {STEP_ICONS[step]}
-                      <span aria-hidden="true" className="@[40rem]:hidden text-xs">
-                        {SHORT_STEP_LABELS[step]}
-                      </span>
-                      <span className="hidden @[40rem]:inline">{STEP_LABELS[step]}</span>
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </div>
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-6 @[52rem]:grid-cols-3">
+          {/* ── Wizard Panel ─────────────────────────────────────────── */}
+          <div className="min-w-0 @[52rem]:col-span-2">
+            <Card className="bg-card border-border p-4 sm:p-6">
+              <Tabs value={activeStep} onValueChange={(v) => setActiveStep(v as Step)}>
+                {/* The full labels need the bar to be 40rem wide, not the screen. */}
+                <div className="mb-6 @container">
+                  <TabsList className="h-auto w-full bg-card border border-border">
+                    {STEPS.map((step, i) => (
+                      <TabsTrigger
+                        key={step}
+                        value={step}
+                        aria-label={STEP_LABELS[step]}
+                        className="flex-1 flex-col gap-1 px-0 pb-1.5 pt-2 data-[state=active]:bg-accent-cyan/15 data-[state=active]:text-accent data-[state=active]:shadow-none text-sub"
+                      >
+                        <StepOnTrail index={i} written={stepsWritten} />
+                        <span aria-hidden="true" className="@[40rem]:hidden text-xs">
+                          {SHORT_STEP_LABELS[step]}
+                        </span>
+                        <span className="hidden @[40rem]:inline">{STEP_LABELS[step]}</span>
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </div>
 
-              {/* Step 1 - Business Objective */}
-              <TabsContent value="objective">
-                <AnimatePresence mode="wait">
-                  <motion.div key="objective" {...tabMotion}>
-                    <h2 className="text-lg font-semibold text-text mb-2">Business Objective</h2>
-                    <p className="text-sm text-sub mb-4">
-                      What high-level business objective does this sprint serve? This provides
-                      context for why the sprint work matters.
-                    </p>
-                    <ProductGoalLine goal={productGoal} className="mb-4">
-                      {productGoal && !objectiveNamesGoal(businessObjective, productGoal) && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={serveProductGoal}
-                        >
-                          Say which part of it this sprint serves
-                        </Button>
-                      )}
-                    </ProductGoalLine>
-                    {/* Disabled until hydration: text typed earlier would be lost. */}
-                    <ReadyFieldset>
-                      {/* A box per goal: words being typed never go into another sprint's. */}
-                      <BlurTextarea
+                {/* Step 1 - Business Objective */}
+                <TabsContent value="objective">
+                  <AnimatePresence mode="wait">
+                    <motion.div key="objective" {...tabMotion}>
+                      <h2 className="text-lg font-semibold text-text mb-2">Business Objective</h2>
+                      <p className="text-sm text-sub mb-4">
+                        What high-level business objective does this sprint serve? This provides
+                        context for why the sprint work matters.
+                      </p>
+                      <ProductGoalLine goal={productGoal} className="mb-4">
+                        {productGoal && !objectiveNamesGoal(businessObjective, productGoal) && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={serveProductGoal}
+                          >
+                            Say which part of it this sprint serves
+                          </Button>
+                        )}
+                      </ProductGoalLine>
+                      {/* Disabled until hydration: text typed earlier would be lost. */}
+                      <ReadyFieldset>
+                        {/* A box per goal: words being typed never go into another sprint's. */}
+                        <BlurTextarea
+                          key={cur.id}
+                          id={objectiveId}
+                          aria-label="Business objective"
+                          placeholder="e.g., Increase user retention by streamlining the onboarding experience..."
+                          value={businessObjective}
+                          onCommit={setBusinessObjective}
+                          className="min-h-[120px] bg-card border-border text-text placeholder:text-sub focus:border-accent-cyan/50 focus:ring-accent-cyan/20"
+                        />
+                      </ReadyFieldset>
+                    </motion.div>
+                  </AnimatePresence>
+                </TabsContent>
+
+                {/* Step 2 - Sprint Goal */}
+                <TabsContent value="goal">
+                  <AnimatePresence mode="wait">
+                    <motion.div key="goal" {...tabMotion}>
+                      <h2 className="text-lg font-semibold text-text mb-2">Sprint Goal</h2>
+                      <p className="text-sm text-sub mb-4">
+                        Define the specific goal for this sprint. A good sprint goal is concise,
+                        outcome-focused, and achievable.
+                        {sprint && ` Saved here, it is also ${sprint.name}'s goal.`}
+                      </p>
+                      <GoalStatementField
                         key={cur.id}
-                        id={objectiveId}
-                        aria-label="Business objective"
-                        placeholder="e.g., Increase user retention by streamlining the onboarding experience..."
-                        value={businessObjective}
-                        onCommit={setBusinessObjective}
-                        className="min-h-[120px] bg-card border-border text-text placeholder:text-sub focus:border-accent-cyan/50 focus:ring-accent-cyan/20"
+                        value={sprintGoal}
+                        onCommit={setGoalStatement}
                       />
-                    </ReadyFieldset>
-                  </motion.div>
-                </AnimatePresence>
-              </TabsContent>
+                      {sprintGoal.trim() && (
+                        <div className="mt-3">
+                          <SmartBadges result={goalCheck} tips={GOAL_TIPS} labels={GOAL_LABELS} />
+                          <p className="mt-2 text-xs text-sub">
+                            The checks read the wording and the links. Whether the goal is
+                            achievable and serves the objective is the team&apos;s call.
+                          </p>
+                        </div>
+                      )}
 
-              {/* Step 2 - Sprint Goal */}
-              <TabsContent value="goal">
-                <AnimatePresence mode="wait">
-                  <motion.div key="goal" {...tabMotion}>
-                    <h2 className="text-lg font-semibold text-text mb-2">Sprint Goal</h2>
-                    <p className="text-sm text-sub mb-4">
-                      Define the specific goal for this sprint. A good sprint goal is concise,
-                      outcome-focused, and achievable.
-                      {sprint && ` Saved here, it is also ${sprint.name}'s goal.`}
-                    </p>
-                    <GoalStatementField
-                      key={cur.id}
-                      value={sprintGoal}
-                      onCommit={setGoalStatement}
-                    />
-                    {sprintGoal.trim() && (
-                      <div className="mt-3">
-                        <SmartBadges result={goalCheck} tips={GOAL_TIPS} labels={GOAL_LABELS} />
-                        <p className="mt-2 text-xs text-sub">
-                          The checks read the wording and the links. Whether the goal is achievable
-                          and serves the objective is the team&apos;s call.
-                        </p>
+                      {/* Tips */}
+                      <div className="mt-4 p-4 rounded-lg bg-accent-cyan/5 border border-accent-cyan/15">
+                        <h3 className="text-sm font-medium text-accent mb-2 flex items-center gap-2">
+                          <InkArt drawing={GOAL} still className="h-9 w-9 shrink-0" />
+                          Tips for a Great Sprint Goal
+                        </h3>
+                        <ul className="ink-points space-y-1">
+                          {TIPS.map((tip, i) => (
+                            <li key={i} className="text-sm text-sub">
+                              {tip}
+                            </li>
+                          ))}
+                        </ul>
                       </div>
-                    )}
+                    </motion.div>
+                  </AnimatePresence>
+                </TabsContent>
 
-                    {/* Tips */}
-                    <div className="mt-4 p-4 rounded-lg bg-accent-cyan/5 border border-accent-cyan/15">
-                      <h3 className="text-sm font-medium text-accent mb-2 flex items-center gap-2">
-                        <Lightbulb className="w-4 h-4" />
-                        Tips for a Great Sprint Goal
-                      </h3>
-                      <ul className="space-y-1">
-                        {TIPS.map((tip, i) => (
-                          <li key={i} className="text-sm text-sub flex items-start gap-2">
-                            <span className="text-accent mt-0.5">-</span>
-                            {tip}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </motion.div>
-                </AnimatePresence>
-              </TabsContent>
+                {/* Step 3 - Acceptance Criteria */}
+                <TabsContent value="criteria">
+                  <AnimatePresence mode="wait">
+                    <motion.div key="criteria" {...tabMotion}>
+                      <CriteriaStep
+                        criteria={criteria}
+                        onAdd={addCriterion}
+                        onEdit={updateCriterionText}
+                        onToggleRelevant={toggleRelevant}
+                        onRemove={removeCriterion}
+                      />
+                    </motion.div>
+                  </AnimatePresence>
+                </TabsContent>
 
-              {/* Step 3 - Acceptance Criteria */}
-              <TabsContent value="criteria">
-                <AnimatePresence mode="wait">
-                  <motion.div key="criteria" {...tabMotion}>
-                    <CriteriaStep
-                      criteria={criteria}
-                      onAdd={addCriterion}
-                      onEdit={updateCriterionText}
-                      onToggleRelevant={toggleRelevant}
-                      onRemove={removeCriterion}
-                    />
-                  </motion.div>
-                </AnimatePresence>
-              </TabsContent>
+                {/* Step 4 - Key Results */}
+                <TabsContent value="results">
+                  <AnimatePresence mode="wait">
+                    <motion.div key="results" {...tabMotion}>
+                      <OkrStep
+                        key={cur.id}
+                        okrs={okrs}
+                        okrIds={cur.okrIds}
+                        notes={keyResults}
+                        onToggle={toggleOkr}
+                        onUnlink={unlinkOkrs}
+                        onEditNote={updateNote}
+                        onRemoveNote={removeNote}
+                      />
+                    </motion.div>
+                  </AnimatePresence>
+                </TabsContent>
+              </Tabs>
 
-              {/* Step 4 - Key Results */}
-              <TabsContent value="results">
-                <AnimatePresence mode="wait">
-                  <motion.div key="results" {...tabMotion}>
-                    <OkrStep
-                      key={cur.id}
-                      okrs={okrs}
-                      okrIds={cur.okrIds}
-                      notes={keyResults}
-                      onToggle={toggleOkr}
-                      onUnlink={unlinkOkrs}
-                      onEditNote={updateNote}
-                      onRemoveNote={removeNote}
-                    />
-                  </motion.div>
-                </AnimatePresence>
-              </TabsContent>
-            </Tabs>
+              {/* Navigation buttons */}
+              <div className="flex justify-between mt-6 pt-4 border-t border-border">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={goPrev}
+                  disabled={currentIndex === 0}
+                  className="gap-2 border-border bg-card text-sub hover:text-text disabled:opacity-30"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={goNext}
+                  disabled={currentIndex === STEPS.length - 1}
+                  className="gap-2 border-border bg-accent-cyan/10 text-accent hover:bg-accent-cyan/20 hover:border-accent-cyan/30 disabled:opacity-30"
+                >
+                  Next
+                  <ChevronRight className="w-4 h-4" />
+                </Button>
+              </div>
+            </Card>
+          </div>
 
-            {/* Navigation buttons */}
-            <div className="flex justify-between mt-6 pt-4 border-t border-border">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={goPrev}
-                disabled={currentIndex === 0}
-                className="gap-2 border-border bg-card text-sub hover:text-text disabled:opacity-30"
-              >
-                <ChevronLeft className="w-4 h-4" />
-                Previous
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={goNext}
-                disabled={currentIndex === STEPS.length - 1}
-                className="gap-2 border-border bg-accent-cyan/10 text-accent hover:bg-accent-cyan/20 hover:border-accent-cyan/30 disabled:opacity-30"
-              >
-                Next
-                <ChevronRight className="w-4 h-4" />
-              </Button>
-            </div>
-          </Card>
-        </div>
+          {/* ── Preview Panel ────────────────────────────────────────── */}
+          <div className="min-w-0">
+            <Card className="bg-card border-border p-4 sm:p-6 @[52rem]:sticky @[52rem]:top-6">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-semibold text-text">Preview</h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <AiPromptGenerator config={promptConfig} />
+                  <ExportButton
+                    filename="sprint-goal"
+                    clipboardText={clipboardText}
+                    jsonData={jsonData}
+                    markdown={markdown}
+                    // The preview isn't rendered while the goal is empty, so
+                    // there is no picture to export yet.
+                    targetRef={isEmpty ? undefined : previewRef}
+                  />
+                </div>
+              </div>
 
-        {/* ── Preview Panel ────────────────────────────────────────── */}
-        <div className="lg:col-span-1 min-w-0">
-          <Card className="bg-card border-border p-4 sm:p-6 lg:sticky lg:top-6">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold text-text">Preview</h2>
-              <div className="flex flex-wrap items-center gap-2">
-                <AiPromptGenerator config={promptConfig} />
-                <ExportButton
-                  filename="sprint-goal"
-                  clipboardText={clipboardText}
-                  jsonData={jsonData}
-                  markdown={markdown}
-                  // The preview isn't rendered while the goal is empty, so
-                  // there is no picture to export yet.
-                  targetRef={isEmpty ? undefined : previewRef}
+              {isEmpty ? (
+                <EmptyState
+                  picture={AMR_NO_GOAL}
+                  icon={Target}
+                  padding="md"
+                  action={<LoadExampleButton onLoad={loadExample} />}
+                >
+                  {sprint ? `No goal for ${sprint.name} yet.` : "No goal yet."} Work through the
+                  four steps, or load an example to see a finished one.
+                </EmptyState>
+              ) : (
+                <GoalSheet
+                  ref={previewRef}
+                  sprintName={sprint?.name}
+                  objective={businessObjective}
+                  goal={sprintGoal}
+                  checks={SMART_KEYS.map((key) => goalCheck[key])}
+                  missing={goalMissing}
+                  criteria={written}
+                  okrs={linkedOkrs}
+                  notes={notes}
                 />
-              </div>
-            </div>
-
-            {isEmpty ? (
-              <EmptyState
-                picture={AMR_NO_GOAL}
-                icon={Target}
-                padding="md"
-                action={<LoadExampleButton onLoad={loadExample} />}
-              >
-                {sprint ? `No goal for ${sprint.name} yet.` : "No goal yet."} Work through the four
-                steps, or load an example to see a finished one.
-              </EmptyState>
-            ) : (
-              <div
-                ref={previewRef}
-                className="p-4 rounded-lg bg-card border border-border space-y-4 text-sm break-words"
-              >
-                {sprint && (
-                  <div>
-                    <span className="text-xs font-semibold uppercase tracking-wider text-accent">
-                      Sprint
-                    </span>
-                    <p className="text-text mt-1">{sprint.name}</p>
-                  </div>
-                )}
-
-                <div>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-accent">
-                    Business Objective
-                  </span>
-                  <p className="text-text mt-1">
-                    {businessObjective || <span className="text-sub italic">Not yet defined</span>}
-                  </p>
-                </div>
-
-                <div>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-accent">
-                    Sprint Goal
-                  </span>
-                  <p className="text-text mt-1">
-                    {sprintGoal || <span className="text-sub italic">Not yet defined</span>}
-                  </p>
-                  {sprintGoal.trim() && (
-                    <p className="mt-1 text-xs text-sub">
-                      Checks {5 - goalMissing.length}/5
-                      {goalMissing.length > 0 && `, missing ${goalMissing.join(", ")}`}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-accent">
-                    Acceptance Criteria
-                  </span>
-                  {written.length > 0 ? (
-                    <ol className="list-decimal list-inside mt-1 space-y-1">
-                      {written.map((c) => (
-                        <li key={c.id} className="text-text">
-                          {c.text}
-                        </li>
-                      ))}
-                    </ol>
-                  ) : (
-                    <p className="text-sub italic mt-1">No criteria added</p>
-                  )}
-                </div>
-
-                <div>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-accent">
-                    Key Results
-                  </span>
-                  {linkedOkrs.length === 0 && notes.length === 0 && (
-                    <p className="text-sub italic mt-1">No OKRs linked</p>
-                  )}
-                  {linkedOkrs.length > 0 && (
-                    <ul className="mt-1 space-y-1">
-                      {linkedOkrs.map((o) => (
-                        <li key={o.id} className="text-text">
-                          <bdi>{o.objective}</bdi>{" "}
-                          <span className="text-xs text-sub">({okrProgressLabel(o)})</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {notes.length > 0 && (
-                    <ul className="list-disc list-inside mt-1 space-y-1">
-                      {notes.map((kr, i) => (
-                        <li key={i} className="text-sub">
-                          {kr}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </div>
+              )}
+            </Card>
+            {sprint && cleanGoal(sprint.goal) && !conflict && !showsExample && (
+              <GoalNextStep sprint={sprint} plannedStories={plannedStories} />
             )}
-          </Card>
-          {sprint && cleanGoal(sprint.goal) && !conflict && !showsExample && (
-            <GoalNextStep sprint={sprint} plannedStories={plannedStories} />
-          )}
+          </div>
         </div>
       </div>
     </ToolPageWrapper>

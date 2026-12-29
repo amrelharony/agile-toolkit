@@ -4,7 +4,11 @@ import { MethodInputControl, MethodInputs } from "@/components/prioritization/me
 import type { MethodInputsSlotProps } from "@/components/prioritization/method-tool";
 import { useToday } from "@/hooks/use-today";
 import { eisenhowerQuadrant } from "@/lib/prioritization/methods/eisenhower";
+import { MatrixMiniature } from "./matrix-art";
 import { bothAnswered, previewText } from "./model";
+
+/** An answer as the miniature takes it. */
+const yes = (v: number | string | undefined) => (v === undefined ? undefined : v === "true");
 
 /**
  * The task form's inputs (add and edit): Important? and Urgent? as Yes/No
@@ -30,7 +34,8 @@ export function EisenhowerInputs({ method, draft, update, errors, size }: Method
         errors={errors}
         size={size}
         only={["important", "urgent", "dueAt"]}
-        className="lg:grid-cols-3"
+        // Three across don't fit a pane, where a task is edited.
+        className={size === "md" ? "lg:grid-cols-3" : undefined}
       />
       {showDelegate && delegate && (
         <MethodInputControl
@@ -41,13 +46,25 @@ export function EisenhowerInputs({ method, draft, update, errors, size }: Method
           onChange={(v) => update({ delegateTo: v })}
         />
       )}
-      {/* A live region only once something is answered: the form resets
-          after Add, and the reset's "Answer both questions…" would
-          otherwise be read out over the "Added …" announcement. */}
-      <p role="status" className={started ? "text-sm text-text" : "sr-only"}>
-        {started ? previewText(draft, today) : ""}
-      </p>
-      {!started && <p className="text-sm text-sub">{previewText(draft, today)}</p>}
+      <div className="flex items-center gap-4">
+        {/* A task being edited sits in the matrix already. */}
+        {size === "md" && (
+          <MatrixMiniature
+            important={yes(draft.important)}
+            urgent={yes(draft.urgent)}
+            quadrant={bothAnswered(draft) ? eisenhowerQuadrant(draft, today) : null}
+          />
+        )}
+        <div className="min-w-0">
+          {/* A live region only once something is answered: the form resets
+              after Add, and the reset's "Answer both questions…" would
+              otherwise be read out over the "Added …" announcement. */}
+          <p role="status" className={started ? "text-sm text-text" : "sr-only"}>
+            {started ? previewText(draft, today) : ""}
+          </p>
+          {!started && <p className="text-sm text-sub">{previewText(draft, today)}</p>}
+        </div>
+      </div>
     </div>
   );
 }

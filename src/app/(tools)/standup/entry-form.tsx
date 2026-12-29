@@ -9,6 +9,7 @@ import { PersonPicker } from "@/components/team/person-picker";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
+import { SHEET_OF_DAYS, SHEET_OF_PROGRESS } from "@/lib/ink/drawings/options/standup";
 import { BLOCKER_DRI_MAX, FORMAT_LABELS, formatOf, hasBlocker } from "@/lib/standup/entries";
 import type { StandupEntry, StandupFormat } from "@/lib/stores/workspace-types";
 import {
@@ -42,11 +43,13 @@ export const FORMAT_OPTIONS: ToggleOption<StandupFormat>[] = [
     value: "classic",
     label: "Yesterday · Today · Blockers",
     description: "What you did, what you'll do, what's in the way",
+    art: SHEET_OF_DAYS,
   },
   {
     value: "ppp",
     label: "Progress · Plans · Problems",
     description: "What moved forward, what's next, what's stuck",
+    art: SHEET_OF_PROGRESS,
   },
 ];
 
@@ -287,7 +290,7 @@ export function EntryForm({
           value={format}
           options={FORMAT_OPTIONS}
           onValueChange={onFormatChange}
-          className="flex-wrap"
+          className="grid w-full grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))]"
         />
       )}
       <div className="@container">

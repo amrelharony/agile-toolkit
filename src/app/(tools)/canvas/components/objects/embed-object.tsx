@@ -10,11 +10,15 @@
  */
 
 import React from "react";
+import { PIGMENT_VAR } from "@/lib/ink/types";
 import type { WhiteboardEmbed } from "@/lib/stores/workspace-types";
 import { embedAddress, embedName } from "@/lib/whiteboard/embed-name";
 import { frameAllowed } from "../../lib/frame-allowed";
+import { embedArtSize, embedLook } from "../../lib/object-art";
+import { CARD_CORNERS, cssCorners } from "../../lib/object-ink";
 import { embedIframeUrl, iframeSandboxFor } from "../../lib/object-render-utils";
 import { useCanvasStore } from "../../use-canvas-store";
+import { PEN, TintedArt, sheetShadow } from "./drawn-parts";
 import { LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
 
@@ -25,13 +29,9 @@ export function EmbedObject({
 }: ObjectViewBaseProps & { object: WhiteboardEmbed }) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const presenting = useCanvasStore((s) => s.presentationFrameIndex !== null);
-  const selectionStyle = selected
-    ? {
-        boxShadow:
-          "0 0 0 2px var(--accent), 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)",
-      }
-    : undefined;
 
+  const art = embedLook(o.kind);
+  const artSize = embedArtSize(o.h);
   const known = embedIframeUrl(o.src ?? "", o.kind);
   const iframeSrc = known && frameAllowed(known) ? known : null;
   // Compute per-host sandbox tier from the resolved iframe src
@@ -59,15 +59,17 @@ export function EmbedObject({
         transform: `translate3d(${o.x}px, ${o.y}px, 0)`,
         width: o.w,
         height: o.h,
-        background: "var(--wb-card, #1e293b)",
-        border: "1px solid var(--wb-line, #475569)",
-        color: "var(--wb-soft, #94a3b8)",
+        background: "var(--card)",
+        // 1 px, so what's framed keeps its size; the rest of the pen's width is outside it.
+        border: `1px solid ${PEN}`,
+        borderRadius: cssCorners(CARD_CORNERS),
+        boxShadow: `0 0 0 0.5px ${PEN}, ${sheetShadow(selected)}`,
+        color: "var(--sub)",
         fontSize: 12,
         cursor: o.locked ? "default" : "move",
         zIndex: o.z,
         opacity: o.locked ? 0.85 : 1,
         overflow: "hidden",
-        ...selectionStyle,
       }}
     >
       {iframeSrc ? (
@@ -124,7 +126,10 @@ export function EmbedObject({
           }}
         >
           <span className="flex min-w-0 flex-col items-center gap-1">
-            <span className="text-sm font-medium" style={{ color: "var(--wb-ink, #f1f5f9)" }}>
+            {artSize > 0 && (
+              <TintedArt drawing={art.drawing} tint={PIGMENT_VAR[art.tone]} size={artSize} />
+            )}
+            <span className="text-sm font-medium" style={{ color: "var(--text)" }}>
               {embedName(o.kind)}
             </span>
             <span className="line-clamp-2 [overflow-wrap:anywhere]">{embedAddress(o.src)}</span>

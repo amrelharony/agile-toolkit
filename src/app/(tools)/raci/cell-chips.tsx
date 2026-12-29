@@ -3,23 +3,7 @@
 import type { RaciLetter } from "@/lib/stores/workspace-types";
 import { RACI_LETTERS, RACI_LETTER_NAME, toggleLetter } from "@/lib/raci/model";
 import { cn } from "@/lib/utils";
-
-/** Each letter's theme colours (tokens only), shared by the chips and the legend. */
-export const LETTER_CLASS: Record<RaciLetter, { on: string; text: string }> = {
-  R: { on: "border-accent/60 bg-accent/15 text-accent", text: "text-accent" },
-  A: {
-    on: "border-accent-magenta/60 bg-accent-magenta/15 text-accent-magenta",
-    text: "text-accent-magenta",
-  },
-  C: {
-    on: "border-accent-green/60 bg-accent-green/15 text-accent-green",
-    text: "text-accent-green",
-  },
-  I: {
-    on: "border-accent-amber/60 bg-accent-amber/15 text-accent-amber",
-    text: "text-accent-amber",
-  },
-};
+import { LetterMark } from "./raci-art";
 
 /**
  * One cell of the matrix as four toggle chips, R, A, C and I, instead of a
@@ -27,7 +11,8 @@ export const LETTER_CLASS: Record<RaciLetter, { on: string; text: string }> = {
  * at once (A/R). Pressing C or I replaces what was there (someone
  * consulted isn't doing the work); pressing R or A toggles it alongside
  * the other. Each chip is a toggle button named in full words, and the
- * group is named by its activity and role.
+ * group is named by its activity and role. A letter that is held stands
+ * out in its own painted shape; the others keep to pencil.
  */
 export function CellChips({
   letters,
@@ -42,7 +27,11 @@ export function CellChips({
   className?: string;
 }) {
   return (
-    <div role="group" aria-label={label} className={cn("flex flex-wrap gap-1", className)}>
+    <div
+      role="group"
+      aria-label={label}
+      className={cn("flex flex-wrap gap-1 print:flex-nowrap", className)}
+    >
       {RACI_LETTERS.map((l) => {
         const on = letters.includes(l);
         return (
@@ -54,12 +43,17 @@ export function CellChips({
             title={RACI_LETTER_NAME[l]}
             onClick={() => onChange(toggleLetter(letters, l))}
             className={cn(
-              "min-touch-coarse inline-flex h-7 w-7 items-center justify-center rounded border font-data text-xs font-bold transition-colors",
+              "min-touch-coarse inline-flex h-7 w-7 items-center justify-center rounded",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-              on ? LETTER_CLASS[l].on : "border-border bg-card text-sub hover:text-text"
+              // On paper only what is assigned is left.
+              !on && "hover:bg-surface-hover print:hidden"
             )}
           >
-            {l}
+            <LetterMark
+              letter={l}
+              on={on}
+              className="pointer-coarse:h-9 pointer-coarse:w-9 pointer-coarse:text-sm"
+            />
           </button>
         );
       })}

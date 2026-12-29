@@ -6,7 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { InkArt } from "@/components/ink/ink-art";
 import { isExampleId } from "@/components/tool-frame/example-data";
+import {
+  STORY_BACKLOG,
+  STORY_DOING,
+  STORY_DONE,
+  STORY_REVIEW,
+  STORY_TODO,
+} from "@/lib/ink/drawings/options/epic-roadmap";
+import type { InkDrawing } from "@/lib/ink/types";
 import type { Epic, Story } from "@/lib/stores/workspace-types";
 import type { Validation } from "@/lib/utils/form";
 import { STORY_STATUS_LABEL, isEstimated } from "@/lib/roadmap/rollup";
@@ -17,6 +26,15 @@ const LINK_CLASS =
 
 const SELECT_CLASS =
   "flex h-11 w-full min-w-0 rounded-md border border-input bg-transparent px-3 text-base text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring pointer-fine:md:h-9 pointer-fine:md:text-sm";
+
+/** A story's card, painted further the further it is. */
+const STORY_ART: Record<Story["status"], InkDrawing> = {
+  backlog: STORY_BACKLOG,
+  todo: STORY_TODO,
+  in_progress: STORY_DOING,
+  review: STORY_REVIEW,
+  done: STORY_DONE,
+};
 
 const pointsText = (s: Story) =>
   typeof s.points === "number" && Number.isFinite(s.points)
@@ -102,6 +120,7 @@ export function EpicStories({
         <ul className="divide-y divide-border" aria-label={`Stories in ${name}`}>
           {linked.map((s) => (
             <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
+              <InkArt drawing={STORY_ART[s.status] ?? STORY_BACKLOG} still className="h-7 w-7" />
               <span className="min-w-0 flex-1 basis-40 break-words text-sm text-text">
                 {s.title}
               </span>

@@ -30,6 +30,7 @@ import {
   shortText,
 } from "@/lib/liberating-structures/runs";
 import type { WorkshopRunItem } from "@/lib/stores/workspace-types";
+import { BIG_BETS, FILL_INS, QUICK_WINS, TIME_WASTERS } from "@/lib/ink/drawings/options/matrix";
 import { cn } from "@/lib/utils";
 import type { MatrixAt, MatrixAxis } from "@/lib/utils/matrix";
 
@@ -55,17 +56,24 @@ const UNPLACED_DOT = "bg-card border-2 border-sub";
  * Room for a corner dot on a phone too, but for Time Wasters: two lines there.
  */
 const PANES: readonly [DragMatrixPane, DragMatrixPane, DragMatrixPane, DragMatrixPane] = [
-  { id: "quick_wins", label: VE_LABEL.quick_wins, className: "bg-success/5 pl-7 text-success" },
+  {
+    id: "quick_wins",
+    label: VE_LABEL.quick_wins,
+    art: QUICK_WINS,
+    className: "bg-success/5 pl-7 text-success",
+  },
   {
     id: "big_bets",
     label: VE_LABEL.big_bets,
+    art: BIG_BETS,
     className: "bg-accent/10 pr-7 text-accent",
     align: "right",
   },
-  { id: "fill_ins", label: VE_LABEL.fill_ins, className: "bg-bg pl-7 text-sub" },
+  { id: "fill_ins", label: VE_LABEL.fill_ins, art: FILL_INS, className: "bg-bg pl-7 text-sub" },
   {
     id: "time_wasters",
     label: VE_LABEL.time_wasters,
+    art: TIME_WASTERS,
     className: "bg-danger/5 text-danger",
     align: "right",
   },

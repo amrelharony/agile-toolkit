@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { CheckCircle2, CircleDashed, FlaskConical, Grid2x2, ListOrdered } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { MapDot } from "@/components/ink/map-dot";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -29,6 +30,7 @@ import {
   quadrantOf,
   rankAssumptions,
   ratingOf,
+  testResultOf,
 } from "@/lib/assumptions/model";
 import { sendHandoff } from "@/lib/handoffs/send";
 import type { HandoffLink } from "@/lib/handoffs/types";
@@ -53,6 +55,7 @@ import { editedOver } from "@/lib/utils/edited-over";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { AssumptionCard, type AssumptionCardProps } from "./assumption-card";
 import { AddAssumptionForm } from "./assumption-form";
+import { AssumptionMap, PIN, pinMark } from "./assumption-map";
 import { buildExample } from "./example";
 import { applyAssumptionValues, type AssumptionValues } from "./form";
 import { assumptionsToMarkdown } from "./markdown";
@@ -402,7 +405,9 @@ export function RiskiestAssumptionClient() {
     return {
       assumption: a,
       rank: r ? { rank: r.rank, score: r.score, box: boxLabel(a) } : null,
+      pane: rankOf.has(a.id) ? quadrantOf(a) : null,
       result: resultText(a, hypotheses),
+      failed: testResultOf(a, hypotheses) === "invalidated",
       test: linkedTest(a.sentTo, hypotheses),
       offered: offeredStatus(a, hypotheses),
       example: isExampleId(a.id),
@@ -503,29 +508,37 @@ export function RiskiestAssumptionClient() {
 
             {view.ranked.length > 0 && (
               <SectionCard title="Risk × Evidence matrix" icon={Grid2x2}>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {QUADRANTS.map((q) => (
-                    <section
-                      key={q.id}
-                      aria-label={`${q.label}: ${q.hint}`}
-                      className={cn("min-w-0 rounded-lg border p-3", q.tone)}
-                    >
-                      <h3 className="mb-2 text-xs font-bold uppercase tracking-wider">
-                        {q.label} · {q.hint}
-                      </h3>
-                      {view.quadrants[q.id].length === 0 ? (
-                        <p className="text-xs italic text-sub">None</p>
-                      ) : (
-                        <ul className="space-y-1 text-xs text-text">
-                          {view.quadrants[q.id].map((a) => (
-                            <li key={a.id} className="break-words">
-                              {titleOf(a)}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </section>
-                  ))}
+                <div className="@container">
+                  <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @3xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+                    <AssumptionMap ranked={view.ranked} />
+                    <div className="space-y-2">
+                      {QUADRANTS.map((q) => (
+                        <section
+                          key={q.id}
+                          aria-label={`${q.label}: ${q.hint}`}
+                          className={cn("min-w-0 rounded-lg border p-3", q.tone)}
+                        >
+                          <h3 className="mb-2 text-xs">
+                            <span className="text-sm font-semibold">{q.label}</span> · {q.hint}
+                          </h3>
+                          {view.quadrants[q.id].length === 0 ? (
+                            <p className="text-xs italic text-sub">None</p>
+                          ) : (
+                            <ul className="space-y-1.5 text-xs text-text">
+                              {view.quadrants[q.id].map((a) => (
+                                <li key={a.id} className="flex items-start gap-2">
+                                  <MapDot className={cn("h-6 w-6", PIN[q.id])}>
+                                    {pinMark(rankOf.get(a.id)?.rank)}
+                                  </MapDot>
+                                  <span className="min-w-0 break-words pt-1">{titleOf(a)}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </section>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </SectionCard>
             )}
@@ -534,7 +547,7 @@ export function RiskiestAssumptionClient() {
               title={`Ranked (${ordered.length})`}
               icon={ListOrdered}
               titleSuffix={
-                <span className="text-xs text-sub">
+                <span className="block text-balance text-xs text-sub">
                   by box of the matrix, then score = risk × (6 − evidence)
                 </span>
               }

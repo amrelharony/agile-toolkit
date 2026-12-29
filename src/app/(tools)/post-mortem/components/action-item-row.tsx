@@ -20,6 +20,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Trash2 } from "lucide-react";
+import { PersonBadge } from "@/components/ink/person-badge";
+import { TickBox } from "@/components/ink/tick-box";
 import { useStoredBox } from "@/hooks/use-stored-box";
 import { unreadableMessage } from "@/lib/utils/form";
 import type { ActionItem, ActionStatus } from "../types";
@@ -52,24 +54,28 @@ export function ActionItemRow({
     >
       {/* On a phone the status and the bin go under the text, which had two words a line beside them. */}
       <div className="flex flex-wrap items-start gap-2 sm:flex-nowrap">
-        <input
-          type="checkbox"
-          checked={action.status === "done"}
-          onChange={(e) => {
-            // Unchecking from done shouldn't drop work back to "open" — if
-            // it had been in_progress before, prefer that. Use in_progress
-            // as the safer fallback for "uncheck after marking done".
-            if (e.target.checked) {
-              onUpdate({ status: "done" });
-            } else {
-              onUpdate({
-                status: action.status === "done" ? "in_progress" : "open",
-              });
-            }
-          }}
-          aria-label={`Toggle done for ${action.text}`}
-          className="mt-1 shrink-0 accent-emerald-400 min-touch-coarse"
-        />
+        {/* The browser's own checkbox, seen as a drawn one. */}
+        <span className="relative inline-flex shrink-0 items-center justify-center rounded min-touch-coarse has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent">
+          <input
+            type="checkbox"
+            checked={action.status === "done"}
+            onChange={(e) => {
+              // Unchecking from done shouldn't drop work back to "open" — if
+              // it had been in_progress before, prefer that. Use in_progress
+              // as the safer fallback for "uncheck after marking done".
+              if (e.target.checked) {
+                onUpdate({ status: "done" });
+              } else {
+                onUpdate({
+                  status: action.status === "done" ? "in_progress" : "open",
+                });
+              }
+            }}
+            aria-label={`Toggle done for ${action.text}`}
+            className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0"
+          />
+          <TickBox state={action.status === "done" ? "done" : overdue ? "late" : "open"} />
+        </span>
         <Textarea
           value={textDraft}
           onChange={(e) => setTextDraft(e.target.value)}
@@ -101,21 +107,26 @@ export function ActionItemRow({
           <Label htmlFor={`${fieldId}-owner`} className="text-xs uppercase tracking-wider text-sub">
             Owner
           </Label>
-          <Input
-            id={`${fieldId}-owner`}
-            value={ownerDraft}
-            onChange={(e) => setOwnerDraft(e.target.value)}
-            onBlur={() => {
-              const next = ownerDraft.trim();
-              setOwnerDraft(next);
-              if (next !== (action.owner ?? "")) {
-                onUpdate({ owner: next || undefined });
-              }
-            }}
-            placeholder="@owner"
-            className="bg-surface border-border h-8 text-xs"
-            aria-label="Owner"
-          />
+          <div className="flex items-center gap-2">
+            {action.owner && (
+              <PersonBadge name={action.owner.replace(/^@/, "")} className="h-7 w-7" />
+            )}
+            <Input
+              id={`${fieldId}-owner`}
+              value={ownerDraft}
+              onChange={(e) => setOwnerDraft(e.target.value)}
+              onBlur={() => {
+                const next = ownerDraft.trim();
+                setOwnerDraft(next);
+                if (next !== (action.owner ?? "")) {
+                  onUpdate({ owner: next || undefined });
+                }
+              }}
+              placeholder="@owner"
+              className="bg-surface border-border h-8 text-xs"
+              aria-label="Owner"
+            />
+          </div>
         </div>
         <div>
           <Label htmlFor={`${fieldId}-due`} className="text-xs uppercase tracking-wider text-sub">

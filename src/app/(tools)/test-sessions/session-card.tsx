@@ -8,6 +8,8 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
+import { InkArt } from "@/components/ink/ink-art";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import type { HandoffLink } from "@/lib/handoffs/types";
@@ -38,9 +40,11 @@ import {
 } from "@/lib/test-sessions/model";
 import type { Validation } from "@/lib/utils/form";
 import { isExampleId } from "@/lib/utils/example-id";
+import { cn } from "@/lib/utils";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { lengthText } from "./plan-form";
 import { SessionClock } from "./session-clock";
+import { COVERAGE_ART, HourDials, KIND_ART, NoteKnot, SplitStrip } from "./session-drawn";
 
 /** What the page does to a session. */
 export interface SessionActions {
@@ -70,12 +74,28 @@ export const EXAMPLE_NOT_SENT = "Example notes aren't sent: clear the example an
 const KIND_OPTIONS: ToggleOption<TestNoteKind>[] = TEST_NOTE_KINDS.map((k) => ({
   value: k,
   label: NOTE_KIND_LABEL[k],
+  art: KIND_ART[k],
 }));
 
 const COVERAGE_OPTIONS: ToggleOption<TestSessionCoverage>[] = TEST_SESSION_COVERAGE.map((c) => ({
   value: c,
   label: COVERAGE_LABEL[c],
+  art: COVERAGE_ART[c],
 }));
+
+/**
+ * The kinds are picked in the middle of the work: smaller tiles than usual, in one
+ * row on a phone too, each as wide as its word needs there. On paper the picture's
+ * box is the tick's, at the tick's own size before the word.
+ */
+const KIND_TILES =
+  "flex w-full max-w-md [&>button]:min-w-11 [&>button]:flex-auto [&>button]:px-1 sm:[&>button]:basis-0 [&>button>span:first-child]:h-9 [&>button>span:first-child]:w-9 print:[&>button>span:first-child]:h-4 print:[&>button>span:first-child]:w-4";
+
+/**
+ * A taped card isn't cut by the end of a sheet, but one with more notes than this
+ * is as long as a sheet: moved whole to the next, it left an empty one behind.
+ */
+const WHOLE_ON_PAPER = 8;
 
 /* ── Quick-capture notes ─────────────────────────────────────────────── */
 
@@ -125,6 +145,7 @@ function NoteCapture({
       <ToggleGroup
         label="Kind of note"
         size="sm"
+        className={KIND_TILES}
         options={KIND_OPTIONS}
         value={form.draft.kind}
         onValueChange={(k) => {
@@ -240,6 +261,7 @@ function DebriefForm({
         <ToggleGroup
           label="How much of the charter you covered"
           size="sm"
+          className="grid w-full max-w-md grid-cols-2 gap-1.5 sm:grid-cols-4"
           options={COVERAGE_OPTIONS}
           value={draft.coverage || null}
           onValueChange={(coverage) => update({ coverage })}
@@ -341,11 +363,11 @@ export function SessionCard({
     <article
       aria-labelledby={`session-${session.id}`}
       data-session={session.id}
-      className={
-        highlighted
-          ? "space-y-3 rounded-lg border border-accent bg-card p-4"
-          : "space-y-3 rounded-lg border border-border bg-card p-4"
-      }
+      className={cn(
+        "taped space-y-3 rounded-lg border bg-card p-4",
+        highlighted ? "border-accent" : "border-border",
+        session.notes.length > WHOLE_ON_PAPER && "print:!break-inside-auto"
+      )}
     >
       <div className="space-y-1">
         <h3
@@ -359,13 +381,18 @@ export function SessionCard({
         >
           {charterSentence(session.charter)}
         </h3>
-        <p className="text-xs text-sub">
-          {lengthText(session.minutes)}
-          {ran !== null && ` · ran ${ran} min`}
-          {session.tester && ` · ${session.tester}`}
-          {session.area && ` · ${session.area}`}
-          {countText && ` · ${countText}`}
-        </p>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {/* While it runs, the clock under it is the dial. */}
+          {session.status !== "running" && <HourDials minutes={session.minutes} />}
+          {session.tester && <PersonBadge name={session.tester} className="h-7 w-7 shrink-0" />}
+          <p className="min-w-0 flex-1 basis-40 break-words text-xs text-sub">
+            {lengthText(session.minutes)}
+            {ran !== null && ` · ran ${ran} min`}
+            {session.tester && ` · ${session.tester}`}
+            {session.area && ` · ${session.area}`}
+            {countText && ` · ${countText}`}
+          </p>
+        </div>
         {storyTitle && (
           <p className="text-xs text-sub">
             Story:{" "}
@@ -445,9 +472,14 @@ export function SessionCard({
       )}
 
       {session.notes.length > 0 && (
-        <ul className="space-y-1" aria-label="Notes, in the order taken">
-          {session.notes.map((n) => (
-            <li key={n.id} data-note={n.id}>
+        <ul className="space-y-3" aria-label="Notes, in the order taken">
+          {session.notes.map((n, i) => (
+            <li
+              key={n.id}
+              data-note={n.id}
+              className="relative min-h-7 pl-10 pt-1 print:min-h-0 print:p-0"
+            >
+              <NoteKnot note={n} last={i === session.notes.length - 1} />
               <NoteLine note={n} session={session} />
             </li>
           ))}
@@ -458,11 +490,22 @@ export function SessionCard({
         <div className="space-y-3 border-t border-border pt-3">
           {session.coverage && !editingDebrief ? (
             <div className="space-y-1 text-sm">
-              <p className="text-text">
-                Covered: {COVERAGE_LABEL[session.coverage]}
-                {session.split &&
-                  ` · testing ${session.split.testing}%, bugs ${session.split.bugs}%, setup ${session.split.setup}%`}
-              </p>
+              <div className="flex items-center gap-3">
+                <InkArt
+                  drawing={COVERAGE_ART[session.coverage]}
+                  still
+                  rich
+                  className="h-12 w-12 shrink-0"
+                />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <p className="text-text">
+                    Covered: {COVERAGE_LABEL[session.coverage]}
+                    {session.split &&
+                      ` · testing ${session.split.testing}%, bugs ${session.split.bugs}%, setup ${session.split.setup}%`}
+                  </p>
+                  {session.split && <SplitStrip split={session.split} />}
+                </div>
+              </div>
               {session.debrief && (
                 <p className="whitespace-pre-line break-words text-sub">{session.debrief}</p>
               )}
@@ -553,6 +596,7 @@ export function SessionCard({
               <ul className="space-y-1">
                 {followUps.map((n) => (
                   <li key={n.id} className="flex flex-wrap items-center gap-2">
+                    <InkArt drawing={KIND_ART[n.kind]} still rich className="h-6 w-6 shrink-0" />
                     <span className="min-w-0 flex-1 basis-48 break-words text-sm text-text">
                       {n.text}
                     </span>

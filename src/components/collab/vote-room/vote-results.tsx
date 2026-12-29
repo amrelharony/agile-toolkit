@@ -11,11 +11,13 @@
  */
 
 import { useEffect, useId, useRef } from "react";
+import { InkArt } from "@/components/ink/ink-art";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { NO_VALUE, fmt, listAnd } from "@/lib/charts/chart-text";
 import { confidenceRule, isPiRoundId } from "@/lib/pi-planning/confidence";
+import { SHUT_ENVELOPE } from "@/lib/ink/drawings/options/vote-room";
 import { blockLine } from "@/lib/quick-vote/results";
 import { readSheetId } from "@/lib/quick-vote/sheets";
 import {
@@ -24,6 +26,9 @@ import {
   pointShare,
 } from "@/lib/realtime/vote-room/aggregate";
 import type { Questionnaire, RevealedQuestion } from "@/lib/realtime/vote-room/protocol";
+import { cn } from "@/lib/utils";
+import { scaleArt } from "./answer-art";
+import { RingedCount, leaders } from "./marks";
 import { ResultsIntro } from "./results-intro";
 
 export interface VoteResultsProps {
@@ -219,14 +224,22 @@ function QuestionResult({
           action="It needed"
           what="its results"
         />
-        <p className="text-xs text-sub">
-          Withheld: {revealed.responses} {revealed.responses === 1 ? "answer" : "answers"}, and a
-          question shows its results from {minN}. Ask more people in the next round to see it.
-        </p>
+        <div className="flex items-center gap-2.5">
+          <InkArt drawing={SHUT_ENVELOPE} still className="h-10 w-10 shrink-0" />
+          <p className="min-w-0 text-xs text-sub">
+            Withheld: {revealed.responses} {revealed.responses === 1 ? "answer" : "answers"}, and a
+            question shows its results from {minN}. Ask more people in the next round to see it.
+          </p>
+        </div>
       </div>
     );
   }
   const points = questionnaire.scale.points;
+  const art = scaleArt(questionnaire.id, questionnaire.scale);
+  const lead = leaders(d);
+  const fist = readSheetId(questionnaire.id).presetId === "fist-of-five";
+  // The votes the summary counts first, joined at the left while there are any.
+  const under = fist && points.some((p, i) => p.value < 3 && d[i] > 0);
   const table = {
     columns: ["Answer", "People", "Share"],
     rows: points.map((p, i) => [p.label, d[i], pct(pointShare(d, i))]),
@@ -246,16 +259,33 @@ function QuestionResult({
             return (
               <li
                 key={p.value}
-                className="grid grid-cols-[minmax(0,7rem)_1fr_auto] items-center gap-2 text-xs"
+                className={cn(
+                  "relative grid items-center gap-2 text-xs",
+                  art
+                    ? // On paper the picture stays off, and its column with it.
+                      "grid-cols-[1.75rem_minmax(0,7rem)_1fr_auto] print:grid-cols-[minmax(0,7rem)_1fr_auto]"
+                    : "grid-cols-[minmax(0,7rem)_1fr_auto]"
+                )}
               >
-                <span className="min-w-0 break-words text-sub">{p.label}</span>
-                <span className="h-3 rounded bg-card-hover">
+                {under && p.value < 3 && (
                   <span
-                    className="block h-3 rounded bg-accent/70"
+                    className={cn(
+                      "pointer-events-none absolute -bottom-[3px] -left-2 -top-[3px] w-1.5 border-l-2 border-text",
+                      p.value === 0 && "top-1 rounded-tl-md border-t-2",
+                      p.value === 2 && "bottom-1 rounded-bl-md border-b-2"
+                    )}
+                    aria-hidden="true"
+                  />
+                )}
+                {art && <InkArt drawing={art[i]} still className="h-7 w-7" />}
+                <span className="min-w-0 break-words text-sub">{p.label}</span>
+                <span className="meter">
+                  <span
+                    className={cn("meter-fill", fist && p.value === 0 && "bg-danger")}
                     style={{ width: `${Math.round(share * 100)}%` }}
                   />
                 </span>
-                <span className="font-data text-text">{d[i]}</span>
+                <RingedCount ringed={lead[i]}>{d[i]}</RingedCount>
               </li>
             );
           })}

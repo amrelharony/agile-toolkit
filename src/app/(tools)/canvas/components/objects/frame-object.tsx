@@ -6,6 +6,9 @@
  * speaker-notes affordance (wired via onMutate). The tab counts what the
  * frame holds ("Glad · 7", lib/frame-membership), and the frame lights up
  * while a drag is taking objects into it.
+ *
+ * It is drawn as a sheet taped to the board by two corners, its name on a
+ * folder's tab. Presented, it's cut at its own edge, so its line stays inside.
  */
 
 import React from "react";
@@ -14,6 +17,22 @@ import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-t
 import { InlineEditor, LockBadge, FramePresenterNotesAffordance } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
 import { isStoryMapBoard } from "../../lib/live-board-ids";
+import { SHEET_CORNERS, TAPE, cssCorners } from "../../lib/object-ink";
+import { FOLDER_TAB, PEN, PEN_PX, SELECTED_RING } from "./drawn-parts";
+
+/**
+ * A strip of tape over a corner, on the slant. A slide shows the frame
+ * without its edge, and high contrast no paint: neither has the tape.
+ */
+const TAPE_CLASS = "[.hc_&]:hidden [html[data-board-presenting]_&]:hidden";
+const TAPE_STYLE: React.CSSProperties = {
+  position: "absolute",
+  width: TAPE.w,
+  height: TAPE.h,
+  rotate: `${TAPE.turn}deg`,
+  background: "color-mix(in srgb, var(--pigment-warning) 46%, transparent)",
+  pointerEvents: "none",
+};
 
 export function FrameObject({
   object: o,
@@ -36,17 +55,13 @@ export function FrameObject({
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const dblClick = () => onDoubleClick?.(o.id);
   const commitEdit = (text: string) => onCommitEdit?.(o.id, text);
-  const selectionStyle = selected
-    ? {
-        boxShadow:
-          "0 0 0 2px var(--accent), 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)",
-      }
-    : undefined;
-  // Where a drag's objects will land: a solid accent edge and a wash.
+  const selectionStyle = selected ? { boxShadow: SELECTED_RING } : undefined;
+  // Where a drag's objects will land: a thick accent edge and a wash.
   const dropStyle = dropTarget
     ? {
-        border: "2px solid var(--accent)",
-        boxShadow: "inset 0 0 0 9999px color-mix(in srgb, var(--accent) 8%, transparent)",
+        borderColor: "var(--accent)",
+        boxShadow:
+          "inset 0 0 0 2.5px var(--accent), inset 0 0 0 9999px color-mix(in srgb, var(--accent) 8%, transparent)",
       }
     : undefined;
   // A mouse's press on an unselected frame's body starts a marquee (its
@@ -71,10 +86,10 @@ export function FrameObject({
         transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
         width: o.w,
         height: o.h,
-        border: "1.5px solid var(--wb-frame, #7289a0)",
-        borderRadius: 8,
+        border: `${PEN_PX}px solid ${PEN}`,
+        borderRadius: cssCorners(SHEET_CORNERS),
         // A faint wash, so an empty frame reads as an area and not a box.
-        background: o.fill ?? "var(--wb-frame-wash, rgba(148, 163, 184, 0.05))",
+        background: o.fill ?? "color-mix(in srgb, var(--text) 4%, transparent)",
         zIndex: o.z,
         pointerEvents: "auto",
         cursor: editing ? "text" : grabs && selected ? "move" : "default",
@@ -83,6 +98,18 @@ export function FrameObject({
         ...dropStyle,
       }}
     >
+      <span
+        aria-hidden="true"
+        data-frame-tape=""
+        className={TAPE_CLASS}
+        style={{ ...TAPE_STYLE, bottom: -TAPE.over, left: -TAPE.side }}
+      />
+      <span
+        aria-hidden="true"
+        data-frame-tape=""
+        className={TAPE_CLASS}
+        style={{ ...TAPE_STYLE, top: -TAPE.over, right: -TAPE.side }}
+      />
       {/* Label tab above the frame. Bumped from 12 → 14 px so it's
           readable at a normal zoom level — the prior size matched
           the toolbar font, blurring the line between frame chrome
@@ -95,21 +122,18 @@ export function FrameObject({
         // body pans the board until it's selected (lib/board-hit-test).
         data-canvas-title-tab={o.id}
         style={{
-          position: "absolute",
+          ...FOLDER_TAB,
           top: -26,
           left: 6,
+          height: 26,
           fontSize: 14,
           fontWeight: 600,
-          color: "var(--wb-soft, #cbd5e1)",
-          fontFamily: "ui-sans-serif, system-ui, sans-serif",
-          background: "var(--wb-ground, #0b0f17)",
-          padding: "2px 8px",
-          borderRadius: 4,
+          background: "var(--card)",
+          padding: "0 8px 1px",
           // A long name ends in "…" at the frame's side, off its neighbours.
           // Its field keeps to the frame too: a tab beside it covered its end.
           minWidth: editing ? Math.max(140, Math.min(220, o.w - 12)) : 60,
           maxWidth: Math.max(60, o.w - 12),
-          minHeight: 20,
           display: "flex",
           alignItems: "center",
           cursor: grabs ? "move" : undefined,
@@ -124,7 +148,7 @@ export function FrameObject({
             onCommit={commitEdit}
             label="Frame name"
             background="transparent"
-            color="var(--wb-ink, #e5e7eb)"
+            color="var(--text)"
             fontSize={14}
             fontWeight={600}
             padding={0}

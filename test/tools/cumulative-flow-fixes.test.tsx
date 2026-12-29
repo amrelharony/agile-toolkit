@@ -23,6 +23,7 @@ const seen = vi.hoisted(() => ({
 vi.mock("recharts", () => {
   const Box = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return {
+    useChartWidth: () => 600,
     ResponsiveContainer: Box,
     AreaChart: Box,
     LineChart: Box,

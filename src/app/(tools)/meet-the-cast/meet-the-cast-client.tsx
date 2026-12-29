@@ -13,6 +13,10 @@ import { CastCardView, castHeadingId } from "./cast-card";
 import { squadArt } from "@/lib/ink/drawings/pages/squad";
 import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
 
+/** As many cards in a row as fit at a width that holds their names, and three at most. */
+const CARDS_GRID =
+  "grid list-none gap-4 md:grid-cols-[repeat(auto-fill,minmax(max(19rem,30%),1fr))]";
+
 /**
  * The cast as cards: what each colleague wants, does well and overdoes, and who
  * they collide with. Filter by name, and a relationship links to the other card.
@@ -82,7 +86,7 @@ export function MeetTheCastClient({ cast }: { cast: readonly CastCard[] }) {
             <p>No colleague has that name.</p>
           </EmptyState>
         ) : (
-          <ul className="grid list-none gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <ul className={CARDS_GRID}>
             {shown.map((card) => (
               <li key={card.id}>
                 <CastCardView card={card} cast={cast} onOpen={open} />

@@ -33,6 +33,7 @@ import { editedOver } from "@/lib/utils/edited-over";
 import { AddQuestions, type AddQuestionsHandle } from "./add-questions";
 import { CompetenciesSection } from "./competencies";
 import { CloseOffer } from "./candidates/close-offer";
+import { DOOR_ART } from "./hiring-art";
 import type { HiringHandle } from "./hiring-handle";
 import { ReviewPanel } from "./review-panel";
 import { StagesSection } from "./stages";
@@ -40,6 +41,7 @@ import { StagesSection } from "./stages";
 const STATUS_OPTIONS = HIRING_PLAN_STATUSES.map((s) => ({
   value: s,
   label: HIRING_STATUS_LABEL[s],
+  art: DOOR_ART[s],
 }));
 
 /**

@@ -43,7 +43,9 @@ import {
   type HandoffLink,
   type HandoffRouteId,
 } from "@/lib/stores/workspace-types";
+import { cn } from "@/lib/utils";
 import { copyToClipboard } from "@/lib/utils/clipboard";
+import { stepArt } from "@/lib/ink/drawings/options/coaching-studio";
 import type { SessionHandle } from "./coaching-handle";
 import { DeckCards } from "./deck-cards";
 
@@ -132,6 +134,13 @@ function Questions({
     </div>
   );
 }
+
+/**
+ * Why the example's lines can't be sent stands under Send and Delete, not between
+ * them: at the right with them where a line has room for them beside its words.
+ */
+const REASON_UNDER =
+  "@container [&_[data-slot=actions]>span]:order-last [&_[data-slot=actions]>span]:basis-full sm:[&_[data-slot=actions]]:max-w-full sm:@[25rem]:[&_[data-slot=actions]]:max-w-[max(45%,10rem)] sm:@[25rem]:[&_[data-slot=actions]]:justify-end sm:@[25rem]:[&_[data-slot=actions]>span]:text-right";
 
 export function StepCard({
   handle,
@@ -231,6 +240,7 @@ export function StepCard({
   return (
     <SectionItemsCard<CoachingItem>
       def={def}
+      art={stepArt(s.model, def.id)}
       items={items}
       itemMax={COACHING_MAX.item}
       onChange={onChange}
@@ -238,7 +248,7 @@ export function StepCard({
       disabled={done}
       renderExtras={renderExtras}
       renderActions={renderActions}
-      className={className}
+      className={cn(REASON_UNDER, className)}
     >
       <Questions def={def} word={word} copyable={s.model === "clean"} />
       <DeckCards ids={def.cards ?? []} stepLabel={def.label} />

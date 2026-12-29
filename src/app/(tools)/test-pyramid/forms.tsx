@@ -95,7 +95,7 @@ export function CountsForm({
   return (
     <ReadyFieldset>
       <ItemForm form={form} submitLabel="Save counts" submitIcon={<Save aria-hidden="true" />}>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3">
           {TEST_LAYERS.map((l) => (
             <Field
               key={l}
@@ -181,7 +181,7 @@ export function RuntimeForm({
   const { draft, update, errors } = form;
   return (
     <ItemForm form={form} submitLabel="Save minutes" submitIcon={<Timer aria-hidden="true" />}>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3">
         {TEST_LAYERS.map((l) => (
           <Field
             key={l}

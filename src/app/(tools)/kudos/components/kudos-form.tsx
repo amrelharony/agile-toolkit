@@ -40,7 +40,8 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Send, Download, AlertTriangle, Loader2, Sparkles } from "lucide-react";
+import { Send, Download, AlertTriangle, Sparkles } from "lucide-react";
+import { InkSpinner } from "@/components/ink/ink-spinner";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -647,11 +648,7 @@ export function KudosForm({
                 disabled={submitting}
                 className="flex-1 bg-accent text-bg hover:bg-accent/80 font-semibold gap-2"
               >
-                {submitting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Send className="h-4 w-4" aria-hidden="true" />
-                )}
+                {submitting ? <InkSpinner /> : <Send className="h-4 w-4" aria-hidden="true" />}
                 Send kudos
               </Button>
               <Button

@@ -27,10 +27,18 @@ import { SectionCreditLine } from "@/components/sectioned/section-credit";
 import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
+import { InkArt } from "@/components/ink/ink-art";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useClientToday } from "@/hooks/use-client-today";
+import {
+  PART_FACT,
+  PART_MANUAL,
+  PART_MAP,
+  PART_WINDOW,
+} from "@/lib/ink/drawings/options/know-each-other";
+import type { InkDrawing } from "@/lib/ink/types";
 import {
   JOHARI_CREDIT,
   KNOW_GAME_NAME,
@@ -252,7 +260,11 @@ function FillForm({ ask, packKey }: { ask: FillAsk; packKey: number }) {
           </div>
 
           {has("manual") && (
-            <PartSection heading={KNOW_PART_HEADINGS.manual} lead="Every prompt is optional.">
+            <PartSection
+              drawing={PART_MANUAL}
+              heading={KNOW_PART_HEADINGS.manual}
+              lead="Every prompt is optional."
+            >
               {ask.manual.map((q) => (
                 <Field
                   key={q.id}
@@ -279,6 +291,7 @@ function FillForm({ ask, packKey }: { ask: FillAsk; packKey: number }) {
 
           {has("map") && (
             <PartSection
+              drawing={PART_MAP}
               heading={KNOW_PART_HEADINGS.map}
               lead={`A few things on each branch, one per line: up to ${KNOW_MAX.branchItems}.`}
               leadId={mapRuleId}
@@ -314,6 +327,7 @@ function FillForm({ ask, packKey }: { ask: FillAsk; packKey: number }) {
 
           {has("facts") && (
             <PartSection
+              drawing={PART_FACT}
               heading={KNOW_PART_HEADINGS.facts}
               lead={`For ${KNOW_GAME_NAME}: the team guesses whose fact is whose. Something true about you that few people here would know.`}
             >
@@ -403,13 +417,25 @@ function FillForm({ ask, packKey }: { ask: FillAsk; packKey: number }) {
   );
 }
 
+/** A part's heading, with the drawing the facilitator's page gives that part. */
+function PartTitle({ drawing, children }: { drawing: InkDrawing; children: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <InkArt drawing={drawing} still rich className="h-11 w-11 shrink-0" />
+      <div className="flex min-w-0 flex-col gap-1">{children}</div>
+    </div>
+  );
+}
+
 function PartSection({
+  drawing,
   heading,
   lead,
   leadId,
   credit,
   children,
 }: {
+  drawing: InkDrawing;
   heading: string;
   lead: string;
   /** The lead's id, for fields that name it in their own description. */
@@ -420,14 +446,14 @@ function PartSection({
   const id = useId();
   return (
     <section aria-labelledby={id} className={SECTION}>
-      <div className="flex min-w-0 flex-col gap-1">
+      <PartTitle drawing={drawing}>
         <h2 id={id} className="font-display text-lg text-text">
           {heading}
         </h2>
         <p id={leadId} className="text-sm text-sub">
           {lead}
         </p>
-      </div>
+      </PartTitle>
       {children}
       {credit}
     </section>
@@ -490,7 +516,7 @@ function WordsPart({
 
   return (
     <section ref={sectionRef} aria-labelledby={headingId} className={SECTION}>
-      <div className="flex min-w-0 flex-col gap-1">
+      <PartTitle drawing={PART_WINDOW}>
         <h2
           id={headingId}
           ref={headingRef}
@@ -502,7 +528,7 @@ function WordsPart({
         <p className="text-sm text-sub">
           For your {KNOW_PART_HEADINGS.words}: words from “{set.name}”.
         </p>
-      </div>
+      </PartTitle>
       {showForm ? (
         <>
           {labels.length > 0 && (

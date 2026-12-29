@@ -12,6 +12,7 @@
 import { useEffect, useState } from "react";
 import { ArrowDownToLine, ArrowUpFromLine } from "lucide-react";
 import { useProductGoalPrefs } from "@/app/(tools)/product-goal/store";
+import { Balloon } from "@/components/ink/balloon";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -99,9 +100,11 @@ export function VisionPanel({ handle }: { handle: CanvasHandle }) {
     <SectionCard title="The pitch" contentClassName="space-y-3">
       {pitch ? (
         <>
-          <p className="text-sm text-text" data-field="pitch">
-            {pitch}
-          </p>
+          <Balloon>
+            <p className="break-words text-sm text-text" data-field="pitch">
+              {pitch}
+            </p>
+          </Balloon>
           <div className="flex flex-wrap items-center gap-2">
             <CopyButton text={pitch} label="Copy the pitch" announcement="Pitch copied" />
           </div>
@@ -112,7 +115,9 @@ export function VisionPanel({ handle }: { handle: CanvasHandle }) {
           )}
         </>
       ) : (
-        <p className="text-sm text-sub">Fill in the pitch’s boxes and it writes itself here.</p>
+        <Balloon className="border-dashed after:border-dashed">
+          <p className="text-sm text-sub">Fill in the pitch’s boxes and it writes itself here.</p>
+        </Balloon>
       )}
       {!example && (
         <div className="space-y-2 border-t border-border pt-3">

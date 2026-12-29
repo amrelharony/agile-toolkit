@@ -9,11 +9,13 @@
  */
 
 import { Plus } from "lucide-react";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PeoplePicker } from "@/components/team/person-picker";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { SOURCE_ART } from "@/lib/ink/drawings/options/meddlers";
 import {
   SOURCE_LABELS,
   peopleCount,
@@ -95,9 +97,9 @@ export function NewGameForm({
           />
         )}
       </Field>
-      <fieldset className="min-w-0 space-y-2">
+      <fieldset className="min-w-0 space-y-2 @container">
         <legend className="text-sm font-medium text-text">Where the people come from</legend>
-        <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-2 @md:grid-cols-2">
           {MEDDLERS_PEOPLE_SOURCES.map((source) => {
             const on = draft.source === source;
             const off =
@@ -112,14 +114,17 @@ export function NewGameForm({
                 aria-invalid={errors.source && !draft.source ? true : undefined}
                 onClick={() => update({ source })}
                 className={cn(
-                  "flex min-h-11 min-w-0 flex-col items-start gap-0.5 rounded-lg border p-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                  "flex min-h-11 min-w-0 items-center gap-3 rounded-lg border p-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   on
                     ? "border-2 border-accent bg-accent/10"
                     : "border-border bg-card hover:border-accent/40"
                 )}
               >
-                <span className="font-medium text-text">{SOURCE_LABELS[source]}</span>
-                {off && <span className="text-xs text-sub">{off}</span>}
+                <ChoicePicture drawing={SOURCE_ART[source]} chosen={on} />
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="font-medium text-text">{SOURCE_LABELS[source]}</span>
+                  {off && <span className="text-xs text-sub">{off}</span>}
+                </span>
               </button>
             );
           })}

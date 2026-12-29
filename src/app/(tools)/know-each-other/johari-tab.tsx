@@ -21,11 +21,12 @@
  */
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { ClipboardList, Smartphone } from "lucide-react";
 import { ChoiceAnswerForm } from "@/components/collab/vote-room/choice-answer-form";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { COLLECT_PAPER, COLLECT_PASS } from "@/lib/ink/drawings/options/know-each-other";
 import { JOHARI_CREDIT } from "@/lib/know-each-other/credit";
 import {
   EMPTY_TALLY,
@@ -611,17 +612,17 @@ function JohariFor({
         >
           {(
             [
-              ["pass", "Pass the phone", Smartphone],
-              ["paper", "Enter counts from paper", ClipboardList],
+              ["pass", "Pass the phone", COLLECT_PASS],
+              ["paper", "Enter counts from paper", COLLECT_PAPER],
             ] as const
-          ).map(([value, label, Icon]) => (
+          ).map(([value, label, drawing]) => (
             <Button
               key={value}
               ref={value === "pass" ? passWayRef : undefined}
               type="button"
               variant="outline"
               className={cn(
-                "min-touch-coarse gap-1.5",
+                "h-auto gap-3 py-1.5 md-fine:h-auto",
                 way === value && "border-accent bg-surface font-semibold"
               )}
               aria-pressed={way === value}
@@ -633,7 +634,7 @@ function JohariFor({
                 });
               }}
             >
-              <Icon aria-hidden="true" />
+              <ChoicePicture drawing={drawing} chosen={way === value} className="h-11 w-11" />
               {label}
             </Button>
           ))}

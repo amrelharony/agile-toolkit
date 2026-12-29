@@ -190,9 +190,9 @@ describe("the vote widget", () => {
     expect(footer).toHaveTextContent("5 votes · Tie: 3, 13 · avg 8 · median 8");
     // A tie singles nobody out.
     for (const n of ["3", "13"]) {
-      expect(
-        screen.getByRole("button", { name: `Vote ${n} (2 votes)` }).style.background
-      ).not.toContain("52, 211, 153");
+      expect(screen.getByRole("button", { name: `Vote ${n} (2 votes)` })).not.toHaveAttribute(
+        "data-vote-top"
+      );
     }
   });
 

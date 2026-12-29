@@ -9,6 +9,7 @@
  * without a word.
  */
 
+import { draftLine, nib } from "@/lib/ink/draft";
 import { cn } from "@/lib/utils";
 import { hasWords, wordCloudView, type CloudWord } from "@/lib/audience-wall/words";
 
@@ -19,6 +20,10 @@ const SIZE: Record<CloudWord["weight"], string> = {
   4: "text-xl font-medium text-text",
   5: "text-2xl font-semibold text-accent",
 };
+
+/** A brush under the words that lead, in the tool's colour and a paler one. */
+const BRUSH = nib(draftLine(3, 6.4, 97, 5, { seed: 5 }), 8, 5);
+const BRUSHED: Partial<Record<CloudWord["weight"], string>> = { 5: "opacity-60", 4: "opacity-30" };
 
 export function WordCloud({
   texts,
@@ -57,17 +62,37 @@ export function WordCloud({
     <div className="space-y-1.5">
       <ul
         aria-label={label}
-        className="flex min-w-0 flex-wrap items-baseline justify-center gap-x-4 gap-y-2 rounded-lg border border-border bg-surface-deep px-3 py-4"
+        className="ink-balloon flex min-w-0 flex-wrap items-baseline justify-center gap-x-4 gap-y-2 py-4"
+        data-tail="left"
       >
         {words.map((w) => (
           // A long top word wraps anywhere rather than run past the card on a phone.
           <li
             key={w.word}
             className={cn(
-              "min-w-0 max-w-full leading-tight [overflow-wrap:anywhere]",
+              "relative isolate min-w-0 max-w-full leading-tight [overflow-wrap:anywhere]",
               SIZE[w.weight]
             )}
           >
+            {BRUSHED[w.weight] && (
+              <svg
+                viewBox="0 0 100 12"
+                preserveAspectRatio="none"
+                className={cn(
+                  "pointer-events-none absolute -bottom-0.5 left-0 -z-10 h-[0.45em] w-full",
+                  BRUSHED[w.weight]
+                )}
+                aria-hidden="true"
+                focusable="false"
+                data-brush={w.weight}
+              >
+                <path
+                  className="ink-paint"
+                  d={BRUSH}
+                  style={{ fill: "var(--tool-pigment, var(--pigment-accent))", opacity: 1 }}
+                />
+              </svg>
+            )}
             {w.word}
             <span className="sr-only">
               : {w.count} {w.count === 1 ? "post" : "posts"}

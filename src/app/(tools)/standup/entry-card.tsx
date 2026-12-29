@@ -1,16 +1,8 @@
 "use client";
 
-import { useRef } from "react";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-  Mail,
-  Pencil,
-  RotateCcw,
-  Trash2,
-  User,
-} from "lucide-react";
+import { useRef, type CSSProperties } from "react";
+import { AlertTriangle, CheckCircle2, Clock, Mail, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { Barrier } from "@/components/ink/barrier";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -22,6 +14,7 @@ import { FORMAT_LABELS, formatOf, hasBlocker } from "@/lib/standup/entries";
 import { cn } from "@/lib/utils";
 import { EntryEditor } from "./entry-form";
 import { focusSoon } from "./focus";
+import { AGE_LEVEL, MemberBadge, PartMark } from "./marks";
 import { ageTone, shortDay, type AgeTone, type EntryValues } from "./model";
 
 /** An open blocker can be raised as an impediment (workspace.impediments). */
@@ -110,6 +103,8 @@ export interface EntryCardActions {
   onLinksChange: (id: string, update: LinksUpdate) => void;
 }
 
+const PART_LABEL = "mb-1 flex items-center gap-1.5 text-xs uppercase tracking-wider text-sub";
+
 /** One person's update: what they did, what's next, the blocker and its state. */
 export function EntryCard({
   entry,
@@ -166,39 +161,34 @@ export function EntryCard({
       aria-label={`${who}'s update`}
       // Focus lands here when the card beside it is deleted.
       tabIndex={-1}
-      className="min-w-0 space-y-3 rounded-lg border border-border bg-surface-deep p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      className="ink-note min-w-0 space-y-3 p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      style={{ "--note": "var(--card)" } as CSSProperties}
     >
-      <header className="flex flex-wrap items-center gap-2">
-        <span
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent/15"
-          aria-hidden="true"
-        >
-          <User className="h-3.5 w-3.5 text-accent" />
-        </span>
+      <header className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
+        <MemberBadge name={who} />
         <span className="min-w-0 break-words font-medium text-text">{who}</span>
-        {entry.date !== today && (
-          <span className="text-xs text-sub font-data">{shortDay(entry.date)}</span>
-        )}
-        {entry.mode === "async" && (
-          <Badge variant="outline" className="gap-1 text-xs">
-            <Mail className="h-3 w-3" aria-hidden="true" />
-            Async
-          </Badge>
-        )}
-        {blocked && !resolved && (
-          <Badge className="gap-1 border-danger/30 bg-danger/15 text-danger">
-            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-            Blocker
-          </Badge>
-        )}
-        {resolved && (
-          <Badge className="gap-1 border-success/30 bg-success/15 text-success">
-            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-            Resolved
-          </Badge>
+        {(entry.date !== today || entry.mode === "async" || blocked || resolved) && (
+          <span className="col-span-full row-start-2 flex flex-wrap items-center gap-2">
+            {entry.date !== today && (
+              <span className="text-xs text-sub font-data">{shortDay(entry.date)}</span>
+            )}
+            {entry.mode === "async" && (
+              <Badge variant="outline" className="gap-1 text-xs">
+                <Mail className="h-3 w-3" aria-hidden="true" />
+                Async
+              </Badge>
+            )}
+            {blocked && !resolved && (
+              <Badge className="gap-1 border-danger/30 bg-danger/15 text-danger">
+                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                Blocker
+              </Badge>
+            )}
+            {resolved && <span className="ink-stamp text-success">Resolved</span>}
+          </span>
         )}
         {!editing && (
-          <span className="ml-auto flex shrink-0 items-center">
+          <span className="col-start-3 row-start-1 ml-auto flex shrink-0 items-center">
             <IconButton
               ref={editRef}
               label={`Edit ${who}'s update`}
@@ -228,25 +218,37 @@ export function EntryCard({
         <>
           {entry.yesterday.trim() && (
             <div>
-              <p className="mb-1 text-xs uppercase tracking-wider text-sub">{words.done}</p>
+              <p className={PART_LABEL}>
+                <PartMark part="done" />
+                {words.done}
+              </p>
               <p className="whitespace-pre-wrap break-words text-sm text-text">{entry.yesterday}</p>
             </div>
           )}
           {entry.today.trim() && (
             <div>
-              <p className="mb-1 text-xs uppercase tracking-wider text-sub">{words.next}</p>
+              <p className={PART_LABEL}>
+                <PartMark part="next" />
+                {words.next}
+              </p>
               <p className="whitespace-pre-wrap break-words text-sm text-text">{entry.today}</p>
             </div>
           )}
           {entry.handoff?.trim() && (
             <div>
-              <p className="mb-1 text-xs uppercase tracking-wider text-sub">Hand-over</p>
+              <p className={PART_LABEL}>
+                <PartMark part="handover" />
+                Hand-over
+              </p>
               <p className="whitespace-pre-wrap break-words text-sm text-text">{entry.handoff}</p>
             </div>
           )}
           {(entry.description ?? "").trim() && (
             <div>
-              <p className="mb-1 text-xs uppercase tracking-wider text-sub">Notes</p>
+              <p className={PART_LABEL}>
+                <PartMark part="note" />
+                Notes
+              </p>
               <p className="whitespace-pre-wrap break-words text-sm text-sub">
                 {entry.description}
               </p>
@@ -266,7 +268,13 @@ export function EntryCard({
               )}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs uppercase tracking-wider text-sub">
+                <p className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-sub">
+                  {!resolved && (
+                    <Barrier
+                      level={AGE_LEVEL[ageTone(blockerAge(blocker?.since ?? entry.date, today))]}
+                      className="h-8 w-8"
+                    />
+                  )}
                   {ppp ? "Problem" : "Blocker"}
                 </p>
                 {!resolved && <BlockerAge since={blocker?.since ?? entry.date} today={today} />}

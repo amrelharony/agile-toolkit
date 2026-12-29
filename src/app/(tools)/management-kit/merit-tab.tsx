@@ -21,6 +21,8 @@
 import Link from "@/components/motion/transition-link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Award, RotateCcw } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { ActionRow } from "@/components/shared/action-row";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -34,6 +36,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { getToolById } from "@/lib/constants/tools";
 import { MANAGEMENT_KIT_ACTIONS } from "@/lib/history/event-actions";
+import { POINTS_SPLIT } from "@/lib/ink/drawings/options/management-kit";
 import { PRACTICE_NAMES } from "@/lib/management-kit/credit";
 import {
   MERIT_BUDGET,
@@ -69,6 +72,7 @@ import {
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { creditLine } from "./markdown-parts";
 import { MeritSlips, focusMerit } from "./merit-slips";
+import { TornPaper } from "./torn-paper";
 
 export function MeritTab({
   state,
@@ -124,12 +128,7 @@ export function MeritTab({
           <SetUp state={state} onChange={onChange} onLoadExample={onLoadExample} />
         ) : (
           <>
-            <div className="min-w-0 space-y-1 rounded-md border border-border bg-surface-deep p-3">
-              <p className="break-words text-xl font-semibold text-text sm:text-2xl">
-                {meritSlipLine(round)}
-              </p>
-              <p className="break-words text-sm text-sub">Among: {round.recipients.join(", ")}</p>
-            </div>
+            <MeritSlip round={round} />
             <ActionRow>
               <Button
                 type="button"
@@ -172,6 +171,29 @@ export function MeritTab({
           startOver();
         }}
       />
+    </div>
+  );
+}
+
+/** What to write, read aloud to the room, on a slip torn off along the bottom. */
+function MeritSlip({ round }: { round: MeritRound }) {
+  return (
+    <div className="relative isolate min-w-0 px-4 pb-6 pt-4">
+      <TornPaper />
+      <div className="flex min-w-0 items-center gap-4">
+        <InkArt
+          drawing={POINTS_SPLIT}
+          still
+          rich
+          className="hidden h-20 w-20 shrink-0 min-[480px]:block"
+        />
+        <div className="min-w-0 space-y-1">
+          <p className="break-words text-xl font-semibold text-text sm:text-2xl">
+            {meritSlipLine(round)}
+          </p>
+          <p className="break-words text-sm text-sub">Among: {round.recipients.join(", ")}</p>
+        </div>
+      </div>
     </div>
   );
 }
@@ -380,8 +402,11 @@ function Results({
             <tbody>
               {results.map((r, i) => (
                 <tr key={r.name} className="border-t border-border">
-                  <th scope="row" className="break-words py-1.5 pr-3 font-normal text-text">
-                    {r.name}
+                  <th scope="row" className="py-1.5 pr-3 font-normal text-text">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <PersonBadge name={r.name} className="h-7 w-7" />
+                      <span className="min-w-0 break-words">{r.name}</span>
+                    </span>
                   </th>
                   {/* The figures keep one line each ("125 pts"); the name wraps instead. */}
                   <td className="whitespace-nowrap py-1.5 pr-3 text-right tabular-nums text-text">

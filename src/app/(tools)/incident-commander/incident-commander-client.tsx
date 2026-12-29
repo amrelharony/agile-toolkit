@@ -19,16 +19,9 @@ import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import {
-  Plus,
-  Trash2,
-  Siren,
-  Activity,
-  Clock,
-  CheckCircle2,
-  ShieldAlert,
-  TrendingUp,
-} from "lucide-react";
+import { Plus, Trash2, Siren, Activity, CheckCircle2, ShieldAlert } from "lucide-react";
+import { Meter } from "@/components/ink/meter";
+import { CRACKED, RECOVERY, REPORTS, SIREN } from "@/lib/ink/drawings/options/incident-commander";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { INCIDENT_ACTIONS } from "@/lib/history/event-actions";
 import {
@@ -67,6 +60,7 @@ import {
 import { mttrHours, nowIso, statusEntryText, toLocalInput } from "./helpers";
 import { useIncidentCommander } from "./use-incident-commander";
 import { ActiveIncidentCard } from "./components/active-incident-card";
+import { LadderRails, LadderStep, UrgentMonth, WeekLine } from "./components/incident-art";
 import { SeveritySelect } from "./components/severity-select";
 import { focusAfterRemoval } from "../sprint-goal/focus";
 import { pText } from "@/lib/analytics/p-text";
@@ -344,8 +338,14 @@ export function IncidentCommanderClient() {
 
   const incidentTrend = useMemo(() => {
     const weeks = weeklyStarts(state.incidents, nowHourBucket * 3600000);
-    return enoughData(weeks.length, "trend") ? mannKendall(weeks) : null;
+    return enoughData(weeks.length, "trend") ? { ...mannKendall(weeks), weeks } : null;
   }, [state.incidents, nowHourBucket]);
+
+  // The recovery times in the list share one scale: the longest among them.
+  const longestRecovery = useMemo(
+    () => Math.max(0, ...recent.map((i) => recoveryMinutes(i) ?? 0)),
+    [recent]
+  );
 
   const promptConfig = useMemo(
     () => ({
@@ -418,7 +418,7 @@ export function IncidentCommanderClient() {
       <KpiGrid cols={4} gap="lg">
         <StatCard
           variant="compact"
-          icon={Siren}
+          art={SIREN}
           label="Open"
           value={active.length}
           hint="active or mitigated"
@@ -426,22 +426,29 @@ export function IncidentCommanderClient() {
         />
         <StatCard
           variant="compact"
-          icon={Clock}
+          art={RECOVERY}
           label="Half recover within"
           value={recovery.urgent.median === null ? "—" : minutesText(recovery.urgent.median)}
           hint={urgentText(recovery.urgent)}
         />
         <StatCard
           variant="compact"
-          icon={ShieldAlert}
+          art={CRACKED}
           label="SEV-1/2 (30d)"
-          value={bySeverity.sev1 + bySeverity.sev2}
+          value={
+            <span className="flex flex-wrap items-end gap-x-3 gap-y-1">
+              {bySeverity.sev1 + bySeverity.sev2}
+              {bySeverity.sev1 + bySeverity.sev2 > 0 && (
+                <UrgentMonth incidents={state.incidents} now={nowHourBucket * 3600000} />
+              )}
+            </span>
+          }
           hint={`${bySeverity.sev1} sev1 · ${bySeverity.sev2} sev2`}
           tone={bySeverity.sev1 + bySeverity.sev2 > 0 ? "warning" : "default"}
         />
         <StatCard
           variant="compact"
-          icon={Activity}
+          art={REPORTS}
           label="Total (30d)"
           value={bySeverity.sev1 + bySeverity.sev2 + bySeverity.sev3 + bySeverity.sev4}
           hint="all severities"
@@ -452,21 +459,19 @@ export function IncidentCommanderClient() {
         <div className="flex flex-wrap items-center gap-2 mb-4">
           {incidentTrend.significant ? (
             <span
-              className={`inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-1 rounded-md border ${
+              className={`inline-flex items-center gap-2 text-xs px-2 py-1 rounded-md border ${
                 incidentTrend.trend === "up"
                   ? "border-danger/40 text-danger bg-danger/10"
                   : "border-success/40 text-success bg-success/10"
               }`}
             >
-              <TrendingUp
-                className={`w-3 h-3 ${incidentTrend.trend === "down" ? "rotate-180" : ""}`}
-              />
+              <WeekLine weeks={incidentTrend.weeks} />
               Weekly incidents trending {incidentTrend.trend} significantly
               <span className="opacity-60">· {pText(incidentTrend.pValue, 3)}</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-1 rounded-md border border-border text-sub bg-surface">
-              <TrendingUp className="w-3 h-3" />
+            <span className="inline-flex items-center gap-2 text-xs px-2 py-1 rounded-md border border-border text-sub bg-surface">
+              <WeekLine weeks={incidentTrend.weeks} />
               Weekly incident trend: no significant change
             </span>
           )}
@@ -636,19 +641,19 @@ export function IncidentCommanderClient() {
         </SectionCard>
 
         <SectionCard title="Severity matrix" icon={ShieldAlert} titleSize="lg">
-          <ul className="space-y-2 text-xs">
-            {SEVERITY_MATRIX.map((m) => (
-              <li
-                key={m.sev}
-                className="flex items-start gap-2 p-2 rounded-md border border-border bg-bg"
-              >
+          {/* A ladder: the worse it is, the higher its rung. */}
+          <ul className="relative isolate pb-3 pt-1 text-xs">
+            <LadderRails />
+            {SEVERITY_MATRIX.map((m, i) => (
+              <li key={m.sev} className="flex min-h-[4.75rem] items-center gap-3 print:min-h-0">
+                <LadderStep severity={m.sev} index={i} />
                 <Badge
                   variant="outline"
                   className={`${SEVERITY_BADGE_CLASS[m.sev]} font-data shrink-0`}
                 >
                   {SEVERITY_LABEL[m.sev]}
                 </Badge>
-                <span className="text-sub">
+                <span className="py-2 text-sub">
                   <span className="block text-text">
                     {m.effect[0].toUpperCase() + m.effect.slice(1)}
                   </span>
@@ -693,7 +698,7 @@ export function IncidentCommanderClient() {
       {recent.length > 0 && (
         <SectionCard title="Recent incidents" titleSize="lg">
           <div className="overflow-x-auto -mx-4 px-4">
-            <table className="w-full text-xs min-w-full md:min-w-[640px]">
+            <table className="w-full text-xs min-w-full md:min-w-[640px] print:min-w-0">
               <thead>
                 <tr className="text-left text-sub border-b border-border">
                   <th className="py-2 pr-3">Title</th>
@@ -702,7 +707,7 @@ export function IncidentCommanderClient() {
                   <th className="py-2 pr-3">Started</th>
                   <th className="py-2 pr-3">Recovery</th>
                   <th className="py-2 pr-3">Commander</th>
-                  <th className="py-2 pr-3 w-10"></th>
+                  <th className="py-2 pr-3 w-10 print:hidden"></th>
                 </tr>
               </thead>
               <tbody>
@@ -720,6 +725,7 @@ export function IncidentCommanderClient() {
                             label={`Severity of ${i.title}`}
                             value={i.severity}
                             onChange={(severity) => setSeverity(i.id, severity)}
+                            picture={false}
                             className="h-7 w-24 px-2 font-data text-xs"
                           />
                         ) : (
@@ -739,9 +745,14 @@ export function IncidentCommanderClient() {
                       <td className="py-2 pr-3 font-data text-sub">
                         {new Date(i.openedAt).toLocaleString()}
                       </td>
-                      <td className="py-2 pr-3 font-data">{m === null ? "—" : minutesText(m)}</td>
+                      <td className="py-2 pr-3 font-data">
+                        {m === null ? "—" : minutesText(m)}
+                        {m !== null && longestRecovery > 0 && (
+                          <Meter small value={m} max={longestRecovery} className="mt-1 w-20" />
+                        )}
+                      </td>
                       <td className="py-2 pr-3 text-sub">{i.commander ?? "—"}</td>
-                      <td className="py-2 pr-3 text-right whitespace-nowrap">
+                      <td className="py-2 pr-3 text-right whitespace-nowrap print:hidden">
                         {i.status === "resolved" && (
                           <Button
                             ref={refFor(`reopen:${i.id}`)}

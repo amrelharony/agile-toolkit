@@ -2,11 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
+import { Balloon } from "@/components/ink/balloon";
+import { InkCircle } from "@/components/ink/ink-circle";
+import { MoodFace } from "@/components/ink/mood-face";
 import { Badge } from "@/components/ui/badge";
 import { IconButton } from "@/components/ui/icon-button";
 import type { NpsResponse } from "@/lib/stores/workspace-types";
 import { csatCategory, isReadableScore, normalizeTags, npsCategory } from "@/lib/nps/score";
 import { cn } from "@/lib/utils";
+import { scoreFace } from "./figures";
 import { responseDraft, type ResponseValues } from "./form";
 import { ResponseForm } from "./response-form";
 
@@ -87,6 +91,7 @@ export function ResponseRow({
   const kind = r.kind === "csat" ? "CSAT" : "NPS";
   const category = categoryOf(r);
   const name = responseName(r);
+  const face = scoreFace(r.kind, r.score);
 
   if (editing) {
     return (
@@ -111,18 +116,32 @@ export function ResponseRow({
   }
 
   return (
-    <li className="space-y-1.5 rounded-lg border border-border bg-surface p-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="font-data text-xs text-sub">{day}</span>
-        <span className="text-xs font-medium uppercase tracking-wider text-accent">{kind}</span>
-        <span className="font-data text-sm text-text">{r.score}</span>
-        <span className={cn("text-xs", CATEGORY_TONE[category.toLowerCase()] ?? "text-sub")}>
-          {category}
-        </span>
-        {r.respondent && (
-          <span className="min-w-0 break-words text-xs text-sub">{r.respondent}</span>
-        )}
-        <span className="ml-auto flex items-center gap-1">
+    <li className="ink-box space-y-1.5 p-3">
+      <div className="flex items-start gap-x-2">
+        {/* The score stands at the left, whatever the words beside it take: the order
+            they are read in stays day, survey, score. */}
+        <div
+          className={cn(
+            "relative flex min-h-9 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 sm:gap-x-3",
+            face ? "pl-20" : "pl-11"
+          )}
+        >
+          <span className="font-data text-xs text-sub">{day}</span>
+          <span className="text-xs font-medium uppercase tracking-wider text-accent">{kind}</span>
+          <span className="absolute left-0 top-0 inline-flex items-center gap-1">
+            <InkCircle seed={r.score} className="h-9 w-9 font-data text-sm">
+              {r.score}
+            </InkCircle>
+            {face && <MoodFace level={face} />}
+          </span>
+          <span className={cn("text-xs", CATEGORY_TONE[category.toLowerCase()] ?? "text-sub")}>
+            {category}
+          </span>
+          {r.respondent && (
+            <span className="min-w-0 break-words text-xs text-sub">{r.respondent}</span>
+          )}
+        </div>
+        <span className="flex shrink-0 items-center gap-1">
           <IconButton
             ref={editRef}
             label={`Edit ${name}`}
@@ -140,7 +159,9 @@ export function ResponseRow({
         </span>
       </div>
       {r.verbatim && (
-        <p className="whitespace-pre-line break-words text-sm text-text">“{r.verbatim}”</p>
+        <Balloon up className="mb-1 mt-3 w-fit max-w-full">
+          <p className="whitespace-pre-line break-words text-sm text-text">“{r.verbatim}”</p>
+        </Balloon>
       )}
       {(r.tags ?? []).length > 0 && (
         <ul className="flex flex-wrap gap-1" aria-label="Tags">

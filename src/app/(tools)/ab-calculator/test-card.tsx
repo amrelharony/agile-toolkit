@@ -12,6 +12,7 @@ import Link from "@/components/motion/transition-link";
 import { useId, useRef, useState } from "react";
 import { FlaskConical, Pencil, Trash2, X } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { InkArt } from "@/components/ink/ink-art";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -33,6 +34,8 @@ import {
   needText,
   testSummary,
 } from "@/lib/experiments/model";
+import { FLASKS_EMPTY, FLASKS_FULL, FLASKS_HALF } from "@/lib/ink/drawings/options/ab-calculator";
+import type { InkDrawing } from "@/lib/ink/types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { cn } from "@/lib/utils";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
@@ -50,6 +53,12 @@ const STATUS_TONE: Record<AbTestStatus, string> = {
   planned: "border-border text-sub",
   running: "border-info/40 bg-info/10 text-info",
   done: "border-success/40 bg-success/10 text-success",
+};
+
+const STATUS_ART: Record<AbTestStatus, InkDrawing> = {
+  planned: FLASKS_EMPTY,
+  running: FLASKS_HALF,
+  done: FLASKS_FULL,
 };
 
 export interface TestCardProps {
@@ -94,14 +103,23 @@ export function TestCard({
       data-ab-test={t.id}
       className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3 sm:p-4"
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
+      {/* The state's picture stands by the word that names it, and on a wider card by the title too. */}
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-2 print:block print:space-y-2">
+        {STATUS_ART[t.status] && (
+          <InkArt
+            drawing={STATUS_ART[t.status]}
+            still
+            rich
+            className="col-start-1 row-start-2 h-11 w-11 sm:row-span-2 sm:row-start-1 sm:h-14 sm:w-14"
+          />
+        )}
+        <div className="col-span-2 col-start-1 row-start-1 min-w-0 sm:col-span-1 sm:col-start-2">
           <h3 id={titleId} className="break-words text-sm font-medium text-text">
             {title}
           </h3>
           {t.question && <p className="break-words text-xs text-sub">{t.question}</p>}
         </div>
-        <div className="flex shrink-0 items-center">
+        <div className="col-start-3 row-start-1 flex shrink-0 items-start sm:row-span-2">
           <IconButton
             label={`Open ${title} in the calculator`}
             icon={<Pencil className="h-4 w-4" />}
@@ -116,27 +134,22 @@ export function TestCard({
             onClick={() => onRemove(t)}
           />
         </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span
-          className={cn(
-            "inline-flex items-center rounded-full border px-2 py-0.5 text-xs",
-            STATUS_TONE[t.status] ?? "border-border text-sub"
+        <div className="col-span-2 col-start-2 row-start-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 sm:col-end-3">
+          <span
+            className={cn(
+              "inline-flex items-center rounded-full border px-2 py-0.5 text-xs",
+              STATUS_TONE[t.status] ?? "border-border text-sub"
+            )}
+          >
+            {STATUS_LABEL[t.status] ?? t.status}
+          </span>
+          {t.decision && <span className="ink-stamp text-text">{DECISION_LABEL[t.decision]}</span>}
+          {isExampleId(t.id) && (
+            <span className="inline-flex items-center rounded-full border border-info/30 px-2 py-0.5 text-xs text-info">
+              Example
+            </span>
           )}
-        >
-          {STATUS_LABEL[t.status] ?? t.status}
-        </span>
-        {t.decision && (
-          <span className="inline-flex items-center rounded-full border border-accent/40 px-2 py-0.5 text-xs text-text">
-            {DECISION_LABEL[t.decision]}
-          </span>
-        )}
-        {isExampleId(t.id) && (
-          <span className="inline-flex items-center rounded-full border border-info/30 px-2 py-0.5 text-xs text-info">
-            Example
-          </span>
-        )}
+        </div>
       </div>
 
       {(linked || metric) && (

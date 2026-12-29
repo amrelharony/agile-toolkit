@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import {
   ROVING_TOOLBAR_ATTR,
@@ -11,13 +11,15 @@ import { useBoardPaper } from "../hooks/use-board-paper";
 import { BOARD_Z } from "../lib/layers";
 import { DEFAULT_TOOL_STYLES } from "../lib/tool-styles";
 import { useCanvasStore } from "../use-canvas-store";
+import { BAR_CORNERS, BOARD_PAPER, BarDivider, SWIPE } from "./bar-parts";
+import { BandSample, InkBlot, StrokeSample } from "./ink-swatches";
 import {
   HIGHLIGHTER_COLORS,
   HIGHLIGHTER_WIDTHS,
   PAINT_COLORS,
   colorName,
+  inkShown,
   inksOn,
-  onColor,
   type PaletteInk,
 } from "./property-sections/shared";
 import { PEN_WIDTHS } from "./tools-sheet";
@@ -53,7 +55,7 @@ export function PenBar() {
         onColor={setPenColor}
         widths={PEN_WIDTHS}
         width={penWidth}
-        line={(w) => w}
+        sample={(w) => <StrokeSample color={inkShown(paper, penColor)} width={w} />}
         onWidth={setPenWidth}
       />
     );
@@ -67,7 +69,7 @@ export function PenBar() {
         onColor={(c) => rememberStyle("highlighter", { color: c })}
         widths={HIGHLIGHTER_WIDTHS}
         width={highlighter.width}
-        line={(w) => Math.round(w / 2.5)}
+        sample={(w) => <BandSample color={highlighter.color} band={Math.round(w / 2.5)} />}
         onWidth={(w) => rememberStyle("highlighter", { width: w })}
       />
     );
@@ -82,7 +84,7 @@ function StrokeOptions({
   onColor: pickColor,
   widths,
   width,
-  line,
+  sample,
   onWidth,
 }: {
   name: string;
@@ -91,8 +93,8 @@ function StrokeOptions({
   onColor: (c: string) => void;
   widths: readonly number[];
   width: number;
-  /** How thick each width's line is drawn. */
-  line: (w: number) => number;
+  /** A width's stroke, as its button shows it. */
+  sample: (w: number) => ReactNode;
   onWidth: (w: number) => void;
 }) {
   return (
@@ -103,13 +105,15 @@ function StrokeOptions({
       {...{ [ROVING_TOOLBAR_ATTR]: "" }}
       onKeyDown={rovingToolbarKeyDown}
       className={cn(
-        "pointer-events-auto absolute left-[4.25rem] top-[4.25rem] bottom-3 my-auto flex h-max max-h-[calc(100%-5rem)] flex-col gap-px overflow-y-auto overscroll-contain rounded-lg border border-border bg-surface/95 p-1 shadow-lg backdrop-blur-sm [scrollbar-width:none] pointer-coarse:left-[4.75rem] pointer-coarse:top-[4.75rem] pointer-coarse:max-h-[calc(100%-5.5rem)] compact-board:!hidden",
+        "pointer-events-auto absolute left-[4.25rem] top-[4.25rem] bottom-3 my-auto flex h-max max-h-[calc(100%-5rem)] flex-col gap-px overflow-y-auto overscroll-contain p-[3.5px] [scrollbar-width:none] pointer-coarse:left-[4.75rem] pointer-coarse:top-[4.75rem] pointer-coarse:max-h-[calc(100%-5.5rem)] compact-board:!hidden",
+        BAR_CORNERS,
+        BOARD_PAPER,
         BOARD_Z.toolRail
       )}
       data-canvas-export-ignore="true"
       data-board-chrome="left"
     >
-      {inks.map((ink) => {
+      {inks.map((ink, i) => {
         const on = ink.color.toLowerCase() === color.toLowerCase();
         return (
           <button
@@ -122,20 +126,17 @@ function StrokeOptions({
             onClick={() => pickColor(ink.color)}
             className={CELL}
           >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "flex h-[1.125rem] w-[1.125rem] items-center justify-center rounded-full border border-sub/50 pointer-coarse:h-6 pointer-coarse:w-6",
-                on && "ring-2 ring-accent"
-              )}
-              style={{ background: ink.shown }}
-            >
-              {on && <Check className={cn("h-3 w-3", onColor(ink.shown))} strokeWidth={3.5} />}
-            </span>
+            <InkBlot
+              color={ink.shown}
+              on={on}
+              i={i}
+              className="h-[1.125rem] w-[1.125rem] pointer-coarse:h-6 pointer-coarse:w-6"
+              tick="h-3 w-3 pointer-coarse:h-3.5 pointer-coarse:w-3.5"
+            />
           </button>
         );
       })}
-      <div aria-hidden="true" className="mx-1.5 my-1 h-px shrink-0 bg-border" />
+      <BarDivider across />
       {widths.map((w) => (
         <button
           key={w}
@@ -145,13 +146,9 @@ function StrokeOptions({
           title={`${w} px`}
           onMouseDown={keepBoardFocus}
           onClick={() => onWidth(w)}
-          className={cn(CELL, width === w && "bg-accent/20 text-accent")}
+          className={cn(CELL, width === w && SWIPE)}
         >
-          <span
-            aria-hidden="true"
-            className="block w-5 rounded-full bg-current"
-            style={{ height: line(w) }}
-          />
+          {sample(w)}
         </button>
       ))}
     </div>

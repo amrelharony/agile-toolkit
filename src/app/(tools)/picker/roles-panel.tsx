@@ -12,11 +12,16 @@
  */
 
 import { MonitorUp, Plus, Trash2, UserCheck, UserMinus, Users } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { InkCircle } from "@/components/ink/ink-circle";
+import { Initials, PersonBadge, initialsOf } from "@/components/ink/person-badge";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { nib } from "@/lib/ink/draft";
+import { roleArt } from "@/lib/ink/drawings/options/picker";
 import {
   PICKER_LIMITS,
   nextForRole,
@@ -66,6 +71,27 @@ const turnButtonId = (turnId: string) => `picker-turn-${turnId}`;
 const turnsSummaryId = (roleId: string) => `picker-turns-${roleId}`;
 const awayButtonId = (roleId: string, key: string) =>
   `picker-away-${roleId}-${encodeURIComponent(key)}`;
+
+const HAND_OVER = [nib("M2 13.4Q13 2.6 25.6 10.4", 2, 3), nib("M20.2 13L26.4 11L25 4.6", 2, 6)];
+
+/** Whoever had the role last, passing it to whoever is next. */
+function HandOver({ from, to }: { from?: string; to: string }) {
+  return (
+    <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
+      {from && from !== to && (
+        <>
+          <PersonBadge name={from} className="h-7 w-7" />
+          <svg viewBox="0 0 28 18" className="h-[1.125rem] w-7 shrink-0" focusable="false">
+            {HAND_OVER.map((d) => (
+              <path key={d} className="ink-fill-ink" d={d} />
+            ))}
+          </svg>
+        </>
+      )}
+      <PersonBadge name={to} className="h-11 w-11 text-sm" />
+    </span>
+  );
+}
 
 export function RolesPanel({
   roles,
@@ -195,11 +221,17 @@ export function RolesPanel({
               aria-labelledby={roleHeadingId(role.id)}
               className="space-y-3 rounded-lg border border-border bg-card p-3 sm:p-4"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-3">
+                <InkArt
+                  drawing={roleArt(role.id)}
+                  still
+                  rich
+                  className="ink-slot h-12 w-12 shrink-0"
+                />
                 <h3
                   id={roleHeadingId(role.id)}
                   tabIndex={-1}
-                  className="min-w-0 flex-1 basis-40 text-sm font-semibold text-text"
+                  className="min-w-0 flex-1 text-sm font-semibold text-text"
                 >
                   {role.name}
                 </h3>
@@ -216,9 +248,12 @@ export function RolesPanel({
 
               {next ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="min-w-0 flex-1 basis-40 text-sm text-text">
-                    Next up: <span className="font-display text-lg font-bold">{next}</span>
-                  </p>
+                  <div className="flex min-w-0 flex-1 basis-56 items-center gap-2.5">
+                    <HandOver from={latest?.person} to={next} />
+                    <p className="min-w-0 text-sm text-text">
+                      Next up: <span className="font-display text-lg font-bold">{next}</span>
+                    </p>
+                  </div>
                   <Button
                     type="button"
                     size="sm"
@@ -289,11 +324,23 @@ export function RolesPanel({
                         <tr key={r.key}>
                           <th scope="row" className="py-1 pr-2 font-normal text-text">
                             {/* A cell ignores max-width: the span cuts a long name. */}
-                            <span className="block max-w-32 truncate">{r.name}</span>
-                            {r.away && <span className="block text-xs text-sub">(away)</span>}
-                            {!r.away && held && (
-                              <span className="block text-xs text-sub">({held} today)</span>
-                            )}
+                            <span className="flex items-center gap-2">
+                              {r.away ? (
+                                // Away: the ring alone, without their paint.
+                                <InkCircle decorative tone="sub" className="h-7 w-7 text-sub">
+                                  <Initials>{initialsOf(r.name)}</Initials>
+                                </InkCircle>
+                              ) : (
+                                <PersonBadge name={r.name} className="h-7 w-7" />
+                              )}
+                              <span>
+                                <span className="block max-w-32 truncate">{r.name}</span>
+                                {r.away && <span className="block text-xs text-sub">(away)</span>}
+                                {!r.away && held && (
+                                  <span className="block text-xs text-sub">({held} today)</span>
+                                )}
+                              </span>
+                            </span>
                           </th>
                           <td className="py-1 pr-2 text-right font-data text-text">{r.turns}</td>
                           <td className="py-1 pr-2 text-sub">

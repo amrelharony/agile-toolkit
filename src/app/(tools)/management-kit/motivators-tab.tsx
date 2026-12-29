@@ -31,7 +31,7 @@
 import Link from "@/components/motion/transition-link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, FolderOpen, Plus, Trash2, Users } from "lucide-react";
-import { CellBoard } from "@/components/boards/cell-board";
+import { CellBoard, type BoardArt } from "@/components/boards/cell-board";
 import { ActionRow } from "@/components/shared/action-row";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
@@ -78,10 +78,12 @@ import { editedOver } from "@/lib/utils/edited-over";
 import { isExampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
+import { cn } from "@/lib/utils";
 import type { DocRequest } from "./management-kit-client";
 import { SELECT_CLASS, uniqueNames } from "./fields";
 import type { MkLiveRoom, MkLiveRoomRef } from "./live-slot";
 import { motivatorsMarkdown } from "./markdown";
+import { ChangeSplit, MotivatorPicture, PlaceTrack, SlopeLines } from "./motivator-art";
 import { MotivatorsSlot } from "./motivators-slot";
 import { useSortDraft } from "./use-sort-draft";
 
@@ -117,6 +119,8 @@ const draftOf = (s: MotivatorSort): Draft => ({
 /** A sort's name in lists and buttons: its person ("No name" without one) and day. */
 export const sortName = (s: MotivatorSort) =>
   `${s.kind === "team" ? "The team's view" : s.person?.trim() || "No name"}, ${dayLabel(s.date)}`;
+
+const CARD_ART: BoardArt = { card: (c) => c.ref && <MotivatorPicture id={c.ref} /> };
 
 const MOVE_WORD: Record<string, string> = { "-1": "less of it", "1": "more of it" };
 
@@ -346,6 +350,7 @@ export function MotivatorsTab({
           renderCard={(c) => (
             <p className="mt-1 text-xs text-sub">{motivatorDef(c.ref as MotivatorId).text}</p>
           )}
+          art={CARD_ART}
         />
         <PersonPicker
           label="Whose sort (optional)"
@@ -378,11 +383,14 @@ export function MotivatorsTab({
             <p className="text-xs text-sub">
               The change means less of these. A question to start with for each:
             </p>
-            <ul className="space-y-1 text-sm text-text">
+            <ul className="space-y-2 text-sm text-text">
               {talk.map((id) => (
-                <li key={id} className="break-words">
-                  <span className="font-medium">{motivatorDef(id).title}:</span>{" "}
-                  {motivatorDef(id).hint}
+                <li key={id} className="flex min-w-0 items-center gap-2 break-words">
+                  <MotivatorPicture id={id} className="h-10 w-10" />
+                  <span className="min-w-0">
+                    <span className="font-medium">{motivatorDef(id).title}:</span>{" "}
+                    {motivatorDef(id).hint}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -514,16 +522,29 @@ function TeamView({
           {sort.changeBallots ? ` (${sort.changeBallots} answered)` : ""}
         </p>
       )}
-      <ol className="space-y-0.5 text-sm text-text">
+      <ol className="space-y-1.5 text-sm text-text @container">
         {teamOrder(sort).map((x) => {
           const c = sort.changeCounts?.[x.id];
           return (
-            <li key={x.id} className="break-words">
-              {x.place}. {motivatorDef(x.id).title}
-              {x.averagePlace !== null && (
-                <span className="text-sub"> · average place {x.averagePlace}</span>
-              )}
-              {c && <span className="text-sub"> · {changeCountsText(c)}</span>}
+            <li key={x.id} className="flex min-w-0 items-center gap-3">
+              <MotivatorPicture id={x.id} className="h-9 w-9" />
+              <span className="min-w-0 flex-1 break-words">
+                {x.place}. {motivatorDef(x.id).title}
+                {x.averagePlace !== null && (
+                  <span className="text-sub"> · average place {x.averagePlace}</span>
+                )}
+                {c && <span className="text-sub"> · {changeCountsText(c)}</span>}
+              </span>
+              {/* The same columns in every row, so the dots read down the list. */}
+              <span className="hidden w-[34%] shrink-0 items-center gap-3 @xl:flex">
+                {/* Lifted, so its line runs level with the words. */}
+                <span className="relative -top-2 min-w-0 flex-1">
+                  {x.averagePlace !== null && <PlaceTrack at={x.averagePlace} />}
+                </span>
+                {sort.changeCounts && (
+                  <span className="w-20 shrink-0">{c && <ChangeSplit counts={c} />}</span>
+                )}
+              </span>
             </li>
           );
         })}
@@ -539,24 +560,46 @@ function Compare({ sorts }: { sorts: readonly MotivatorSort[] }) {
   if (sorts.length < 2) return null;
   const left = sorts.find((s) => s.id === a) ?? sorts[0];
   const right = sorts.find((s) => s.id === b) ?? sorts.find((s) => s.id !== left.id) ?? sorts[1];
-  const column = (s: MotivatorSort) => (
-    <div className="min-w-0 space-y-1">
-      <p className="break-words text-xs font-semibold text-text">{sortName(s)}</p>
-      <ol className="space-y-0.5 text-sm text-text">
+  // Rows of one height in both lists, so a line drawn between them ends at each card's middle.
+  const column = (s: MotivatorSort, side: "left" | "right") => (
+    <>
+      <p
+        className={cn(
+          "row-start-1 min-w-0 self-end break-words text-xs font-semibold text-text",
+          side === "left" ? "col-start-1 text-right" : "col-start-3"
+        )}
+      >
+        {sortName(s)}
+      </p>
+      <ol
+        className={cn(
+          "row-start-2 grid min-w-0 auto-rows-fr text-sm text-text",
+          side === "left" ? "col-start-1" : "col-start-3"
+        )}
+      >
         {s.order.map((id, i) => {
           const move = s.moves?.[id];
           return (
-            <li key={id} className="break-words">
-              {i + 1}. {motivatorDef(id).title}
-              {move ? <span className="text-sub"> ({MOVE_WORD[String(move)]})</span> : null}
+            <li
+              key={id}
+              className={cn(
+                "flex min-w-0 items-center gap-2 py-0.5",
+                side === "left" ? "flex-row-reverse text-right" : ""
+              )}
+            >
+              <MotivatorPicture id={id} className="hidden h-9 w-9 @lg:block" />
+              <span className="min-w-0 break-words">
+                {i + 1}. {motivatorDef(id).title}
+                {move ? <span className="text-sub"> ({MOVE_WORD[String(move)]})</span> : null}
+              </span>
             </li>
           );
         })}
       </ol>
-    </div>
+    </>
   );
   return (
-    <div className="min-w-0 space-y-2 border-t border-border pt-3">
+    <div className="min-w-0 space-y-2 border-t border-border pt-3 @container">
       <p className="text-sm font-semibold text-text">Compare</p>
       <div className="grid min-w-0 gap-2 sm:grid-cols-2">
         {(["First", "Second"] as const).map((which) => {
@@ -583,9 +626,14 @@ function Compare({ sorts }: { sorts: readonly MotivatorSort[] }) {
           );
         })}
       </div>
-      <div className="grid min-w-0 grid-cols-2 gap-3">
-        {column(left)}
-        {column(right)}
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem_minmax(0,1fr)] gap-x-2 gap-y-1 @lg:grid-cols-[minmax(0,1fr)_minmax(6rem,12rem)_minmax(0,1fr)]">
+        {column(left, "left")}
+        {column(right, "right")}
+        <SlopeLines
+          left={left.order}
+          right={right.order}
+          className="col-start-2 row-start-2 min-h-0"
+        />
       </div>
       <p className="text-xs text-sub">{MOTIVATORS.length} cards each, the most important first.</p>
     </div>

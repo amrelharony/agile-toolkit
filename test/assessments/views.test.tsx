@@ -22,12 +22,14 @@ import {
   AssessmentTrend,
   TOO_FEW_FOR_DIRECTION,
   lineLook,
+  lineWidth,
   trendDirections,
 } from "@/components/assessments/assessment-trend";
 import { RoundCompare, compareTableOf } from "@/components/assessments/round-compare";
 import {
   InstrumentPicker,
   LIVE_PICKER_REASON,
+  aloneOnRow,
   useLoadedInstruments,
 } from "@/components/assessments/instrument-picker";
 import { scoreRound, trendOf, type RoundScore } from "@/lib/assessments/score";
@@ -298,6 +300,17 @@ describe("AssessmentTrend", () => {
     expect(new Set(looks.map((l) => `${l.color} ${l.dash ?? "solid"}`)).size).toBe(8);
   });
 
+  it("shows a line on both sides of the one that runs over it", () => {
+    const at = (dims: Record<string, number | null>) => ({ dims }) as never;
+    const ids = ["a", "b", "c"];
+    const widths = (...points: Record<string, number | null>[]) =>
+      ids.map((_, i) => lineWidth(points.map(at), ids, i));
+    expect(widths({ a: 3, b: 3, c: 1 }, { a: 4, b: 4, c: 4 })).toEqual([6, 2, 2]);
+    expect(widths({ a: 3, b: 3, c: 3 }, { a: 4, b: 4, c: 4 })).toEqual([10, 6, 2]);
+    // Lines that only cross, or have no score, hide nothing.
+    expect(widths({ a: 3, b: 3, c: null }, { a: 4, b: 2, c: null })).toEqual([2, 2, 2]);
+  });
+
   it("calls a direction from 6 rounds, a notable change only", () => {
     const days = ["01", "02", "03", "04", "05", "06"].map((d) => `2026-10-${d}`);
     // Everyone at the same point: focus and pace each hold a reversed
@@ -360,6 +373,13 @@ describe("RoundCompare", () => {
 });
 
 describe("InstrumentPicker", () => {
+  it("sets families of one check side by side, and gives an odd one the row", () => {
+    const alone = [true, true, true, true, false, false, true];
+    expect(aloneOnRow([3, 2, 1, 2, 1, 1, 1])).toEqual(alone);
+    expect(aloneOnRow([1, 1, 1, 1])).toEqual([false, false, false, false]);
+    expect(aloneOnRow([])).toEqual([]);
+  });
+
   const other: AssessmentInstrument = {
     ...sampleCopy(),
     id: "other-check",

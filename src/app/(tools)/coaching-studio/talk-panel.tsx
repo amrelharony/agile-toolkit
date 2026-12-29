@@ -58,6 +58,7 @@ import { COACHING_TOO_BIG, fitsRow, newCoachingItemId } from "@/lib/coaching/mod
 import { COACH_FORMATS, coachStep, modelName } from "@/lib/coaching/models";
 import { restoreNames } from "@/lib/coaching/names";
 import { HELP_TOOLS } from "@/lib/coaching/situations";
+import { GUIDE_BOOK } from "@/lib/ink/drawings/options/coaching-studio";
 import { mayNeedSupport } from "@/lib/coaching/support";
 import {
   endTalk,
@@ -82,6 +83,7 @@ import { useTeamRoster } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
 import { undoable } from "@/lib/utils/undoable";
 import type { SessionHandle } from "./coaching-handle";
+import { StepTrail } from "./step-path";
 import {
   AiNotices,
   EndTalkAsk,
@@ -364,6 +366,7 @@ export function TalkPanel({ handle }: TalkPanelProps) {
           tags: [coachStep(s.model, t.step ?? "")?.label].filter((x): x is string => !!x),
           text: t.text,
           mine: false,
+          from: t.source === "ai" ? undefined : GUIDE_BOOK,
         }
       : { key: `${i}`, who: "You", text: t.text, mine: true }
   );
@@ -380,8 +383,11 @@ export function TalkPanel({ handle }: TalkPanelProps) {
           Talk it through
         </h3>
         {stepDef && (
-          <span className="rounded-full border border-border px-2.5 py-0.5 text-xs text-sub">
-            Step: {stepDef.label}
+          <span className="flex min-w-0 flex-wrap items-end gap-x-3 gap-y-1.5">
+            <StepTrail format={COACH_FORMATS[s.model]} current={stepDef.id} />
+            <span className="rounded-full border border-border px-2.5 py-0.5 text-xs text-sub">
+              Step: {stepDef.label}
+            </span>
           </span>
         )}
       </div>

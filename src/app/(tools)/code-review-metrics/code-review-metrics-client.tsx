@@ -62,6 +62,7 @@ import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { CsvImport } from "./csv-import";
 import { buildExample } from "./example";
 import { reviewMarkdown } from "./markdown";
+import { ReviewTrack, planReviewTrack } from "./review-track";
 import { SampleForm, type SampleDraftText } from "./sample-form";
 import {
   bandChartText,
@@ -76,6 +77,7 @@ import {
   whenText,
   type ScatterPoint,
 } from "./view";
+import { WorkWeek } from "./work-week";
 import { WorkingWindowForm } from "./working-window";
 import { pText } from "@/lib/analytics/p-text";
 
@@ -259,6 +261,7 @@ export function CodeReviewMetricsClient() {
     importBasisText(ready, calendar, workingWindow);
   const importBasis = importReady ? describeReady(importReady) : null;
   const h = summary.headline;
+  const track = planReviewTrack(h.medianFirstReviewWorkingH, h.medianCycleWorkingH);
   const editing = samples.find((s) => s.id === editingId);
 
   /* ── Changes ── */
@@ -667,14 +670,19 @@ export function CodeReviewMetricsClient() {
             team&apos;s ceremony cadence; set the hours of a working day here, or leave them blank
             to count whole days.
           </p>
-          <WorkingWindowForm
-            // It follows a save from elsewhere itself (useStoredItemForm), so
-            // a save here leaves focus where it was.
-            key={preview ? "example" : "saved"}
-            window={workingWindow}
-            onSave={(w) => setWindow(w)}
-            onClear={() => setWindow(null)}
-          />
+          <div className="flex flex-wrap items-start gap-x-10 gap-y-4">
+            <WorkWeek days={calendar.workingDays} window={workingWindow} minutes={win} />
+            <div className="min-w-0 grow basis-72">
+              <WorkingWindowForm
+                // It follows a save from elsewhere itself (useStoredItemForm), so
+                // a save here leaves focus where it was.
+                key={preview ? "example" : "saved"}
+                window={workingWindow}
+                onSave={(w) => setWindow(w)}
+                onClear={() => setWindow(null)}
+              />
+            </div>
+          </div>
         </SectionCard>
 
         {samples.length === 0 ? (
@@ -688,7 +696,14 @@ export function CodeReviewMetricsClient() {
           </EmptyState>
         ) : (
           <>
-            <p className="text-sm font-medium text-text">{verdict}</p>
+            {track ? (
+              <div className="ink-box space-y-3 p-4">
+                <p className="text-sm font-medium text-text">{verdict}</p>
+                <ReviewTrack plan={track} />
+              </div>
+            ) : (
+              <p className="text-sm font-medium text-text">{verdict}</p>
+            )}
 
             <div className="space-y-2">
               <KpiGrid cols={4}>

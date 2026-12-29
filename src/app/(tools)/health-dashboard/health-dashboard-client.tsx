@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
   type LucideIcon,
 } from "lucide-react";
+import { Gauge, type GaugeBand } from "@/components/ink/gauge";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
@@ -43,20 +44,25 @@ import {
   type HealthSettings,
   type TrafficStatus,
 } from "@/lib/health-dashboard/settings";
-import { dashboardKpis, overallHealth, type HealthKpi } from "@/lib/health-dashboard/kpis";
+import {
+  OVERALL_CUTS,
+  dashboardKpis,
+  overallHealth,
+  type HealthKpi,
+} from "@/lib/health-dashboard/kpis";
 import { healthVerdict } from "@/lib/health-dashboard/verdict";
 import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
 import { AMR_TEAM_DASHBOARD } from "@/lib/mascot/pictures/team-dashboard";
 import { useToday } from "../health-check/use-today";
 import { FullInsightsPanel } from "./components/full-insights-panel";
 import { KpiCard } from "./components/kpi-card";
-import { TrafficCircle } from "./components/kpi-indicators";
+import { KpiLight } from "./components/kpi-indicators";
 import { ThresholdsForm } from "./components/thresholds-form";
 import { DashboardAdvanced } from "./components/advanced";
 import { buildExample, type DashboardExample } from "./example";
 import { toMarkdown } from "./markdown";
 import { useCrossToolSignals } from "./signals";
-import { overallNote, STATUS_LABEL, STATUS_SURFACE, STATUS_TEXT } from "./status-config";
+import { overallNote, STATUS_LABEL, STATUS_TEXT } from "./status-config";
 
 export const TOOL_ID = "health-dashboard";
 
@@ -68,6 +74,13 @@ const ICON: Record<HealthKpiId, LucideIcon> = {
   "open-blockers": Mic,
   "cycle-time-p85": Clock,
 };
+
+/** Where the overall light changes, as the dial's bands. */
+const OVERALL_BANDS: readonly GaugeBand[] = [
+  { to: OVERALL_CUTS.amber, color: "var(--danger)" },
+  { to: OVERALL_CUTS.green, color: "var(--warning)" },
+  { to: 100, color: "var(--success)" },
+];
 
 /** Where to start when nothing has data yet. */
 const START_HERE = [
@@ -164,6 +177,10 @@ export function HealthDashboardClient() {
   );
   const overall = overallHealth(kpis);
   const note = overallNote(overall);
+  const values = Object.fromEntries(kpis.map((k) => [k.id, k.value])) as Record<
+    HealthKpiId,
+    number | null
+  >;
   const verdict = healthVerdict(kpis);
   const lights = kpis.flatMap((k) => k.status ?? []);
   const onTrack = lights.length > 0 && lights.every((s) => s === "green");
@@ -324,21 +341,15 @@ export function HealthDashboardClient() {
             <ul className="mb-5 flex flex-wrap gap-4" aria-label="Each KPI's light">
               {kpis.map((k) => (
                 <li key={k.id} className="flex w-20 flex-col items-center gap-2">
-                  <TrafficCircle
+                  <KpiLight
                     status={k.status}
-                    labelled
                     emptyLabel={k.hasData ? "Not enough data" : "No data"}
                   />
                   <span className="text-center text-xs leading-tight text-sub">{k.name}</span>
                 </li>
               ))}
             </ul>
-            <div
-              className={cn(
-                "flex flex-col items-start justify-between gap-3 rounded-xl border p-4 sm:flex-row sm:items-center",
-                overall.status ? STATUS_SURFACE[overall.status] : "border-border bg-surface"
-              )}
-            >
+            <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center">
               <div>
                 <p className="text-xs uppercase tracking-wider text-sub">Overall</p>
                 <p className="text-xs text-sub">
@@ -353,9 +364,14 @@ export function HealthDashboardClient() {
                 {note && <p className="mt-1 text-sm text-text [overflow-wrap:anywhere]">{note}</p>}
               </div>
               {overall.score !== null && overall.status && (
-                <div className="flex items-center gap-3">
-                  <TrafficCircle status={overall.status} size="lg" />
-                  <div className="text-right">
+                <div className="flex items-center gap-3 sm:gap-4">
+                  {/* Smaller on a phone, where a wide one pushed "100%" out of the card. */}
+                  <Gauge
+                    value={overall.score}
+                    bands={OVERALL_BANDS}
+                    className="h-[4.5rem] sm:h-24"
+                  />
+                  <div>
                     <p
                       className={cn(
                         "font-data text-4xl font-bold leading-none",
@@ -384,6 +400,7 @@ export function HealthDashboardClient() {
             </p>
             <ThresholdsForm
               settings={settings}
+              values={values}
               custom={!isDefaultSettings(settings)}
               onSave={saveSettings}
               onReset={resetSettings}

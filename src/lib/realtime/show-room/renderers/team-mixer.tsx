@@ -22,6 +22,7 @@ import {
   type CafeFrame,
   type GroupsFrame,
 } from "../frames/team-mixer";
+import { GroupTable, SitOutBench } from "./team-mixer-table";
 import { defineShowRenderer, type ShowRendererProps, type ShowRenderers } from "./types";
 
 /**
@@ -93,6 +94,18 @@ function FindBox({ find, status }: { find: ReturnType<typeof useFind>; status: s
   );
 }
 
+/**
+ * A group's card: its names and its table. The one found here has a pen's width more of an
+ * edge. (`cn` drops a bare `outline` before `outline-2`, so the style is written out.)
+ */
+const tableCard = (mine: boolean) =>
+  cn(
+    "flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border p-3",
+    mine
+      ? "border-accent bg-accent/10 outline-2 -outline-offset-1 outline-accent [outline-style:solid]"
+      : "border-border bg-card"
+  );
+
 export function GroupsFrameView({
   payload,
   surface,
@@ -139,36 +152,36 @@ export function GroupsFrameView({
         {payload.groups.map((g, i) => {
           const mine = g.people.some(find.hit);
           return (
-            <li
-              key={i}
-              className={cn(
-                "min-w-0 rounded-lg border p-3",
-                mine ? "border-accent bg-accent/10" : "border-border bg-card"
-              )}
-            >
-              <p className="break-words font-semibold text-text">{label(i)}</p>
-              <ul className="mt-1 space-y-0.5" aria-label={label(i)}>
-                {g.people.map((p, k) => (
-                  <li
-                    key={`${k}-${p}`}
-                    className={cn(
-                      "break-words text-text",
-                      phone ? "text-base" : "text-sm",
-                      find.hit(p) && "font-bold"
-                    )}
-                  >
-                    {p}
-                  </li>
-                ))}
-              </ul>
+            <li key={i} className={tableCard(mine)}>
+              <div className="min-w-0 flex-1 basis-24">
+                <p className="break-words font-semibold text-text">{label(i)}</p>
+                <ul className="mt-1 space-y-0.5" aria-label={label(i)}>
+                  {g.people.map((p, k) => (
+                    <li
+                      key={`${k}-${p}`}
+                      className={cn(
+                        "break-words text-text",
+                        phone ? "text-base" : "text-sm",
+                        find.hit(p) && "font-bold"
+                      )}
+                    >
+                      {p}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <GroupTable people={g.people} number={i + 1} marked={find.hit} />
             </li>
           );
         })}
       </ul>
       {payload.sitOut.length > 0 && (
-        <p className="break-words text-sm text-sub">
-          Sitting out this round: {payload.sitOut.join(", ")}.
-        </p>
+        <div className="flex items-center gap-3">
+          <SitOutBench people={payload.sitOut} />
+          <p className="min-w-0 break-words text-sm text-sub">
+            Sitting out this round: {payload.sitOut.join(", ")}.
+          </p>
+        </div>
       )}
     </div>
   );
@@ -212,36 +225,33 @@ export function CafeFrameView({
         {payload.tables.map((t, i) => {
           const mine = find.hit(t.host) || t.guests.some(find.hit);
           return (
-            <li
-              key={i}
-              className={cn(
-                "min-w-0 rounded-lg border p-3",
-                mine ? "border-accent bg-accent/10" : "border-border bg-card"
-              )}
-            >
-              <p className="break-words font-semibold text-text">{label(i)}</p>
-              <p
-                className={cn(
-                  "break-words text-sm text-sub",
-                  find.hit(t.host) && "font-bold text-text"
-                )}
-              >
-                Host: {t.host}
-              </p>
-              <ul className="mt-1 space-y-0.5" aria-label={`${label(i)} guests`}>
-                {t.guests.map((p, k) => (
-                  <li
-                    key={`${k}-${p}`}
-                    className={cn(
-                      "break-words text-text",
-                      phone ? "text-base" : "text-sm",
-                      find.hit(p) && "font-bold"
-                    )}
-                  >
-                    {p}
-                  </li>
-                ))}
-              </ul>
+            <li key={i} className={tableCard(mine)}>
+              <div className="min-w-0 flex-1 basis-24">
+                <p className="break-words font-semibold text-text">{label(i)}</p>
+                <p
+                  className={cn(
+                    "break-words text-sm text-sub",
+                    find.hit(t.host) && "font-bold text-text"
+                  )}
+                >
+                  Host: {t.host}
+                </p>
+                <ul className="mt-1 space-y-0.5" aria-label={`${label(i)} guests`}>
+                  {t.guests.map((p, k) => (
+                    <li
+                      key={`${k}-${p}`}
+                      className={cn(
+                        "break-words text-text",
+                        phone ? "text-base" : "text-sm",
+                        find.hit(p) && "font-bold"
+                      )}
+                    >
+                      {p}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <GroupTable cafe people={[t.host, ...t.guests]} number={i + 1} marked={find.hit} />
             </li>
           );
         })}

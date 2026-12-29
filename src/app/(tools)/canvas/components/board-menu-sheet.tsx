@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import {
+  ChevronDown,
   Check,
   Contrast,
   Copy,
@@ -143,6 +144,10 @@ function Disclosure({
       <summary className={cn(ROW, "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>
         <Icon className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate">{label}</span>
+        <ChevronDown
+          className="ml-auto h-4 w-4 shrink-0 text-sub transition-transform group-open:rotate-180"
+          aria-hidden="true"
+        />
       </summary>
       <div className="pl-7">{children}</div>
     </details>

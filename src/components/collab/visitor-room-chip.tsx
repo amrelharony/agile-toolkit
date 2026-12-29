@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { AimedPhone, QrSheet } from "@/components/collab/join-poster";
 import { QrCode } from "@/components/collab/qr-code";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { toast } from "@/lib/utils/toast";
@@ -121,29 +122,31 @@ export function VisitorRoomChip({
   const full = memberCount >= max;
 
   return (
-    <div
-      className={cn(
-        "flex flex-wrap items-center gap-2 rounded-md border border-accent/40 bg-accent/5 px-2.5 py-1 text-xs text-text",
-        className
-      )}
-    >
-      <span className="flex items-center gap-1.5 text-accent">
-        <Radio className="w-3.5 h-3.5" aria-hidden="true" />
-        Live room
-      </span>
-      <span className="font-data tracking-wider">
-        <span className="sr-only">Room code </span>
-        {groupRoomCode(code)}
-      </span>
-      <span className={cn("flex items-center gap-1 font-data", full ? "text-warning" : "text-sub")}>
-        <Users className="w-3.5 h-3.5" aria-hidden="true" />
-        <span aria-hidden="true">
-          {memberCount}/{max}
+    <div className={cn("flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-text", className)}>
+      {/* The way in as a ticket: a stub, a tear line with a notch at each end, the code. */}
+      <div className="mr-1 flex min-w-0 items-stretch">
+        <span className="flex items-center gap-1.5 rounded-l-md rounded-r-lg border-[1.5px] border-r-0 border-text bg-accent/15 px-2.5 py-1.5 font-medium text-accent">
+          <Radio className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          Live room
         </span>
-        <span className="sr-only">
-          {memberCount} of {max} people
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 rounded-l-lg rounded-r-md border-[1.5px] border-l-2 border-text bg-card px-2.5 py-1.5 [border-left-style:dashed]">
+          <span className="font-data text-sm font-semibold tracking-wider">
+            <span className="sr-only">Room code </span>
+            {groupRoomCode(code)}
+          </span>
+          <span
+            className={cn("flex items-center gap-1 font-data", full ? "text-warning" : "text-sub")}
+          >
+            <Users className="h-3.5 w-3.5" aria-hidden="true" />
+            <span aria-hidden="true">
+              {memberCount}/{max}
+            </span>
+            <span className="sr-only">
+              {memberCount} of {max} people
+            </span>
+          </span>
         </span>
-      </span>
+      </div>
       <Button
         type="button"
         variant="ghost"
@@ -226,20 +229,25 @@ function JoinQr({ link, code }: { link: () => string; code: string }) {
           Point a phone camera at the code to open the room. Share it only with your team.
         </DialogDescription>
       </DialogHeader>
-      <QrCode
-        text={url}
-        label="QR code for the join link"
-        className="mx-auto w-full max-w-[18rem] rounded-sm border border-border"
-        fallback={
-          <p className="text-sm text-sub">
-            This link is too long for a QR code. Use Copy link instead.
-          </p>
-        }
-      />
-      <p className="text-center font-data text-2xl font-bold tracking-wider text-text">
-        <span className="sr-only">Room code </span>
-        {groupRoomCode(code)}
-      </p>
+      <QrSheet className="mx-auto mt-1 max-w-[18rem]">
+        <QrCode
+          text={url}
+          label="QR code for the join link"
+          className="w-full"
+          fallback={
+            <p className="text-sm text-sub">
+              This link is too long for a QR code. Use Copy link instead.
+            </p>
+          }
+        />
+      </QrSheet>
+      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+        <AimedPhone className="h-14 w-14" />
+        <p className="rounded-md border-2 border-text bg-card px-2.5 py-1.5 font-data text-xl font-bold leading-none tracking-wider text-text">
+          <span className="sr-only">Room code </span>
+          {groupRoomCode(code)}
+        </p>
+      </div>
       <p className="break-all text-center font-data text-xs text-sub">{url}</p>
     </>
   );

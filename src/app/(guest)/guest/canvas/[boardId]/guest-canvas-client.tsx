@@ -34,7 +34,9 @@
 
 import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { ArrowLeft, Loader2, Users, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Users, AlertTriangle } from "lucide-react";
+import { GuestIdentity } from "@/app/(guest)/guest/guest-identity";
+import { InkSpinner } from "@/components/ink/ink-spinner";
 import { hydrateWorkspace, useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
@@ -212,7 +214,7 @@ export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
     return (
       <main className="min-h-screen-dvh flex items-center justify-center">
         <div className="flex items-center gap-2 text-sub text-sm">
-          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+          <InkSpinner />
           Loading session…
         </div>
       </main>
@@ -224,7 +226,7 @@ export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
     // board's theme and the touch input-size floor), as on /canvas.
     <BoardPortalHost>
       <div className="fixed inset-0 flex flex-col bg-bg">
-        <header className="flex items-center justify-between gap-3 px-3 py-2 border-b border-border bg-surface/80 backdrop-blur">
+        <header className="flex items-center justify-between gap-3 px-3 py-2 border-b border-border bg-surface">
           <div className="flex items-center gap-2 min-w-0">
             <Link
               href="/guest"
@@ -235,27 +237,16 @@ export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
               Back
             </Link>
             <span className="text-sub">·</span>
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: profile.color }}
-                aria-hidden="true"
-              />
-              <span className="text-xs text-text truncate">{profile.displayName}</span>
-              <span
-                className={`text-xs uppercase font-bold ${
-                  role === "editor"
-                    ? "text-warning"
-                    : role === "commenter"
-                      ? "text-success"
-                      : "text-accent"
-                }`}
-              >
-                {role}
-              </span>
-            </div>
+            <GuestIdentity
+              name={profile.displayName}
+              color={profile.color}
+              role={role}
+              truncate
+              // Beside Undo and Redo on a phone, the room of the role's mark goes to the name.
+              className={cn("text-xs", compact && !readOnly && "[&_[data-role-tag]_svg]:hidden")}
+            />
           </div>
-          <div className="flex items-center gap-1.5 text-xs text-sub">
+          <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-sub">
             {compact && !presenting && <UndoRedo boardId={boardId} className="-my-2" />}
             <Users className="w-3 h-3 shrink-0" aria-hidden="true" />
             {realtimeOn ? "Live" : "Local-only"}
@@ -331,7 +322,7 @@ export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
           {!realtimeOn && (
             <div
               role="alert"
-              className={`board-stage absolute left-1/2 bottom-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] ${REALTIME_ALERT_COMPACT} -translate-x-1/2 flex w-max items-center gap-2 border border-warning/40 bg-surface rounded px-3 py-1.5 text-xs text-warning shadow-lg max-w-[calc(100vw-1rem)]`}
+              className={`board-stage absolute left-1/2 bottom-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] ${REALTIME_ALERT_COMPACT} -translate-x-1/2 flex w-max items-center gap-2 rounded-[9px_6px_10px_7px/7px_10px_6px_9px] border-[1.5px] border-warning bg-surface px-3 py-1.5 text-xs text-warning max-w-[calc(100vw-1rem)]`}
             >
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               Realtime is not configured. You won&apos;t see other participants&apos; edits.

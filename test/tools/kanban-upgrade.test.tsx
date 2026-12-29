@@ -1094,7 +1094,8 @@ describe("sprint board", () => {
     const todo = within(screen.getByRole("region", { name: "To do" }));
     const count = todo.getByText(/^7 \/ 5/);
     expect(todo.getByText("(over the WIP limit)")).toBeInTheDocument();
-    expect(count.closest(".rounded-lg")).not.toHaveClass("bg-warning/5");
+    // The lane keeps its plain coat of paint: no state's colour.
+    expect(count.closest("section")!.querySelector("[data-lane-tone]")).toBeNull();
     expect(screen.queryByText(/To do has/)).toBeNull();
     expect(screen.getByText("2 of 16 points done (13%).")).toBeInTheDocument();
 

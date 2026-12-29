@@ -165,10 +165,14 @@ export function embedIframeUrl(src: string, kind: string): string | null {
   }
 }
 
+/** How far down an arrowhead its back is notched, as a share of its size: the line it ends stops there. */
+export const HEAD_NOTCH = 0.66;
+
 /**
- * Build the SVG `points` string for a triangular arrowhead at `tip`, pointing
- * along `dir`, with the given `size`. Degenerate direction vectors fall back to
- * unit length so the result is always finite.
+ * Build the SVG `points` string for an arrowhead at `tip`, pointing along
+ * `dir`, with the given `size`: a pen's nib, two barbs with a notch between
+ * them. The tip comes first. Degenerate direction vectors fall back to unit
+ * length so the result is always finite.
  */
 export function arrowheadPoints(
   tip: { x: number; y: number },
@@ -178,9 +182,10 @@ export function arrowheadPoints(
   const len = Math.hypot(dir.x, dir.y) || 1;
   const ux = dir.x / len;
   const uy = dir.y / len;
-  const px = -uy;
-  const py = ux;
-  const baseX = tip.x - ux * size;
-  const baseY = tip.y - uy * size;
-  return `${tip.x},${tip.y} ${baseX + px * size * 0.5},${baseY + py * size * 0.5} ${baseX - px * size * 0.5},${baseY - py * size * 0.5}`;
+  /** `back` heads' lengths behind the tip and `out` to its side. */
+  const at = (back: number, out: number) =>
+    [tip.x - (ux * back + uy * out) * size, tip.y - (uy * back - ux * out) * size]
+      .map((v) => Math.round(v * 100) / 100)
+      .join(",");
+  return [at(0, 0), at(1, 0.5), at(HEAD_NOTCH, 0), at(1, -0.5)].join(" ");
 }

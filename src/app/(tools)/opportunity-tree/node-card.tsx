@@ -13,16 +13,19 @@ import { useEffect, useId, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { FlaskConical, Pencil, Plus, Target, Trash2 } from "lucide-react";
 import { SourceLink } from "@/components/handoff/source-link";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
 import type { LinkedTest } from "@/lib/hypotheses/model";
+import { TARGET_HIT } from "@/lib/ink/drawings/options/opportunity-tree";
 import { CHILD_KINDS, nodeTitle } from "@/lib/opportunity-tree/model";
 import type { TreeNode, TreeNodeKind } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import type { NodeValues } from "./form";
 import { AddNodeForm, NodeEditor } from "./node-form";
-import { KIND_LABEL, KIND_TONE, addLabel, kindOf, testLabel } from "./view";
+import { nodeArt } from "./tree-art";
+import { KIND_CHIP, KIND_LABEL, addLabel, kindOf, testLabel } from "./view";
 
 export interface NodeCardProps {
   node: TreeNode;
@@ -57,7 +60,7 @@ export function NodeCard({
   const titleId = useId();
   const kind = kindOf(node);
   const title = nodeTitle(node);
-  const tone = KIND_TONE[kind];
+  const target = kind === "opportunity" && Boolean(node.target);
   const editRef = useRef<HTMLButtonElement>(null);
   const addRefs = useRef<Partial<Record<TreeNodeKind, HTMLButtonElement | null>>>({});
   const returnTo = useRef<"edit" | TreeNodeKind | null>(null);
@@ -97,48 +100,56 @@ export function NodeCard({
       <article
         aria-labelledby={titleId}
         className={cn(
-          "space-y-2 rounded-lg border border-l-4 border-border bg-card p-3",
-          tone.edge
+          "ink-box relative space-y-2 p-3 @container",
+          target && "border-[2.5px] border-accent"
         )}
       >
-        <div className="flex items-start gap-2">
-          {/* The text goes under the kind when it would have less than 10rem
-              beside it: deep in the tree on a phone it had 23 px. */}
-          <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-2 gap-y-1">
+        {/* The picture and the kind stand on the first line, with Edit and Delete at its
+            other end; the words follow under them in a narrow card (deep in the tree on a
+            phone they had 23 px), or beside the picture in a wide one. On paper the
+            picture stays off, and so does the column it stood in. */}
+        <div className="grid grid-cols-[3rem_minmax(0,1fr)] gap-x-3 print:block">
+          <InkArt
+            drawing={nodeArt(kind, test.state)}
+            still
+            rich
+            className="h-12 w-12 @md:row-span-2"
+          />
+          <div className="min-w-0 self-center pr-20">
             <span
               className={cn(
-                "shrink-0 rounded px-1.5 py-0.5 font-data text-xs uppercase",
-                tone.chip
+                "inline-block rounded px-1.5 py-0.5 font-data text-xs uppercase",
+                KIND_CHIP[kind]
               )}
             >
               {KIND_LABEL[kind]}
             </span>
-            <div className="min-w-0 flex-1 basis-40">
-              <h3 id={titleId} className="break-words text-sm font-medium text-text">
-                {title}
-                {node.target && kind === "opportunity" && (
-                  <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 align-middle text-xs font-normal text-accent">
-                    <Target className="h-3 w-3" aria-hidden="true" />
-                    Target opportunity
-                  </span>
-                )}
-              </h3>
-              {node.description && (
-                <p className="mt-0.5 whitespace-pre-line break-words text-xs text-sub">
-                  {node.description}
-                </p>
-              )}
-              {node.evidence && (
-                <p className="mt-0.5 break-words text-xs text-sub">
-                  <span className="text-text">Evidence: </span>
-                  {node.evidence}
-                </p>
-              )}
-              {/* Raised from another tool: an interview quote. */}
-              <SourceLink sourceRef={node.sourceRef} className="mt-1" />
-            </div>
           </div>
-          <div className="flex shrink-0 items-center">
+          <div className="col-span-2 mt-1 min-w-0 @md:col-span-1 @md:mt-0.5 @md:pr-20">
+            <h3 id={titleId} className="break-words text-sm font-medium text-text">
+              <span className="mr-2">{title}</span>
+              {target && (
+                <span className="my-1 inline-flex items-center gap-1 rounded-full border border-accent bg-card px-2 align-middle text-xs font-normal text-accent">
+                  <InkArt drawing={TARGET_HIT} still className="h-5 w-5 shrink-0" />
+                  Target opportunity
+                </span>
+              )}
+            </h3>
+            {node.description && (
+              <p className="mt-0.5 whitespace-pre-line break-words text-xs text-sub">
+                {node.description}
+              </p>
+            )}
+            {node.evidence && (
+              <p className="mt-0.5 break-words text-xs text-sub">
+                <span className="text-text">Evidence: </span>
+                {node.evidence}
+              </p>
+            )}
+            {/* Raised from another tool: an interview quote. */}
+            <SourceLink sourceRef={node.sourceRef} className="mt-1" />
+          </div>
+          <div className="absolute right-2 top-2 flex items-center">
             <IconButton
               ref={editRef}
               label={`Edit ${title}`}

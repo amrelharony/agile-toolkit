@@ -14,6 +14,8 @@ import { useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowDown, ArrowUp, ExternalLink, Lightbulb, Play, Trash2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { InkArt } from "@/components/ink/ink-art";
+import { MiniDial } from "@/components/ink/mini-dial";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -42,6 +44,7 @@ import {
   type TrainingModule,
   type TrainingPart,
 } from "@/lib/stores/workspace-types";
+import { FOUR_C_ART } from "@/lib/ink/drawings/options/training-planner";
 import { ideasFor, ideaById } from "@/lib/training/ideas";
 import {
   BREAK_MAX,
@@ -62,6 +65,7 @@ import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { keptNote } from "@/lib/utils/undo-note";
 import { cn } from "@/lib/utils";
 import type { PlanHandle, PlanWrite } from "./plan-handle";
+import { PART_SHADE } from "./plan-strip";
 
 const knownTool = (id: string) => Boolean(getToolById(id));
 const short = (s: string, max = 40) => {
@@ -350,6 +354,7 @@ export function ModuleCard({
               part={part}
               moduleTitle={title}
               moduleId={module.id}
+              share={minutes > 0 ? part.minutes / minutes : 0}
               onChange={(patch) => changePart(part.c, patch)}
               onIdea={(ideaId) => {
                 const idea = ideaById(ideaId);
@@ -474,12 +479,15 @@ function PartCard({
   part,
   moduleTitle,
   moduleId,
+  share,
   onChange,
   onIdea,
 }: {
   part: TrainingPart;
   moduleTitle: string;
   moduleId: string;
+  /** How much of the module's time it takes, 0 to 1. */
+  share: number;
   /** A sentence when the change wasn't saved. */
   onChange: (patch: Partial<Omit<TrainingPart, "c">>) => string | null;
   onIdea: (ideaId: string) => string | null;
@@ -528,13 +536,25 @@ function PartCard({
   };
 
   return (
-    <li className="min-w-0 space-y-2 rounded-md border border-border bg-bg p-3">
-      <div className="min-w-0">
-        <p className="text-sm font-semibold text-text">{label}</p>
-        <p className="text-xs text-sub">{FOUR_C_MEANING[part.c]}</p>
+    <li className="min-w-0 space-y-2 overflow-hidden rounded-md border border-border bg-bg p-3">
+      {/* Side by side the four heads are one height, so the fields under them line up. */}
+      <div
+        className={cn(
+          "-mx-3 -mt-3 min-w-0 border-b border-border p-3 @[40rem]:min-h-[7.75rem]",
+          PART_SHADE[part.c]
+        )}
+      >
+        <div className="flex items-center gap-2">
+          <InkArt drawing={FOUR_C_ART[part.c]} still rich className="h-11 w-11 shrink-0" />
+          <p className="min-w-0 text-sm font-semibold text-text">{label}</p>
+        </div>
+        <p className="mt-1.5 text-xs text-text">{FOUR_C_MEANING[part.c]}</p>
       </div>
       <label className="block space-y-1 text-xs text-sub">
-        <span>Minutes</span>
+        <span className="flex items-center justify-between gap-2">
+          <span>Minutes</span>
+          <MiniDial left={share} color="var(--accent)" className="h-6 w-6 shrink-0" />
+        </span>
         <Input
           type="number"
           inputMode="numeric"
@@ -598,6 +618,8 @@ function PartCard({
             if (e.key === "Enter") commitMaterials();
           }}
           placeholder="e.g. sticky notes, timer"
+          // Four across, the box is a little shorter than the hint.
+          className="@[40rem]:placeholder:text-xs"
         />
       </label>
       {link && (

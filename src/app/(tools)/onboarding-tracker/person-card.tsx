@@ -1,6 +1,9 @@
 "use client";
 
+import { useMemo } from "react";
 import { Check, Pencil, Trash2, UserPlus } from "lucide-react";
+import { InkCircle, StepMark } from "@/components/ink/ink-circle";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { IconButton } from "@/components/ui/icon-button";
@@ -9,6 +12,8 @@ import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item
 import { PastDayInput } from "@/components/shared/past-day-input";
 import { cn } from "@/lib/utils";
 import { TargetField } from "./fields";
+import type { JourneyStop } from "./journey";
+import { JourneyLine } from "./journey-line";
 import {
   MARK_LABELS,
   dayOf,
@@ -33,6 +38,8 @@ function MilestoneRow({
   milestone: m,
   today,
   elapsed,
+  next,
+  linkDone,
   onToggle,
   onPatch,
 }: {
@@ -40,6 +47,10 @@ function MilestoneRow({
   milestone: Milestone;
   today: string;
   elapsed: number;
+  /** The first one still to reach. */
+  next: boolean;
+  /** The way on to the row under it is walked; undefined on the last one. */
+  linkDone?: boolean;
   onToggle: () => void;
   onPatch: (patch: Partial<Milestone>) => void;
 }) {
@@ -49,33 +60,56 @@ function MilestoneRow({
   const days = daysToComplete(person, m);
   const mark = markOf(m);
   return (
-    <li
-      className={cn(
-        "rounded-md border p-2",
-        completed
-          ? "border-success/40 bg-success/5"
-          : status === "overdue"
-            ? "border-danger/40 bg-danger/5"
-            : "border-border bg-bg"
-      )}
-    >
-      <div className="flex items-start gap-2">
+    <li className="flex gap-2">
+      {/* The way from one milestone to the next, down the row's left. */}
+      <div className="flex shrink-0 flex-col items-center pt-1.5 pointer-coarse:pt-0">
         <button
           type="button"
           onClick={onToggle}
-          className={cn(
-            "mt-0.5 w-5 h-5 rounded border flex items-center justify-center shrink-0 transition min-touch-coarse",
-            completed
-              ? "bg-success/20 border-success/60 text-success"
-              : "border-border bg-surface text-transparent hover:text-sub"
-          )}
+          className="group flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 transition min-touch-coarse"
           role="checkbox"
           aria-checked={completed}
           aria-label={`${m.name} (${person.name})`}
         >
-          <Check className="w-3 h-3" aria-hidden="true" />
+          {completed ? (
+            <StepMark state="done" seed={m.targetDays} className="h-8 w-8" decorative />
+          ) : (
+            <InkCircle
+              seed={m.targetDays}
+              paint={status === "overdue" ? "danger" : next ? "tool" : undefined}
+              tone={status === "overdue" || next ? "ink" : "sub"}
+              className="h-8 w-8"
+              decorative
+            >
+              {/* High contrast has no paint: there a late one is a solid dot. */}
+              {status === "overdue" && (
+                <span className="absolute hidden h-4 w-4 rounded-full bg-danger group-hover:opacity-0 [.hc_&]:block" />
+              )}
+              <Check className="h-4 w-4 text-transparent group-hover:text-text" />
+            </InkCircle>
+          )}
         </button>
-        <div className="min-w-0 flex-1 space-y-1">
+        {linkDone !== undefined && (
+          <span
+            aria-hidden="true"
+            className={cn(
+              "-mb-3.5 mt-0.5 w-0 flex-1 border-l-[2.5px] pointer-coarse:-mb-2",
+              linkDone ? "border-text" : "border-dotted border-sub"
+            )}
+          />
+        )}
+      </div>
+      <div
+        className={cn(
+          "min-w-0 flex-1 rounded-md border p-2",
+          completed
+            ? "border-success/40 bg-success/5"
+            : status === "overdue"
+              ? "border-danger/40 bg-danger/5"
+              : "border-border bg-bg"
+        )}
+      >
+        <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {edit.editing ? (
               <InlineItemEditor
@@ -178,6 +212,18 @@ export function PersonCard({
   const edit = useInlineEdit();
   const day = dayOf(p, today);
   const completedCount = p.milestones.filter((m) => m.completedAt).length;
+  const next = p.milestones.findIndex((m) => !m.completedAt);
+  const stops = useMemo(
+    () =>
+      p.milestones.map((m, i): JourneyStop => {
+        const status = milestoneStatus(day ?? 0, m, p.milestones);
+        return {
+          day: m.targetDays,
+          state: status === "done" || status === "overdue" ? status : i === next ? "next" : "later",
+        };
+      }),
+    [p.milestones, day, next]
+  );
   return (
     <Card data-person={p.id} className="bg-surface border-border">
       <CardContent className="p-4 space-y-3">
@@ -201,26 +247,33 @@ export function PersonCard({
           />
         ) : (
           <div className="flex flex-col xs:flex-row xs:items-start xs:justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-sm font-semibold text-text break-words">
-                {p.name}
-                {p.role && <span className="text-sub font-normal ml-2">· {p.role}</span>}
+            <div className="flex min-w-0 items-start gap-3">
+              {/* The joiner, with their buddy at their side. */}
+              <span className="flex shrink-0 items-end" aria-hidden="true">
+                <PersonBadge name={p.name || "?"} className="h-11 w-11 text-sm" />
+                {p.buddy && <PersonBadge name={p.buddy} className="-ml-2.5 h-7 w-7 text-xs" />}
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-text break-words">
+                  {p.name}
+                  {p.role && <span className="text-sub font-normal ml-2">· {p.role}</span>}
+                </div>
+                <div className="text-xs text-sub mt-0.5">
+                  {p.startDate
+                    ? `${day !== null && day < 0 ? "Starts" : "Started"} ${p.startDate}`
+                    : "No start date"}{" "}
+                  · {dayLabel(day)} ·{" "}
+                  {p.milestones.length === 0
+                    ? "no milestones"
+                    : `${completedCount}/${p.milestones.length} milestones`}
+                  {p.buddy && ` · buddy ${p.buddy}`}
+                </div>
+                {p.description && (
+                  <div className="text-xs text-sub mt-1 whitespace-pre-wrap">{p.description}</div>
+                )}
               </div>
-              <div className="text-xs text-sub mt-0.5">
-                {p.startDate
-                  ? `${day !== null && day < 0 ? "Starts" : "Started"} ${p.startDate}`
-                  : "No start date"}{" "}
-                · {dayLabel(day)} ·{" "}
-                {p.milestones.length === 0
-                  ? "no milestones"
-                  : `${completedCount}/${p.milestones.length} milestones`}
-                {p.buddy && ` · buddy ${p.buddy}`}
-              </div>
-              {p.description && (
-                <div className="text-xs text-sub mt-1 whitespace-pre-wrap">{p.description}</div>
-              )}
             </div>
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="flex min-w-24 flex-wrap items-center gap-1 xs:justify-end">
               {!onRoster && offerAddToRoster && (
                 <Button
                   type="button"
@@ -251,15 +304,23 @@ export function PersonCard({
           </div>
         )}
 
+        <JourneyLine stops={stops} today={day} startDate={p.startDate} />
+
         {p.milestones.length > 0 && (
           <ul className="space-y-2" aria-label={`Milestones for ${p.name}`}>
-            {p.milestones.map((m) => (
+            {p.milestones.map((m, i) => (
               <MilestoneRow
                 key={m.id}
                 person={p}
                 milestone={m}
                 today={today}
                 elapsed={day ?? 0}
+                next={i === next}
+                linkDone={
+                  i < p.milestones.length - 1
+                    ? Boolean(m.completedAt && p.milestones[i + 1].completedAt)
+                    : undefined
+                }
                 onToggle={() => onToggle(m)}
                 onPatch={(patch) => onPatchMilestone(m, patch)}
               />

@@ -27,6 +27,8 @@ import Link from "@/components/motion/transition-link";
 import { ListPlus, RotateCcw } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { choiceArt, scaleArt } from "@/components/collab/vote-room/answer-art";
+import { InkArt } from "@/components/ink/ink-art";
 import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field, type FieldControlProps } from "@/components/ui/field";
@@ -39,9 +41,9 @@ import {
   isBlankOptions,
   suggestOptionsTask,
 } from "@/lib/ai/tasks/_example.lite";
+import { PAIR_ART, PICTURE_ART } from "@/lib/ink/drawings/options/quick-vote";
 import { VOTE_LIMITS } from "@/lib/realtime/vote-room/protocol";
 import {
-  FEELINGS,
   XY_AXES,
   feelingsQuestion,
   xyAxesOf,
@@ -71,6 +73,8 @@ import {
   type PinBackdrop,
 } from "@/lib/quick-vote/backdrop-ids";
 import { QV_OWN_PICTURE_AGAIN, QV_OWN_PICTURE_NOTE } from "@/lib/site/workshop-disclosure";
+import { cn } from "@/lib/utils";
+import { FeelingsWheel, feelingNote } from "./feelings-wheel";
 import type { ComposerSources } from "./model";
 
 /** The picture with its grid: loads only once a pin round is set up. */
@@ -191,6 +195,12 @@ export function RoundComposer({
       : preset.kind === "pair"
         ? []
         : options.map((o) => o.text);
+  const answerArt =
+    preset.kind === "scale"
+      ? scaleArt(`qv:${preset.id}`, { id: "qv:scale", points: draftPoints(draft, preset) })
+      : preset.kind === "choice"
+        ? choiceArt({ id: `qv:${preset.id}`, options })
+        : null;
   const question = draft.question.trim();
   const itemsMax = preset.grid?.maxItems ?? 0;
   const items = preset.grid ? draftItems(draft) : [];
@@ -218,6 +228,33 @@ export function RoundComposer({
     setPictureError(problem);
     if (!problem) onPickPicture?.(file);
   };
+
+  const feelings = preset.editable === "feelings";
+  const peopleAnswer = preset.editable !== "options" &&
+    preset.editable !== "labels" &&
+    answers.length > 0 && (
+      <div>
+        <p className="text-sm text-text">People answer</p>
+        <ul className="mt-1 flex flex-wrap gap-1.5" aria-label="Answers">
+          {answers.map((a, i) => (
+            <li
+              key={a}
+              // A feeling's face is on the wheel beside them: here, its colour.
+              style={feelings ? feelingNote(draft.feelingsCore ?? null, i) : undefined}
+              className={cn(
+                "inline-flex min-h-7 items-center gap-1.5 px-2 py-1 text-xs text-text",
+                feelings ? "ink-note" : "rounded-md border border-border bg-surface-deep"
+              )}
+            >
+              {answerArt && !feelings && (
+                <InkArt drawing={answerArt[i]} still className="-ml-0.5 h-9 w-9 shrink-0" />
+              )}
+              {a}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
 
   return (
     <div className="space-y-4">
@@ -328,7 +365,8 @@ export function RoundComposer({
         <div className="space-y-3">
           <ToggleGroup
             label="Ready-made questions"
-            options={XY_AXES.map((a) => ({ value: a.id, label: a.name }))}
+            options={XY_AXES.map((a) => ({ value: a.id, label: a.name, art: PAIR_ART[a.id] }))}
+            className="[&>button]:w-[6.5rem] sm:[&>button]:w-[8.25rem]"
             value={axes?.id ?? null}
             onValueChange={(id) => {
               if (!readOnly) onSetAxes?.(id);
@@ -465,6 +503,7 @@ export function RoundComposer({
             options={PICTURE_CHOICES.map((id) => ({
               value: id,
               label: backdropName(id) ?? id,
+              art: PICTURE_ART[id],
             }))}
             value={draft.backdrop || null}
             onValueChange={(backdrop) => {
@@ -674,34 +713,19 @@ export function RoundComposer({
         </div>
       )}
 
-      {preset.editable === "feelings" && (
-        <ToggleGroup
-          label="Which step"
-          options={[
-            { value: "", label: "1. Core feelings" },
-            ...FEELINGS.map((f) => ({ value: f.core, label: `2. ${f.core}` })),
-          ]}
-          value={draft.feelingsCore ?? ""}
-          onValueChange={(core) =>
-            onChange({ feelingsCore: core || null, question: feelingsQuestion(core || null) })
-          }
-        />
-      )}
-
-      {preset.editable !== "options" && preset.editable !== "labels" && answers.length > 0 && (
-        <div>
-          <p className="text-sm text-text">People answer</p>
-          <ul className="mt-1 flex flex-wrap gap-1.5" aria-label="Answers">
-            {answers.map((a) => (
-              <li
-                key={a}
-                className="rounded-md border border-border bg-surface-deep px-2 py-1 text-xs text-text"
-              >
-                {a}
-              </li>
-            ))}
-          </ul>
+      {feelings ? (
+        <div className="space-y-4 sm:flex sm:items-center sm:gap-8 sm:space-y-0">
+          <FeelingsWheel
+            label="Which step"
+            value={draft.feelingsCore ?? ""}
+            onValueChange={(core) =>
+              onChange({ feelingsCore: core || null, question: feelingsQuestion(core || null) })
+            }
+          />
+          {peopleAnswer}
         </div>
+      ) : (
+        peopleAnswer
       )}
 
       {preset.editable === "range" && (

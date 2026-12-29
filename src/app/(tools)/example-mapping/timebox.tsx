@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Pause, Play, Square, Timer } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { MiniDial } from "@/components/ink/mini-dial";
 import { DockOvertime } from "@/components/timer/dock-overtime";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -99,7 +100,7 @@ export function DockTimebox({
         className
       )}
     >
-      <Timer className={cn("h-4 w-4", done ? "text-warning" : "text-accent")} aria-hidden="true" />
+      <MiniDial left={remaining / mine.totalSeconds} over={done} />
       <span className="text-sm text-text">Timebox</span>
       {/* No live region: a clock read out every second drowns everything else.
           The dock announces "time's up" once and rings the shared alarm. */}

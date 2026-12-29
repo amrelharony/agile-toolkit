@@ -182,10 +182,11 @@ export function ImportFromBacklog({
   const { items, pending, pick, clear, scoredIds, routesToEdit } = link;
   const routed = useRef(false);
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
+    // The space beside the chip is the chip's own: with nothing linked, the button starts at the edge.
+    <div className="flex min-w-0 flex-wrap items-center gap-y-2">
       <div aria-live="polite" className="flex min-w-0 items-center">
         {pending && (
-          <span className="inline-flex min-w-0 items-center gap-1 rounded-full border border-accent/30 bg-accent/10 py-0.5 pl-2 pr-0.5 text-xs text-accent">
+          <span className="mr-2 inline-flex min-w-0 items-center gap-1 rounded-full border border-accent/30 bg-accent/10 py-0.5 pl-2 pr-0.5 text-xs text-accent">
             <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />
             <span className="min-w-0 max-w-[14rem] truncate">Linked to {itemName(pending)}</span>
             <IconButton

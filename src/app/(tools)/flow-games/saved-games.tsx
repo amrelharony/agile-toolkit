@@ -1,12 +1,15 @@
 "use client";
 
 import { FolderOpen, Trash2 } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { FLOW_GAME_CARDS, FLOW_GAME_NAMES } from "@/lib/flow-games/games";
 import { roundCount } from "@/lib/flow-games/model";
 import type { FlowGameRun } from "@/lib/flow-games/state";
+import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
+import { GAME_ART } from "./pictures";
 
 const short = (t: string, max = 50) => (t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t);
 
@@ -90,25 +93,29 @@ export function SavedGames({
             <li
               key={run.id}
               data-run-row={run.id}
-              className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2"
+              className={cn(
+                "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2",
+                open ? "ink-box" : "rounded-lg border border-border bg-card"
+              )}
             >
-              <div className="min-w-0 flex-1 basis-56">
-                <p className="break-words text-sm font-medium text-text">
+              <InkArt drawing={GAME_ART[run.game]} still rich className="h-11 w-11 shrink-0" />
+              <div className="min-w-0 flex-1 basis-44 sm:basis-56">
+                <p className="flex flex-wrap items-baseline gap-x-2 break-words text-sm font-medium text-text">
                   {run.title}
                   {/* Each badge moves to the next line whole, never split mid-word. */}
                   {run.finishedAt && (
-                    <span className="ml-2 inline-block whitespace-nowrap text-xs font-normal text-success">
+                    <span className="inline-block whitespace-nowrap text-xs font-normal text-success">
                       Finished
                     </span>
                   )}
                   {/* The example's title already says "(example)". */}
                   {isExampleId(run.id) && !/\(example\)$/i.test(run.title.trim()) && (
-                    <span className="ml-2 inline-block whitespace-nowrap text-xs font-normal text-info">
+                    <span className="inline-block whitespace-nowrap text-xs font-normal text-info">
                       Example
                     </span>
                   )}
                   {open && (
-                    <span className="ml-2 inline-block whitespace-nowrap text-xs font-normal text-sub">
+                    <span className="inline-block whitespace-nowrap text-xs font-normal text-sub">
                       Showing
                     </span>
                   )}

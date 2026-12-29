@@ -2,14 +2,13 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import dynamic from "next/dynamic";
-import { Atom, Plus, Trash2 } from "lucide-react";
-import { ChartSketch } from "@/components/charts/chart-sketch";
+import { Atom, Plus } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { Ruler } from "@/components/ink/ruler";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
-import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -20,22 +19,16 @@ import type { StaceyItem, Workspace } from "@/lib/stores/workspace-types";
 import { generateStaceyPrompts } from "@/lib/ai-prompts/stacey-matrix";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { STACEY_ACTIONS } from "@/lib/history/event-actions";
+import { AGREED, APART, CLEAR_ROAD, INTO_FOG } from "@/lib/ink/drawings/options/stacey-matrix";
+import type { InkDrawing } from "@/lib/ink/types";
 import { emitSignal } from "@/lib/signals/signal-bus";
-import { themed } from "@/lib/utils/theme-color";
 import { focusFirstInvalid, parseNumber } from "@/lib/utils/form";
-import { onEnter } from "@/lib/utils/on-enter";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { isMetric, metricProblem } from "@/lib/metrics/validate";
-
-// Recharts loads with the chart, not the page; the placeholder fills the
-// chart's fixed-height box while it does.
-const StaceyScatterChart = dynamic(
-  part(() => import("./charts").then((m) => m.StaceyScatterChart)),
-  {
-    ssr: false,
-    loading: () => <ChartSketch />,
-  }
-);
+import { RegionList } from "./region-list";
+import { REGIONS, listedIn, regionOf, type Region } from "./regions";
+import { onEnter } from "@/lib/utils/on-enter";
+import { StaceyMap } from "./stacey-map";
 
 /**
  * Why a 0–1 axis as typed can't be plotted, or null when it can (0 and 1
@@ -50,27 +43,21 @@ function axisError(raw: string): string | null {
   return metricProblem("fraction", n);
 }
 
-function regionOf(agreement: number, certainty: number): StaceyItem["region"] {
-  // BUG-T8-stacey-matrix-1: classic Stacey "complicated" is "ONE axis
-  // high AND the other LOW". The prior `<= 0.66` band was too wide —
-  // a mid+high point (e.g. agreement 0.5, certainty 0.7) bucketed as
-  // complicated instead of complex. Tighten the low-side to `< 0.33`
-  // so the band actually means "low" rather than "below the high
-  // threshold".
-  // 0..1 scales — 0.33 / 0.66 split bands.
-  if (agreement >= 0.66 && certainty >= 0.66) return "simple";
-  if (agreement <= 0.33 && certainty <= 0.33) return "chaotic";
-  if ((agreement >= 0.66 && certainty < 0.33) || (certainty >= 0.66 && agreement < 0.33)) {
-    return "complicated";
-  }
-  return "complex";
+/** What 0 and 1 stand for on a scale, with the number typed for it in its place between them. */
+function ScaleEnds({ none, full, value }: { none: InkDrawing; full: InkDrawing; value?: number }) {
+  return (
+    <div className="mt-1.5 flex items-end gap-1 pr-4" aria-hidden="true">
+      <InkArt drawing={none} still className="h-9 w-9" />
+      <Ruler
+        max={1}
+        ticks={3}
+        marks={value === undefined ? [] : [{ kind: "now", at: value }]}
+        className="min-w-0 flex-1"
+      />
+      <InkArt drawing={full} still className="h-9 w-9" />
+    </div>
+  );
 }
-const COLORS: Record<NonNullable<StaceyItem["region"]>, string> = {
-  simple: "#00ff88",
-  complicated: "#00f0ff",
-  complex: "#9d4edd",
-  chaotic: "#ff6b6b",
-};
 
 export function StaceyMatrixClient() {
   const list = useWorkspaceStore((s) => s.staceyItems ?? []);
@@ -147,14 +134,13 @@ export function StaceyMatrixClient() {
   const besideRegion = () =>
     exportRef.current?.querySelector<HTMLElement>("[data-remove-row]") ?? titleRef.current;
 
-  const scatter = list.map((it) => ({
-    title: it.title,
-    x: it.certainty,
-    y: it.agreement,
-    region: it.region,
-  }));
+  /** An axis as typed, when it can be plotted: the map shows where it would land. */
+  const typed = (raw: string) => {
+    const n = parseNumber(raw);
+    return isMetric("fraction", n) ? n : undefined;
+  };
   const grouped = useMemo(() => {
-    const m: Record<string, StaceyItem[]> = {
+    const m: Record<Region, StaceyItem[]> = {
       simple: [],
       complicated: [],
       complex: [],
@@ -163,13 +149,12 @@ export function StaceyMatrixClient() {
     // R5: defend against out-of-schema region values (e.g. legacy
     // `"unknown"` from a pre-migration persist). The previous
     // `m[bad].push(it)` crashed on undefined. Bucket unknown values
-    // into "complex" so the item still renders.
-    for (const it of list) {
-      const bucket = m[it.region ?? "complex"] ?? m.complex;
-      bucket.push(it);
-    }
+    // into "complex" so the item still renders (listedIn).
+    for (const it of list) m[listedIn(it)].push(it);
     return m;
   }, [list]);
+  /** Each item's number, on its pin and in its list. */
+  const numberOf = useMemo(() => new Map(list.map((it, i) => [it.id, i + 1])), [list]);
 
   const workspace = useWorkspaceStore(
     useShallow(
@@ -212,54 +197,62 @@ export function StaceyMatrixClient() {
         <SectionCard title="Plot item" icon={Plus}>
           {/* Disabled until hydration: values typed earlier would be lost. */}
           <ReadyFieldset>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <Field label="Item or problem">
-                {(props) => (
-                  <Input
-                    {...props}
-                    ref={titleRef}
-                    placeholder="Item / problem"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    onKeyDown={onEnter(add)}
-                    aria-invalid={errors.title ? true : undefined}
-                    aria-describedby={errors.title ? `${errorId}-title` : undefined}
-                  />
-                )}
-              </Field>
-              {/* Labels on screen: with 0.5 filled in, the two boxes looked the same. */}
-              <Field label="Agreement (0–1)">
-                {(props) => (
-                  <Input
-                    {...props}
-                    type="number"
-                    step="0.05"
-                    min="0"
-                    max="1"
-                    value={agreement}
-                    onChange={(e) => setAgreement(e.target.value)}
-                    onKeyDown={onEnter(add)}
-                    aria-invalid={errors.agreement ? true : undefined}
-                    aria-describedby={errors.agreement ? `${errorId}-agreement` : undefined}
-                  />
-                )}
-              </Field>
-              <Field label="Certainty (0–1)">
-                {(props) => (
-                  <Input
-                    {...props}
-                    type="number"
-                    step="0.05"
-                    min="0"
-                    max="1"
-                    value={certainty}
-                    onChange={(e) => setCertainty(e.target.value)}
-                    onKeyDown={onEnter(add)}
-                    aria-invalid={errors.certainty ? true : undefined}
-                    aria-describedby={errors.certainty ? `${errorId}-certainty` : undefined}
-                  />
-                )}
-              </Field>
+            <div className="@container">
+              <div className="grid grid-cols-1 gap-x-3 gap-y-2 @[24rem]:grid-cols-2 @[40rem]:grid-cols-3">
+                <Field label="Item or problem" className="@[24rem]:col-span-2 @[40rem]:col-span-1">
+                  {(props) => (
+                    <Input
+                      {...props}
+                      ref={titleRef}
+                      placeholder="Item / problem"
+                      value={title}
+                      onKeyDown={onEnter(add)}
+                      onChange={(e) => setTitle(e.target.value)}
+                      aria-invalid={errors.title ? true : undefined}
+                      aria-describedby={errors.title ? `${errorId}-title` : undefined}
+                    />
+                  )}
+                </Field>
+                {/* Labels on screen: with 0.5 filled in, the two boxes looked the same. */}
+                <div className="min-w-0">
+                  <Field label="Agreement (0–1)">
+                    {(props) => (
+                      <Input
+                        {...props}
+                        type="number"
+                        step="0.05"
+                        min="0"
+                        max="1"
+                        value={agreement}
+                        onKeyDown={onEnter(add)}
+                        onChange={(e) => setAgreement(e.target.value)}
+                        aria-invalid={errors.agreement ? true : undefined}
+                        aria-describedby={errors.agreement ? `${errorId}-agreement` : undefined}
+                      />
+                    )}
+                  </Field>
+                  <ScaleEnds none={APART} full={AGREED} value={typed(agreement)} />
+                </div>
+                <div className="min-w-0">
+                  <Field label="Certainty (0–1)">
+                    {(props) => (
+                      <Input
+                        {...props}
+                        type="number"
+                        step="0.05"
+                        min="0"
+                        max="1"
+                        value={certainty}
+                        onKeyDown={onEnter(add)}
+                        onChange={(e) => setCertainty(e.target.value)}
+                        aria-invalid={errors.certainty ? true : undefined}
+                        aria-describedby={errors.certainty ? `${errorId}-certainty` : undefined}
+                      />
+                    )}
+                  </Field>
+                  <ScaleEnds none={INTO_FOG} full={CLEAR_ROAD} value={typed(certainty)} />
+                </div>
+              </div>
             </div>
             {errors.title && (
               <p id={`${errorId}-title`} className="mt-1 text-xs text-danger" role="alert">
@@ -283,63 +276,45 @@ export function StaceyMatrixClient() {
           </ReadyFieldset>
         </SectionCard>
 
-        {scatter.length > 0 && (
+        {/* Drawn before the first item too, but silent: with nothing on it, it has nothing to say. */}
+        <div aria-hidden={list.length === 0 ? true : undefined}>
           <SectionCard
             title="Matrix"
             icon={Atom}
             actions={
-              <>
-                <AiPromptGenerator config={promptConfig} />
-                <ExportButton
-                  filename="stacey-matrix"
-                  csvData={csvData}
-                  jsonData={list}
-                  targetRef={exportRef}
-                />
-              </>
+              list.length > 0 && (
+                <>
+                  <AiPromptGenerator config={promptConfig} />
+                  <ExportButton
+                    filename="stacey-matrix"
+                    csvData={csvData}
+                    jsonData={list}
+                    targetRef={exportRef}
+                  />
+                </>
+              )
             }
           >
-            <div className="-mx-2 h-80">
-              <StaceyScatterChart data={scatter} />
+            <div className="@container">
+              <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @2xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] @3xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+                <StaceyMap items={list} agreement={typed(agreement)} certainty={typed(certainty)} />
+                <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 @lg:grid-cols-2 @2xl:grid-cols-[minmax(0,1fr)]">
+                  {REGIONS.map((r) => (
+                    <RegionList
+                      key={r}
+                      region={r}
+                      items={grouped[r]}
+                      numberOf={numberOf}
+                      onRemove={(it, button) =>
+                        removeFocusedRow(button, () => remove(it), besideRegion)
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
           </SectionCard>
-        )}
-
-        {list.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {(["simple", "complicated", "complex", "chaotic"] as const).map((r) => (
-              <div key={r} className="border border-border rounded p-3 bg-surface-deep min-w-0">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-bold uppercase" style={{ color: themed(COLORS[r]) }}>
-                    {r}
-                  </span>
-                  <span className="text-xs text-sub">{grouped[r].length}</span>
-                </div>
-                <ul className="space-y-1 text-sm">
-                  {grouped[r].map((it) => (
-                    <li key={it.id} className="flex items-center justify-between min-w-0">
-                      <span className="min-w-0 flex-1 break-words text-text">{it.title}</span>
-                      <span className="text-xs text-sub mx-2 font-mono shrink-0">
-                        a{it.agreement.toFixed(2)} c{it.certainty.toFixed(2)}
-                      </span>
-                      <button
-                        type="button"
-                        data-remove-row
-                        onClick={(e) =>
-                          removeFocusedRow(e.currentTarget, () => remove(it), besideRegion)
-                        }
-                        aria-label={`Remove ${it.title}`}
-                        className="min-touch-coarse inline-flex items-center justify-center text-sub hover:text-danger"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        )}
+        </div>
       </div>
     </ToolPageWrapper>
   );

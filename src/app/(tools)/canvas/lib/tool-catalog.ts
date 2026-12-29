@@ -1,30 +1,30 @@
+import type { LucideIcon } from "lucide-react";
 import {
-  MousePointer2,
-  StickyNote,
-  Square,
-  Circle,
-  Diamond,
-  Triangle,
-  Slash,
-  ArrowRight,
-  Type,
-  PenTool,
-  Highlighter,
-  Eraser,
-  WandSparkles,
-  GitBranch,
-  Frame,
-  Hand,
-  MessageCircle,
-  CreditCard,
-  Timer as TimerIcon,
-  Vote,
-  Columns,
-  Table as TableIcon,
-  Network,
-  Boxes,
-  type LucideIcon,
-} from "lucide-react";
+  ArrowMark,
+  CardMark,
+  CommentMark,
+  ConnectorMark,
+  DiamondMark,
+  EllipseMark,
+  EraserMark,
+  FrameMark,
+  HighlighterMark,
+  KanbanMark,
+  LaserMark,
+  LineMark,
+  MindMapMark,
+  PanMark,
+  PenMark,
+  RectMark,
+  SelectMark,
+  ShapesMark,
+  StickyMark,
+  TableMark,
+  TextMark,
+  TimerMark,
+  TriangleMark,
+  VoteMark,
+} from "../components/tool-marks";
 import { isSweepTool, useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
@@ -41,6 +41,7 @@ import { announceOnBoard } from "../hooks/use-board-announcer";
 export interface ToolDef {
   id: CanvasTool;
   label: string;
+  /** Drawn (components/tool-marks); it takes what a Lucide icon takes. */
   icon: LucideIcon;
   /** The key that picks it, as the rail's tooltip shows it; "" for none. */
   shortcut: string;
@@ -94,33 +95,33 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
   {
     id: "cursor",
     label: "Cursor",
-    tools: [tool("select", "Select", MousePointer2, "V"), tool("hand", "Pan", Hand, "H")],
+    tools: [tool("select", "Select", SelectMark, "V"), tool("hand", "Pan", PanMark, "H")],
   },
   {
     id: "notes",
     label: "Notes",
-    tools: [tool("sticky", "Sticky", StickyNote, "N"), tool("card", "Card", CreditCard, "K")],
+    tools: [tool("sticky", "Sticky", StickyMark, "N"), tool("card", "Card", CardMark, "K")],
   },
   {
     id: "shapes",
     label: "Shapes",
     tools: [
-      tool("rect", "Rectangle", Square, "R"),
-      tool("ellipse", "Ellipse", Circle, "O"),
-      tool("diamond", "Diamond", Diamond, "D"),
-      tool("triangle", "Triangle", Triangle),
+      tool("rect", "Rectangle", RectMark, "R"),
+      tool("ellipse", "Ellipse", EllipseMark, "O"),
+      tool("diamond", "Diamond", DiamondMark, "D"),
+      tool("triangle", "Triangle", TriangleMark),
     ],
   },
   {
     id: "lines",
     label: "Lines",
     tools: [
-      tool("line", "Line", Slash, "L", true),
-      tool("arrow", "Arrow", ArrowRight, "A", true),
-      tool("connector", "Connector", GitBranch, "C", true),
+      tool("line", "Line", LineMark, "L", true),
+      tool("arrow", "Arrow", ArrowMark, "A", true),
+      tool("connector", "Connector", ConnectorMark, "C", true),
     ],
   },
-  { id: "text", label: "Text", tools: [tool("text", "Text", Type, "T")] },
+  { id: "text", label: "Text", tools: [tool("text", "Text", TextMark, "T")] },
   {
     // The Highlighter draws see-through ink; the Eraser takes away the pen
     // strokes it crosses and nothing else; the Laser points, its trail
@@ -128,29 +129,29 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
     id: "pen",
     label: "Pen",
     tools: [
-      tool("freehand", "Pen", PenTool, "P", true, true),
-      tool("highlighter", "Highlighter", Highlighter, "I", true, true),
-      tool("eraser", "Eraser", Eraser, "E", true),
-      tool("laser", "Laser", WandSparkles, "X", true),
+      tool("freehand", "Pen", PenMark, "P", true, true),
+      tool("highlighter", "Highlighter", HighlighterMark, "I", true, true),
+      tool("eraser", "Eraser", EraserMark, "E", true),
+      tool("laser", "Laser", LaserMark, "X", true),
     ],
   },
   {
     id: "containers",
     label: "Containers",
     tools: [
-      tool("frame", "Frame", Frame, "F"),
-      tool("kanban", "Kanban", Columns),
-      tool("table", "Table", TableIcon),
-      tool("mindMap", "Mind map", Network, "M"),
+      tool("frame", "Frame", FrameMark, "F"),
+      tool("kanban", "Kanban", KanbanMark),
+      tool("table", "Table", TableMark),
+      tool("mindMap", "Mind map", MindMapMark, "M"),
     ],
   },
   {
     id: "interactive",
     label: "Interactive",
     tools: [
-      tool("timer", "Timer", TimerIcon, "W"),
-      tool("voting", "Vote", Vote, "U"),
-      tool("comment", "Comment", MessageCircle),
+      tool("timer", "Timer", TimerMark, "W"),
+      tool("voting", "Vote", VoteMark, "U"),
+      tool("comment", "Comment", CommentMark),
     ],
   },
 ];
@@ -160,7 +161,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
  * shapes (lib/more-shapes). Picking it opens the shape picker, which arms
  * the tool with the chosen one, so it sits apart from the groups.
  */
-export const DIAGRAM_TOOL: ToolDef = tool("diagramShape", "More shapes", Boxes);
+export const DIAGRAM_TOOL: ToolDef = tool("diagramShape", "More shapes", ShapesMark);
 
 /**
  * The Pen's kit: the Pen, the Highlighter, the Eraser and the Laser. A

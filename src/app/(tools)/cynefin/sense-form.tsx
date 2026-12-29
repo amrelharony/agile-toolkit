@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Compass, Lightbulb, Plus } from "lucide-react";
+import { Compass, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -21,6 +21,7 @@ import {
   senseDomain,
   type CynefinAnswers,
 } from "@/lib/cynefin/model";
+import { DOMAIN_ART, DomainMiniature } from "./domain-map";
 
 export interface SenseDraft {
   title: string;
@@ -159,9 +160,12 @@ export function SenseForm({ onSave }: { onSave: (values: NewCynefinItem) => void
         <div
           role="status"
           aria-live="polite"
-          className="flex flex-wrap items-start gap-2 rounded-md bg-surface-deep px-3 py-2 text-sm"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-surface-deep px-3 py-2 text-sm"
         >
-          <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+          <DomainMiniature
+            lit={suggestion.domain}
+            className="h-[4.5rem] w-24 self-start sm:h-[5.625rem] sm:w-[7.5rem]"
+          />
           {suggestion.domain ? (
             <span className="min-w-0 flex-1">
               Suggested:{" "}
@@ -195,10 +199,13 @@ export function SenseForm({ onSave }: { onSave: (values: NewCynefinItem) => void
           label="Domain"
           value={draft.domain}
           onValueChange={(domain) => update({ domain })}
+          showDescriptions
+          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
           options={DOMAIN_IDS.map((d) => ({
             value: d,
             label: DOMAINS[d].label,
             description: DOMAINS[d].meaning,
+            art: DOMAIN_ART[d],
           }))}
         />
         {draft.domain ? (

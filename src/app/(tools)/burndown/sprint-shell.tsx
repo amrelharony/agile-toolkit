@@ -271,68 +271,70 @@ export function SprintSettings({
           ? "Example sprint: these can't be changed."
           : `${others} A change here shows there too.`}
       </p>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Field label="Planned points" hint="The sprint's commitment (set in Sprint Planning)">
-          {(control) =>
-            readOnly ? (
-              <Input {...control} type="number" readOnly value={String(sprint.pointsPlanned)} />
-            ) : (
-              <SmartInput<number>
-                predicted={prediction}
-                onAccept={(v) => commitPoints(Math.max(0, Math.round(v)))}
-                render={({ ghost, onTab, chip }) => (
-                  <>
-                    <DraftInput
-                      {...control}
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      value={String(sprint.pointsPlanned)}
-                      placeholder={ghost}
-                      onKeyDown={onTab}
-                      onCommit={commitPoints}
-                      className="font-data"
-                    />
-                    {chip}
-                  </>
-                )}
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-4 @lg:grid-cols-3">
+          <Field label="Planned points" hint="The sprint's commitment (set in Sprint Planning)">
+            {(control) =>
+              readOnly ? (
+                <Input {...control} type="number" readOnly value={String(sprint.pointsPlanned)} />
+              ) : (
+                <SmartInput<number>
+                  predicted={prediction}
+                  onAccept={(v) => commitPoints(Math.max(0, Math.round(v)))}
+                  render={({ ghost, onTab, chip }) => (
+                    <>
+                      <DraftInput
+                        {...control}
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        value={String(sprint.pointsPlanned)}
+                        placeholder={ghost}
+                        onKeyDown={onTab}
+                        onCommit={commitPoints}
+                        className="font-data"
+                      />
+                      {chip}
+                    </>
+                  )}
+                />
+              )
+            }
+          </Field>
+          <Field
+            label="Length (days)"
+            hint={`Last day: ${shortDate(dayDate(sprint, length))} · ${working} working ${
+              working === 1 ? "day" : "days"
+            }`}
+          >
+            {(control) => (
+              <DraftInput
+                {...control}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_SPRINT_LENGTH_DAYS}
+                readOnly={readOnly}
+                value={String(length)}
+                onCommit={commitLength}
+                className="font-data"
               />
-            )
-          }
-        </Field>
-        <Field
-          label="Length (days)"
-          hint={`Last day: ${shortDate(dayDate(sprint, length))} · ${working} working ${
-            working === 1 ? "day" : "days"
-          }`}
-        >
-          {(control) => (
-            <DraftInput
-              {...control}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={MAX_SPRINT_LENGTH_DAYS}
-              readOnly={readOnly}
-              value={String(length)}
-              onCommit={commitLength}
-              className="font-data"
-            />
-          )}
-        </Field>
-        <Field label="First day">
-          {(control) => (
-            <DraftInput
-              {...control}
-              type="date"
-              readOnly={readOnly}
-              value={start}
-              onCommit={commitStart}
-              badInputMessage="Finish the date: day, month and year."
-              className="font-data"
-            />
-          )}
-        </Field>
+            )}
+          </Field>
+          <Field label="First day">
+            {(control) => (
+              <DraftInput
+                {...control}
+                type="date"
+                readOnly={readOnly}
+                value={start}
+                onCommit={commitStart}
+                badInputMessage="Finish the date: day, month and year."
+                className="font-data"
+              />
+            )}
+          </Field>
+        </div>
       </div>
     </SectionCard>
   );

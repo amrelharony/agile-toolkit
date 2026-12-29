@@ -16,8 +16,9 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { InkSpinner } from "@/components/ink/ink-spinner";
 import Link from "@/components/motion/transition-link";
-import { AlertTriangle, Check, Download, Loader2 } from "lucide-react";
+import { AlertTriangle, Check, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { exportToMarkdown } from "@/lib/utils/export";
@@ -127,7 +128,7 @@ export function VisitorPokerRoom({ code, identity, onLeave }: VisitorPokerRoomPr
           )}
         </div>
         <div className="flex items-center gap-2 text-sub text-sm" role="status">
-          {!isConnected && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+          {!isConnected && <InkSpinner />}
           {isConnected ? "Waiting for the host to share the session…" : "Connecting to the room…"}
         </div>
         {waitingLong && (

@@ -22,14 +22,16 @@ import { ArrowDown, ArrowUp, Plus, Repeat, Target, Trash2 } from "lucide-react";
 import { nanoid } from "nanoid";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { InkCircle } from "@/components/ink/ink-circle";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ToggleGroup } from "@/components/ui/toggle-group";
+import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import { loopLinksTask, type LoopLinksOutput } from "@/lib/ai/tasks/root-cause.lite";
 import type { AiSource } from "@/lib/ai/task-types";
 import { ROOT_CAUSE_ACTIONS } from "@/lib/history/event-actions";
+import { OPPOSITE_WAYS, SAME_WAY } from "@/lib/ink/drawings/options/root-cause";
 import { cleanText } from "@/lib/root-cause/model";
 import {
   LOOPS_TRUNCATED_NOTE,
@@ -39,6 +41,7 @@ import {
   describeLoop,
   findLoops,
   loopHasText,
+  loopLayout,
   loopLine,
   loopLinkProblem,
   loopName,
@@ -68,8 +71,10 @@ import {
 } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
-import { LoopDiagram, MOVES_LABEL } from "./loop-diagram";
+import { LoopLabel } from "./loop-art";
+import { LoopDiagram, MOVES_LABEL, loopWay } from "./loop-diagram";
 import { markRootFrom } from "./mark-root";
+import { RootMark } from "./root-mark";
 
 /** A native select the size of the other fields: 44 px and 16 px text on a phone (no iOS zoom). */
 const SELECT_CLASS =
@@ -83,9 +88,9 @@ const short = (s: string, max = 40) => {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 };
 
-const SIGN_OPTIONS: { value: LoopPolarity; label: string }[] = [
-  { value: "same", label: "+ same way" },
-  { value: "opposite", label: "− opposite ways" },
+const SIGN_OPTIONS: ToggleOption<LoopPolarity>[] = [
+  { value: "same", label: "+ same way", art: SAME_WAY },
+  { value: "opposite", label: "− opposite ways", art: OPPOSITE_WAYS },
 ];
 
 /** A new thing's words checked against the loop: the refusal's sentence, or null. */
@@ -184,8 +189,8 @@ function NodeRow({
   return (
     <li
       className={cn(
-        "space-y-1.5 rounded-md border bg-bg px-2.5 py-2",
-        isRoot ? "border-accent" : "border-border"
+        "space-y-1.5 rounded-md border px-2.5 py-2",
+        isRoot ? "border-accent bg-accent/10 ring-1 ring-accent" : "border-border bg-bg"
       )}
     >
       {edit.editing ? (
@@ -248,14 +253,7 @@ function NodeRow({
           <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
         </Button>
         {isRoot ? (
-          <span
-            data-root-mark=""
-            tabIndex={-1}
-            className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Target className="h-3.5 w-3.5" aria-hidden="true" />
-            Root cause
-          </span>
+          <RootMark />
         ) : (
           <Button
             type="button"
@@ -297,6 +295,7 @@ export function CausalLoop({
   const found = useMemo(() => findLoops(analysis.loop), [analysis.loop]);
   const busiest = useMemo(() => busiestNode(analysis.loop, found), [analysis.loop, found]);
   const text = useMemo(() => new Map(loop.nodes.map((n) => [n.id, n.text])), [loop.nodes]);
+  const places = useMemo(() => loopLayout(loop.nodes), [loop.nodes]);
   const root = analysis.rootCause?.trim() ?? "";
   const nodesFull = loop.nodes.length >= TOOL_LIST_MAX.loopNodes;
   const linksFull = loop.links.length >= TOOL_LIST_MAX.loopLinks;
@@ -793,22 +792,19 @@ export function CausalLoop({
         <h4 className="text-sm font-semibold text-text">Arrows</h4>
         {loop.links.length > 0 && (
           <ul aria-label="Arrows on the loop" className="space-y-1.5">
-            {loop.links.map((l) => (
+            {loop.links.map((l, i) => (
               <li
                 key={l.id}
                 className="flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-bg px-2.5 py-2"
               >
-                <span
-                  className={cn(
-                    "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border font-mono text-sm font-bold",
-                    l.polarity === "same"
-                      ? "border-accent text-accent"
-                      : "border-warning text-warning"
-                  )}
-                  aria-hidden="true"
+                <InkCircle
+                  seed={i}
+                  tone={l.polarity === "same" ? "accent" : "warning"}
+                  className="text-base font-bold leading-none"
+                  decorative
                 >
                   {l.polarity === "same" ? "+" : "−"}
-                </span>
+                </InkCircle>
                 {/* Its own row on a phone, with the buttons under it. */}
                 <span className="min-w-0 flex-1 basis-[calc(100%-2.5rem)] break-words text-sm text-text sm:basis-0">
                   {/* Each end on its own, so two Arabic ones don't swap sides around the arrow. */}
@@ -966,26 +962,21 @@ export function CausalLoop({
                   key={l.key}
                   className="space-y-1.5 rounded-md border border-border bg-card p-2.5"
                 >
-                  <p className="text-sm text-text">
-                    <span
-                      className={cn(
-                        "mr-1.5 inline-block rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold",
-                        l.kind === "reinforcing"
-                          ? "bg-warning/15 text-warning"
-                          : "bg-accent/15 text-accent"
-                      )}
-                    >
+                  <div className="flex items-start gap-2">
+                    <LoopLabel kind={l.kind} way={loopWay(l.nodeIds, places)}>
                       {l.label}
-                    </span>
-                    <span className="sr-only">{LOOP_KIND_LABEL[l.kind]}: </span>
-                    {describeLoop(loop, l)}
-                    {l.delays > 0 && (
-                      <span className="block text-xs text-sub">
-                        {l.delays === 1 ? "One arrow takes time" : `${l.delays} arrows take time`}:
-                        the effect shows late.
-                      </span>
-                    )}
-                  </p>
+                    </LoopLabel>
+                    <p className="min-w-0 flex-1 text-sm text-text">
+                      <span className="sr-only">{LOOP_KIND_LABEL[l.kind]}: </span>
+                      {describeLoop(loop, l)}
+                      {l.delays > 0 && (
+                        <span className="block text-xs text-sub">
+                          {l.delays === 1 ? "One arrow takes time" : `${l.delays} arrows take time`}
+                          : the effect shows late.
+                        </span>
+                      )}
+                    </p>
+                  </div>
                   <div>
                     <label htmlFor={fieldId} className="sr-only">
                       Name {l.label}

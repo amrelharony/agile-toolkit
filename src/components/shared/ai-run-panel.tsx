@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Play, Square, Copy, Check, RotateCcw, AlertCircle, Loader2 } from "lucide-react";
+import { Play, Square, Copy, Check, RotateCcw, AlertCircle } from "lucide-react";
+import { InkSpinner } from "@/components/ink/ink-spinner";
 import { Button } from "@/components/ui/button";
 import { useLlmStore } from "@/lib/stores/llm-store";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
@@ -615,7 +616,7 @@ export default function AiRunPanel({
         )}
         {running && (
           <span className="text-xs text-sub inline-flex items-center gap-1">
-            <Loader2 className="w-3 h-3 animate-spin" />
+            <InkSpinner className="w-3 h-3" />
             Streaming…
             {ttftMs !== null && <span className="font-mono">· first token {ttftMs}ms</span>}
           </span>

@@ -8,6 +8,7 @@
  */
 
 import { Plus } from "lucide-react";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PeoplePicker } from "@/components/team/person-picker";
 import { Field } from "@/components/ui/field";
@@ -15,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { KICKOFF_FORMAT_LIST, kickoffFormat } from "@/lib/kickoff/formats";
 import { validateKickoff, type KickoffStart } from "@/lib/kickoff/model";
+import { FORMAT_ART } from "@/lib/ink/drawings/options/kickoff";
 import { KICKOFF_BRIEF_MAX, TOOL_TEXT_MAX, type KickoffFormat } from "@/lib/stores/workspace-types";
 import type { Validation } from "@/lib/utils/form";
 import { cn } from "@/lib/utils";
@@ -78,27 +80,34 @@ export function StartKickoff({
     >
       <fieldset className="space-y-2" data-invalid={errors.format ? "true" : undefined}>
         <legend className="text-sm font-medium text-text">Pick a format</legend>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {KICKOFF_FORMAT_LIST.map((f) => {
-            const on = draft.format === f.id;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                aria-pressed={on}
-                aria-invalid={errors.format && !draft.format ? true : undefined}
-                onClick={() => update({ format: f.id })}
-                className={cn(
-                  "flex min-h-11 flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                  on ? "border-accent bg-accent/10" : "border-border bg-card hover:border-accent/40"
-                )}
-              >
-                <span className="text-sm font-medium text-text">{f.name}</span>
-                <span className="text-xs text-sub">{f.useWhen}</span>
-                {f.time && <span className="text-xs text-sub">{f.time}</span>}
-              </button>
-            );
-          })}
+        <div className="@container">
+          <div className="grid grid-cols-1 gap-2 @md:grid-cols-2 @2xl:grid-cols-3">
+            {KICKOFF_FORMAT_LIST.map((f) => {
+              const on = draft.format === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={on}
+                  aria-invalid={errors.format && !draft.format ? true : undefined}
+                  onClick={() => update({ format: f.id })}
+                  className={cn(
+                    "flex min-h-11 items-start gap-3 rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                    on
+                      ? "border-accent bg-accent/10"
+                      : "border-border bg-card hover:border-accent/40"
+                  )}
+                >
+                  <ChoicePicture drawing={FORMAT_ART[f.id]} chosen={on} className="h-14 w-14" />
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="text-sm font-medium text-text">{f.name}</span>
+                    <span className="text-xs text-sub">{f.useWhen}</span>
+                    {f.time && <span className="text-xs text-sub">{f.time}</span>}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
         {errors.format && (
           <p role="alert" className="text-sm text-danger">

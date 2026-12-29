@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
+import { InkSpinner } from "@/components/ink/ink-spinner";
 import { part } from "@/components/shared/page-part";
-import { Network, Loader2 } from "lucide-react";
+import { Network } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { generateMindMapPrompt } from "@/lib/whiteboard/ai-actions";
@@ -123,7 +124,7 @@ export function AiMindMapSection({
           className="w-full gap-1.5 bg-accent text-bg hover:bg-accent/90 font-semibold disabled:opacity-50"
         >
           {armedPrompt ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <InkSpinner className="w-3.5 h-3.5" />
           ) : (
             <Network className="w-3.5 h-3.5" />
           )}

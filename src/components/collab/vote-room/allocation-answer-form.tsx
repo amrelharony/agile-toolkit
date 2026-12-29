@@ -24,6 +24,9 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { draftBox, nib } from "@/lib/ink/draft";
+import { dot, ring } from "@/lib/ink/pen";
+import { cn } from "@/lib/utils";
 import { focusFirstInvalid } from "@/lib/utils/form";
 import {
   allocationAmount,
@@ -70,6 +73,110 @@ export function leftToGiveText(given: number, sheet: AllocationSheet): string {
   return `Left to give: ${money(left)}.`;
 }
 
+/* ── Money as banknotes ───────────────────────────────────────────────── */
+
+/** The most notes one row holds. */
+const NOTES_MAX = 10;
+const PLACE = 44;
+const HIGH = 24;
+
+const NOTE_PAPER = Array.from({ length: NOTES_MAX }, (_, i) =>
+  draftBox(i * PLACE + 2, 2, PLACE - 4, HIGH - 4, { seed: i + 2, r: 2.6, bow: 0.7 })
+);
+const NOTE_LINE = NOTE_PAPER.map((d, i) => nib(d, 1.9, i + 3));
+const NOTE_PRINT = NOTE_PAPER.map((_, i) => {
+  const x = i * PLACE + PLACE / 2;
+  return `${ring(x, HIGH / 2, 5, 5.4, -2.2 + i * 0.8, 0.3)}${dot(x - 13, HIGH / 2)}${dot(x + 13, HIGH / 2)}`;
+});
+/** The line they lie on, for each number of places: a tick where every note begins and ends. */
+const TRACKS = Array.from({ length: NOTES_MAX + 1 }, (_, n) => {
+  const end = n * PLACE - 1;
+  const ticks = Array.from({ length: n + 1 }, (_, i) => `M${Math.min(end, 1 + i * PLACE)} 24.4V28`);
+  return `M1 26.4C${end * 0.3} 25.9 ${end * 0.7} 27 ${end} 26.4${ticks.join("")}`;
+});
+
+/**
+ * An amount as banknotes in a row, `count` of them: 3.5 is three and the left
+ * half of a fourth. The places without one are a dashed outline each, or a ruled
+ * line that all of them lie on. Decorative: the amount is written beside it.
+ */
+export function Banknotes({
+  count,
+  places = NOTES_MAX,
+  empty,
+  over = false,
+  className,
+}: {
+  count: number;
+  /** How many places the row has; every row of the same width shares a scale. */
+  places?: number;
+  empty: "outlined" | "ruled";
+  /** Money that isn't there. */
+  over?: boolean;
+  className?: string;
+}) {
+  const row = Math.max(1, Math.min(NOTES_MAX, Math.floor(places)));
+  const n = Math.max(0, Math.min(row, count));
+  // Cents drift by a hair: 2.9999 notes are three.
+  const whole = Math.floor(n + 1e-6);
+  const part = Math.max(0, n - whole);
+  const cut = part > 1e-6 ? 2 + part * (PLACE - 4) : 0;
+  const paint = `ink-paint ${over ? "ink-fill-danger" : "ink-fill-moss"}`;
+  const notes = (from: number, to: number) => (
+    <>
+      <path className="ink-paint ink-fill-paper" d={NOTE_PAPER.slice(from, to).join("")} />
+      <path className={paint} d={NOTE_PAPER.slice(from, to).join("")} />
+      <path
+        className="ink-rule ink-tone-ink"
+        d={NOTE_PRINT.slice(from, to).join("")}
+        strokeWidth={1.6}
+      />
+      <path className="ink-fill-ink" d={NOTE_LINE.slice(from, to).join("")} />
+    </>
+  );
+  return (
+    <svg
+      viewBox={`0 0 ${row * PLACE} ${empty === "ruled" ? HIGH + 5 : HIGH}`}
+      className={cn("pointer-events-none block h-auto w-full", className)}
+      aria-hidden="true"
+      focusable="false"
+      data-notes={`${over ? "-" : ""}${Math.round(n * 1000) / 1000}/${row}`}
+    >
+      {empty === "ruled" ? (
+        <path className="ink-rule ink-tone-sub" d={TRACKS[row]} strokeWidth={1.5} />
+      ) : (
+        whole < row && (
+          <path
+            className="ink-rule ink-tone-sub"
+            d={NOTE_PAPER.slice(whole, row).join("")}
+            strokeWidth={1.4}
+            strokeDasharray="3 3.2"
+          />
+        )
+      )}
+      {whole > 0 && notes(0, whole)}
+      {cut > 0 && (
+        <>
+          {/* An svg inside another shows nothing past its own edge. */}
+          <svg
+            x={whole * PLACE}
+            width={cut}
+            height={HIGH}
+            viewBox={`${whole * PLACE} 0 ${cut} ${HIGH}`}
+          >
+            {notes(whole, whole + 1)}
+          </svg>
+          <path
+            className="ink-rule ink-tone-ink"
+            d={`M${whole * PLACE + cut} 2.4V${HIGH - 2.4}`}
+            strokeWidth={1.8}
+          />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export function AllocationAnswerForm({
   sheet,
   onSubmit,
@@ -105,6 +212,9 @@ export function AllocationAnswerForm({
   // What's given so far; boxes that can't be read yet count as 0 here.
   const given = sheet.items.reduce((sum, x) => sum + (boxAmount(values[x.id]) ?? 0), 0);
   const leftText = leftToGiveText(given, sheet);
+  // Ten notes, or one for each when the budget is smaller than that.
+  const notePlaces = Math.max(1, Math.min(NOTES_MAX, sheet.budget));
+  const perNote = sheet.budget / notePlaces;
 
   // Say the new total once typing pauses, not on every keystroke.
   const lastSpoken = useRef<string | null>(null);
@@ -248,6 +358,13 @@ export function AllocationAnswerForm({
         <p id={leftId} className="text-sm font-medium text-text">
           {leftText}
         </p>
+        <Banknotes
+          count={Math.abs(sheet.budget - given) / perNote}
+          places={notePlaces}
+          over={given > sheet.budget}
+          empty="outlined"
+          className="max-w-sm"
+        />
         {formError && (
           <p id={errorId} className="text-sm text-danger" role="alert">
             {formError}

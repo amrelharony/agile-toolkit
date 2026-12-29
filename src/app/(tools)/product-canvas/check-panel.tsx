@@ -10,6 +10,7 @@
 import { useRef, useState } from "react";
 import { ListChecks } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { TickBox } from "@/components/ink/tick-box";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import type { AiSource } from "@/lib/ai/task-types";
@@ -88,7 +89,12 @@ export function CheckPanel({ handle, context }: { handle: CanvasHandle; context:
   };
 
   return (
-    <SectionCard title="Check" icon={ListChecks} contentClassName="space-y-3">
+    <SectionCard
+      title="Check"
+      icon={ListChecks}
+      className="print:break-inside-avoid"
+      contentClassName="space-y-3"
+    >
       {gaps.length === 0 ? (
         <AmrBeside picture={AMR_CLEAR_ROAD}>
           <p role="status" className="text-sm text-sub">
@@ -96,13 +102,11 @@ export function CheckPanel({ handle, context }: { handle: CanvasHandle; context:
           </p>
         </AmrBeside>
       ) : (
-        <ul
-          aria-label="What the canvas still lacks"
-          className="list-disc space-y-1 pl-5 text-sm text-text"
-        >
+        <ul aria-label="What the canvas still lacks" className="space-y-1.5 text-sm text-text">
           {gaps.map((g, i) => (
-            <li key={`${g.sectionId ?? ""}:${i}`} className="break-words">
-              {g.text}
+            <li key={`${g.sectionId ?? ""}:${i}`} className="flex items-start gap-2">
+              <TickBox state="open" className="h-5 w-5" />
+              <span className="min-w-0 break-words">{g.text}</span>
             </li>
           ))}
         </ul>

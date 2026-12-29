@@ -16,6 +16,7 @@ import { isRichHtml } from "../../lib/object-render-utils";
 import { isBlankText } from "../../lib/fresh-edits";
 import { measuredTextHeight, naturalTextHeight, takeTextHeightAsk } from "../../lib/text-height";
 import { autoTextMax, autoWidthStyle, measuredTextBox, naturalTextBox } from "../../lib/text-width";
+import { SELECTED_RING } from "./drawn-parts";
 import { RichContent, LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
 
@@ -61,12 +62,7 @@ export function TextObject({
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const dblClick = () => onDoubleClick?.(o.id);
   const commitEdit = (text: string) => onCommitEdit?.(o.id, text);
-  const selectionStyle = selected
-    ? {
-        boxShadow:
-          "0 0 0 2px var(--accent), 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)",
-      }
-    : undefined;
+  const selectionStyle = selected ? { boxShadow: SELECTED_RING } : undefined;
 
   // An auto box whose text is centred, or set to the right, widens from there.
   const widens =

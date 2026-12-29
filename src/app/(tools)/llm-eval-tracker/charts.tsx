@@ -10,10 +10,18 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   ReferenceLine,
 } from "recharts";
-import { CHART_COLORS, chartTheme } from "@/components/charts/chart-theme";
+import { Legend } from "@/components/charts/chart-legend";
+import {
+  asDrawn,
+  baseAxis,
+  CHART_COLORS,
+  chartTheme,
+  valueAxis,
+} from "@/components/charts/chart-theme";
+import { dotMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 const COLORS = CHART_COLORS;
@@ -27,14 +35,14 @@ export function ScoreOverTimeChart({ data, series }: ScoreOverTimeChartProps) {
   const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={data} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
-        <XAxis dataKey="date" stroke={chartTheme.axisColor} fontSize={11} />
-        <YAxis domain={[0, 1]} stroke={chartTheme.axisColor} fontSize={11} />
-        <Tooltip contentStyle={chartTheme.tooltipStyle} />
+      <LineChart data={data} margin={{ top: 10, right: 32, left: 0, bottom: 0 }}>
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="date" />
+        <YAxis {...valueAxis} domain={[0, 1]} />
+        <Tooltip contentStyle={chartTheme.tooltipStyle} itemSorter={asDrawn} />
         {/* One line for each dataset: long names wrapped here left the plot no height. */}
         <Legend
-          wrapperStyle={{ fontSize: 11 }}
+          wrapperStyle={chartTheme.legendStyle}
           formatter={(name) => (
             <span
               dir="auto"
@@ -44,8 +52,14 @@ export function ScoreOverTimeChart({ data, series }: ScoreOverTimeChartProps) {
               {name}
             </span>
           )}
+          itemSorter={null}
         />
-        <ReferenceLine y={0.8} stroke={chartTheme.colors.green} strokeDasharray="4 4" />
+        <ReferenceLine
+          y={0.8}
+          stroke={chartTheme.colors.green}
+          strokeDasharray="4 4"
+          label={{ value: "0.8", position: "right", fill: chartTheme.axisColor, fontSize: 12 }}
+        />
         {series.map((d, i) => (
           <Line
             {...chartMotion}
@@ -53,8 +67,9 @@ export function ScoreOverTimeChart({ data, series }: ScoreOverTimeChartProps) {
             dataKey={d.key}
             name={d.label}
             stroke={COLORS[i % COLORS.length]}
+            legendType="plainline"
             strokeWidth={2}
-            dot={{ r: 3 }}
+            dot={dotMark(COLORS[i % COLORS.length])}
             // R10: do NOT connectNulls. Most rows for a series
             // have `undefined` (only a single eval per date).
             // Bridging across undefined draws a smooth line

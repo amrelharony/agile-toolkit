@@ -17,6 +17,7 @@ import Link from "@/components/motion/transition-link";
 import { Minus, Plus, Trash2, Vote } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { SourceLink } from "@/components/handoff/source-link";
+import { InkTick } from "@/components/ink/ink-tick";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
@@ -65,6 +66,7 @@ import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { storedTopicTitle, topicKey, type TopicRefusal } from "@/lib/community/topics";
 import { SelectField } from "./fields";
 import type { CommunityHandle } from "./handle";
+import { VoteDots } from "./vote-dots";
 
 const STATUS_OPTIONS = COMMUNITY_TOPIC_STATUSES.map((s) => ({
   value: s,
@@ -208,6 +210,7 @@ function TopicRow({
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1 basis-48">
           <p className="break-words text-sm font-medium text-text">{topic.title}</p>
+          <VoteDots votes={topic.votes} />
           {topic.detail && <p className="break-words text-xs text-sub">{topic.detail}</p>}
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sub">
             {topic.proposedBy && <span className="min-w-0">Proposed by {topic.proposedBy}</span>}
@@ -261,6 +264,7 @@ function TopicRow({
           onChange={setStatus}
           className="w-36"
         />
+        {topic.status === "done" && <InkTick still prints className="-ml-1 h-7 w-7" />}
         {topic.status === "open" && !example && (
           <Link
             href={`/training-planner?topic=${encodeURIComponent(topic.id)}`}
@@ -404,9 +408,9 @@ export function TopicsTab({
         form={form}
         submitLabel="Add topic"
         submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-        className="space-y-3 rounded-md border border-dashed border-border p-3"
+        className="space-y-3 rounded-md border border-dashed border-border p-3 @container"
       >
-        <div className="grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="grid gap-3 @lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <Field label="Topic" error={form.errors.title} required className="min-w-0">
             {(props) => (
               <Input

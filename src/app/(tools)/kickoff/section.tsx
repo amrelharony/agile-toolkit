@@ -19,6 +19,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "@/components/motion/transition-link";
 import { Plus } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { SectionItemsCard } from "@/components/sectioned/section-items-card";
 import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";
 import { PersonInPlace } from "@/components/team/person-in-place";
@@ -26,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getToolById } from "@/lib/constants/tools";
 import { KICKOFF_ACTIONS } from "@/lib/history/event-actions";
+import { STORM, UMBRELLA, sectionArt } from "@/lib/ink/drawings/options/kickoff";
 import { COVER_HINT, PEOPLE_SECTION, type KickoffSectionDef } from "@/lib/kickoff/formats";
 import {
   KICKOFF_EXAMPLE_NO_SEND,
@@ -43,6 +45,7 @@ import {
   withItemPatch,
   withSectionItems,
 } from "@/lib/kickoff/model";
+import { isHighLevel, riskLevelOf } from "@/lib/risks/model";
 import { roomLeft } from "@/lib/sectioned/model";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -51,6 +54,7 @@ import {
   type HandoffLink,
   type KickoffItem,
 } from "@/lib/stores/workspace-types";
+import { cn } from "@/lib/utils";
 import { cutText } from "@/lib/utils/cut-text";
 import { latinCommas } from "@/lib/utils/typed-list";
 import type { KickoffHandle } from "./kickoff-handle";
@@ -83,6 +87,46 @@ export function personFromText(text: string): KickoffItem {
   };
 }
 
+const CELLS = [1, 2, 3, 4, 5] as const;
+
+/** Where a worry stands: how likely across, how bad going up, once both are rated. */
+export function WorryGrid({ likelihood, impact }: { likelihood?: number; impact?: number }) {
+  return (
+    <div className="hidden shrink-0 gap-1 text-xs text-sub sm:flex" aria-hidden="true">
+      <span className="rotate-180 pt-4 text-center [writing-mode:vertical-rl]">How bad</span>
+      <div>
+        <div className="grid grid-cols-5 border-b-[1.75px] border-l-[1.75px] border-text pb-0.5 pl-0.5">
+          {CELLS.map((down) =>
+            CELLS.map((across) => {
+              const up = 6 - down;
+              const here = likelihood === across && impact === up;
+              const level = riskLevelOf({ probability: across, impact: up });
+              return (
+                <span
+                  key={`${across}-${up}`}
+                  className={cn(
+                    "m-px flex h-4 w-4 items-center justify-center rounded-[2px]",
+                    // As the Risk Register reads the same two ratings: a worry can go there.
+                    isHighLevel(level)
+                      ? "bg-danger/20"
+                      : level === "medium"
+                        ? "bg-warning/20"
+                        : "bg-sub/10"
+                  )}
+                  data-at={here ? `${across},${up}` : undefined}
+                >
+                  {here && <span className="ink-dot h-3 w-3 rounded-full bg-text" />}
+                </span>
+              );
+            })
+          )}
+        </div>
+        <p className="pt-0.5 text-center">How likely</p>
+      </div>
+    </div>
+  );
+}
+
 /** The two ratings of a worry, 1–5. */
 function Ratings({
   item,
@@ -93,25 +137,28 @@ function Ratings({
 }) {
   const words = shortText(item.text, 60);
   return (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-      <ScalePicker
-        label="How likely"
-        groupLabel={`How likely is “${words}”?`}
-        steps={LIKELY}
-        value={item.likelihood ?? null}
-        onValueChange={(v) => onRate("likelihood", v)}
-        onClear={() => onRate("likelihood", null)}
-        size="sm"
-      />
-      <ScalePicker
-        label="How bad"
-        groupLabel={`How bad would “${words}” be?`}
-        steps={BAD}
-        value={item.impact ?? null}
-        onValueChange={(v) => onRate("impact", v)}
-        onClear={() => onRate("impact", null)}
-        size="sm"
-      />
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="grid min-w-0 flex-1 basis-64 grid-cols-1 gap-x-4 gap-y-2 lg:grid-cols-2">
+        <ScalePicker
+          label="How likely"
+          groupLabel={`How likely is “${words}”?`}
+          steps={LIKELY}
+          value={item.likelihood ?? null}
+          onValueChange={(v) => onRate("likelihood", v)}
+          onClear={() => onRate("likelihood", null)}
+          size="sm"
+        />
+        <ScalePicker
+          label="How bad"
+          groupLabel={`How bad would “${words}” be?`}
+          steps={BAD}
+          value={item.impact ?? null}
+          onValueChange={(v) => onRate("impact", v)}
+          onClear={() => onRate("impact", null)}
+          size="sm"
+        />
+      </div>
+      <WorryGrid likelihood={item.likelihood} impact={item.impact} />
     </div>
   );
 }
@@ -186,18 +233,22 @@ function Cover({ handle, worry }: { handle: KickoffHandle; worry: KickoffItem })
   return (
     <div className="space-y-2">
       {covering.length > 0 ? (
-        <p className="text-xs text-sub">
-          Covered by:{" "}
-          {covering.map((c, i) => (
-            <span key={c.item.id}>
-              {i > 0 ? "; " : ""}
-              {shortText(c.item.text, 60)}
-              {c.item.owner ? ` (${c.item.owner})` : ""}
-            </span>
-          ))}
+        <p className="flex items-center gap-2 text-xs text-sub">
+          <InkArt drawing={UMBRELLA} still className="ink-slot h-6 w-6 shrink-0" />
+          <span className="min-w-0">
+            Covered by:{" "}
+            {covering.map((c, i) => (
+              <span key={c.item.id}>
+                {i > 0 ? "; " : ""}
+                {shortText(c.item.text, 60)}
+                {c.item.owner ? ` (${c.item.owner})` : ""}
+              </span>
+            ))}
+          </span>
         </p>
       ) : (
-        <p className="text-xs font-medium text-warning" data-uncovered>
+        <p className="flex items-center gap-2 text-xs font-medium text-warning" data-uncovered>
+          <InkArt drawing={STORM} still className="ink-slot h-6 w-6 shrink-0" />
           Nothing covers this yet.
         </p>
       )}
@@ -442,6 +493,7 @@ export function KickoffSection({
   return (
     <SectionItemsCard<KickoffItem>
       def={def}
+      art={sectionArt(k.format, def.id)}
       items={items}
       itemMax={KICKOFF_ITEM_MAX}
       onChange={onChange}

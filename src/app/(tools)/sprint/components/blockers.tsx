@@ -2,6 +2,8 @@
 
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, ShieldAlert } from "lucide-react";
+import { Barrier } from "@/components/ink/barrier";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import type { Impediment, Story } from "@/lib/stores/workspace-types";
@@ -20,6 +22,14 @@ const SEVERITY_CLASS: Record<Impediment["severity"], string> = {
   high: "border-warning/40 bg-warning/10 text-warning",
   medium: "border-border text-text",
   low: "border-border text-sub",
+};
+
+/** How many fields of the row's barrier are painted. */
+const SEVERITY_LEVEL: Record<Impediment["severity"], number> = {
+  critical: 4,
+  high: 3,
+  medium: 2,
+  low: 1,
 };
 
 const FLAG = "inline-flex shrink-0 rounded-md border px-1.5 py-0.5 text-xs font-medium";
@@ -97,12 +107,16 @@ export function Blockers({
                 const meta = [ageLine(imp, today), imp.owner ?? ""].filter(Boolean).join(" · ");
                 return (
                   <li key={imp.id} className="flex items-start gap-3 py-2 first:pt-0 last:pb-0">
-                    <span className={cn("mt-0.5", FLAG, SEVERITY_CLASS[imp.severity])}>
-                      {IMPEDIMENT_SEVERITY_LABEL[imp.severity] ?? imp.severity}
+                    <span className="flex w-14 shrink-0 flex-col items-center gap-0.5">
+                      <Barrier level={SEVERITY_LEVEL[imp.severity] ?? 0} />
+                      <span className={cn(FLAG, SEVERITY_CLASS[imp.severity])}>
+                        {IMPEDIMENT_SEVERITY_LABEL[imp.severity] ?? imp.severity}
+                      </span>
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-sm text-text">{imp.title}</span>
                       <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-sub">
+                        {imp.owner && <PersonBadge name={imp.owner} className="h-7 w-7" />}
                         {meta && <span className="min-w-0 [overflow-wrap:anywhere]">{meta}</span>}
                         {escalated && (
                           <span className={cn(FLAG, "border-warning/40 text-warning")}>
@@ -123,12 +137,10 @@ export function Blockers({
           )}
           {blockedStories.length > 0 && (
             <div>
-              <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-sub">
-                Blocked on the board
-              </h3>
+              <h3 className="mb-1 text-sm font-medium text-sub">Blocked on the board</h3>
               <ul aria-label="Blocked stories" className="space-y-1">
                 {blockedStories.map((s) => (
-                  <li key={s.id} className="break-words text-sm text-text">
+                  <li key={s.id} className="ink-note break-words px-2.5 py-1.5 text-sm text-text">
                     {s.title}
                     {s.owner ? <span className="text-sub"> · {s.owner}</span> : null}
                   </li>

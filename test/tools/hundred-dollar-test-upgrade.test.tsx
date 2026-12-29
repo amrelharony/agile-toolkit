@@ -1046,7 +1046,7 @@ describe("$100 Test, after review", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save round" }));
     expect(roundsInStore()[0].date).toBe(day);
     expect(
-      screen.getByText("The bar is the team's average; the tick marks the agreed split.")
+      screen.getByText("The bar is the team's average; the flag marks the agreed split.")
     ).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Round held on"), {
       target: { value: addDays(todayIso(), 1) },

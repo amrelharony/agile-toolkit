@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
+import { nib } from "@/lib/ink/draft";
+import { cn } from "@/lib/utils";
 import { SMART_KEYS, SMART_LABELS, type SmartResult } from "./smart";
 
 /** Each check's tooltip: [when it passes, how to make it pass]. */
@@ -40,6 +42,10 @@ export const GOAL_TIPS: SmartTips = {
   timeBound: ["Bound by its sprint or a date", "Choose a sprint, or say by when"],
 };
 
+/** A pen's tick and cross: whether a check is met shows without its colour. */
+const TICK = nib("M2 8.8Q4.6 10.4 6.4 13.4Q9.6 6 14.4 2.4", 2.6, 3);
+const CROSS = nib("M3 3.4Q8 7.2 13 12.8M12.8 3Q7.6 7.8 3.2 13", 2.4, 5);
+
 function SmartBadge({
   label,
   passes,
@@ -54,12 +60,21 @@ function SmartBadge({
   return (
     <Badge
       title={tooltip}
-      className={
+      className={cn(
+        "gap-1",
         passes
           ? "bg-accent-green/15 text-accent-green border-accent-green/30 hover:bg-accent-green/20"
           : "bg-danger/15 text-danger border-danger/30 hover:bg-danger/20"
-      }
+      )}
     >
+      <svg
+        viewBox="0 0 16 16"
+        className="h-3.5 w-3.5 shrink-0"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path d={passes ? TICK : CROSS} fill="currentColor" />
+      </svg>
       {label}
       <span className="sr-only">{passes ? ` (met: ${tooltip})` : ` (not met: ${tooltip})`}</span>
     </Badge>

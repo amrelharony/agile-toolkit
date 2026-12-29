@@ -12,6 +12,12 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import {
+  LINKED_SLIPS,
+  NEEDLE_AND_PEAK,
+  VISION_TREE,
+} from "@/lib/ink/drawings/options/strategy-tree";
+import type { InkDrawing } from "@/lib/ink/types";
+import {
   STRATEGY_FORMATS,
   TREE_FORMATS,
   levelOf,
@@ -25,6 +31,12 @@ import {
   type NewTreeField,
   type NewTreeValues,
 } from "./form";
+
+const SHAPE_ART: Readonly<Record<TreeFormat, InkDrawing>> = {
+  dibb: LINKED_SLIPS,
+  "lean-value-tree": VISION_TREE,
+  hoshin: NEEDLE_AND_PEAK,
+};
 
 export function NewTreeForm({
   onCreate,
@@ -63,12 +75,16 @@ export function NewTreeForm({
               value: f,
               label: STRATEGY_FORMATS[f].label,
               description: STRATEGY_FORMATS[f].blurb,
+              art: SHAPE_ART[f],
             }))}
             value={format}
             onValueChange={(f) => update({ format: f })}
+            showDescriptions
+            className="grid w-full max-w-3xl grid-cols-1 gap-2 sm:grid-cols-3"
             aria-describedby={errors.format ? "new-tree-format-error" : undefined}
           />
-          {format && <p className="text-xs text-sub">{STRATEGY_FORMATS[format].blurb}</p>}
+          {/* On screen each tile says its own; this says the chosen one's to a reader. */}
+          {format && <p className="sr-only">{STRATEGY_FORMATS[format].blurb}</p>}
           {errors.format && (
             <p id="new-tree-format-error" role="alert" className="text-xs text-danger">
               {errors.format}

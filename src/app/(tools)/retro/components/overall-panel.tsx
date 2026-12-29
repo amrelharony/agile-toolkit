@@ -82,6 +82,7 @@ import { cn } from "@/lib/utils";
 import type { BoardState, RetroCard } from "../types";
 import { makeId, shortText, withoutCards } from "../helpers";
 import { SELECT_CLASS } from "./overall-fields";
+import { TeamRosette } from "./team-rosette";
 
 const EVERY_CARD = "";
 
@@ -565,13 +566,19 @@ export function OverallPanel({
         ) : (
           <ul className="space-y-2">
             {shared.map((theme) => (
-              <li key={theme.name} className="min-w-0 rounded-md border border-border bg-bg p-2">
-                <p className="break-words text-sm font-medium text-text">
-                  {sharedThemeLine(theme)}
-                </p>
-                <p className="break-words text-xs text-sub">
-                  {theme.teams.join(", ")}: {quotes(theme.cardIds, 60)}
-                </p>
+              <li
+                key={theme.name}
+                className="flex min-w-0 items-center gap-3 rounded-md border border-border bg-bg p-2"
+              >
+                <TeamRosette raised={theme.teams} teams={teams} />
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-medium text-text">
+                    {sharedThemeLine(theme)}
+                  </p>
+                  <p className="break-words text-xs text-sub">
+                    {theme.teams.join(", ")}: {quotes(theme.cardIds, 60)}
+                  </p>
+                </div>
               </li>
             ))}
           </ul>

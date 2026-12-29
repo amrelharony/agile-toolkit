@@ -13,6 +13,8 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import dynamic from "next/dynamic";
 import { Combine, MessagesSquare, Pencil, Plus, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { notePaper } from "@/components/boards/board-art";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { part } from "@/components/shared/page-part";
@@ -34,6 +36,7 @@ import {
   oneLine,
   placeName,
   quoted,
+  spaceOf,
   withSession,
   withoutSession,
 } from "@/lib/open-space/model";
@@ -44,8 +47,10 @@ import { numberText } from "@/lib/utils/typed-number";
 import { undoable } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { keptNote } from "@/lib/utils/undo-note";
+import { cn } from "@/lib/utils";
 import type { OpenSpaceHandle } from "./event-handle";
 import type { LiveBoardState } from "./live-board";
+import { Crowd, RoomDoor, roomPaints } from "./room-art";
 
 /** The live board, an Audience Wall room: it loads only when asked for. */
 const LiveBoard = dynamic(
@@ -429,6 +434,8 @@ export function Marketplace({
         .map((x) => x.s),
     [e.sessions]
   );
+  const paints = useMemo(() => roomPaints(e.spaces), [e.spaces]);
+  const most = shown.length > 0 ? goingOf(shown[0]) : 0;
 
   useEffect(() => {
     const want = focusNext.current;
@@ -472,7 +479,7 @@ export function Marketplace({
         <AddSessionForm handle={handle} />
       </SectionCard>
 
-      <section aria-labelledby={headingId} className="space-y-2">
+      <section aria-labelledby={headingId} className="space-y-3 @container">
         <h3
           id={headingId}
           ref={headingRef}
@@ -489,10 +496,16 @@ export function Marketplace({
             </p>
           </AmrBeside>
         ) : (
-          <ul ref={listRef} className="space-y-2">
+          <ul
+            ref={listRef}
+            // Each paper keeps its own height, so opening one to edit leaves its neighbour be.
+            className="grid grid-cols-[minmax(0,1fr)] gap-3 @2xl:grid-cols-2"
+          >
             {shown.map((s) => {
               const name = oneLine(s.text) || "Untitled session";
               const place = placeName(e, s);
+              const room = spaceOf(e, s);
+              const paint = room && paints.get(room.id);
               const extras: ReactNode[] = [];
               if (s.owner)
                 extras.push(
@@ -501,19 +514,38 @@ export function Marketplace({
                   </span>
                 );
               extras.push(<span key="g">{goingOf(s)} going</span>);
-              extras.push(<span key="p">{place}</span>);
+              extras.push(
+                <span
+                  key="p"
+                  className={cn(
+                    "inline-flex min-w-0 items-center gap-1",
+                    room &&
+                      "rounded-[3px] border border-text/60 bg-card py-px pl-0.5 pr-1.5 text-text"
+                  )}
+                >
+                  {room && <RoomDoor tone={paint} className="h-[1.05rem] w-3.5" />}
+                  <span className="min-w-0 break-words">{place}</span>
+                </span>
+              );
               return (
                 <li
                   key={s.id}
                   data-session={s.id}
-                  className="min-w-0 rounded-lg border border-border bg-card p-3"
+                  className={cn("ink-note min-w-0 p-3", room ? "taped" : "border-dashed")}
+                  style={notePaper(paint)}
                 >
-                  <p className="break-words font-medium text-text">{name}</p>
-                  <p className="mt-0.5 flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-xs text-sub">
-                    {extras}
-                  </p>
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    {s.owner && <PersonBadge name={s.owner} />}
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words font-medium text-text">{name}</p>
+                      <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sub">
+                        {extras}
+                      </p>
+                    </div>
+                  </div>
+                  <Crowd going={goingOf(s)} most={most} tone={paint} className="mt-2" />
                   {s.note && (
-                    <p className="mt-1 whitespace-pre-line break-words text-sm text-sub">
+                    <p className="mt-2 whitespace-pre-line break-words text-sm text-sub">
                       {s.note}
                     </p>
                   )}

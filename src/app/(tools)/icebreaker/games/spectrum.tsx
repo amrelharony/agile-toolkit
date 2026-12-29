@@ -17,7 +17,8 @@ import {
   type SpectrumKind,
 } from "@/lib/icebreaker/rounds";
 import { createRng, shuffle } from "@/lib/utils/random";
-import { CountBars, CountField, PlayButtons, TabOnlyLine, readCount } from "./parts";
+import { SpectrumLine } from "../components/spectrum-line";
+import { CountField, CountList, PlayButtons, TabOnlyLine, readCount } from "./parts";
 import { SpectrumLists, useGameLists } from "./spectrum-lists";
 import type { GameApi } from "./types";
 
@@ -183,16 +184,7 @@ function SpectrumPlay({ api, lists }: { api: GameApi; lists: IcebreakerGamesStat
       >
         {round.prompt}
       </h3>
-      <ol className="flex flex-wrap gap-2" aria-label="From one end to the other">
-        {round.points.map((p, i) => (
-          <li
-            key={p}
-            className="min-w-0 rounded-full border border-border bg-card px-3 py-1 text-sm text-text"
-          >
-            <span className="font-data text-sub">{i + 1}.</span> {p}
-          </li>
-        ))}
-      </ol>
+      <SpectrumLine points={round.points} totals={counted ? totals : null} />
       <p className="text-sm text-sub">{SPECTRUM_HOW}</p>
       <fieldset className="min-w-0 space-y-2">
         <legend className="text-sm text-text">How many at each point (optional)</legend>
@@ -209,7 +201,7 @@ function SpectrumPlay({ api, lists }: { api: GameApi; lists: IcebreakerGamesStat
       </fieldset>
       {counted && (
         <>
-          <CountBars
+          <CountList
             labels={round.points}
             counts={totals}
             caption={`The spread for ${round.prompt}`}

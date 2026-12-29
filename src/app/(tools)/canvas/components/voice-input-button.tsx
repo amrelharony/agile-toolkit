@@ -24,6 +24,10 @@ import {
   type RefObject,
 } from "react";
 import { Mic, MicOff } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { nib } from "@/lib/ink/draft";
+import { ring } from "@/lib/ink/pen";
+import { MICROPHONE } from "@/lib/ink/drawings/options/canvas-people";
 import { cn } from "@/lib/utils";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { AMR_SHEET_ATTR, isAmrSheetOpen } from "@/lib/layout/amr-sheet";
@@ -33,8 +37,19 @@ import { useVoiceInputState, type VoiceInput } from "../hooks/use-voice-input";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { measureChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { BOARD_Z } from "../lib/layers";
+import { BOARD_PAPER, PILL_CORNERS } from "./bar-parts";
 import { BoardSurface } from "./board-portal-host";
 import { SESSION_TIMER_PILL_ATTR } from "./session-timer-pill";
+
+/** Sound coming in from both sides. */
+const SOUND = nib(
+  "M8.6 9.6Q5 15.4 8.4 21.6M2.6 5.6Q-3 15.4 2.4 25.4M39.6 9.4Q43.2 15.2 39.8 21.4M45.6 5.4Q51.2 15.2 45.8 25.2",
+  3.2,
+  4
+);
+
+/** Not a sound yet: a ring clear of the mic, which spreads while it opens. */
+const OPENING = ring(24, 22, 23, 23, -0.6, 1.3);
 
 interface Props {
   /** The board's dictation (useVoiceInput in canvas-client). */
@@ -237,9 +252,9 @@ export function VoiceTrigger({
         "min-touch-coarse inline-flex items-center justify-center rounded transition-colors",
         className,
         listening
-          ? "bg-danger/20 text-danger ring-2 ring-red-500/60 motion-safe:animate-pulse"
+          ? "bg-danger/20 text-danger ring-2 ring-danger motion-safe:animate-pulse"
           : connecting
-            ? "bg-warning/20 text-warning ring-2 ring-amber-500/60"
+            ? "bg-warning/20 text-warning ring-2 ring-warning"
             : "text-sub hover:text-text hover:bg-surface-deep"
       )}
       data-canvas-export-ignore="true"
@@ -347,7 +362,9 @@ export function VoiceStatus({
       {active && (
         <div
           className={cn(
-            "fixed left-1/2 -translate-x-1/2 bg-surface border border-danger/40 rounded-full px-4 py-2 shadow-xl flex items-center gap-2 max-w-[80vw]",
+            "fixed left-1/2 -translate-x-1/2 px-4 py-2 flex items-center gap-2 max-w-[80vw]",
+            BOARD_PAPER,
+            PILL_CORNERS,
             spot,
             !covered && "compact-board:hidden"
           )}
@@ -356,22 +373,33 @@ export function VoiceStatus({
           data-canvas-export-ignore="true"
           data-testid="voice-listening-pill"
         >
-          {/* Distinct animation per state so users can tell at a glance
-              whether the mic is actively listening (steady pulse) vs.
-              still opening the mic (ping ripple). Sharing the pulse
-              between both states made the amber-connecting dot
-              indistinguishable from the red-listening dot. */}
-          <span
-            // R11-fix: gate animations on prefers-reduced-motion. Plain
-            // `animate-pulse` runs `infinite` indefinitely; the global
-            // motion-reduce CSS clamps duration but keeps infinite
-            // iterations — producing a high-frequency near-zero-duration
-            // strobe (WCAG 2.3.1 risk). `motion-safe:` opts the animation
-            // OUT for users with the preference set.
-            className={`w-2 h-2 rounded-full ${listening ? "bg-red-500 motion-safe:animate-pulse" : "bg-amber-400 motion-safe:animate-ping"}`}
-            aria-hidden="true"
-          />
-          <span className="text-xs text-danger font-mono uppercase tracking-wider">
+          {/* Distinct picture and animation per state so users can tell at a
+              glance whether the mic is actively listening (sound reaching it,
+              a steady pulse) vs. still opening the mic (a ping ripple). */}
+          <span className="relative -my-1 h-8 w-8 shrink-0" aria-hidden="true">
+            <InkArt drawing={MICROPHONE} still className="h-full w-full" />
+            <svg
+              viewBox="0 0 48 48"
+              // R11-fix: gate animations on prefers-reduced-motion. Plain
+              // `animate-pulse` runs `infinite` indefinitely; the global
+              // motion-reduce CSS clamps duration but keeps infinite
+              // iterations — producing a high-frequency near-zero-duration
+              // strobe (WCAG 2.3.1 risk). `motion-safe:` opts the animation
+              // OUT for users with the preference set.
+              className={cn(
+                "absolute inset-0 h-full w-full overflow-visible",
+                listening ? "motion-safe:animate-pulse" : "motion-safe:animate-ping"
+              )}
+              focusable="false"
+            >
+              {listening ? (
+                <path d={SOUND} fill="var(--danger)" />
+              ) : (
+                <path d={OPENING} fill="none" stroke="var(--warning)" strokeWidth={2.4} />
+              )}
+            </svg>
+          </span>
+          <span className="text-xs font-semibold text-danger">
             {connecting ? "Opening mic" : "Listening"}
           </span>
           <span className="text-xs text-text truncate max-w-[60vw]">
@@ -381,7 +409,7 @@ export function VoiceStatus({
           <button
             type="button"
             onClick={stop}
-            className="text-xs uppercase font-mono text-sub hover:text-text ml-1 min-touch-coarse"
+            className="text-xs font-semibold text-sub hover:text-text ml-1 min-touch-coarse"
           >
             Stop
           </button>
@@ -391,7 +419,9 @@ export function VoiceStatus({
         <div
           role="alert"
           className={cn(
-            "fixed left-1/2 -translate-x-1/2 bg-surface border border-warning/40 rounded-full px-4 py-2 shadow-xl",
+            "fixed left-1/2 flex w-max max-w-[80vw] -translate-x-1/2 items-center gap-2 px-4 py-2",
+            BOARD_PAPER,
+            PILL_CORNERS,
             spot
           )}
           // Under the pill while both are up.
@@ -406,7 +436,7 @@ export function VoiceStatus({
           <button
             type="button"
             onClick={dismissError}
-            className="text-xs uppercase font-mono text-sub hover:text-text ml-2 min-touch-coarse"
+            className="shrink-0 text-xs font-semibold text-sub hover:text-text min-touch-coarse"
           >
             Dismiss
           </button>

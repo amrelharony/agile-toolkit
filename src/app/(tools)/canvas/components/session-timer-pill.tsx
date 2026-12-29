@@ -8,7 +8,8 @@ import {
   type CSSProperties,
   type RefObject,
 } from "react";
-import { Pause, Play, Square, Timer, type LucideIcon } from "lucide-react";
+import { Pause, Play, Square, type LucideIcon } from "lucide-react";
+import { MiniDial } from "@/components/ink/mini-dial";
 import { cn } from "@/lib/utils";
 import { keepBoardFocus } from "@/lib/whiteboard/keyboard";
 import { SESSION_TIMER_STEP_MS, formatTimerLeft } from "@/lib/whiteboard/session-timer";
@@ -17,6 +18,7 @@ import { SESSION_TIMER_ADD_NAME } from "../lib/pick-status";
 import { BOARD_PANEL_ATTR } from "../hooks/use-tab-navigation";
 import { useStageChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { BOARD_PAPER, PILL_CORNERS } from "./bar-parts";
 import { PRESENCE_CLUSTER_ATTR } from "./canvas-overlays";
 import { SIDE_SHEET_SELECTOR } from "./canvas-sheet";
 import {
@@ -31,6 +33,12 @@ import {
 /** The pill's gap under the stage's top chrome, and its top with none (the guest board's), px. */
 const PILL_GAP = 8;
 const PILL_TOP_MIN = 12;
+
+/**
+ * On the board while the pill is up: how far down it reaches, px. The
+ * first-visit touch tips stand under it (canvas-touch-tips).
+ */
+export const SESSION_TIMER_END_VAR = "--session-timer-end";
 
 /** A box in the board, px from its top left. */
 export interface BoardBox {
@@ -212,6 +220,7 @@ function usePillPlace(
     const stage = viewport.parentElement;
     let cluster: HTMLElement | null = null;
     let findBar: HTMLElement | null = null;
+    let end = "";
     // Out in the board's portal host, a layer over the whole page.
     const sheetEls = Array.from(document.querySelectorAll<HTMLElement>(SIDE_SHEET_SELECTOR));
     const measure = () => {
@@ -252,6 +261,9 @@ function usePillPlace(
           : "right";
       const reach = pill && width > 0 ? withControls(pill, width, side) : pill;
       const top = sessionTimerPillTop(chrome.top, reach, clusterBox, findBox);
+      const reaches = `${Math.round(top + (pill ? pill.bottom - pill.top : PILL_MIN_H))}px`;
+      if (reaches !== end) viewport.style.setProperty(SESSION_TIMER_END_VAR, reaches);
+      end = reaches;
       setPlace((prev) =>
         prev.top === top &&
         prev.side === side &&
@@ -298,6 +310,7 @@ function usePillPlace(
     return () => {
       resize?.disconnect();
       changes.disconnect();
+      viewport.style.removeProperty(SESSION_TIMER_END_VAR);
       for (const el of sheetEls) {
         el.removeEventListener("animationend", settle);
         el.removeEventListener("transitionend", settle);
@@ -416,8 +429,38 @@ function Control({
 }
 
 /**
+ * The timer's own dial: the slice of it that's left, two bars on its face
+ * while it's paused, and ringing once its time is up. The digits beside it
+ * are the timer.
+ */
+function PillDial({ left, up, paused }: { left: number; up: boolean; paused: boolean }) {
+  return (
+    <span className="relative -my-0.5 -ml-1.5 shrink-0" aria-hidden="true">
+      <MiniDial
+        left={left}
+        over={up}
+        paused={paused}
+        color={up ? "var(--danger)" : undefined}
+        className="h-6 w-6 pointer-coarse:h-7 pointer-coarse:w-7"
+      />
+      {up && (
+        <svg
+          viewBox="0 0 40 42"
+          className="absolute inset-0 h-full w-full overflow-visible fill-none stroke-current"
+          strokeWidth={3}
+          strokeLinecap="round"
+          focusable="false"
+        >
+          <path d="M8.6 5.4Q4.6 7.6 2.6 11.4M4 0.6Q-0.8 3 -3.2 7.6M36.4 14.4Q35 10.6 33.8 9" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
+/**
  * The board's session timer (Canvas round 2, PR 14), top centre of the
- * board for everyone on it, guests included: a clock, the time left and
+ * board for everyone on it, guests included: a dial, the time left and
  * what it times ("4:32 · Silent writing"), in tabular figures so the line
  * doesn't jiggle as it counts. Rendered in the board (WhiteboardCanvas),
  * under the stage's top chrome as measured (the top bars and its
@@ -498,10 +541,9 @@ export function SessionTimerPill({
   // reader to read when asked (a timer is never read out as it changes).
   const state = up ? ", time's up" : paused ? ", paused" : "";
   const name = `Session timer${label ? `, ${label}` : ""}${state}. Open its controls`;
-  const Icon = paused ? Pause : Timer;
   const face = (
     <>
-      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <PillDial left={leftMs / Math.max(1, t.timer.durationMs)} up={up} paused={paused} />
       <span
         role={facilitator ? undefined : "timer"}
         className="shrink-0 font-mono text-sm font-semibold tabular-nums"
@@ -535,8 +577,10 @@ export function SessionTimerPill({
         SESSION_TIMER_PILL_PLACE,
         facilitator ? SESSION_TIMER_PILL_MAX_WITH_CONTROLS : SESSION_TIMER_PILL_MAX,
         sideways ? SESSION_TIMER_PILL_BESIDE_AMR : SESSION_TIMER_PILL_COMPACT,
-        "group flex items-center rounded-full border bg-card/95 shadow-lg backdrop-blur-sm transition-colors motion-reduce:transition-none",
-        up ? "border-danger text-danger" : "border-border text-text"
+        "group flex items-center transition-colors motion-reduce:transition-none",
+        PILL_CORNERS,
+        BOARD_PAPER,
+        up ? "border-danger text-danger" : "text-text"
       )}
       style={{ top, zIndex: BOARD_Z.sessionTimer, ...beside }}
       onFocus={() => {
@@ -554,7 +598,7 @@ export function SessionTimerPill({
         <span
           aria-hidden="true"
           data-testid="session-timer-red"
-          className="pointer-events-none absolute inset-0 rounded-full bg-danger/15"
+          className="pointer-events-none absolute inset-0 rounded-[inherit] bg-danger/15"
         />
       )}
       {facilitator ? (
@@ -563,7 +607,7 @@ export function SessionTimerPill({
           aria-haspopup="dialog"
           aria-label={name}
           onClick={onOpen}
-          className="relative flex min-h-8 min-w-0 items-center gap-1.5 rounded-full px-3 hover:bg-text/[0.04] focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-11"
+          className="relative flex min-h-8 min-w-0 items-center gap-1.5 rounded-[inherit] px-3 hover:bg-text/[0.04] focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-11"
         >
           {face}
         </button>
@@ -590,7 +634,7 @@ export function SessionTimerPill({
           data-testid="session-timer-controls"
           data-side={side}
           className={cn(
-            "absolute -inset-y-px flex items-center",
+            "absolute -inset-y-[1.5px] flex items-center",
             side === "left" ? "right-full pr-1" : "left-full pl-1",
             up ? "visible" : "invisible group-hover:visible group-focus-within:visible",
             "compact-board:!hidden"
@@ -598,8 +642,10 @@ export function SessionTimerPill({
         >
           <div
             className={cn(
-              "flex h-full items-center gap-0.5 rounded-full border bg-card/95 px-1 shadow-lg backdrop-blur-sm",
-              up ? "border-danger" : "border-border"
+              "flex h-full items-center gap-0.5 px-1",
+              PILL_CORNERS,
+              BOARD_PAPER,
+              up && "border-danger"
             )}
           >
             {/* One button, Pause or Resume, so focus stays on it as it turns. */}

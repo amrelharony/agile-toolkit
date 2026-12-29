@@ -1,15 +1,33 @@
 "use client";
 
-import { Heart } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import { EVENT_SCENES } from "@/components/agent/mascot/engine/scenes";
 import { playEventScene, storyFeedbackKey, useVisitOnce } from "@/lib/agent/mascot/event-scenes";
 import { isLoveCounted, isLoved, setLoveCounted, setLoved } from "@/lib/comics/reading";
 import { SHOW_READERS_AT } from "@/lib/comics/stats";
 import { sendStats } from "@/lib/comics/stats-client";
+import { HEART } from "@/lib/ink/drawings/marks";
+import type { InkDrawing } from "@/lib/ink/types";
 import { cn } from "@/lib/utils";
 import { useCounting } from "./use-counting";
+
+/** The house heart in the button's own ink: a pen outline, then painted red once it's given. */
+const heart = (loved: boolean): InkDrawing => ({
+  ...HEART,
+  name: loved ? "heart-given" : "heart-open",
+  strokes: HEART.strokes.map((s) => ({
+    ...s,
+    tone: "ink",
+    fill: loved ? "danger" : undefined,
+  })),
+});
+const OPEN_HEART = heart(false);
+const GIVEN_HEART = heart(true);
+/** High contrast leaves paint out, but a given heart has to look full there too. */
+const FULL_IN_HC =
+  "[.hc_&_.ink-fill]:inline [.hc_&_.ink-fill]:fill-current [.hc_&_.ink-fill]:opacity-100";
 
 /** Said when a press couldn't be counted: the heart stays on this device. */
 export const NOT_COUNTED = "That couldn't be counted just now.";
@@ -242,9 +260,14 @@ export function LoveButton({
         variant="outline"
         aria-pressed={loved}
         onClick={toggle}
-        className={cn("min-h-11 gap-2", loved && "border-accent text-accent")}
+        className={cn("min-h-11 gap-2 [&_svg]:size-5", loved && "border-accent text-accent")}
       >
-        <Heart className={cn("size-5", loved && "fill-current")} aria-hidden="true" />
+        <InkArt
+          drawing={loved ? GIVEN_HEART : OPEN_HEART}
+          still
+          rich={loved}
+          className={loved ? FULL_IN_HC : undefined}
+        />
         Love this
       </Button>
       {children}

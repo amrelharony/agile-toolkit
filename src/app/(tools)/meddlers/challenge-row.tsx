@@ -8,6 +8,8 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { notePaper } from "@/components/boards/board-art";
+import { InkCircle } from "@/components/ink/ink-circle";
 import { Pencil, Trash2 } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
@@ -47,8 +49,14 @@ export function ChallengeRow({
   };
   const reasonId = `${c.id}-live-reason`;
   return (
-    <li className="flex min-w-0 items-start gap-2 text-sm text-text">
-      <span className="shrink-0 tabular-nums text-sub">{number}.</span>
+    <li
+      className="ink-note flex min-w-0 items-start gap-2 p-2 text-sm text-text"
+      style={notePaper(undefined)}
+    >
+      <InkCircle seed={number} className="font-data">
+        {number}
+        <span className="sr-only">.</span>
+      </InkCircle>
       {editing ? (
         <RewordForm
           challenge={c}

@@ -1,21 +1,26 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, ChevronLeft, Pause, Play, RotateCcw, SkipForward, Timer } from "lucide-react";
+import { SlideX, SLIDE_CURRENT } from "@/components/shared/slide-x";
+import { ChevronLeft, Pause, Play, RotateCcw, SkipForward, Timer } from "lucide-react";
+import { Balloon } from "@/components/ink/balloon";
+import { InkCircle, StepLink, type StepState } from "@/components/ink/ink-circle";
+import { MiniDial } from "@/components/ink/mini-dial";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { SectionCard } from "@/components/shared/section-card";
 import { DockOvertime } from "@/components/timer/dock-overtime";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
-import type { SixHatsSession } from "@/lib/stores/workspace-types";
 import {
   formatClock,
   timerRemaining,
   useDockTimer,
   type DockedTimer,
 } from "@/lib/timer/dock-timer";
+import type { SixHatsHat, SixHatsSession } from "@/lib/stores/workspace-types";
 import { formatDate } from "@/lib/utils/formatters";
 import { cn } from "@/lib/utils";
+import { HatPicture, WornHat } from "./hat-picture";
 import { hatInfo } from "./hats";
 import {
   SIX_HATS_PATH,
@@ -91,7 +96,6 @@ export function RoundsCard({
   // Earlier thoughts given a topic: a discussion that never had rounds, so
   // none are shown as done and no minutes as chosen (until it's reopened).
   const untimed = status === "closed" && isAdoptedSession(session);
-
   return (
     <SectionCard
       title="Rounds"
@@ -115,34 +119,44 @@ export function RoundsCard({
           </Button>
         </div>
       ) : (
-        <ol className="scroll-x-snap gap-2 pb-1" aria-label="Rounds">
-          {session.order.map((hat, k) => {
-            const info = hatInfo(hat);
-            const state =
-              status === "closed" || (i !== null && k < i) ? "done" : k === i ? "current" : "next";
-            return (
-              <li
-                key={k}
-                aria-current={state === "current" ? "step" : undefined}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs",
-                  state === "current"
-                    ? "border-accent bg-accent/10 font-medium text-text"
-                    : "border-border text-sub"
-                )}
-              >
-                {state === "done" && <Check className="h-3 w-3" aria-hidden="true" />}
-                <span className={cn("h-2.5 w-2.5 rounded-full", info.swatch)} aria-hidden="true" />
-                <span>
-                  {k + 1}. {info.name}
-                </span>
-                {state !== "next" && (
-                  <span className="sr-only">{state === "done" ? ", done" : ", now"}</span>
-                )}
-              </li>
-            );
-          })}
-        </ol>
+        <SlideX current={i ?? -1} className="snap-x snap-proximity">
+          <ol className="relative flex gap-0 pb-1" aria-label="Rounds">
+            {session.order.map((hat, k) => {
+              const info = hatInfo(hat);
+              const state =
+                status === "closed" || (i !== null && k < i)
+                  ? "done"
+                  : k === i
+                    ? "current"
+                    : "next";
+              return (
+                <li
+                  key={k}
+                  {...(state === "current" ? SLIDE_CURRENT : {})}
+                  aria-current={state === "current" ? "step" : undefined}
+                  className={cn(
+                    "flex min-w-[5rem] max-w-[9rem] !flex-1 snap-center flex-col items-center text-center text-xs",
+                    state === "current" ? "font-semibold text-text" : "text-sub"
+                  )}
+                >
+                  <RoundStop
+                    hat={hat}
+                    state={state === "current" ? "now" : state}
+                    first={k === 0}
+                    last={k === n - 1}
+                    walkedOn={status === "closed" || (i !== null && k < i)}
+                  />
+                  <span>
+                    {k + 1}. {info.name}
+                  </span>
+                  {state !== "next" && (
+                    <span className="sr-only">{state === "done" ? ", done" : ", now"}</span>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </SlideX>
       )}
 
       {status === "not-started" && n > 0 && (
@@ -177,7 +191,10 @@ export function RoundsCard({
       {status === "closed" && !untimed && (
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <p className="text-sm text-sub">
-            Closed {formatDate(session.closedAt!)}. Reopen it to add thoughts or run more rounds.
+            <span className="ink-stamp mr-2 text-success">
+              Closed {formatDate(session.closedAt!)}
+            </span>
+            <span className="sr-only">.</span> Reopen it to add thoughts or run more rounds.
           </p>
           <Button type="button" variant="outline" size="sm" onClick={onReopen} data-focus="reopen">
             Reopen session
@@ -185,6 +202,47 @@ export function RoundsCard({
         </div>
       )}
     </SectionCard>
+  );
+}
+
+/**
+ * One round on the trail: its hat, with the path that leads to it and the path on.
+ * The hat of a round that is done has a tick; the one being worn stands in a ring.
+ */
+function RoundStop({
+  hat,
+  state,
+  first,
+  last,
+  walkedOn,
+}: {
+  hat: SixHatsHat;
+  state: StepState;
+  first: boolean;
+  last: boolean;
+  /** The round after it has begun, or the session is over. */
+  walkedOn: boolean;
+}) {
+  return (
+    <span className="flex h-[4.5rem] w-full items-center gap-1" aria-hidden="true">
+      {first ? (
+        <span className="min-w-1 flex-1" />
+      ) : (
+        <StepLink done={state !== "next"} className="min-w-1" />
+      )}
+      {state === "now" ? (
+        <InkCircle paint="tool" className="h-16 w-16">
+          <HatPicture hat={hat} prints className="h-11 w-11" />
+        </InkCircle>
+      ) : (
+        <HatPicture hat={hat} prints chosen={state === "done"} />
+      )}
+      {last ? (
+        <span className="min-w-1 flex-1" />
+      ) : (
+        <StepLink done={walkedOn} className="min-w-1" />
+      )}
+    </span>
   );
 }
 
@@ -222,10 +280,17 @@ function InRound({
             <span className={info.text}>{info.name} hat</span>
             <span className="text-sm font-normal text-sub"> · {info.focus}</span>
           </h3>
-          <p className="text-sm text-sub">{info.hint}</p>
-          {half && <p className="mt-1 text-xs text-sub">{half}</p>}
         </div>
         <ClockView clock={clock} onTime={onTime} />
+      </div>
+      <div className="flex items-start gap-2">
+        <WornHat hat={info.id} />
+        <div className="min-w-0 max-w-xl pt-2">
+          <Balloon>
+            <p className="text-sm text-text">{info.hint}</p>
+          </Balloon>
+          {half && <p className="text-xs text-sub">{half}</p>}
+        </div>
       </div>
 
       {clock.holder && !clock.timer && (
@@ -294,6 +359,11 @@ function ClockView({ clock, onTime }: { clock: RoundClock; onTime: () => void })
   const { pause, resume } = useDockTimer.getState();
   return (
     <div className="flex items-center gap-1">
+      <MiniDial
+        left={clock.remaining / clock.timer.totalSeconds}
+        over={done}
+        className="mr-1 h-10 w-10"
+      />
       <span
         role="timer"
         className={cn(

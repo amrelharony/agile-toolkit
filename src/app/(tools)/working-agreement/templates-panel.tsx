@@ -1,9 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { InkArt } from "@/components/ink/ink-art";
 import { part } from "@/components/shared/page-part";
-import { CheckCircle2, LayoutTemplate } from "lucide-react";
+import { LayoutTemplate } from "lucide-react";
 import type { CharterTemplateId, WorkingAgreement } from "@/lib/stores/workspace-types";
+import { TEMPLATE_ART } from "@/lib/ink/drawings/options/working-agreement";
 import {
   CHARTER_TEMPLATES,
   appliedValues,
@@ -65,7 +67,7 @@ export function TemplatesPanel({
   };
 
   return (
-    <section aria-labelledby="wa-templates" className="mt-4 space-y-3">
+    <section aria-labelledby="wa-templates" className="mt-4 space-y-3 @container">
       <div>
         <h3 id="wa-templates" className="flex items-center gap-2 text-sm font-medium text-text">
           <LayoutTemplate className="h-4 w-4 text-sub" aria-hidden="true" />
@@ -75,7 +77,7 @@ export function TemplatesPanel({
           Answer a few questions and the rules are written for you. Apply again to change them.
         </p>
       </div>
-      <ul className="grid gap-2 sm:grid-cols-2">
+      <ul className="grid gap-2 @lg:grid-cols-2">
         {CHARTER_TEMPLATES.map((t) => {
           const stored = appliedValues(doc, t.id);
           const rules = templateRuleIds(doc, t.id).length;
@@ -91,27 +93,25 @@ export function TemplatesPanel({
                 onPointerEnter={preloadTemplateForm}
                 onFocus={preloadTemplateForm}
                 className={cn(
-                  "flex min-h-11 w-full flex-col items-start rounded-lg border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                  "flex h-full min-h-11 w-full items-center gap-3 rounded-lg border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   isOpen
                     ? "border-accent/60 bg-accent/10"
                     : "border-border bg-bg hover:border-accent/40 hover:bg-accent/5"
                 )}
               >
-                <span className="flex w-full items-center gap-2 text-sm font-medium text-text">
-                  <span className="flex-1">{t.name}</span>
-                  {stored && (
-                    <span className="inline-flex items-center gap-1 text-xs font-normal text-success">
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      In the charter
-                    </span>
-                  )}
-                </span>
-                <span className="text-xs text-sub">
-                  {stored
-                    ? `${rules === 1 ? "1 rule" : `${rules} rules`}${
-                        stored.appliedAt ? `, applied ${dayLabel(stored.appliedAt)}` : ""
-                      }`
-                    : t.summary}
+                <InkArt drawing={TEMPLATE_ART[t.id]} still rich className="h-12 w-12 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-x-2 text-sm font-medium text-text">
+                    <span className="flex-1">{t.name}</span>
+                    {stored && <span className="ink-stamp text-success">In the charter</span>}
+                  </span>
+                  <span className="block text-xs text-sub">
+                    {stored
+                      ? `${rules === 1 ? "1 rule" : `${rules} rules`}${
+                          stored.appliedAt ? `, applied ${dayLabel(stored.appliedAt)}` : ""
+                        }`
+                      : t.summary}
+                  </span>
                 </span>
               </button>
             </li>

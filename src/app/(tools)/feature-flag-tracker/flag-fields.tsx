@@ -26,6 +26,8 @@ import {
   TYPICAL_LIFETIME_DAYS,
 } from "@/lib/flags/model";
 import { addDays } from "@/lib/flow/days";
+import { PURPOSE } from "@/lib/ink/drawings/options/feature-flag-tracker";
+import { cn } from "@/lib/utils";
 import type { FlagDraft, FlagField, ReleaseOption } from "./form";
 import { dayLabel } from "./text";
 
@@ -37,6 +39,7 @@ const PURPOSE_OPTIONS: ToggleOption<FeatureFlagPurpose>[] = FLAG_PURPOSES.map((p
   value: p,
   label: PURPOSE_LABEL[p],
   description: PURPOSE_HINT[p],
+  art: PURPOSE[p],
 }));
 
 /** The removal-date hint for a purpose. */
@@ -56,6 +59,7 @@ export function FlagFields({
   releases,
   retired = false,
   offerAddToRoster = true,
+  explain = false,
   label,
 }: {
   form: ItemFormState<FlagDraft, FlagField>;
@@ -64,6 +68,8 @@ export function FlagFields({
   /** Show the retired day (the editor of a retired flag). */
   retired?: boolean;
   offerAddToRoster?: boolean;
+  /** Print what each purpose means on its tile, where there is the width for it. */
+  explain?: boolean;
   /** Names the group of fields, e.g. "Edit checkout_v2". */
   label?: string;
 }) {
@@ -99,7 +105,7 @@ export function FlagFields({
 
       <div
         ref={purposeRef}
-        className="flex flex-col gap-1.5 sm:col-span-2"
+        className="@container flex flex-col gap-1.5 sm:col-span-2"
         // focusFirstInvalid looks for this marker to focus the checked (or first) radio.
         data-scale-invalid={errors.purpose ? "true" : undefined}
       >
@@ -113,10 +119,19 @@ export function FlagFields({
           options={PURPOSE_OPTIONS}
           value={draft.purpose}
           onValueChange={(purpose) => update({ purpose })}
+          showDescriptions={explain}
+          className={
+            explain
+              ? "grid w-full max-w-3xl grid-cols-2 gap-2 @xl:grid-cols-4"
+              : "grid w-full max-w-xl grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-2"
+          }
         />
-        <p className="text-xs text-sub">
-          {draft.purpose ? PURPOSE_HINT[draft.purpose] : "What is the flag for?"}
-        </p>
+        {/* Printed on the chosen tile already: then this line is only for who can't see it. */}
+        <div className="relative min-h-4">
+          <p className={cn("text-xs text-sub", explain && draft.purpose && "sr-only")}>
+            {draft.purpose ? PURPOSE_HINT[draft.purpose] : "What is the flag for?"}
+          </p>
+        </div>
         {errors.purpose && (
           <p id={purposeErrorId} className="text-xs text-danger" role="alert">
             {errors.purpose}

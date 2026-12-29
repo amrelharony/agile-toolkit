@@ -337,8 +337,10 @@ describe("CanvasClient empty-board card", () => {
     render(<CanvasClient />);
     const card = await findCard();
     expect(card.parentElement).toHaveClass("px-[4.75rem]", "pt-[4.5rem]", "pb-[5.5rem]");
-    // Its decorative icon goes on touch, to fit a landscape board.
-    expect(card.querySelector("svg")).toHaveClass("pointer-coarse:hidden");
+    // Its picture goes on a short touch screen, to fit a landscape board.
+    expect(card.querySelector("svg")).toHaveClass(
+      "pointer-coarse:[@media(max-height:639px)]:hidden"
+    );
   });
 
   it("centres between a compact board's top bar and its bottom row", async () => {

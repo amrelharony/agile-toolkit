@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { MethodInputControl } from "@/components/prioritization/method-inputs";
 import type { MethodInputsSlotProps } from "@/components/prioritization/method-tool";
+import { RICE_ART } from "@/components/prioritization/rice-scoring-art";
 import { isOnScale } from "@/components/shared/scale-picker";
 import type { ScaleStep } from "@/lib/prioritization/methods";
 import { formatNumber, toChoice, toNumber } from "@/lib/prioritization/methods/fields";
@@ -20,6 +21,7 @@ import {
   type ReachPeriod,
 } from "@/lib/prioritization/methods/rice";
 import type { RankedRow } from "@/lib/prioritization/rank";
+import { cn } from "@/lib/utils";
 
 /** The line under Reach: how many people the score counts a quarter, and by which rule. */
 function perQuarterText(
@@ -62,6 +64,7 @@ export function RiceInputs({ method, draft, update, errors, custom, size }: Meth
         custom={custom?.[key]}
         error={errors[key]}
         size={size}
+        art={key === "impact" || key === "confidence" ? RICE_ART[key] : undefined}
         onChange={(v) => update({ [key]: v })}
       />
     );
@@ -83,8 +86,8 @@ export function RiceInputs({ method, draft, update, errors, custom, size }: Meth
         {control("reachPeriod")}
         {people && <div className="min-w-0 sm:col-span-2">{people}</div>}
       </div>
-      {control("impact")}
-      <div className="min-w-0">
+      <div className="min-w-0 @container">{control("impact")}</div>
+      <div className="min-w-0 @container">
         {control("confidence")}
         <ConfidenceRubric />
       </div>
@@ -137,46 +140,117 @@ function ScaleText({
   );
 }
 
-/** A row's inputs as "R 1,000 per month, new each month · I 2 · C 80% · E 2 pm", an off-scale one tagged "custom". */
-export function RiceRowValues({ ranked }: { ranked: RankedRow }) {
+/** What a full tube stands for: the list's largest reach and effort, and each scale's own top. */
+export interface RiceScale {
+  reach: number;
+  impact: number;
+  effort: number;
+}
+
+const perQuarterOf = (r: RankedRow): number =>
+  reachPerQuarter(
+    toNumber(r.values.reach) ?? 0,
+    toChoice(REACH_PERIODS, r.values.reachPeriod) ?? "quarter",
+    toChoice(REACH_PEOPLE, r.values.reachPeople) ?? undefined
+  );
+
+const scales = new WeakMap<readonly RankedRow[], RiceScale>();
+
+/** The list's scale, worked out once for all its rows. A custom impact over 3 stretches its own. */
+export function riceScale(rows: readonly RankedRow[]): RiceScale {
+  let scale = scales.get(rows);
+  if (!scale) {
+    scale = { reach: 0, impact: 3, effort: 0 };
+    for (const r of rows) {
+      scale.reach = Math.max(scale.reach, perQuarterOf(r));
+      scale.impact = Math.max(scale.impact, toNumber(r.values.impact) ?? 0);
+      scale.effort = Math.max(scale.effort, toNumber(r.values.effort) ?? 0);
+    }
+    scales.set(rows, scale);
+  }
+  return scale;
+}
+
+/** How much of `top` a value is, in percent; null when there is no value. */
+export function riceShare(value: number | undefined, top: number): number | null {
+  if (value === undefined) return null;
+  return top > 0 ? Math.max(0, Math.min(100, (value / top) * 100)) : 0;
+}
+
+/**
+ * A row's inputs as the sum itself: "R 1,000 per month", "I 2" and "C 80%" over
+ * the line and "E 2 pm" under it, each with a tube against the list's largest
+ * (reach per quarter, as the score counts it). An off-scale one is tagged "custom".
+ */
+export function RiceRowValues({ ranked, rows }: { ranked: RankedRow; rows: readonly RankedRow[] }) {
   const v = ranked.values;
+  const scale = riceScale(rows);
   const reach = toNumber(v.reach);
   const effort = toNumber(v.effort);
-  const parts: { key: string; short: string; name: string; value: ReactNode }[] = [
+  const parts: {
+    key: string;
+    short: string;
+    name: string;
+    value: ReactNode;
+    share: number | null;
+  }[] = [
     {
       key: "reach",
       short: "R",
       name: "Reach",
       value: reach === undefined ? "—" : `${formatNumber(reach, 1)} ${reachPeriodText(v)}`,
+      share: reach === undefined ? null : riceShare(perQuarterOf(ranked), scale.reach),
     },
     {
       key: "impact",
       short: "I",
       name: "Impact",
       value: <ScaleText steps={RICE_IMPACT_STEPS} value={v.impact} />,
+      share: riceShare(toNumber(v.impact), scale.impact),
     },
     {
       key: "confidence",
       short: "C",
       name: "Confidence",
       value: <ScaleText steps={RICE_CONFIDENCE_STEPS} value={v.confidence} suffix="%" />,
+      share: riceShare(toNumber(v.confidence), 100),
     },
     {
       key: "effort",
       short: "E",
       name: "Effort",
       value: effort === undefined ? "—" : `${formatNumber(effort, 2)} pm`,
+      share: riceShare(effort, scale.effort),
     },
   ];
   return (
-    <dl className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-sub">
+    <dl className="grid w-fit shrink-0 gap-y-0.5 font-mono text-xs leading-none text-sub">
       {parts.map((p) => (
-        <div key={p.key} className="flex gap-1">
-          <dt title={p.name}>
+        <div
+          key={p.key}
+          className={cn(
+            "flex items-center gap-2",
+            // The line everything above is divided at.
+            p.key === "effort" && "mt-0.5 border-t-[1.5px] border-text pt-1"
+          )}
+        >
+          <dt title={p.name} className="w-2">
             <span aria-hidden="true">{p.short}</span>
             <span className="sr-only">{p.name}</span>
           </dt>
-          <dd className="text-text">{p.value}</dd>
+          <dd className="flex items-center gap-2 text-text">
+            <span className="meter meter-sm w-12 sm:w-20" aria-hidden="true">
+              {/* In pencil: the accent is the score's, beside it. */}
+              {p.share !== null && (
+                <span
+                  className="meter-fill bg-sub"
+                  data-part={p.key}
+                  style={{ width: `${p.share}%` }}
+                />
+              )}
+            </span>
+            <span className="sm:min-w-36">{p.value}</span>
+          </dd>
         </div>
       ))}
     </dl>

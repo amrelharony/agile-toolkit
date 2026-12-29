@@ -19,10 +19,11 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Sparkles } from "lucide-react";
 import { motion } from "framer-motion";
+import { InkArt } from "@/components/ink/ink-art";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { usePrefersReducedMotion } from "@/hooks/use-media-query";
+import { BELL, BELL_RINGING } from "@/lib/ink/drawings/options/kudos";
 import { useSignal } from "@/lib/signals/signal-bus";
 import { cn } from "@/lib/utils";
 import type { RecipientOption } from "./kudos-form";
@@ -55,6 +56,11 @@ function goToForm(): boolean {
   to.scrollIntoView({ behavior: "smooth", block: "center" });
   to.focus({ preventScroll: true });
   return true;
+}
+
+/** The bell rings while there is something new, or somebody to thank; the words say which. */
+function Bell({ ringing }: { ringing: boolean }) {
+  return <InkArt drawing={ringing ? BELL_RINGING : BELL} still className="h-6 w-6 shrink-0" />;
 }
 
 interface Props {
@@ -126,7 +132,7 @@ export function KudosBeacon({ recipients, onSendTo }: Props) {
       // stands in the bottom-right corner with no band, so the beacon sits
       // 9rem to his left: Amr (z-50, outside the page's stacking context)
       // would otherwise cover it and take its clicks.
-      className="fixed right-[max(1rem,env(safe-area-inset-right))] sm:right-[calc(max(1rem,env(safe-area-inset-right))+9rem)] bottom-[calc(max(1rem,env(safe-area-inset-bottom))+var(--amr-band-bottom,0px))] z-modal pointer-events-auto"
+      className="fixed right-[max(1rem,env(safe-area-inset-right))] sm:right-[calc(max(1rem,env(safe-area-inset-right))+9rem)] bottom-[calc(max(1rem,env(safe-area-inset-bottom))+var(--amr-band-bottom,0px))] z-modal pointer-events-auto print:hidden"
     >
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
@@ -141,17 +147,12 @@ export function KudosBeacon({ recipients, onSendTo }: Props) {
                   : "Kudos beacon"
             }
             className={cn(
-              "relative inline-flex items-center gap-2 rounded-full px-3 py-2 pointer-coarse:min-h-11",
-              "border border-border bg-surface/80 backdrop-blur-sm shadow-md",
-              "text-text hover:bg-surface transition-all duration-fast",
-              idleGlow && !reducedMotion && "ring-2 ring-accent/60 shadow-accent/30"
+              "ink-box relative inline-flex items-center gap-2 rounded-full px-3 py-1.5 pointer-coarse:min-h-11",
+              "text-text hover:bg-surface transition-all duration-fast"
             )}
           >
             {reducedMotion || pulseTrigger === 0 ? (
-              <Sparkles
-                className={cn("w-4 h-4", idleGlow ? "text-accent" : "text-sub")}
-                aria-hidden="true"
-              />
+              <Bell ringing={idleGlow || unread > 0} />
             ) : (
               <motion.span
                 key={pulseTrigger}
@@ -160,10 +161,7 @@ export function KudosBeacon({ recipients, onSendTo }: Props) {
                 transition={{ type: "spring", stiffness: 320, damping: 12 }}
                 className="inline-flex items-center justify-center"
               >
-                <Sparkles
-                  className={cn("w-4 h-4", idleGlow ? "text-accent" : "text-sub")}
-                  aria-hidden="true"
-                />
+                <Bell ringing={idleGlow || unread > 0} />
               </motion.span>
             )}
             <span className="text-xs font-medium">

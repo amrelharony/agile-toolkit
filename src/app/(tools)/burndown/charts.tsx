@@ -9,7 +9,6 @@ import {
   CartesianGrid,
   ComposedChart,
   DefaultLegendContent,
-  Legend,
   Line,
   ReferenceArea,
   ReferenceLine,
@@ -23,9 +22,16 @@ import {
   type DefaultLegendContentProps,
   type LegendPayload,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { Legend } from "@/components/charts/chart-legend";
+import { baseAxis, chartLegend, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { dotMark, legendWithPale } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 
 const { colors } = chartTheme;
+
+/** The forecast's 80% range is a pale band, and so is its key. */
+const RANGE_OPACITY = 0.18;
+const rangeLegend = legendWithPale({ "80% range": RANGE_OPACITY });
 
 export interface BurndownChartRow {
   day: number;
@@ -129,22 +135,31 @@ export function dayAxisInterval(days: number): number | "preserveEnd" {
  * The days' names and, on a row of its own under them, "Sprint day": beside
  * the legend the two printed over each other on a phone.
  */
-export const DAY_AXIS_HEIGHT = 42;
+export const DAY_AXIS_HEIGHT = 50;
 
-function dayAxis(days: number, label = "Sprint day") {
+/** Equal steps to within one day. Always include both ends and bound work on old, long sprints. */
+export function dayAxisTicks(data: readonly { day: number }[], width = 360): number[] {
+  if (data.length < 2) return data.map((row) => row.day);
+  const last = data.length - 1;
+  const interval = dayAxisInterval(data.length);
+  const cap = typeof interval === "number" ? Math.ceil(data.length / (interval + 1)) : data.length;
+  const spacing = 22 + 8 * String(data[last].day).length;
+  const steps = Math.max(1, Math.min(cap - 1, Math.floor((width - 106) / spacing)));
+  return Array.from({ length: steps + 1 }, (_, i) => data[Math.round((i * last) / steps)].day);
+}
+function dayAxis(data: readonly { day: number }[], width?: number, label = "Sprint day") {
   return (
     <XAxis
+      {...baseAxis}
       dataKey="day"
-      interval={dayAxisInterval(days)}
+      ticks={dayAxisTicks(data, width)}
+      interval={0}
       tickFormatter={(v: number) => `D${v}`}
-      tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-      axisLine={{ stroke: chartTheme.gridColor }}
-      tickLine={false}
       height={DAY_AXIS_HEIGHT}
       label={{
         value: label,
         position: "insideBottomRight",
-        offset: 0,
+        offset: 7,
         fill: chartTheme.axisColor,
         fontSize: 12,
       }}
@@ -155,9 +170,7 @@ function dayAxis(days: number, label = "Sprint day") {
 function pointsAxis() {
   return (
     <YAxis
-      tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-      axisLine={false}
-      tickLine={false}
+      {...valueAxis}
       label={{
         value: "Points",
         angle: -90,
@@ -396,7 +409,8 @@ export function stackTopLabels(labels: readonly { x: number; label: string }[]):
 export function scopeLegendEntries(hidden: readonly ScopeMark[]): LegendPayload[] {
   const entries: LegendPayload[] = [];
   const add = (value: string, color: string) => {
-    if (!entries.some((e) => e.value === value)) entries.push({ value, color, type: "line" });
+    if (!entries.some((e) => e.value === value))
+      entries.push({ value, color, type: "line", payload: { strokeDasharray: "3 3" } });
   };
   for (const m of hidden) {
     if (m.label === SCOPE_FLAG) add("Scope change", m.color);
@@ -448,7 +462,8 @@ function BurndownMarkers({
         // Remounted when its entries change, so the chart re-measures its height.
         key={legendKey || "series"}
         wrapperStyle={chartTheme.legendStyle}
-        iconType="line"
+        // Each key with its line's own dashes.
+        iconType="plainline"
         content={legendContent}
       />
       {scopeLines(marks, spots)}
@@ -506,9 +521,9 @@ export function BurndownChart({
       // table, so the SVG mustn't be a tab stop.
       accessibilityLayer={false}
     >
-      <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
+      <CartesianGrid {...ruledRows} />
       {offDayAreas(offDays)}
-      {dayAxis(data.length)}
+      {dayAxis(data, width)}
       {pointsAxis()}
       <BurndownMarkers marks={marks} firstDays={firstDays} todayDay={todayDay} />
       <Line
@@ -528,8 +543,8 @@ export function BurndownChart({
         dataKey="actual"
         name="Actual"
         stroke={colors.cyan}
-        strokeWidth={2.5}
-        dot={{ fill: colors.cyan, r: 3, strokeWidth: 0 }}
+        strokeWidth={2}
+        dot={dotMark(colors.cyan)}
         activeDot={{ r: 5, fill: colors.cyan, strokeWidth: 0 }}
         connectNulls={false}
         isAnimationActive={false}
@@ -575,19 +590,19 @@ export function ForecastChart({ data, name, offDays, todayDay, height = 240 }: F
         margin={{ top: 16, right: 20, left: 0, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
+        <CartesianGrid {...ruledRows} />
         {offDayAreas(offDays)}
-        {dayAxis(data.length)}
+        {dayAxis(data)}
         {pointsAxis()}
         <Tooltip content={<PointsTooltip />} />
-        <Legend wrapperStyle={chartTheme.legendStyle} iconType="line" />
+        <Legend {...chartLegend} content={rangeLegend} />
         {todayLine(todayDay, colors.magenta)}
         <Area
           dataKey="band"
           name="80% range"
           stroke="none"
           fill={colors.cyan}
-          fillOpacity={0.18}
+          fillOpacity={RANGE_OPACITY}
           connectNulls
           isAnimationActive={false}
         />
@@ -596,8 +611,9 @@ export function ForecastChart({ data, name, offDays, todayDay, height = 240 }: F
           dataKey="actual"
           name={name}
           stroke={colors.cyan}
-          strokeWidth={2.5}
-          dot={{ fill: colors.cyan, r: 3, strokeWidth: 0 }}
+          legendType="plainline"
+          strokeWidth={2}
+          dot={dotMark(colors.cyan)}
           connectNulls
           isAnimationActive={false}
         />
@@ -606,6 +622,7 @@ export function ForecastChart({ data, name, offDays, todayDay, height = 240 }: F
           dataKey="forecast"
           name="Forecast"
           stroke={colors.cyan}
+          legendType="plainline"
           strokeWidth={2}
           strokeDasharray="5 5"
           dot={false}

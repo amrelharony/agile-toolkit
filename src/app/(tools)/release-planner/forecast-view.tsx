@@ -3,7 +3,8 @@
 import { useId, useMemo, useState, type Ref } from "react";
 import dynamic from "next/dynamic";
 import { ChartSketch } from "@/components/charts/chart-sketch";
-import { BarChart3, Calendar, Target, TrendingUp } from "lucide-react";
+import { BarChart3 } from "lucide-react";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
 import { AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartFigure } from "@/components/shared/chart-card";
@@ -15,12 +16,14 @@ import { part } from "@/components/shared/page-part";
 import { changeText } from "@/lib/analytics/changepoint";
 import { coverageText, enoughData } from "@/lib/analytics/min-sample";
 import { fmt, lastOf, plural } from "@/lib/charts/chart-text";
+import { COIN, PROMISE, SCOPE_CRATE, SHOE } from "@/lib/ink/drawings/options/release-planner";
 import { AMR_NO_ESTIMATES } from "@/lib/mascot/pictures/no-estimates";
 import { simulationHistogramText } from "./chart-text";
 import { finishDate, formatDay, ITERATIONS, MAX_SPRINTS } from "@/lib/sprints/release-forecast";
 import { p85Range, paceChange, type P85Range } from "./advanced";
 import { daysOffLine, perSprintText, sampleText } from "./describe";
 import type { ConfidenceRow, ReleasePlan, TargetAnswer } from "./plan";
+import { FinishLine, OddsRuns, ScopeCrate } from "./planner-art";
 import { cappedSprintsNote, releaseVerdict } from "./verdict";
 
 // Recharts loads with the chart, not the page; the placeholder holds the
@@ -66,42 +69,63 @@ const CONFIDENCE_COLUMNS: DataTableColumn<ConfidenceRow>[] = [
 ];
 
 /** The target date's answers: the chance of finishing (with a forecast) and the scope to commit to. */
-function TargetPanel({ target, id }: { target: TargetAnswer; id: string }) {
+function TargetPanel({
+  target,
+  scope,
+  id,
+}: {
+  target: TargetAnswer;
+  /** The points asked for by then, when there are any. */
+  scope: number | null;
+  id: string;
+}) {
   return (
     <div
-      className="rounded-lg border border-border bg-surface-deep p-4"
+      className="rounded-lg border border-border bg-surface-deep p-4 @container"
       aria-labelledby={id}
       role="group"
     >
-      <h3 id={id} className="flex items-center gap-2 text-sm font-semibold text-text">
-        <Target className="h-4 w-4 text-accent" aria-hidden="true" />
-        By {formatDay(target.date)}
-        <span className="font-normal text-sub">
-          ({plural(target.sprints, "sprint")} from the start)
-        </span>
-      </h3>
+      <div className="flex items-center gap-3">
+        <CalendarLeaf date={target.date} />
+        <h3 id={id} className="min-w-0 text-sm font-semibold text-text">
+          By {formatDay(target.date)}{" "}
+          <span className="font-normal text-sub">
+            ({plural(target.sprints, "sprint")} from the start)
+          </span>
+        </h3>
+      </div>
       {target.sprints === 0 ? (
         <p className="mt-2 text-sm text-sub">
           No full sprint fits before then. Pick a later date or an earlier start.
         </p>
       ) : (
-        <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+        <dl className="mt-4 grid gap-x-6 gap-y-5 @xl:grid-cols-2">
           {target.chance !== null && (
             <div>
               <dt className="text-xs text-sub">Probability of finishing by then</dt>
-              <dd className="font-data text-2xl text-text">{Math.round(target.chance * 100)}%</dd>
+              <dd className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2 font-data text-4xl text-text">
+                {Math.round(target.chance * 100)}%
+                <OddsRuns chance={target.chance} />
+              </dd>
             </div>
           )}
           {target.deliverable && (
             <div>
               <dt className="text-xs text-sub">Scope we can deliver by then</dt>
-              <dd className="text-sm text-text">
-                <span className="font-data text-2xl">
-                  {fmt(Math.floor(target.deliverable.p85), 0)}
-                </span>{" "}
-                pts to commit to (P85) ·{" "}
-                <span className="font-data">{fmt(Math.floor(target.deliverable.p50), 0)}</span> on a
-                coin flip (P50)
+              <dd className="mt-1 flex items-center gap-4 text-sm text-text">
+                <ScopeCrate
+                  p85={target.deliverable.p85}
+                  p50={target.deliverable.p50}
+                  scope={scope}
+                />
+                <span className="min-w-0">
+                  <span className="font-data text-2xl">
+                    {fmt(Math.floor(target.deliverable.p85), 0)}
+                  </span>{" "}
+                  pts to commit to (P85) ·{" "}
+                  <span className="font-data">{fmt(Math.floor(target.deliverable.p50), 0)}</span> on
+                  a coin flip (P50)
+                </span>
               </dd>
             </div>
           )}
@@ -235,7 +259,7 @@ export function ForecastView({
             still stand: what the team can deliver by then. */}
         {plan.target && !showForecast && (
           <>
-            <TargetPanel target={plan.target} id={`${titleId}-target`} />
+            <TargetPanel target={plan.target} scope={plan.effective} id={`${titleId}-target`} />
             {daysOff && <p className="text-xs text-sub">{daysOff}</p>}
           </>
         )}
@@ -249,14 +273,14 @@ export function ForecastView({
               <StatCard
                 variant="compact"
                 label="Coin flip (P50)"
-                icon={Calendar}
+                art={COIN}
                 value={p50?.sprints ? formatDay(p50.date) : "—"}
                 hint={p50?.sprints ? plural(p50.sprints, "sprint") : undefined}
               />
               <StatCard
                 variant="compact"
                 label="Commit (P85)"
-                icon={Calendar}
+                art={PROMISE}
                 value={p85?.sprints ? formatDay(p85.date) : "—"}
                 hint={
                   p85?.sprints ? plural(p85.sprints, "sprint") : `Not within ${MAX_SPRINTS} sprints`
@@ -266,14 +290,16 @@ export function ForecastView({
               <StatCard
                 variant="compact"
                 label="Total scope"
-                icon={BarChart3}
-                value={`${fmt(plan.effective ?? 0)} pts`}
+                art={SCOPE_CRATE}
+                value={fmt(plan.effective ?? 0)}
+                unit="pts"
               />
               <StatCard
                 variant="compact"
                 label="Velocity"
-                icon={TrendingUp}
-                value={plan.headline.average === null ? "—" : `${fmt(plan.headline.average)} pts`}
+                art={SHOE}
+                value={plan.headline.average === null ? "—" : fmt(plan.headline.average)}
+                unit={plan.headline.average === null ? undefined : "pts"}
                 hint={
                   plan.headline.count > 0
                     ? `per ${perSprintText(plan.sample)}, ${lastOf(plan.headline.count, "sprint")}`
@@ -282,7 +308,9 @@ export function ForecastView({
               />
             </div>
 
-            {plan.target && <TargetPanel target={plan.target} id={`${titleId}-target`} />}
+            {plan.target && (
+              <TargetPanel target={plan.target} scope={plan.effective} id={`${titleId}-target`} />
+            )}
 
             {histogramText && (
               <ChartFigure
@@ -303,6 +331,11 @@ export function ForecastView({
               </ChartFigure>
             )}
 
+            <FinishLine
+              start={plan.start.date}
+              rows={plan.rows}
+              target={targetSprints !== null && plan.target ? plan.target.date : null}
+            />
             <DataTable
               columns={CONFIDENCE_COLUMNS}
               rows={plan.rows}

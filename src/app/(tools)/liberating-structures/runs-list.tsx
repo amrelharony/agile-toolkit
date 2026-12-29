@@ -14,6 +14,8 @@ import { Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { InkArt } from "@/components/ink/ink-art";
+import { STRUCTURE_ART } from "@/lib/ink/drawings/options/liberating-structures";
 import { lsStructure } from "@/lib/liberating-structures/catalog";
 import type { WorkshopRunHead } from "@/lib/liberating-structures/run-head";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -71,6 +73,13 @@ export const RunsList = forwardRef<
               className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2"
               aria-current={current ? "true" : undefined}
             >
+              {STRUCTURE_ART[h.structureId] && (
+                <InkArt
+                  drawing={STRUCTURE_ART[h.structureId]}
+                  still
+                  className="ink-slot h-9 w-9 shrink-0"
+                />
+              )}
               <div className="min-w-0 flex-1 basis-48">
                 <p className="break-words text-sm font-medium text-text">{h.title}</p>
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-sub">

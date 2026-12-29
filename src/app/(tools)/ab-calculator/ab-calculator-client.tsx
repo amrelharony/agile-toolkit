@@ -597,7 +597,7 @@ export function AbCalculatorClient() {
             </Button>
           </div>
 
-          <div ref={calcRef} className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div ref={calcRef} className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             <SectionCard
               title={editing ? `Plan: ${editing.name}` : "Plan a test"}
               icon={Calculator}

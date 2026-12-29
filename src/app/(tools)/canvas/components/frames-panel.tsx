@@ -42,6 +42,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { InkArt } from "@/components/ink/ink-art";
+import { InkCircle } from "@/components/ink/ink-circle";
+import { nib } from "@/lib/ink/draft";
+import { FRAME_ROUND } from "@/lib/ink/drawings/options/canvas-tools";
 import { SonifiedDndContext } from "@/lib/sonification/sonified-dnd-context";
 import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
@@ -182,6 +186,7 @@ export default function FramesPanel({
     >
       {frames.length === 0 ? (
         <div className="space-y-3 p-3 text-sm text-sub">
+          <InkArt drawing={FRAME_ROUND} still rich className="h-20 w-20" />
           <p>
             No frames yet. Draw one round part of the board and it becomes a section to jump to and
             a slide to present.
@@ -301,8 +306,8 @@ function FrameRow({
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        "rounded-lg border border-transparent bg-surface p-1 @container hover:border-border",
-        isDragging && "relative z-10 border-accent shadow-lg"
+        "rounded-[8px_6px_9px_5px/6px_9px_5px_8px] border-[1.5px] border-transparent bg-surface p-1 @container hover:border-border",
+        isDragging && "relative z-10 border-accent shadow-lg hover:border-accent"
       )}
     >
       <div className="flex items-center gap-1">
@@ -348,17 +353,22 @@ function FrameRow({
             onClick={onGo}
             onDoubleClick={editable ? () => onOpen("name") : undefined}
             title={`Go to ${name}`}
-            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1 text-left hover:bg-surface-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="relative flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1 text-left hover:bg-surface-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             {/* In a narrow sheet the name has its room: it had none. */}
-            <FrameThumbnail
-              frame={frame}
-              members={members}
-              className="h-10 w-16 shrink-0 [@container_(max-width:16.99rem)]:hidden"
-            />
+            <span className="relative shrink-0 [@container_(max-width:16.99rem)]:hidden">
+              <FrameThumbnail frame={frame} members={members} className="h-10 w-16" />
+              {index < count - 1 && !isDragging && open !== "notes" && <NextSlide />}
+            </span>
             <span className="min-w-0 flex-1">
-              <span className="flex items-baseline gap-1.5 text-sm font-medium text-text">
-                <span className="shrink-0 font-mono text-xs text-sub">{index + 1}</span>
+              <span className="flex items-center gap-1.5 text-sm font-medium text-text">
+                {/* On the slide's corner, where there is a slide. */}
+                <InkCircle
+                  seed={index}
+                  className="h-[1.375rem] w-[1.375rem] font-mono [@container_(min-width:17rem)]:absolute [@container_(min-width:17rem)]:-left-1.5 [@container_(min-width:17rem)]:-top-1"
+                >
+                  {index + 1}
+                </InkCircle>
                 <span className="min-w-0 truncate">{name}</span>
               </span>
               <span className="flex items-center gap-1.5 text-xs text-sub">
@@ -397,6 +407,25 @@ function FrameRow({
         />
       )}
     </li>
+  );
+}
+
+const DOWN = nib("M7 1Q5.8 6 6.6 12.4", 1.7, 4);
+const HEAD = nib("M3.2 9.4Q5.2 11 6.6 13.4Q8.4 10.8 10.6 9.2", 1.7, 5);
+
+/** The pen's arrow from a slide to the one after it, in the room between their rows. */
+function NextSlide() {
+  return (
+    <svg
+      viewBox="0 0 14 15"
+      className="pointer-events-none absolute left-1/2 top-full z-10 mt-1 h-[15px] w-[14px] -translate-x-1/2 fill-sub"
+      aria-hidden="true"
+      focusable="false"
+      data-next-slide=""
+    >
+      <path d={DOWN} />
+      <path d={HEAD} />
+    </svg>
   );
 }
 

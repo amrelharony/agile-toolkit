@@ -41,8 +41,8 @@ export function DetailsForm({
     formRef.current?.querySelector<HTMLElement>("input, select, textarea")?.focus();
   }, [formRef]);
   return (
-    <ItemForm form={form} submitLabel="Save details" onCancel={onCancel}>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <ItemForm form={form} submitLabel="Save details" onCancel={onCancel} className="@container">
+      <div className="grid grid-cols-1 gap-3 @lg:grid-cols-3">
         <PersonPicker
           label="Manager"
           required

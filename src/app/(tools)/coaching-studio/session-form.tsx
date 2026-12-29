@@ -12,6 +12,7 @@
 import { useEffect, useId, type MutableRefObject } from "react";
 import Link from "@/components/motion/transition-link";
 import { Plus } from "lucide-react";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PersonPicker } from "@/components/team/person-picker";
 import { Field } from "@/components/ui/field";
@@ -27,6 +28,7 @@ import {
   type SessionValues,
 } from "@/lib/coaching/model";
 import { SITUATIONS } from "@/lib/coaching/situations";
+import { ABOUT_ME, ABOUT_THEM, MODEL_ART } from "@/lib/ink/drawings/options/coaching-studio";
 import { COACHING_MAX, type CoachingAgreement } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 
@@ -34,11 +36,12 @@ import { cn } from "@/lib/utils";
 export const SELECT_CLASS =
   "flex h-11 pointer-fine:md:h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-base pointer-fine:md:text-sm text-text shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 
-/** One of two or three choices shown as cards: pressed when picked. */
+/** One of two or three choices shown as cards: pressed when picked. Its picture is beside the words in a narrow form. */
 const CHOICE =
-  "flex min-h-11 min-w-0 flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+  "flex min-h-11 min-w-0 items-start gap-3 @md:flex-col @md:gap-2 rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 const choice = (on: boolean) =>
   cn(CHOICE, on ? "border-accent bg-accent/10" : "border-border bg-card hover:border-accent/40");
+const WORDS = "flex min-w-0 flex-col items-start gap-1";
 
 export function SessionForm({
   typed,
@@ -78,11 +81,11 @@ export function SessionForm({
       submitLabel="Start session"
       submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
       onCancel={onCancel}
-      className="space-y-4"
+      className="space-y-4 @container"
     >
       <fieldset className="min-w-0 space-y-2">
         <legend className="text-sm font-medium text-text">How to coach</legend>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 @md:grid-cols-3">
           {COACH_FORMAT_LIST.map((f) => (
             <button
               key={f.id}
@@ -91,9 +94,15 @@ export function SessionForm({
               onClick={() => update({ model: f.id as SessionDraft["model"] })}
               className={choice(draft.model === f.id)}
             >
-              <span className="text-sm font-medium text-text">{f.name}</span>
-              <span className="text-xs text-sub">{f.useWhen}</span>
-              {f.time && <span className="text-xs text-sub">{f.time}</span>}
+              <ChoicePicture
+                drawing={MODEL_ART[f.id as SessionDraft["model"]]}
+                chosen={draft.model === f.id}
+              />
+              <span className={WORDS}>
+                <span className="text-sm font-medium text-text">{f.name}</span>
+                <span className="text-xs text-sub">{f.useWhen}</span>
+                {f.time && <span className="text-xs text-sub">{f.time}</span>}
+              </span>
             </button>
           ))}
         </div>
@@ -133,15 +142,18 @@ export function SessionForm({
             *
           </span>
         </legend>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 @md:grid-cols-2">
           <button
             type="button"
             aria-pressed={draft.self === true}
             onClick={() => update({ self: true })}
             className={choice(draft.self === true)}
           >
-            <span className="text-sm font-medium text-text">About my own situation</span>
-            <span className="text-xs text-sub">Think a work situation through yourself.</span>
+            <ChoicePicture drawing={ABOUT_ME} chosen={draft.self === true} />
+            <span className={WORDS}>
+              <span className="text-sm font-medium text-text">About my own situation</span>
+              <span className="text-xs text-sub">Think a work situation through yourself.</span>
+            </span>
           </button>
           <button
             type="button"
@@ -149,8 +161,11 @@ export function SessionForm({
             onClick={() => update({ self: false })}
             className={choice(draft.self === false)}
           >
-            <span className="text-sm font-medium text-text">Someone I coach</span>
-            <span className="text-xs text-sub">Use the guide&apos;s questions with them.</span>
+            <ChoicePicture drawing={ABOUT_THEM} chosen={draft.self === false} />
+            <span className={WORDS}>
+              <span className="text-sm font-medium text-text">Someone I coach</span>
+              <span className="text-xs text-sub">Use the guide&apos;s questions with them.</span>
+            </span>
           </button>
         </div>
         {errors.self && (
@@ -161,7 +176,7 @@ export function SessionForm({
       </fieldset>
 
       {draft.self === false && (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-3 @md:grid-cols-2">
           <PersonPicker
             label="Who you coach"
             value={draft.who}

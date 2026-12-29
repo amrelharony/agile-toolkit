@@ -59,6 +59,8 @@ import { formatMetric } from "@/lib/hypotheses/model";
 import { generateProductMetricsPrompts } from "@/lib/ai-prompts/product-metrics";
 import { metricTemplates } from "@/lib/product-metrics/templates";
 import { SOURCE_INFO } from "@/lib/ebm/source-info";
+import { ALL_METRICS, FUNNEL, HEART, NORTH_STAR } from "@/lib/ink/drawings/options/product-metrics";
+import type { InkDrawing } from "@/lib/ink/types";
 import { AMR_NORTH_STAR } from "@/lib/mascot/pictures/north-star";
 import {
   AARRR_LABEL,
@@ -113,11 +115,11 @@ export const TOOL_ID = "product-metrics";
 
 type Mode = "north-star" | "heart" | "aarrr" | "all";
 
-const MODES: { value: Mode; label: string }[] = [
-  { value: "north-star", label: "North Star" },
-  { value: "heart", label: "HEART" },
-  { value: "aarrr", label: "AARRR funnel" },
-  { value: "all", label: "All metrics" },
+const MODES: { value: Mode; label: string; art: InkDrawing }[] = [
+  { value: "north-star", label: "North Star", art: NORTH_STAR },
+  { value: "heart", label: "HEART", art: HEART },
+  { value: "aarrr", label: "AARRR funnel", art: FUNNEL },
+  { value: "all", label: "All metrics", art: ALL_METRICS },
 ];
 
 const NO_METRICS: ProductMetric[] = [];
@@ -651,7 +653,13 @@ export function ProductMetricsClient() {
         </EmptyState>
       ) : (
         <>
-          <ToggleGroup label="View" options={MODES} value={mode} onValueChange={setMode} />
+          <ToggleGroup
+            label="View"
+            options={MODES}
+            value={mode}
+            onValueChange={setMode}
+            className="grid grid-cols-2 sm:inline-flex"
+          />
 
           {(form || readingMetric) && (
             <div ref={editorRef}>

@@ -36,6 +36,7 @@ import {
   TreeDeciduous,
 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { InkTick } from "@/components/ink/ink-tick";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { part } from "@/components/shared/page-part";
@@ -438,24 +439,27 @@ export function ProductGames({
                     aria-current={current ? "true" : undefined}
                     onClick={() => showing(g.id, "switch", () => open(g.id))}
                     className={cn(
-                      "min-h-11 min-w-0 flex-1 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                      "flex min-h-11 min-w-0 flex-1 items-start gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                       current
                         ? "border-2 border-accent bg-accent/10"
                         : "border-border bg-card hover:border-accent/40"
                     )}
                   >
-                    <span className="block break-words text-sm font-medium text-text">
-                      {current && <span className="sr-only">Open: </span>}
-                      {g.title}
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words text-sm font-medium text-text">
+                        {current && <span className="sr-only">Open: </span>}
+                        {g.title}
+                      </span>
+                      <span className="block text-xs text-sub">
+                        {g.status === "finished" ? "Finished" : "Open"} · {gameSummary(g)}
+                        {isExampleId(g.id) ? " · Example" : ""}
+                        {/* The example says so already; another game about the same product names its day. */}
+                        {tell && tell !== "example"
+                          ? ` · ${tell[0].toUpperCase()}${tell.slice(1)}`
+                          : ""}
+                      </span>
                     </span>
-                    <span className="block text-xs text-sub">
-                      {g.status === "finished" ? "Finished" : "Open"} · {gameSummary(g)}
-                      {isExampleId(g.id) ? " · Example" : ""}
-                      {/* The example says so already; another game about the same product names its day. */}
-                      {tell && tell !== "example"
-                        ? ` · ${tell[0].toUpperCase()}${tell.slice(1)}`
-                        : ""}
-                    </span>
+                    {g.status === "finished" && <InkTick still className="mt-0.5" />}
                   </button>
                   <IconButton
                     label={`Delete the ${PRODUCT_GAME_ONE[kind]} ${g.title}${tell ? `, ${tell}` : ""}`}

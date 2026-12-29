@@ -26,6 +26,7 @@ import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { Activity } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { InkArt } from "@/components/ink/ink-art";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,8 @@ import {
   type SeismographDay,
 } from "@/lib/retro/seismograph";
 import type { BoardState, RetroCard } from "../types";
+import { MoodStrip, RecorderStrip, dayTrace } from "./recorder-strip";
+import { columnPicture } from "./retro-art";
 import type { SeismographPoint } from "./seismograph-chart";
 
 const SeismographChart = dynamic(
@@ -151,6 +154,7 @@ export function SeismographView({
   const placement = useMemo(() => placedCards(moments, days), [moments, days]);
   const read = useMemo(() => seismographRead(placement, mood), [placement, mood]);
   const points = useMemo(() => seismographPoints(placement), [placement]);
+  const trace = useMemo(() => dayTrace(placement), [placement]);
   const lastDay = days.length > 0 ? days[days.length - 1].day : 0;
   const label = useMemo(() => new Map(days.map((d) => [d.day, d.label])), [days]);
   // Cards with no day first, then the rest by day.
@@ -195,7 +199,9 @@ export function SeismographView({
         table={seismographTable(placement, days)}
         plotClassName="h-[220px]"
       >
-        <SeismographChart points={points} lastDay={lastDay} />
+        <RecorderStrip trace={trace} lastDay={lastDay}>
+          <SeismographChart points={points} lastDay={lastDay} />
+        </RecorderStrip>
       </ChartFigure>
 
       {hasSprint &&
@@ -224,10 +230,12 @@ export function SeismographView({
                 table={moodTable(mood, days)}
                 plotClassName="h-[120px]"
               >
-                <MoodStripChart
-                  points={mood.map((p) => ({ day: p.day, average: p.average }))}
-                  lastDay={lastDay}
-                />
+                <MoodStrip mood={mood} lastDay={lastDay}>
+                  <MoodStripChart
+                    points={mood.map((p) => ({ day: p.day, average: p.average }))}
+                    lastDay={lastDay}
+                  />
+                </MoodStrip>
               </ChartFigure>
             )}
           </div>
@@ -245,15 +253,22 @@ export function SeismographView({
             {toPlace.map((m) => {
               const fieldId = `seismo-day-${m.id}`;
               const past = m.day !== undefined && m.day > lastDay;
+              const picture = columnPicture(m.band);
               return (
                 <li
                   key={m.id}
                   className="flex flex-col gap-1.5 rounded-md border border-border bg-bg px-2.5 py-2 sm:flex-row sm:items-center"
                 >
-                  <label htmlFor={fieldId} className="min-w-0 flex-1 break-words text-sm text-text">
-                    <span className="text-xs font-semibold text-sub">{BAND_LABEL[m.band]}: </span>
-                    {m.text}
-                    <span className="text-xs text-sub"> ({votes(m.votes)})</span>
+                  <label
+                    htmlFor={fieldId}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-sm text-text"
+                  >
+                    {picture && <InkArt drawing={picture} still className="h-9 w-9 shrink-0" />}
+                    <span className="min-w-0 break-words">
+                      <span className="text-xs font-semibold text-sub">{BAND_LABEL[m.band]}: </span>
+                      {m.text}
+                      <span className="text-xs text-sub"> ({votes(m.votes)})</span>
+                    </span>
                   </label>
                   <select
                     id={fieldId}

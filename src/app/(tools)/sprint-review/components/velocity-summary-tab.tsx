@@ -7,12 +7,16 @@
  * what wasn't finished, and how far through its backlog the product is.
  */
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { BarChart3, CircleDashed, Layers } from "lucide-react";
+import { Gauge, type GaugeBand } from "@/components/ink/gauge";
+import { InkArt } from "@/components/ink/ink-art";
+import { PoleFlag } from "@/components/ink/ruler";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
+import { SIGNED, TICKED_OFF } from "@/lib/ink/drawings/options/sprint-review";
 import { SAY_DO_GRADE_LABEL, completionPct, type SayDoGrade } from "@/lib/sprints/metrics";
 import { storyPoints } from "@/lib/sprints/plan";
 import { fmt } from "@/lib/charts/chart-text";
@@ -38,7 +42,17 @@ const GRADE_TONE: Record<SayDoGrade, string> = {
   missed: "text-danger",
 };
 
+/** Say/do's grades on a dial, at the limits `sayDoRatio` grades by. */
+const SAY_DO_BANDS: readonly GaugeBand[] = [
+  { to: 70, color: "var(--danger)" },
+  { to: 90, color: "var(--warning)" },
+  { to: 110, color: "var(--success)" },
+  { to: 150, color: "var(--info)" },
+];
+
 type TypedKey = "committed" | "completed" | "totalBacklog" | "backlogDone";
+
+const FIGURE_ART = "h-12 w-12 shrink-0";
 
 const FIELD = "bg-surface-deep border-border text-text font-data focus:border-accent/50";
 
@@ -88,22 +102,35 @@ export function VelocitySummaryTab({
     <div className="space-y-6">
       <SectionCard title="Points" icon={BarChart3} contentClassName="space-y-4">
         <p className="text-xs text-sub">{sourceNote(numbers, sprint?.name)}</p>
-        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Stat
-            label="Committed"
-            value={numbers.committed > 0 ? pointsLabel(numbers.committed) : "Not recorded"}
-          />
-          <Stat
-            label="Completed"
-            value={numbers.completed === null ? "Not recorded" : pointsLabel(numbers.completed)}
-          />
-          <Stat
-            label="Say/do"
-            value={numbers.sayDo ? `${numbers.sayDo.pct}%` : "—"}
-            note={numbers.sayDo ? SAY_DO_GRADE_LABEL[numbers.sayDo.grade] : undefined}
-            tone={numbers.sayDo ? GRADE_TONE[numbers.sayDo.grade] : undefined}
-          />
-        </dl>
+        <div className="@container">
+          <dl className="grid grid-cols-1 gap-3 @2xl:grid-cols-3">
+            <Stat
+              label="Committed"
+              value={numbers.committed > 0 ? pointsLabel(numbers.committed) : "Not recorded"}
+              picture={<InkArt drawing={SIGNED} still rich className={FIGURE_ART} />}
+            />
+            <Stat
+              label="Completed"
+              value={numbers.completed === null ? "Not recorded" : pointsLabel(numbers.completed)}
+              picture={<InkArt drawing={TICKED_OFF} still rich className={FIGURE_ART} />}
+            />
+            <Stat
+              label="Say/do"
+              value={numbers.sayDo ? `${numbers.sayDo.pct}%` : "—"}
+              note={numbers.sayDo ? SAY_DO_GRADE_LABEL[numbers.sayDo.grade] : undefined}
+              tone={numbers.sayDo ? GRADE_TONE[numbers.sayDo.grade] : undefined}
+              picture={
+                <Gauge
+                  value={numbers.sayDo ? numbers.sayDo.ratio * 100 : null}
+                  max={150}
+                  bands={SAY_DO_BANDS}
+                  className="h-14"
+                />
+              }
+              room="pr-[7.5rem]"
+            />
+          </dl>
+        </div>
         {max > 0 && (
           <ChartFigure
             label="Committed and completed points"
@@ -112,17 +139,25 @@ export function VelocitySummaryTab({
           >
             {/* One grid for the rows: with one each, the wider number took room from
                 its own bar, and the two bars were drawn to different scales. */}
-            <ul className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-2 text-xs">
+            <ul className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-3 text-xs">
               {bars.map((b) => (
                 <li key={b.label} className="contents">
                   <span className="text-text">{b.label}</span>
-                  <span className="h-3 overflow-hidden rounded-full bg-sub/15">
-                    <span
-                      className={cn("block h-full rounded-full", b.tone)}
-                      style={{ width: `${Math.round((b.value / max) * 100)}%` }}
-                    />
+                  <span className="relative">
+                    <span className="meter">
+                      <span
+                        className={cn("meter-fill", b.tone)}
+                        style={{ width: `${Math.round((b.value / max) * 100)}%` }}
+                      />
+                    </span>
+                    {b.label === "Completed" && numbers.committed > 0 && (
+                      <PoleFlag
+                        className="absolute bottom-0"
+                        style={{ left: `calc(${(numbers.committed / max) * 100}% - 2.5px)` }}
+                      />
+                    )}
                   </span>
-                  <span className="text-right font-mono text-text">{fmt(b.value)}</span>
+                  <span className="pl-2 text-right font-mono text-text">{fmt(b.value)}</span>
                 </li>
               ))}
             </ul>
@@ -206,11 +241,7 @@ export function VelocitySummaryTab({
             {fmt(backlog.done)} of {fmt(backlog.total)} points done across all stories
             {backlogPct !== null && ` (${backlogPct}%)`}.
           </p>
-          <Progress
-            value={backlogPct ?? 0}
-            className="h-2 bg-card"
-            aria-label="Product backlog done"
-          />
+          <Progress value={backlogPct ?? 0} aria-label="Product backlog done" />
         </SectionCard>
       ) : (
         typed && (
@@ -242,11 +273,7 @@ export function VelocitySummaryTab({
                   <span>Release progress</span>
                   <span className="font-data font-bold text-text">{releasePct}%</span>
                 </div>
-                <Progress
-                  value={releasePct}
-                  className="h-2 bg-card"
-                  aria-label="Release progress"
-                />
+                <Progress value={releasePct} aria-label="Release progress" />
               </div>
             )}
           </SectionCard>
@@ -261,15 +288,24 @@ function Stat({
   value,
   note,
   tone,
+  picture,
+  room = "pr-[4.25rem]",
 }: {
   label: string;
   value: string;
   note?: string;
   tone?: string;
+  /** What the figure counts, drawn; it stands at the right. */
+  picture: ReactNode;
+  /** The padding that keeps the words clear of it. */
+  room?: string;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-surface-deep/50 p-3">
-      <dt className="text-xs text-sub">{label}</dt>
+    <div className={cn("taped rounded-lg border border-border bg-card p-3", room)}>
+      <dt className="text-xs text-sub">
+        {label}
+        <span className="absolute right-3 top-1/2 -translate-y-1/2">{picture}</span>
+      </dt>
       <dd className={cn("font-data text-lg font-semibold text-text", tone)}>{value}</dd>
       {note && <dd className="text-xs text-sub">{note}</dd>}
     </div>

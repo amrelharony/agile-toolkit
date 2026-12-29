@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "@/components/motion/transition-link";
 import { ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { ChoicePicture } from "@/components/ink/choice-picture";
+import { Tally } from "@/components/ink/tally";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,9 +16,12 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
 import type { HandoffLink, HandoffSource } from "@/lib/handoffs/types";
+import { ANSWER_ART, OUTPUT_ART, SIGNAL_ART } from "@/lib/ink/drawings/options/design-sprint";
+import type { InkDrawing } from "@/lib/ink/types";
 import type { DesignSprintOutput } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { liveSentTo } from "./doc";
+import { OutputPicture } from "./sprint-art";
 import {
   ANSWER_LABEL,
   EMPTY_OUTPUT_DRAFT,
@@ -41,17 +46,18 @@ import {
  * that saves nothing without text, edited in place and deleted with Undo.
  * A slot that holds one item (the goal, the decision) offers its form only
  * while it's empty. Findings carry a signal and an interview count and can
- * be sent on as a hypothesis or a backlog story.
+ * be sent on as a hypothesis or a backlog story. Each place has its own picture,
+ * a dashed outline until something is in it.
  */
 
 const FINDING_ROUTES = ["hypothesis", "backlog-story"] as const;
 
-const SIGNAL_OPTIONS: { value: SignalChoice; label: string }[] = [
-  { value: "none", label: "Not judged" },
-  { value: "positive", label: SIGNAL_LABEL.positive },
-  { value: "negative", label: SIGNAL_LABEL.negative },
-  { value: "mixed", label: SIGNAL_LABEL.mixed },
-];
+const SIGNAL_OPTIONS = [
+  { value: "none", label: "Not judged", art: SIGNAL_ART.none },
+  { value: "positive", label: SIGNAL_LABEL.positive, art: SIGNAL_ART.positive },
+  { value: "negative", label: SIGNAL_LABEL.negative, art: SIGNAL_ART.negative },
+  { value: "mixed", label: SIGNAL_LABEL.mixed, art: SIGNAL_ART.mixed },
+] satisfies { value: SignalChoice; label: string; art: InkDrawing }[];
 
 const SIGNAL_TONE: Record<string, string> = {
   positive: "border-success/40 bg-success/10 text-success",
@@ -94,6 +100,7 @@ export function OutputSlotSection({
   const { refFor, returnTo } = useReturnFocus();
   const addKey = `add:${slot.kind}`;
   const canAdd = !slot.single || outputs.length === 0;
+  const answered = outputs.some((o) => o.kind === "sprint-question" && isAnswer(o.answer));
 
   const closeEditor = (o: DesignSprintOutput) => {
     setEditingId(null);
@@ -111,13 +118,18 @@ export function OutputSlotSection({
   };
 
   return (
-    <section aria-label={slot.heading} className="space-y-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-sub">
-        {slot.heading}
-        {!slot.single && outputs.length > 0 && (
-          <span className="ml-1 font-data font-normal">({outputs.length})</span>
-        )}
-      </h3>
+    <SlotLayout
+      name={slot.heading}
+      picture={<OutputPicture drawing={OUTPUT_ART[slot.kind]} made={outputs.length > 0} />}
+      heading={
+        <>
+          {slot.heading}
+          {!slot.single && outputs.length > 0 && (
+            <span className="ml-1 font-data text-xs font-normal text-sub">({outputs.length})</span>
+          )}
+        </>
+      }
+    >
       {outputs.length === 0 && !adding && <p className="text-sm text-sub">{slot.emptyText}</p>}
       {outputs.length > 0 && (
         <ul className="space-y-2">
@@ -137,6 +149,7 @@ export function OutputSlotSection({
                 <OutputRow
                   slot={slot}
                   output={o}
+                  answered={answered}
                   canSend={canSend}
                   planId={planId}
                   editRef={refFor(`edit:${o.id}`)}
@@ -180,6 +193,29 @@ export function OutputSlotSection({
             {slot.addLabel}
           </Button>
         ))}
+    </SlotLayout>
+  );
+}
+
+/** A place on a day: its picture beside it, or beside its heading on a phone. */
+export function SlotLayout({
+  name,
+  picture,
+  heading,
+  children,
+}: {
+  name: string;
+  picture: ReactNode;
+  heading: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-label={name} className="@container">
+      <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 @[34rem]:grid-rows-[auto_1fr] @[34rem]:items-start @[34rem]:gap-x-4">
+        <span className="flex @[34rem]:row-span-2">{picture}</span>
+        <h3 className="text-sm font-semibold text-text">{heading}</h3>
+        <div className="col-span-2 space-y-2 @[34rem]:col-span-1">{children}</div>
+      </div>
     </section>
   );
 }
@@ -188,6 +224,7 @@ export function OutputSlotSection({
 function OutputRow({
   slot,
   output: o,
+  answered,
   canSend,
   planId,
   editRef,
@@ -198,6 +235,8 @@ function OutputRow({
 }: {
   slot: OutputSlot;
   output: DesignSprintOutput;
+  /** Test day has answered one of the questions: each shows who said what, or the empty chair. */
+  answered: boolean;
   canSend: boolean;
   planId: string;
   editRef: (el: HTMLElement | null) => void;
@@ -220,7 +259,19 @@ function OutputRow({
   const name = shortText(o.text);
   return (
     <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-      <div className="min-w-0 flex-1 basis-48 space-y-1">
+      {finding && (
+        <ChoicePicture
+          drawing={SIGNAL_ART[isSignal(o.signal) ? o.signal : "none"]}
+          className="h-10 w-10"
+        />
+      )}
+      {answered && (
+        <ChoicePicture
+          drawing={ANSWER_ART[isAnswer(o.answer) ? o.answer : "none"]}
+          className="h-10 w-10"
+        />
+      )}
+      <div className="min-w-0 flex-1 basis-40 space-y-1">
         {url !== o.text && <p className="break-words text-sm text-text">{o.text}</p>}
         {url && (
           <a
@@ -238,18 +289,24 @@ function OutputRow({
           // A div, not a p: a Badge is a div.
           <div className="flex flex-wrap items-center gap-2 text-xs text-sub">
             {isSignal(o.signal) ? (
-              <Badge variant="outline" className={cn("text-xs", SIGNAL_TONE[o.signal])}>
+              <Badge
+                variant="outline"
+                className={cn("min-w-[5.5rem] justify-center text-xs", SIGNAL_TONE[o.signal])}
+              >
                 {SIGNAL_LABEL[o.signal]}
               </Badge>
             ) : (
-              <Badge variant="outline" className="text-xs">
+              <Badge variant="outline" className="min-w-[5.5rem] justify-center text-xs">
                 Not judged
               </Badge>
             )}
             {typeof o.seenIn === "number" && (
-              <span>
-                Seen in {o.seenIn} of {INTERVIEWS} interviews
-              </span>
+              <>
+                <Tally count={o.seenIn} of={INTERVIEWS} shape="head" className="flex-nowrap" />
+                <span>
+                  Seen in {o.seenIn} of {INTERVIEWS} interviews
+                </span>
+              </>
             )}
           </div>
         )}
@@ -354,7 +411,7 @@ function OutputFields({
         </Field>
       )}
       {slot.kind === "finding" && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[auto_minmax(0,12rem)]">
+        <div className="grid grid-cols-1 gap-3 @[34rem]:grid-cols-[auto_minmax(0,12rem)]">
           <div className="flex min-w-0 flex-col gap-1.5">
             {/* The radio group carries the same name; this is the visible label. */}
             <span className="text-sm text-text" aria-hidden="true">

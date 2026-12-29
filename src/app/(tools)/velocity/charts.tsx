@@ -2,7 +2,7 @@
 
 // Recharts lives here so the Velocity route loads it only when a chart
 // mounts. velocity-client.tsx imports this via next/dynamic.
-import { useMemo, type ReactElement } from "react";
+import { useMemo } from "react";
 import {
   ComposedChart,
   Bar,
@@ -14,18 +14,35 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   ResponsiveContainer,
   usePlotArea,
   type DefaultLegendContentProps,
   type LegendPayload,
 } from "recharts";
+import { Legend } from "@/components/charts/chart-legend";
 import { CausalLine, type CausalAnnotationData } from "@/components/charts/causal-annotation";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { ColumnNames } from "@/components/charts/column-names";
+import { asDrawn, baseAxis, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import {
+  BarGroup,
+  BarValues,
+  columnMark,
+  dotMark,
+  GROUP_GAP,
+  legendWithPale,
+  paleKey,
+} from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
+import { cutToWidth, textWidth } from "@/lib/charts/chart-text";
 import type { SayDoGrade } from "@/lib/sprints/metrics";
 
 const { colors } = chartTheme;
+
+/** The forecast's 80% range is a pale band, and so is its key. */
+const RANGE_OPACITY = 0.18;
+const TREND_DASH = "4 4";
+const rangeLegend = legendWithPale({ "80% range": RANGE_OPACITY });
 
 /**
  * The committed bar's fill: a tint of --chart-1 that clears 3:1 against the
@@ -46,6 +63,9 @@ export const GRADE_FILL: Record<SayDoGrade, string> = {
   missed: colors.red,
   over: colors.blue,
 };
+
+/** Up to this many sprints, the points done are written on their bars: more run into each other. */
+const WRITTEN_BARS = 8;
 
 export interface VelocityChartRow {
   name: string;
@@ -69,11 +89,6 @@ interface VelocityChartProps {
   height?: number;
 }
 
-const axis = {
-  tick: { fill: chartTheme.axisColor, fontSize: 12 },
-  tickLine: false,
-} as const;
-
 const isNum = (v: number | null | undefined): v is number =>
   typeof v === "number" && Number.isFinite(v);
 
@@ -89,20 +104,6 @@ const GRADE_SHORT: Record<SayDoGrade, string> = {
   over: "over",
 };
 
-/** The committed bar in little: the tint and its outline (the legend's 32-unit box). */
-function CommittedSwatch() {
-  return (
-    <path
-      d="M1.5,5.5h29v21h-29z"
-      fill={colors.cyan}
-      fillOpacity={COMMITTED_OPACITY}
-      stroke={colors.cyan}
-      strokeWidth={3}
-      className="recharts-legend-icon"
-    />
-  );
-}
-
 /**
  * The legend entries for what the chart actually draws: Committed as its
  * tint, Completed in each say/do grade colour the bars wear (Recharts' own
@@ -115,8 +116,7 @@ export function velocityLegendPayload(rows: readonly VelocityChartRow[]): Legend
     {
       value: "Committed",
       color: colors.cyan,
-      // Recharts types the icon as an SVG element; it clones whatever is given.
-      legendIcon: (<CommittedSwatch />) as unknown as ReactElement<SVGElement>,
+      legendIcon: paleKey(colors.cyan, COMMITTED_OPACITY),
     },
   ];
   const finished = rows.filter((r) => !r.forecastOnly && isNum(r.completed));
@@ -133,10 +133,16 @@ export function velocityLegendPayload(rows: readonly VelocityChartRow[]): Legend
     entries.push({ value: "Completed", type: "rect", color: colors.cyan });
   }
   if (rows.some((r) => isNum(r.rollingAvg))) {
-    entries.push({ value: "Velocity (last 3)", type: "line", color: colors.magenta });
+    entries.push({ value: "Velocity (last 3)", type: "plainline", color: colors.magenta });
   }
   if (rows.some((r) => isNum(r.trend))) {
-    entries.push({ value: "Trend", type: "line", color: colors.amber });
+    entries.push({
+      value: "Trend",
+      type: "plainline",
+      color: colors.amber,
+      // The key draws the line's own dashes from here.
+      payload: { strokeDasharray: TREND_DASH },
+    });
   }
   return entries;
 }
@@ -145,15 +151,15 @@ export function velocityLegendPayload(rows: readonly VelocityChartRow[]): Legend
 /*  Sprint axis                                                                */
 /* -------------------------------------------------------------------------- */
 
-/** "Sprint 12" → "S12"; any other name is left as it is. */
+/** "Sprint 12" and "Sprint 12: payments" → "S12"; any other name is left as it is. */
 export function shortSprintName(name: string): string {
-  const m = /^sprint\s+(\d+)$/i.exec(name.trim());
+  const m = /^sprint\s+(\d+)(?:\s*[:(–—]|\s+-\s|$)/i.exec(name.trim());
   return m ? `S${m[1]}` : name;
 }
 
-// 12 px Inter: about 7 px a character (generous, so a "fit" really fits).
-const TICK_CHAR_PX = 7;
 const TICK_GAP = 8;
+/** A name is never cut under this, about four letters. */
+const SHORTEST = 34;
 /**
  * Plots at least this wide (every desktop, a tablet, a landscape phone) keep
  * Recharts' own axis. The estimate above runs wider than Recharts' measured
@@ -174,28 +180,21 @@ export function sprintAxisTicks(
   plotWidth: number | undefined
 ): { format?: (name: string) => string; interval?: 0 } {
   if (!plotWidth || plotWidth >= NARROW_PLOT_PX || names.length === 0) return {};
-  const slot = plotWidth / names.length;
-  const fits = (labels: readonly string[]) =>
-    Math.max(...labels.map((l) => l.length)) * TICK_CHAR_PX + TICK_GAP <= slot;
-  if (fits(names)) return {};
-  const short = names.map(shortSprintName);
+  const room = plotWidth / names.length - TICK_GAP;
+  const fits = (label: string) => textWidth(label) <= room;
+  if (names.every(fits)) return {};
+  // One long name is cut to its bar, so it doesn't cost the other bars theirs.
+  const format = (name: string) => cutToWidth(shortSprintName(name), Math.max(SHORTEST, room));
   // Still too many to label every bar: shortened, and Recharts thins them.
-  return fits(short) ? { format: shortSprintName, interval: 0 } : { format: shortSprintName };
+  return names.every((name) => fits(format(name))) ? { format, interval: 0 } : { format };
 }
 
 /** The sprint axis, labelled for the plot's width (it reads the chart's layout). */
 function SprintAxis({ names }: { names: readonly string[] }) {
   const plot = usePlotArea();
   const { format, interval } = sprintAxisTicks(names, plot?.width);
-  return (
-    <XAxis
-      dataKey="name"
-      {...axis}
-      axisLine={{ stroke: chartTheme.gridColor }}
-      tickFormatter={format}
-      interval={interval}
-    />
-  );
+  if (!format) return <ColumnNames columns={names.length} />;
+  return <XAxis {...baseAxis} dataKey="name" tickFormatter={format} interval={interval} />;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -222,44 +221,50 @@ export function VelocityChart({ data, width, height }: VelocityChartProps) {
       width={width}
       height={height}
       data={data}
-      margin={{ top: 10, right: 20, left: 0, bottom: 0 }}
+      margin={{ top: 20, right: 20, left: 0, bottom: 0 }}
+      barGap={GROUP_GAP}
       // ChartCard hides the plot from assistive tech behind its summary and
       // table, so the SVG mustn't be a tab stop.
       accessibilityLayer={false}
     >
-      <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
+      <CartesianGrid {...ruledRows} />
       <SprintAxis names={names} />
-      <YAxis {...axis} axisLine={false} />
-      <Tooltip contentStyle={chartTheme.tooltipStyle} cursor={{ fill: chartTheme.gridColor }} />
+      <YAxis {...valueAxis} />
+      <Tooltip
+        contentStyle={chartTheme.tooltipStyle}
+        cursor={{ fill: chartTheme.gridColor }}
+        itemSorter={asDrawn}
+      />
       <Legend
         // Remounted when its entries change, so the chart re-measures its height.
         key={legend.map((e) => e.value).join("|")}
         wrapperStyle={{ paddingTop: "16px", ...chartTheme.legendStyle }}
         content={legendContent}
       />
-      <Bar
-        {...chartMotion}
-        dataKey="committed"
-        name="Committed"
-        fill={colors.cyan}
-        fillOpacity={COMMITTED_OPACITY}
-        stroke={colors.cyan}
-        strokeWidth={1.5}
-        radius={[4, 4, 0, 0]}
-        maxBarSize={60}
-      />
-      <Bar
-        {...chartMotion}
-        dataKey="completed"
-        name="Completed"
-        fill={colors.cyan}
-        radius={[4, 4, 0, 0]}
-        maxBarSize={60}
-      >
-        {data.map((row, i) => (
-          <Cell key={i} fill={row.grade ? GRADE_FILL[row.grade] : colors.cyan} />
-        ))}
-      </Bar>
+      <BarGroup places={data.length} bars={2}>
+        <Bar
+          {...chartMotion}
+          {...columnMark}
+          dataKey="committed"
+          name="Committed"
+          fill={colors.cyan}
+          fillOpacity={COMMITTED_OPACITY}
+          stroke={colors.cyan}
+          strokeWidth={1.5}
+        />
+        <Bar
+          {...chartMotion}
+          {...columnMark}
+          dataKey="completed"
+          name="Completed"
+          fill={colors.cyan}
+        >
+          {data.map((row, i) => (
+            <Cell key={i} fill={row.grade ? GRADE_FILL[row.grade] : colors.cyan} />
+          ))}
+          {data.length <= WRITTEN_BARS && <BarValues />}
+        </Bar>
+      </BarGroup>
       {hasRolling && (
         <Line
           {...chartMotion}
@@ -279,7 +284,7 @@ export function VelocityChart({ data, width, height }: VelocityChartProps) {
           name="Trend"
           stroke={colors.amber}
           strokeWidth={1.5}
-          strokeDasharray="4 4"
+          strokeDasharray={TREND_DASH}
           dot={false}
         />
       )}
@@ -327,18 +332,22 @@ function ForecastPlot({
       // ChartFigure hides the plot behind its summary and table.
       accessibilityLayer={false}
     >
-      <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
-      <XAxis dataKey="name" {...axis} axisLine={{ stroke: chartTheme.gridColor }} />
-      <YAxis {...axis} axisLine={false} />
-      <Tooltip contentStyle={chartTheme.tooltipStyle} />
-      <Legend wrapperStyle={{ paddingTop: "16px", ...chartTheme.legendStyle }} />
+      <CartesianGrid {...ruledRows} />
+      <ColumnNames columns={data.length} />
+      <YAxis {...valueAxis} />
+      <Tooltip contentStyle={chartTheme.tooltipStyle} itemSorter={asDrawn} />
+      <Legend
+        content={rangeLegend}
+        wrapperStyle={{ paddingTop: "16px", ...chartTheme.legendStyle }}
+        itemSorter={null}
+      />
       {/* The 80% band, drawn behind the lines. */}
       <Area
         dataKey={bandOf}
         name="80% range"
         stroke="none"
         fill={colors.cyan}
-        fillOpacity={0.18}
+        fillOpacity={RANGE_OPACITY}
         isAnimationActive={false}
       />
       <Line
@@ -346,7 +355,9 @@ function ForecastPlot({
         dataKey="completed"
         name="Completed"
         stroke={colors.cyan}
+        legendType="plainline"
         strokeWidth={2}
+        dot={dotMark(colors.cyan)}
         connectNulls
       />
       <Line
@@ -354,6 +365,7 @@ function ForecastPlot({
         dataKey="forecast"
         name="Forecast"
         stroke={colors.cyan}
+        legendType="plainline"
         strokeWidth={2}
         strokeDasharray="5 5"
         dot={false}

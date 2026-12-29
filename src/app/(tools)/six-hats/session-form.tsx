@@ -6,9 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { StepMark } from "@/components/ink/ink-circle";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import type { SixHatsHat, SixHatsSession } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { HatPicture } from "./hat-picture";
 import { HATS, hatInfo, hatName } from "./hats";
 import {
   DEFAULT_ORDER,
@@ -218,11 +220,10 @@ function HatOrderEditor({
               className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-border bg-surface-deep px-2 py-1"
             >
               <div className="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-0">
-                <span className="w-5 shrink-0 text-right font-mono text-xs text-sub">{i + 1}</span>
-                <span
-                  className={cn("h-3 w-3 shrink-0 rounded-full", info.swatch)}
-                  aria-hidden="true"
-                />
+                <StepMark state={worn?.at === i ? "now" : "next"} seed={i + 1}>
+                  {i + 1}
+                </StepMark>
+                <HatPicture hat={hat} className="h-9 w-9" />
                 <span className="min-w-0 flex-1 break-words text-sm">
                   <span className={cn("font-medium", info.text)}>{info.name}</span>
                   <span className="text-sub"> · {info.focus}</span>

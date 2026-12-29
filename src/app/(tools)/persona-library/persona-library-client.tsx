@@ -536,18 +536,20 @@ export function PersonaLibraryClient() {
                     <p className="text-sm text-sub">No persona matches these filters.</p>
                   </AmrBeside>
                 ) : (
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    {visible.map((p) => (
-                      <PersonaCard
-                        key={p.id}
-                        persona={p}
-                        usedOn={usedOnMaps(p, maps)}
-                        basedOn={linkedInterviews(p, interviews).length}
-                        highlighted={openId === p.id}
-                        onEdit={() => startEdit(p)}
-                        onRemove={() => remove(p)}
-                      />
-                    ))}
+                  <div className="@container">
+                    <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2 print:!grid-cols-1">
+                      {visible.map((p) => (
+                        <PersonaCard
+                          key={p.id}
+                          persona={p}
+                          usedOn={usedOnMaps(p, maps)}
+                          basedOn={linkedInterviews(p, interviews).length}
+                          highlighted={openId === p.id}
+                          onEdit={() => startEdit(p)}
+                          onRemove={() => remove(p)}
+                        />
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>

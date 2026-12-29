@@ -1,12 +1,20 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { MonitorPlay, Radio } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
+import { EVERY_PHONE, THIS_SCREEN } from "@/lib/ink/drawings/options/icebreaker";
+import { outlined } from "@/lib/ink/unpainted";
 import { GAME_TAB_ONLY_LINE, ICEBREAKER_SAVED_LINE } from "@/lib/site/icebreaker-disclosure";
 import { cn } from "@/lib/utils";
+
+const THIS_SCREEN_OFF = outlined(THIS_SCREEN);
+const EVERY_PHONE_OFF = outlined(EVERY_PHONE);
+
+/** The size of the picture beside each way to play. */
+const PLACE = "h-11 w-11 shrink-0 sm:h-14 sm:w-14";
 
 /** The most anyone can count for one option. */
 export const COUNT_MAX = 999;
@@ -36,16 +44,31 @@ export function PlayButtons({
   const off = Boolean(disabledReason);
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" className="gap-1" disabled={off} onClick={onHere}>
-          <MonitorPlay aria-hidden="true" />
-          Play on this screen
-        </Button>
-        {onLive && (
-          <Button type="button" variant="outline" className="gap-1" disabled={off} onClick={onLive}>
-            <Radio aria-hidden="true" />
-            Play on everyone&apos;s phones
+      <div className="flex flex-wrap gap-x-6 gap-y-2">
+        <span className="inline-flex min-w-0 items-center gap-2">
+          <InkArt drawing={off ? THIS_SCREEN_OFF : THIS_SCREEN} still rich className={PLACE} />
+          <Button
+            type="button"
+            className="min-w-0 whitespace-normal"
+            disabled={off}
+            onClick={onHere}
+          >
+            Play on this screen
           </Button>
+        </span>
+        {onLive && (
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <InkArt drawing={off ? EVERY_PHONE_OFF : EVERY_PHONE} still rich className={PLACE} />
+            <Button
+              type="button"
+              variant="outline"
+              className="min-w-0 whitespace-normal"
+              disabled={off}
+              onClick={onLive}
+            >
+              Play on everyone&apos;s phones
+            </Button>
+          </span>
         )}
       </div>
       {disabledReason && <p className="text-xs text-sub">{disabledReason}</p>}
@@ -70,19 +93,21 @@ export function TabOnlyLine({ className }: { className?: string }) {
   return <p className={cn("text-xs text-sub", className)}>{GAME_TAB_ONLY_LINE}</p>;
 }
 
-/** A count box for one option ("Hands for tea"). */
+/** A count box for one option ("Hands for tea"). Boxes side by side end on one line. */
 export function CountField({
   label,
   value,
   onChange,
+  className,
 }: {
-  label: string;
+  label: ReactNode;
   value: string;
   onChange: (text: string) => void;
+  className?: string;
 }) {
   return (
-    <label className="flex min-w-0 flex-col gap-1 text-sm text-text">
-      <span className="min-w-0 break-words">{label}</span>
+    <label className={cn("flex min-w-0 flex-col gap-1 text-sm text-text", className)}>
+      <span className="min-w-0 flex-1 break-words">{label}</span>
       <Input
         type="number"
         inputMode="numeric"
@@ -97,8 +122,8 @@ export function CountField({
   );
 }
 
-/** Bars for counts per option, with each count beside its label. */
-export function CountBars({
+/** Counts per option in words, for a screen reader: on the page a picture shows them. */
+export function CountList({
   labels,
   counts,
   caption,
@@ -107,25 +132,13 @@ export function CountBars({
   counts: readonly number[];
   caption: string;
 }) {
-  const max = Math.max(1, ...counts);
   return (
-    <figure className="space-y-1.5">
-      <figcaption className="sr-only">{caption}</figcaption>
-      <ul className="space-y-1.5" aria-label={caption}>
+    <figure className="sr-only">
+      <figcaption>{caption}</figcaption>
+      <ul aria-label={caption}>
         {labels.map((label, i) => (
-          <li
-            key={label}
-            className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] items-center gap-2"
-          >
-            <span className="min-w-0 break-words text-xs text-sub">{label}</span>
-            <span className="flex min-w-0 items-center gap-2">
-              <span
-                className="h-3 rounded-sm bg-accent-cyan"
-                style={{ width: `${Math.round(((counts[i] ?? 0) / max) * 100)}%` }}
-                aria-hidden="true"
-              />
-              <span className="font-data text-xs text-text">{counts[i] ?? 0}</span>
-            </span>
+          <li key={label}>
+            {label} {counts[i] ?? 0}
           </li>
         ))}
       </ul>

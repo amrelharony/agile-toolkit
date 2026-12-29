@@ -15,6 +15,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, Send, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { InkCircle } from "@/components/ink/ink-circle";
 import type { RankDraft, RankSheet } from "@/lib/realtime/vote-room/rank";
 import type { VoteSubmitResult } from "@/lib/realtime/vote-room/use-vote-room";
 import { submitError } from "./vote-answer-form";
@@ -152,7 +153,14 @@ export function RankAnswerForm({
                 key={id}
                 className="flex min-w-0 items-center gap-1 rounded-lg border border-accent bg-card p-2"
               >
-                <span className="w-9 shrink-0 font-data text-sm text-sub">{ordinal(i + 1)}</span>
+                <InkCircle
+                  seed={i}
+                  paint={i < 3 ? "tool" : undefined}
+                  tone={i < 3 ? "ink" : "sub"}
+                  className="mr-1 h-9 w-9 font-data text-xs"
+                >
+                  {ordinal(i + 1)}
+                </InkCircle>
                 <span className="min-w-0 flex-1 break-words text-sm text-text">{textOf(id)}</span>
                 <Button
                   type="button"

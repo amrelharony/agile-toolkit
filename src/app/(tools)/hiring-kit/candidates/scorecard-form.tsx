@@ -2,6 +2,7 @@
 
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -26,6 +27,7 @@ import { HIRING_SCORE_LABELS } from "@/lib/hiring/model";
 import type { HiringPlan } from "@/lib/stores/workspace-types";
 import { focusFirstInvalid } from "@/lib/utils/form";
 import { SELECT_CLASS } from "../fields";
+import { SCORE_ART, STRONG_ANSWER, WEAK_ANSWER } from "../hiring-art";
 import { ScoreChoicePicker } from "./score-choice";
 
 const NO_ERRORS: ScorecardErrors = { scores: {}, evidence: {} };
@@ -233,8 +235,15 @@ export const ScorecardForm = forwardRef<
         <p className="font-semibold text-text">Scoring guide</p>
         <ul className="mt-1 grid gap-0.5 sm:grid-cols-2">
           {HIRING_SCORE_LABELS.map((s) => (
-            <li key={s.value} className="min-w-0">
-              <span className="font-mono text-text">{s.value}</span> {s.label}
+            <li key={s.value} className="flex min-w-0 items-center gap-1.5">
+              <InkArt
+                drawing={SCORE_ART[String(s.value) as ScoreChoice]}
+                still
+                className="h-7 w-7 shrink-0"
+              />
+              <span className="min-w-0">
+                <span className="font-mono text-text">{s.value}</span> {s.label}
+              </span>
             </li>
           ))}
         </ul>
@@ -267,7 +276,7 @@ export const ScorecardForm = forwardRef<
               {q.lookFor.length > 0 && (
                 <div className="min-w-0 text-sm">
                   <p className="text-xs text-sub">Listen for</p>
-                  <ul className="list-disc space-y-0.5 pl-5 text-text">
+                  <ul className="ink-points space-y-0.5 text-text">
                     {q.lookFor.map((l) => (
                       <li key={l}>{l}</li>
                     ))}
@@ -277,7 +286,7 @@ export const ScorecardForm = forwardRef<
               {q.followUps && q.followUps.length > 0 && (
                 <div className="min-w-0 text-sm">
                   <p className="text-xs text-sub">Follow-ups</p>
-                  <ul className="list-disc space-y-0.5 pl-5 text-text">
+                  <ul className="ink-points space-y-0.5 text-text">
                     {q.followUps.map((f) => (
                       <li key={f}>{f}</li>
                     ))}
@@ -285,17 +294,21 @@ export const ScorecardForm = forwardRef<
                 </div>
               )}
               {c && (c.low || c.high) && (
-                <dl className="grid min-w-0 gap-1 text-xs sm:grid-cols-2">
+                <dl className="grid min-w-0 gap-x-3 gap-y-1 text-xs sm:grid-cols-2">
                   {c.low && (
                     <div className="min-w-0">
-                      <dt className="text-sub">A weak answer</dt>
-                      <dd className="text-text">{c.low}</dd>
+                      <dt className="mb-1 text-sub">A weak answer</dt>
+                      <dd className={WEAK_ANSWER} data-tail="left">
+                        {c.low}
+                      </dd>
                     </div>
                   )}
                   {c.high && (
                     <div className="min-w-0">
-                      <dt className="text-sub">A strong answer</dt>
-                      <dd className="text-text">{c.high}</dd>
+                      <dt className="mb-1 text-sub">A strong answer</dt>
+                      <dd className={STRONG_ANSWER} data-tail="right">
+                        {c.high}
+                      </dd>
                     </div>
                   )}
                 </dl>

@@ -3,6 +3,7 @@
 import { useId } from "react";
 import Link from "@/components/motion/transition-link";
 import { Link2Off, Target } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -13,6 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { CUT_TAG, TIED_TAG } from "@/lib/ink/drawings/options/jtbd-mapper";
 import { OPPORTUNITY_TREE_HREF } from "./opportunities";
 import type { OpportunityGroup, OpportunityLink } from "./opportunities";
 
@@ -114,14 +116,14 @@ export function OpportunityChip({
           // The visible title truncates on a phone; the name and tooltip keep it whole.
           aria-label={`Opportunity: ${link.title} (open in the Opportunity Tree)`}
           title={link.outcome ? `${link.title} (outcome: ${link.outcome})` : link.title}
-          className="min-touch-coarse inline-flex h-7 min-w-0 max-w-full items-center gap-1 rounded-full border border-border bg-card px-2 text-accent-3 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="min-touch-coarse inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-md border border-border bg-card pl-1 pr-2 text-accent-3 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
-          <Target className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <InkArt drawing={TIED_TAG} still className="h-7 w-7 shrink-0" />
           <span className="truncate">Opportunity: {link.title}</span>
         </Link>
       ) : (
-        <span className="inline-flex h-7 items-center gap-1 text-warning">
-          <Target className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span className="inline-flex h-8 items-center gap-1.5 text-warning">
+          <InkArt drawing={CUT_TAG} still className="h-7 w-7 shrink-0" />
           Opportunity removed
         </span>
       )}

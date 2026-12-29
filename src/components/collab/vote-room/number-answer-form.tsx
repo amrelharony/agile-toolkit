@@ -14,6 +14,7 @@
 
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Minus, Plus, Send } from "lucide-react";
+import { Ruler } from "@/components/ink/ruler";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -85,6 +86,8 @@ export function NumberAnswerForm({
 
   const most = Math.max(Math.abs(sheet.min), Math.abs(sheet.max));
   const current = readNumberBox(value, most);
+  // Where the typed number lies in the range; nothing for one outside it.
+  const onLine = current !== null && current >= sheet.min && current <= sheet.max ? current : null;
 
   const nudge = (by: -1 | 1) => {
     const scale = 10 ** sheet.decimals;
@@ -148,42 +151,56 @@ export function NumberAnswerForm({
         required
       >
         {(props) => (
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              className="px-4"
-              aria-label={`Down by ${show(step, sheet.decimals)}`}
-              disabled={current !== null && !Number.isNaN(current) && current <= sheet.min}
-              onClick={() => nudge(-1)}
-            >
-              <Minus aria-hidden="true" />
-            </Button>
-            <Input
-              {...props}
-              type="text"
-              inputMode={sheet.decimals === 0 && sheet.min >= 0 ? "numeric" : "decimal"}
-              autoComplete="off"
-              className="min-h-12 flex-1 text-center font-data text-lg"
-              value={value}
-              onChange={(e) => {
-                setValue(e.target.value);
-                setError(null);
-                setFormError(null);
-              }}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              className="px-4"
-              aria-label={`Up by ${show(step, sheet.decimals)}`}
-              disabled={current !== null && !Number.isNaN(current) && current >= sheet.max}
-              onClick={() => nudge(1)}
-            >
-              <Plus aria-hidden="true" />
-            </Button>
+          <div className="space-y-2">
+            <div aria-hidden="true" className="-mt-1.5">
+              <Ruler
+                min={sheet.min}
+                max={sheet.max}
+                ticks={10}
+                marks={onLine === null ? [] : [{ kind: "now", at: onLine }]}
+              />
+              <div className="flex justify-between gap-3 px-2 text-xs text-sub">
+                <span>{numberAmount(sheet.min, sheet.unit, sheet.decimals)}</span>
+                <span>{numberAmount(sheet.max, sheet.unit, sheet.decimals)}</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="px-4"
+                aria-label={`Down by ${show(step, sheet.decimals)}`}
+                disabled={current !== null && !Number.isNaN(current) && current <= sheet.min}
+                onClick={() => nudge(-1)}
+              >
+                <Minus aria-hidden="true" />
+              </Button>
+              <Input
+                {...props}
+                type="text"
+                inputMode={sheet.decimals === 0 && sheet.min >= 0 ? "numeric" : "decimal"}
+                autoComplete="off"
+                className="min-h-12 flex-1 text-center font-data text-lg"
+                value={value}
+                onChange={(e) => {
+                  setValue(e.target.value);
+                  setError(null);
+                  setFormError(null);
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="px-4"
+                aria-label={`Up by ${show(step, sheet.decimals)}`}
+                disabled={current !== null && !Number.isNaN(current) && current >= sheet.max}
+                onClick={() => nudge(1)}
+              >
+                <Plus aria-hidden="true" />
+              </Button>
+            </div>
           </div>
         )}
       </Field>

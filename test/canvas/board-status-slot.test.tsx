@@ -889,9 +889,9 @@ function dotVoteLines(voted: number, voters: number, left: number): [string, str
 describe("every board note on a 320 px phone", () => {
   // The slot's font-mono is JetBrains Mono: every character advances
   // 0.6em, 7.2 px at text-xs. Its width there is the bottom row's, less
-  // its 1 px border, pl-3 and pr-2.
+  // its 1.5 px pen line on either side, pl-3 and pr-2.
   const CHAR_PX = 0.6 * 12;
-  const ROOM_PX = 320 - 2 * DOCK_EDGE_REM * 16 - 2 - 12 - 8;
+  const ROOM_PX = 320 - 2 * DOCK_EDGE_REM * 16 - 3 - 12 - 8;
 
   /** The lines `text` wraps to in `width` px, breaking at spaces. */
   function wrap(text: string, width: number): string[] {
@@ -915,7 +915,7 @@ describe("every board note on a 320 px phone", () => {
       sayBoardNote("Already tidy");
       await Promise.resolve();
     });
-    expect(slot()).toHaveClass("border", "pl-3", "pr-2", "text-xs", "font-mono");
+    expect(slot()).toHaveClass("border-[1.5px]", "pl-3", "pr-2", "text-xs", "font-mono");
   });
 
   it.each(NOTES)("“%s” fits two lines, its %s button beside or under it", (text, label) => {
@@ -948,10 +948,10 @@ describe("every board note on a 320 px phone", () => {
 describe("private writing's lines on a 375 px phone", () => {
   // They last minutes, so each shares one row with its button
   // there, at a count of up to 99 (more wraps, as a note does). The row
-  // is the slot's width less its 1 px border and pl-3; the button
+  // is the slot's width less its 1.5 px pen line and pl-3; the button
   // reaches into its pr-2 (-mr-2), past a gap-1.
   const CHAR_PX = 0.6 * 12;
-  const ROW_PX = 375 - 2 * DOCK_EDGE_REM * 16 - 2 - 12;
+  const ROW_PX = 375 - 2 * DOCK_EDGE_REM * 16 - 3 - 12;
 
   it.each(privateWritingLines(99))("“%s” shares one row with its %s button", (text, label) => {
     const button = Math.max(44, 24 + label.length * CHAR_PX);
@@ -962,10 +962,10 @@ describe("private writing's lines on a 375 px phone", () => {
 describe("a dot vote's lines on a 375 px phone", () => {
   // As private writing's: they last the vote, so each shares one row with
   // its button there, at two-digit counts and the largest budget (more
-  // wraps, as a note does). The slot's width, less its 1 px border and
+  // wraps, as a note does). The slot's width, less its 1.5 px pen line and
   // pl-3, the button reaching into its pr-2 past a gap-1.
   const CHAR_PX = 0.6 * 12;
-  const ROW_PX = 375 - 2 * DOCK_EDGE_REM * 16 - 2 - 12;
+  const ROW_PX = 375 - 2 * DOCK_EDGE_REM * 16 - 3 - 12;
 
   it.each(dotVoteLines(12, 15, 10))("“%s” shares one row with its %s button", (text, label) => {
     const button = Math.max(44, 24 + label.length * CHAR_PX);

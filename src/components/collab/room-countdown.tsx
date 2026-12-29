@@ -18,7 +18,8 @@
  */
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Pause, Play, Plus, Square, Timer } from "lucide-react";
+import { Pause, Play, Plus, Square } from "lucide-react";
+import { MiniDial } from "@/components/ink/mini-dial";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -75,6 +76,14 @@ const DIGITS: Record<RoomCountdownSize, string> = {
   xl: "text-7xl sm:text-8xl",
 };
 
+/** The dial beside them. */
+const DIALS: Record<RoomCountdownSize, string> = {
+  sm: "h-7 w-7",
+  md: "h-11 w-11",
+  lg: "h-16 w-16",
+  xl: "h-20 w-20 sm:h-28 sm:w-28",
+};
+
 export interface RoomCountdownProps {
   timer: RoomTimer | null;
   /** Say and ring time's up on this screen. One countdown per device. */
@@ -126,42 +135,40 @@ export function RoomCountdown({
         : `${spokenDuration(left)} left`;
 
   return (
-    <div className={cn("flex min-w-0 flex-col gap-0.5", className)}>
-      {timer.label && (
-        <span className="flex items-center gap-1.5 text-sm text-sub">
-          <Timer className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="truncate">{timer.label}</span>
+    <div className={cn("flex min-w-0 items-center gap-3", className)}>
+      <MiniDial left={left / timer.totalSeconds} over={up || ended} className={DIALS[size]} />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        {timer.label && <span className="truncate text-sm text-sub">{timer.label}</span>}
+        <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span
+            role="timer"
+            aria-label={`${timer.label ? `${timer.label}: ` : ""}${spoken}`}
+            className={cn(
+              "font-mono font-bold tabular-nums leading-none",
+              DIGITS[size],
+              up || ended
+                ? "text-warning"
+                : paused
+                  ? "text-sub"
+                  : left <= 10
+                    ? "text-status-red"
+                    : "text-text"
+            )}
+          >
+            {up || ended ? "Time's up" : formatRoomClock(left)}
+          </span>
+          <span
+            aria-hidden="true"
+            className={cn(
+              "text-sm font-semibold",
+              size === "xl" && "text-2xl",
+              up ? "text-warning" : "text-sub"
+            )}
+          >
+            {up ? overtimeText(over) : paused && !ended ? "Paused" : null}
+          </span>
         </span>
-      )}
-      <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span
-          role="timer"
-          aria-label={`${timer.label ? `${timer.label}: ` : ""}${spoken}`}
-          className={cn(
-            "font-mono font-bold tabular-nums leading-none",
-            DIGITS[size],
-            up || ended
-              ? "text-warning"
-              : paused
-                ? "text-sub"
-                : left <= 10
-                  ? "text-status-red"
-                  : "text-text"
-          )}
-        >
-          {up || ended ? "Time's up" : formatRoomClock(left)}
-        </span>
-        <span
-          aria-hidden="true"
-          className={cn(
-            "text-sm font-semibold",
-            size === "xl" && "text-2xl",
-            up ? "text-warning" : "text-sub"
-          )}
-        >
-          {up ? overtimeText(over) : paused && !ended ? "Paused" : null}
-        </span>
-      </span>
+      </div>
     </div>
   );
 }

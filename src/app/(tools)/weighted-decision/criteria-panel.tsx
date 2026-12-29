@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import type { WeightedCriterion } from "@/lib/stores/workspace-types";
+import { cn } from "@/lib/utils";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { typedNumber } from "@/lib/utils/typed-number";
 import {
@@ -18,6 +19,7 @@ import {
   type CriterionShare,
 } from "@/lib/weighted/model";
 import { FieldInPlace } from "./field-in-place";
+import { WeightBox, WeightMark } from "./weigh-art";
 
 export interface CriterionDraft {
   name: string;
@@ -145,6 +147,7 @@ export function CriteriaPanel({
   const shareOf = (id: string) => shares.find((s) => s.id === id);
   // Whole percents that add up to 100, as the exports show them.
   const percents = sharePercents(shares);
+  const heaviest = Math.max(0, ...criteria.map((c) => c.weight));
   const boxRef = useRef<HTMLDivElement>(null);
   const deleteRefs = useRef(new Map<string, HTMLButtonElement>());
 
@@ -167,7 +170,7 @@ export function CriteriaPanel({
         submitLabel="Add criterion"
         submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
       >
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_7rem]">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
           <Field label="Criterion name" required error={errors.name}>
             {(props) => (
               <Input
@@ -232,8 +235,9 @@ export function CriteriaPanel({
               above 0.
             </div>
           )}
-          <ul className="space-y-2">
-            {criteria.map((c) => {
+          <WeightBox criteria={shares} />
+          <ul className="space-y-2 @container">
+            {criteria.map((c, i) => {
               const share = shareOf(c.id);
               return (
                 <li
@@ -245,7 +249,12 @@ export function CriteriaPanel({
                     hideLabel
                     value={c.name}
                     maxLength={CRITERION_NAME_MAX}
-                    className="min-w-0 flex-1 basis-40 gap-1"
+                    // A line of its own until the weight, its picture, the share and the
+                    // bin have room beside it: else they broke up over two more lines.
+                    className={cn(
+                      "min-w-0 flex-1 basis-full gap-1",
+                      share?.active ? "@[22.5rem]:basis-28" : "@[26rem]:basis-28"
+                    )}
                     inputClassName="h-9 min-w-0"
                     // The add form's rules: not blank, not a name the matrix has.
                     check={(name) => {
@@ -261,7 +270,13 @@ export function CriteriaPanel({
                     criterion={c}
                     onSave={(weight) => onPatch(c, { weight }, `Weighted ${c.name} ${weight}`)}
                   />
-                  <span className="flex h-9 items-center font-mono text-xs text-sub">
+                  <WeightMark
+                    weight={c.weight}
+                    max={heaviest}
+                    index={i}
+                    className="mt-0.5 h-[2.1rem] w-[2.1rem] pointer-coarse:mt-1.5"
+                  />
+                  <span className="flex h-9 items-center font-mono text-xs text-sub pointer-coarse:h-11">
                     {share?.active ? `${percents.get(c.id) ?? 0}%` : "not counted"}
                   </span>
                   <IconButton

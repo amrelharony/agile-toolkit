@@ -1,6 +1,7 @@
 "use client";
 
 import { Copy, Save } from "lucide-react";
+import { Tally } from "@/components/ink/tally";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -8,6 +9,7 @@ import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { useDraftDay } from "@/hooks/use-today";
 import { MATURITY_DIMENSIONS } from "@/lib/constants/maturity-model";
+import { DIMENSION_ART } from "@/lib/ink/drawings/options/maturity";
 import type { Validation } from "@/lib/utils/form";
 import {
   NOTE_MAX,
@@ -16,6 +18,7 @@ import {
   levelOf,
   scoredCount,
 } from "@/lib/maturity/assessment";
+import { LevelSteps } from "./level-steps";
 
 export interface SaveDraft {
   /** "YYYY-MM-DD": today unless backdated. */
@@ -101,17 +104,21 @@ export function AssessmentForm({
         )
       }
     >
-      <p className="text-sm text-sub" aria-live="polite">
-        {title}: {scored} of {MATURITY_DIMENSIONS.length} dimensions scored.
-      </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className="text-sm text-sub" aria-live="polite">
+          {title}: {scored} of {MATURITY_DIMENSIONS.length} dimensions scored.
+        </p>
+        <Tally shape="slip" count={scored} of={MATURITY_DIMENSIONS.length} />
+      </div>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {MATURITY_DIMENSIONS.map((dim) => {
           const level = levelOf(scores[dim.id]);
           const chosen = level === null ? null : dim.levels.find((l) => l.level === level);
           return (
-            <div key={dim.id} className="min-w-0 space-y-1.5">
+            <div key={dim.id} className="min-w-0 space-y-1.5 print:break-inside-avoid">
               <ScalePicker
                 label={dim.name}
+                art={DIMENSION_ART[dim.id]}
                 steps={dim.levels.map((l) => ({
                   value: l.level,
                   name: l.label,
@@ -124,9 +131,12 @@ export function AssessmentForm({
                 size="sm"
                 optionsClassName="grid grid-cols-2 sm:inline-flex"
               />
-              <p className="text-xs leading-relaxed text-sub">
-                {chosen ? chosen.description : "Not scored"}
-              </p>
+              <div className="flex items-center gap-3">
+                <LevelSteps level={level} />
+                <p className="min-w-0 text-xs leading-relaxed text-sub">
+                  {chosen ? chosen.description : "Not scored"}
+                </p>
+              </div>
             </div>
           );
         })}

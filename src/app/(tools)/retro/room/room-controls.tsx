@@ -28,6 +28,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import type { RoomTimer } from "@/lib/realtime/room-timer";
+import { PhaseStop } from "../components/retro-art";
 import { PHASES, type BoardPhase } from "../types";
 import { timerRemaining, type RoomTimerView } from "./use-retro-room";
 
@@ -77,21 +78,20 @@ export function HideCardsSetting({
 export function RoomPhaseSteps({ current }: { current: BoardPhase }) {
   const idx = PHASES.findIndex((p) => p.key === current);
   return (
-    <ol aria-label="Retro phases" className="flex flex-wrap items-center gap-1">
+    <ol aria-label="Retro phases" className="flex w-[27rem] max-w-full items-start">
       {PHASES.map((phase, i) => (
         <li
           key={phase.key}
           aria-current={i === idx ? "step" : undefined}
           className={cn(
-            "px-2.5 py-1 rounded-full text-xs font-semibold border",
-            i === idx
-              ? "bg-accent-cyan/20 text-accent border-accent-cyan"
-              : i < idx
-                ? "bg-accent-green/10 text-accent-green border-accent-green/30"
-                : "bg-cardH text-sub border-border"
+            "flex min-w-0 flex-1 flex-col items-center gap-0.5 whitespace-nowrap text-center text-xs min-[370px]:text-sm",
+            i === idx ? "font-bold text-text" : "font-medium text-sub"
           )}
         >
-          {i + 1}. {phase.label}
+          <PhaseStop phase={phase.key} current={current} />
+          <span>
+            {i + 1}. {phase.label}
+          </span>
         </li>
       ))}
     </ol>

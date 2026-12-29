@@ -3,10 +3,13 @@
 import { useId, useRef } from "react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolCard } from "@/components/shared/tool-card";
 import { AmrStill } from "@/components/shared/amr-still";
 import { SECTION_TONE } from "@/lib/ink/drawings/section-tone";
+import type { InkDrawing } from "@/lib/ink/types";
 import { getSectionForTool } from "@/lib/constants/sections";
+import type { ToolDefinition } from "@/lib/constants/tools";
 import { getShelfToolsByCategory } from "@/lib/tools/catalog";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
 import { AMR_SHELF } from "@/lib/mascot/pictures/shelf";
@@ -25,12 +28,33 @@ function shelfHeadingId(category: string): string {
 const toolsWord = (n: number) => (n === 1 ? "tool" : "tools");
 
 /**
+ * The navigation section most of a category's tools belong to: the shelf goes by
+ * the registry's categories, but its chip colours go by section.
+ */
+function sectionOf(tools: readonly ToolDefinition[]): string {
+  const count = new Map<string, number>();
+  let most = "";
+  for (const tool of tools) {
+    const id = getSectionForTool(tool.id)?.id ?? "";
+    const n = (count.get(id) ?? 0) + 1;
+    count.set(id, n);
+    if (n > (count.get(most) ?? 0) || !most) most = id;
+  }
+  return most;
+}
+
+/**
  * The "More tools" shelf: everything built for a neighbouring audience, by
  * registry category, with the switch that lists them in navigation and
  * search again. The list itself is static (lib/tools/catalog); only the
  * switch follows the visitor's preference.
  */
-export function MoreToolsClient() {
+export function MoreToolsClient({
+  sectionArt = {},
+}: {
+  /** A drawing per category, with navigation sections as a fallback. */
+  sectionArt?: Record<string, InkDrawing>;
+}) {
   const { showAll, setShowAll, shelfCount } = useToolVisibility();
   const switchId = useId();
   const groups = getShelfToolsByCategory();
@@ -71,7 +95,7 @@ export function MoreToolsClient() {
               the page (the .scroll-x-snap lesson). */}
           <ul
             ref={chipsRef}
-            className={`relative -mx-1 flex gap-2 overflow-x-auto overscroll-x-contain px-1 py-1 ${COARSE_SCROLL_FADE}`}
+            className={`relative -mx-1 flex gap-2 overflow-x-auto overscroll-x-contain px-1 py-1 print:flex-wrap ${COARSE_SCROLL_FADE}`}
             style={scrollFadeStyle(scrollFadeMask("x", chipEdges))}
           >
             {groups.map((group) => (
@@ -80,6 +104,13 @@ export function MoreToolsClient() {
                   href={`#${shelfHeadingId(group.category)}`}
                   className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-3 text-sm text-text transition-colors hover:border-accent hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11"
                 >
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-[58%_42%_55%_45%/47%_60%_40%_53%]"
+                    style={{
+                      background: `var(--pigment-${SECTION_TONE[sectionOf(group.tools)] ?? "accent"})`,
+                    }}
+                    aria-hidden="true"
+                  />
                   {group.category}{" "}
                   <span className="font-mono text-xs text-sub">
                     {group.tools.length}{" "}
@@ -94,16 +125,23 @@ export function MoreToolsClient() {
 
       {groups.map((group) => {
         const headingId = shelfHeadingId(group.category);
+        const art = sectionArt[group.category] ?? sectionArt[sectionOf(group.tools)];
         return (
           <section key={group.category} aria-labelledby={headingId} className="space-y-3">
             {/* scroll-mt keeps a jumped-to heading clear of the sticky header. */}
-            <h2 id={headingId} className="scroll-mt-6 font-display text-lg font-semibold text-text">
-              {group.category}
-              {/* One unit, so a long name never leaves "tools" alone on a line. */}
-              <span className="ml-2 inline-block whitespace-nowrap font-mono text-xs font-normal text-sub">
-                {group.tools.length} {toolsWord(group.tools.length)}
-              </span>
-            </h2>
+            <div className="flex items-center gap-3">
+              {art && <InkArt drawing={art} still rich className="h-14 w-14 shrink-0" />}
+              <h2
+                id={headingId}
+                className="flex min-w-0 scroll-mt-6 flex-wrap items-baseline gap-x-2 font-display text-lg font-semibold text-text"
+              >
+                {group.category}
+                {/* One unit, so a long name never leaves "tools" alone on a line. */}
+                <span className="inline-block whitespace-nowrap font-mono text-xs font-normal text-sub">
+                  {group.tools.length} {toolsWord(group.tools.length)}
+                </span>
+              </h2>
+            </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
               {group.tools.map((tool) => {
                 const Icon = tool.icon;

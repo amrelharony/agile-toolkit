@@ -29,7 +29,7 @@ import { NAME_MAX } from "../hub-form";
 import { itemName } from "../method-text";
 import { placeText } from "../order";
 import { useTableName } from "../use-table-name";
-import { ScoreBadge } from "./cells";
+import { ScoreBadge, shareOfTop } from "./cells";
 
 interface Row {
   item: BacklogItem;
@@ -59,10 +59,8 @@ export function RICETab({
   const ranking = useMemo(() => rankByMethod(items, methodRows, "rice"), [items, methodRows]);
   const m = method("rice");
   // The places the scores read with, so different scores never read the same.
-  const extra = extraPlaces(
-    m,
-    rows.flatMap((r) => (r.result.score === null ? [] : [r.result.score]))
-  );
+  const scores = rows.flatMap((r) => (r.result.score === null ? [] : [r.result.score]));
+  const extra = extraPlaces(m, scores);
   const box = useRef<HTMLDivElement>(null);
   useTableName(box, "The backlog by RICE");
 
@@ -156,7 +154,10 @@ export function RICETab({
           <span className="text-xs text-sub">Not scored</span>
         ) : (
           <>
-            <ScoreBadge value={m.format(r.result.score, extra)} />
+            <ScoreBadge
+              value={m.format(r.result.score, extra)}
+              share={shareOfTop(r.result.score, scores)}
+            />
             {r.result.warnings.length > 0 && (
               <span className="mt-1 block text-xs text-warning">{r.result.warnings.join(" ")}</span>
             )}

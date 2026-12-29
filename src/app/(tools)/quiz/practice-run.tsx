@@ -15,6 +15,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { RotateCcw, Target } from "lucide-react";
+import { Meter } from "@/components/ink/meter";
+import { AnswerWheel, QuestionPip, questionMarks } from "@/components/quiz/answer-marks";
 import { PracticeRunner } from "@/components/quiz/practice-runner";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
@@ -126,30 +128,34 @@ export function PracticeRun({
   const { summary, state } = end;
   const rows = topicRows(state, meta);
   const missed = state.game.questions.filter((q) => summary.missed.includes(q.id));
+  const marks = questionMarks(state);
 
   return (
     <section aria-labelledby="quiz-practice-end" className="min-w-0 space-y-4">
-      <AmrBeside picture={AMR_WELL_PLAYED} size="md">
-        <div className="space-y-2">
-          <h3
-            ref={endRef}
-            id="quiz-practice-end"
-            tabIndex={-1}
-            className="text-lg font-semibold text-text outline-none"
-          >
-            {summary.of > 0
-              ? `${summary.right} of ${summary.of} right`
-              : "Nothing was scored this time"}
-          </h3>
-          {summary.left > 0 && (
-            <p className="text-sm text-sub">
-              You finished with {summary.left} {summary.left === 1 ? "question" : "questions"} to
-              go.
-            </p>
-          )}
-          {saveLine && <p className="text-sm text-sub">{saveLine}</p>}
-        </div>
-      </AmrBeside>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3">
+        <AmrBeside picture={AMR_WELL_PLAYED} size="md">
+          <div className="space-y-2">
+            <h3
+              ref={endRef}
+              id="quiz-practice-end"
+              tabIndex={-1}
+              className="text-lg font-semibold text-text outline-none"
+            >
+              {summary.of > 0
+                ? `${summary.right} of ${summary.of} right`
+                : "Nothing was scored this time"}
+            </h3>
+            {summary.left > 0 && (
+              <p className="text-sm text-sub">
+                You finished with {summary.left} {summary.left === 1 ? "question" : "questions"} to
+                go.
+              </p>
+            )}
+            {saveLine && <p className="text-sm text-sub">{saveLine}</p>}
+          </div>
+        </AmrBeside>
+        <AnswerWheel marks={marks} className="h-28 w-28" />
+      </div>
 
       {rows.length > 0 && (
         <div className="min-w-0 overflow-x-auto">
@@ -175,7 +181,19 @@ export function PracticeRun({
                     {r.topic}
                   </th>
                   <td className="py-1.5 pr-3 font-data text-text">
-                    {r.right} of {r.of}
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="w-20 shrink-0">
+                        {r.right} of {r.of}
+                      </span>
+                      <Meter
+                        small
+                        value={r.right}
+                        max={r.of}
+                        places={r.of <= 12 ? r.of : undefined}
+                        fill="bg-success"
+                        className="w-28 sm:w-48"
+                      />
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -190,21 +208,25 @@ export function PracticeRun({
           <ul className="min-w-0 space-y-2">
             {missed.map((q) => {
               const l = link(q.id);
+              const mark = marks.find((m) => m.id === q.id);
               return (
-                <li key={q.id} className="min-w-0 break-words text-sm text-text">
-                  {q.prompt}
-                  {l && (
-                    <>
-                      {" "}
-                      <Link
-                        href={l.href}
-                        className={`text-accent underline underline-offset-2 ${TOUCH_LINK}`}
-                      >
-                        {l.label}
-                        <span className="sr-only">: {q.prompt}</span>
-                      </Link>
-                    </>
-                  )}
+                <li key={q.id} className="flex min-w-0 items-start gap-2 text-sm text-text">
+                  {mark && <QuestionPip {...mark} />}
+                  <div className="min-w-0 break-words">
+                    {q.prompt}
+                    {l && (
+                      <>
+                        {" "}
+                        <Link
+                          href={l.href}
+                          className={`text-accent underline underline-offset-2 ${TOUCH_LINK}`}
+                        >
+                          {l.label}
+                          <span className="sr-only">: {q.prompt}</span>
+                        </Link>
+                      </>
+                    )}
+                  </div>
                 </li>
               );
             })}

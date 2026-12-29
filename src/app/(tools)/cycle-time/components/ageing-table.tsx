@@ -11,16 +11,19 @@
  */
 
 import { VerifyStart } from "./verify-start";
-import { AlertTriangle, Ban } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { BARRIER } from "@/lib/ink/drawings/options/signs";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Impediment } from "@/lib/stores/workspace-types";
 import { ageText, paceText, type AgeingItem, type ItemPace } from "@/lib/flow";
 import { chanceText } from "../pace-text";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { cn } from "@/lib/utils";
+import { AgeKey, AgeMeter, ageScale } from "./age-meter";
 
 const STAGE_LABEL: Record<string, string> = { in_progress: "In progress", review: "Review" };
 /** Where an item is, as a phrase: "is blocked (in review for 3 days)". */
@@ -52,6 +55,7 @@ export function impedimentLinks(impediments: readonly Impediment[], itemId: stri
 export function AgeingTable({
   items,
   sleDays,
+  medianDays,
   goalDays,
   paces,
   preview,
@@ -59,6 +63,8 @@ export function AgeingTable({
   items: AgeingItem[];
   /** The SLE the ages are checked against (the P85), once it may be quoted. */
   sleDays: number | null;
+  /** The finished items' median, once it may be quoted: a mark to see the ages by. */
+  medianDays: number | null;
   /** The days each item is hoped to finish within: the target set, else the SLE. */
   goalDays: number | null;
   /** Each item's pace, by `kind:id`. */
@@ -70,6 +76,11 @@ export function AgeingTable({
   const paceOf = (a: AgeingItem) => paces.get(`${a.kind}:${a.id}`);
   const anyStage = items.some((a) => paceOf(a)?.stage);
   const anyChance = items.some((a) => paceOf(a)?.chance);
+  const marks = { p50: medianDays, p85: sleDays, goal: goalDays };
+  const scale = ageScale(
+    items.flatMap((a) => (a.ageDays === null ? [] : [a.ageDays])),
+    marks
+  );
   const columns: DataTableColumn<AgeingItem>[] = [
     {
       key: "title",
@@ -80,7 +91,7 @@ export function AgeingTable({
           <span
             // A long link breaks, so the other columns stay in view beside it.
             className={cn(
-              "min-w-[10rem] text-sm [overflow-wrap:anywhere]",
+              "min-w-[10rem] print:!min-w-0 text-sm [overflow-wrap:anywhere]",
               a.overP85 ? "font-medium text-warning" : "text-text"
             )}
           >
@@ -88,7 +99,7 @@ export function AgeingTable({
           </span>
           {a.blocked && (
             <Badge variant="outline" className="gap-1 border-danger/40 text-xs text-danger">
-              <Ban className="h-3 w-3" aria-hidden="true" />
+              <InkArt drawing={BARRIER} still className="h-5 w-5" />
               Blocked
             </Badge>
           )}
@@ -102,7 +113,9 @@ export function AgeingTable({
       header: "Owner",
       cell: (a) =>
         a.owner ? (
-          <span className="block min-w-[6rem] [overflow-wrap:anywhere]">{a.owner}</span>
+          <span className="block min-w-[6rem] [overflow-wrap:anywhere] print:min-w-0">
+            {a.owner}
+          </span>
         ) : (
           <span className="text-sub">—</span>
         ),
@@ -119,12 +132,19 @@ export function AgeingTable({
             {!preview && <VerifyStart item={a} />}
           </div>
         ) : (
-          <span className={cn("font-data", a.overP85 ? "font-semibold text-warning" : "text-text")}>
-            {a.overP85 && <AlertTriangle className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />}
-            {ageText(a)}
-            {a.overP85 && sleDays !== null && (
-              <span className="sr-only">, older than the {sleDays}-day SLE</span>
-            )}
+          <span className="block md:w-28 print:w-20">
+            <span
+              className={cn("font-data", a.overP85 ? "font-semibold text-warning" : "text-text")}
+            >
+              {a.overP85 && (
+                <AlertTriangle className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {ageText(a)}
+              {a.overP85 && sleDays !== null && (
+                <span className="sr-only">, older than the {sleDays}-day SLE</span>
+              )}
+            </span>
+            <AgeMeter days={a.ageDays} over={a.overP85 === true} scale={scale} marks={marks} />
           </span>
         ),
     },
@@ -179,5 +199,15 @@ export function AgeingTable({
         ) : null,
     },
   ];
-  return <DataTable columns={columns} rows={items} rowKey={(a) => `${a.kind}:${a.id}`} />;
+  return (
+    <>
+      <AgeKey marks={marks} />
+      <DataTable
+        className="print:[&_td]:!px-1 print:[&_th]:!px-1 print:[&_td]:!whitespace-normal print:[&_td]:[overflow-wrap:anywhere] print:[&_th:first-child]:w-1/5 print:[&_th:nth-last-child(2)]:w-[17%] print:[&_th:nth-last-child(3)]:w-[17%]"
+        columns={columns}
+        rows={items}
+        rowKey={(a) => `${a.kind}:${a.id}`}
+      />
+    </>
+  );
 }

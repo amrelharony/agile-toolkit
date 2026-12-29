@@ -6,7 +6,7 @@
 import { chartTheme } from "@/components/charts/chart-theme";
 import { fmt, plural, type ChartText } from "@/lib/charts/chart-text";
 import type { HistogramDatum, ScatterDatum } from "./types";
-import { SOURCE_LABEL } from "./helpers";
+import { BUCKETS, SOURCE_LABEL } from "./helpers";
 
 const days = (n: number) => plural(n, "day");
 
@@ -28,6 +28,25 @@ export const PERCENTILE_MARKERS = [
 ] as const;
 
 export type PercentileMarker = (typeof PERCENTILE_MARKERS)[number];
+
+/**
+ * The markers that land in each bucket, in order: two percentiles in one
+ * bucket share a line and one label ("P85 / P95"), so neither hides the other.
+ */
+export function markersByBucket(
+  stats: QuotedPercentiles
+): { bucket: string; marks: PercentileMarker[] }[] {
+  const groups: { bucket: string; marks: PercentileMarker[] }[] = [];
+  for (const m of PERCENTILE_MARKERS) {
+    const v = stats[m.key];
+    const bucket = v === null ? undefined : BUCKETS.find((b) => v >= b.min && v <= b.max);
+    if (!bucket) continue;
+    const group = groups.find((g) => g.bucket === bucket.label);
+    if (group) group.marks.push(m);
+    else groups.push({ bucket: bucket.label, marks: [m] });
+  }
+  return groups;
+}
 
 export function histogramText(
   bars: readonly HistogramDatum[],

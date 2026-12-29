@@ -446,6 +446,24 @@ export function velocityRangeText(
   return low === high ? null : `They finished between ${fmt(low)} and ${fmt(high)}.`;
 }
 
+/**
+ * The low and the high that `velocityRangeText` says, for the ruler over it; null where the
+ * words give no range.
+ */
+export function velocityRange(
+  expected: NextSprint | null,
+  recent: readonly number[]
+): readonly [number, number] | null {
+  if (!expected || recent.length === 0) return null;
+  if (expected.low80 !== null && expected.high80 !== null && rangeText(expected)) {
+    return [expected.low80, expected.high80];
+  }
+  if (recent.length < MIN_SAMPLE.average) return null;
+  const low = Math.min(...recent);
+  const high = Math.max(...recent);
+  return low === high ? null : [low, high];
+}
+
 const pct = (ratio: number) => `${Math.round(ratio * 100)}%`;
 
 /**

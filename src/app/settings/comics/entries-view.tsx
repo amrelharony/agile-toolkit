@@ -58,9 +58,9 @@ function Rows({
                 <span className="text-text">{row.label}</span>
                 <span className="font-medium text-text">{row.count}</span>
               </div>
-              <div aria-hidden="true" className="h-1 rounded-full bg-muted">
+              <div aria-hidden="true" className="meter meter-sm">
                 <div
-                  className="h-1 rounded-full bg-accent"
+                  className="meter-fill"
                   style={{ width: `${largest ? (row.count / largest) * 100 : 0}%` }}
                 />
               </div>

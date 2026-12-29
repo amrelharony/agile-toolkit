@@ -4,6 +4,7 @@ import type { Camera } from "@/lib/geometry/bbox";
 import { rectFromCorners } from "@/lib/geometry/bbox";
 import type { MarqueeState } from "../use-canvas-store";
 import { BOARD_Z } from "../lib/layers";
+import { COUNT_FONT, PAPER_TAG, SHEET_SHADOW } from "./objects/drawn-parts";
 
 // Mirrors LASSO_MAX_POINTS in use-canvas-pointer-machine.ts. When the
 // buffer fills, the pointer-machine silently drops further points; we
@@ -70,18 +71,20 @@ export function Marquee({ marquee, camera }: { marquee: MarqueeState; camera: Ca
             d={d}
             fill={
               atCap
-                ? "rgba(245, 158, 11, 0.10)"
+                ? "color-mix(in srgb, var(--warning) 12%, transparent)"
                 : "color-mix(in srgb, var(--accent) 8%, transparent)"
             }
-            stroke={atCap ? "#f59e0b" : "var(--accent)"}
-            strokeWidth={1}
-            strokeDasharray="4 3"
+            stroke={atCap ? "var(--warning)" : "var(--accent)"}
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeDasharray="4 5"
           />
         </svg>
         {nearCap && (
           <div
             // Cap warning: at 90% of LASSO_MAX_POINTS we colour the
-            // path amber and float a tiny "lasso full" pill near the
+            // path amber and float a small "lasso full" tag near the
             // current cursor. Click-through ignored (pointerEvents:
             // none) so it can't intercept the in-flight drag.
             data-canvas-export-ignore="true"
@@ -90,17 +93,16 @@ export function Marquee({ marquee, camera }: { marquee: MarqueeState; camera: Ca
               position: "absolute",
               left: tipX + 12,
               top: tipY + 12,
-              padding: "2px 6px",
-              borderRadius: 4,
-              background: atCap ? "rgba(245, 158, 11, 0.95)" : "rgba(245, 158, 11, 0.75)",
-              color: "#0b0f17",
-              fontFamily: "ui-monospace, SF Mono, monospace",
-              fontSize: 10,
+              ...PAPER_TAG,
+              padding: "1px 7px",
+              background: `color-mix(in srgb, var(--pigment-warning) ${atCap ? 45 : 18}%, var(--card))`,
+              fontFamily: COUNT_FONT,
+              fontSize: 12,
               fontWeight: 600,
               pointerEvents: "none",
               zIndex: BOARD_Z.lassoFullNote,
               whiteSpace: "nowrap",
-              boxShadow: "0 1px 4px rgba(0,0,0,0.4)",
+              boxShadow: SHEET_SHADOW,
             }}
           >
             {atCap ? "Lasso full — release to select" : `Lasso ${pointCount}/${LASSO_MAX_POINTS}`}
@@ -124,7 +126,8 @@ export function Marquee({ marquee, camera }: { marquee: MarqueeState; camera: Ca
         top: y,
         width: w,
         height: h,
-        border: "1px solid var(--accent)",
+        border: "1.5px dashed var(--accent)",
+        borderRadius: "3px 2px 3px 2px",
         background: "color-mix(in srgb, var(--accent) 8%, transparent)",
         pointerEvents: "none",
         zIndex: BOARD_Z.marquee,

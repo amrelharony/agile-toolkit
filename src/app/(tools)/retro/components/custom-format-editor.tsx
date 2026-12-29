@@ -9,10 +9,12 @@
 
 import { useEffect, useRef } from "react";
 import { Plus, X } from "lucide-react";
+import { columnPaper } from "@/components/retro/column-paper";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { RETRO_COLUMN_PALETTE } from "@/lib/constants/retro-formats";
 import {
   CUSTOM_COLUMNS_MAX,
   CUSTOM_COLUMNS_MIN,
@@ -22,11 +24,45 @@ import {
   type CustomFormatDraft,
   type CustomFormatField,
 } from "@/lib/retro/custom-format";
+import { cn } from "@/lib/utils";
 
 /** Examples in the empty column fields; placeholders, never values. */
 const EXAMPLES = ["Went well", "To improve", "Ideas", "Shout-outs", "Questions", "Risks"];
 
 const EMPTY: CustomFormatDraft = { name: "", columns: ["", "", ""] };
+
+/**
+ * The board these names make, as it is typed: a head of paper for each column that
+ * has a name and a dotted one for each that hasn't. Decorative: the fields say it.
+ */
+function OwnColumns({ names }: { names: readonly string[] }) {
+  return (
+    <div
+      className="ink-box flex min-w-0 max-w-xl flex-1 gap-2 p-2.5 md:mt-6"
+      aria-hidden="true"
+      data-own-columns={names.length}
+    >
+      {names.map((name, i) => {
+        const label = name.trim();
+        return (
+          <div key={i} className="min-w-0 flex-1 space-y-2">
+            <p
+              className={cn(
+                "h-8 truncate px-1.5 text-center text-xs font-semibold leading-7 text-text",
+                label ? "ink-note" : "rounded-md border-[1.5px] border-dashed border-sub"
+              )}
+              style={columnPaper(RETRO_COLUMN_PALETTE[i % RETRO_COLUMN_PALETTE.length])}
+            >
+              {label}
+            </p>
+            <div className="h-7 rounded-sm border border-border" />
+            <div className="h-7 rounded-sm border border-border" />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export function CustomFormatEditor({
   id,
@@ -106,43 +142,46 @@ export function CustomFormatEditor({
               {form.errors.columns}
             </p>
           )}
-          <ol className="space-y-2">
-            {columns.map((value, i) => (
-              <li key={i} className="flex items-end gap-2">
-                <Field
-                  label={`Column ${i + 1}`}
-                  error={form.errors[`column${i}`]}
-                  className="min-w-0 flex-1 max-w-sm"
-                >
-                  {(props) => (
-                    <Input
-                      {...props}
-                      ref={(el) => {
-                        columnRefs.current[i] = el;
-                      }}
-                      value={value}
-                      maxLength={CUSTOM_LABEL_MAX * 2}
-                      onChange={(e) => setColumn(i, e.target.value)}
-                      placeholder={EXAMPLES[i] ?? ""}
-                      autoComplete="off"
-                    />
-                  )}
-                </Field>
-                {columns.length > CUSTOM_COLUMNS_MIN && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => removeColumn(i)}
-                    aria-label={`Remove column ${i + 1}`}
-                    className="min-touch-coarse h-9 w-9 shrink-0 p-0 text-sub hover:text-danger"
+          <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-8">
+            <ol className="min-w-0 space-y-2 md:w-96">
+              {columns.map((value, i) => (
+                <li key={i} className="flex items-end gap-2">
+                  <Field
+                    label={`Column ${i + 1}`}
+                    error={form.errors[`column${i}`]}
+                    className="min-w-0 flex-1 max-w-sm"
                   >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ol>
+                    {(props) => (
+                      <Input
+                        {...props}
+                        ref={(el) => {
+                          columnRefs.current[i] = el;
+                        }}
+                        value={value}
+                        maxLength={CUSTOM_LABEL_MAX * 2}
+                        onChange={(e) => setColumn(i, e.target.value)}
+                        placeholder={EXAMPLES[i] ?? ""}
+                        autoComplete="off"
+                      />
+                    )}
+                  </Field>
+                  {columns.length > CUSTOM_COLUMNS_MIN && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => removeColumn(i)}
+                      aria-label={`Remove column ${i + 1}`}
+                      className="min-touch-coarse h-9 w-9 shrink-0 p-0 text-sub hover:text-danger"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ol>
+            <OwnColumns names={columns} />
+          </div>
           {columns.length < CUSTOM_COLUMNS_MAX && (
             <Button
               type="button"

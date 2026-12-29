@@ -84,6 +84,16 @@ describe("exportToPNG", () => {
     expect(h.saveAs).not.toHaveBeenCalled();
   });
 
+  it("takes a chart that reaches past its card's words from its own edge", async () => {
+    // Its -mx-2 came along in the copy: "Points", up the side, was cut in two.
+    const el = document.createElement("div");
+    el.style.margin = "0 -8px";
+    await exportToPNG(el, "burndown");
+
+    expect(h.toPng.mock.calls[0][1].style).toEqual({ margin: "0" });
+    expect(el.style.margin).toBe("0px -8px");
+  });
+
   it("leaves out of the picture what is marked to stay on the page, and keeps the rest", async () => {
     const el = document.createElement("div");
     document.body.appendChild(el);

@@ -10,7 +10,11 @@
  */
 
 import type { Ref } from "react";
+import { notePaper } from "@/components/boards/board-art";
 import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";
+import { FLAG_PLANTED } from "@/lib/ink/drawings/options/signs";
+import { THUMBS_UP } from "@/lib/ink/drawings/options/stickers";
+import { SCORE_BIN, SCORE_DOUBT, SCORE_LOOK } from "@/lib/ink/drawings/options/wall-room";
 import { WALL_LIMITS, type WallPost } from "@/lib/realtime/wall-room/protocol";
 
 export interface WallScoreCardProps {
@@ -29,11 +33,11 @@ const short = (text: string, max = 60) =>
   text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 
 export const WALL_SCORE_STEPS: readonly ScaleStep[] = [
-  { value: 1, name: "Not for us", meaning: "1: leave it" },
-  { value: 2, meaning: "2: a little" },
-  { value: 3, meaning: "3: worth a look" },
-  { value: 4, meaning: "4: strong" },
-  { value: 5, name: "Do it", meaning: "5: the one to do first" },
+  { value: 1, name: "Not for us", meaning: "1: leave it", art: SCORE_BIN },
+  { value: 2, meaning: "2: a little", art: SCORE_DOUBT },
+  { value: 3, meaning: "3: worth a look", art: SCORE_LOOK },
+  { value: 4, meaning: "4: strong", art: THUMBS_UP },
+  { value: 5, name: "Do it", meaning: "5: the one to do first", art: FLAG_PLANTED },
 ];
 
 export function WallScoreCard({
@@ -65,10 +69,15 @@ export function WallScoreCard({
       {picked.length < toScore.length && (
         <p className="text-xs text-sub">Some of your posts to score left the wall.</p>
       )}
-      <ol className="space-y-3">
+      <ol className="space-y-6 pt-2">
         {picked.map((p, i) => (
-          <li key={p.id} className="space-y-2 rounded-lg border border-border bg-card p-3">
-            <p className="whitespace-pre-wrap break-words text-sm text-text">{p.text}</p>
+          <li key={p.id} className="space-y-3">
+            <p
+              className="ink-note taped whitespace-pre-wrap break-words px-3 pb-3 pt-4 text-sm text-text"
+              style={notePaper("warning")}
+            >
+              {p.text}
+            </p>
             <ScalePicker
               label={`Post ${i + 1} of ${picked.length}`}
               groupLabel={`Post ${i + 1} of ${picked.length}: ${short(p.text)}`}
@@ -76,7 +85,8 @@ export function WallScoreCard({
               value={myScores.get(p.id) ?? null}
               onValueChange={(v) => onScore(p.id, v)}
               size="sm"
-              optionsClassName="grid grid-cols-5 sm:inline-flex"
+              // Five across on a phone: narrower than a tile is by itself, wider than a finger.
+              optionsClassName="grid w-full grid-cols-5 [&>button]:min-w-0 [&>button]:px-1 sm:max-w-md"
             />
           </li>
         ))}

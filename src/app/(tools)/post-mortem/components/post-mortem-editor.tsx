@@ -42,6 +42,7 @@ import { savedDay } from "@/lib/utils/formatters";
 import { unreadableInputs, unreadableMessage } from "@/lib/utils/form";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { ActionItemRow } from "./action-item-row";
+import { FactorFish, StatusTrail, TimelineStop } from "./report-art";
 
 /** An analysis in Root Cause, as the post-mortem links to it. */
 export interface LinkedAnalysis {
@@ -227,9 +228,13 @@ export function PostMortemEditor({
       icon={ScrollText}
       titleSize="lg"
       titleSuffix={
-        <Badge variant="outline" className={STATUS_BADGE[pm.status]}>
-          {pm.status}
-        </Badge>
+        pm.status === "published" ? (
+          <span className="ink-stamp text-success">{pm.status}</span>
+        ) : (
+          <Badge variant="outline" className={STATUS_BADGE[pm.status]}>
+            {pm.status}
+          </Badge>
+        )
       }
       actions={
         <div className="flex items-center gap-2">
@@ -260,6 +265,7 @@ export function PostMortemEditor({
       }
     >
       <div className="space-y-5">
+        <StatusTrail status={pm.status} className="max-w-sm" />
         <div className="text-xs text-sub flex flex-wrap items-start gap-x-3 gap-y-1">
           <div className="flex items-start gap-2">
             {/* The box carries a name of its own; this is the visible label. */}
@@ -317,12 +323,13 @@ export function PostMortemEditor({
         </div>
 
         <div>
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center justify-between mb-2 print:break-after-avoid">
             <span className="text-xs uppercase tracking-wider text-sub flex items-center gap-1">
               <ListChecks className="w-3.5 h-3.5" aria-hidden="true" />
               Contributing factors
             </span>
           </div>
+          <FactorFish count={pm.contributingFactors.length} className="mb-2" />
           {pm.contributingFactors.length === 0 ? (
             <p className="text-xs text-sub italic mb-2">
               Add at least 2-3 factors. A single &apos;root cause&apos; usually means the real story
@@ -424,8 +431,9 @@ export function PostMortemEditor({
           )}
         </div>
 
-        <div>
-          <div className="flex items-center justify-between mb-2">
+        {/* By its own width: with the menu open, a tablet has no room for the row. */}
+        <div className="@container">
+          <div className="flex items-center justify-between mb-2 print:break-after-avoid">
             <span className="text-xs uppercase tracking-wider text-sub">
               Timeline ({pm.timeline.length})
             </span>
@@ -436,19 +444,17 @@ export function PostMortemEditor({
             </p>
           )}
           {timeline.length > 0 && (
-            <ul className="space-y-1.5 mb-2 max-h-48 overflow-y-auto pr-2">
-              {timeline.map((e) => (
-                <li
-                  key={e.id}
-                  className="text-xs border-l-2 border-accent/40 pl-2 flex items-start gap-2"
-                >
-                  <div className="min-w-0 flex-1">
-                    <span className="font-data text-sub mr-2">
-                      {new Date(e.ts).toLocaleString()}
-                    </span>
+            <ul className="mb-2 max-h-72 overflow-y-auto pr-2 pt-1">
+              {timeline.map((e, i) => (
+                <li key={e.id} className="flex items-start gap-1 text-xs sm:gap-2">
+                  <TimelineStop
+                    timeline={timeline}
+                    index={i}
+                    time={new Date(e.ts).toLocaleString()}
+                  >
                     <span className="text-accent mr-2">{e.author}:</span>
                     <span className="text-text whitespace-pre-wrap break-words">{e.text}</span>
-                  </div>
+                  </TimelineStop>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -469,12 +475,12 @@ export function PostMortemEditor({
               ))}
             </ul>
           )}
-          <div ref={tlFormRef} className="flex flex-col sm:flex-row gap-2">
+          <div ref={tlFormRef} className="flex flex-col @xl:flex-row gap-2">
             <Input
               value={tlAuthor}
               onChange={(e) => setTlAuthor(e.target.value)}
               placeholder="Author"
-              className="bg-surface border-border sm:w-32"
+              className="bg-surface border-border @xl:w-32"
               aria-label="Timeline entry author"
             />
             <Input
@@ -490,7 +496,7 @@ export function PostMortemEditor({
                 const { validity, value } = e.currentTarget;
                 if (!validity?.badInput && !value) setTlTimeError(null);
               }}
-              className="bg-surface border-border font-data sm:w-52"
+              className="bg-surface border-border font-data @xl:w-52"
               aria-label="Event time"
               aria-invalid={tlTimeError ? true : undefined}
               aria-describedby={tlTimeError ? `${tlErrorId} ${tlTimeHintId}` : tlTimeHintId}
@@ -528,7 +534,7 @@ export function PostMortemEditor({
         </div>
 
         <div>
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center justify-between mb-2 print:break-after-avoid">
             <span className="text-xs uppercase tracking-wider text-sub">
               Action items ({pm.actions.length})
             </span>

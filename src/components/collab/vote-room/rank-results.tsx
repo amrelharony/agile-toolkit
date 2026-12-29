@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useId, useRef } from "react";
+import { PlaceMark } from "@/components/ink/place-mark";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NO_VALUE, fmt, listAnd } from "@/lib/charts/chart-text";
 import {
@@ -100,27 +101,33 @@ export function RankResults({
           <ol className="space-y-2">
             {rows.map((r) => {
               const avg = averagePlace(r.points, ballots, n);
+              const place = sharedPlace(r.points, rows);
               return (
-                <li key={r.id} className="space-y-1 text-xs">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="min-w-0 break-words text-text">
-                      <span className="font-data text-sub">{sharedPlace(r.points, rows)}.</span>{" "}
-                      {r.text}
-                    </span>
-                    <span className="shrink-0 font-data text-text">
-                      {r.points}
-                      <span className="text-sub">
-                        {" "}
-                        (avg. {avg === null ? NO_VALUE : fmt(avg, 1)})
+                <li
+                  key={r.id}
+                  className="grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-2 text-xs"
+                >
+                  <div className="col-start-2 min-w-0 space-y-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="min-w-0 break-words text-text">
+                        <span className="sr-only">{place}.</span> {r.text}
                       </span>
+                      <span className="shrink-0 font-data text-text">
+                        {r.points}
+                        <span className="text-sub">
+                          {" "}
+                          (avg. {avg === null ? NO_VALUE : fmt(avg, 1)})
+                        </span>
+                      </span>
+                    </div>
+                    <span className="meter">
+                      <span
+                        className="meter-fill"
+                        style={{ width: `${Math.round((r.points / most) * 100)}%` }}
+                      />
                     </span>
                   </div>
-                  <span className="block h-3 rounded bg-card-hover">
-                    <span
-                      className="block h-3 rounded bg-accent/70"
-                      style={{ width: `${Math.round((r.points / most) * 100)}%` }}
-                    />
-                  </span>
+                  <PlaceMark place={place} className="col-start-1 row-start-1" />
                 </li>
               );
             })}

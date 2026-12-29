@@ -29,6 +29,7 @@ import {
   severityByRules,
   type YesNoCheck,
 } from "@/lib/bug-triage/model";
+import { Crowd, PRIORITY_ART, PlaceSketch, SEVERITY_ART } from "./bug-art";
 
 const YES_NO: ToggleOption<"yes" | "no">[] = [
   { value: "yes", label: "Yes" },
@@ -39,19 +40,36 @@ const SEVERITY_OPTIONS: ToggleOption<BugSeverity>[] = BUG_SEVERITIES.map((s) => 
   value: s,
   label: SEVERITY_LABEL[s],
   description: SEVERITY_MEANING[s],
+  art: SEVERITY_ART[s],
 }));
 
 const PRIORITY_OPTIONS: ToggleOption<BugPriority>[] = BUG_PRIORITIES.map((p) => ({
   value: p,
   label: PRIORITY_LABEL[p],
   description: PRIORITY_MEANING[p],
+  art: PRIORITY_ART[p],
 }));
 
-const REACH_OPTIONS: ToggleOption<BugReach>[] = BUG_REACH.map((r) => ({
-  value: r,
-  label: r === "all" ? "Everyone" : REACH_LABEL[r].replace(/ (person|people)$/, ""),
-  ariaLabel: REACH_LABEL[r],
-}));
+/**
+ * Four pictures to a row where the card has room, else two. By the card's own
+ * width (`@container` round it): with the site's menu open a tablet has a phone's.
+ */
+const TILES = "grid w-full max-w-3xl grid-cols-2 gap-2 @lg:grid-cols-4";
+
+/** Heads drawn over each answer to "How many people hit it?". */
+const HEADS: Readonly<Record<BugReach, number>> = { one: 1, some: 3, many: 5, all: 7 };
+
+const reachOptions = (chosen: BugReach | undefined): ToggleOption<BugReach>[] =>
+  BUG_REACH.map((r) => ({
+    value: r,
+    label: (
+      <span className="flex flex-col items-center gap-0.5 py-1">
+        <Crowd heads={HEADS[r]} painted={r === chosen} />
+        {r === "all" ? "Everyone" : REACH_LABEL[r].replace(/ (person|people)$/, "")}
+      </span>
+    ),
+    ariaLabel: REACH_LABEL[r],
+  }));
 
 export interface Placement {
   severity: BugSeverity;
@@ -85,6 +103,7 @@ export function TriageForm({
   );
   const id = useId();
   const guess = severityByRules(bugWords(bug), checks);
+  const guessPriority = priorityFor(guess.severity, checks);
   const shownSeverity = severity ?? guess.severity;
   const shownPriority = priority ?? priorityFor(shownSeverity, checks);
   const check = mismatched(shownSeverity, shownPriority);
@@ -117,7 +136,7 @@ export function TriageForm({
           <ToggleGroup
             label={CHECK_QUESTIONS.reach}
             size="sm"
-            options={REACH_OPTIONS}
+            options={reachOptions(checks.reach)}
             value={checks.reach ?? null}
             onValueChange={(reach) => setChecks((c) => ({ ...c, reach }))}
           />
@@ -136,12 +155,18 @@ export function TriageForm({
         </div>
       </fieldset>
 
-      <p className="text-sm text-sub" data-testid="triage-suggestion">
-        Suggested: {SEVERITY_LABEL[guess.severity]} ×{" "}
-        {PRIORITY_LABEL[priorityFor(guess.severity, checks)]}. {guess.reason}
-      </p>
+      <div className="flex items-center gap-3">
+        <PlaceSketch
+          suggested={{ severity: guess.severity, priority: guessPriority }}
+          picked={{ severity: shownSeverity, priority: shownPriority }}
+        />
+        <p className="min-w-0 text-sm text-sub" data-testid="triage-suggestion">
+          Suggested: {SEVERITY_LABEL[guess.severity]} × {PRIORITY_LABEL[guessPriority]}.{" "}
+          {guess.reason}
+        </p>
+      </div>
 
-      <div className="space-y-2">
+      <div className="@container space-y-2">
         <div className="space-y-1">
           <p className="text-sm font-medium text-text">How bad</p>
           <ToggleGroup
@@ -150,6 +175,8 @@ export function TriageForm({
             options={SEVERITY_OPTIONS}
             value={shownSeverity}
             onValueChange={setSeverity}
+            showDescriptions
+            className={TILES}
           />
         </div>
         <div className="space-y-1">
@@ -160,6 +187,8 @@ export function TriageForm({
             options={PRIORITY_OPTIONS}
             value={shownPriority}
             onValueChange={setPriority}
+            showDescriptions
+            className={TILES}
           />
         </div>
         <p className="text-sm text-text">

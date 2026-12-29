@@ -21,12 +21,13 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { ListChecks, Plus, Square } from "lucide-react";
+import { Plus, Square } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { InkArt } from "@/components/ink/ink-art";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ResetButton } from "@/components/shared/reset-button";
@@ -66,6 +67,7 @@ import {
 import { EIS_CONFIG, EIS_MOVE_CONFIG } from "./config";
 import { EisenhowerInputs } from "./inputs";
 import { toMarkdown } from "./markdown";
+import { CrossLine, InTray, PANE_ART, PaneCoat } from "./matrix-art";
 import {
   FRAMEWORK,
   UNSORTED,
@@ -82,13 +84,21 @@ import { eisVerdict } from "./verdict";
 const EISENHOWER = method(FRAMEWORK);
 const NO_ROWS: PrioritizationItem[] = [];
 
-/** Each pane's tint and heading colour, as theme tokens (never a hex). */
-const PANE: Record<EisenhowerQuadrant, { pane: string; heading: string }> = {
-  do: { pane: "bg-danger/5", heading: "text-danger" },
-  schedule: { pane: "bg-accent/10", heading: "text-accent" },
-  delegate: { pane: "bg-warning/5", heading: "text-warning" },
-  delete: { pane: "bg-bg", heading: "text-sub" },
+/** Each pane's corner of the sheet and its heading's colour. On a phone they stack. */
+const PANE: Record<EisenhowerQuadrant, { place: string; heading: string }> = {
+  do: { place: "@xl:col-start-2 @xl:row-start-2", heading: "text-danger" },
+  schedule: { place: "@xl:col-start-4 @xl:row-start-2", heading: "text-accent" },
+  delegate: { place: "@xl:col-start-2 @xl:row-start-4", heading: "text-warning" },
+  delete: { place: "@xl:col-start-4 @xl:row-start-4", heading: "text-sub" },
 };
+
+/** The words at the head of the columns and rows. Each pane's own line says the same. */
+const AXIS_WORDS = [
+  ["Urgent", "@xl:col-start-2 @xl:row-start-1 pb-2"],
+  ["Not urgent", "@xl:col-start-4 @xl:row-start-1 pb-2"],
+  ["Important", "@xl:col-start-1 @xl:row-start-2 pl-1 [writing-mode:vertical-rl] rotate-180"],
+  ["Not important", "@xl:col-start-1 @xl:row-start-4 pl-1 [writing-mode:vertical-rl] rotate-180"],
+] as const;
 
 export function EisenhowerClient() {
   // Judged against today each render, so a task turns urgent the day its
@@ -193,9 +203,9 @@ export function EisenhowerClient() {
     .filter((id) => id !== editingId);
 
   const renderTasks = (g: EisGroup) => (
-    <ul className="divide-y divide-border">
+    <ul className="space-y-2">
       {g.tasks.map((t) => (
-        <li key={t.ranked.row.id} className="py-2">
+        <li key={t.ranked.row.id} className="ink-box p-2.5">
           {editingId === t.ranked.row.id ? (
             <MethodRowEditor
               config={EIS_CONFIG}
@@ -305,41 +315,68 @@ export function EisenhowerClient() {
           >
             <p className="mb-3 text-sm font-medium text-text">{eisVerdict(ranked, today)}</p>
             <ResortChip isStale={isStale} onResort={resort} />
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {panes.map((g) => {
-                const tone = PANE[g.id as EisenhowerQuadrant];
-                return (
-                  <section
-                    key={g.id}
-                    aria-labelledby={`eis-pane-${g.id}`}
-                    className={cn("min-w-0 rounded-lg border border-border p-3", tone.pane)}
-                  >
-                    <h3
-                      id={`eis-pane-${g.id}`}
-                      className={cn("text-sm font-bold uppercase tracking-wider", tone.heading)}
-                    >
-                      {g.label} ({g.tasks.length})
-                    </h3>
-                    <p className="mb-1 text-xs text-sub">{g.meaning}</p>
-                    {g.tasks.length === 0 ? (
-                      <p className="py-2 text-xs text-sub">None.</p>
-                    ) : (
-                      renderTasks(g)
+            {/* By its own width: with the menu open the card is narrow in a wide window. */}
+            <div className="@container">
+              <div className="grid grid-cols-1 gap-3 @xl:grid-cols-[1.75rem_minmax(0,1fr)_0.875rem_minmax(0,1fr)] @xl:grid-rows-[auto_auto_0.875rem_auto] @xl:gap-0">
+                {AXIS_WORDS.map(([word, place]) => (
+                  <span
+                    key={word}
+                    className={cn(
+                      "hidden text-center text-sm font-semibold text-text @xl:block",
+                      place
                     )}
-                  </section>
-                );
-              })}
+                    aria-hidden="true"
+                  >
+                    {word}
+                  </span>
+                ))}
+                <CrossLine className="hidden @xl:col-start-3 @xl:row-span-3 @xl:row-start-2 @xl:block" />
+                <CrossLine
+                  across
+                  className="hidden @xl:col-span-3 @xl:col-start-2 @xl:row-start-3 @xl:block"
+                />
+                {panes.map((g) => {
+                  const id = g.id as EisenhowerQuadrant;
+                  return (
+                    <section
+                      key={g.id}
+                      aria-labelledby={`eis-pane-${g.id}`}
+                      className={cn("relative isolate min-w-0 p-3 @xl:p-4", PANE[id].place)}
+                    >
+                      <PaneCoat quadrant={id} />
+                      <div className="mb-3 flex items-center gap-3">
+                        <InkArt drawing={PANE_ART[id]} still rich className="h-14 w-14 shrink-0" />
+                        <div className="min-w-0">
+                          <h3
+                            id={`eis-pane-${g.id}`}
+                            className={cn("text-lg font-bold", PANE[id].heading)}
+                          >
+                            {g.label} ({g.tasks.length})
+                          </h3>
+                          <p className="text-xs text-sub">{g.meaning}</p>
+                        </div>
+                      </div>
+                      {g.tasks.length === 0 ? (
+                        <p className="py-2 text-xs text-sub">None.</p>
+                      ) : (
+                        renderTasks(g)
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
             </div>
             {unsorted.tasks.length > 0 && (
-              <section aria-labelledby="eis-pane-unsorted" className="mt-4">
-                <h3
-                  id="eis-pane-unsorted"
-                  className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-sub"
-                >
-                  <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
-                  {unsorted.label} ({unsorted.tasks.length})
-                </h3>
-                <p className="text-xs text-sub">{unsorted.meaning}</p>
+              <section aria-labelledby="eis-pane-unsorted" className="mt-6">
+                <div className="mb-3 flex items-center gap-3">
+                  <InTray count={unsorted.tasks.length} className="h-14 w-[4.5rem]" />
+                  <div className="min-w-0">
+                    <h3 id="eis-pane-unsorted" className="text-base font-semibold text-text">
+                      {unsorted.label} ({unsorted.tasks.length})
+                    </h3>
+                    <p className="text-xs text-sub">{unsorted.meaning}</p>
+                  </div>
+                </div>
                 {renderTasks(unsorted)}
               </section>
             )}

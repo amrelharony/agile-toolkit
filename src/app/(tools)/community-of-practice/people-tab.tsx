@@ -11,6 +11,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CalendarPlus, Trash2, UserPlus } from "lucide-react";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { AmrStill } from "@/components/shared/amr-still";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PeoplePicker, PersonPicker } from "@/components/team/person-picker";
@@ -44,7 +45,9 @@ import {
 import type { Validation } from "@/lib/utils/form";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { SelectField } from "./fields";
+import { FireRings } from "./fire-rings";
 import type { CommunityHandle } from "./handle";
+import { MeetingLeaves } from "./meeting-leaves";
 
 const ROLE_OPTIONS = COMMUNITY_MEMBER_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }));
 const CADENCE_OPTIONS: { value: CommunityCadence | ""; label: string }[] = [
@@ -154,13 +157,20 @@ function Members({ handle, today }: { handle: CommunityHandle; today: string }) 
             : `${plural(members.length, "member")}: ${counts.core} core, ${counts.regular} regular, ${counts["drop-in"]} ${counts["drop-in"] === 1 ? "drops" : "drop"} in.`}
         </p>
       </div>
+      {/* There with nobody round it too: the first member doesn't push the form down. */}
+      <div className="rounded-md border border-border bg-card px-3 py-2">
+        <FireRings members={members} status={c.status} />
+      </div>
       {members.length > 0 && (
         <ul className="divide-y divide-border rounded-md border border-border">
           {members.map((m) => (
             <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 p-2">
-              <span className="min-w-0 flex-1 basis-40">
-                <span className="block break-words text-sm font-medium text-text">{m.name}</span>
-                {m.team && <span className="block break-words text-xs text-sub">{m.team}</span>}
+              <span className="flex min-w-0 flex-1 basis-40 items-center gap-2.5">
+                <PersonBadge name={m.name} />
+                <span className="min-w-0">
+                  <span className="block break-words text-sm font-medium text-text">{m.name}</span>
+                  {m.team && <span className="block break-words text-xs text-sub">{m.team}</span>}
+                </span>
               </span>
               <SelectField<CommunityMemberRole>
                 label={`Role of ${m.name}`}
@@ -183,9 +193,9 @@ function Members({ handle, today }: { handle: CommunityHandle; today: string }) 
         form={form}
         submitLabel="Add member"
         submitIcon={<UserPlus className="h-4 w-4" aria-hidden="true" />}
-        className="space-y-3 rounded-md border border-dashed border-border p-3"
+        className="space-y-3 rounded-md border border-dashed border-border p-3 @container"
       >
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 @lg:grid-cols-3">
           <PersonPicker
             label="Name"
             value={form.draft.name}
@@ -371,8 +381,8 @@ function Rhythm({ handle, today }: { handle: CommunityHandle; today: string }) {
       <h3 id={`${c.id}-rhythm`} className="text-sm font-semibold text-text">
         Rhythm
       </h3>
-      <ItemForm form={form} submitLabel="Save rhythm" className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <ItemForm form={form} submitLabel="Save rhythm" className="space-y-3 @container">
+        <div className="grid gap-3 @sm:grid-cols-2 @[40rem]:grid-cols-4">
           <SelectField<CommunityCadence | "">
             label="How often"
             value={form.draft.every}
@@ -421,8 +431,11 @@ function Rhythm({ handle, today }: { handle: CommunityHandle; today: string }) {
           {saved}
         </p>
       )}
-      {next.length > 0 && (
-        <p className="text-sm text-text">Next meetings: {next.map(dayLabel).join(", ")}</p>
+      {next.length > 0 && c.cadence && (
+        <div className="space-y-2">
+          <MeetingLeaves days={next} every={c.cadence.every} />
+          <p className="text-sm text-text">Next meetings: {next.map(dayLabel).join(", ")}</p>
+        </div>
       )}
       <div className="space-y-1">
         <Button

@@ -10,6 +10,7 @@
 
 import { useId, useState, type ReactNode, type RefObject } from "react";
 import { MoreHorizontal, Trash2, UserPlus, Users } from "lucide-react";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { SectionCard } from "@/components/shared/section-card";
 import { PersonPicker } from "@/components/team/person-picker";
@@ -37,6 +38,7 @@ import type { KnowProfile, TeamMember } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { unitAfter } from "@/lib/utils/unit-after";
 import { shortDay } from "./fields";
+import { PartMarks } from "./pictures";
 
 /** Why a person can't be removed while a game on everyone's phones holds them. */
 export const END_GAME_FIRST = "End the game first.";
@@ -133,73 +135,80 @@ export function PeoplePanel({
               <li
                 key={p.id}
                 data-person={p.id}
-                className="flex flex-wrap items-start gap-2 rounded-md border border-border bg-surface p-2.5"
+                className="flex items-start gap-2 rounded-md border border-border bg-surface p-2.5 @container"
               >
-                <div className="min-w-0 flex-1 basis-48 space-y-0.5">
-                  <p className="break-words text-sm font-medium text-text">
-                    {p.name}
-                    {example && <span className="font-normal text-sub"> (example)</span>}
-                  </p>
-                  <p className="text-xs text-sub">{facts.join(" · ")}</p>
-                  <p className="break-words text-xs text-sub">{profileLine(p, manualPrompts)}</p>
-                </div>
-                <div className="flex min-w-0 flex-wrap items-center gap-1">
+                <PersonBadge
+                  name={p.name}
+                  className="mt-0.5 h-9 w-9 sm:mr-1 sm:h-10 sm:w-10 sm:text-sm"
+                />
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                  <div className="min-w-0 flex-1 basis-36 space-y-0.5 sm:basis-48">
+                    <p className="break-words text-sm font-medium text-text">
+                      {p.name}
+                      {example && <span className="font-normal text-sub"> (example)</span>}
+                    </p>
+                    <p className="text-xs text-sub">{facts.join(" · ")}</p>
+                    <p className="break-words text-xs text-sub">{profileLine(p, manualPrompts)}</p>
+                  </div>
+                  <PartMarks person={p} prompts={manualPrompts} className="hidden @lg:flex" />
                   {gone && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="min-touch-coarse"
-                      disabled={held}
-                      aria-label={`Remove their entries: ${who}`}
-                      aria-describedby={held ? `${whyId}-${index}` : undefined}
-                      onClick={() => onRemove(p)}
-                    >
-                      Remove their entries
-                    </Button>
-                  )}
-                  {/* Never greyed out without saying why. */}
-                  {gone && held && (
-                    <span id={`${whyId}-${index}`} className="min-w-0 text-xs text-sub">
-                      {END_GAME_FIRST}
-                    </span>
-                  )}
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
+                    <div className="flex min-w-0 flex-wrap items-center gap-1">
                       <Button
                         type="button"
-                        variant="ghost"
+                        variant="outline"
                         size="sm"
-                        data-person-options={p.id}
-                        aria-label={`Options for ${who}`}
-                        className="min-touch-coarse h-8 w-8 p-0"
-                      >
-                        <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    {/* A name with no spaces breaks, rather than run past the menu's edge. */}
-                    <DropdownMenuContent align="end" className="[overflow-wrap:anywhere]">
-                      <DropdownMenuLabel className="text-xs font-medium text-sub">
-                        {who}
-                      </DropdownMenuLabel>
-                      <DropdownMenuItem onSelect={() => onOpen(p, "manuals")}>
-                        Open {p.name}&apos;s manual{tag}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => onOpen(p, "maps")}>
-                        Open {p.name}&apos;s map{tag}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
+                        className="min-touch-coarse"
                         disabled={held}
-                        onSelect={() => onRemove(p)}
-                        className="text-danger"
+                        aria-label={`Remove their entries: ${who}`}
+                        aria-describedby={held ? `${whyId}-${index}` : undefined}
+                        onClick={() => onRemove(p)}
                       >
-                        <Trash2 aria-hidden="true" />
-                        Remove {p.name}&apos;s entries{tag}
-                      </DropdownMenuItem>
-                      {held && <p className="px-2 pb-1.5 text-xs text-sub">{END_GAME_FIRST}</p>}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                        Remove their entries
+                      </Button>
+                      {/* Never greyed out without saying why. */}
+                      {held && (
+                        <span id={`${whyId}-${index}`} className="min-w-0 text-xs text-sub">
+                          {END_GAME_FIRST}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      data-person-options={p.id}
+                      aria-label={`Options for ${who}`}
+                      className="min-touch-coarse h-8 w-8 shrink-0 p-0 @lg:self-center"
+                    >
+                      <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  {/* A name with no spaces breaks, rather than run past the menu's edge. */}
+                  <DropdownMenuContent align="end" className="[overflow-wrap:anywhere]">
+                    <DropdownMenuLabel className="text-xs font-medium text-sub">
+                      {who}
+                    </DropdownMenuLabel>
+                    <DropdownMenuItem onSelect={() => onOpen(p, "manuals")}>
+                      Open {p.name}&apos;s manual{tag}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => onOpen(p, "maps")}>
+                      Open {p.name}&apos;s map{tag}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={held}
+                      onSelect={() => onRemove(p)}
+                      className="text-danger"
+                    >
+                      <Trash2 aria-hidden="true" />
+                      Remove {p.name}&apos;s entries{tag}
+                    </DropdownMenuItem>
+                    {held && <p className="px-2 pb-1.5 text-xs text-sub">{END_GAME_FIRST}</p>}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </li>
             );
           })}

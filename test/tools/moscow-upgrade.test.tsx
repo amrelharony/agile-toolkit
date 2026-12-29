@@ -83,12 +83,10 @@ describe("MoSCoW bucket", () => {
     const buckets = within(screen.getByRole("radiogroup", { name: "Bucket" })).getAllByRole(
       "radio"
     );
-    expect(buckets.map((b) => b.textContent)).toEqual([
-      "Must have",
-      "Should have",
-      "Could have",
-      "Won't have (this time)",
-    ]);
+    // By name: a tile also shows what its bucket means.
+    const names = ["Must have", "Should have", "Could have", "Won't have (this time)"];
+    expect(buckets).toHaveLength(names.length);
+    buckets.forEach((b, i) => expect(b).toHaveAccessibleName(names[i]));
     expect(buckets.every((b) => b.getAttribute("aria-checked") === "false")).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: "Add" }));

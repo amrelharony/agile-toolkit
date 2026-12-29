@@ -8,11 +8,13 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   ResponsiveContainer,
   ReferenceLine,
 } from "recharts";
-import { chartTheme } from "./chart-theme";
+import { Legend } from "@/components/charts/chart-legend";
+import { asDrawn, baseAxis, chartLegend, chartTheme, valueAxis } from "./chart-theme";
+import { dotMark } from "./marks";
+import { ruledRows } from "./ruled-grid";
 import { useChartMotion } from "./use-chart-motion";
 import type { ForecastPoint } from "@/lib/analytics/forecasting";
 
@@ -89,26 +91,38 @@ export function ForecastBandChart({
   return (
     <ResponsiveContainer width="100%" height={height}>
       <ComposedChart data={data} margin={{ top: 12, right: 24, bottom: 24, left: 12 }}>
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" />
+        <CartesianGrid {...ruledRows} />
         <XAxis
+          {...baseAxis}
           dataKey="x"
-          stroke={chartTheme.axisColor}
           label={
             xLabel
-              ? { value: xLabel, position: "insideBottom", offset: -6, fill: chartTheme.axisColor }
+              ? {
+                  value: xLabel,
+                  position: "insideBottom",
+                  offset: -6,
+                  fill: chartTheme.axisColor,
+                  fontSize: 12,
+                }
               : undefined
           }
         />
         <YAxis
-          stroke={chartTheme.axisColor}
+          {...valueAxis}
           label={
             yLabel
-              ? { value: yLabel, angle: -90, position: "insideLeft", fill: chartTheme.axisColor }
+              ? {
+                  value: yLabel,
+                  angle: -90,
+                  position: "insideLeft",
+                  fill: chartTheme.axisColor,
+                  fontSize: 12,
+                }
               : undefined
           }
         />
-        <Tooltip contentStyle={chartTheme.tooltipStyle} />
-        <Legend wrapperStyle={chartTheme.legendStyle} />
+        <Tooltip contentStyle={chartTheme.tooltipStyle} itemSorter={asDrawn} />
+        <Legend {...chartLegend} />
         {/*
          * True range areas: the dataKey returns [lower, upper] so Recharts
          * fills only between the two bounds. The previous approach painted
@@ -147,7 +161,7 @@ export function ForecastBandChart({
           dataKey="actual"
           stroke={chartTheme.colors.cyan}
           strokeWidth={2}
-          dot={{ fill: chartTheme.colors.cyan, r: 3 }}
+          dot={dotMark(chartTheme.colors.cyan)}
           name={series.label}
           connectNulls={false}
         />
@@ -166,7 +180,7 @@ export function ForecastBandChart({
             x={boundaryX}
             stroke={chartTheme.colors.amber}
             strokeDasharray="2 2"
-            label={{ value: "Now", fill: chartTheme.colors.amber, fontSize: 11 }}
+            label={{ value: "Now", fill: chartTheme.colors.amber, fontSize: 12 }}
           />
         )}
       </ComposedChart>

@@ -11,7 +11,9 @@ import {
   YAxis,
   Tooltip,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { dotMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { CausalLine, type CausalAnnotationData } from "@/components/charts/causal-annotation";
 
@@ -29,24 +31,13 @@ export function DailyMoodChart({ data, changepoints = [] }: DailyMoodChartProps)
           table, so the SVG mustn't be a tab stop. */}
       <LineChart
         data={data}
-        margin={{ top: 10, right: 16, left: 0, bottom: 0 }}
+        // Half a date to the right of the last dot, or its date is pushed left from under it.
+        margin={{ top: 10, right: 36, left: 0, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
-        <XAxis
-          dataKey="date"
-          interval="preserveStartEnd"
-          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
-        />
-        <YAxis
-          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-          axisLine={false}
-          tickLine={false}
-          domain={[1, 5]}
-          ticks={[1, 2, 3, 4, 5]}
-        />
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="date" interval="preserveStartEnd" />
+        <YAxis {...valueAxis} domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} />
         <Tooltip contentStyle={chartTheme.tooltipStyle} />
         <Line
           {...chartMotion}
@@ -54,7 +45,7 @@ export function DailyMoodChart({ data, changepoints = [] }: DailyMoodChartProps)
           dataKey="avg"
           stroke={chartTheme.colors.cyan}
           strokeWidth={2}
-          dot={{ r: 3 }}
+          dot={dotMark(chartTheme.colors.cyan)}
           name="Daily avg"
         />
         {changepoints.map((cp, i) => (

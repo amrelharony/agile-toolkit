@@ -1,7 +1,9 @@
 "use client";
 
 import { useId, useRef, type ReactNode } from "react";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToggleGroup, focusFirstOption, type ToggleOption } from "@/components/ui/toggle-group";
+import type { InkDrawing } from "@/lib/ink/types";
 import { cn } from "@/lib/utils";
 import { focusFirstInvalid } from "@/lib/utils/form";
 
@@ -15,6 +17,11 @@ export interface ScaleStep {
   name?: string;
   /** What the value means; the option's tooltip and accessible description. */
   meaning?: string;
+  /**
+   * What the value looks like, drawn over its number (lib/ink/drawings/options).
+   * Only for a scale whose steps can be pictured, and then for every step.
+   */
+  art?: InkDrawing;
 }
 
 /** A finite number from a stored field (numbers or numeric strings), else undefined. */
@@ -41,6 +48,8 @@ export function offScale(steps: readonly ScaleStep[], v: unknown): number | null
 export interface ScalePickerProps {
   /** Visible label and the radio group's name. */
   label: string;
+  /** What the scale measures, as a small drawing before its label. */
+  art?: InkDrawing;
   /**
    * The radio group's name when it needs more than the visible label, e.g.
    * "Post 2 of 5: Ship weekly" where the post's text shows above the scale.
@@ -91,6 +100,7 @@ export interface ScalePickerProps {
  */
 export function ScalePicker({
   label,
+  art,
   groupLabel,
   steps,
   value,
@@ -121,6 +131,7 @@ export function ScalePicker({
       format(s.value)
     ),
     description: s.meaning,
+    art: s.art,
   }));
   const customValue = offScale(steps, value) ?? offScale(steps, custom);
   if (customValue !== null) {
@@ -139,8 +150,9 @@ export function ScalePicker({
     >
       <div className="flex min-h-6 items-center justify-between gap-2">
         {/* The radio group carries the same name; this is the visible label. */}
-        <span className="min-w-0 text-sm text-text" aria-hidden="true">
-          {label}
+        <span className="flex min-w-0 items-center gap-2 text-sm text-text" aria-hidden="true">
+          {art && <InkArt drawing={art} still rich className="h-9 w-9 shrink-0" />}
+          <span className="min-w-0">{label}</span>
         </span>
         {onClear && value !== null && (
           <button

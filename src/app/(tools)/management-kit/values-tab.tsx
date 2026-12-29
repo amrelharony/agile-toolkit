@@ -34,8 +34,10 @@ import Link from "@/components/motion/transition-link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, FolderOpen, Gem, Pencil, Plus, Trash2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
-import { CellBoard } from "@/components/boards/cell-board";
+import { CellBoard, type BoardArt } from "@/components/boards/cell-board";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { InkArt } from "@/components/ink/ink-art";
+import { Meter } from "@/components/ink/meter";
 import { ActionRow } from "@/components/shared/action-row";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
@@ -61,6 +63,7 @@ import { cheer } from "@/lib/celebrate/cheer";
 import { getToolById } from "@/lib/constants/tools";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { MANAGEMENT_KIT_ACTIONS } from "@/lib/history/event-actions";
+import { PENNANT_ART, PILE_ART, SCRUM_RIBBON } from "@/lib/ink/drawings/options/management-kit";
 import {
   VALUES_DECK,
   VALUES_PILE_LAYOUT,
@@ -140,6 +143,19 @@ import { useSortDraft } from "./use-sort-draft";
 import { ValuesSlot } from "./values-slot";
 
 const KIT_TOOL = "management-kit";
+
+const PILE_BOARD_ART: BoardArt = {
+  lane: (l) => {
+    const heart = PILE_ART[l.id];
+    return heart && <InkArt drawing={heart} still className="h-7 w-7 shrink-0" />;
+  },
+};
+
+/** An agreed value's own pennant: the same on the shortlist, the sheet and its lines. */
+function Pennant({ set, id, className }: { set: TeamValueSet; id: string; className: string }) {
+  const drawing = PENNANT_ART[set.agreed.indexOf(id)];
+  return drawing ? <InkArt drawing={drawing} still className={className} /> : null;
+}
 const ws = () => useWorkspaceStore.getState();
 const nowIso = () => new Date().toISOString();
 
@@ -424,6 +440,7 @@ function MySort({
             label="My values"
             disabled={readOnly}
             renderCard={(c) => <ValueCardBody id={c.ref ?? c.id} custom={draft.custom} />}
+            art={PILE_BOARD_ART}
           />
         </div>
         <div className="min-w-0 space-y-2">
@@ -530,7 +547,8 @@ function ValueCardBody({
   return (
     <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1">
       {deck?.scrum && (
-        <span className="rounded-full border border-accent/40 px-1.5 py-0.5 text-xs text-text">
+        <span className="inline-flex items-center gap-1 rounded-full border border-accent/40 px-1.5 py-0.5 text-xs text-text">
+          <InkArt drawing={SCRUM_RIBBON} still className="-my-1 h-5 w-5 shrink-0" />
           Scrum value
         </span>
       )}
@@ -1029,6 +1047,7 @@ function Shortlist({ set }: { set: TeamValueSet }) {
       ? UNITS[set.source === "sorts" ? "sorts" : "hands"]
       : null;
   const what = unit?.[1] ?? null;
+  const most = ranked[0]?.score ?? 0;
   const markdown = useMemo(() => valueSetMarkdown(set), [set]);
   return (
     <div className="min-w-0 space-y-2">
@@ -1049,17 +1068,34 @@ function Shortlist({ set }: { set: TeamValueSet }) {
           ? `The shortlist by ${what}, from ${set.ballots} ${set.ballots === 1 ? "person" : "people"}.`
           : "The shortlist, before any vote."}
       </p>
-      <ol className="space-y-1 text-sm text-text" aria-label="The shortlist">
+      <ol className="space-y-1 text-sm text-text @container" aria-label="The shortlist">
         {ranked.map((x) => (
-          <li key={x.id} className="min-w-0 break-words">
-            <span className="font-medium">{valueName(x.id, set.custom)}</span>
-            {x.score !== null && unit && (
-              <span className="text-sub">
-                {" "}
-                · {x.score} {x.score === 1 ? unit[0] : unit[1]}
-              </span>
+          <li
+            key={x.id}
+            className="grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 @md:grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,1fr)]"
+          >
+            <span className="h-6 w-6">
+              <Pennant set={set} id={x.id} className="h-6 w-6" />
+            </span>
+            <span className="min-w-0 break-words">
+              <span className="font-medium">{valueName(x.id, set.custom)}</span>
+              {x.score !== null && unit && (
+                <span className="text-sub">
+                  {" "}
+                  · {x.score} {x.score === 1 ? unit[0] : unit[1]}
+                </span>
+              )}
+              {set.agreed.includes(x.id) && <span className="text-sub"> · agreed</span>}
+            </span>
+            {x.score !== null && most > 0 && (
+              <Meter
+                value={x.score}
+                max={most}
+                small
+                fill={set.agreed.length > 0 && !set.agreed.includes(x.id) ? "bg-border" : undefined}
+                className="col-start-2 @md:col-start-3"
+              />
             )}
-            {set.agreed.includes(x.id) && <span className="text-sub"> · agreed</span>}
           </li>
         ))}
       </ol>
@@ -1099,20 +1135,27 @@ function Agree({
 
   if (set.agreed.length > 0) {
     return (
-      <div className="min-w-0 space-y-2 border-t border-border pt-3">
-        <h3 className="text-sm font-semibold text-text">
-          Our values{set.agreedAt ? `, agreed on ${dayLabel(set.agreedAt)}` : ""}
-        </h3>
-        <ul className="space-y-1 text-sm text-text">
-          {set.agreed.map((id) => (
-            <li key={id} className="min-w-0 break-words">
-              <span className="font-medium">{valueName(id, set.custom)}</span>
-              {valueMeaning(id, set.custom) && (
-                <span className="text-sub">: {valueMeaning(id, set.custom)}</span>
-              )}
-            </li>
-          ))}
-        </ul>
+      <div className="min-w-0 space-y-3 border-t border-border pt-5">
+        <div className="taped ink-note min-w-0 space-y-3 p-4 pt-5 @container">
+          <h3 className="text-sm font-semibold text-text">
+            Our values{set.agreedAt ? `, agreed on ${dayLabel(set.agreedAt)}` : ""}
+          </h3>
+          <ul className="grid min-w-0 gap-x-6 gap-y-3 text-sm text-text @lg:grid-cols-2">
+            {set.agreed.map((id) => (
+              <li key={id} className="flex min-w-0 items-center gap-3">
+                <Pennant set={set} id={id} className="h-14 w-14 shrink-0" />
+                <span className="min-w-0 break-words">
+                  <span className="font-display text-lg font-bold leading-tight">
+                    {valueName(id, set.custom)}
+                  </span>
+                  {valueMeaning(id, set.custom) && (
+                    <span className="text-sub">: {valueMeaning(id, set.custom)}</span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
         <Button
           type="button"
           variant="outline"
@@ -1348,11 +1391,14 @@ function Lines({
           const name = valueName(valueId, set.custom);
           return (
             <div key={valueId} className="min-w-0 space-y-1">
-              <p className="text-sm font-medium text-text">{name}</p>
+              <p className="flex min-w-0 items-center gap-2 text-sm font-medium text-text">
+                <Pennant set={set} id={valueId} className="h-7 w-7 shrink-0" />
+                <span className="min-w-0 break-words">{name}</span>
+              </p>
               {own.length === 0 ? (
-                <p className="text-xs text-sub">No lines yet.</p>
+                <p className="pl-9 text-xs text-sub">No lines yet.</p>
               ) : (
-                <ul className="space-y-2" aria-label={`What ${name} looks like`}>
+                <ul className="min-w-0 sm:pl-9" aria-label={`What ${name} looks like`}>
                   {own.map((l) => {
                     const reason = lineSendProblem(set, l);
                     const showReason = reason !== null && (!example || firstExample);
@@ -1372,7 +1418,8 @@ function Lines({
                     ) : (
                       <li
                         key={l.id}
-                        className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border bg-surface p-2"
+                        // A line on ruled paper.
+                        className="flex min-w-0 flex-wrap items-center gap-2 border-b border-accent2/60 py-1.5"
                       >
                         <p className="min-w-0 flex-1 basis-48 break-words text-sm text-text">
                           {l.text}

@@ -1,13 +1,15 @@
 "use client";
 
-import { Trash2, User, Users } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
-import { BlurInput } from "@/components/shared/blur-fields";
+import { BlurTextarea } from "@/components/shared/blur-fields";
 import { EditableName } from "@/components/shared/editable-name";
+import { SlideX } from "@/components/shared/slide-x";
 import type { RaciActivity, RaciLetter, RaciMatrix, RaciRole } from "@/lib/stores/workspace-types";
 import { RACI_DESCRIPTION_MAX, cellOf } from "@/lib/raci/model";
 import { cn } from "@/lib/utils";
 import { CellChips } from "./cell-chips";
+import { RoleFace } from "./raci-art";
 
 export interface MatrixHandlers {
   onCell: (activity: RaciActivity, role: RaciRole, letters: RaciLetter[]) => void;
@@ -32,25 +34,38 @@ interface MatrixProps extends MatrixHandlers {
  * line set the whole column's width and pushed the letters off the table, and
  * an Arabic one lost its first words on a phone.
  */
-const NAME_CLASS = "min-w-0 flex-1 whitespace-normal [overflow-wrap:anywhere]";
+const NAME_CLASS =
+  "min-w-0 flex-1 whitespace-normal [overflow-wrap:anywhere] print:[overflow-wrap:break-word]";
 
-/** "Person · on the team", "Group role", or a person who has left the roster. */
-function RoleKind({ role, onTeam }: { role: RaciRole; onTeam: (memberId: string) => boolean }) {
-  if (!role.memberId) {
-    return (
-      <span className="inline-flex items-center gap-1 text-xs text-sub">
-        <Users className="h-3.5 w-3.5" aria-hidden="true" />
-        Group role
-      </span>
-    );
-  }
-  const here = onTeam(role.memberId);
+/** Whether a column is a person, one who has left the roster, or a group. */
+const kindOf = (role: RaciRole, onTeam: (memberId: string) => boolean) =>
+  !role.memberId ? "group" : onTeam(role.memberId) ? "person" : "left";
+
+/** Their face, with "On the team", "Group role", or that they have left the roster. */
+function RoleKind({
+  role,
+  onTeam,
+  className,
+}: {
+  role: RaciRole;
+  onTeam: (memberId: string) => boolean;
+  className?: string;
+}) {
+  const kind = kindOf(role, onTeam);
   return (
     <span
-      className={cn("inline-flex items-center gap-1 text-xs", here ? "text-sub" : "text-warning")}
+      className={cn(
+        "flex items-center gap-2 text-xs print:flex-col print:items-start print:gap-1",
+        kind === "left" ? "text-warning" : "text-sub",
+        className
+      )}
     >
-      <User className="h-3.5 w-3.5" aria-hidden="true" />
-      {here ? "On the team" : "No longer on the team"}
+      <RoleFace name={role.name} kind={kind} />
+      {kind === "group"
+        ? "Group role"
+        : kind === "person"
+          ? "On the team"
+          : "No longer on the team"}
     </span>
   );
 }
@@ -93,19 +108,20 @@ export function RaciMatrixView({ doc, flagged, onTeam, ...h }: MatrixProps) {
                   onClick={() => h.onRemoveActivity(a)}
                 />
               </div>
-              <BlurInput
+              <BlurTextarea
+                oneLine
                 value={a.description ?? ""}
                 onCommit={(d) => h.onDescribeActivity(a, d)}
                 placeholder="Description (optional)"
                 maxLength={RACI_DESCRIPTION_MAX}
-                className="h-8 text-xs"
+                className="text-xs"
                 aria-label={`Description of activity ${a.name}`}
               />
               <ul className="space-y-1.5" aria-label={`Roles for ${a.name}`}>
                 {roles.map((r) => (
                   <li
                     key={r.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-2 py-1.5"
+                    className="flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md border border-border bg-card py-1.5 pl-2 pr-1"
                   >
                     <span className="min-w-0 break-words text-xs font-medium text-text">
                       {r.name}
@@ -114,6 +130,8 @@ export function RaciMatrixView({ doc, flagged, onTeam, ...h }: MatrixProps) {
                       letters={cellOf(doc, a.id, r.id)}
                       label={`${a.name}, ${r.name}`}
                       onChange={(l) => h.onCell(a, r, l)}
+                      // At the right under a long name too, so the letters stay in columns.
+                      className="ml-auto gap-0.5"
                     />
                   </li>
                 ))}
@@ -146,12 +164,13 @@ export function RaciMatrixView({ doc, flagged, onTeam, ...h }: MatrixProps) {
                     />
                   </div>
                   <RoleKind role={r} onTeam={onTeam} />
-                  <BlurInput
+                  <BlurTextarea
+                    oneLine
                     value={r.description ?? ""}
                     onCommit={(d) => h.onDescribeRole(r, d)}
                     placeholder="Description (optional)"
                     maxLength={RACI_DESCRIPTION_MAX}
-                    className="h-8 text-xs"
+                    className="text-xs"
                     aria-label={`Description of role ${r.name}`}
                   />
                 </li>
@@ -162,13 +181,16 @@ export function RaciMatrixView({ doc, flagged, onTeam, ...h }: MatrixProps) {
       </div>
 
       {/* ── md and up: the table, scrolling inside its own box ─────── */}
-      <div className="table-wrap-responsive relative hidden md:block">
-        <table className="w-full min-w-[40rem] border-collapse" aria-label="RACI matrix">
-          <thead>
+      <SlideX className="relative hidden md:block">
+        <table
+          className="w-full min-w-[40rem] border-collapse border-[1.75px] border-text"
+          aria-label="RACI matrix"
+        >
+          <thead className="border-b-2 border-text">
             <tr>
               <th
                 scope="col"
-                className="min-w-[11rem] border border-border bg-surface-deep p-2 text-left text-xs font-medium uppercase tracking-wider text-sub"
+                className="min-w-[13rem] border border-border bg-surface-deep p-2 text-left text-xs font-medium uppercase tracking-wider text-sub"
               >
                 Activity / Role
               </th>
@@ -176,33 +198,37 @@ export function RaciMatrixView({ doc, flagged, onTeam, ...h }: MatrixProps) {
                 <th
                   key={r.id}
                   scope="col"
-                  className="min-w-[9.5rem] border border-border bg-surface-deep p-2 text-left align-top"
+                  className="min-w-[9.5rem] border border-border bg-surface-deep p-2 text-left align-top print:min-w-0 print:p-1.5"
                 >
-                  <div className="flex items-center gap-1">
-                    <EditableName
-                      value={r.name}
-                      onChange={(name) => h.onRenameRole(r, name)}
-                      className={cn(NAME_CLASS, "font-bold text-text")}
-                      ariaLabel={`Rename role ${r.name}`}
-                    />
-                    <IconButton
-                      label={`Delete role ${r.name}`}
-                      icon={<Trash2 className="h-3.5 w-3.5" />}
-                      className="h-7 w-7 shrink-0 text-sub hover:text-danger"
-                      data-raci-delete="role"
-                      data-raci-id={r.id}
-                      onClick={() => h.onRemoveRole(r)}
+                  {/* Seen from the top: face, name, description. Read out, the name comes first. */}
+                  <div className="flex flex-col">
+                    <div className="flex items-center gap-1">
+                      <EditableName
+                        value={r.name}
+                        onChange={(name) => h.onRenameRole(r, name)}
+                        className={cn(NAME_CLASS, "font-bold text-text")}
+                        ariaLabel={`Rename role ${r.name}`}
+                      />
+                      <IconButton
+                        label={`Delete role ${r.name}`}
+                        icon={<Trash2 className="h-3.5 w-3.5" />}
+                        className="h-7 w-7 shrink-0 text-sub hover:text-danger"
+                        data-raci-delete="role"
+                        data-raci-id={r.id}
+                        onClick={() => h.onRemoveRole(r)}
+                      />
+                    </div>
+                    <RoleKind role={r} onTeam={onTeam} className="-order-1 mb-1" />
+                    <BlurTextarea
+                      oneLine
+                      value={r.description ?? ""}
+                      onCommit={(d) => h.onDescribeRole(r, d)}
+                      placeholder="Description (optional)"
+                      maxLength={RACI_DESCRIPTION_MAX}
+                      className="mt-1 text-xs font-normal"
+                      aria-label={`Description of role ${r.name}`}
                     />
                   </div>
-                  <RoleKind role={r} onTeam={onTeam} />
-                  <BlurInput
-                    value={r.description ?? ""}
-                    onCommit={(d) => h.onDescribeRole(r, d)}
-                    placeholder="Description (optional)"
-                    maxLength={RACI_DESCRIPTION_MAX}
-                    className="mt-1 h-7 text-xs font-normal"
-                    aria-label={`Description of role ${r.name}`}
-                  />
                 </th>
               ))}
             </tr>
@@ -233,12 +259,13 @@ export function RaciMatrixView({ doc, flagged, onTeam, ...h }: MatrixProps) {
                       onClick={() => h.onRemoveActivity(a)}
                     />
                   </div>
-                  <BlurInput
+                  <BlurTextarea
+                    oneLine
                     value={a.description ?? ""}
                     onCommit={(d) => h.onDescribeActivity(a, d)}
                     placeholder="Description (optional)"
                     maxLength={RACI_DESCRIPTION_MAX}
-                    className="mt-1 h-7 text-xs"
+                    className="mt-1 text-xs print:w-32"
                     aria-label={`Description of activity ${a.name}`}
                   />
                 </th>
@@ -261,7 +288,7 @@ export function RaciMatrixView({ doc, flagged, onTeam, ...h }: MatrixProps) {
             ))}
           </tbody>
         </table>
-      </div>
+      </SlideX>
     </>
   );
 }

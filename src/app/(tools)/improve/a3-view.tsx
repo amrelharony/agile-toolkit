@@ -13,17 +13,7 @@
  */
 
 import { useId, useRef } from "react";
-import {
-  CircleAlert,
-  ClipboardCheck,
-  Crosshair,
-  Flag,
-  HelpCircle,
-  ListChecks,
-  MapPin,
-  Search,
-  Wrench,
-} from "lucide-react";
+import { CircleAlert, ListChecks } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { BlurTextarea } from "@/components/shared/blur-fields";
@@ -31,6 +21,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { countermeasureTask } from "@/lib/ai/tasks/root-cause.lite";
 import { a3CountermeasureInput } from "@/lib/improve/ai-input";
 import { STEP_REFUSAL_TEXT, a3Gaps, type StepDone } from "@/lib/improve/model";
+import { A3_PLACES } from "@/lib/ink/drawings/options/improve";
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import {
   TOOL_LIST_MAX,
@@ -39,6 +30,7 @@ import {
   type RootCauseAnalysis,
 } from "@/lib/stores/workspace-types";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { A3Sheet } from "./a3-sheet";
 import { AnalysisLink } from "./analysis-link";
 import { ConditionFields, FieldLabel, ItemStatusSelect } from "./fields";
 import { Readings } from "./readings";
@@ -125,7 +117,9 @@ export function A3View({
 
   return (
     <div className="space-y-4">
-      <SectionCard title="1. Why it matters" icon={HelpCircle}>
+      <A3Sheet item={item} analysis={linked} done={done} />
+
+      <SectionCard title="1. Why it matters" art={A3_PLACES[0]}>
         <FieldLabel htmlFor={`${ids}-why`}>Why this matters now, and to whom</FieldLabel>
         <BlurTextarea
           id={`${ids}-why`}
@@ -137,7 +131,7 @@ export function A3View({
         />
       </SectionCard>
 
-      <SectionCard title="2. Where we are" icon={MapPin}>
+      <SectionCard title="2. Where we are" art={A3_PLACES[1]}>
         <ConditionFields
           condition={item.current}
           wordsLabel="Where things stand today"
@@ -147,7 +141,7 @@ export function A3View({
         />
       </SectionCard>
 
-      <SectionCard title="3. Where we want to be" icon={Crosshair}>
+      <SectionCard title="3. Where we want to be" art={A3_PLACES[2]}>
         <ConditionFields
           condition={item.target}
           wordsLabel="Where you want things to be"
@@ -157,7 +151,7 @@ export function A3View({
         />
       </SectionCard>
 
-      <SectionCard title="4. Why it happens" icon={Search}>
+      <SectionCard title="4. Why it happens" art={A3_PLACES[3]}>
         <div className="space-y-3">
           <div>
             <FieldLabel htmlFor={`${ids}-cause`}>The cause, in a sentence or two</FieldLabel>
@@ -174,7 +168,7 @@ export function A3View({
         </div>
       </SectionCard>
 
-      <SectionCard title="5. What we'll change" icon={Wrench}>
+      <SectionCard title="5. What we'll change" art={A3_PLACES[4]}>
         <StepList
           item={item}
           done={done}
@@ -188,7 +182,7 @@ export function A3View({
         />
       </SectionCard>
 
-      <SectionCard title="6. Did it work?" icon={ClipboardCheck}>
+      <SectionCard title="6. Did it work?" art={A3_PLACES[5]}>
         <div className="space-y-4">
           <Readings item={item} actions={actions} />
           <div>
@@ -205,7 +199,7 @@ export function A3View({
         </div>
       </SectionCard>
 
-      <SectionCard title="7. What's next" icon={Flag}>
+      <SectionCard title="7. What's next" art={A3_PLACES[6]}>
         <div className="space-y-3">
           <div>
             <FieldLabel htmlFor={`${ids}-next`}>What happens next</FieldLabel>

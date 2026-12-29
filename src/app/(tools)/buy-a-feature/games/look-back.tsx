@@ -16,6 +16,9 @@ import { useId, useRef, useState } from "react";
 import { MessageSquareQuote, Pencil, Plus, Tags, Trash2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { notePaper } from "@/components/boards/board-art";
+import { MERGED_ROOM, MergedEdges } from "@/components/collab/wall-room/wall-art";
+import { PaperClip } from "@/components/ink/paper-clip";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { IconButton } from "@/components/ui/icon-button";
@@ -59,8 +62,12 @@ import {
   type ProductGameItem,
 } from "@/lib/stores/workspace-types";
 import { lookBackClusterInput } from "./look-back-ai";
+import { FutureStamp } from "./box-art";
 import { TextForm } from "./text-form";
 import { short, writeWithUndo, type GameHandle } from "./handle";
+import { cn } from "@/lib/utils";
+
+const PAPER = notePaper(undefined);
 
 /** The source tool, written as a constant so the hand-off scan finds every send. */
 const BAF_TOOL = "buy-a-feature";
@@ -310,17 +317,26 @@ export function LookBack({ handle }: { handle: GameHandle }) {
 
   return (
     <div className="space-y-4">
-      <section aria-labelledby={`${game.id}-question`} className="min-w-0 space-y-2">
-        <h3
-          id={`${game.id}-question`}
-          className="flex items-center gap-1.5 text-sm font-semibold text-text"
-        >
-          <MessageSquareQuote className="h-4 w-4 text-accent" aria-hidden="true" />
-          The question
-        </h3>
-        {game.date && (
-          <p className="text-sm text-sub">Looking back from {dayInWords(game.date)}.</p>
-        )}
+      {/* A postcard from that day: its stamp and postmark carry the date. */}
+      <section
+        aria-labelledby={`${game.id}-question`}
+        className="ink-box min-w-0 space-y-2 p-3 md:p-4"
+      >
+        <div className="flex min-w-0 items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <h3
+              id={`${game.id}-question`}
+              className="flex items-center gap-1.5 text-sm font-semibold text-text"
+            >
+              <MessageSquareQuote className="h-4 w-4 text-accent" aria-hidden="true" />
+              The question
+            </h3>
+            {game.date && (
+              <p className="text-sm text-sub">Looking back from {dayInWords(game.date)}.</p>
+            )}
+          </div>
+          <FutureStamp date={game.date} />
+        </div>
         <label htmlFor={questionId} className="sr-only">
           Question
         </label>
@@ -450,12 +466,16 @@ export function LookBack({ handle }: { handle: GameHandle }) {
             them.
           </p>
         ) : (
-          <ul className="space-y-3">
+          // A theme is a clipped bundle: a sheet's edge for each answer under the first,
+          // and room under those for the next bundle's clip.
+          <ul className="grid gap-5 pt-3">
             {themes.map((t, i) => (
               <li
                 key={t.id}
-                className="min-w-0 space-y-1 rounded-md border border-border bg-card p-2"
+                className={cn("ink-note relative min-w-0 space-y-1 p-3", MERGED_ROOM)}
+                style={PAPER}
               >
+                <PaperClip className="-top-3.5 right-4" />
                 {renaming === t.id ? (
                   <TextForm
                     label={`Rename ${t.name}`}
@@ -519,13 +539,14 @@ export function LookBack({ handle }: { handle: GameHandle }) {
                     </span>
                   </div>
                 )}
-                <ul className="space-y-0.5 border-l-2 border-border pl-2 text-xs text-sub">
+                <ul className="space-y-0.5 border-l-2 border-sub pl-2 text-xs text-sub">
                   {t.answerIds.map((id) => (
                     <li key={id} className="break-words">
                       {byId.get(id)?.text}
                     </li>
                   ))}
                 </ul>
+                <MergedEdges count={t.answerIds.length - 1} />
               </li>
             ))}
           </ul>

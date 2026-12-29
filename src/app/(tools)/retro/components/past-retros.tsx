@@ -15,12 +15,16 @@
 
 import { useState } from "react";
 import { ChevronDown, Trash2 } from "lucide-react";
+import { CalendarLeaf, leafOf } from "@/components/ink/calendar-leaf";
+import { InkArt } from "@/components/ink/ink-art";
+import { formatPicture } from "@/components/retro/retro-formats/format-art";
 import { placeOnEmptiedPage } from "@/components/tool-frame/after-clear-example";
 import { Button } from "@/components/ui/button";
 import { isOverallRetro } from "@/lib/retro/overall-format";
 import type { RetroBoard } from "@/lib/stores/workspace-types";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { retroActionItems } from "../archive";
+import { ActionFlag } from "./retro-art";
 
 /** Past retros listed before "Show all": a quarter of two-week sprints, and a few more. */
 export const PAST_RETROS_SHOWN = 8;
@@ -35,6 +39,27 @@ function formatRetroDate(iso: string | undefined): string {
         year: "numeric",
       })
     : "Unknown date";
+}
+
+/** The day a retro was closed, torn off the calendar; a blank leaf when nobody knows it. */
+function RetroLeaf({ date }: { date: string | undefined }) {
+  if (date && leafOf(date)) return <CalendarLeaf date={date} />;
+  return (
+    <svg
+      viewBox="0 0 48 56"
+      className="h-14 w-12 shrink-0"
+      aria-hidden="true"
+      focusable="false"
+      data-leaf="blank"
+    >
+      <path
+        className="ink-rule ink-tone-sub"
+        d="M3 8Q3 4.4 6.4 4.4L42 4Q45.4 4.4 45.4 7.6L45.2 51.4L3.2 51.6Z"
+        strokeWidth={1.6}
+        strokeDasharray="4 3.6"
+      />
+    </svg>
+  );
 }
 
 export function PastRetros({
@@ -57,29 +82,48 @@ export function PastRetros({
       <h2 id="past-retros-heading" className="text-lg font-display font-bold text-text">
         Past retros
       </h2>
-      <ul id="past-retros-list" className="space-y-2">
+      <ul id="past-retros-list" className="space-y-3">
         {shown.map((retro, i) => {
           const actions = retroActionItems(retro);
           const date = formatRetroDate(retro.archivedAt);
           const sprint = retro.sprintId ? sprintNames?.get(retro.sprintId) : undefined;
           return (
-            <li key={retro.id}>
-              <details open={i === 0} className="group rounded-lg border border-border bg-card">
+            <li key={retro.id} className="relative flex items-start gap-3">
+              {i < shown.length - 1 && (
+                // On to the retro before it, whatever is open between the two.
+                <span
+                  className="absolute -bottom-3 left-6 top-14 border-l-[1.5px] border-text"
+                  aria-hidden="true"
+                />
+              )}
+              <RetroLeaf date={retro.archivedAt} />
+              <details
+                open={i === 0}
+                className="group min-w-0 flex-1 rounded-lg border border-border bg-card"
+              >
                 {/* A deleted retro's focus goes to the next one's line (its Delete is folded away). */}
                 <summary
                   data-remove-row=""
-                  className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden"
+                  className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-1.5 text-sm [&::-webkit-details-marker]:hidden"
                 >
-                  <span className="font-medium text-text">{date}</span>
-                  {isOverallRetro(retro) && (
-                    <span className="shrink-0 rounded-md border border-border bg-cardH px-1.5 py-0.5 text-xs font-semibold text-sub">
-                      Overall
+                  <InkArt
+                    drawing={formatPicture(retro.format)}
+                    still
+                    className="hidden h-11 w-11 shrink-0 sm:block"
+                  />
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="font-medium text-text">{date}</span>
+                    {isOverallRetro(retro) && (
+                      <span className="shrink-0 rounded-md border border-border bg-cardH px-1.5 py-0.5 text-xs font-semibold text-sub">
+                        Overall
+                      </span>
+                    )}
+                    <span className="min-w-0 text-sub">
+                      {sprint ? `· ${sprint} ` : ""}· {retro.format.name} · {retro.cards.length}{" "}
+                      card
+                      {retro.cards.length !== 1 ? "s" : ""} · {actions.length} action
+                      {actions.length !== 1 ? "s" : ""}
                     </span>
-                  )}
-                  <span className="min-w-0 text-sub">
-                    {sprint ? `· ${sprint} ` : ""}· {retro.format.name} · {retro.cards.length} card
-                    {retro.cards.length !== 1 ? "s" : ""} · {actions.length} action
-                    {actions.length !== 1 ? "s" : ""}
                   </span>
                   <ChevronDown
                     className="ml-auto h-4 w-4 shrink-0 text-sub transition-transform group-open:rotate-180"
@@ -92,11 +136,14 @@ export function PastRetros({
                       <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-sub">
                         {i === 0 ? "Actions to check in on" : "Actions"}
                       </h3>
-                      <ul className="list-disc space-y-1 pl-5 text-text">
+                      <ul className="space-y-1 text-text">
                         {actions.map((a) => (
-                          <li key={a.id}>
-                            {a.text}
-                            {a.assignee && <span className="text-sub"> — {a.assignee}</span>}
+                          <li key={a.id} className="flex items-start gap-2">
+                            <ActionFlag on />
+                            <span className="min-w-0 break-words">
+                              {a.text}
+                              {a.assignee && <span className="text-sub"> — {a.assignee}</span>}
+                            </span>
                           </li>
                         ))}
                       </ul>

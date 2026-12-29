@@ -11,7 +11,7 @@ import dynamic from "next/dynamic";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { part } from "@/components/shared/page-part";
-import { histogramText, PERCENTILE_MARKERS, type QuotedPercentiles } from "../chart-text";
+import { histogramText, markersByBucket, type QuotedPercentiles } from "../chart-text";
 import type { HistogramDatum } from "../types";
 
 // Recharts loads with the chart, not the page. The placeholder keeps the
@@ -39,14 +39,19 @@ export function HistogramTab({
       </ChartFigure>
       <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-sub">
         {/* The chart's own marker colours, so each swatch matches its line. */}
-        {PERCENTILE_MARKERS.map((m) => (
-          <span key={m.key} className="flex items-center gap-1.5">
+        {markersByBucket(stats).map(({ bucket, marks }) => (
+          <span key={bucket} className="flex flex-wrap items-center gap-1.5">
             <span
               className="w-5 border-t-2 border-dashed"
-              style={{ borderColor: m.color }}
+              style={{ borderColor: marks[marks.length - 1].color }}
               aria-hidden="true"
             />
-            {m.label} ({stats[m.key]}d)
+            {marks.map((m, i) => (
+              <span key={m.key}>
+                {i > 0 && <span aria-hidden="true">/ </span>}
+                {m.label} ({stats[m.key]}d)
+              </span>
+            ))}
           </span>
         ))}
       </div>

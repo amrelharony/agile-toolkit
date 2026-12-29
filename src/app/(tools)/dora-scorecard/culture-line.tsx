@@ -17,8 +17,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "@/components/motion/transition-link";
+import { InkArt } from "@/components/ink/ink-art";
 import { SectionCard } from "@/components/shared/section-card";
 import { TOUCH_LINK } from "@/components/ui/touch-target";
+import { AI_HELP, CULTURE } from "@/lib/ink/drawings/options/dora-scorecard";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { isExampleId } from "@/lib/utils/example-id";
 
@@ -46,6 +48,11 @@ export function hasDoraRounds(raw: unknown): boolean {
       !isExampleId(r.id)
   );
 }
+
+/** Whether a line's round is the Culture check; else it is AI capabilities. */
+const isCulture = (raw: unknown, roundId: string): boolean =>
+  Array.isArray(raw) &&
+  raw.some((r) => isRecord(r) && r.id === roundId && r.instrumentId === "westrum");
 
 interface Line {
   roundId: string;
@@ -80,7 +87,15 @@ export function CultureLine() {
     <SectionCard title="Culture and AI capabilities" titleSize="lg" className="mt-6">
       <ul className="min-w-0 space-y-2" aria-label="From Team Assessments">
         {lines.map((l) => (
-          <li key={l.roundId} className="min-w-0 break-words text-sm">
+          <li
+            key={l.roundId}
+            className="flex min-w-0 items-center gap-3 break-words text-sm [&>a]:min-w-0"
+          >
+            <InkArt
+              drawing={isCulture(raw, l.roundId) ? CULTURE : AI_HELP}
+              still
+              className="h-10 w-10 shrink-0"
+            />
             <Link
               href={`/team-assessments?round=${encodeURIComponent(l.roundId)}`}
               className={`text-text underline underline-offset-2 hover:text-accent ${TOUCH_LINK}`}

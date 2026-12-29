@@ -14,6 +14,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ClipboardCheck, ListChecks, Trash2 } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { InkTick } from "@/components/ink/ink-tick";
+import { Meter } from "@/components/ink/meter";
 import { AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -43,9 +45,11 @@ import {
   type SmAuditAnswer,
 } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
+import { cn } from "@/lib/utils";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { DayField } from "../health-check/day-field";
+import { AnswerBox } from "./answer-box";
 import { SELECT_CLASS } from "./fields";
 import { SmGrowthSavedLine } from "./saved-line";
 import { SM_TOAST_IDS, fits, patchAudit, storedAudit, ws } from "./writes";
@@ -58,7 +62,17 @@ export const AUDIT_SEND_LABELS = {
   "retro-topic": "Talk about it at the retro",
 } as const;
 
-const ANSWER_OPTIONS = SM_AUDIT_ANSWERS.map((a) => ({ value: a, label: SM_ANSWER_LABELS[a] }));
+/** The four answers, each with its box: only the chosen one is inked in, so no other looks ticked. */
+const answerOptions = (chosen: SmAuditAnswer | undefined) =>
+  SM_AUDIT_ANSWERS.map((a) => ({
+    value: a,
+    label: (
+      <span className="inline-flex items-center gap-1 sm:gap-1.5">
+        <AnswerBox answer={a} pale={a !== chosen} />
+        {SM_ANSWER_LABELS[a]}
+      </span>
+    ),
+  }));
 
 export interface AuditTabProps {
   content: SmAuditContent | null;
@@ -274,6 +288,7 @@ function AuditResults({
   const scored = auditScore(audit, content);
   const example = isExampleId(audit.id);
   const sectionLabel = (id: string) => content.sections.find((s) => s.id === id)?.label ?? "";
+  const lowest = lowestSections(scored.sections);
 
   const lineLinks = (itemId: string) =>
     storedAudit(audit.id)?.lines.find((l) => l.itemId === itemId)?.sentTo;
@@ -315,15 +330,24 @@ function AuditResults({
         {scored.sections.map((s) => (
           <li key={s.id} className="min-w-0 space-y-1">
             <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
-              <span className="min-w-0 text-sm text-text">{s.label}</span>
+              <span
+                className={cn(
+                  "min-w-0 text-sm text-text",
+                  lowest.includes(s.id) && "font-semibold"
+                )}
+              >
+                {s.label}
+              </span>
               <span className="text-xs text-sub">
                 {sectionScoreText(s)}
                 {s.notSure > 0 && s.pct !== null ? `, ${s.notSure} not sure` : ""}
               </span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
-              <div className="h-full rounded-full bg-accent" style={{ width: `${s.pct ?? 0}%` }} />
-            </div>
+            <Meter
+              value={s.pct ?? 0}
+              flag={lowest.includes(s.id) ? (s.pct ?? 0) : undefined}
+              flagColor="var(--warning)"
+            />
           </li>
         ))}
       </ul>
@@ -343,12 +367,15 @@ function AuditResults({
                 key={item.id}
                 className="flex min-w-0 flex-wrap items-start justify-between gap-2 rounded-lg border border-border bg-card p-3"
               >
-                <div className="min-w-0 flex-1 basis-56 space-y-1">
-                  <p className="break-words text-sm text-text">
-                    <span className="font-medium">{SM_ANSWER_LABELS[line.answer]}:</span>{" "}
-                    {item.text}
-                  </p>
-                  <LineLinks item={item} section={sectionLabel(item.section)} />
+                <div className="flex min-w-0 flex-1 basis-56 gap-2">
+                  <AnswerBox answer={line.answer} />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="break-words text-sm text-text">
+                      <span className="font-medium">{SM_ANSWER_LABELS[line.answer]}:</span>{" "}
+                      {item.text}
+                    </p>
+                    <LineLinks item={item} section={sectionLabel(item.section)} />
+                  </div>
                 </div>
                 <SendToMenu
                   routes={["retro-action", "retro-topic"]}
@@ -378,10 +405,11 @@ function AuditResults({
       {scored.unsure.length > 0 && (
         <section aria-label="Not sure" className="min-w-0 space-y-2">
           <h3 className="text-sm font-semibold text-text">Not sure</h3>
-          <ul className="min-w-0 list-disc space-y-1 pl-5 text-sm text-text">
+          <ul className="min-w-0 space-y-1.5 text-sm text-text">
             {scored.unsure.map(({ item }) => (
-              <li key={item.id} className="break-words">
-                {item.text}
+              <li key={item.id} className="flex min-w-0 gap-2">
+                <AnswerBox answer="not-sure" />
+                <span className="min-w-0 break-words">{item.text}</span>
               </li>
             ))}
           </ul>
@@ -400,6 +428,14 @@ function AuditResults({
       </Button>
     </div>
   );
+}
+
+/** The sections with the lowest score, or none where all of them score the same. */
+export function lowestSections(sections: readonly { id: string; pct: number | null }[]): string[] {
+  const scores = sections.flatMap((s) => (s.pct === null ? [] : [s.pct]));
+  const low = Math.min(...scores);
+  if (scores.length === 0 || low === Math.max(...scores)) return [];
+  return sections.filter((s) => s.pct === low).map((s) => s.id);
 }
 
 /** A line's tool and its part of the Scrum Guide, as plain links. */
@@ -513,7 +549,12 @@ function AuditForm({
       )}
       {content.sections.map((section) => (
         <fieldset key={section.id} className="min-w-0 space-y-3">
-          <legend className="text-sm font-semibold text-text">{section.label}</legend>
+          <legend className="text-sm font-semibold text-text">
+            {section.label}
+            {content.items.every((i) => i.section !== section.id || answers[i.id]) && (
+              <InkTick still className="ml-1.5 inline-block h-4 w-4 align-text-bottom" />
+            )}
+          </legend>
           {content.items
             .filter((i) => i.section === section.id)
             .map((item) => {
@@ -533,14 +574,15 @@ function AuditForm({
                   </p>
                   <ToggleGroup
                     label={item.text}
-                    options={ANSWER_OPTIONS}
+                    options={answerOptions(answers[item.id])}
                     value={answers[item.id] ?? null}
                     onValueChange={(v) => {
                       setAnswers((a) => ({ ...a, [item.id]: v }));
                       // Its count was of the last press: each line without an answer still says so.
                       setError(null);
                     }}
-                    className="min-w-0"
+                    // On a phone the four still stand in one row beside their boxes.
+                    className="min-w-0 max-sm:[&>*]:px-1.5"
                   />
                   {missing && <p className="text-xs text-danger">No answer yet.</p>}
                 </div>
@@ -548,9 +590,12 @@ function AuditForm({
             })}
         </fieldset>
       ))}
-      <p className="text-xs text-sub">
-        {answered} of {total} answered.
-      </p>
+      <div className="flex min-w-0 items-center gap-3">
+        <p className="shrink-0 text-xs text-sub">
+          {answered} of {total} answered.
+        </p>
+        <Meter value={answered} max={total} small className="min-w-0 max-w-56 flex-1" />
+      </div>
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}

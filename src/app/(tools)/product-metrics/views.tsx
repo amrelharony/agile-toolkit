@@ -10,6 +10,9 @@ import Link from "@/components/motion/transition-link";
 import { Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { InkArt } from "@/components/ink/ink-art";
+import { Meter } from "@/components/ink/meter";
+import { TrendArrow } from "@/components/ink/trend-arrow";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { ChartFigure } from "@/components/shared/chart-card";
 import {
@@ -18,6 +21,10 @@ import {
   type ProductMetric,
 } from "@/lib/stores/workspace-types";
 import { formatMetric } from "@/lib/hypotheses/model";
+import { draftHead, nib } from "@/lib/ink/draft";
+import { HEART_ART, NORTH_STAR } from "@/lib/ink/drawings/options/product-metrics";
+import type { InkDrawing } from "@/lib/ink/types";
+import { unpainted } from "@/lib/ink/unpainted";
 import { AMR_NORTH_STAR } from "@/lib/mascot/pictures/north-star";
 import { testFixHref } from "@/lib/product-metrics/next-steps";
 import {
@@ -47,29 +54,58 @@ import {
   type HeartFeature,
 } from "@/lib/product-metrics/model";
 import { cn } from "@/lib/utils";
+import { FunnelPiece, funnelBands } from "./funnel-picture";
+import styles from "./north-star.module.css";
 
-/** A tiny line of the readings; the text beside it says the trend. */
+/**
+ * A tiny line of the readings, with a dot on the latest one and, when it lies among
+ * them, the target's level dotted across; the text beside it says the trend.
+ */
 export function Sparkline({ metric, className }: { metric: ProductMetric; className?: string }) {
   const values = sortedReadings(metric).map((r) => r.value);
   if (values.length < 2) return null;
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = max - min || 1;
-  const points = values
-    .map((v, i) => `${(i / (values.length - 1)) * 100},${28 - ((v - min) / span) * 24}`)
-    .join(" ");
+  const x = (i: number) => (i / (values.length - 1)) * 100;
+  const y = (v: number) => 26 - ((v - min) / span) * 22;
+  const points = values.map((v, i) => `${x(i)},${y(v)}`).join(" ");
+  const { target } = metric;
   return (
     <svg
       viewBox="0 0 100 30"
       preserveAspectRatio="none"
-      className={cn("h-6 w-20 shrink-0", className)}
+      className={cn("h-6 w-20 shrink-0 overflow-visible", className)}
       aria-hidden="true"
     >
+      <path
+        className="ink-rule ink-tone-sub"
+        d="M0 29.4C30 29 66 29.8 100 29.3"
+        strokeWidth={1}
+        vectorEffect="non-scaling-stroke"
+      />
+      {target !== undefined && target >= min && target <= max && (
+        <path
+          className="ink-rule ink-tone-sub"
+          d={`M0 ${y(target)}H100`}
+          strokeWidth={1.5}
+          strokeDasharray="0.5 4"
+          vectorEffect="non-scaling-stroke"
+        />
+      )}
       <polyline
         points={points}
         fill="none"
         stroke="var(--accent)"
         strokeWidth={2}
+        vectorEffect="non-scaling-stroke"
+      />
+      {/* A line of no length: its round ends make a dot the stretched box can't squash. */}
+      <path
+        d={`M100 ${y(values[values.length - 1])}h0.01`}
+        stroke="var(--accent)"
+        strokeWidth={7}
+        strokeLinecap="round"
         vectorEffect="non-scaling-stroke"
       />
     </svg>
@@ -80,17 +116,27 @@ export function Sparkline({ metric, className }: { metric: ProductMetric; classN
  * Progress as a bar with its words, and where it is measured from ("from
  * 42 teams (the first reading)"); "not measured" has no bar.
  */
-export function ProgressLine({ metric }: { metric: ProductMetric }) {
+export function ProgressLine({
+  metric,
+  large = false,
+}: {
+  metric: ProductMetric;
+  /** The whole way across, with the target's flag at its end. */
+  large?: boolean;
+}) {
   const p = metricProgress(metric);
   const from = progressFromText(metric);
   return (
-    <div className="flex min-w-0 items-center gap-2 text-xs text-sub">
-      {p !== null && (
-        <span
-          className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-border"
-          aria-hidden="true"
-        >
-          <span className="block h-full bg-accent" style={{ width: `${Math.round(p * 100)}%` }} />
+    <div
+      className={cn(
+        "flex min-w-0 text-xs text-sub",
+        large ? "flex-col gap-1.5" : "items-center gap-2"
+      )}
+    >
+      {p !== null && large && <Meter value={p * 100} flag={100} className="mr-3 max-w-md" />}
+      {p !== null && !large && (
+        <span className="meter meter-sm w-20 shrink-0" aria-hidden="true">
+          <span className="meter-fill" style={{ width: `${Math.round(p * 100)}%` }} />
         </span>
       )}
       <span className="min-w-0">
@@ -107,6 +153,11 @@ const changeClass = (m: ProductMetric) => {
   return c?.better === true ? "text-success" : c?.better === false ? "text-danger" : "text-sub";
 };
 
+const changeTrend = (m: ProductMetric) => {
+  const delta = metricChange(m)?.delta ?? 0;
+  return delta > 0 ? "up" : delta < 0 ? "down" : "none";
+};
+
 /** One metric's numbers: latest reading, change, target, progress and trend. */
 export function MetricNumbers({
   metric,
@@ -120,23 +171,36 @@ export function MetricNumbers({
   // On a measure that reads a toolkit source, say whether the reading came from it.
   const origin = latest ? readingOriginText(metric, latest) : null;
   return (
-    <div className="min-w-0 space-y-1">
-      <p className={cn("flex flex-wrap items-baseline gap-x-2", large ? "text-2xl" : "text-base")}>
-        <span className="min-w-0 font-data font-semibold text-text">{latestText(metric)}</span>
+    <div className={cn("min-w-0", large ? "space-y-1.5" : "space-y-1")}>
+      <p
+        className={cn(
+          "flex flex-wrap items-baseline gap-x-2",
+          // A figure with a long unit takes a smaller size than "58 teams".
+          !large ? "text-base" : latestText(metric).length > 14 ? "text-2xl" : "text-4xl"
+        )}
+      >
+        <span className="min-w-0 break-words font-data font-semibold text-text">
+          {latestText(metric)}
+        </span>
         {latest && (
           <span className="text-xs text-sub">
             on {latest.date}
             {origin && `, ${origin}`}
           </span>
         )}
-        {change && <span className={cn("min-w-0 text-xs", changeClass(metric))}>{change}</span>}
+        {change && (
+          <span className={cn("min-w-0 text-xs", changeClass(metric))}>
+            <TrendArrow trend={changeTrend(metric)} className="mr-1 h-3.5 w-[1.375rem]" />
+            {change}
+          </span>
+        )}
       </p>
       <p className="text-xs text-sub">
         Target {metric.target !== undefined ? formatMetric(metric.target, metric.unit) : "not set"}
       </p>
-      <ProgressLine metric={metric} />
-      <div className="flex items-center gap-2 text-xs text-sub">
-        <Sparkline metric={metric} />
+      <ProgressLine metric={metric} large={large} />
+      <div className={cn("flex items-center gap-2 text-xs text-sub", large && "gap-3 pt-1")}>
+        <Sparkline metric={metric} className={large ? "h-12 w-36" : undefined} />
         <span>{trendText(metricTrend(metric))}</span>
       </div>
     </div>
@@ -150,9 +214,20 @@ export interface MetricActions {
   onDelete?: (m: ProductMetric) => void;
 }
 
-function RowActions({ metric, actions }: { metric: ProductMetric; actions: MetricActions }) {
+/** Beside a metric's name: the four stay together, at the right, also where they go under it. */
+const BESIDE_NAME = "ml-auto shrink-0";
+
+function RowActions({
+  metric,
+  actions,
+  className,
+}: {
+  metric: ProductMetric;
+  actions: MetricActions;
+  className?: string;
+}) {
   return (
-    <div className="flex flex-wrap gap-1">
+    <div className={cn("flex flex-wrap gap-1", className)}>
       <Button type="button" size="sm" variant="outline" onClick={() => actions.onReading(metric)}>
         <Plus aria-hidden="true" />
         Reading <span className="sr-only">for “{metric.name}”</span>
@@ -182,6 +257,44 @@ function RowActions({ metric, actions }: { metric: ProductMetric; actions: Metri
 
 /* ── North Star ─────────────────────────────────────────────────────── */
 
+const TIP_UP = nib(draftHead(7, 1.5, -Math.PI / 2, 9, 4), 2.6, 2);
+const TIP_LEFT = nib(draftHead(1.5, 8, Math.PI, 10, 6), 2.6, 3);
+
+/** An arm from each of `n` inputs, one above another at one height, to the star beside them. */
+function InputArms({ n }: { n: number }) {
+  const star = n * 50;
+  return (
+    <>
+      <svg
+        viewBox={`0 0 100 ${n * 100}`}
+        preserveAspectRatio="none"
+        className={styles.arms}
+        aria-hidden="true"
+        focusable="false"
+        data-arms={n}
+      >
+        {Array.from({ length: n }, (_, i) => (
+          <path
+            key={i}
+            className="ink-rule ink-tone-sub"
+            d={`M100 ${i * 100 + 50}C48 ${i * 100 + 50} 52 ${star} 4 ${star}`}
+            strokeWidth={2}
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+      </svg>
+      <svg
+        viewBox="0 0 14 16"
+        className={cn(styles.tip, "h-4 w-3.5")}
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path className="ink-fill-sub" d={TIP_LEFT} />
+      </svg>
+    </>
+  );
+}
+
 export function NorthStarPanel({
   northStar,
   inputs,
@@ -197,8 +310,9 @@ export function NorthStarPanel({
   onNew?: (role: "north-star" | "input") => void;
   readOnly?: boolean;
 }) {
+  const fed = inputs.length > 0 ? "" : undefined;
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 @container">
       <p className="break-words text-sm text-sub">
         {productGoal ? (
           <>
@@ -217,75 +331,112 @@ export function NorthStarPanel({
           </>
         )}
       </p>
-      {northStar ? (
-        <section aria-label="North Star" className="rounded-lg border border-border p-3">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-sub">North Star</p>
-              <h3 className="break-words font-display text-lg font-semibold text-text">
-                {northStar.name}
-              </h3>
-              {northStar.definition && (
-                <p className="break-words text-sm text-sub">{northStar.definition}</p>
-              )}
-              {northStar.owner && <p className="text-xs text-sub">Owner: {northStar.owner}</p>}
+      <div className={styles.map} data-fed={fed}>
+        {northStar ? (
+          <section aria-label="North Star" className={cn("ink-box p-4", styles.star)}>
+            <div className="flex items-start gap-3">
+              <InkArt
+                drawing={NORTH_STAR}
+                still
+                rich
+                className="-ml-1 -mt-1 h-16 w-16 shrink-0 sm:h-20 sm:w-20"
+              />
+              <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-sub">North Star</p>
+                  <h3 className="break-words font-display text-lg font-semibold text-text">
+                    {northStar.name}
+                  </h3>
+                  {northStar.definition && (
+                    <p className="break-words text-sm text-sub">{northStar.definition}</p>
+                  )}
+                  {northStar.owner && <p className="text-xs text-sub">Owner: {northStar.owner}</p>}
+                </div>
+                {!readOnly && actions && <RowActions metric={northStar} actions={actions} />}
+              </div>
             </div>
-            {!readOnly && actions && <RowActions metric={northStar} actions={actions} />}
+            <div className="mt-3">
+              <MetricNumbers metric={northStar} large />
+            </div>
+          </section>
+        ) : (
+          <div
+            className={cn(
+              "rounded-lg border border-dashed border-border p-3 text-sm text-sub",
+              styles.star
+            )}
+          >
+            <AmrBeside picture={AMR_NORTH_STAR}>
+              <p>No North Star yet: the one number that counts the value people get.</p>
+              {!readOnly && onNew && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => onNew("north-star")}
+                >
+                  <Plus aria-hidden="true" />
+                  Add the North Star
+                </Button>
+              )}
+            </AmrBeside>
           </div>
-          <div className="mt-3">
-            <MetricNumbers metric={northStar} large />
-          </div>
-        </section>
-      ) : (
-        <div className="rounded-lg border border-dashed border-border p-3 text-sm text-sub">
-          <AmrBeside picture={AMR_NORTH_STAR}>
-            <p>No North Star yet: the one number that counts the value people get.</p>
-            {!readOnly && onNew && (
-              <Button type="button" size="sm" className="mt-2" onClick={() => onNew("north-star")}>
+        )}
+        <section aria-label="Inputs" className={cn("space-y-2", styles.inputs)} data-fed={fed}>
+          <div className={cn("flex flex-wrap items-center justify-between gap-2", styles.head)}>
+            <h3 className="text-sm font-medium text-text">Inputs ({inputs.length} of 5)</h3>
+            {!readOnly && onNew && inputs.length < 5 && (
+              <Button type="button" size="sm" variant="outline" onClick={() => onNew("input")}>
                 <Plus aria-hidden="true" />
-                Add the North Star
+                Add an input
               </Button>
             )}
-          </AmrBeside>
-        </div>
-      )}
-      <section aria-label="Inputs" className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-medium text-text">Inputs ({inputs.length} of 5)</h3>
-          {!readOnly && onNew && inputs.length < 5 && (
-            <Button type="button" size="sm" variant="outline" onClick={() => onNew("input")}>
-              <Plus aria-hidden="true" />
-              Add an input
-            </Button>
+          </div>
+          {inputs.length === 0 ? (
+            <p className="text-sm text-sub">
+              No inputs yet: the few numbers a team can move that move it.
+            </p>
+          ) : (
+            <div className="relative">
+              <InputArms n={inputs.length} />
+              <ul className="grid grid-cols-1 @[46rem]:auto-rows-fr">
+                {inputs.map((m) => (
+                  <li key={m.id} className={cn("min-w-0 py-1", styles.input)}>
+                    <div className="ink-box h-full p-3">
+                      <div className="flex flex-wrap items-start gap-2">
+                        <div className="min-w-0 flex-1 basis-40">
+                          <p className="break-words text-sm font-medium text-text">{m.name}</p>
+                          {m.owner && <p className="text-xs text-sub">Owner: {m.owner}</p>}
+                        </div>
+                        {!readOnly && actions && (
+                          <RowActions metric={m} actions={actions} className={BESIDE_NAME} />
+                        )}
+                      </div>
+                      <div className="mt-2">
+                        <MetricNumbers metric={m} />
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
-        </div>
-        {inputs.length === 0 ? (
-          <p className="text-sm text-sub">
-            No inputs yet: the few numbers a team can move that move it.
-          </p>
-        ) : (
-          <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
-            {inputs.map((m) => (
-              <li key={m.id} className="min-w-0 rounded-lg border border-border p-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="break-words text-sm font-medium text-text">{m.name}</p>
-                    {m.owner && <p className="text-xs text-sub">Owner: {m.owner}</p>}
-                  </div>
-                  {!readOnly && actions && <RowActions metric={m} actions={actions} />}
-                </div>
-                <div className="mt-2">
-                  <MetricNumbers metric={m} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          {inputs.length > 0 && (
+            <svg
+              viewBox="0 0 14 12"
+              className={cn(styles.up, "h-3 w-3.5")}
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path className="ink-fill-sub" d={TIP_UP} />
+            </svg>
+          )}
+        </section>
+      </div>
       {!readOnly && (
         <section aria-label="Check list" className="rounded-lg bg-surface-deep p-3">
           <h3 className="text-xs font-medium text-sub">A good North Star</h3>
-          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-text">
+          <ul className="ink-points mt-1 space-y-0.5 text-sm text-text">
             {NORTH_STAR_CHECKS.map((c) => (
               <li key={c}>{c}</li>
             ))}
@@ -297,6 +448,22 @@ export function NorthStarPanel({
 }
 
 /* ── HEART ──────────────────────────────────────────────────────────── */
+
+/** Each category's picture, and the same without its paint while no metric reads it. */
+const HEART_EMPTY = Object.fromEntries(
+  HEART_CATEGORIES.map((c) => [c, unpainted(HEART_ART[c])])
+) as Record<HeartCategory, InkDrawing>;
+
+function HeartPicture({ category, read }: { category: HeartCategory; read: boolean }) {
+  return (
+    <InkArt
+      drawing={read ? HEART_ART[category] : HEART_EMPTY[category]}
+      still
+      rich
+      className={cn("h-10 w-10 shrink-0", !read && "opacity-60")}
+    />
+  );
+}
 
 /** A long link breaks anywhere: its width would push the table past the page. */
 const WORDS_CELL = "py-2 pr-2 align-top [overflow-wrap:anywhere]";
@@ -332,11 +499,11 @@ export function HeartPanel({
         </p>
       )}
       {features.map((g) => (
-        <section key={g.key} aria-label={`HEART for ${g.feature}`} className="space-y-2">
+        <section key={g.key} aria-label={`HEART for ${g.feature}`} className="space-y-2 @container">
           <h3 className="break-words font-display text-base font-semibold text-text">
             {g.feature}
           </h3>
-          <table className="hidden w-full text-left text-sm md:table">
+          <table className="hidden w-full text-left text-sm @2xl:table">
             <thead className="text-xs text-sub">
               <tr>
                 <th className="py-1 pr-2 font-medium">Category</th>
@@ -354,8 +521,11 @@ export function HeartPanel({
                 const m = g.rows[c];
                 return (
                   <tr key={c}>
-                    <th scope="row" className="py-2 pr-2 align-top font-medium text-text">
-                      {HEART_LABEL[c]}
+                    <th scope="row" className="py-2 pr-3 align-top font-medium text-text">
+                      <span className="flex items-center gap-2">
+                        <HeartPicture category={c} read={Boolean(m)} />
+                        {HEART_LABEL[c]}
+                      </span>
                     </th>
                     <td className={WORDS_CELL}>{m?.heart?.goal ?? "—"}</td>
                     <td className={WORDS_CELL}>{m?.heart?.signal ?? "—"}</td>
@@ -384,13 +554,18 @@ export function HeartPanel({
               })}
             </tbody>
           </table>
-          <ul className="space-y-2 md:hidden">
+          <ul className="space-y-2 @2xl:hidden">
             {HEART_CATEGORIES.map((c) => {
               const m = g.rows[c];
               return (
                 <li key={c} className="rounded-lg border border-border p-3">
-                  <p className="text-sm font-medium text-text">{HEART_LABEL[c]}</p>
-                  <p className="text-xs text-sub">{HEART_MEANING[c]}</p>
+                  <div className="flex items-start gap-3">
+                    <HeartPicture category={c} read={Boolean(m)} />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-text">{HEART_LABEL[c]}</p>
+                      <p className="text-xs text-sub">{HEART_MEANING[c]}</p>
+                    </div>
+                  </div>
                   {m ? (
                     <div className="mt-2 space-y-1 text-sm">
                       {m.heart?.goal && <p className="break-words">Goal: {m.heart.goal}</p>}
@@ -444,7 +619,7 @@ export function FunnelPanel({
   const leak = words?.stage;
   const share = words?.share ?? "";
   const otherText = words?.against ? `; ${words.against}` : "";
-  const acquired = funnel.stages[0]?.count ?? null;
+  const bands = funnelBands(funnel.stages);
   const table = {
     columns: ["Stage", "Count", "Of the stage before", "Of everyone acquired"],
     rows: funnel.stages.map((s) => [
@@ -485,30 +660,22 @@ export function FunnelPanel({
           }`}
           table={table}
         >
-          <ul className="space-y-3">
-            {funnel.stages.map((s) => {
-              const width =
-                acquired && s.count !== null ? Math.min(100, (s.count / acquired) * 100) : 0;
-              return (
-                <li key={s.stage} className="min-w-0">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
+          <ul className="@container">
+            {funnel.stages.map((s, i) => (
+              <li
+                key={s.stage}
+                className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-4 @lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] @lg:gap-x-8"
+              >
+                <FunnelPiece bands={bands} index={i} leaks={s.stage === funnel.leakiest} />
+                <div className="min-w-0 pb-4">
+                  <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
                     <span className="font-medium text-text">
                       {AARRR_LABEL[s.stage]}
                       <span className="sr-only">: {AARRR_MEANING[s.stage]}</span>
                     </span>
-                    <span className="font-data text-text">{s.count ?? "—"}</span>
-                  </div>
-                  <div
-                    className="mt-1 h-3 w-full overflow-hidden rounded bg-border"
-                    aria-hidden="true"
-                  >
-                    <div
-                      className={cn(
-                        "h-full",
-                        s.stage === funnel.leakiest ? "bg-warning" : "bg-accent"
-                      )}
-                      style={{ width: `${width}%` }}
-                    />
+                    <span className="font-data text-lg font-semibold leading-6 text-text">
+                      {s.count ?? "—"}
+                    </span>
                   </div>
                   {s.stage !== "acquisition" && (
                     <p className="mt-0.5 text-xs text-sub">
@@ -520,9 +687,9 @@ export function FunnelPanel({
                       {s.change !== null && ` · ${pointsText(s.change)}`}
                     </p>
                   )}
-                </li>
-              );
-            })}
+                </div>
+              </li>
+            ))}
           </ul>
         </ChartFigure>
       ) : (
@@ -581,8 +748,8 @@ export function AllMetricsPanel({
           const chips = metricChips(m);
           return (
             <li key={m.id} className="min-w-0 rounded-lg border border-border p-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
+              <div className="flex flex-wrap items-start gap-2">
+                <div className="min-w-0 flex-1 basis-40">
                   <p className="break-words text-sm font-medium text-text">{m.name}</p>
                   <p className="flex flex-wrap gap-1 pt-1">
                     {chips.map((c) => (
@@ -598,7 +765,7 @@ export function AllMetricsPanel({
                     )}
                   </p>
                 </div>
-                <RowActions metric={m} actions={actions} />
+                <RowActions metric={m} actions={actions} className={BESIDE_NAME} />
               </div>
               <div className="mt-2">
                 <MetricNumbers metric={m} />

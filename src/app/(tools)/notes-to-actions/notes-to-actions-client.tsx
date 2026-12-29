@@ -5,6 +5,9 @@ import { nanoid } from "nanoid";
 import { ClipboardPaste, ListTodo, Lock, Send, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
+import { InkArt } from "@/components/ink/ink-art";
+import { Meter } from "@/components/ink/meter";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -36,6 +39,7 @@ import { sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { NOTES_TO_ACTIONS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { KIND_ART } from "@/lib/ink/drawings/options/notes-to-actions";
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
 import { AMR_NOTEPAD } from "@/lib/mascot/pictures/notepad";
@@ -633,8 +637,11 @@ export function NotesToActionsClient() {
                           setEditingItem(null);
                         }}
                       >
-                        <span className="min-w-0 break-words font-medium text-text">
-                          <bdi>{n.meeting || "No meeting named"}</bdi> · {n.date}
+                        <span className="flex min-w-0 items-center gap-2.5 font-medium text-text">
+                          <CalendarLeaf date={n.date} small className="ink-slot" />
+                          <span className="min-w-0 break-words">
+                            <bdi>{n.meeting || "No meeting named"}</bdi> · {n.date}
+                          </span>
                         </span>
                         <span className="text-xs text-sub">
                           {c.open} open, {c.sent} sent{n.forgottenAt ? ", notes forgotten" : ""}
@@ -675,6 +682,18 @@ interface NoteViewProps {
   ) => void;
   onForget: () => void;
   onDelete: () => void;
+}
+
+/** How far the follow-ups are: what was sent, answered and dropped; the gap is still open. */
+export function FollowUps({ counts }: { counts: ReturnType<typeof noteCounts> }) {
+  if (counts.total === 0) return null;
+  const share = (n: number) => ({ width: `${(n / counts.total) * 100}%` });
+  return (
+    <Meter value={counts.sent} max={counts.total} fill="bg-success" className="max-w-md">
+      {counts.answered > 0 && <div className="meter-fill bg-info" style={share(counts.answered)} />}
+      {counts.dropped > 0 && <div className="meter-fill bg-sub" style={share(counts.dropped)} />}
+    </Meter>
+  );
 }
 
 /** One meeting's notes: find, keep, and the kept items by kind with their sends. */
@@ -745,10 +764,13 @@ function NoteView({
         <div className="space-y-3">
           <div className="flex items-center gap-3">
             {isNoteDone(note) && !found && <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />}
-            <p className="min-w-0 text-sm text-text">
-              {plural(counts.total, "item")} kept: {counts.open} open, {counts.sent} sent,{" "}
-              {counts.answered} answered, {counts.dropped} dropped.
-            </p>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <FollowUps counts={counts} />
+              <p className="text-sm text-text">
+                {plural(counts.total, "item")} kept: {counts.open} open, {counts.sent} sent,{" "}
+                {counts.answered} answered, {counts.dropped} dropped.
+              </p>
+            </div>
           </div>
           {forgotten ? (
             <p className="text-sm text-sub">
@@ -825,9 +847,17 @@ function NoteView({
           return (
             <section key={kind} aria-labelledby={`kind-${kind}`} className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 id={`kind-${kind}`} className="text-sm font-semibold text-text">
-                  {KIND_LABEL[kind]} ({items.length})
-                </h3>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <InkArt
+                    drawing={KIND_ART[kind]}
+                    still
+                    rich
+                    className="ink-slot h-12 w-12 shrink-0"
+                  />
+                  <h3 id={`kind-${kind}`} className="text-sm font-semibold text-text">
+                    {KIND_LABEL[kind]} ({items.length})
+                  </h3>
+                </div>
                 {route && open.length > 1 && !example && (
                   <Button
                     type="button"
@@ -849,7 +879,7 @@ function NoteView({
                   A decision goes to the Decision Log as proposed; the team accepts it there.
                 </p>
               )}
-              <ul className="space-y-2" aria-label={KIND_LABEL[kind]}>
+              <ul className="space-y-4 pt-1.5" aria-label={KIND_LABEL[kind]}>
                 {items.map((item) => {
                   const links = menuLinks(item);
                   return (

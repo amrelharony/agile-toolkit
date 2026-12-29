@@ -2,6 +2,7 @@
 
 import { forwardRef, useCallback, useRef, type ReactNode } from "react";
 import { ChevronDown, type LucideIcon } from "lucide-react";
+import { nib } from "@/lib/ink/draft";
 import { cn } from "@/lib/utils";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
@@ -12,9 +13,33 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
  * thumb-dock).
  */
 
-/** A bar: 46 px tall with a mouse, 54 px on touch. */
-export const BAR =
-  "pointer-events-auto flex min-w-0 items-center gap-0.5 rounded-lg border border-border bg-surface/95 p-1 shadow-lg backdrop-blur-sm";
+/**
+ * The paper every bar, pill and dock over the board is cut from: solid, so
+ * nothing on the board shows through, a pen line round it and one flat
+ * shadow. High contrast has no shadow: there the shade is the ground's black.
+ */
+export const BOARD_PAPER =
+  "border-[1.5px] border-[color:color-mix(in_srgb,var(--text)_72%,var(--surface))] bg-surface shadow-[3px_3px_0_color-mix(in_srgb,var(--ink-shade)_calc(var(--ink-shade-opacity)_*_100%_+_12%),transparent)]";
+
+/** Its corners, as a hand rounds them: no two alike. A bar's, a phone's dock's and a pill's. */
+export const BAR_CORNERS = "rounded-[9px_6px_10px_7px/7px_10px_6px_9px]";
+export const DOCK_CORNERS = "rounded-[14px_11px_15px_12px/12px_15px_11px_14px]";
+export const PILL_CORNERS =
+  "rounded-[1.5rem_1.25rem_1.625rem_1.125rem/1.25rem_1.5rem_1.125rem_1.625rem]";
+
+/** A card on such a sheet: cut from the same paper, a pen line round it and no shadow. */
+export const PAPER_CARD =
+  "rounded-[8px_6px_9px_5px/6px_9px_5px_8px] border-[1.5px] border-[color:color-mix(in_srgb,var(--text)_50%,var(--surface))] bg-card";
+
+/**
+ * What says a tool is on: a dab of paint under its picture, and under a row
+ * or a tile with words the same paint in one broad stroke.
+ */
+export const DAB = "rounded-[58%_42%_55%_45%/47%_60%_40%_53%] bg-accent/20 text-accent";
+export const SWIPE = "rounded-[13px_8px_16px_7px/8px_15px_7px_13px] bg-accent/20 text-accent";
+
+/** A bar: 46 px tall with a mouse, 54 px on touch, its pen line counted. */
+export const BAR = `pointer-events-auto flex min-w-0 items-center gap-0.5 p-[3.5px] ${BAR_CORNERS} ${BOARD_PAPER}`;
 
 /** A button on a bar: 36 px with a mouse, 44 px on touch. */
 export const BAR_BUTTON =
@@ -23,9 +48,35 @@ export const BAR_BUTTON =
 /** A bar's words, shown where the row of bars (`@container`) has room for them. */
 export const BAR_WORDS = "hidden @[58rem]:inline";
 
-/** The hairline between a bar's parts. */
-export function BarDivider() {
-  return <span aria-hidden="true" className="mx-0.5 h-[1.375rem] w-px shrink-0 bg-border" />;
+/** A stroke of the pen, down and across: heavier under the hand, fine at its ends. */
+const TICK_DOWN = nib("M3 1.2Q2.6 11 2.1 20.8", 1.8, 4);
+const TICK_ACROSS = nib("M1 2.7Q13.5 1.9 27 2.5", 1.7, 6);
+
+/** The pen's tick between a bar's parts; across a bar that stands upright (`across`). */
+export function BarDivider({
+  across = false,
+  className,
+}: {
+  across?: boolean;
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox={across ? "0 0 28 5" : "0 0 5 22"}
+      // Its box is what the hairline and its margins took.
+      className={cn(
+        "shrink-0 fill-sub",
+        across ? "mx-1.5 my-0.5 h-[5px]" : "h-[1.375rem] w-[5px]",
+        className
+      )}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      focusable="false"
+      data-bar-divider=""
+    >
+      <path d={across ? TICK_ACROSS : TICK_DOWN} />
+    </svg>
+  );
 }
 
 interface BarMenuButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {

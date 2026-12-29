@@ -15,6 +15,8 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { paintedIn } from "@/components/ink/heading-icon";
+import { CardBack } from "@/components/ink/play-card";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { EmptyState } from "@/components/shared/empty-state";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
@@ -32,6 +34,8 @@ import { cardHash, readPlayHash, type BingoPlay, type CluesPlay } from "@/lib/ic
 import { AMR_BROKEN_LINK } from "@/lib/mascot/pictures/broken-link";
 import { ICEBREAKER_BINGO_NOTICE, ICEBREAKER_CLUES_NOTICE } from "@/lib/site/icebreaker-disclosure";
 import { cn } from "@/lib/utils";
+import { BingoArt } from "../components/bingo-art";
+import { Padlock } from "../components/padlock";
 
 /** Said once a card has a full line. */
 export const BINGO_CALL_LINE = "Bingo! Call it out.";
@@ -134,45 +138,54 @@ function BingoCardView({
         {ICEBREAKER_BINGO_NOTICE}
       </p>
       <section aria-labelledby="ib-play-card" className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="ib-play-card" className="min-w-0 break-words font-display text-lg text-text">
-            {play.title || "Bingo"}
-          </h2>
-          <p className="text-sm text-sub">
-            Card <span className="font-data text-text">{code}</span>
-          </p>
-        </div>
-        <p className="text-sm text-sub">Tap a square when someone says its word.</p>
-        <div
-          className={cn("grid min-w-0 gap-1.5", GRID_COLS[play.size])}
-          role="group"
-          aria-label="Your card"
-        >
-          {card.map((word, i) =>
-            word === null ? (
-              <div
-                key="free"
-                className="flex min-h-11 min-w-0 items-center justify-center rounded-md border border-accent-cyan bg-accent-cyan/20 p-1 text-center text-xs font-semibold text-text"
-              >
-                Free
-              </div>
-            ) : (
-              <button
-                key={word}
-                type="button"
-                aria-pressed={marked[i]}
-                onClick={() => toggle(i)}
-                className={cn(
-                  "flex min-h-11 min-w-0 items-center justify-center rounded-md border p-1 text-center text-xs break-words hyphens-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                  marked[i]
-                    ? "border-accent-cyan bg-accent-cyan/20 font-semibold text-text"
-                    : "border-border bg-card text-text"
-                )}
-              >
-                <span className="min-w-0 break-words">{word}</span>
-              </button>
-            )
-          )}
+        <div className="ink-box overflow-hidden" style={paintedIn("accent3")}>
+          <div className="relative flex flex-wrap items-baseline justify-between gap-2 px-3 py-2.5">
+            <TitleBand />
+            <h2
+              id="ib-play-card"
+              className="relative min-w-0 break-words font-display text-lg text-text"
+            >
+              {play.title || "Bingo"}
+            </h2>
+            <p className="relative text-sm text-sub">
+              Card <span className="font-data text-text">{code}</span>
+            </p>
+          </div>
+          <p className="px-3 pt-2.5 text-sm text-sub">Tap a square when someone says its word.</p>
+          <div className="p-1 sm:p-2">
+            <div
+              // Every row as tall as the tallest: the squares are ruled over the whole card.
+              className={cn("relative grid min-w-0 auto-rows-fr", GRID_COLS[play.size])}
+              role="group"
+              aria-label="Your card"
+            >
+              <BingoArt size={play.size} marked={marked} free={free} />
+              {card.map((word, i) =>
+                word === null ? (
+                  <div
+                    key="free"
+                    className="relative flex min-h-14 min-w-0 items-center justify-center p-1 text-center text-xs font-semibold text-text"
+                  >
+                    Free
+                  </div>
+                ) : (
+                  <button
+                    key={word}
+                    type="button"
+                    aria-pressed={marked[i]}
+                    onClick={() => toggle(i)}
+                    className={cn(
+                      "relative flex min-h-14 min-w-0 items-center justify-center rounded-md px-0.5 py-1 text-center text-xs leading-tight sm:px-1 text-text break-words hyphens-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                      play.size === 5 && "tracking-tight sm:tracking-normal",
+                      marked[i] && "font-semibold"
+                    )}
+                  >
+                    <span className="min-w-0 break-words">{word}</span>
+                  </button>
+                )
+              )}
+            </div>
+          </div>
         </div>
         <p role="status" className="min-h-6 text-base font-semibold text-text">
           {standing.line ? BINGO_CALL_LINE : ""}
@@ -182,6 +195,31 @@ function BingoCardView({
         </p>
       </section>
     </div>
+  );
+}
+
+/** The printed band behind a card's title. */
+function TitleBand() {
+  return (
+    <svg
+      viewBox="0 0 100 40"
+      preserveAspectRatio="none"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        className="ink-tint"
+        d="M0 0H100V40H0Z"
+        style={{ fill: "var(--tool-pigment, var(--pigment-accent))", opacity: 0.35 }}
+      />
+      <path
+        className="ink-rule ink-tone-ink"
+        d="M0 39.4C30 38.4 66 40 100 39.2"
+        strokeWidth={1.75}
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
   );
 }
 
@@ -224,16 +262,22 @@ function ClueCardView({ play }: { play: CluesPlay }) {
           </h3>
           <div className="flex flex-wrap gap-2">
             {seats.map((_, i) => (
-              <Button
-                key={i}
-                type="button"
-                variant="outline"
-                className="min-w-11"
-                aria-label={`Player ${i + 1}`}
-                onClick={() => setSeat(i)}
-              >
-                {i + 1}
-              </Button>
+              // The clue cards, face down, each with its player's number on its back.
+              // The back lies under the button, whose own pictures are icon-sized.
+              <span key={i} className="ink-box relative inline-flex">
+                <CardBack />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="relative h-24 w-[4.25rem] border-0 bg-transparent p-0 shadow-none hover:shadow-none md-fine:h-24"
+                  aria-label={`Player ${i + 1}`}
+                  onClick={() => setSeat(i)}
+                >
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-text bg-card font-data text-lg font-bold text-text">
+                    {i + 1}
+                  </span>
+                </Button>
+              </span>
             ))}
           </div>
           <p className="text-sm text-sub">No peeking at other numbers.</p>
@@ -249,21 +293,21 @@ function ClueCardView({ play }: { play: CluesPlay }) {
             Player {seat + 1}&apos;s clues
           </h3>
           {cluesByLock(seats[seat] ?? []).map((group) => (
-            <div
-              key={group.lock.id}
-              className="min-w-0 space-y-1 rounded-md border border-border bg-card p-3"
-            >
-              <p className="text-sm font-semibold text-text">
-                {group.lock.label}, {group.lock.title.toLowerCase()}
-              </p>
-              <p className="text-sm text-sub">{group.lock.question}</p>
-              <ul className="list-disc space-y-0.5 pl-5 text-sm text-text">
-                {group.clues.map((c) => (
-                  <li key={c.n} className="break-words">
-                    {c.text}
-                  </li>
-                ))}
-              </ul>
+            <div key={group.lock.id} className="ink-box flex min-w-0 items-start gap-3 p-3">
+              <Padlock number={chain.locks.findIndex((l) => l.id === group.lock.id) + 1} />
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="text-sm font-semibold text-text">
+                  {group.lock.label}, {group.lock.title.toLowerCase()}
+                </p>
+                <p className="text-sm text-sub">{group.lock.question}</p>
+                <ul className="list-disc space-y-0.5 pl-5 text-sm text-text">
+                  {group.clues.map((c) => (
+                    <li key={c.n} className="break-words">
+                      {c.text}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
           ))}
           <div className="flex flex-wrap items-center gap-3">

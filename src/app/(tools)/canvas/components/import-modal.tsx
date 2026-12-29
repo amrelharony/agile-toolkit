@@ -3,6 +3,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { X, FileInput } from "lucide-react";
+import { ToolPicture } from "@/components/ink/tool-picture";
+import { getToolById } from "@/lib/constants/tools";
+import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   importFromRisks,
@@ -32,6 +35,12 @@ interface Props {
   onClose: () => void;
   /** The box the import covers on the board, just before the dialog closes: the canvas fits the view to it. */
   onApplied?: (rect: Rect) => void;
+}
+
+/** The drawing of the tool a source is kept in; lines without paint while it has nothing to give. */
+function SourcePicture({ toolId, empty }: { toolId: string; empty: boolean }) {
+  const tool = getToolById(toolId);
+  return tool ? <ToolPicture tool={tool} className={empty ? "grayscale" : undefined} /> : null;
 }
 
 /** What the table box says of rows and columns past what a table on the board holds, or null. */
@@ -116,6 +125,7 @@ export function ImportModal({ boardId, onClose, onApplied }: Props) {
   const sources = [
     {
       id: "stories" as const,
+      toolId: "story-mapper",
       label: "Stories → Swimlane",
       count: stories.length,
       description:
@@ -124,6 +134,7 @@ export function ImportModal({ boardId, onClose, onApplied }: Props) {
     },
     {
       id: "risks" as const,
+      toolId: "risk-register",
       label: "Risks → P × I Matrix",
       count: risks.length,
       description: "Plot every risk on a 5×5 probability × impact grid, colored by score band.",
@@ -131,6 +142,7 @@ export function ImportModal({ boardId, onClose, onApplied }: Props) {
     },
     {
       id: "okrs" as const,
+      toolId: "okrs",
       label: "OKRs → Tree",
       count: okrs.length,
       description:
@@ -324,17 +336,27 @@ export function ImportModal({ boardId, onClose, onApplied }: Props) {
             disabled={src.count === 0}
             className={`w-full text-left border rounded-lg p-3 transition-colors ${
               src.count === 0
-                ? "border-border bg-surface-deep opacity-50 cursor-not-allowed"
+                ? "border-border bg-surface-deep opacity-60 cursor-not-allowed"
                 : "border-border bg-surface-deep hover:border-accent/40 hover:bg-accent/5"
             }`}
           >
-            <div className="flex items-center justify-between mb-1">
-              <span className="font-semibold text-sm text-text">{src.label}</span>
-              <span className="text-xs font-mono text-sub">
-                {src.count} {src.count === 1 ? "item" : "items"}
+            <span className="flex items-center gap-3">
+              <SourcePicture toolId={src.toolId} empty={src.count === 0} />
+              <span className="min-w-0 flex-1">
+                <span className="mb-1 flex items-center justify-between gap-2">
+                  <span className="font-semibold text-sm text-text">{src.label}</span>
+                  <span
+                    className={cn(
+                      "shrink-0 rounded-[5px_4px_6px_4px/4px_6px_4px_5px] border px-1.5 py-px text-xs font-mono",
+                      src.count === 0 ? "border-border text-sub" : "border-sub bg-card text-text"
+                    )}
+                  >
+                    {src.count} {src.count === 1 ? "item" : "items"}
+                  </span>
+                </span>
+                <span className="block text-xs text-sub">{src.description}</span>
               </span>
-            </div>
-            <div className="text-xs text-sub">{src.description}</div>
+            </span>
           </button>
         ))}
       </div>

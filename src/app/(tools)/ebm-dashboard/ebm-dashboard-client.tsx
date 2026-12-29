@@ -24,6 +24,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { SectionCard } from "@/components/shared/section-card";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
+import { InkArt } from "@/components/ink/ink-art";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import { WallViewButton } from "@/components/presentation/wall-view";
@@ -107,6 +108,7 @@ import { AMR_NORTH_STAR } from "@/lib/mascot/pictures/north-star";
 import { MetricForm } from "@/app/(tools)/product-metrics/metric-form";
 import { ReadingPanel } from "@/app/(tools)/product-metrics/reading-panel";
 import { AreaPanel, editButtonId, readingButtonId } from "./area-panel";
+import { AREA_ART } from "./area-art";
 import { EbmRadar } from "./radar";
 import { LadderCard } from "./ladder";
 import { ReviewPanel } from "./reviews";
@@ -584,12 +586,22 @@ export function EbmDashboardClient() {
         <div className="flex flex-wrap items-center gap-2">
           <WallViewButton title="EBM Dashboard">
             {() => (
-              <div className="space-y-4">
-                <EbmRadar scores={scores} />
-                <ul className="grid grid-cols-2 gap-3 text-lg">
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-center">
+                <EbmRadar
+                  scores={scores}
+                  // As tall as the wall leaves it: its header takes 10.5rem, its zoom is 1.4.
+                  className="lg:max-h-[calc((100vh-10.5rem)/1.4-5rem)] lg:max-w-none"
+                />
+                <ul className="space-y-4 text-lg">
                   {EBM_VALUE_AREAS.map((a) => (
-                    <li key={a}>
-                      {AREA_LABEL[a]}: <span className="font-data">{scoreText(scores[a])}</span>
+                    <li key={a} className="flex items-center gap-4">
+                      <InkArt drawing={AREA_ART[a]} still rich className="h-16 w-16 shrink-0" />
+                      <span>
+                        {AREA_LABEL[a]}:{" "}
+                        <span className="font-data text-2xl font-semibold">
+                          {scoreText(scores[a])}
+                        </span>
+                      </span>
                     </li>
                   ))}
                 </ul>

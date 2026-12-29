@@ -2,12 +2,16 @@
 
 import { useEffect, type Ref } from "react";
 import { Plus } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";
+import type { ToggleOption } from "@/components/ui/toggle-group";
+import { COIN_PILES, FLAG_HOPED, KIND_ART } from "@/lib/ink/drawings/options/pi-planning";
+import { FLAG_PLANTED } from "@/lib/ink/drawings/options/signs";
 import { cutText } from "@/lib/utils/cut-text";
 import { parseNumber, type Validation } from "@/lib/utils/form";
 import { ChoiceField, SelectField, TeamField } from "../dependency-map/fields";
@@ -211,14 +215,30 @@ export const EMPTY_ITEM: ItemDraft = {
   description: "",
 };
 
-const KIND_OPTIONS: { value: PiItemKind; label: string; description: string }[] = [
-  { value: "feature", label: "Feature", description: "Counts toward the team's load." },
+/** A kind beside its slip's picture: small, as the choice is made inside a cell of the board. */
+const kindLabel = (kind: PiItemKind, label: string) => (
+  <span className="inline-flex items-center gap-1.5">
+    <InkArt drawing={KIND_ART[kind]} still className="h-6 w-6 shrink-0" />
+    {label}
+  </span>
+);
+
+const KIND_OPTIONS: ToggleOption<PiItemKind>[] = [
+  {
+    value: "feature",
+    label: kindLabel("feature", "Feature"),
+    description: "Counts toward the team's load.",
+  },
   {
     value: "dependency",
-    label: "Dependency",
+    label: kindLabel("dependency", "Dependency"),
     description: "Waits on another team; tracked on the Dependency Map.",
   },
-  { value: "risk", label: "Risk", description: "Something that could stop the plan." },
+  {
+    value: "risk",
+    label: kindLabel("risk", "Risk"),
+    description: "Something that could stop the plan.",
+  },
 ];
 
 /**
@@ -400,11 +420,17 @@ export const BUSINESS_VALUE_STEPS: readonly ScaleStep[] = Array.from({ length: 1
           : "Critical to the business",
 }));
 
-const COMMITMENT_OPTIONS: { value: Commitment; label: string; description: string }[] = [
-  { value: "committed", label: "Committed", description: "The team promises to deliver it." },
+const COMMITMENT_OPTIONS: ToggleOption<Commitment>[] = [
+  {
+    value: "committed",
+    label: "Committed",
+    art: FLAG_PLANTED,
+    description: "The team promises to deliver it.",
+  },
   {
     value: "uncommitted",
     label: "Uncommitted",
+    art: FLAG_HOPED,
     description: "A stretch goal: planned for, not promised.",
   },
 ];
@@ -475,6 +501,7 @@ function ObjectiveFields({
           label="Business value"
           size="sm"
           optionsClassName="grid grid-cols-5 sm:inline-flex"
+          art={COIN_PILES}
           steps={BUSINESS_VALUE_STEPS}
           value={draft.businessValue}
           onValueChange={(businessValue) => update({ businessValue })}

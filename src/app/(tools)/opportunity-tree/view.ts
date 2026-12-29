@@ -32,12 +32,12 @@ const KIND_PLURAL: Record<TreeNodeKind, string> = {
 export const kindCount = (kind: TreeNodeKind, n: number) =>
   `${n} ${n === 1 ? KIND_LABEL[kind].toLowerCase() : KIND_PLURAL[kind]}`;
 
-/** Theme tokens per kind: the card's edge and its chip. The text names the kind too. */
-export const KIND_TONE: Record<TreeNodeKind, { edge: string; chip: string }> = {
-  outcome: { edge: "border-l-accent", chip: "bg-accent/10 text-accent" },
-  opportunity: { edge: "border-l-info", chip: "bg-info/10 text-info" },
-  solution: { edge: "border-l-success", chip: "bg-success/10 text-success" },
-  experiment: { edge: "border-l-warning", chip: "bg-warning/10 text-warning" },
+/** Theme tokens per kind, for its chip; the card's picture and the chip's word name it too. */
+export const KIND_CHIP: Record<TreeNodeKind, string> = {
+  outcome: "bg-accent/10 text-accent",
+  opportunity: "bg-info/10 text-info",
+  solution: "bg-success/10 text-success",
+  experiment: "bg-warning/10 text-warning",
 };
 
 /** The kind as stored, or "outcome" for one the tree doesn't know (a hand-edited row). */

@@ -27,6 +27,8 @@ import dynamic from "next/dynamic";
 import { ChartPie, Drama, Handshake, MessagesSquare, Plus, Sprout } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { InkArt } from "@/components/ink/ink-art";
+import { InkTick } from "@/components/ink/ink-tick";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParams } from "@/components/shared/on-search-params";
@@ -67,6 +69,8 @@ import {
 import { readPracticePlans, readStanceReadings } from "@/lib/coaching/rows";
 import { COACHING_STUDIO_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AGREEMENT_ART, MODEL_ART } from "@/lib/ink/drawings/options/coaching-studio";
+import type { InkDrawing } from "@/lib/ink/types";
 import { AMR_CHARTER } from "@/lib/mascot/pictures/charter";
 import { AMR_LOW_MOOD } from "@/lib/mascot/pictures/low-mood";
 import { COACHING_RECORDS_NOTICE } from "@/lib/site/coaching-disclosure";
@@ -89,6 +93,7 @@ import { agreementToMarkdown, coachingStudioToMarkdown, sessionToMarkdown } from
 import { SessionForm } from "./session-form";
 import { SessionView } from "./session-view";
 import { cantLoad } from "@/lib/utils/cant-load";
+import { ListBeside } from "@/components/shared/list-beside";
 
 const TOOL_ID = "coaching-studio";
 const NONE: readonly unknown[] = [];
@@ -126,7 +131,7 @@ const StancesTabLazy = dynamic(
  * a phone, so "Agreements" never clips.
  */
 const COACHING_TAB =
-  "min-w-0 gap-1 border border-transparent px-1.5 text-sub pointer-coarse:min-h-11 sm:gap-1.5 sm:px-3 data-[state=active]:border-accent data-[state=active]:bg-surface data-[state=active]:font-semibold data-[state=active]:text-text";
+  "min-w-0 gap-1 border border-transparent px-1.5 text-sub pointer-coarse:min-h-11 @lg:gap-1.5 @lg:px-3 data-[state=active]:border-accent data-[state=active]:bg-surface data-[state=active]:font-semibold data-[state=active]:text-text";
 
 const ws = () => useWorkspaceStore.getState();
 const nowIso = () => new Date().toISOString();
@@ -146,11 +151,16 @@ function RecordButton({
   current,
   title,
   detail,
+  art,
+  done = false,
   onClick,
 }: {
   current: boolean;
   title: string;
   detail: string;
+  /** What kind it is; its words say the same. */
+  art: InkDrawing;
+  done?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -159,12 +169,18 @@ function RecordButton({
       aria-current={current ? "true" : undefined}
       onClick={onClick}
       className={cn(
-        "w-full rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+        "flex w-full items-start gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
         current ? "border-accent bg-accent/10" : "border-border bg-card hover:border-accent/40"
       )}
     >
-      <span className="block break-words text-sm font-medium text-text">{title}</span>
-      <span className="block text-xs text-sub">{detail}</span>
+      <span className="ink-slot relative mt-0.5 h-8 w-8 shrink-0" aria-hidden="true">
+        <InkArt drawing={art} still className="h-full w-full" />
+        {done && <InkTick still className="absolute -bottom-1.5 -right-1.5 h-5 w-5" />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block break-words text-sm font-medium text-text">{title}</span>
+        <span className="block text-xs text-sub">{detail}</span>
+      </span>
     </button>
   );
 }
@@ -525,24 +541,26 @@ export function CoachingStudioClient() {
         <div className="space-y-5">
           {hasExample && <ExampleNotice onClear={clearExample} />}
           <Tabs value={tab} onValueChange={(v) => isTab(v) && setTab(v)}>
-            <TabsList className="grid h-auto w-full grid-cols-2 gap-1 border border-border bg-surface-deep sm:grid-cols-4">
-              <TabsTrigger value="sessions" className={COACHING_TAB}>
-                <MessagesSquare className="h-4 w-4" aria-hidden="true" />
-                Sessions
-              </TabsTrigger>
-              <TabsTrigger value="practise" className={COACHING_TAB}>
-                <Drama className="h-4 w-4" aria-hidden="true" />
-                Practise
-              </TabsTrigger>
-              <TabsTrigger value="agreements" className={COACHING_TAB}>
-                <Handshake className="h-4 w-4" aria-hidden="true" />
-                Agreements
-              </TabsTrigger>
-              <TabsTrigger value="stances" className={COACHING_TAB}>
-                <ChartPie className="h-4 w-4" aria-hidden="true" />
-                Stances
-              </TabsTrigger>
-            </TabsList>
+            <div className="@container">
+              <TabsList className="grid h-auto w-full grid-cols-2 gap-1 border border-border bg-surface-deep @lg:grid-cols-4">
+                <TabsTrigger value="sessions" className={COACHING_TAB}>
+                  <MessagesSquare className="h-4 w-4" aria-hidden="true" />
+                  Sessions
+                </TabsTrigger>
+                <TabsTrigger value="practise" className={COACHING_TAB}>
+                  <Drama className="h-4 w-4" aria-hidden="true" />
+                  Practise
+                </TabsTrigger>
+                <TabsTrigger value="agreements" className={COACHING_TAB}>
+                  <Handshake className="h-4 w-4" aria-hidden="true" />
+                  Agreements
+                </TabsTrigger>
+                <TabsTrigger value="stances" className={COACHING_TAB}>
+                  <ChartPie className="h-4 w-4" aria-hidden="true" />
+                  Stances
+                </TabsTrigger>
+              </TabsList>
+            </div>
             <p className="mt-3 text-xs text-sub">{COACHING_RECORDS_NOTICE}</p>
 
             <TabsContent value="sessions" className="mt-4 space-y-4" {...kept("sessions")}>
@@ -562,7 +580,7 @@ export function CoachingStudioClient() {
                   {newSessionCard}
                 </>
               ) : (
-                <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+                <ListBeside>
                   <nav aria-label="Coaching sessions" className="space-y-2">
                     <ul className="space-y-1.5">
                       {sessions.map((s) => (
@@ -576,6 +594,8 @@ export function CoachingStudioClient() {
                               s.status === "done" ? "Done" : "Open",
                               sessionWho(s),
                             ].join(" · ")}
+                            art={MODEL_ART[s.model]}
+                            done={s.status === "done"}
                             onClick={() => {
                               setCreatingSession(
                                 (open) => open && begun(sessionTyped, EMPTY_SESSION)
@@ -640,7 +660,7 @@ export function CoachingStudioClient() {
                       </section>
                     )}
                   </div>
-                </div>
+                </ListBeside>
               )}
             </TabsContent>
 
@@ -669,7 +689,7 @@ export function CoachingStudioClient() {
                   {newAgreementCard}
                 </>
               ) : (
-                <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+                <ListBeside>
                   <nav aria-label="Coaching agreements" className="space-y-2">
                     <ul className="space-y-1.5">
                       {agreements.map((a) => (
@@ -684,6 +704,7 @@ export function CoachingStudioClient() {
                                   ? "Ended"
                                   : "Draft"
                             }
+                            art={AGREEMENT_ART[a.status]}
                             onClick={() => {
                               setCreatingAgreement(
                                 (open) => open && begun(agreementTyped, EMPTY_AGREEMENT)
@@ -744,7 +765,7 @@ export function CoachingStudioClient() {
                       </section>
                     )}
                   </div>
-                </div>
+                </ListBeside>
               )}
             </TabsContent>
 

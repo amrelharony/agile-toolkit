@@ -11,6 +11,8 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { ListChecks, Pencil, Plus, Trash2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { notePaper } from "@/components/boards/board-art";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { DayInput } from "@/components/shared/day-input";
 import { SectionCard } from "@/components/shared/section-card";
 import { PersonPicker } from "@/components/team/person-picker";
@@ -55,6 +57,8 @@ import { SELECT_CLASS } from "./fields";
 import { writeWithUndo, type ReteamingHandle } from "./reteaming-handle";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** Before and after are plain knots on the thread; the day itself is the painted one. */
+const PLAIN_KNOT = notePaper(undefined);
 const short = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
 type Suggestion = ReteamingChecklistOutput["items"][number];
@@ -192,109 +196,133 @@ export function ChecklistCard({ handle }: { handle: ReteamingHandle }) {
   return (
     <SectionCard title="Checklist" icon={ListChecks}>
       <div className="space-y-4">
-        {RETEAMING_WHEN.map((when) => {
-          const lines = r.checklist.filter((c) => c.when === when);
-          if (lines.length === 0) return null;
-          return (
-            <section key={when} aria-label={WHEN_LABELS[when]} className="min-w-0 space-y-1.5">
-              <h3 className="text-sm font-medium text-text">{WHEN_LABELS[when]}</h3>
-              <ul className="space-y-1.5">
-                {lines.map((c) => (
-                  <li key={c.id} className="min-w-0 rounded-lg border border-border bg-card p-2">
-                    <div className="flex min-w-0 flex-wrap items-start gap-2">
-                      {/* The tick and its words are one label, 44 px tall on touch. */}
-                      <label
-                        htmlFor={`${c.id}-done`}
-                        className="flex min-h-11 min-w-0 flex-1 basis-40 items-start gap-2 text-sm text-text pointer-fine:min-h-0"
+        {r.checklist.length > 0 && (
+          <div className="ink-thread -ml-1.5 space-y-4 [--knot:0.15rem] sm:ml-0">
+            {RETEAMING_WHEN.map((when) => {
+              const lines = r.checklist.filter((c) => c.when === when);
+              if (lines.length === 0) return null;
+              return (
+                <section
+                  key={when}
+                  aria-label={WHEN_LABELS[when]}
+                  className="min-w-0 space-y-1.5 pl-6 sm:pl-7"
+                  style={when === "day" ? undefined : PLAIN_KNOT}
+                >
+                  <h3 className="text-sm font-medium text-text">{WHEN_LABELS[when]}</h3>
+                  <ul className="space-y-1.5">
+                    {lines.map((c) => (
+                      <li
+                        key={c.id}
+                        className="min-w-0 rounded-lg border border-border bg-card p-2"
                       >
-                        <input
-                          id={`${c.id}-done`}
-                          type="checkbox"
-                          className="mt-0.5 h-5 w-5 shrink-0 accent-accent"
-                          checked={c.done === true}
-                          onChange={() => toggle(c)}
-                        />
-                        <span
-                          className={cn(
-                            "min-w-0 flex-1 break-words",
-                            c.done && "text-sub line-through"
-                          )}
-                        >
-                          {c.text}
-                          {(c.owner || c.due) && (
-                            <span className="block text-xs text-sub no-underline">
-                              {[c.owner, c.due ? `by ${dayLabel(c.due)}` : ""]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </span>
-                          )}
-                        </span>
-                      </label>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="min-touch-coarse h-7 gap-1 px-2 text-xs"
-                        aria-expanded={editing === c.id}
-                        aria-label={`Edit “${short(c.text)}”`}
-                        onClick={() => setEditing(editing === c.id ? null : c.id)}
-                      >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        Edit
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="min-touch-coarse h-7 gap-1 px-2 text-xs"
-                        aria-label={`Remove “${short(c.text)}”`}
-                        onClick={() => remove(c)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Remove
-                      </Button>
-                    </div>
-                    {editing === c.id && (
-                      <div className="mt-2 grid min-w-0 gap-2 sm:grid-cols-3">
-                        <Field label="When">
-                          {(props) => (
-                            <select
-                              {...props}
-                              className={SELECT_CLASS}
-                              value={c.when}
-                              onChange={(e) => change(c, { when: e.target.value as ReteamingWhen })}
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          {/* The tick and its words are one label, 44 px tall on touch. */}
+                          <label
+                            htmlFor={`${c.id}-done`}
+                            className="flex min-h-11 min-w-0 flex-1 basis-40 items-center gap-2 text-sm text-text pointer-fine:min-h-0"
+                          >
+                            <input
+                              id={`${c.id}-done`}
+                              type="checkbox"
+                              className="h-5 w-5 shrink-0 accent-accent"
+                              checked={c.done === true}
+                              onChange={() => toggle(c)}
+                            />
+                            <span
+                              className={cn(
+                                "min-w-0 flex-1 break-words",
+                                c.done && "text-sub line-through"
+                              )}
                             >
-                              {RETEAMING_WHEN.map((w) => (
-                                <option key={w} value={w}>
-                                  {WHEN_LABELS[w]}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                        </Field>
-                        <OwnerField
-                          value={c.owner ?? ""}
-                          onCommit={(owner) => change(c, { owner: owner || undefined })}
-                        />
-                        <div className="min-w-0">
-                          <p className="mb-1.5 text-sm font-medium text-text" aria-hidden="true">
-                            Due
-                          </p>
-                          <DayInput
-                            label="Due"
-                            value={c.due ?? ""}
-                            validate={typedDayProblem}
-                            onCommit={(due) => change(c, { due: due || undefined })}
-                          />
+                              {c.text}
+                              {(c.owner || c.due) && (
+                                <span className="mt-0.5 block text-xs text-sub no-underline">
+                                  {c.owner && (
+                                    <span className="mr-1.5 inline-block align-middle">
+                                      <PersonBadge name={c.owner} className="h-7 w-7" />
+                                    </span>
+                                  )}
+                                  {[c.owner, c.due ? `by ${dayLabel(c.due)}` : ""]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </span>
+                              )}
+                            </span>
+                          </label>
+                          <div className="ml-auto flex shrink-0 items-center gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="min-touch-coarse h-7 gap-1 px-2 text-xs"
+                              aria-expanded={editing === c.id}
+                              aria-label={`Edit “${short(c.text)}”`}
+                              onClick={() => setEditing(editing === c.id ? null : c.id)}
+                            >
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                              Edit
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="min-touch-coarse h-7 gap-1 px-2 text-xs"
+                              aria-label={`Remove “${short(c.text)}”`}
+                              onClick={() => remove(c)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              Remove
+                            </Button>
+                          </div>
                         </div>
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
+                        {editing === c.id && (
+                          <div className="mt-2 grid min-w-0 gap-2 sm:grid-cols-3">
+                            <Field label="When">
+                              {(props) => (
+                                <select
+                                  {...props}
+                                  className={SELECT_CLASS}
+                                  value={c.when}
+                                  onChange={(e) =>
+                                    change(c, { when: e.target.value as ReteamingWhen })
+                                  }
+                                >
+                                  {RETEAMING_WHEN.map((w) => (
+                                    <option key={w} value={w}>
+                                      {WHEN_LABELS[w]}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </Field>
+                            <OwnerField
+                              value={c.owner ?? ""}
+                              onCommit={(owner) => change(c, { owner: owner || undefined })}
+                            />
+                            <div className="min-w-0">
+                              <p
+                                className="mb-1.5 text-sm font-medium text-text"
+                                aria-hidden="true"
+                              >
+                                Due
+                              </p>
+                              <DayInput
+                                label="Due"
+                                value={c.due ?? ""}
+                                validate={typedDayProblem}
+                                onCommit={(due) => change(c, { due: due || undefined })}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
+        )}
         {r.checklist.length === 0 && (
           <p className="text-sm text-sub">
             No lines yet. Add the pattern&apos;s lines, or your own.

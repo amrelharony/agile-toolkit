@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Sparkles, RotateCcw } from "lucide-react";
+import { HeadingIcon } from "@/components/ink/heading-icon";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useHolidayStore } from "@/lib/stores/holiday-store";
@@ -28,14 +29,14 @@ export function AppearanceClient() {
   return (
     <div className="space-y-6">
       <ThemePicker />
-      <section className="rounded-lg border border-border bg-card p-5">
+      <section className="panel p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1 min-w-0 flex-1">
             <label
               htmlFor="holiday-enabled"
               className="flex items-center gap-2 text-text font-medium"
             >
-              <Sparkles className="w-4 h-4 text-accent" aria-hidden="true" />
+              <HeadingIcon icon={Sparkles} />
               Holiday themes
             </label>
             <p className="text-sub text-sm max-w-xl">
@@ -50,12 +51,12 @@ export function AppearanceClient() {
             onCheckedChange={setEnabled}
             disabled={!hydrated}
             aria-label="Toggle holiday themes"
-            className="min-touch-coarse shrink-0"
+            className="shrink-0"
           />
         </div>
       </section>
 
-      <section className="rounded-lg border border-border bg-card p-5">
+      <section className="panel p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1 min-w-0 flex-1">
             <h2 className="text-text font-medium">Dismissed themes</h2>

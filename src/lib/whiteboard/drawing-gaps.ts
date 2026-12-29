@@ -6,8 +6,8 @@ const STYLED = /<(?:strong|b|em|i|u|s|a|h[1-3]|mark|code)[\s>]/i;
 
 const hasStyledWords = (o: WhiteboardObject): boolean =>
   ((o.type === "sticky" || o.type === "text") && isRichHtml(o.content) && STYLED.test(o.content)) ||
-  // A text box's size and font are drawn; a note's are not.
-  (o.type === "sticky" && (o.fontSize !== undefined || o.fontFamily !== undefined));
+  // A text box's font is drawn; a note's is not.
+  (o.type === "sticky" && o.fontFamily !== undefined);
 
 const hasVotes = (o: WhiteboardObject): boolean =>
   (o.type === "sticky" && !!o.dotVotes) ||
@@ -22,7 +22,6 @@ const hasVotes = (o: WhiteboardObject): boolean =>
 export function leftOutOfDrawing(objects: readonly WhiteboardObject[]): string {
   const out: string[] = [];
   if (objects.some(hasStyledWords)) out.push("text styles");
-  if (objects.some((o) => o.type === "diagramShape")) out.push("icons");
   if (objects.some(hasVotes)) out.push("vote counts");
   return out.length > 0 ? `Left out: ${out.join(", ")}. A PNG has them.` : "";
 }

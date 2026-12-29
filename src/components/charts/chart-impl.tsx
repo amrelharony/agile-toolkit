@@ -1,6 +1,10 @@
 "use client";
 
 import * as Recharts from "recharts";
+import { Legend } from "./chart-legend";
+
+/** The library's parts, with our key in place of its own. */
+const Parts = { ...Recharts, Legend } as typeof Recharts;
 
 /**
  * The lazy boundary's actual loaded module. Imports Recharts at
@@ -18,5 +22,5 @@ export function ChartImpl({
 }: {
   children: (recharts: typeof Recharts) => React.ReactNode;
 }): React.ReactElement {
-  return <>{children(Recharts)}</>;
+  return <>{children(Parts)}</>;
 }

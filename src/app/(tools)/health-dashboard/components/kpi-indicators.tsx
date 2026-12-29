@@ -1,18 +1,48 @@
 "use client";
 
 /**
- * Small visual primitives for the dashboard: the traffic-light circle (an
- * image with its status as a name when labelled, so colour is never the
- * only cue) and a Mann-Kendall chip, shown in Advanced analysis once a
- * series is long enough for a trend test.
+ * Small visual primitives for the dashboard: a KPI's traffic light (an image
+ * with its status as a name) and a Mann-Kendall chip, shown in Advanced
+ * analysis once a series is long enough for a trend test.
  */
 
 import { useMemo } from "react";
+import { TrafficLight } from "@/components/ink/traffic-light";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import type { TrafficStatus } from "@/lib/health-dashboard/settings";
+import { r1 } from "@/lib/ink/rng";
 import { cn } from "@/lib/utils";
-import { STATUS_FILL, STATUS_LABEL } from "../status-config";
+import { STATUS_LABEL } from "../status-config";
 import { pText } from "@/lib/analytics/p-text";
+
+/** The series the test read, lowest to highest, ending in a dot at the latest. */
+function Spark({ series }: { series: readonly number[] }) {
+  const [low, high] = series.reduce(
+    ([a, b], v) => [Math.min(a, v), Math.max(b, v)],
+    [Infinity, -Infinity]
+  );
+  const at = series.map((v, i) => [
+    r1(2 + (i / Math.max(1, series.length - 1)) * 40),
+    r1(high > low ? 15 - ((v - low) / (high - low)) * 12 : 9),
+  ]);
+  const [x, y] = at[at.length - 1];
+  return (
+    <svg
+      viewBox="0 0 46 18"
+      className="mr-0.5 h-[1.125rem] w-[2.875rem] shrink-0"
+      aria-hidden="true"
+      focusable="false"
+      data-spark={series.length}
+    >
+      <path
+        className="ink-rule ink-tone-ink"
+        d={`M${at.map((p) => p.join(" ")).join("L")}`}
+        strokeWidth={1.8}
+      />
+      <circle cx={x} cy={y} r={2.6} fill="var(--card)" stroke="var(--text)" strokeWidth={1.8} />
+    </svg>
+  );
+}
 
 /**
  * The direction of a series by the Mann-Kendall test, and whether that is
@@ -33,6 +63,7 @@ export function MannKendallChip({
   if (!result.significant || result.trend === "none") {
     return (
       <span className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-xs text-sub">
+        <Spark series={series} />
         {label}: no confirmed trend ({pText(result.pValue)})
       </span>
     );
@@ -49,38 +80,25 @@ export function MannKendallChip({
       )}
       title="Mann-Kendall: a distribution-free test for a steady rise or fall"
     >
-      <span aria-hidden="true">{up ? "↑" : "↓"}</span>
+      <Spark series={series} />
       {label}: {up ? "rising" : "falling"}, {good ? "the better direction" : "the worse direction"}{" "}
       ({pText(result.pValue)})
     </span>
   );
 }
 
-const SIZE = { sm: "h-8 w-8", md: "h-10 w-10", lg: "h-12 w-12" } as const;
-
-export function TrafficCircle({
+/** One KPI's light on its post, named by its status; all lamps dark without one. */
+export function KpiLight({
   status,
-  size = "md",
-  labelled = false,
-  emptyLabel = "No data",
+  emptyLabel,
 }: {
   status: TrafficStatus | null;
-  size?: keyof typeof SIZE;
-  /** Name the circle by its status ("On track"); otherwise it's decoration. */
-  labelled?: boolean;
   /** Its name without a light, as the KPI's card words it ("Not enough data"). */
-  emptyLabel?: string;
+  emptyLabel: string;
 }) {
-  const a11y = labelled
-    ? { role: "img" as const, "aria-label": status ? STATUS_LABEL[status] : emptyLabel }
-    : { "aria-hidden": true as const };
-  if (!status) {
-    return (
-      <div
-        {...a11y}
-        className={cn("shrink-0 rounded-full border-2 border-dashed border-border", SIZE[size])}
-      />
-    );
-  }
-  return <div {...a11y} className={cn("shrink-0 rounded-full", STATUS_FILL[status], SIZE[size])} />;
+  return (
+    <span role="img" aria-label={status ? STATUS_LABEL[status] : emptyLabel}>
+      <TrafficLight lit={status} post className="h-20" />
+    </span>
+  );
 }

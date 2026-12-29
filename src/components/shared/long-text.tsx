@@ -22,16 +22,24 @@ export function LongText({
   const [open, setOpen] = useState(false);
   if (text.length <= max) return <>{text}</>;
   const label = open ? "Show less" : "Show all";
+  const shown = open ? text : cutText(text, max).trimEnd();
   return (
     <>
-      {open ? text : `${cutText(text, max).trimEnd()}…`}{" "}
+      {shown}
+      {!open && (
+        <>
+          <span className="print:hidden">…</span>
+          {/* Paper has no button to press: the rest is printed. */}
+          <span className="hidden print:inline">{text.slice(shown.length)}</span>
+        </>
+      )}{" "}
       <button
         type="button"
         aria-expanded={open}
         aria-label={`${label} of ${of}`}
         onClick={() => setOpen((v) => !v)}
         // -my-2: the 44 px a finger needs would push the last line away from the others.
-        className="min-touch-coarse -my-2 inline-flex items-center font-sans text-xs text-accent underline underline-offset-2 hover:text-text"
+        className="min-touch-coarse -my-2 inline-flex items-center font-sans text-xs text-accent underline underline-offset-2 hover:text-text print:hidden"
       >
         {label}
       </button>

@@ -1,0 +1,16 @@
+/*
+ * The rose grows with its box, and its words would grow with it: on a wide page
+ * they are set smaller in the drawing's own units, so they stay the size of the
+ * page's words.
+ */
+.box {
+  container-type: inline-size;
+}
+@container (min-width: 30rem) {
+  .name {
+    font-size: 9.6px;
+  }
+  .score {
+    font-size: 14px;
+  }
+}

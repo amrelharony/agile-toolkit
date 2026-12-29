@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { User } from "lucide-react";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { Button } from "@/components/ui/button";
 import { useInlineEdit } from "@/components/shared/inline-item-editor";
 import { PersonPicker } from "@/components/team/person-picker";
@@ -138,11 +139,15 @@ export function PersonInPlace({
         title={`Change the ${label}`}
         aria-label={`${label}: ${current || emptyText}. Change`}
         className={cn(
-          "min-touch-coarse inline-flex min-h-8 min-w-0 max-w-full items-center gap-1 rounded-sm px-1 text-left text-sm transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+          "min-touch-coarse inline-flex min-h-8 min-w-0 max-w-full items-center gap-1.5 rounded-sm px-1 text-left text-sm transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
           current ? "text-text" : "text-sub"
         )}
       >
-        <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        {current ? (
+          <PersonBadge name={current} className="h-7 w-7" />
+        ) : (
+          <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        )}
         <span className="min-w-0 [overflow-wrap:anywhere]">{current || emptyText}</span>
       </button>
     </div>

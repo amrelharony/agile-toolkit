@@ -11,6 +11,9 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
+import { StatCard } from "@/components/shared/stat-card";
+import { Meter } from "@/components/ink/meter";
+import { Ruler } from "@/components/ink/ruler";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -26,6 +29,14 @@ import {
   evalSamples,
   modelChangeLabel,
 } from "@/lib/analytics/eval-regression";
+import {
+  DATASETS,
+  HOLDS,
+  RUNS,
+  SCORE,
+  SLIPPED,
+  UNCHECKED,
+} from "@/lib/ink/drawings/options/llm-eval-tracker";
 import { EVAL_CASES_MAX, scoreRange, validCases } from "@/lib/evals/compare";
 import { generateLLMEvalPrompts } from "@/lib/ai-prompts/llm-eval-tracker";
 import { comparableRuns, gradedRun, leftOutText } from "@/lib/evals/runs";
@@ -419,19 +430,43 @@ export function LLMEvalTrackerClient() {
       <div ref={exportRef} className="space-y-6">
         {/* KPI row */}
         <div className="@container">
-          <div className="grid grid-cols-2 @xl:grid-cols-4 gap-3">
-            <KPI label="Total runs" value={String(evals.length)} />
-            <KPI label="Datasets" value={String(datasetSeries.length)} />
-            <KPI
-              label="Latest score"
-              value={latest ? `${(latest.score * 100).toFixed(1)}%` : "—"}
-              note={latest?.dataset}
+          <div className="grid grid-cols-2 @[48rem]:grid-cols-4 gap-3">
+            <StatCard
+              variant="compact"
+              label="Total runs"
+              value={String(evals.length)}
+              art={RUNS}
             />
-            <KPI
+            <StatCard
+              variant="compact"
+              label="Datasets"
+              value={String(datasetSeries.length)}
+              art={DATASETS}
+            />
+            <StatCard
+              variant="compact"
+              label="Latest score"
+              value={
+                latest ? (
+                  <>
+                    {`${(latest.score * 100).toFixed(1)}%`}
+                    <Meter small value={latest.score * 100} className="mt-1" />
+                  </>
+                ) : (
+                  "—"
+                )
+              }
+              hint={latest?.dataset}
+              art={SCORE}
+              className="[overflow-wrap:anywhere]"
+            />
+            <StatCard
+              variant="compact"
               label="Regressions"
               value={checked > 0 ? String(regressionFindings.length) : "—"}
-              tone={regressionFindings.length > 0 ? "danger" : checked > 0 ? "ok" : "default"}
-              note={
+              tone={regressionFindings.length > 0 ? "danger" : checked > 0 ? "success" : "default"}
+              art={regressionFindings.length > 0 ? SLIPPED : checked > 0 ? HOLDS : UNCHECKED}
+              hint={
                 checked > 0
                   ? undefined
                   : `Checked from ${REGRESSION_MIN_RUNS} runs of one version on a dataset`
@@ -445,7 +480,7 @@ export function LLMEvalTrackerClient() {
         {/* Regression alerts */}
         {regressionFindings.length > 0 && (
           <SectionCard title="Detected regressions" icon={TrendingDown} iconClassName="text-danger">
-            <ul className="space-y-2 text-sm">
+            <ul className="space-y-2 text-sm @container">
               {regressionFindings.map((f) => {
                 const modelChange = modelChangeLabel(f);
                 return (
@@ -459,6 +494,19 @@ export function LLMEvalTrackerClient() {
                       {" — "}
                       {(f.baselineMean * 100).toFixed(1)}% → {(f.recentMean * 100).toFixed(1)}%
                     </span>
+                    <Ruler
+                      ticks={4}
+                      marks={[
+                        {
+                          kind: "move",
+                          from: f.baselineMean * 100,
+                          to: f.recentMean * 100,
+                        },
+                        { kind: "before", at: f.baselineMean * 100 },
+                        { kind: "now", at: f.recentMean * 100, color: "var(--danger)" },
+                      ]}
+                      className="-mx-2 w-full max-w-72 @xl:mx-0 @xl:ml-auto @xl:w-48"
+                    />
                     <span className="text-xs text-danger">{dropText(f)}</span>
                   </li>
                 );
@@ -587,10 +635,13 @@ export function LLMEvalTrackerClient() {
         </SectionCard>
 
         {/* Add new eval */}
-        <SectionCard title="Log eval run" icon={Plus}>
+        <SectionCard title="Log eval run" icon={Plus} contentClassName="@container">
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
-            <div ref={formRef} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div
+              ref={formRef}
+              className="grid grid-cols-1 gap-2 @[30rem]:grid-cols-2 @[42rem]:grid-cols-3"
+            >
               <Input
                 placeholder="Model (e.g. gpt-6-luna)"
                 aria-label="Model"
@@ -723,7 +774,10 @@ export function LLMEvalTrackerClient() {
                             {e.promptVersion ?? "—"}
                           </span>
                         </td>
-                        <td className="p-2 text-right font-mono">{(e.score * 100).toFixed(1)}%</td>
+                        <td className="p-2 text-right font-mono">
+                          {(e.score * 100).toFixed(1)}%
+                          <Meter small value={e.score * 100} className="ml-auto mt-0.5 w-14" />
+                        </td>
                         <td className="p-2 text-right font-mono">{e.cases ?? "—"}</td>
                         <td className="whitespace-nowrap p-2 text-right font-mono">
                           {rangeText(scoreRange(e.score, validCases(e.cases))) ?? "—"}
@@ -754,27 +808,5 @@ export function LLMEvalTrackerClient() {
         )}
       </div>
     </ToolPageWrapper>
-  );
-}
-
-function KPI({
-  label,
-  value,
-  tone = "default",
-  note,
-}: {
-  label: string;
-  value: string;
-  tone?: "default" | "ok" | "danger";
-  note?: string;
-}) {
-  const colorClass =
-    tone === "danger" ? "text-danger" : tone === "ok" ? "text-success" : "text-text";
-  return (
-    <div className="rounded-md border border-border bg-surface-deep p-3">
-      <div className="text-xs text-sub uppercase tracking-wider">{label}</div>
-      <div className={`text-xl font-semibold mt-1 font-data ${colorClass}`}>{value}</div>
-      {note && <div className="mt-1 break-words text-xs text-sub">{note}</div>}
-    </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { InkCircle } from "@/components/ink/ink-circle";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { Field } from "@/components/ui/field";
@@ -74,6 +75,9 @@ export function CriteriaStep({
           {criteria.map((criterion, i) => (
             <li key={criterion.id} className="p-4 rounded-lg bg-card border border-border">
               <div className="flex gap-2 mb-3">
+                <InkCircle decorative seed={i} className="font-data">
+                  {i + 1}
+                </InkCircle>
                 <BlurTextarea
                   aria-label={`Acceptance criterion ${i + 1}`}
                   placeholder="e.g., 90% of new users complete onboarding within 3 minutes by end of sprint"

@@ -1,9 +1,14 @@
+import type { ReactNode } from "react";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
+import { Medal } from "@/components/ink/medal";
 import Link from "@/components/motion/transition-link";
 import { Card } from "@/components/ui/card";
 import { COMICS_ROUTE, comicHref } from "@/lib/comics/entry";
 import { artLoading, panelImageUrl } from "@/lib/comics/images";
 import type { StoryCover, StorySummary } from "@/lib/comics/types";
 import { cn } from "@/lib/utils";
+import { BlankPanel } from "./blank-panel";
+import { PenLine } from "./pen-line";
 
 /**
  * A story's picture at 768 px wide, which on a phone is already about the
@@ -42,17 +47,33 @@ export function ComicCover({
   );
 }
 
+/** "2026-12-20", in the zone the weekly slot is set in, or null for no date at all. */
+function dayOf(releaseAt: string): string | null {
+  const day = new Date(releaseAt);
+  return Number.isNaN(day.getTime()) ? null : day.toISOString().slice(0, 10);
+}
+
 export function ComicCard({
   story,
   href = comicHref(story.ep),
   note,
+  mark,
+  place,
+  releases = false,
 }: {
   story: StorySummary;
   /** Where the card goes: the public story unless a page says otherwise. */
   href?: string;
   /** A short line under the lesson, like when an early story comes out. */
   note?: string;
+  /** A small drawing before that line. */
+  mark?: ReactNode;
+  /** Its place among the readers' favourites, where it's one of the first three. */
+  place?: 1 | 2 | 3;
+  /** Not out yet: its release day, which `note` says, also hangs there as a calendar leaf. */
+  releases?: boolean;
 }) {
+  const day = releases ? dayOf(story.releaseAt) : null;
   return (
     <li>
       {/* The story's header grows from this card: its link does not load
@@ -67,11 +88,32 @@ export function ComicCard({
           frame
           className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
-          {story.cover ? <ComicCover cover={story.cover} card /> : null}
-          <div className="p-4">
-            <h3 className="font-display font-semibold text-text">{story.title}</h3>
-            <p className="mt-1 line-clamp-3 text-sm text-sub">{story.lesson}</p>
-            {note ? <p className="mt-2 text-xs font-medium text-sub">{note}</p> : null}
+          {story.cover ? <ComicCover cover={story.cover} card /> : <BlankPanel />}
+          {/* It lies under the art, never over it. */}
+          <PenLine className={story.cover ? undefined : "print:hidden"} />
+          <div className="flex gap-3 p-4">
+            {day ? <CalendarLeaf date={day} /> : null}
+            <div className="min-w-0 flex-1 @container">
+              {/* Hung from the line under the picture, so nothing lies on the art. On a
+                  narrow card the medal hangs under the number, not beside the title. */}
+              <span
+                aria-hidden="true"
+                className="float-right -mt-[1.0625rem] ml-3 flex flex-col-reverse items-center gap-1 @[15rem]:flex-row @[15rem]:items-start @[15rem]:gap-1.5"
+              >
+                {place ? <Medal place={place} className="h-10 w-9" /> : null}
+                <span className="comic-caption rounded-t-none border-t-0 px-2 pb-1 pt-1.5 font-data text-xs font-semibold leading-none">
+                  {story.ep}
+                </span>
+              </span>
+              <h3 className="font-display font-semibold text-text">{story.title}</h3>
+              <p className="mt-1 line-clamp-3 text-sm text-sub">{story.lesson}</p>
+              {note ? (
+                <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-sub">
+                  {mark}
+                  {note}
+                </p>
+              ) : null}
+            </div>
           </div>
         </Link>
       </Card>

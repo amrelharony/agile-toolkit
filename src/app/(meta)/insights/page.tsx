@@ -2,13 +2,37 @@
 
 import { useMemo } from "react";
 import { motion } from "framer-motion";
-import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { Bar, BarChart, CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from "recharts";
+import { Legend } from "@/components/charts/chart-legend";
+import {
+  asDrawn,
+  baseAxis,
+  chartTheme,
+  nameTooltipStyle,
+  valueAxis,
+} from "@/components/charts/chart-theme";
+import { BarValues, barMark, columnMark, dotMark } from "@/components/charts/marks";
+import { useNameAxis } from "@/components/charts/name-axis";
+import { ruledColumns, ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { ChartCard } from "@/components/shared/chart-card";
 import { SectionCard } from "@/components/shared/section-card";
-import { Sparkles, Trophy, Flame, Target, Calendar } from "lucide-react";
+import {
+  Calendar,
+  CalendarDays,
+  Flame,
+  ListOrdered,
+  Sparkles,
+  Target,
+  TrendingUp,
+  Trophy,
+  type LucideIcon,
+} from "lucide-react";
+import { HeadingIcon, turnOf } from "@/components/ink/heading-icon";
 import { InkArt } from "@/components/ink/ink-art";
+import { FLAG_PLANTED, FLAME, TALLY_SLIP } from "@/lib/ink/drawings/options/signs";
+import type { InkDrawing } from "@/lib/ink/types";
+import { ToolPicture } from "@/components/ink/tool-picture";
 import { AmrStill } from "@/components/shared/amr-still";
 import { useHistory } from "@/lib/history/use-history";
 import { tools as ALL_TOOLS } from "@/lib/constants/tools";
@@ -24,6 +48,20 @@ import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 
 const HEATMAP_DAYS = 35;
 const ACCENT = "var(--chart-1)";
+
+/**
+ * The heatmap's paint, from a day with nothing to the busiest quarter: flat
+ * steps, each with a number in ink or in paper that reads on it in every theme.
+ */
+const HEAT_STEPS = [
+  { share: 0, text: "text-sub" },
+  { share: 12, text: "text-text" },
+  { share: 27, text: "text-text" },
+  { share: 45, text: "text-text" },
+  { share: 100, text: "text-bg" },
+] as const;
+const heatPaint = (step: number) =>
+  `color-mix(in srgb, ${ACCENT} ${HEAT_STEPS[step].share}%, var(--card))`;
 
 /** The reader's own day (local time), so an evening's work counts on that evening. */
 function dayKey(d: Date): string {
@@ -69,10 +107,17 @@ export default function InsightsPage() {
       const k = dayKey(at);
       countsByDay.set(k, (countsByDay.get(k) ?? 0) + 1);
     }
-    const dailySeries = generateDayKeys(30).map((day) => ({
-      day: day.slice(5),
-      events: countsByDay.get(day) ?? 0,
-    }));
+    const dailySeries = generateDayKeys(30).map((day) => {
+      // The week that ends on this day, reaching back before the chart's first.
+      let week = 0;
+      for (let back = 0; back < 7; back++) week += countsByDay.get(addDays(day, -back) ?? "") ?? 0;
+      return {
+        day: day.slice(5),
+        events: countsByDay.get(day) ?? 0,
+        average: Math.round((week / 7) * 10) / 10,
+      };
+    });
+    const mostADay = Math.max(...dailySeries.map((d) => d.events));
 
     // Tool usage tally
     const toolCounts = new Map<string, number>();
@@ -87,6 +132,7 @@ export default function InsightsPage() {
       .slice(0, 8);
 
     const busiestTool = toolSeries[0]?.name ?? "—";
+    const busiest = ALL_TOOLS.find((t) => t.id === toolSeries[0]?.toolId);
 
     // Streak: longest run of consecutive days with at least one event, over
     // everything kept, as the total beside it.
@@ -106,18 +152,23 @@ export default function InsightsPage() {
       count: countsByDay.get(day) ?? 0,
     }));
     const maxHeat = Math.max(1, ...heatmap.map((h) => h.count));
+    const hottest = heatmap.reduce((a, b) => (b.count >= a.count ? b : a));
 
     return {
       total,
       milestones,
       busiestTool,
+      busiest,
       bestStreak,
       dailySeries,
+      peakDay: dailySeries.findIndex((d) => d.events === mostADay),
       toolSeries,
       heatmap,
       maxHeat,
+      hottest,
     };
   }, [events]);
+  const toolAxis = useNameAxis(stats.toolSeries.map((t) => t.name));
 
   const aiConfig = useMemo(() => generateHistoryInsightPrompts(events), [events]);
 
@@ -132,7 +183,7 @@ export default function InsightsPage() {
     >
       {/* Header */}
       <div className="panel ink-host mb-6 flex items-start justify-between gap-3 flex-wrap px-4 py-4 sm:px-6 sm:py-5">
-        <div className="flex items-start gap-3 sm:gap-4">
+        <div className="flex min-w-0 flex-1 basis-[26rem] items-start gap-3 sm:gap-4">
           <InkArt
             drawing={lightbulbArt}
             boil
@@ -164,25 +215,36 @@ export default function InsightsPage() {
               narrow widths (< 11rem ≈ 176 px). */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
             <KpiCard
-              icon={<Target className="w-4 h-4" />}
+              icon={Target}
               label="Total events"
               value={stats.total.toString()}
+              picture={<KpiArt drawing={TALLY_SLIP} />}
             />
             <KpiCard
-              icon={<Trophy className="w-4 h-4" />}
+              icon={Trophy}
               label="Milestones"
               value={stats.milestones.toString()}
+              picture={<KpiArt drawing={FLAG_PLANTED} />}
             />
             <KpiCard
-              icon={<Flame className="w-4 h-4" />}
+              icon={Flame}
               label="Best streak"
               value={`${stats.bestStreak}d`}
+              picture={<KpiArt drawing={FLAME} />}
             />
             <KpiCard
-              icon={<Sparkles className="w-4 h-4" />}
+              icon={Sparkles}
               label="Busiest tool"
               value={stats.busiestTool}
               isName
+              picture={
+                stats.busiest && (
+                  <ToolPicture
+                    tool={stats.busiest}
+                    className="hidden h-11 w-11 @[11rem]:flex @sm:h-14 @sm:w-14"
+                  />
+                )
+              }
             />
           </div>
 
@@ -194,90 +256,85 @@ export default function InsightsPage() {
             className="mb-6"
           >
             <BarChart data={stats.dailySeries} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
-              <CartesianGrid stroke="var(--rule)" vertical={false} />
-              <XAxis
-                dataKey="day"
-                tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-                tickLine={false}
-                axisLine={false}
-                minTickGap={16}
-              />
-              <YAxis
-                tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-                tickLine={false}
-                axisLine={false}
-                width={28}
-                allowDecimals={false}
-              />
+              <CartesianGrid {...ruledRows} />
+              <XAxis {...baseAxis} dataKey="day" minTickGap={16} />
+              <YAxis {...valueAxis} width={28} allowDecimals={false} />
               <Tooltip
                 cursor={{ fill: chartTheme.gridColor }}
                 contentStyle={chartTheme.tooltipStyle}
               />
-              <Bar {...chartMotion} dataKey="events" fill={ACCENT} radius={[4, 4, 0, 0]} />
+              <Bar {...chartMotion} {...columnMark} dataKey="events" fill={ACCENT} />
             </BarChart>
           </ChartCard>
 
           {/* Two-column: tool usage + heatmap */}
           <div className="grid lg:grid-cols-2 gap-6 mb-6">
-            <ChartCard title="Top tools by activity" height={256}>
+            <ChartCard title="Top tools by activity" icon={ListOrdered} height={336}>
               <BarChart
                 data={stats.toolSeries}
                 layout="vertical"
-                margin={{ top: 10, right: 16, left: 0, bottom: 8 }}
+                margin={{ top: 10, right: 40, left: 8, bottom: 8 }}
               >
-                <CartesianGrid stroke="var(--rule)" horizontal={false} />
-                <XAxis
-                  type="number"
-                  tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-                  tickLine={false}
-                  axisLine={false}
-                  allowDecimals={false}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="name"
-                  // Holds the widest name cut to 14 letters at this size.
-                  width={104}
-                  tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={(v: string) => (v.length > 14 ? `${v.slice(0, 13)}…` : v)}
-                />
-                <Tooltip
-                  cursor={{ fill: chartTheme.gridColor }}
-                  contentStyle={chartTheme.tooltipStyle}
-                />
-                <Bar {...chartMotion} dataKey="events" fill={ACCENT} radius={[0, 4, 4, 0]} />
+                <CartesianGrid {...ruledColumns} />
+                <XAxis {...valueAxis} type="number" allowDecimals={false} />
+                <YAxis dataKey="name" {...toolAxis} />
+                <Tooltip cursor={{ fill: chartTheme.gridColor }} contentStyle={nameTooltipStyle} />
+                <Bar {...chartMotion} {...barMark} dataKey="events" fill={ACCENT}>
+                  <BarValues lying />
+                </Bar>
               </BarChart>
             </ChartCard>
 
             {/* @container: this card chooses its own grid density based
                 on its width, so the heatmap squeezes into 7 cols × 5 rows
-                on narrow cards (sidebar expanded + medium screens) and
-                spreads to 14 cols × ~3 rows when the card is wide enough. */}
+                beside the top tools, and spreads to 14 cols × ~3 rows when
+                the card has the page to itself. */}
             <SectionCard
               title="Activity heatmap (last 35 days)"
+              icon={CalendarDays}
               titleSize="sm"
               className="@container"
             >
+              {/* Five whole weeks, so each column is one weekday, in both
+                  widths. The cells say their dates themselves. */}
+              <div
+                aria-hidden="true"
+                className="mb-1 grid grid-cols-7 gap-1.5 text-center text-xs text-sub @2xl:grid-cols-[repeat(14,minmax(0,1fr))]"
+              >
+                {stats.heatmap.slice(0, 14).map((cell, i) => (
+                  <span key={cell.day} className={i < 7 ? undefined : "hidden @2xl:block"}>
+                    {weekday(cell.day)}
+                  </span>
+                ))}
+              </div>
               {/* The counts live only in colour and a hover title, so each
                   cell carries its day + count as text for screen readers. */}
               <ol
                 aria-label="Events per day"
-                className="grid grid-cols-7 @lg:grid-cols-[repeat(14,minmax(0,1fr))] gap-1.5"
+                className="grid grid-cols-7 @2xl:grid-cols-[repeat(14,minmax(0,1fr))] gap-1.5"
               >
-                {stats.heatmap.map((cell) => {
-                  const intensity = cell.count / stats.maxHeat;
-                  const opacity = cell.count === 0 ? 0.06 : 0.18 + intensity * 0.82;
+                {stats.heatmap.map((cell, i) => {
+                  const step = Math.ceil((cell.count / stats.maxHeat) * 4);
                   return (
                     <li
                       key={cell.day}
-                      className="aspect-square rounded-sm border border-border"
-                      style={{
-                        backgroundColor: `color-mix(in srgb, ${ACCENT} ${Math.round(opacity * 100)}%, transparent)`,
-                      }}
+                      className={cn(
+                        "aspect-square overflow-hidden rounded-sm border",
+                        HEAT_STEPS[step].text,
+                        // Today, ringed by hand as on a wall calendar.
+                        i === stats.heatmap.length - 1
+                          ? "border-text ring-2 ring-text ring-offset-2 ring-offset-[var(--card)]"
+                          : "border-border"
+                      )}
+                      style={{ backgroundColor: heatPaint(step) }}
                       title={`${cell.day}: ${cell.count} ${cell.count === 1 ? "event" : "events"}`}
                     >
+                      <span
+                        className="block pl-1 pt-0.5 text-left text-xs leading-tight"
+                        aria-hidden="true"
+                      >
+                        {dayInMonth(cell.day, i === 0)}
+                      </span>
                       <span className="sr-only">
                         {cell.day}: {cell.count} {cell.count === 1 ? "event" : "events"}
                       </span>
@@ -285,57 +342,73 @@ export default function InsightsPage() {
                   );
                 })}
               </ol>
-              <div className="flex items-center justify-between text-xs text-sub mt-3">
-                <span>{stats.heatmap[0]?.day}</span>
-                <span className="flex items-center gap-1">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs text-sub">
+                <span>
+                  Busiest day: {weekday(stats.hottest.day)}, {monthDay(stats.hottest.day)}, with{" "}
+                  {stats.hottest.count} {stats.hottest.count === 1 ? "event" : "events"}
+                </span>
+                <span className="flex items-center gap-1.5">
                   less
                   <span className="inline-flex gap-0.5" aria-hidden="true">
-                    {[0.06, 0.3, 0.55, 0.8, 1].map((a) => (
+                    {HEAT_STEPS.map((s, step) => (
                       <span
-                        key={a}
-                        className="w-2.5 h-2.5 rounded-sm"
-                        style={{
-                          backgroundColor: `color-mix(in srgb, ${ACCENT} ${Math.round(a * 100)}%, transparent)`,
-                        }}
+                        key={s.share}
+                        className="h-3.5 w-3.5 rounded-sm border border-border"
+                        style={{ backgroundColor: heatPaint(step) }}
                       />
                     ))}
                   </span>
                   more
                 </span>
-                <span>{stats.heatmap[stats.heatmap.length - 1]?.day}</span>
               </div>
             </SectionCard>
           </div>
 
           {/* Trend line */}
-          <ChartCard title="30-day trend" badge="experimental" height={192}>
+          <ChartCard title="30-day trend" icon={TrendingUp} badge="experimental" height={224}>
             <LineChart data={stats.dailySeries} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
-              <CartesianGrid stroke="var(--rule)" vertical={false} />
-              <XAxis
-                dataKey="day"
-                tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-                tickLine={false}
-                axisLine={false}
-                minTickGap={16}
-              />
-              <YAxis
-                tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-                tickLine={false}
-                axisLine={false}
-                width={28}
-                allowDecimals={false}
-              />
+              <CartesianGrid {...ruledRows} />
+              <XAxis {...baseAxis} dataKey="day" minTickGap={16} />
+              <YAxis {...valueAxis} width={28} allowDecimals={false} />
               <Tooltip
                 cursor={{ stroke: chartTheme.gridColor }}
                 contentStyle={chartTheme.tooltipStyle}
+                itemSorter={asDrawn}
+              />
+              <Legend
+                wrapperStyle={{ paddingTop: "8px", ...chartTheme.legendStyle }}
+                iconType="line"
+                itemSorter={null}
+              />
+              <Line
+                {...chartMotion}
+                type="linear"
+                dataKey="events"
+                name="Events a day"
+                stroke={ACCENT}
+                legendType="plainline"
+                strokeWidth={2}
+                strokeLinejoin="round"
+                // The busiest day and today: the two a reader looks for.
+                dot={({ cx, cy, index }) =>
+                  index === stats.peakDay || index === stats.dailySeries.length - 1 ? (
+                    <circle key={index} cx={cx} cy={cy} {...dotMark(ACCENT)} />
+                  ) : (
+                    <g key={index} />
+                  )
+                }
+                activeDot={{ r: 5 }}
               />
               <Line
                 {...chartMotion}
                 type="monotone"
-                dataKey="events"
-                stroke={ACCENT}
+                dataKey="average"
+                name="Average of the last 7 days"
+                stroke="var(--text)"
+                legendType="plainline"
                 strokeWidth={2}
-                dot={{ fill: ACCENT, r: 2 }}
+                strokeDasharray="5 4"
+                dot={false}
                 activeDot={{ r: 4 }}
               />
             </LineChart>
@@ -346,17 +419,50 @@ export default function InsightsPage() {
   );
 }
 
+/** "Mon" for a "YYYY-MM-DD". */
+function weekday(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short" });
+}
+
+/** "Dec 24" for a "YYYY-MM-DD". */
+function monthDay(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+/** A square's number on the calendar: "24", and "Dec 1" where a month starts. */
+function dayInMonth(day: string, first: boolean): string {
+  const d = Number(day.slice(8));
+  return first || d === 1 ? monthDay(day) : String(d);
+}
+
+/** What a figure counts, drawn where the busiest tool has its own drawing. */
+function KpiArt({ drawing }: { drawing: InkDrawing }) {
+  return (
+    <InkArt
+      drawing={drawing}
+      still
+      rich
+      className="hidden h-11 w-11 shrink-0 @[11rem]:block @sm:h-14 @sm:w-14"
+    />
+  );
+}
+
 function KpiCard({
   icon,
   label,
   value,
   isName = false,
+  picture,
 }: {
-  icon: React.ReactNode;
+  icon: LucideIcon;
   label: string;
   value: string;
   /** The value is a tool's name: smaller, and on as many lines as it needs. */
   isName?: boolean;
+  /** Stands at the right where the card has room for it. */
+  picture?: React.ReactNode;
 }) {
   // @container makes this card a query parent. The label/value layout
   // adapts to the card's own width — useful when sidebar collapse changes
@@ -364,18 +470,26 @@ function KpiCard({
   //   < @sm (24rem ≈ 384 px container): tight stacked layout (default)
   //   ≥ @sm: comfortable spacing + larger value type
   return (
-    <div className="@container bg-[var(--card)] border border-border rounded-lg p-3 @sm:p-4">
-      <div className="flex items-center gap-2 text-sub text-xs">
-        <span className="text-accent">{icon}</span>
-        <span className="truncate">{label}</span>
-      </div>
-      <div
-        className={cn(
-          "mt-1 @sm:text-2xl @md:text-3xl font-data font-bold text-text",
-          isName ? "text-base leading-snug break-words" : "text-xl truncate"
-        )}
-      >
-        {value}
+    <div
+      className="taped @container bg-[var(--card)] border border-border rounded-lg p-3 pt-4 @sm:p-4 @sm:pt-5"
+      style={turnOf(label, 7)}
+    >
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2.5 text-sub text-xs">
+            <HeadingIcon icon={icon} seed={label} />
+            <span className="truncate">{label}</span>
+          </div>
+          <div
+            className={cn(
+              "mt-1 @sm:text-2xl @md:text-3xl font-data font-bold text-text",
+              isName ? "text-base leading-snug break-words" : "text-xl truncate"
+            )}
+          >
+            {value}
+          </div>
+        </div>
+        {picture}
       </div>
     </div>
   );

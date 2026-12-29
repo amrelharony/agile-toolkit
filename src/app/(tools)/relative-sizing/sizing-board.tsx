@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useRef, type ReactNode } from "react";
-import { Anchor, MessagesSquare, MoveRight, Trash2 } from "lucide-react";
+import { useCallback, useRef, type CSSProperties, type ReactNode } from "react";
+import { MoveRight, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -11,6 +11,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { notePaper } from "@/components/boards/board-art";
+import { InkArt } from "@/components/ink/ink-art";
+import { PersonBadge } from "@/components/ink/person-badge";
+import { ANCHOR, TWO_BALLOONS } from "@/lib/ink/drawings/options/relative-sizing";
 import { BoardDnd, DragPreview, DraggableCard, DropColumn } from "@/app/(tools)/kanban/board-dnd";
 import { useCardReferences } from "@/app/(tools)/planning-poker/use-card-references";
 import {
@@ -26,6 +30,7 @@ import {
 } from "@/lib/relative-sizing/model";
 import type { SizingBoard, SizingItem } from "@/lib/relative-sizing/state";
 import { cn } from "@/lib/utils";
+import { SizeBox, boxRoom } from "./size-box";
 
 interface LaneInfo {
   id: string;
@@ -92,75 +97,94 @@ export function SizingBoardView({
     <DraggableCard key={item.id} id={item.id} className="min-w-0">
       {(grip) => (
         <div
-          className={cn(
-            "flex min-w-0 flex-col gap-1 rounded-md border bg-card p-2",
-            item.contested ? "border-warning/50" : "border-border"
-          )}
+          className="ink-note relative flex min-w-0 flex-col gap-1 p-2"
+          style={notePaper(item.contested ? "warning" : undefined)}
           data-card-id={item.id}
         >
+          {item.contested && <RedCorner />}
+          {/* The grip has a column of its own, so every line starts under the title. Its
+              tap area on touch reaches into the card's margin and under the words. */}
           <div className="flex min-w-0 items-start gap-1.5">
-            {grip}
-            <p className="min-w-0 flex-1 break-words text-sm text-text">
-              {item.id === board.anchorItemId && (
-                <span className="mr-1 inline-flex items-center gap-0.5 text-xs font-semibold text-accent">
-                  <Anchor className="h-3 w-3" aria-hidden="true" />
-                  Anchor:
-                </span>
-              )}
-              {item.title}
-            </p>
+            <div className="shrink-0 pointer-coarse:-mx-2.5 pointer-coarse:-my-3">{grip}</div>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <p className="break-words text-sm text-text">
+                {item.id === board.anchorItemId && (
+                  <span className="mr-1 inline-flex items-center gap-1 align-middle text-xs font-semibold text-accent">
+                    <InkArt drawing={ANCHOR} still className="h-5 w-5" />
+                    Anchor:
+                  </span>
+                )}
+                {item.title}
+              </p>
+              <p className="flex items-center gap-1.5 text-xs text-sub">
+                {item.dealtTo && <PersonBadge name={item.dealtTo} className="h-7 w-7" />}
+                {[
+                  item.dealtTo ? `${item.dealtTo} places it` : "",
+                  item.moves > 0
+                    ? `moved ${item.moves} ${item.moves === 1 ? "time" : "times"}`
+                    : "",
+                  item.contested && item.bucketId
+                    ? `last in ${board.buckets.find((b) => b.id === item.bucketId)?.label ?? ""}`
+                    : "",
+                  item.room ? `the room: ${roomLine(board, item.room.counts)}` : "",
+                  item.storyId ? "" : "not in the backlog",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              <MoveMenu
+                item={item}
+                lanes={lanes}
+                triggerRef={(el) => triggers.current.set(item.id, el)}
+                onMove={(lane) => onMove(item.id, lane, focusCard(item.id))}
+                onRemove={onRemove ? () => onRemove(item.id) : undefined}
+              />
+            </div>
           </div>
-          <p className="text-xs text-sub">
-            {[
-              item.dealtTo ? `${item.dealtTo} places it` : "",
-              item.moves > 0 ? `moved ${item.moves} ${item.moves === 1 ? "time" : "times"}` : "",
-              item.contested && item.bucketId
-                ? `last in ${board.buckets.find((b) => b.id === item.bucketId)?.label ?? ""}`
-                : "",
-              item.room ? `the room: ${roomLine(board, item.room.counts)}` : "",
-              item.storyId ? "" : "not in the backlog",
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-          <MoveMenu
-            item={item}
-            lanes={lanes}
-            triggerRef={(el) => triggers.current.set(item.id, el)}
-            onMove={(lane) => onMove(item.id, lane, focusCard(item.id))}
-            onRemove={onRemove ? () => onRemove(item.id) : undefined}
-          />
           {item.contested && talk?.(item)}
         </div>
       )}
     </DraggableCard>
   );
 
-  const column = (info: LaneInfo) => {
+  const column = (info: LaneInfo, at: number) => {
     const list = itemsIn(board, info.lane);
+    const bucket = info.lane.kind === "bucket";
     const ref = info.lane.kind === "bucket" ? references(info.label) : null;
     return (
       <DropColumn
         key={info.id}
         id={info.id}
         className={cn(
-          "flex min-w-0 flex-col gap-2 border p-2",
+          "flex min-w-0 flex-col gap-2 p-2 print:break-inside-avoid",
           info.lane.kind === "talk"
-            ? "border-warning/40 bg-warning/10"
+            ? "border-[1.5px] border-text/70 bg-warning/10"
             : info.lane.kind === "unplaced"
-              ? "border-dashed border-border bg-surface"
-              : "border-border bg-surface"
+              ? "border-2 border-dashed border-sub bg-surface"
+              : "border-[1.5px] border-text/70 bg-surface"
         )}
       >
-        <section aria-label={info.lane.kind === "bucket" ? `Bucket ${info.label}` : info.label}>
-          <h3 className="flex items-baseline justify-between gap-2 text-sm font-semibold text-text">
-            <span className="inline-flex items-center gap-1">
-              {info.lane.kind === "talk" && (
-                <MessagesSquare className="h-4 w-4 text-warning" aria-hidden="true" />
-              )}
-              {info.label}
-            </span>
-            <span className="text-xs font-normal text-sub">
+        <section aria-label={bucket ? `Bucket ${info.label}` : info.label}>
+          <h3
+            className={cn(
+              "flex justify-between gap-2 text-sm font-semibold text-text",
+              bucket
+                ? "items-end border-b-[1.5px] border-text/70 px-1 sm:min-h-[var(--shelf)]"
+                : "items-center"
+            )}
+            style={bucket ? shelfRoom(at, board.buckets.length) : undefined}
+          >
+            {bucket ? (
+              <SizeBox label={info.label} rank={at - 1} of={board.buckets.length} />
+            ) : (
+              <span className="inline-flex items-center gap-2">
+                {info.lane.kind === "talk" && (
+                  <InkArt drawing={TWO_BALLOONS} still rich className="h-9 w-9" />
+                )}
+                {info.label}
+              </span>
+            )}
+            <span className={cn("text-xs font-normal text-sub", bucket && "pb-1.5 text-right")}>
               {list.length}
               {info.hint ? ` · ${info.hint}` : ""}
             </span>
@@ -170,7 +194,7 @@ export function SizingBoardView({
               {ref.stories.slice(0, 2).map((s) => (
                 <li
                   key={s.id}
-                  className="rounded-md border border-dashed border-border px-2 py-1 text-xs text-sub"
+                  className="rounded-[3px] border-[1.5px] border-dashed border-sub px-2 py-1 text-xs text-sub"
                 >
                   Reference: {s.title}
                 </li>
@@ -186,7 +210,7 @@ export function SizingBoardView({
                   : "Empty."}
             </p>
           ) : (
-            <div className="mt-2 flex flex-col gap-2">{list.map(card)}</div>
+            <div className="mt-2 flex flex-col gap-2.5">{list.map(card)}</div>
           )}
         </section>
       </DropColumn>
@@ -207,8 +231,40 @@ export function SizingBoardView({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {lanes.filter((l) => l.lane.kind !== "talk").map(column)}
       </div>
-      <div className="mt-3">{column(lanes[lanes.length - 1])}</div>
+      <div className="mt-3">{column(lanes[lanes.length - 1], lanes.length - 1)}</div>
     </BoardDnd>
+  );
+}
+
+/**
+ * Boxes side by side stand on one shelf, however tall each is: it keeps room for the
+ * tallest of the four lanes in a wide row, two of which make up a narrower one.
+ */
+function shelfRoom(at: number, buckets: number): CSSProperties {
+  const last = Math.min(Math.floor(at / 4) * 4 + 3, buckets);
+  return { "--shelf": boxRoom(last - 1, buckets) } as CSSProperties;
+}
+
+/** The red pencil on the corner of a card people don't agree about. */
+function RedCorner() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="pointer-events-none absolute right-0 top-0 h-6 w-6"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        className="ink-rule ink-tone-danger"
+        d="M3.4 3.2Q12 4.4 20.6 3.4Q19.8 12 20.8 21"
+        strokeWidth={2.6}
+      />
+      <path
+        className="ink-rule ink-tone-danger"
+        d="M10 7.8Q14 7.2 16.4 7.8Q16 11 16.4 15"
+        strokeWidth={1.8}
+      />
+    </svg>
   );
 }
 

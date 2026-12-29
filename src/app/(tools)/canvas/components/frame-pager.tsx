@@ -10,6 +10,7 @@ import { useCanvasStore } from "../use-canvas-store";
 import { useBoardViewApi } from "../hooks/use-canvas-shortcuts";
 import { frameInView } from "../lib/frame-to-read";
 import { BOARD_Z } from "../lib/layers";
+import { BOARD_PAPER, DOCK_CORNERS } from "./bar-parts";
 
 /** How long the board rests before the pager looks where it is, ms. */
 const REST_MS = 200;
@@ -69,7 +70,11 @@ export function FramePager({
     >
       <nav
         aria-label="Frames"
-        className="pointer-events-auto flex max-w-[min(100%,15rem)] items-center rounded-xl border border-border bg-surface/95 shadow-lg backdrop-blur-sm"
+        className={cn(
+          "pointer-events-auto flex max-w-[min(100%,15rem)] items-center",
+          DOCK_CORNERS,
+          BOARD_PAPER
+        )}
       >
         <button
           type="button"

@@ -106,12 +106,16 @@ describe("identity colours", () => {
   it("never prints on an identity fill in a page token, or a name in the raw colour", () => {
     const avatars = [
       "components/shared/multiplayer-chip.tsx",
-      "app/(guest)/guest/guest-home-client.tsx",
+      // The badge the guest pages and the board draw a person with.
+      "app/(tools)/canvas/components/presence-badge.tsx",
     ];
     for (const file of avatars) {
       expect(read(file), file).toContain("IDENTITY_INK");
       expect(read(file), file).not.toMatch(/text-bg\b/);
     }
+    const guestHome = read("app/(guest)/guest/guest-home-client.tsx");
+    expect(guestHome).toContain("<PresenceBadge");
+    expect(guestHome).not.toMatch(/text-bg\b/);
     const nameAsColour = /style=\{\{\s*color: (profile|m|member|session)\.color/;
     // A Canvas board is a dark stage, and its cursors carry their own ink.
     const found = SOURCES.filter(

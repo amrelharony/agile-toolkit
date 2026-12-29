@@ -4,6 +4,8 @@ import { useMemo, useRef, useState } from "react";
 import { VoteRoundPanel, type EndLiveRoomRef } from "@/components/collab/vote-room";
 import type { SaveVoteRound } from "@/components/collab/vote-room/save-round";
 import { AmrBeside } from "@/components/shared/amr-still";
+import { SpanBracket, VoteStack, stackHeight } from "@/components/stories/vote-line";
+import { PenRing } from "@/components/stories/pen-ring";
 import { CONSENSUS_LABELS } from "@/lib/estimation/consensus";
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
@@ -13,6 +15,7 @@ import {
   liveBatch,
   liveCandidates,
   roundVerdicts,
+  type StoryVerdict,
   sizingQuestionnaire,
 } from "@/lib/relative-sizing/live";
 import type { SizingBoard } from "@/lib/relative-sizing/state";
@@ -134,6 +137,65 @@ export function LiveRound({
   );
 }
 
+/**
+ * One story on the line of buckets: a dot for each person who put it there, a pen
+ * ring round the bucket it goes to, or a bracket from the lowest to the highest.
+ */
+function Placements({
+  text,
+  points,
+  counts,
+  verdict,
+}: {
+  text: string;
+  points: VoteRoundResult["scale"]["points"];
+  counts: readonly number[];
+  verdict: StoryVerdict | undefined;
+}) {
+  const total = counts.reduce((a, b) => a + b, 0);
+  const most = Math.max(0, ...counts);
+  const at = (label: string) => points.findIndex((p) => p.label === label);
+  const goes = verdict?.kind === "placed" ? at(verdict.label) : -1;
+  const [low, high] =
+    verdict?.kind === "outlier" ? [at(verdict.low ?? ""), at(verdict.high ?? "")] : [-1, -1];
+  const grid = { gridTemplateColumns: `repeat(${points.length}, minmax(0, 1fr))` };
+  return (
+    <div className="max-w-xl">
+      <ol className="grid" style={grid} aria-label={`Placements of “${text}”`}>
+        {points.map((p, i) => {
+          const n = counts[i] ?? 0;
+          return (
+            <li
+              key={p.value}
+              className={cn(
+                "flex min-w-0 flex-col items-center text-center text-xs",
+                n > 0 ? "text-text" : "text-sub"
+              )}
+              aria-label={`${p.label}: ${n} of ${total}`}
+            >
+              <span
+                className="flex w-full items-end justify-center border-b-[1.5px] border-text/70 pb-0.5"
+                style={{ height: stackHeight(most) + 4 }}
+              >
+                <VoteStack count={n} most={most} outlier={i === low || i === high} />
+              </span>
+              <span className="my-2 block max-w-full font-semibold [overflow-wrap:anywhere]">
+                {i === goes ? <PenRing>{p.label}</PenRing> : p.label}
+              </span>
+              {n}
+            </li>
+          );
+        })}
+      </ol>
+      {low >= 0 && high > low && (
+        <div className="grid" style={grid}>
+          <SpanBracket from={low} to={high} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Per story: how many people put it in each bucket, and what that says. */
 export function SizingResults({ result, board }: { result: VoteRoundResult; board: SizingBoard }) {
   const verdicts = new Map(roundVerdicts(result, board).map((v) => [v.itemId, v]));
@@ -141,7 +203,6 @@ export function SizingResults({ result, board }: { result: VoteRoundResult; boar
     <ul className="space-y-3" aria-label="Where the room placed each story">
       {result.questions.map((q) => {
         const v = verdicts.get(q.id);
-        const total = (q.distribution ?? []).reduce((a, b) => a + b, 0);
         return (
           <li key={q.id} className="space-y-1">
             <p className="text-sm font-medium text-text">{q.text}</p>
@@ -149,26 +210,12 @@ export function SizingResults({ result, board }: { result: VoteRoundResult; boar
               <p className="text-xs text-sub">Fewer than {result.minN} placed it.</p>
             ) : (
               <>
-                <ol className="flex flex-wrap gap-1" aria-label={`Placements of “${q.text}”`}>
-                  {result.scale.points.map((p, i) => {
-                    const n = q.distribution?.[i] ?? 0;
-                    return (
-                      <li
-                        key={p.value}
-                        className={cn(
-                          "min-w-10 rounded border px-1.5 py-0.5 text-center text-xs",
-                          n > 0
-                            ? "border-accent/40 bg-accent/10 text-text"
-                            : "border-border text-sub"
-                        )}
-                        aria-label={`${p.label}: ${n} of ${total}`}
-                      >
-                        <span className="block font-semibold">{p.label}</span>
-                        {n}
-                      </li>
-                    );
-                  })}
-                </ol>
+                <Placements
+                  text={q.text}
+                  points={result.scale.points}
+                  counts={q.distribution}
+                  verdict={v}
+                />
                 <p className="text-xs text-sub">
                   {v?.kind === "placed"
                     ? `${CONSENSUS_LABELS[v.level]}: it goes in ${v.label}.`

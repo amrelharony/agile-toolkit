@@ -9,6 +9,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Save, X } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -21,10 +22,12 @@ import {
   type CoachStepId,
 } from "@/lib/improve/coaching";
 import { hasCondition, isDay, lastExperiment } from "@/lib/improve/model";
+import { COACH_ART } from "@/lib/ink/drawings/options/improve";
 import { latestCheckInDay } from "@/lib/okrs/progress";
 import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
 import { unreadableInputs, unreadableMessage } from "@/lib/utils/form";
 import { FieldLabel, parseValue } from "./fields";
+import { Footprints } from "./improve-art";
 import { COACH_REFUSAL_TEXT, short, type CoachSaveRefusal } from "./use-item-actions";
 
 /** The day `n` days after `day`. */
@@ -206,19 +209,25 @@ export function CoachWalk({
       aria-labelledby={`${ids}-heading`}
       className="space-y-4 rounded-lg border border-accent bg-card p-4"
     >
-      <div className="space-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className="text-xs font-medium text-sub">
           Coaching talk · step {at + 1} of {steps.length}
         </p>
-        <h3
-          id={`${ids}-heading`}
-          ref={headingRef}
-          tabIndex={-1}
-          className="text-base font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {step.title}
-        </h3>
-        <p className="text-sm text-text">{step.question(item)}</p>
+        <Footprints at={at} count={steps.length} />
+      </div>
+      <div className="flex items-start gap-3">
+        <InkArt drawing={COACH_ART[step.id]} still rich className="h-14 w-14 shrink-0" />
+        <div className="min-w-0 space-y-1">
+          <h3
+            id={`${ids}-heading`}
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-base font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {step.title}
+          </h3>
+          <p className="text-sm text-text">{step.question(item)}</p>
+        </div>
       </div>
 
       {step.id === "since" && lastTry && (

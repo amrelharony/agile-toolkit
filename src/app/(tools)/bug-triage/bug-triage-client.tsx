@@ -542,7 +542,7 @@ export function BugTriageClient() {
                 />
               </SectionCard>
 
-              <SectionCard title="The grid" icon={Grid3x3}>
+              <SectionCard title="The grid" icon={Grid3x3} className="print:break-inside-avoid">
                 <div className="space-y-3">
                   <p className="text-xs text-sub">
                     Rows are how bad (severity), columns how soon (priority). Tap a cell for its

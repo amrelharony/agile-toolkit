@@ -33,6 +33,7 @@ import {
   type DoraDraft,
   type DoraValues,
 } from "./form";
+import { BandKey } from "./band-key";
 import { DerivationPanel, metricNoteFor } from "./derivation-note";
 import { SampleFields } from "./sample-fields";
 
@@ -202,7 +203,7 @@ export function SampleRow({
   const bands = sampleBands(sample);
   const rework = reworkRateOf(sample);
   return (
-    <li className="rounded-lg border border-border bg-card p-3" aria-label={label}>
+    <li className={cn(editing && "rounded-lg border border-border bg-card p-3")} aria-label={label}>
       {editing ? (
         <>
           <h3 className="mb-3 text-sm font-semibold text-text">Edit {label}</h3>
@@ -219,9 +220,13 @@ export function SampleRow({
         </>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h3 className="min-w-0 font-data text-sm font-semibold text-text">{label}</h3>
+          {/* A card from the drawer, the quarter written on its tab. What has no
+              room beside the tab wraps upwards: the tab stays on its card. */}
+          <div className="flex flex-wrap-reverse items-start justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap-reverse items-center gap-2">
+              <h3 className="relative -mb-px min-w-0 self-start break-words rounded-t-lg border border-b-0 border-border bg-card px-3 pb-1 pt-1.5 font-data text-sm font-semibold text-text">
+                {label}
+              </h3>
               <Badge variant="outline" className="text-xs font-normal text-sub">
                 {ORIGIN_BADGE[origin]}
               </Badge>
@@ -236,7 +241,7 @@ export function SampleRow({
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1">
+            <div className="ml-auto flex items-center gap-1">
               <IconButton
                 ref={refFor(`edit:${sample.id}`)}
                 label={`Edit ${label}`}
@@ -252,42 +257,56 @@ export function SampleRow({
               />
             </div>
           </div>
-          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
-            {DORA_METRICS.map((m) => {
-              const band = bands[m];
-              const detail = metricDetail(sample, m);
-              return (
-                <div key={m} className="min-w-0">
-                  <dt className="text-xs text-sub">{DORA_METRIC_LABEL[m]}</dt>
-                  <dd className="font-data text-sm text-text">
-                    {formatMetric(m, measuredValue(sample, m))}{" "}
-                    {band && (
-                      <span className={cn("text-xs font-medium", BAND_TEXT[band])}>{band}</span>
-                    )}
-                    {detail && <span className="block font-sans text-xs text-sub">{detail}</span>}
-                  </dd>
+          <div className="@container rounded-lg rounded-tl-none border border-border bg-card p-3">
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 @lg:grid-cols-4">
+              {DORA_METRICS.map((m) => {
+                const band = bands[m];
+                const detail = metricDetail(sample, m);
+                return (
+                  <div key={m} className="min-w-0">
+                    <dt className="text-xs text-sub">{DORA_METRIC_LABEL[m]}</dt>
+                    <dd className="font-data text-sm text-text @4xl:leading-6">
+                      {/* The keys stand in line down the quarters, so a tooth gained shows:
+                          beside the number on a wide card, else under it. */}
+                      <span className="@4xl:inline-block @4xl:min-w-[6.5rem]">
+                        {formatMetric(m, measuredValue(sample, m))}
+                      </span>{" "}
+                      {band && (
+                        <span
+                          className={cn(
+                            "flex items-end gap-1.5 whitespace-nowrap align-bottom text-xs font-medium leading-5 @4xl:inline-flex",
+                            BAND_TEXT[band]
+                          )}
+                        >
+                          <BandKey band={band} className="h-6 w-12" />
+                          {band}
+                        </span>
+                      )}
+                      {detail && <span className="block font-sans text-xs text-sub">{detail}</span>}
+                    </dd>
+                  </div>
+                );
+              })}
+              {rework !== null && (
+                <div className="min-w-0">
+                  <dt className="text-xs text-sub">{REWORK_LABEL}</dt>
+                  <dd className="font-data text-sm text-text">{reworkText(rework)}</dd>
                 </div>
-              );
-            })}
-            {rework !== null && (
-              <div className="min-w-0">
-                <dt className="text-xs text-sub">{REWORK_LABEL}</dt>
-                <dd className="font-data text-sm text-text">{reworkText(rework)}</dd>
-              </div>
+              )}
+            </dl>
+            {sample.description && (
+              <p className="mt-2 whitespace-pre-wrap break-words text-xs text-sub">
+                {sample.description}
+              </p>
             )}
-          </dl>
-          {sample.description && (
-            <p className="mt-2 whitespace-pre-wrap break-words text-xs text-sub">
-              {sample.description}
-            </p>
-          )}
-          {origin !== "typed" && sample.derivedFrom && (
-            <p className="mt-1 text-xs text-sub">{sampleSourceText(sample)}</p>
-          )}
-          {coverage && <p className="mt-1 text-xs text-warning">{coverage.text}</p>}
-          {sample.updatedAt && !coverage && (
-            <p className="mt-1 text-xs text-sub">Saved {localDay(sample.updatedAt)}</p>
-          )}
+            {origin !== "typed" && sample.derivedFrom && (
+              <p className="mt-1 text-xs text-sub">{sampleSourceText(sample)}</p>
+            )}
+            {coverage && <p className="mt-1 text-xs text-warning">{coverage.text}</p>}
+            {sample.updatedAt && !coverage && (
+              <p className="mt-1 text-xs text-sub">Saved {localDay(sample.updatedAt)}</p>
+            )}
+          </div>
         </>
       )}
     </li>

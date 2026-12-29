@@ -2,11 +2,11 @@
 
 /**
  * The team map as a picture: one lane per type that has teams (then "No
- * type yet"), each team a box, and a line for each link that hasn't ended:
- * solid for collaborating, dashed with an arrow from the team that offers
- * to the team that uses it for "as a service", dotted for facilitating
- * (planned links fainter). A line goes round the other teams' boxes. Our
- * own drawing, not the book's shapes. It sits in a ChartFigure whose text
+ * type yet") with the type's picture and paint, each team a box, and a line
+ * for each link that hasn't ended: solid for collaborating, dashed with an
+ * arrow from the team that offers to the team that uses it for "as a
+ * service", dotted for facilitating (planned links fainter). A line goes
+ * round the other teams' boxes. Our own drawing, not the book's shapes. It sits in a ChartFigure whose text
  * alternative is a table (From, Mode, To, Until, Status), and scales
  * through its viewBox, so a phone never scrolls sideways; below `sm` it
  * lays out two boxes a row (about 320 units wide), so the names and lane
@@ -14,22 +14,74 @@
  * Loaded on first use (next/dynamic).
  */
 
-import { useId } from "react";
+import { InkBox } from "@/components/ink/diagram";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { NO_VALUE } from "@/lib/charts/chart-text";
 import type { OrgTeam, TeamInteraction } from "@/lib/stores/workspace-types";
 import { TEAM_MODE_INFO, TEAM_STATUS_LABEL } from "@/lib/team-topologies/labels";
-import { MAP_PER_ROW_NARROW, dayText, layoutTopology } from "@/lib/team-topologies/model";
+import {
+  MAP_PER_ROW_NARROW,
+  dayText,
+  layoutTopology,
+  type TopologyLayout,
+} from "@/lib/team-topologies/model";
+import { cn } from "@/lib/utils";
+import { typeArt } from "../type-art";
+import { DrawnIn, KeyStroke, ModeStroke } from "./link-ink";
 
 /** Below Tailwind's sm: two boxes a row, so the picture keeps its text near its own size. */
 export const MAP_NARROW_QUERY = "(max-width: 639px)";
+/** A tablet, where the open menu leaves the map a phone's width. */
+const MAP_BESIDE_MENU_QUERY = "screen and (min-width: 768px) and (max-width: 1023px)";
 
-const DASH: Record<TeamInteraction["mode"], string | undefined> = {
-  collaboration: undefined,
-  "x-as-a-service": "8 5",
-  facilitating: "2 5",
-};
+/** The plate of a lane's name, from the lane's top left: its picture, then the words. */
+const PLATE = { x: 10, y: -1, h: 22 };
+/** A longer name takes two lines: its plate would cover the gap the lines go down. */
+const NAME_CHARS = 14;
+const NAME_LINE = 14;
+const nameLines = (label: string) => boxLines(label, NAME_CHARS);
+/** About as wide as the words are at 13 units. */
+const plateWidth = (label: string) => 36 + Math.max(...nameLines(label).map((l) => l.length)) * 7.2;
+const plateHeight = (label: string) => PLATE.h + (nameLines(label).length - 1) * NAME_LINE;
+
+/** The layout with a taller lane for each name that takes two lines, all under it moved down. */
+export function roomForNames(layout: TopologyLayout): TopologyLayout {
+  const taller = layout.lanes.map((l) => ({ y: l.y, by: plateHeight(l.label) - PLATE.h }));
+  const down = (y: number) => taller.reduce((at, l) => (y > l.y ? at + l.by : at), y);
+  return {
+    ...layout,
+    height: down(layout.height),
+    lanes: layout.lanes.map((l, i) => ({ ...l, y: down(l.y), height: l.height + taller[i].by })),
+    nodes: layout.nodes.map((n) => ({ ...n, y: down(n.y) })),
+    edges: layout.edges.map((e) => ({ ...e, points: e.points.map(([x, y]) => [x, down(y)]) })),
+  };
+}
+
+/**
+ * A line straight down a column, moved along both its boxes to pass beside the lanes'
+ * names. Where a name is as wide as the boxes the line stays, and goes behind its letters.
+ */
+export function besidePlates(
+  points: readonly (readonly [number, number])[],
+  { lanes, nodes, nodeW }: Pick<TopologyLayout, "lanes" | "nodes" | "nodeW">
+): readonly (readonly [number, number])[] {
+  const [a, b] = points;
+  if (points.length !== 2 || a[0] !== b[0]) return points;
+  const [top, foot] = [Math.min(a[1], b[1]), Math.max(a[1], b[1])];
+  const ends = lanes
+    .filter((l) => l.y + PLATE.y < foot && l.y + PLATE.y + plateHeight(l.label) > top)
+    .map((l) => PLATE.x + plateWidth(l.label));
+  const x = Math.max(...ends) + 8;
+  const box = nodes.find((n) => a[0] > n.x && a[0] < n.x + nodeW);
+  if (ends.length === 0 || x <= a[0] || !box || x > box.x + nodeW - 10) return points;
+  return [
+    [x, a[1]],
+    [x, b[1]],
+  ];
+}
+
+const KEY_ITEM = "flex min-w-0 items-center gap-2";
 
 /** About how many characters of a name fit one line of a box. */
 const LINE_CHARS = 18;
@@ -65,9 +117,12 @@ export function TeamMap({
   teams: readonly OrgTeam[];
   links: readonly TeamInteraction[];
 }) {
-  const uid = useId().replace(/:/g, "");
-  const narrow = useMediaQuery(MAP_NARROW_QUERY);
-  const layout = layoutTopology(teams, links, narrow ? { perRow: MAP_PER_ROW_NARROW } : {});
+  const phone = useMediaQuery(MAP_NARROW_QUERY);
+  const besideMenu = useMediaQuery(MAP_BESIDE_MENU_QUERY);
+  const narrow = phone || besideMenu;
+  const layout = roomForNames(
+    layoutTopology(teams, links, narrow ? { perRow: MAP_PER_ROW_NARROW } : {})
+  );
   const nameOf = (id: string) => teams.find((t) => t.id === id)?.name ?? "";
   const live = links.filter((l) => l.status !== "ended");
   const lanes = layout.lanes.map((l) => l.label.toLowerCase());
@@ -93,85 +148,104 @@ export function TeamMap({
         viewBox={`0 0 ${layout.width} ${layout.height}`}
         // Never wider than about its own size: on a wide screen the boxes'
         // names stay near 14 px instead of growing to twice that.
-        className="mx-auto h-auto w-full max-w-2xl"
+        className={cn("mx-auto h-auto w-full", narrow ? "max-w-md" : "max-w-2xl")}
         role="img"
         aria-label="Team map"
       >
-        <defs>
-          <marker
-            id={`${uid}-arrow`}
-            viewBox="0 0 10 10"
-            refX="9"
-            refY="5"
-            markerWidth="7"
-            markerHeight="7"
-            orient="auto-start-reverse"
-          >
-            <path d="M0,0 L10,5 L0,10 z" className="fill-sub" />
-          </marker>
-        </defs>
-        {layout.lanes.map((lane) => (
-          <g key={lane.id}>
-            <rect
-              x={4}
-              y={lane.y - 4}
-              width={layout.width - 8}
-              height={lane.height + 8}
-              rx={10}
-              className="fill-card stroke-border"
-              strokeWidth={1}
-            />
-          </g>
-        ))}
-        {layout.edges.map((e) => (
-          <polyline
-            key={e.id}
-            points={e.points.map((p) => p.join(",")).join(" ")}
-            fill="none"
-            strokeLinejoin="round"
-            className="stroke-text"
-            strokeWidth={2}
-            strokeDasharray={DASH[e.mode]}
-            strokeOpacity={e.status === "planned" ? 0.4 : 0.85}
-            markerEnd={e.mode === "x-as-a-service" ? `url(#${uid}-arrow)` : undefined}
+        {layout.lanes.map((lane, i) => (
+          <InkBox
+            key={lane.id}
+            x={4}
+            y={lane.y - 4}
+            w={layout.width - 8}
+            h={lane.height + 8}
+            r={10}
+            paint={typeArt(lane.id).paint}
+            seed={i + 3}
+            width={1.6}
           />
         ))}
-        {/* Over the lines, with a halo of the lane's colour, so a link that
+        {layout.lanes.map((lane, i) => (
+          <InkBox
+            key={lane.id}
+            x={PLATE.x}
+            y={lane.y + PLATE.y}
+            w={plateWidth(lane.label)}
+            h={plateHeight(lane.label)}
+            r={4}
+            seed={i + 7}
+            width={1.4}
+          />
+        ))}
+        {layout.edges.map((e, i) => (
+          <ModeStroke
+            key={e.id}
+            mode={e.mode}
+            status={e.status}
+            points={besidePlates(e.points, layout)}
+            seed={i + 2}
+          />
+        ))}
+        {/* Over the lines, with a halo of its plate's colour, so a link that
             crosses a lane's name never runs through its letters. */}
         {layout.lanes.map((lane) => (
-          <text
-            key={lane.id}
-            x={14}
-            y={lane.y + 14}
-            className="fill-sub stroke-card"
-            fontSize={13}
-            fontWeight={600}
-            strokeWidth={5}
-            strokeLinejoin="round"
-            paintOrder="stroke"
-          >
-            {lane.label}
-          </text>
-        ))}
-        {layout.nodes.map((n) => (
-          <g key={n.id}>
-            <rect
-              x={n.x}
-              y={n.y}
-              width={layout.nodeW}
-              height={layout.nodeH}
-              rx={8}
-              className="fill-bg stroke-accent"
-              strokeWidth={1.5}
+          <g key={lane.id}>
+            <DrawnIn
+              drawing={typeArt(lane.id).drawing}
+              x={13}
+              y={lane.y + (plateHeight(lane.label) - PLATE.h) / 2}
+              size={20}
             />
-            <BoxName name={n.name} x={n.x + layout.nodeW / 2} y={n.y + layout.nodeH / 2} />
+            <text
+              x={38}
+              y={lane.y + 14.6}
+              className="fill-text stroke-card"
+              fontSize={13}
+              fontWeight={600}
+              strokeWidth={5}
+              strokeLinejoin="round"
+              paintOrder="stroke"
+            >
+              {nameLines(lane.label).map((line, i, lines) => (
+                <tspan key={line} x={38} dy={i ? NAME_LINE : 0}>
+                  {/* The space keeps the name's two lines two words. */}
+                  {i < lines.length - 1 ? `${line} ` : line}
+                </tspan>
+              ))}
+            </text>
           </g>
+        ))}
+        {layout.nodes.map((n, i) => (
+          <InkBox
+            key={n.id}
+            x={n.x}
+            y={n.y}
+            w={layout.nodeW}
+            h={layout.nodeH}
+            r={7}
+            paint={typeArt(n.lane).paint}
+            shade
+            seed={i + 2}
+          >
+            <BoxName name={n.name} x={n.x + layout.nodeW / 2} y={n.y + layout.nodeH / 2} />
+          </InkBox>
         ))}
       </svg>
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-sub" aria-label="Key">
-        <li>Solid line: collaborating</li>
-        <li>Dashed line with an arrow: as a service, towards the team that uses it</li>
-        <li>Dotted line: facilitating</li>
+        <li className={KEY_ITEM}>
+          <KeyStroke mode="collaboration" />
+          Solid line: collaborating
+        </li>
+        <li className={KEY_ITEM}>
+          <KeyStroke mode="x-as-a-service" />
+          <span className="min-w-0">
+            Dashed line with an arrow: as a service, towards the team that uses it
+          </span>
+        </li>
+        <li className={KEY_ITEM}>
+          <KeyStroke mode="facilitating" />
+          Dotted line: facilitating
+        </li>
       </ul>
     </ChartFigure>
   );

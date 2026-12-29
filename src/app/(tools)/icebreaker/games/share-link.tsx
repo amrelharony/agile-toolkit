@@ -46,16 +46,19 @@ export function ShareLink({
 
   return (
     <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start">
-      <QrCode
-        text={link}
-        label={qrLabel}
-        className="w-40 shrink-0 rounded-md"
-        fallback={
-          <p className="max-w-xs text-xs text-sub">
-            This link is too long for a QR code. Copy it or share it instead.
-          </p>
-        }
-      />
+      {/* A poster to point a phone at. The code keeps its own white margin inside it. */}
+      <div className="ink-box taped w-fit shrink-0 p-2">
+        <QrCode
+          text={link}
+          label={qrLabel}
+          className="w-40"
+          fallback={
+            <p className="max-w-xs text-xs text-sub">
+              This link is too long for a QR code. Copy it or share it instead.
+            </p>
+          }
+        />
+      </div>
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <p className="min-w-0 break-all rounded-md border border-border bg-surface px-2 py-1.5 font-data text-xs text-text">
           {link}

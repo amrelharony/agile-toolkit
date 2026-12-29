@@ -11,7 +11,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { dotMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { adherenceCount } from "@/lib/working-agreement/model";
 import type { AdherencePoint } from "./trend";
 
@@ -26,21 +28,9 @@ export function AdherenceChart({ data }: { data: AdherencePoint[] }) {
         margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
-        <XAxis
-          dataKey="label"
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
-          interval="preserveStartEnd"
-        />
-        <YAxis
-          domain={[0, 100]}
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={false}
-          tickLine={false}
-          tickFormatter={(v) => `${v}%`}
-        />
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="label" interval="preserveStartEnd" />
+        <YAxis {...valueAxis} domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           formatter={(v, _name, item) => {
@@ -54,7 +44,7 @@ export function AdherenceChart({ data }: { data: AdherencePoint[] }) {
           name="Working"
           stroke={chartTheme.colors.cyan}
           strokeWidth={2}
-          dot={{ fill: chartTheme.colors.cyan, r: 3 }}
+          dot={dotMark(chartTheme.colors.cyan)}
           activeDot={{ r: 5 }}
           isAnimationActive={false}
         />

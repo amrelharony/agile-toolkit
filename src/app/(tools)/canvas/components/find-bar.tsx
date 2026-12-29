@@ -38,6 +38,7 @@ import { useBoardViewApi } from "../hooks/use-canvas-shortcuts";
 import { BOARD_CHROME_ATTR } from "../hooks/use-stage-chrome-insets";
 import { BOARD_Z } from "../lib/layers";
 import { selectionBox } from "../lib/selection-box";
+import { BAR_CORNERS, BOARD_PAPER } from "./bar-parts";
 import { SIDE_SHEET_SELECTOR } from "./canvas-sheet";
 
 /** The bar's gap from the stage's edges (its `top-3 right-3`), and from a sheet beside it, px. */
@@ -340,7 +341,7 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
       // Under the top bars (66 px down on touch) until the chrome is
       // measured; across the top, where the top bar was, on a compact
       // board (`!`: over the measured inline place).
-      className={`absolute top-[4.125rem] pointer-coarse:top-[4.625rem] right-3 ${BOARD_Z.findBar} flex flex-col bg-surface/95 border border-border rounded-lg shadow-xl backdrop-blur-sm w-[min(20rem,calc(100vw-1.5rem))] compact-board:!top-2 compact-board:!left-2 compact-board:!right-2 compact-board:!w-auto compact-board:!max-w-none`}
+      className={`absolute top-[4.125rem] pointer-coarse:top-[4.625rem] right-3 ${BOARD_Z.findBar} flex flex-col ${BAR_CORNERS} ${BOARD_PAPER} w-[min(20rem,calc(100vw-1.5rem))] compact-board:!top-2 compact-board:!left-2 compact-board:!right-2 compact-board:!w-auto compact-board:!max-w-none`}
       // Under the top chrome, and beside a sheet that stands beside the
       // board (findBarPlace).
       style={{
@@ -357,10 +358,7 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
           under the field. The session timer's pill steps under this row,
           not the results list that comes and goes under it with the query
           (session-timer-pill). */}
-      <div
-        data-find-bar-field=""
-        className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-border"
-      >
+      <div data-find-bar-field="" className="flex flex-wrap items-center gap-2 px-3 py-2">
         <Search className="w-4 h-4 text-sub flex-shrink-0" aria-hidden="true" />
         <input
           ref={inputRef}
@@ -447,7 +445,7 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
       {query.trim().length > 0 && (
         <div
           id="find-bar-results"
-          className="max-h-[220px] overflow-y-auto overscroll-contain-strict"
+          className="max-h-[220px] overflow-y-auto overscroll-contain-strict rounded-b-[inherit] border-t border-border"
           role="listbox"
           aria-label="Find results"
         >

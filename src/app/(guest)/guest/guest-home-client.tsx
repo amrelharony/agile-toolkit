@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { IDENTITY_INK } from "@/lib/squads/colors";
-import { firstChars } from "@/lib/utils/first-chars";
+import { PresenceBadge } from "@/app/(tools)/canvas/components/presence-badge";
+import { ToolPictureById } from "@/components/ink/tool-picture-by-id";
 import { LogOut, ArrowRight } from "lucide-react";
+import { RoleTag } from "./guest-identity";
 import { AmrStill } from "@/components/shared/amr-still";
 import { AMR_WAITING_FOR_HOST } from "@/lib/mascot/pictures/waiting-for-host";
 
@@ -83,13 +84,11 @@ export function GuestHomeClient({ profile }: Props) {
       <div className="w-full max-w-lg space-y-6">
         <header className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div
-              className="w-10 h-10 rounded-full flex items-center justify-center font-semibold shrink-0"
-              style={{ backgroundColor: profile.color, color: IDENTITY_INK }}
-              aria-hidden="true"
-            >
-              {firstChars(profile.displayName).toUpperCase()}
-            </div>
+            <PresenceBadge
+              name={profile.displayName}
+              color={profile.color}
+              className="h-12 w-12 text-lg"
+            />
             <div className="min-w-0">
               <h1 className="text-base font-semibold text-text truncate">{profile.displayName}</h1>
               <p className="text-xs text-sub">Signed in as guest</p>
@@ -136,38 +135,32 @@ export function GuestHomeClient({ profile }: Props) {
           </div>
         ) : (
           <ul className="space-y-2">
-            {sessions.map((s) => (
-              <li key={s.id}>
-                <a
-                  href={`/guest/${encodeURIComponent(s.toolId)}/${encodeURIComponent(s.entityId)}`}
-                  className="flex items-center gap-3 bg-surface border border-border rounded-lg p-3 hover:border-accent/40 transition group"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-semibold text-text truncate">
-                        {formatToolName(s.toolId)}
-                      </h3>
-                      <span
-                        className={`text-xs uppercase font-bold ${
-                          s.role === "editor"
-                            ? "text-warning"
-                            : s.role === "commenter"
-                              ? "text-success"
-                              : "text-accent"
-                        }`}
-                      >
-                        {s.role}
-                      </span>
+            {sessions.map((s) => {
+              return (
+                <li key={s.id}>
+                  <a
+                    href={`/guest/${encodeURIComponent(s.toolId)}/${encodeURIComponent(s.entityId)}`}
+                    className="flex items-center gap-3 bg-surface border border-border rounded-lg p-3 hover:border-accent/40 transition group"
+                  >
+                    <ToolPictureById toolId={s.toolId} />
+                    <div className="min-w-0 flex-1">
+                      {/* On a phone the role goes under a longer name, which was cut short beside it. */}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <h3 className="text-sm font-semibold text-text truncate">
+                          {formatToolName(s.toolId)}
+                        </h3>
+                        <RoleTag role={s.role} />
+                      </div>
+                      <p className="text-xs text-sub mt-0.5 truncate">Shared by {s.sharedBy}</p>
                     </div>
-                    <p className="text-xs text-sub mt-0.5 truncate">Shared by {s.sharedBy}</p>
-                  </div>
-                  <ArrowRight
-                    className="w-4 h-4 text-sub group-hover:text-accent transition"
-                    aria-hidden="true"
-                  />
-                </a>
-              </li>
-            ))}
+                    <ArrowRight
+                      className="w-4 h-4 text-sub group-hover:text-accent transition"
+                      aria-hidden="true"
+                    />
+                  </a>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

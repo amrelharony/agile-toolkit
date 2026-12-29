@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { CheckCircle2, MinusCircle, XCircle } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { GOAL_FLAGS } from "@/lib/ink/drawings/options/signs";
 import type { Sprint, SprintGoalOutcome } from "@/lib/stores/workspace-types";
 import { focusSoon } from "./focus";
 import {
@@ -27,10 +28,10 @@ import {
 
 const QUESTION = "Did we meet the sprint goal?";
 
-const ICON: Record<GoalMet, { icon: typeof CheckCircle2; tone: string }> = {
-  met: { icon: CheckCircle2, tone: "text-success" },
-  partly: { icon: MinusCircle, tone: "text-warning" },
-  "not-met": { icon: XCircle, tone: "text-danger" },
+const STAMP: Record<GoalMet, string> = {
+  met: "ink-stamp text-success",
+  partly: "ink-stamp text-warning",
+  "not-met": "ink-stamp text-danger",
 };
 
 /**
@@ -78,6 +79,7 @@ function AnswerPicker({
           value: met,
           label: GOAL_OUTCOME_LABEL[met],
           description: GOAL_OUTCOME_MEANING[met],
+          art: GOAL_FLAGS[met],
         }))}
         value={value}
         onValueChange={onChange}
@@ -211,7 +213,6 @@ export function OutcomeCard({
   const shell = "mb-4 rounded-lg border border-border bg-card p-4 text-sm";
 
   if (outcome && !changing && !begun) {
-    const { icon: Icon, tone } = ICON[outcome.met];
     const date = outcomeDate(outcome);
     return (
       <section aria-labelledby={headingId} className={shell}>
@@ -221,10 +222,10 @@ export function OutcomeCard({
         <p
           ref={resultRef}
           tabIndex={-1}
-          className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-text focus:outline-none"
+          className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-text focus:outline-none"
         >
-          <Icon className={`h-4 w-4 shrink-0 ${tone}`} aria-hidden="true" />
-          <span className="font-medium">{GOAL_OUTCOME_LABEL[outcome.met]}</span>
+          <InkArt drawing={GOAL_FLAGS[outcome.met]} rich still className="h-16 w-16 shrink-0" />
+          <span className={STAMP[outcome.met]}>{GOAL_OUTCOME_LABEL[outcome.met]}</span>
           {date && <span className="text-xs text-sub">Recorded {date}</span>}
         </p>
         {outcome.note && <p className="mt-1 break-words text-sub">{outcome.note}</p>}

@@ -32,6 +32,7 @@ import {
   compactMetric,
   metricRuleErrors,
 } from "@/lib/product-metrics/model";
+import { cn } from "@/lib/utils";
 
 const nameKey = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 const cut = (s: string, max: number) => (s.length > max ? s.slice(0, max) : s);
@@ -149,7 +150,12 @@ export function SuggestPanel({
 
   return (
     <section aria-label="Suggest metrics" className="space-y-3 rounded-lg border border-border p-3">
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div
+        className={cn(
+          "grid grid-cols-1 gap-3",
+          framework === "heart" ? "md:grid-cols-2" : "max-w-2xl"
+        )}
+      >
         <Field
           label="What does your product do?"
           hint="One line, for Ask Amr. Nothing here is saved."

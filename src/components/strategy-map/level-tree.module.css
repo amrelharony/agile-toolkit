@@ -1,0 +1,157 @@
+/*
+ * A strategy map as nested lists. In a narrow place it is the site's ink-tree
+ * (globals.css): each part's list hangs under its card. With room of its own for
+ * four columns it is the map as the method draws it: read from left to right, each
+ * part's list beside its card, and a branch from the card to every one of them.
+ * The lists, their names and their order are the same in both.
+ */
+
+.map {
+  /* How far down a card its branch arrives: the middle of its drawing. */
+  --at: 2.25rem;
+  /* The way from one column to the next. */
+  --reach: 2.25rem;
+}
+
+.part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 0.5rem;
+}
+
+.branch > li + li {
+  margin-top: 0.5rem;
+}
+
+/* The trunk's pieces overlap: end to end they show a seam where a pixel is split. */
+ul.branch > li:not(:last-child)::after {
+  bottom: -2px;
+}
+
+/* The way to the part being worked on first, and on to what it needs. */
+.branch > li[data-path]::before {
+  border-color: var(--accent);
+  border-bottom-width: 3px;
+  border-left-width: 3px;
+}
+.branch > li[data-path="on"]:not(:last-child)::after {
+  border-color: var(--accent);
+  border-left-width: 3px;
+}
+
+/* The branch that is open: a form stands on it, and the pen leans on the way there. */
+.branch > li:has([role="group"])::before {
+  border-color: var(--text);
+  border-bottom-width: 3px;
+  border-left-width: 3px;
+}
+.branch > li:has(~ li [role="group"])::after {
+  border-color: var(--text);
+  border-left-width: 3px;
+}
+
+/* A place with nothing in it yet is drawn on the map only, where its column is. */
+.next {
+  display: none;
+}
+
+@container (min-width: 56rem) {
+  .part[data-depth="0"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3.5fr);
+  }
+  .part[data-depth="1"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr);
+  }
+  .part[data-depth="2"] {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.15fr);
+  }
+  /* A form needs more room than a card. */
+  .part[data-depth]:not([data-depth="3"]):has(> [role="group"], > div > [role="group"]) {
+    grid-template-columns: minmax(20rem, 1fr) minmax(0, 2fr);
+  }
+  .part {
+    grid-template-rows: auto 1fr;
+    column-gap: var(--reach);
+    align-items: start;
+  }
+  .part > * {
+    grid-column: 1;
+  }
+
+  ul.branch {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    margin: 0;
+    padding: 0;
+  }
+  ul.branch > li + li {
+    margin-top: 0.75rem;
+  }
+  /* Down from the trunk and round into the card. */
+  ul.branch > li::before {
+    top: -0.75rem;
+    left: calc(var(--reach) / -2);
+    width: calc(var(--reach) / 2);
+    height: calc(var(--at) + 0.75rem);
+  }
+  ul.branch > li:not(:last-child)::after {
+    top: 0;
+    left: calc(var(--reach) / -2);
+  }
+  /* The first stands level with the card it comes from: straight across. */
+  ul.branch > li:first-child::before {
+    top: 0;
+    left: calc(var(--reach) * -1);
+    width: var(--reach);
+    height: var(--at);
+    border-left-width: 0;
+    border-bottom-left-radius: 0;
+  }
+  ul.branch > li:first-child:not(:last-child)::after {
+    top: var(--at);
+  }
+  /* A knot where the trunk leaves for the others. */
+  ul.branch {
+    position: relative;
+  }
+  ul.branch:has(> li + li)::before {
+    content: "";
+    position: absolute;
+    top: calc(var(--at) - 0.375rem);
+    left: calc(var(--reach) / -2 - 0.25rem);
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 50% 44% 54% 46%;
+    background: var(--sub);
+  }
+  ul.branch:has(> li[data-path] + li)::before {
+    background: var(--accent);
+  }
+  ul.branch:has(> li + li):has([role="group"])::before {
+    background: var(--text);
+  }
+
+  .part > .next {
+    display: block;
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    position: relative;
+  }
+  /* The way there, not gone yet: level with the card it would come from. */
+  .next::before {
+    content: "";
+    position: absolute;
+    top: calc(var(--at) - 2px);
+    left: calc(var(--reach) * -1);
+    width: var(--reach);
+    border-top: 2px dashed var(--border);
+  }
+}
+
+/* On paper a part and all under it may be longer than what is left of a sheet: the
+   cards stay whole, the branches between them go on to the next. */
+@media print {
+  .part:not([data-depth="3"]) {
+    break-inside: auto;
+  }
+}

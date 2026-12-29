@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent, RefObject } from "react";
+import { Meter } from "@/components/ink/meter";
+import { PersonBadge } from "@/components/ink/person-badge";
+import { ToolPicture } from "@/components/ink/tool-picture";
 import Link from "@/components/motion/transition-link";
 import { Pencil, Share2, Trash2, UserPlus, Users } from "lucide-react";
 import { InkArt } from "@/components/ink/ink-art";
@@ -281,6 +284,10 @@ function MemberForm({
 /*  Member row                                                                */
 /* -------------------------------------------------------------------------- */
 
+/** A skill as a luggage tag: a rounded end with a hole in it. */
+const SKILL_TAG =
+  "relative rounded-l-xl rounded-r-sm border border-border bg-card py-0.5 pl-4 pr-2 text-xs text-sub [overflow-wrap:anywhere] before:absolute before:left-1.5 before:top-1/2 before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:border before:border-border before:bg-bg";
+
 function MemberRow({
   member,
   editedRef,
@@ -297,28 +304,26 @@ function MemberRow({
     editedRef?.current?.focus();
   }, [editedRef]);
   const name = member.name.trim() || "Unnamed member";
+  const capacity = typeof member.capacityPct === "number" ? member.capacityPct : undefined;
   const details = [
     member.role?.trim(),
-    typeof member.capacityPct === "number" ? `${member.capacityPct}% capacity` : undefined,
+    capacity !== undefined ? `${capacity}% capacity` : undefined,
   ].filter(Boolean);
   return (
     <div className="flex items-start gap-3">
-      <div
-        aria-hidden="true"
-        className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-accent/30 bg-accent/10 text-xs font-semibold text-accent"
-      >
-        {initials(member.name)}
-      </div>
+      <PersonBadge name={member.name} initials={initials(member.name)} className="mt-0.5" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-text">{name}</p>
-        {details.length > 0 && <p className="text-xs text-sub">{details.join(" · ")}</p>}
+        {details.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="text-xs text-sub">{details.join(" · ")}</p>
+            {capacity !== undefined && <Meter value={capacity} small className="w-16" />}
+          </div>
+        )}
         {member.skills && member.skills.length > 0 && (
           <ul aria-label={`${name}'s skills`} className="mt-1.5 flex flex-wrap gap-1">
             {member.skills.map((skill) => (
-              <li
-                key={skill}
-                className="rounded-full border border-border px-2 py-0.5 text-xs text-sub [overflow-wrap:anywhere]"
-              >
+              <li key={skill} className={SKILL_TAG}>
                 {skill}
               </li>
             ))}
@@ -587,16 +592,15 @@ export function TeamClient() {
         )}
 
         <SectionCard title="Where the team list is used" icon={Share2}>
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-3">
             {ROSTER_TOOLS.map(({ toolId, use }) => {
               const tool = getToolById(toolId);
               if (!tool) return null;
-              const Icon = tool.icon;
               return (
                 // On touch the whole row (name and what it uses the list
                 // for) opens the tool, at least 44px tall.
-                <li key={toolId} className={cn("flex items-start gap-2.5", TOUCH_ROW)}>
-                  <Icon className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                <li key={toolId} className={cn("flex items-start gap-3", TOUCH_ROW)}>
+                  <ToolPicture tool={tool} />
                   <div className="min-w-0">
                     <Link
                       href={tool.path}

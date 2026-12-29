@@ -9,6 +9,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
+import { Meter } from "@/components/ink/meter";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
@@ -63,6 +64,7 @@ import { focusAfterRemoval, focusSoon } from "@/app/(tools)/sprint-goal/focus";
 import { CHART_MIN_PERIODS, periodTrendText } from "./chart-text";
 import { buildExample } from "./example";
 import { editedResponse, emptyResponse, newResponse, type ResponseValues } from "./form";
+import { AnswerPile, CsatFigure, NpsFigure } from "./figures";
 import { ImportPanel } from "./import-panel";
 import { NPS_CSV_HEADERS, type ImportRow } from "./import";
 import { toMarkdown } from "./markdown";
@@ -318,25 +320,29 @@ function NpsCsatTracker() {
   const npsCard = npsHead
     ? {
         value: signed(npsHead.nps.score as number),
+        of: npsHead.nps,
         hint: `${npsHead.label}, ${responsesText(npsHead.nps.n)}. All-time ${signed(nps.score as number)} from ${nps.n}.`,
       }
     : nps.score !== null
       ? {
           value: signed(nps.score),
+          of: nps,
           hint: `All-time, ${responsesText(nps.n)}: no ${by} has ${MIN_SAMPLE.surveyPeriod} yet.`,
         }
-      : { value: "—", hint: "No NPS responses" };
+      : { value: "—", of: nps, hint: "No NPS responses" };
   const csatCard = csatHead
     ? {
         value: `${csatHead.csat.satisfiedPct}%`,
+        of: csatHead.csat,
         hint: `Satisfied (4–5) in ${csatHead.label}, ${responsesText(csatHead.csat.n)}. All-time ${csat.satisfiedPct}% from ${csat.n}.`,
       }
     : csat.satisfiedPct !== null
       ? {
           value: `${csat.satisfiedPct}%`,
+          of: csat,
           hint: `Satisfied (4–5), all-time, ${responsesText(csat.n)}: no ${by} has ${MIN_SAMPLE.surveyPeriod} yet.`,
         }
-      : { value: "—", hint: "No CSAT responses" };
+      : { value: "—", of: csat, hint: "No CSAT responses" };
   const latestN = latest ? latest.nps.n + latest.csat.n : 0;
 
   const tagColumns: DataTableColumn<TagCount>[] = [
@@ -360,7 +366,13 @@ function NpsCsatTracker() {
       key: "unhappy",
       header: "Unhappy",
       align: "right",
-      cell: (t) => t.unhappy,
+      cell: (t) => (
+        <span className="inline-flex items-center gap-2">
+          {t.unhappy}
+          {/* The unhappy share of the tag's own answers. */}
+          <Meter value={t.unhappy} max={t.n} fill="bg-danger" small className="w-14" />
+        </span>
+      ),
       sortValue: (t) => t.unhappy,
     },
     {
@@ -483,25 +495,40 @@ function NpsCsatTracker() {
             >
               {verdict}
             </p>
-            <KpiGrid cols={3} gap="lg">
+            <KpiGrid cols={[1, 1, 3]} gap="lg">
               <StatCard
                 variant="compact"
                 label="NPS"
-                value={npsCard.value}
+                value={
+                  <>
+                    {npsCard.value}
+                    <NpsFigure nps={npsCard.of} />
+                  </>
+                }
                 hint={tagged(npsCard.hint)}
                 valueClassName="text-4xl text-accent"
               />
               <StatCard
                 variant="compact"
                 label="CSAT satisfied"
-                value={csatCard.value}
+                value={
+                  <>
+                    {csatCard.value}
+                    <CsatFigure satisfiedPct={csatCard.of.satisfiedPct} />
+                  </>
+                }
                 hint={tagged(csatCard.hint)}
                 valueClassName="text-4xl text-accent"
               />
               <StatCard
                 variant="compact"
                 label={by === "week" ? "This week" : "This month"}
-                value={latestN}
+                value={
+                  <>
+                    {latestN}
+                    <AnswerPile count={latestN} />
+                  </>
+                }
                 hint={tagged(
                   latest
                     ? `${latest.label}: ${latest.nps.n} NPS, ${latest.csat.n} CSAT`

@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { nanoid } from "nanoid";
-import { ListChecks, PercentCircle, Scale } from "lucide-react";
+import { ListChecks, Medal, PercentCircle, Scale, Weight } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -459,7 +459,7 @@ export function WeightedDecisionClient() {
             </EmptyState>
           ) : (
             <>
-              <SectionCard title="Criteria">
+              <SectionCard title="Criteria" icon={Weight}>
                 <CriteriaPanel
                   criteria={ownCriteria}
                   shares={result.criteria}
@@ -483,9 +483,10 @@ export function WeightedDecisionClient() {
                 />
               </SectionCard>
 
-              <SectionCard title="Result">
+              <SectionCard title="Result" icon={Medal}>
                 <ResultCard
                   matrix={selected}
+                  options={ownOptions}
                   result={result}
                   onLinksChange={setLinks}
                   getLinks={getLinks}

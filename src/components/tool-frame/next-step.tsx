@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { ToolPicture } from "@/components/ink/tool-picture";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { AmrBeside } from "@/components/shared/amr-still";
+import { getToolByPath } from "@/lib/constants/tools";
 import { AMR_NEXT_STEP } from "@/lib/mascot/pictures/next-step";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -55,12 +57,15 @@ export function useNextSteps(toolId: string, page?: unknown): NextStep[] {
  * Its own data goes to the rule. While it shows an example held in its own
  * state, which no rule reads, the card says its step is for the person's
  * own data, so the step never reads as a claim about the example beside it.
+ *
+ * The tool it leads to is drawn beside the button.
  */
 export function NextStepCard({ toolId, page }: { toolId: string; page?: NextStepPage }) {
   const hydrated = useWorkspaceHydrated();
   const [step] = useNextSteps(toolId, page?.data);
   if (!hydrated || !step) return null;
   const preview = page?.preview === true;
+  const leadsTo = getToolByPath(step.href.split(/[?#]/)[0]);
 
   return (
     <aside
@@ -69,7 +74,7 @@ export function NextStepCard({ toolId, page }: { toolId: string; page?: NextStep
       className="mt-8 flex flex-col gap-3 rounded-lg border border-accent/30 bg-accent/5 p-4 sm:flex-row sm:items-center"
     >
       <AmrBeside picture={AMR_NEXT_STEP} aside className="min-w-0 flex-1">
-        <p className="text-xs font-semibold uppercase tracking-wide text-accent">
+        <p className="text-xs font-semibold text-accent">
           {preview ? "Next step for your own data" : "Next step"}
         </p>
         <h2 id={`next-step-${step.id}`} className="mt-0.5 text-sm font-semibold text-text">
@@ -82,13 +87,16 @@ export function NextStepCard({ toolId, page }: { toolId: string; page?: NextStep
           </p>
         )}
       </AmrBeside>
-      <Link
-        href={step.href}
-        className="inline-flex min-h-9 shrink-0 items-center pointer-coarse:min-h-11 gap-1.5 self-start rounded-md border border-accent/40 bg-card px-3 text-sm font-medium text-accent transition-colors hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:self-center"
-      >
-        Go<span className="sr-only">: {step.label}</span>
-        <ArrowRight className="h-4 w-4" aria-hidden="true" />
-      </Link>
+      <div className="flex shrink-0 items-center gap-3 self-start sm:self-center">
+        {leadsTo && <ToolPicture tool={leadsTo} className="-my-1 h-14 w-14" />}
+        <Link
+          href={step.href}
+          className="inline-flex min-h-9 shrink-0 items-center pointer-coarse:min-h-11 gap-1.5 rounded-md border border-accent/40 bg-card px-3 text-sm font-medium text-accent transition-colors hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          Go<span className="sr-only">: {step.label}</span>
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      </div>
     </aside>
   );
 }

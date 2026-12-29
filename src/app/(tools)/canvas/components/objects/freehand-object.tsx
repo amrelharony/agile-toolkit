@@ -3,7 +3,8 @@
 /**
  * Freehand stroke object view. Extracted verbatim from object-renderer's
  * `case "freehand"` — renders a perfect-freehand filled path for stylus
- * strokes (with pressures) or a polyline for legacy/mouse strokes.
+ * strokes (with pressures) or a polyline for legacy/mouse strokes, its
+ * two ends drawn out thin (lib/object-ink, `strokeInk`).
  *
  * A Highlighter's stroke carries its own `opacity`, set on the ink as a
  * whole, so where the stroke crosses itself it isn't any darker. Plain
@@ -13,15 +14,17 @@
  * when the drag ends.
  */
 
-import React from "react";
+import React, { useMemo } from "react";
 import type { WhiteboardFreehand } from "@/lib/stores/workspace-types";
 import { flatPointsToPath } from "@/lib/whiteboard/freehand";
+import { strokeHasTips, strokeInk } from "../../lib/object-ink";
 import {
   THIN_BOX_CLASS,
   THIN_HIT_CLASS,
   thinHitOwnWidth,
   thinHitStyle,
 } from "../../lib/thin-stroke-hit";
+import { SELECTED_RING } from "./drawn-parts";
 import { LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
 
@@ -35,12 +38,7 @@ export function FreehandObject({
   erasing = false,
 }: ObjectViewBaseProps & { object: WhiteboardFreehand; erasing?: boolean }) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
-  const selectionStyle = selected
-    ? {
-        boxShadow:
-          "0 0 0 2px var(--accent), 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)",
-      }
-    : undefined;
+  const selectionStyle = selected ? { boxShadow: SELECTED_RING } : undefined;
 
   // We draw freehand objects as their own SVG path inside a div that
   // covers the object's bbox in world coords. Points are world-coords;
@@ -48,48 +46,36 @@ export function FreehandObject({
   // `pressures` array (legacy / mouse / non-pressure touch) render
   // as a polyline; strokes WITH `pressures` (stylus) go through
   // perfect-freehand so the contour tapers with pen pressure.
-  const { points } = o;
-  if (points.length < 4) return null;
-  const pressures = o.pressures;
+  const { points, pressures, stroke, strokeWidth, x, y } = o;
   // The highlighter's see-through ink (the validator keeps it in 0.1-1).
   const ink =
     typeof o.opacity === "number" && o.opacity >= 0.1 && o.opacity < 1 ? o.opacity : undefined;
-  const hasPressures = Array.isArray(pressures) && pressures.length === points.length / 2;
-
-  // The stroke's centreline: the line a mouse's stroke draws, and the
-  // one a finger's hit stroke follows (lib/thin-stroke-hit).
-  const centreline = points
-    .map((v, i) => (i % 2 === 0 ? `${i === 0 ? "M" : "L"}${v - o.x}` : ` ${v - o.y}`))
-    .join("");
-
-  let svgInner: React.ReactNode;
-  if (hasPressures) {
-    // Interleave the parallel pressures with x,y pairs to feed
-    // perfect-freehand's stride-3 expectation, translating into the
-    // object's local coord system in the same pass.
-    const local: number[] = [];
-    for (let i = 0, p = 0; i + 1 < points.length; i += 2, p += 1) {
-      local.push(points[i] - o.x, points[i + 1] - o.y, pressures![p]);
+  const drawn = useMemo(() => {
+    if (points.length < 4) return null;
+    // The stroke's centreline: the line a mouse's stroke draws, and the
+    // one a finger's hit stroke follows (lib/thin-stroke-hit).
+    const local = points.map((v, i) => v - (i % 2 === 0 ? x : y));
+    const centreline = local
+      .map((v, i) => (i % 2 === 0 ? `${i === 0 ? "M" : "L"}${v}` : ` ${v}`))
+      .join("");
+    if (Array.isArray(pressures) && pressures.length === points.length / 2) {
+      // Interleave the parallel pressures with x,y pairs to feed
+      // perfect-freehand's stride-3 expectation.
+      const pressed: number[] = [];
+      for (let i = 0, p = 0; i + 1 < local.length; i += 2, p += 1) {
+        pressed.push(local[i], local[i + 1], pressures[p]);
+      }
+      // perfect-freehand's `size` is the width at default pressure 0.5
+      // (with default thinning 0.5). So `size = strokeWidth` produces a
+      // committed path whose mid-pressure visual width matches the
+      // existing strokeWidth polyline — no jump on pointer-up.
+      return { centreline, contour: flatPointsToPath(pressed, { size: strokeWidth }, true) };
     }
-    // perfect-freehand's `size` is the width at default pressure 0.5
-    // (with default thinning 0.5). So `size = strokeWidth` produces a
-    // committed path whose mid-pressure visual width matches the
-    // existing strokeWidth polyline — no jump on pointer-up.
-    const d = flatPointsToPath(local, { size: o.strokeWidth }, true);
-    svgInner = <path d={d} fill={o.stroke} stroke="none" opacity={ink} />;
-  } else {
-    svgInner = (
-      <path
-        d={centreline}
-        fill="none"
-        stroke={o.stroke}
-        strokeWidth={o.strokeWidth}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        opacity={ink}
-      />
-    );
-  }
+    const pen = strokeHasTips({ stroke, opacity: ink }) ? strokeInk(local, strokeWidth) : null;
+    return { centreline, pen };
+  }, [points, pressures, stroke, strokeWidth, x, y, ink]);
+  if (!drawn) return null;
+  const { centreline, contour, pen } = drawn;
 
   return (
     <div
@@ -113,7 +99,20 @@ export function FreehandObject({
       }}
     >
       <svg width="100%" height="100%" overflow="visible">
-        {svgInner}
+        {contour !== undefined ? (
+          <path d={contour} fill={stroke} stroke="none" opacity={ink} />
+        ) : (
+          <path
+            d={pen?.body ?? centreline}
+            fill="none"
+            stroke={stroke}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            opacity={ink}
+          />
+        )}
+        {pen?.tips && <path d={pen.tips} fill={stroke} />}
         <path
           data-thin-hit=""
           d={centreline}

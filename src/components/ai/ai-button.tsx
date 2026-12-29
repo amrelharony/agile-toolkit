@@ -25,7 +25,8 @@
  */
 
 import { useCallback, useId, useRef, useState } from "react";
-import { Loader2, PenLine, Square } from "lucide-react";
+import { PenLine, Square } from "lucide-react";
+import { InkSpinner } from "@/components/ink/ink-spinner";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -176,11 +177,7 @@ export function AiButton<I, O>({
       className={cn("gap-1.5", (blockedReason || running) && "opacity-60", className)}
       data-testid="ai-button"
     >
-      {running ? (
-        <Loader2 className="animate-spin" aria-hidden="true" />
-      ) : (
-        <PenLine aria-hidden="true" />
-      )}
+      {running ? <InkSpinner /> : <PenLine aria-hidden="true" />}
       {text}
     </Button>
   );

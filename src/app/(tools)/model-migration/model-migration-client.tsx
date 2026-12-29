@@ -2,7 +2,10 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { Repeat, Plus, Trash2, CheckCircle2, Circle } from "lucide-react";
+import { Repeat, Plus, Trash2, ListChecks } from "lucide-react";
+import { StepMark } from "@/components/ink/ink-circle";
+import { Meter } from "@/components/ink/meter";
+import { PoleFlag } from "@/components/ink/ruler";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
@@ -30,6 +33,11 @@ import { cutText } from "@/lib/utils/cut-text";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
+import { cn } from "@/lib/utils";
+import { ChangeBar, MovePicture } from "./move-picture";
+
+/** More places than this on the meter are a comb, not a count. */
+const MAX_PLACES = 20;
 
 // Synced workspace singleton (was isolated localStorage), so MCP migration
 // writes round-trip into the UI. The returned setters mirror the old store API.
@@ -74,6 +82,20 @@ function useMigration() {
   };
 }
 
+/** The path between two steps' marks: inked once the first of them is done, dotted before. */
+function Path({ done, className }: { done: boolean; className: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "pointer-events-none absolute left-[1.1875rem] border-l-2",
+        done ? "border-text" : "border-dotted border-sub",
+        className
+      )}
+    />
+  );
+}
+
 export function ModelMigrationClient() {
   // One workspace-backed hook (was 12 granular zustand selectors). Reads are
   // memoised by useShallow on the singleton doc; setters write the whole doc
@@ -106,7 +128,8 @@ export function ModelMigrationClient() {
   }
 
   const done = steps.filter((s) => s.done).length;
-  const pct = steps.length === 0 ? 0 : Math.round((done / steps.length) * 100);
+  // The step being worked on: the first one still open.
+  const now = steps.findIndex((s) => !s.done);
 
   const workspace = useWorkspaceStore(
     useShallow(
@@ -176,46 +199,62 @@ export function ModelMigrationClient() {
     >
       <div ref={exportRef} className="space-y-4">
         <SectionCard title="Migration overview" icon={Repeat}>
+          <MovePicture from={fromModel} to={toModel} />
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {/* BUG-RD3-model-migration-1: blur-commit so typing in any of
+            <div className="@container">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] items-end gap-2">
+                {/* BUG-RD3-model-migration-1: blur-commit so typing in any of
                   these four fields doesn't write the entire migration
                   state to localStorage per keystroke. */}
-              <Field label="From model">
-                {(control) => <BlurInput {...control} value={fromModel} onCommit={setFromModel} />}
-              </Field>
-              <Field label="To model">
-                {(control) => <BlurInput {...control} value={toModel} onCommit={setToModel} />}
-              </Field>
-              <Field label="Eval change (points)">
-                {(control) => (
-                  <BlurInput
-                    {...control}
-                    placeholder="e.g. +2.1"
-                    value={evalDeltaPct}
-                    onCommit={setEvalDelta}
-                  />
-                )}
-              </Field>
-              <Field label="Cost change per request (%)">
-                {(control) => (
-                  <BlurInput
-                    {...control}
-                    placeholder="e.g. -18"
-                    value={costDeltaPct}
-                    onCommit={setCostDelta}
-                  />
-                )}
-              </Field>
+                <Field label="From model">
+                  {(control) => (
+                    <BlurInput {...control} value={fromModel} onCommit={setFromModel} />
+                  )}
+                </Field>
+                <Field label="To model">
+                  {(control) => <BlurInput {...control} value={toModel} onCommit={setToModel} />}
+                </Field>
+                <div className="min-w-0">
+                  <Field label="Eval change (points)">
+                    {(control) => (
+                      <BlurInput
+                        {...control}
+                        placeholder="e.g. +2.1"
+                        value={evalDeltaPct}
+                        onCommit={setEvalDelta}
+                      />
+                    )}
+                  </Field>
+                  <ChangeBar typed={evalDeltaPct} least={5} helps="up" />
+                </div>
+                <div className="min-w-0">
+                  <Field label="Cost change per request (%)">
+                    {(control) => (
+                      <BlurInput
+                        {...control}
+                        placeholder="e.g. -18"
+                        value={costDeltaPct}
+                        onCommit={setCostDelta}
+                      />
+                    )}
+                  </Field>
+                  <ChangeBar typed={costDeltaPct} least={50} unit="%" helps="down" />
+                </div>
+              </div>
             </div>
           </ReadyFieldset>
           {logged && (
             <p className="mt-2 text-xs text-sub [overflow-wrap:anywhere]">{loggedText(logged)}</p>
           )}
-          <div className="mt-3 w-full bg-surface-deep h-2 rounded overflow-hidden">
-            <div className="h-2 bg-success" style={{ width: `${pct}%` }} />
-          </div>
+          <Meter
+            value={done}
+            max={steps.length}
+            fill="bg-success"
+            places={steps.length <= MAX_PLACES ? steps.length : undefined}
+            flag={steps.length}
+            className="mr-3 mt-3"
+          />
           <div className="mt-2 flex items-center gap-3 text-xs text-sub">
             {/* Not beside "No results recorded": ticks alone aren't done. */}
             {done > 0 &&
@@ -231,6 +270,7 @@ export function ModelMigrationClient() {
 
         <SectionCard
           title="Migration steps"
+          icon={ListChecks}
           actions={
             <>
               <AiPromptGenerator config={promptConfig} />
@@ -246,24 +286,34 @@ export function ModelMigrationClient() {
           }
         >
           <ul className="space-y-1">
-            {steps.map((s) => (
+            {steps.map((s, i) => (
               <li
                 key={s.id}
-                className="flex items-center justify-between gap-2 p-1.5 rounded hover:bg-surface-deep"
+                className="relative flex items-center justify-between gap-2 p-1.5 rounded hover:bg-surface-deep"
               >
+                {i > 0 && <Path done={steps[i - 1].done} className="-top-0.5 bottom-1/2" />}
+                {i < steps.length - 1 && <Path done={s.done} className="-bottom-0.5 top-1/2" />}
                 <button
                   onClick={() => {
                     toggleStep(s.id);
                     log(MODEL_MIGRATION_ACTIONS.STEP_TOGGLED, { id: s.id });
                   }}
                   aria-pressed={s.done}
-                  className="flex min-w-0 items-center gap-2 flex-1 text-left [&>svg]:shrink-0"
+                  className="relative flex min-w-0 items-center gap-2.5 flex-1 text-left"
                 >
-                  {s.done ? (
-                    <CheckCircle2 className="w-4 h-4 text-success" />
-                  ) : (
-                    <Circle className="w-4 h-4 text-sub" />
-                  )}
+                  <StepMark
+                    decorative
+                    state={s.done ? "done" : i === now ? "now" : "next"}
+                    seed={i + 1}
+                  >
+                    {i === steps.length - 1 ? (
+                      <PoleFlag className="ml-1 h-4 w-2.5" />
+                    ) : (
+                      i === now && (
+                        <span className="h-2 w-2 rounded-full bg-text [print-color-adjust:exact]" />
+                      )
+                    )}
+                  </StepMark>
                   <span
                     className={`min-w-0 text-sm ${s.done ? "text-sub line-through" : "text-text"}`}
                   >

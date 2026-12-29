@@ -9,12 +9,50 @@ import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { useInertSiblings } from "@/hooks/use-inert-siblings";
 import { panelImageUrl } from "@/lib/comics/images";
 import type { Panel } from "@/lib/comics/types";
+import { draftBox, nib } from "@/lib/ink/draft";
 import { cn } from "@/lib/utils";
 import { PanelTranscript } from "./panel-transcript";
 import { useSwipe } from "./use-swipe";
 
 /** In a strip, only panels this wide or wider fill an upright phone's height and pan (16:9 singles, old 3:2). */
 const PAN_FROM = 1.3;
+
+/** A page of more panels than this would be drawn too small to find one's place on. */
+const MAP_MAX = 8;
+
+/**
+ * The page in miniature, two panels to a row as it is laid out (an odd one out
+ * stands at the left of the last), the one on screen painted and the ones before
+ * it tinted. Decorative: the words beside it say which panel this is.
+ */
+function PageMap({ count, at }: { count: number; at: number }) {
+  if (count < 2 || count > MAP_MAX) return null;
+  const rows = Math.ceil(count / 2);
+  return (
+    <svg
+      viewBox={`0 0 32 ${rows * 13 + 2}`}
+      className="pointer-events-none h-7 w-8 shrink-0"
+      aria-hidden="true"
+      focusable="false"
+      data-page-map={`${at + 1}/${count}`}
+    >
+      {Array.from({ length: count }, (_, i) => {
+        const box = draftBox(1.5 + (i % 2) * 15, 1.5 + Math.floor(i / 2) * 13, 14, 11, {
+          seed: i + 2,
+          r: 1.4,
+        });
+        return (
+          <g key={i}>
+            <path className="ink-paint ink-fill-paper" d={box} />
+            {i === at ? <path className="ink-fill-accent" d={box} /> : null}
+            {i < at ? <path className="ink-tint ink-fill-accent" d={box} /> : null}
+            <path className={i <= at ? "ink-fill-ink" : "ink-fill-sub"} d={nib(box, 1.6, i + 3)} />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
 
 interface PanelOverlayProps {
   panels: readonly Panel[];
@@ -106,9 +144,12 @@ export function PanelOverlay({
       className="fixed inset-0 z-[200] flex flex-col bg-surface-deep pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]"
     >
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border p-2">
-        <p className="px-2 text-sm text-sub">
-          Panel {index + 1} of {panels.length}
-        </p>
+        <div className="flex items-center gap-1 pl-1">
+          <PageMap count={panels.length} at={index} />
+          <p className="px-2 text-sm text-sub">
+            Panel {index + 1} of {panels.length}
+          </p>
+        </div>
         <div className="flex items-center gap-1">
           {/* aria-disabled, not disabled: pressing Next up to the last panel
               must leave focus on the button, not drop it out of the dialog. */}

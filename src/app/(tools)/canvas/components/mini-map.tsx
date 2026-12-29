@@ -4,6 +4,8 @@ import { memo, useDeferredValue, useMemo, useRef } from "react";
 import { normalizedRect, type Camera } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { BOARD_Z } from "../lib/layers";
+import { SHEET_CORNERS, cssCorners } from "../lib/object-ink";
+import { HARD_SHADE, PEN } from "./objects/drawn-parts";
 
 interface MiniMapProps {
   objects: readonly WhiteboardObject[];
@@ -26,9 +28,39 @@ export const MINI_MAP_PLACE =
   "right-3 bottom-[4.125rem] h-[min(140px,calc(100%-8.75rem))] pointer-coarse:bottom-[4.625rem] pointer-coarse:h-[min(140px,calc(100%-9.75rem))]";
 export const MINI_MAP_SIZE = "h-full w-auto aspect-[10/7]";
 
+const seeThrough = (color: string, share: number) =>
+  `color-mix(in srgb, ${color} ${share}%, transparent)`;
+const SHEET = { fill: seeThrough("var(--text)", 7), line: PEN };
+const WRITING = { fill: seeThrough("var(--sub)", 55), line: undefined };
+const PAPER = { fill: "var(--card)", line: PEN };
+const PAINT = seeThrough("var(--pigment-accent2)", 75);
+
+/** How an object looks from this far: a note in its colour, a sheet as its edge, writing as a grey line. */
+function lookOf(o: WhiteboardObject): { fill: string; line?: string } {
+  switch (o.type) {
+    case "sticky":
+      return { fill: o.color };
+    case "frame":
+      return o.fill ? { fill: o.fill, line: PEN } : SHEET;
+    case "kanban":
+      return SHEET;
+    case "text":
+    case "freehand":
+      return WRITING;
+    case "card":
+    case "table":
+    case "timer":
+    case "voting":
+    case "embed":
+      return PAPER;
+    default:
+      return { fill: ("color" in o && o.color) || PAINT };
+  }
+}
+
 /**
  * Bottom-right minimap. Renders every object's bbox as a tiny rect plus
- * the current viewport's world rectangle as a cyan outline. Click /
+ * the current viewport's world rectangle in the accent. Click /
  * drag the minimap to recenter the camera on that world point.
  */
 function MiniMapImpl({ objects, camera, viewportSize, onPan }: MiniMapProps) {
@@ -145,10 +177,11 @@ function MiniMapImpl({ objects, camera, viewportSize, onPan }: MiniMapProps) {
         role="img"
         aria-label="Mini-map — click to pan the camera"
         style={{
-          background: "var(--wb-panel, rgba(11, 15, 23, 0.92))",
-          border: `${MINIMAP_BORDER}px solid var(--wb-line, #2a2f3a)`,
-          borderRadius: 6,
-          backdropFilter: "blur(8px)",
+          background: "var(--bg)",
+          border: `${MINIMAP_BORDER}px solid ${PEN}`,
+          borderRadius: cssCorners(SHEET_CORNERS),
+          // The rest of the pen's line is outside, where it moves nothing.
+          boxShadow: `0 0 0 0.5px ${PEN}, 3px 3px 0 ${HARD_SHADE}`,
           cursor: "pointer",
           // The drag pans the map's camera, not the page.
           touchAction: "none",
@@ -165,12 +198,7 @@ function MiniMapImpl({ objects, camera, viewportSize, onPan }: MiniMapProps) {
           const h = o.h * scale;
           if (w < 1.5 && h < 1.5) return null;
           const tl = toMini(o.x, o.y);
-          const color =
-            o.type === "sticky" && "color" in o
-              ? o.color
-              : o.type === "frame"
-                ? "rgba(148,163,184,0.25)"
-                : "color-mix(in srgb, var(--accent) 40%, transparent)";
+          const look = lookOf(o);
           return (
             <rect
               key={o.id}
@@ -178,7 +206,9 @@ function MiniMapImpl({ objects, camera, viewportSize, onPan }: MiniMapProps) {
               y={tl.y}
               width={Math.max(1, w)}
               height={Math.max(1, h)}
-              fill={color}
+              fill={look.fill}
+              stroke={look.line}
+              strokeWidth={look.line && 0.9}
               rx={1}
             />
           );
@@ -190,7 +220,8 @@ function MiniMapImpl({ objects, camera, viewportSize, onPan }: MiniMapProps) {
           height={vpRect.h}
           fill="color-mix(in srgb, var(--accent) 6%, transparent)"
           stroke="var(--accent)"
-          strokeWidth={1.5}
+          strokeWidth={2}
+          strokeLinejoin="round"
         />
       </svg>
     </div>

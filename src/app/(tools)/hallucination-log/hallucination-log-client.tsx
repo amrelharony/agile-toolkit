@@ -5,6 +5,10 @@ import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { AlertOctagon, Plus, Trash2, CheckCircle2, Beaker, RotateCcw } from "lucide-react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
+import { Balloon } from "@/components/ink/balloon";
+import { turnOf } from "@/components/ink/heading-icon";
+import { InkArt } from "@/components/ink/ink-art";
+import { InkTick } from "@/components/ink/ink-tick";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { SectionCard } from "@/components/shared/section-card";
@@ -14,6 +18,7 @@ import { LongText } from "@/components/shared/long-text";
 import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -30,6 +35,7 @@ import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import type { Hallucination, HallucinationRerun, Workspace } from "@/lib/stores/workspace-types";
 import { generateHallucinationLogPrompts } from "@/lib/ai-prompts/hallucination-log";
 import { causeCounts, causesText, severityText } from "@/lib/hallucinations/causes";
+import { cn } from "@/lib/utils";
 import { undoable } from "@/lib/utils/undoable";
 import { RerunAnswer, SavedRerun, rerunResultText } from "./rerun-answer";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -42,8 +48,9 @@ import { toast } from "@/lib/utils/toast";
 import { useIsOwner } from "@/lib/auth/use-is-owner";
 import { focusSoon, pressedByKeyboard } from "@/lib/utils/focus-soon";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
-import { themed, tint } from "@/lib/utils/theme-color";
 import { formatDate, savedDay } from "@/lib/utils/formatters";
+import { SeverityTag } from "@/components/ink/severity-tag";
+import { IncidentPlate, SEVERITY_PLATE, TILE_ART, WaveStrips, WavyMargin } from "./incident-marks";
 import { ResolveDialog, resolveActionId } from "./resolve-dialog";
 
 // Lazy-load — keeps the adapter chunks async for users who only paste
@@ -84,13 +91,6 @@ const CAUSES: NonNullable<Hallucination["rootCause"]>[] = [
   "context-window",
   "other",
 ];
-const SEVERITY_COLORS: Record<Hallucination["severity"], string> = {
-  low: "#00ff88",
-  medium: "#ffaa00",
-  high: "#ff6b6b",
-  critical: "#ff00aa",
-};
-
 /**
  * Free-text fields hold this many characters apiece — that's already 32 KB just
  * for the three. Without the cap a single mega-paste could bloat localStorage
@@ -358,21 +358,29 @@ export function HallucinationLogClient() {
       description="Track AI quality incidents — input, expected, actual, severity, root cause, and resolution. Charts surface the loudest cause categories."
     >
       <div ref={exportRef} className="space-y-6">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <KPI label="Total" value={String(list.length)} />
-          <KPI label="Open" value={String(open.length)} tone={open.length > 0 ? "danger" : "ok"} />
-          <KPI label="Resolved" value={String(resolved)} tone="ok" />
-          <KPI
-            label="Critical open"
-            value={String(criticalOpen)}
-            tone={criticalOpen > 0 ? "danger" : "ok"}
-          />
+        <div className="@container">
+          <div className="grid grid-cols-2 @2xl:grid-cols-4 gap-3">
+            <KPI label="Total" count={list.length} art="total" />
+            <KPI
+              label="Open"
+              count={open.length}
+              art="open"
+              tone={open.length > 0 ? "danger" : "ok"}
+            />
+            <KPI label="Resolved" count={resolved} art="resolved" tone="ok" />
+            <KPI
+              label="Critical open"
+              count={criticalOpen}
+              art="critical"
+              tone={criticalOpen > 0 ? "danger" : "ok"}
+            />
+          </div>
         </div>
 
         <SectionCard title="Log new hallucination" icon={Plus}>
           {/* Disabled until hydration: text typed earlier would be lost. */}
-          <ReadyFieldset>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <ReadyFieldset className="@container">
+            <div className="grid grid-cols-1 gap-2 @lg:grid-cols-3">
               <Input
                 placeholder="Feature (optional)"
                 aria-label="Feature (optional)"
@@ -389,7 +397,10 @@ export function HallucinationLogClient() {
                 <SelectContent>
                   {SEVERITIES.map((s) => (
                     <SelectItem key={s} value={s}>
-                      {s}
+                      <span className="flex items-center gap-2 capitalize">
+                        <InkArt drawing={SEVERITY_PLATE[s]} still className="h-6 w-6 shrink-0" />
+                        {s}
+                      </span>
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -577,7 +588,8 @@ export function HallucinationLogClient() {
               </>
             }
           >
-            <ul className="space-y-2">
+            <WaveStrips />
+            <ul className="space-y-3">
               {[...list]
                 // BUG-RD3-hallucination-log-1: NaN-safe sort. A corrupted
                 // `loggedAt` parses to NaN, and `NaN - NaN = NaN`, which
@@ -596,87 +608,102 @@ export function HallucinationLogClient() {
                 .map((x) => (
                   <li
                     key={x.id}
-                    className={`rounded border p-3 text-sm ${x.resolvedAt ? "bg-success/5 border-success/30" : "bg-surface-deep border-border"}`}
-                  >
-                    <div className="flex items-start justify-between gap-2 mb-1">
-                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                        <span
-                          className="text-xs uppercase font-bold px-1.5 py-0.5 rounded"
-                          // Fallback to the medium colour when the persisted
-                          // severity isn't in the known set — otherwise the
-                          // template literal stringifies `undefined` into the
-                          // CSS value, which the browser silently discards
-                          // but linters and screen-readers see as broken.
-                          style={{
-                            backgroundColor: tint(SEVERITY_COLORS[x.severity] ?? "#ffaa00", 13),
-                            color: themed(SEVERITY_COLORS[x.severity] ?? "#ffaa00"),
-                          }}
-                        >
-                          {x.severity}
-                        </span>
-                        {x.rootCause && <span className="text-xs text-sub">{x.rootCause}</span>}
-                        {x.feature && (
-                          <span className="min-w-0 text-xs text-text">{x.feature}</span>
-                        )}
-                      </span>
-                      <span className="flex items-center gap-2 shrink-0">
-                        {x.resolvedAt ? (
-                          <Button
-                            id={resolveActionId(x.id)}
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => reopen(x.id)}
-                            className="min-touch-coarse h-7 gap-1 px-2 text-xs text-sub hover:text-text"
-                            aria-label={`Reopen: ${x.feature || x.input.slice(0, 40)}`}
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                            Reopen
-                          </Button>
-                        ) : (
-                          <button
-                            id={resolveActionId(x.id)}
-                            type="button"
-                            onClick={() => setResolvingId(x.id)}
-                            className="text-success hover:text-success min-touch-coarse inline-flex items-center justify-center"
-                            aria-label={`Mark resolved: ${x.feature || x.input.slice(0, 40)}`}
-                          >
-                            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          data-remove-row
-                          onClick={(e) =>
-                            removeFocusedRow(
-                              e.currentTarget,
-                              () => remove(x),
-                              () => exportRef.current?.querySelector<HTMLElement>("input")
-                            )
-                          }
-                          className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
-                          aria-label={`Remove hallucination: ${x.feature || x.input.slice(0, 40)}`}
-                        >
-                          <Trash2 className="w-4 h-4" aria-hidden="true" />
-                        </button>
-                      </span>
-                    </div>
-                    <p className="text-xs text-sub">
-                      <span className="text-text">In:</span>{" "}
-                      <LongText text={x.input} max={200} of="the input" />
-                    </p>
-                    <p className="text-xs text-sub mt-1">
-                      <span className="text-text">Out:</span>{" "}
-                      <LongText text={x.actual} max={200} of="the response" />
-                    </p>
-                    {x.rerun && <SavedRerun rerun={x.rerun} />}
-                    {x.expected && (
-                      <p className="text-xs text-success mt-1">
-                        Expected: <LongText text={x.expected} max={200} of="the expected answer" />
-                      </p>
+                    className={cn(
+                      "ink-box grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-2 p-3 text-sm",
+                      x.resolvedAt && "bg-success/5"
                     )}
+                  >
+                    <IncidentPlate incident={x} />
+                    {/* On a phone the cause and the feature go under the plate and the
+                        buttons. Places by name: on paper there is no plate before them. */}
+                    <span className="contents min-w-0 sm:col-start-2 sm:flex sm:min-h-10 sm:flex-wrap sm:items-center sm:gap-x-2 sm:gap-y-1">
+                      <span className="col-start-2 flex min-h-9 items-center sm:contents">
+                        <SeverityTag severity={x.severity} />
+                      </span>
+                      {(x.rootCause || x.feature) && (
+                        <span className="col-span-3 row-start-2 flex flex-wrap items-center gap-x-2 gap-y-1 sm:contents">
+                          {x.rootCause && <span className="text-xs text-sub">{x.rootCause}</span>}
+                          {x.feature && (
+                            <span className="min-w-0 text-xs text-text">{x.feature}</span>
+                          )}
+                        </span>
+                      )}
+                    </span>
+                    <span className="col-start-3 row-start-1 flex h-9 items-center gap-2 sm:h-10">
+                      {x.resolvedAt ? (
+                        <Button
+                          id={resolveActionId(x.id)}
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => reopen(x.id)}
+                          className="min-touch-coarse h-7 gap-1 px-2 text-xs text-sub hover:text-text"
+                          aria-label={`Reopen: ${x.feature || x.input.slice(0, 40)}`}
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                          Reopen
+                        </Button>
+                      ) : (
+                        <button
+                          id={resolveActionId(x.id)}
+                          type="button"
+                          onClick={() => setResolvingId(x.id)}
+                          className="text-success hover:text-success min-touch-coarse inline-flex items-center justify-center"
+                          aria-label={`Mark resolved: ${x.feature || x.input.slice(0, 40)}`}
+                        >
+                          <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        data-remove-row
+                        onClick={(e) =>
+                          removeFocusedRow(
+                            e.currentTarget,
+                            () => remove(x),
+                            () => exportRef.current?.querySelector<HTMLElement>("input")
+                          )
+                        }
+                        className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
+                        aria-label={`Remove hallucination: ${x.feature || x.input.slice(0, 40)}`}
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </span>
+                    {/* What was asked, and under each other what came back and what should have. */}
+                    <div className="col-span-3 grid items-start gap-x-4 sm:col-span-2 sm:col-start-2 sm:grid-cols-2">
+                      <Balloon tail="left" className="min-w-0 px-3 py-2">
+                        <p className="text-xs text-sub [overflow-wrap:anywhere]">
+                          <span className="text-text">In:</span>{" "}
+                          <LongText text={x.input} max={200} of="the input" />
+                        </p>
+                      </Balloon>
+                      <div className="min-w-0">
+                        <Balloon
+                          tail="right"
+                          tone={x.resolvedAt ? undefined : "danger"}
+                          className="py-2 pl-7 pr-3"
+                        >
+                          <WavyMargin settled={Boolean(x.resolvedAt)} />
+                          <p className="text-xs text-sub [overflow-wrap:anywhere]">
+                            <span className="text-text">Out:</span>{" "}
+                            <LongText text={x.actual} max={200} of="the response" />
+                          </p>
+                        </Balloon>
+                        {x.rerun && <SavedRerun rerun={x.rerun} />}
+                        {x.expected && (
+                          <div className="flex items-start gap-1 pl-1.5 pr-3">
+                            <InkTick still className="-mt-0.5" />
+                            <p className="min-w-0 text-xs text-success [overflow-wrap:anywhere]">
+                              Expected:{" "}
+                              <LongText text={x.expected} max={200} of="the expected answer" />
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
                     {x.resolvedAt ? (
-                      <p className="text-xs text-sub mt-1 break-words">
+                      <p className="col-span-3 text-xs text-sub break-words sm:col-span-2 sm:col-start-2">
                         <span className="text-text font-medium">
                           Resolved {formatDate(x.resolvedAt)}
                           {x.fixApplied ? ":" : ", no fix recorded."}
@@ -687,7 +714,7 @@ export function HallucinationLogClient() {
                       </p>
                     ) : (
                       x.fixApplied && (
-                        <p className="text-xs text-sub mt-1 break-words">
+                        <p className="col-span-3 text-xs text-sub break-words sm:col-span-2 sm:col-start-2">
                           <span className="text-text font-medium">Earlier resolution:</span>{" "}
                           <LongText text={x.fixApplied} max={400} of="the earlier resolution" />
                         </p>
@@ -704,21 +731,38 @@ export function HallucinationLogClient() {
   );
 }
 
+/** The number stays the label's next sibling: the tests read a tile that way. */
 function KPI({
   label,
-  value,
+  count,
+  art,
   tone = "default",
 }: {
   label: string;
-  value: string;
+  count: number;
+  art: keyof typeof TILE_ART;
   tone?: "default" | "ok" | "danger";
 }) {
   const colorClass =
     tone === "danger" ? "text-danger" : tone === "ok" ? "text-success" : "text-text";
   return (
-    <div className="rounded-md border border-border bg-surface-deep p-3">
-      <div className="text-xs text-sub uppercase tracking-wider">{label}</div>
-      <div className={`text-xl font-semibold mt-1 font-data ${colorClass}`}>{value}</div>
-    </div>
+    <Card
+      className="taped border-border bg-surface"
+      data-tone={tone === "danger" ? "danger" : tone === "ok" ? "success" : undefined}
+      style={turnOf(label, 7)}
+    >
+      <CardContent className="p-3 sm:p-4">
+        <InkArt
+          drawing={TILE_ART[art][count > 0 ? 1 : 0]}
+          still
+          rich
+          className="float-right -mr-1 -mt-1 ml-2 h-12 w-12"
+        />
+        <div className="text-xs text-sub">{label}</div>
+        <div className={`mt-1 font-data text-2xl font-semibold leading-tight ${colorClass}`}>
+          {count}
+        </div>
+      </CardContent>
+    </Card>
   );
 }

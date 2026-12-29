@@ -24,6 +24,7 @@ import {
   shareCardImage,
   warmCardImage,
 } from "@/lib/kudos/card-image";
+import { Envelope } from "./envelope";
 import { KudosCard } from "./kudos-card";
 
 interface Props {
@@ -175,9 +176,9 @@ export function KudosSent({ kudos, kept, onDone }: Props) {
           </Button>
         </div>
       </div>
-      <div className="flex justify-center">
+      <Envelope>
         <KudosCard ref={cardRef} kudos={kudos} excludeInteractive />
-      </div>
+      </Envelope>
     </section>
   );
 }

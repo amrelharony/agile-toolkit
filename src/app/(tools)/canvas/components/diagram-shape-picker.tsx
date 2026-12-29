@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Search } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { cn } from "@/lib/utils";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { useCanvasStore } from "../use-canvas-store";
 import { BOARD_Z } from "../lib/layers";
+import { diagramArt } from "../lib/object-art";
 import { findShapes, type MoreShape } from "../lib/more-shapes";
+import { BAR_CORNERS, BOARD_PAPER, SWIPE } from "./bar-parts";
 import { ShapeIcon } from "./shape-icon";
 
 /** Viewport gap the picker keeps when it has to move up. */
@@ -21,9 +24,18 @@ export function clampMenuTop(anchorTop: number, menuHeight: number, viewportHeig
   return Math.max(EDGE_GAP, Math.min(anchorTop, viewportHeight - menuHeight - EDGE_GAP));
 }
 
-/** A shape's picture: its own outline, or a diagram shape's icon in its colour. */
+/** A shape's picture: its own outline, or what's drawn in a diagram shape, painted in its colour. */
 export function MoreShapeIcon({ shape, className }: { shape: MoreShape; className?: string }) {
   if (shape.kind) return <ShapeIcon kind={shape.kind} className={className} />;
+  const art = diagramArt(shape.pick);
+  if (art) {
+    const tint = { "--accent": shape.tint, "--pigment-accent": shape.tint } as CSSProperties;
+    return (
+      <span aria-hidden="true" className={cn("block", className)} style={tint}>
+        <InkArt drawing={art} still className="h-full w-full" />
+      </span>
+    );
+  }
   const Icon = shape.icon;
   return Icon ? (
     <Icon className={className} style={{ color: shape.tint }} aria-hidden="true" />
@@ -122,7 +134,11 @@ export function DiagramShapePicker({
       role="dialog"
       aria-label="More shapes"
       data-canvas-export-ignore="true"
-      className="fixed w-[19rem] max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-surface p-2 text-text shadow-lg"
+      className={cn(
+        "fixed w-[19rem] max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain p-2 text-text",
+        BAR_CORNERS,
+        BOARD_PAPER
+      )}
       style={{
         left,
         top,
@@ -167,13 +183,13 @@ export function DiagramShapePicker({
                   aria-pressed={on}
                   onClick={() => pick(shape)}
                   className={cn(
-                    "flex h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-md border px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                    "flex h-[4.25rem] min-w-0 flex-col items-center justify-center gap-1 rounded-md border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                     on
-                      ? "border-accent bg-accent/20 text-accent"
+                      ? cn("border-accent", SWIPE)
                       : "border-transparent text-text hover:bg-surface-deep"
                   )}
                 >
-                  <MoreShapeIcon shape={shape} className="h-5 w-5 shrink-0" />
+                  <MoreShapeIcon shape={shape} className="h-7 w-7 shrink-0" />
                   <span className="line-clamp-2 w-full text-center text-xs leading-tight text-sub">
                     {shape.label}
                   </span>

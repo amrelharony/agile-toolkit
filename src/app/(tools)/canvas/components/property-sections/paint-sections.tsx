@@ -36,9 +36,11 @@ import type {
   WhiteboardConnector,
   ConnectorRouting,
 } from "@/lib/stores/workspace-types";
+import { cn } from "@/lib/utils";
 import { inkOnLight, SHAPE_STROKE_DEFAULT, SHAPE_TEXT_DEFAULT } from "@/lib/whiteboard/paper-ink";
 import { useBoardPaper } from "../../hooks/use-board-paper";
 import { isHighlighterStroke } from "../../lib/tool-styles";
+import { NO_COLOR_BG, blotShape } from "../ink-swatches";
 import { ShapeIcon } from "../shape-icon";
 import {
   HIGHLIGHTER_COLORS,
@@ -134,9 +136,6 @@ export function ShapeKindSection({ sel, onPatch }: SectionProps) {
   );
 }
 
-/** The checkerboard that stands for "no colour", as the swatches draw it. */
-const NO_COLOR_BG = "repeating-conic-gradient(#374151 0% 25%, transparent 0% 50%) 50% / 6px 6px";
-
 /** Shape fill: on the bar a dot in the fill's colour that opens the swatches. */
 export function ShapeFillSection({ sel, onPatch }: SectionProps) {
   const { shapes } = sel;
@@ -175,7 +174,7 @@ export function ShapeFillSection({ sel, onPatch }: SectionProps) {
           <span
             aria-hidden="true"
             data-fill-dot=""
-            className="h-3.5 w-3.5 rounded-full border border-sub/60"
+            className={cn("h-4 w-4 border border-text/60", blotShape(0))}
             style={{ background: ringBackground(shapes.map((o) => o.fill ?? "transparent")) }}
           />
         </ChipButton>
@@ -231,7 +230,7 @@ export function OpacitySection({ sel, onPatch }: SectionProps) {
   );
 }
 
-/** A ring's colour: the one colour, None's checkerboard, or a split for a mix. */
+/** A ring's colour: the one colour, None's stroke through it, or a split for a mix. */
 function ringBackground(colors: readonly string[]): string {
   const distinct = Array.from(new Set(colors.map((c) => c.toLowerCase()))).slice(0, 4);
   if (distinct.length === 1) return distinct[0] === "transparent" ? NO_COLOR_BG : distinct[0];
@@ -288,11 +287,11 @@ export function StrokeColorSection({ sel, onPatch }: SectionProps) {
           <span
             aria-hidden="true"
             data-stroke-ring=""
-            className="flex h-3.5 w-3.5 items-center justify-center rounded-full"
+            className={cn("flex h-4 w-4 items-center justify-center", blotShape(1))}
             style={{ background: ringBackground(targets.map((o) => shown(drawnStroke(o)))) }}
           >
             {/* The hole that makes it a ring, in the bar's own colour. */}
-            <span className="h-2 w-2 rounded-full bg-surface" />
+            <span className={cn("h-2 w-2 bg-surface", blotShape(2))} />
           </span>
         </ChipButton>
       }
@@ -625,7 +624,7 @@ export function FrameFillSection({ sel, onPatch }: SectionProps) {
         <ChipButton label={`Background: ${current === null ? "Mixed" : colorName(current)}`}>
           <span
             aria-hidden="true"
-            className="h-3.5 w-3.5 rounded-full border border-sub/60"
+            className={cn("h-4 w-4 border border-text/60", blotShape(0))}
             style={{ background: ringBackground(frames.map(fillOf)) }}
           />
         </ChipButton>

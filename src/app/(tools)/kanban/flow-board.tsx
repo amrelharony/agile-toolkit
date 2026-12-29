@@ -4,7 +4,8 @@ import dynamic from "next/dynamic";
 import { useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
 import { nanoid } from "nanoid";
 import { useShallow } from "zustand/react/shallow";
-import { Activity, Clock, Columns3, Plus, Trash2, Zap } from "lucide-react";
+import { Activity, Columns3, Plus, Trash2 } from "lucide-react";
+import { notePaper } from "@/components/boards/board-art";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { StatCard } from "@/components/shared/stat-card";
 import { KpiGrid } from "@/components/shared/kpi-grid";
@@ -71,6 +72,7 @@ import { cn } from "@/lib/utils";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { KANBAN_ACTIONS } from "@/lib/history/event-actions";
+import { BEFORE_THE_LINE, DONE_PILE, IN_HAND, STOPWATCH } from "@/lib/ink/drawings/options/kanban";
 import { AMR_BOARD } from "@/lib/mascot/pictures/board";
 import { AMR_WIP_OVER } from "@/lib/mascot/pictures/wip-over";
 import { undoable } from "@/lib/utils/undoable";
@@ -82,6 +84,7 @@ import { KANBAN_DESCRIPTION_MAX, KANBAN_TITLE_MAX, KanbanCardText } from "./card
 import { AgeBadge, BlockedBadge, BlockedToggle, ColumnPolicy, PersonInPlace } from "./card-parts";
 import { BlockWhy } from "./block-note-dialog";
 import { BoardDnd, DragPreview, DraggableCard, DropColumn } from "./board-dnd";
+import { CLASS_PAPER, ClassMark, LANE, LANE_COUNT, LaneHead, WipPlaces } from "./lane-parts";
 import { WipLimitInput, clampWipLimit } from "./wip-limit-input";
 import { useToday } from "../health-check/use-today";
 import { useNow } from "./use-now";
@@ -159,14 +162,6 @@ export function useKanbanBoard(): [
   };
   return [state, setState];
 }
-
-/** Class of service as a theme colour on the card's left edge (the select names it too). */
-const COS_BORDER: Record<KanbanClassOfService, string> = {
-  standard: "border-l-accent",
-  expedite: "border-l-danger",
-  fixed_date: "border-l-warning",
-  intangible: "border-l-accent-magenta",
-};
 
 /** The Type select's value for a card with no work type. */
 const NO_TYPE = "none";
@@ -488,6 +483,8 @@ export function FlowBoard({
   const [wipEditBuffer, setWipEditBuffer] = useState<string | null>(null);
 
   const titleOf = (id: string) => state.cards.find((c) => c.id === id)?.title ?? "card";
+  const paperOf = (id: string) =>
+    CLASS_PAPER[state.cards.find((c) => c.id === id)?.class ?? "standard"];
   // Policies and the SLE belong to the board the definition describes.
   const workflow = describedBoard(definition) === "flow" ? definition : null;
   const sle = sleText(workflow?.sle);
@@ -516,7 +513,7 @@ export function FlowBoard({
       <KpiGrid cols={4} gap="lg">
         <StatCard
           variant="compact"
-          icon={Clock}
+          art={STOPWATCH}
           label="Cycle avg"
           value={showAverage ? `${fmt(stats.average as number)}d` : "—"}
           hint={
@@ -530,13 +527,14 @@ export function FlowBoard({
         />
         <StatCard
           variant="compact"
+          art={BEFORE_THE_LINE}
           label="85% within"
           value={showP85 ? `${fmt(stats.p85 as number)}d` : "—"}
           hint={showP85 ? `P85, ${lastDaysText(windowDays)}` : needs("distribution")}
         />
         <StatCard
           variant="compact"
-          icon={Zap}
+          art={DONE_PILE}
           label="Last 7 days"
           value={throughput7}
           hint="finished"
@@ -546,7 +544,7 @@ export function FlowBoard({
             column, whose own count sits right under it. */}
         <StatCard
           variant="compact"
-          icon={Activity}
+          art={IN_HAND}
           label="Started, not done"
           value={inFlight}
           hint={blockedInFlight > 0 ? `${blockedInFlight} blocked` : "none blocked"}
@@ -635,7 +633,7 @@ export function FlowBoard({
 
       <BoardDnd
         titleOf={titleOf}
-        renderOverlay={(id) => <DragPreview title={titleOf(id)} />}
+        renderOverlay={(id) => <DragPreview title={titleOf(id)} tone={paperOf(id)} />}
         onMove={(id, col) => {
           if (FLOW_COLUMNS.some((c) => c.id === col)) {
             moveCard(id, col as KanbanColumnId, { refocus: false });
@@ -654,37 +652,31 @@ export function FlowBoard({
               "sm:overflow-visible sm:m-0 sm:p-0"
             )}
           >
-            {FLOW_COLUMNS.map((col) => {
+            {FLOW_COLUMNS.map((col, at) => {
               const cards = byColumn[col.id];
               const limit = state.wipLimits[col.id] ?? 0;
               const over = isLimited(col.id) && limit > 0 && cards.length > limit;
               return (
-                <section
-                  key={col.id}
-                  aria-label={col.label}
-                  className="space-y-2 min-w-0 w-[80vw] xs:w-[70vw] sm:w-auto"
-                >
-                  <div
-                    className={cn(
-                      "rounded-lg border p-2",
-                      over ? "border-danger/40 bg-danger/5" : "border-border bg-surface"
-                    )}
-                  >
-                    <div className="flex items-center justify-between mb-1">
+                <section key={col.id} aria-label={col.label} className={LANE}>
+                  <LaneHead tone={over ? "danger" : undefined} seed={at}>
+                    <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
                       {/* Focus lands here when the column's last card is deleted. */}
                       <h3
                         ref={refFor(`column:${col.id}`)}
                         tabIndex={-1}
-                        className="rounded-sm text-xs uppercase tracking-wider text-text font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        className="min-w-0 break-words rounded-sm text-sm font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
                         {col.label}
                       </h3>
-                      <div className="text-xs font-data text-sub">
+                      <div className={LANE_COUNT}>
                         {cards.length}
                         {limit > 0 && isLimited(col.id) && ` / ${limit}`}
                         {over && <span className="sr-only"> (over the WIP limit)</span>}
                       </div>
                     </div>
+                    {isLimited(col.id) && (
+                      <WipPlaces count={cards.length} limit={limit} className="mb-1.5 mt-1" />
+                    )}
                     {isLimited(col.id) &&
                       (col.id === "in_progress" ? (
                         // SmartInput on the most-used column: the predictor
@@ -736,7 +728,7 @@ export function FlowBoard({
                     {workflow && col.id !== "done" && (
                       <ColumnPolicy column={col.label} {...stagePolicy(workflow, col.id)} />
                     )}
-                  </div>
+                  </LaneHead>
                   {/* Card pile. Mobile gets a smaller min-height so empty
                     lanes don't waste a third of the viewport. */}
                   {/* On a phone the columns sit side by side in a row as tall as
@@ -744,7 +736,7 @@ export function FlowBoard({
                     in view never sits over a screen of blank page. */}
                   <DropColumn
                     id={col.id}
-                    className="space-y-2 min-h-[100px] max-sm:max-h-[60svh] max-sm:overflow-y-auto sm:min-h-[140px] md:min-h-[200px]"
+                    className="grow space-y-2 min-h-[100px] max-sm:max-h-[60svh] max-sm:overflow-y-auto sm:min-h-[140px] md:min-h-[200px]"
                   >
                     {cards.map((c) => (
                       <FlowCard
@@ -829,10 +821,8 @@ function FlowCard({
   return (
     <DraggableCard
       id={c.id}
-      className={cn(
-        "rounded-md border border-border border-l-[3px] bg-bg p-2 text-xs",
-        COS_BORDER[c.class]
-      )}
+      className={cn("ink-note p-2 text-xs", blocked && "border-l-[5px] border-l-danger")}
+      style={notePaper(CLASS_PAPER[c.class])}
     >
       {(grip) => (
         <>
@@ -841,6 +831,7 @@ function FlowCard({
             <div className="min-w-0 flex-1">
               <KanbanCardText title={c.title} description={c.description} onSave={onEdit} />
             </div>
+            <ClassMark cls={c.class} />
           </div>
           <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
             {blocked && <BlockedBadge />}
@@ -851,6 +842,7 @@ function FlowCard({
               warn={lateText !== undefined}
               note={lateText}
               showNote
+              strokes={c.column !== "done"}
             />
             {/* Sent here from another tool (a retro action). */}
             <SourceLink sourceRef={c.sourceRef} />

@@ -37,7 +37,7 @@ const EXEMPT = [
   "/.well-known/security.txt",
   "/mascot/amr.7d281181.webp",
   "/media/cover-1080.5f45323b.webp",
-  "/media/share-site.2525b046.jpg",
+  "/media/share-site.2fe8cc29.jpg",
   "/AT.svg",
   "/pdf.worker.legacy.min.mjs",
   "/pdf.worker.min.mjs",

@@ -7,7 +7,6 @@ import {
   Area,
   CartesianGrid,
   ComposedChart,
-  Legend,
   Line,
   ReferenceArea,
   ReferenceLine,
@@ -16,10 +15,13 @@ import {
   YAxis,
   useXAxisScale,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { Legend } from "@/components/charts/chart-legend";
+import { baseAxis, chartLegend, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { dotMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import {
   DAY_AXIS_HEIGHT,
-  dayAxisInterval,
+  dayAxisTicks,
   LABEL_ROW_PX,
   scopeMarkers,
   scopeMarks,
@@ -109,14 +111,14 @@ function BurnupMarkers({
       {todayDay !== null && (
         <ReferenceLine
           x={todayDay}
-          stroke={colors.blue}
+          stroke={colors.magenta}
           strokeWidth={2}
           strokeDasharray="5 3"
           label={{
             value: "Today",
             position: "top",
             dy: -rows[marks.length] * LABEL_ROW_PX,
-            fill: colors.blue,
+            fill: colors.magenta,
             fontSize: 12,
             fontWeight: 600,
           }}
@@ -151,7 +153,7 @@ export function BurnupChart({
       // table, so the SVG mustn't be a tab stop.
       accessibilityLayer={false}
     >
-      <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
+      <CartesianGrid {...ruledRows} />
       {(offDays ?? []).map((s) => (
         <ReferenceArea
           key={`off-${s.from}`}
@@ -164,25 +166,22 @@ export function BurnupChart({
         />
       ))}
       <XAxis
+        {...baseAxis}
         dataKey="day"
-        interval={dayAxisInterval(data.length)}
+        ticks={dayAxisTicks(data, width)}
+        interval={0}
         tickFormatter={(v: number) => `D${v}`}
-        tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-        axisLine={{ stroke: chartTheme.gridColor }}
-        tickLine={false}
         height={DAY_AXIS_HEIGHT}
         label={{
           value: "Sprint day",
           position: "insideBottomRight",
-          offset: 0,
+          offset: 7,
           fill: chartTheme.axisColor,
           fontSize: 12,
         }}
       />
       <YAxis
-        tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-        axisLine={false}
-        tickLine={false}
+        {...valueAxis}
         label={{
           value: "Points",
           angle: -90,
@@ -194,7 +193,7 @@ export function BurnupChart({
         domain={[0, "auto"]}
       />
       <Tooltip content={<CustomTooltip />} />
-      <Legend wrapperStyle={chartTheme.legendStyle} iconType="line" />
+      <Legend {...chartLegend} iconType="plainline" />
 
       <BurnupMarkers marks={marks} todayDay={todayDay} onRows={setLabelRows} />
 
@@ -205,8 +204,8 @@ export function BurnupChart({
         fill={colors.cyan}
         fillOpacity={0.15}
         stroke={colors.cyan}
-        strokeWidth={2.5}
-        dot={{ fill: colors.cyan, r: 3, strokeWidth: 0 }}
+        strokeWidth={2}
+        dot={dotMark(colors.cyan)}
         activeDot={{ r: 5, fill: colors.cyan, strokeWidth: 0 }}
         connectNulls={false}
         isAnimationActive={false}

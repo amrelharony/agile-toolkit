@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { nanoid } from "nanoid";
-import { AlertTriangle, GitCompare, Heart, ListChecks, Radio, Users, X } from "lucide-react";
+import { GitCompare, Heart, ListChecks, Radio, X } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
@@ -18,6 +18,10 @@ import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { VoteRoundPanel } from "@/components/collab/vote-room";
+import { RingedCount } from "@/components/collab/vote-room/marks";
+import { InkArt } from "@/components/ink/ink-art";
+import { Ruler } from "@/components/ink/ruler";
+import { TrendArrow } from "@/components/ink/trend-arrow";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { Button } from "@/components/ui/button";
@@ -33,6 +37,8 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { todayIso } from "@/lib/sprints/series";
 import { fmt } from "@/lib/charts/chart-text";
+import { SHELTER, STATEMENT_ART } from "@/lib/ink/drawings/options/psych-safety";
+import { TALLY_SLIP } from "@/lib/ink/drawings/options/signs";
 import { AMR_KEPT_PRIVATE } from "@/lib/mascot/pictures/kept-private";
 import { AMR_SHIELD } from "@/lib/mascot/pictures/shield";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
@@ -68,8 +74,9 @@ import { radarText } from "./chart-text";
 import { validateRoundDetails, type RoundDetails } from "./details";
 import { buildExample } from "./example";
 import { toMarkdown } from "./markdown";
-import { PsychSafetyRadar } from "./radar";
+import { PsychSafetyRadar, RoundsKey } from "./radar";
 import { RoundList } from "./rounds";
+import { ScoreTube, moveMarks } from "./score-tube";
 import { anomalyTopic, psychSafetyVerdict } from "./verdict";
 
 const QUESTIONNAIRE = psychSafetyQuestionnaire();
@@ -80,6 +87,9 @@ function peekLog(): PsychSafetyLog | null {
     null
   );
 }
+
+/** Level within 0.05, as the page's first sentence says it. */
+const trendOf = (delta: number) => (Math.abs(delta) < 0.05 ? "none" : delta > 0 ? "up" : "down");
 
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmt(Math.abs(n), 2)}`;
 
@@ -478,7 +488,7 @@ export function PsychSafetyClient() {
               <KpiGrid cols={4} gap="lg">
                 <StatCard
                   variant="compact"
-                  icon={Heart}
+                  art={SHELTER}
                   label="Team score"
                   value={result?.teamScore != null ? fmt(result.teamScore, 2) : "—"}
                   unit={result?.teamScore != null ? "/5" : undefined}
@@ -491,21 +501,30 @@ export function PsychSafetyClient() {
                 />
                 <StatCard
                   variant="compact"
-                  icon={Users}
+                  art={TALLY_SLIP}
                   label="Responses"
                   value={shown?.responses ?? "—"}
                 />
                 <StatCard
                   variant="compact"
+                  art={lowest ? STATEMENT_ART[lowest.id] : undefined}
                   label="Lowest statement"
                   value={lowest ? questionLabel(lowest.id) : "—"}
                   hint={lowest?.adjusted != null ? `${fmt(lowest.adjusted, 2)}/5` : undefined}
                 />
                 <StatCard
                   variant="compact"
-                  icon={AlertTriangle}
                   label={before ? `Change since ${before.name}` : "Change"}
-                  value={shownCmp?.delta != null ? signed(shownCmp.delta) : "—"}
+                  value={
+                    shownCmp?.delta != null ? (
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                        <TrendArrow trend={trendOf(shownCmp.delta)} />
+                        {signed(shownCmp.delta)}
+                      </span>
+                    ) : (
+                      "—"
+                    )
+                  }
                   hint={
                     !before
                       ? "First round"
@@ -571,7 +590,12 @@ export function PsychSafetyClient() {
                       labelledBy={resultsTitleId}
                       {...radarText(result, shown?.name ?? "", beforeResult, before?.name ?? null)}
                     >
-                      <PsychSafetyRadar cur={result.perQuestion} prev={beforeResult?.perQuestion} />
+                      <PsychSafetyRadar
+                        cur={result.perQuestion}
+                        prev={beforeResult?.perQuestion}
+                        lowest={result.lowest}
+                        dropped={shownCmp?.dropped}
+                      />
                     </ChartFigure>
                   ) : (
                     <AmrBeside picture={AMR_KEPT_PRIVATE}>
@@ -582,31 +606,37 @@ export function PsychSafetyClient() {
                       </p>
                     </AmrBeside>
                   )}
-                  <ul className="space-y-2" aria-label="Score per statement">
+                  <RoundsKey compared={(beforeResult?.teamScore ?? null) !== null} />
+                  <ul className="space-y-3" aria-label="Score per statement">
                     {result.perQuestion.map((q) => (
-                      <li key={q.id} className="text-xs">
-                        <div className="mb-1 flex items-start justify-between gap-2">
-                          <span className="break-words text-text">
-                            <span className="mr-1 text-sub">{questionLabel(q.id)}.</span>
-                            {q.text}
-                            {q.reversed && (
-                              <span className="ml-2 text-xs text-warning">reverse-scored</span>
-                            )}
-                          </span>
-                          <span className="shrink-0 font-data text-accent">
-                            {q.adjusted === null ? "Withheld" : fmt(q.adjusted, 2)}
-                          </span>
-                        </div>
-                        <div
-                          className="h-1.5 overflow-hidden rounded-full bg-card-hover"
-                          aria-hidden="true"
-                        >
-                          {q.adjusted !== null && (
-                            <div
-                              className="h-full bg-accent"
-                              style={{ width: `${((q.adjusted - 1) / 4) * 100}%` }}
-                            />
-                          )}
+                      <li key={q.id} className="flex items-start gap-3 text-xs">
+                        <InkArt
+                          drawing={STATEMENT_ART[q.id]}
+                          still
+                          className="ink-slot h-9 w-9 shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="break-words text-text">
+                              <span className="mr-1 text-sub">{questionLabel(q.id)}.</span>
+                              {q.text}
+                              {q.reversed && (
+                                <span className="ml-2 text-xs text-warning">reverse-scored</span>
+                              )}
+                            </span>
+                            <RingedCount
+                              ringed={q.id === result.lowest}
+                              className="min-w-0 shrink-0 text-accent"
+                            >
+                              {q.adjusted === null ? "Withheld" : fmt(q.adjusted, 2)}
+                            </RingedCount>
+                          </div>
+                          <ScoreTube
+                            score={q.adjusted}
+                            before={
+                              beforeResult?.perQuestion.find((x) => x.id === q.id)?.adjusted ?? null
+                            }
+                          />
                         </div>
                         {q.ends && (
                           <p className="mt-1 text-sub">
@@ -623,7 +653,11 @@ export function PsychSafetyClient() {
             </SectionCard>
 
             {rounds.length >= 2 && (
-              <SectionCard title="Compare rounds" icon={GitCompare} contentClassName="space-y-4">
+              <SectionCard
+                title="Compare rounds"
+                icon={GitCompare}
+                contentClassName="space-y-4 @container/rounds"
+              >
                 <div className="flex flex-wrap items-end gap-3">
                   {[
                     { id: fromSelectId, label: "From", value: from?.id, set: setFromId },
@@ -685,15 +719,25 @@ export function PsychSafetyClient() {
                         </caption>
                         <thead>
                           <tr className="border-b border-border text-left text-xs text-sub">
-                            <th scope="col" className="py-1 pr-3 font-medium">
+                            <th scope="col" className="py-1 pr-2 sm:pr-3 font-medium">
                               Statement
                             </th>
-                            <th scope="col" className="py-1 pr-3 text-right font-medium">
+                            {/* The two rounds on one ruler, the numbers beside it; a phone has no room for it. */}
+                            <th
+                              aria-hidden="true"
+                              className="hidden w-1/2 min-w-32 pr-3 @[33rem]/rounds:table-cell"
+                            >
+                              <span className="flex justify-between px-1.5 font-data">
+                                <span>1</span>
+                                <span>5</span>
+                              </span>
+                            </th>
+                            <th scope="col" className="py-1 pr-2 sm:pr-3 text-right font-medium">
                               <span className={ROUND_HEAD} title={from?.name}>
                                 {from?.name}
                               </span>
                             </th>
-                            <th scope="col" className="py-1 pr-3 text-right font-medium">
+                            <th scope="col" className="py-1 pr-2 sm:pr-3 text-right font-medium">
                               <span className={ROUND_HEAD} title={to?.name}>
                                 {to?.name}
                               </span>
@@ -716,14 +760,33 @@ export function PsychSafetyClient() {
                               <tr key={q.id} className="border-b border-border last:border-0">
                                 <th
                                   scope="row"
-                                  className="py-1 pr-3 text-left font-normal text-text"
+                                  className="py-1 pr-2 sm:pr-3 text-left font-normal text-text"
                                 >
-                                  {questionLabel(q.id)}
+                                  <span className="flex items-center gap-2">
+                                    <InkArt
+                                      drawing={STATEMENT_ART[q.id]}
+                                      still
+                                      className="ink-slot hidden h-8 w-8 shrink-0 sm:block"
+                                    />
+                                    {questionLabel(q.id)}
+                                  </span>
                                 </th>
-                                <td className="py-1 pr-3 text-right font-data">
+                                <td
+                                  aria-hidden="true"
+                                  className="hidden pr-3 @[33rem]/rounds:table-cell"
+                                >
+                                  <Ruler
+                                    min={1}
+                                    max={5}
+                                    ticks={4}
+                                    className="relative -top-1.5 print:top-0"
+                                    marks={moveMarks(a, b, cmp.dropped.includes(q.id))}
+                                  />
+                                </td>
+                                <td className="py-1 pr-2 sm:pr-3 text-right font-data">
                                   {a === null ? "—" : fmt(a, 2)}
                                 </td>
-                                <td className="py-1 pr-3 text-right font-data">
+                                <td className="py-1 pr-2 sm:pr-3 text-right font-data">
                                   {b === null ? "—" : fmt(b, 2)}
                                 </td>
                                 <td

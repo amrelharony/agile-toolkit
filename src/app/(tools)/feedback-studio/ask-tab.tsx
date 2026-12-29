@@ -34,6 +34,7 @@ import { Plus, Trash2, Users } from "lucide-react";
 import { useLoadedInstruments } from "@/components/assessments/use-loaded-instruments";
 import { AssessmentRunPanel } from "@/components/assessments/run-panel";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
+import { InkArt } from "@/components/ink/ink-art";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { LoadExampleButton, isExampleId } from "@/components/tool-frame/example-data";
@@ -88,6 +89,7 @@ import { jsonBytes } from "@/lib/utils/json-bytes";
 import { undoable } from "@/lib/utils/undoable";
 import { AskForm } from "./ask-form";
 import { AskRead } from "./ask-read";
+import { ABOUT_ART, AnswersMark } from "./feedback-art";
 import { Chip, Panel } from "./fields";
 import { dayLabel, localDay } from "./markdown";
 import { feedbackRoundsMarkdown, type AskRows } from "./rounds-markdown";
@@ -567,8 +569,9 @@ export function AskTab({
                     if (el) rowRefs.current.set(a.id, el);
                     else rowRefs.current.delete(a.id);
                   }}
-                  className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border bg-surface-deep p-3"
+                  className="ink-box flex min-w-0 flex-wrap items-center gap-3 p-3"
                 >
+                  <InkArt drawing={ABOUT_ART[a.about]} still rich className="h-11 w-11 shrink-0" />
                   <div className="min-w-0 flex-1 basis-48 space-y-1">
                     <p className="break-words text-sm font-medium text-text">{a.subject}</p>
                     <div className="flex min-w-0 flex-wrap gap-1.5">
@@ -578,6 +581,7 @@ export function AskTab({
                         {others ? `${others.responses} answers` : `${a.invited} people asked`}
                       </Chip>
                     </div>
+                    <AnswersMark answers={others?.responses ?? 0} asked={a.invited} />
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Button
@@ -759,7 +763,7 @@ function AskView({
                 </div>
               )}
               {ways.includes("room") && (
-                <ul className="list-disc space-y-1 pl-5 text-sm text-sub">
+                <ul className="ink-points space-y-1 text-sm text-sub">
                   {me && <li>{FEEDBACK_HOSTING_LINE}</li>}
                   <li>Tell people to skip any statement they can&apos;t judge.</li>
                   {me && <li>{FEEDBACK_ANSWER_TOO_LINE}</li>}

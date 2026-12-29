@@ -5,6 +5,8 @@ import dynamic from "next/dynamic";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, ListChecks, Plus, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { InkArt } from "@/components/ink/ink-art";
+import { formatPicture } from "@/components/retro/retro-formats/format-art";
 import { AmrStill } from "@/components/shared/amr-still";
 import { ExportButton } from "@/components/shared/export-button";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -54,6 +56,7 @@ import {
   type RetroAction,
   type RetroActionPatch,
 } from "@/lib/retro/actions";
+import { ActionTally } from "./action-marks";
 import { ActionRow } from "./action-row";
 import { buildExample, type RetroActionsExample } from "./example";
 import {
@@ -62,6 +65,7 @@ import {
   followThroughPoints,
   followThroughText,
   ratedRetros,
+  retroShortName,
   type SprintNameOf,
 } from "./follow-through";
 import { actionsToCsv } from "./csv";
@@ -307,6 +311,10 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
     const board = boards.find((b) => b.id === boardId);
     return sprintName(board?.sprintId) ?? (board ? retroLabel(board) : "a past retro");
   };
+  const shortName = (boardId: string): string => {
+    const board = boards.find((b) => b.id === boardId);
+    return board ? retroShortName(board, sprintName) : "";
+  };
   const themes = useMemo(() => recurringThemes(boards, finished), [boards, finished]);
   const markdown = actionsToMarkdown(actions, summary, {
     followThrough: settled,
@@ -520,7 +528,10 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
         <>
           <div className="flex items-center gap-3">
             {allDone && <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />}
-            <p className="min-w-0 flex-1 text-sm font-medium text-text">{verdict}</p>
+            <div className="min-w-0 flex-1 space-y-2">
+              <p className="text-sm font-medium text-text">{verdict}</p>
+              <ActionTally done={summary.done} open={summary.open} overdue={summary.overdue} />
+            </div>
           </div>
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex min-w-0 flex-wrap items-end gap-4">
@@ -595,13 +606,19 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
           ) : (
             groups.map((group) => {
               const sprint = sprintOfBoard.get(group.boardId);
+              const format = boards.find((b) => b.id === group.boardId)?.format;
               return (
                 <section key={group.boardId} aria-label={group.label} className="space-y-2">
-                  <h2 className="text-sm font-semibold text-text">
-                    {group.label}
-                    {sprint && <span className="font-normal text-sub"> · {sprint}</span>}
-                  </h2>
-                  <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+                  <div className="flex items-center gap-2.5">
+                    {format && (
+                      <InkArt drawing={formatPicture(format)} still className="h-9 w-9 shrink-0" />
+                    )}
+                    <h2 className="min-w-0 text-sm font-semibold text-text">
+                      {group.label}
+                      {sprint && <span className="font-normal text-sub"> · {sprint}</span>}
+                    </h2>
+                  </div>
+                  <ul className="ink-box divide-y divide-border">
                     {group.actions.map((a) => (
                       <ActionRow
                         key={a.id}
@@ -673,6 +690,7 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
           boards={boards}
           themes={themes}
           retroName={retroName}
+          shortName={shortName}
           finished={finished}
           preview={preview}
         />

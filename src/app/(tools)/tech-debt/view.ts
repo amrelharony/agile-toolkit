@@ -84,3 +84,9 @@ export function debtCsv(
     ),
   };
 }
+
+/** 1, 2 and 3 for the first three open items of a list, when there is more than one to choose from. */
+export function topPlaces(items: readonly TechDebtItem[]): Map<string, number> {
+  const open = items.filter(isOpenDebt);
+  return new Map(open.length > 1 ? open.slice(0, 3).map((t, i) => [t.id, i + 1]) : []);
+}

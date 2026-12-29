@@ -10,12 +10,12 @@
  * hooks, no AI, no realtime code.
  */
 
-import { CheckCircle2, CircleDot } from "lucide-react";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { AMR_KEPT_PRIVATE } from "@/lib/mascot/pictures/kept-private";
 import { cn } from "@/lib/utils";
 import { answerSentence, optionLetter } from "@/lib/quiz/game";
 import { QUIZ_POLL_MIN_ANSWERS } from "@/lib/quiz/limits";
+import { OptionLetter, OwnWords, RightWords } from "@/components/quiz/option-letter";
 import { QuizPrompt } from "@/components/quiz/quiz-question-view";
 import type { QuizQuestionWire, QuizRevealWire } from "@/lib/realtime/quiz-room/protocol";
 
@@ -84,7 +84,9 @@ export function QuizRevealBars({
   );
   return (
     <div className={cn("min-w-0 space-y-3", className)}>
-      {showPrompt && <QuizPrompt question={question} size={size} headingLevel={headingLevel} />}
+      {showPrompt && (
+        <QuizPrompt question={question} size={size} headingLevel={headingLevel} trail />
+      )}
       <ol className="space-y-2">
         {question.options.map((text, i) => {
           const n = counts?.[i] ?? null;
@@ -94,66 +96,55 @@ export function QuizRevealBars({
             <li
               key={i}
               className={cn(
-                "min-w-0 space-y-1 rounded-lg border bg-card px-3 py-2",
+                "flex min-w-0 items-start gap-3 rounded-lg border bg-card px-3 py-2",
                 isRight ? "border-success" : mine.has(i) ? "border-accent" : "border-border"
               )}
             >
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-                <span
+              <OptionLetter index={i} right={isRight} mine={mine.has(i)} size={size} stop />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div
                   className={cn(
-                    "shrink-0 font-data font-semibold text-text",
-                    lg ? "text-xl" : "text-sm"
+                    "flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1",
+                    lg ? "pt-1.5" : "pt-1"
                   )}
                 >
-                  {optionLetter(i)}.
-                </span>
-                <span
-                  className={cn(
-                    "min-w-0 flex-1 basis-32 break-words text-text",
-                    lg ? "text-xl" : "text-sm"
-                  )}
-                >
-                  {text}
-                </span>
-                {n !== null && (
-                  <span className={cn("shrink-0 font-data text-text", lg ? "text-xl" : "text-sm")}>
-                    {isOrder ? `${n} put it in place ${place + 1}` : n}
+                  <span
+                    className={cn(
+                      "min-w-0 flex-1 basis-32 break-words text-text",
+                      lg ? "text-xl" : "text-sm"
+                    )}
+                  >
+                    {text}
                   </span>
-                )}
-              </div>
-              {(isRight || mine.has(i) || (isOrder && place >= 0)) && (
-                <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                  {isRight && (
-                    <span className="inline-flex items-center gap-1 font-medium text-success">
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Right answer
-                    </span>
-                  )}
-                  {isOrder && place >= 0 && (
-                    <span className="inline-flex items-center gap-1 font-medium text-success">
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Right place: {place + 1}
-                    </span>
-                  )}
-                  {mine.has(i) && (
-                    <span className="inline-flex items-center gap-1 text-sub">
-                      <CircleDot className="h-3.5 w-3.5" aria-hidden="true" />
-                      Your answer
+                  {n !== null && (
+                    <span
+                      className={cn("shrink-0 font-data text-text", lg ? "text-xl" : "text-sm")}
+                    >
+                      {isOrder ? `${n} put it in place ${place + 1}` : n}
                     </span>
                   )}
                 </div>
-              )}
-              {n !== null && (
-                <span className="block h-2 rounded bg-card-hover" data-plot="" aria-hidden="true">
-                  <span
-                    className={cn(
-                      "block h-2 rounded",
-                      isRight || (isOrder && place >= 0) ? "bg-success/70" : "bg-accent/70"
-                    )}
-                    style={{ width: `${Math.round((n / top) * 100)}%` }}
-                  />
-                </span>
-              )}
+                {(isRight || mine.has(i) || (isOrder && place >= 0)) && (
+                  <div
+                    className={cn("flex flex-wrap gap-x-3 gap-y-1", lg ? "text-base" : "text-xs")}
+                  >
+                    {isRight && <RightWords>Right answer</RightWords>}
+                    {isOrder && place >= 0 && <RightWords>Right place: {place + 1}</RightWords>}
+                    {mine.has(i) && <OwnWords />}
+                  </div>
+                )}
+                {n !== null && (
+                  <span data-plot="" className={cn("meter", !lg && "meter-sm")} aria-hidden="true">
+                    <span
+                      className={cn(
+                        "meter-fill",
+                        isRight || (isOrder && place >= 0) ? "bg-success" : "bg-accent"
+                      )}
+                      style={{ width: `${Math.round((n / top) * 100)}%` }}
+                    />
+                  </span>
+                )}
+              </div>
             </li>
           );
         })}

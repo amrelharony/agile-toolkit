@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "@/components/motion/transition-link";
 import { Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { notePaper } from "@/components/boards/board-art";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { useInlineEdit } from "@/components/shared/inline-item-editor";
@@ -11,7 +12,11 @@ import { Input } from "@/components/ui/input";
 import { parseNumber } from "@/lib/utils/form";
 import { allocationAmount } from "@/lib/realtime/vote-room/allocation";
 import { fundedShare, isFunded, remaining, type FeatureLedger } from "@/lib/buy-a-feature/game";
+import { cn } from "@/lib/utils";
 import { EditFeatureForm, type FeatureValues } from "./feature-form";
+import { PriceTag } from "./market-art";
+
+const PLAIN = notePaper(undefined);
 
 /**
  * Buy at the table: the amount box starts blank (no "10" to buy by
@@ -52,7 +57,7 @@ function BuyBox({
               setAmount(e.target.value);
               setError(null);
             }}
-            className="h-9 w-24 text-sm"
+            className="h-9 w-28 text-sm"
           />
         )}
       </Field>
@@ -116,7 +121,7 @@ export function FeatureRow({
 
   if (edit.editing) {
     return (
-      <li className="rounded border border-border bg-surface-deep p-3">
+      <li className="ink-note p-3" style={PLAIN}>
         <EditFeatureForm
           initial={{ title: f.title, price: f.price === null ? "" : String(f.price) }}
           onCancel={() => edit.stop({ refocus: true })}
@@ -130,22 +135,32 @@ export function FeatureRow({
   }
 
   return (
-    <li className="space-y-2 rounded border border-border bg-surface-deep p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="min-w-0 break-words font-medium text-text">{f.title}</span>
+    <li className="ink-note space-y-2 p-3" style={PLAIN}>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className="flex min-w-0 flex-1 basis-60 flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span className="flex min-w-0 shrink-0 sm:min-w-[5.25rem]">
+            <PriceTag price={f.price === null ? null : money(f.price)} />
+          </span>
+          <span className="min-w-0 flex-1 basis-40 break-words font-medium text-text">
+            {f.title}
+          </span>
+        </span>
         <span className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
           {f.price === null ? (
             <span className="rounded-md border border-border px-2 py-0.5 font-semibold text-sub">
               Not priced
             </span>
           ) : funded ? (
-            <span className="rounded-md border border-success/40 bg-success/10 px-2 py-0.5 font-semibold text-success">
-              Funded
-            </span>
+            <span className="ink-stamp text-success">Funded</span>
           ) : (
-            <span className="text-sub">{money(remaining(f))} to go</span>
+            <span className="text-sub">
+              {money(remaining(f))} to go
+              <span className="ml-2" aria-hidden="true">
+                ·
+              </span>
+            </span>
           )}
-          <span className="font-mono text-sub">
+          <span className="tabular-nums text-sub">
             {money(f.raised)}
             {f.price !== null && ` of ${money(f.price)} (${pct}%)`}
           </span>
@@ -153,17 +168,14 @@ export function FeatureRow({
       </div>
       {f.price !== null && (
         <div
-          className="h-2 w-full overflow-hidden rounded bg-surface"
+          className="meter"
           role="progressbar"
           aria-label={`${f.title} funding progress`}
           aria-valuenow={pct ?? 0}
           aria-valuemin={0}
           aria-valuemax={100}
         >
-          <div
-            className={funded ? "h-2 bg-success" : "h-2 bg-accent"}
-            style={{ width: `${pct}%` }}
-          />
+          <div className={cn("meter-fill", funded && "bg-success")} style={{ width: `${pct}%` }} />
         </div>
       )}
       {f.overStored > 0 && (

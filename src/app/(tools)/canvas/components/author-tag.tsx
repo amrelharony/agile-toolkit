@@ -7,6 +7,7 @@ import { privateAuthor } from "@/lib/whiteboard/private-writing";
 import { personName } from "../lib/board-people";
 import { BOARD_Z } from "../lib/layers";
 import { measureChromeInsets, type ChromeInsets } from "../hooks/use-stage-chrome-insets";
+import { BAR_CORNERS, BOARD_PAPER } from "./bar-parts";
 
 /** How long a mouse rests on a sticky before it says who wrote it, ms. */
 export const AUTHOR_HOVER_MS = 600;
@@ -141,7 +142,7 @@ export function AuthorTag(props: {
       data-testid="author-tag"
       data-place={above ? "above" : "inside"}
       data-canvas-export-ignore="true"
-      className={`pointer-events-none absolute max-w-[16rem] truncate rounded-full border border-border bg-card/95 px-2 py-0.5 text-xs text-text shadow-lg backdrop-blur-sm ${above ? "-translate-y-full" : ""}`}
+      className={`pointer-events-none absolute max-w-[16rem] truncate px-2 text-xs leading-[19px] text-text ${BOARD_PAPER} ${BAR_CORNERS} ${above ? "-translate-y-full" : ""}`}
       style={{ left, top, zIndex: BOARD_Z.authorTag }}
     >
       by {name}

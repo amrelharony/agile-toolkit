@@ -14,9 +14,13 @@
 import { useRef } from "react";
 import Link from "@/components/motion/transition-link";
 import { LayoutGrid } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { Meter } from "@/components/ink/meter";
+import { BUCKET_ART } from "@/components/prioritization/moscow-art";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { SectionCard } from "@/components/shared/section-card";
 import type { BacklogItem, PrioritizationItem } from "@/lib/stores/workspace-types";
+import { cn } from "@/lib/utils";
 import {
   FRAMEWORKS,
   scoreWithHref,
@@ -28,14 +32,25 @@ import {
   type MethodId,
   type MethodScore,
 } from "@/lib/prioritization/methods";
+import { isMoscowBucket } from "@/lib/prioritization/methods/moscow";
+import { isValueEffortQuadrant } from "@/lib/prioritization/methods/value-effort";
+import type { InkDrawing } from "@/lib/ink/types";
 import { decidedOrder, rankByMethod } from "@/lib/prioritization/rank";
 import { NAME_MAX } from "../hub-form";
+import { QUADRANT_ART } from "../quadrant-art";
 import { itemName, methodPlaces, methodText } from "../method-text";
 import { useTableName } from "../use-table-name";
 import { methodsVerdict } from "../verdict";
+import { shareOfTop } from "./cells";
 
 /** Methods whose result is a number, set in the data font. */
 const NUMERIC = new Set<string>(["wsjf", "rice", "ice", "cost-of-delay"]);
+
+/** The picture of a MoSCoW bucket or a Value/Effort quadrant. */
+function pictureOf(bucket: string | null): InkDrawing | undefined {
+  if (isMoscowBucket(bucket)) return BUCKET_ART[bucket];
+  return isValueEffortQuadrant(bucket) ? QUADRANT_ART[bucket] : undefined;
+}
 
 interface Row {
   item: BacklogItem;
@@ -64,6 +79,14 @@ export function ScoresTab({
   // ranks, so different scores in one column never read the same.
   const places = methodPlaces(tableRows.map((r) => r.results));
 
+  // Each numeric column's scores: a tube is as full as its score is of the best one there.
+  const tops = new Map(
+    FRAMEWORKS.map((f) => [
+      f.framework,
+      tableRows.map((r) => r.results[f.framework as MethodId].score),
+    ])
+  );
+
   const cell = (f: PrioritizationFramework, r: Row) => {
     const id = f.framework as MethodId;
     const s = r.results[id];
@@ -79,10 +102,26 @@ export function ScoresTab({
         </Link>
       );
     }
-    return (
-      <span className={NUMERIC.has(id) ? "font-data" : undefined}>
-        {methodText(id, s, places.get(id))}
-      </span>
+    const words = methodText(id, s, places.get(id));
+    if (NUMERIC.has(id)) {
+      const share = shareOfTop(s.score, tops.get(id) ?? []);
+      return (
+        <div className="inline-flex min-w-14 flex-col items-stretch gap-1.5">
+          <span className="font-data">{words}</span>
+          {share !== undefined && <Meter small value={share} max={1} />}
+        </div>
+      );
+    }
+    const art = pictureOf(s.bucket);
+    return art ? (
+      // Beside the words on a phone's card, over them in the table: no column gets wider.
+      <div className="flex items-center justify-end gap-2 @[40rem]:flex-col @[40rem]:items-start @[40rem]:gap-0.5">
+        <InkArt drawing={art} still rich className="-my-1 h-8 w-8 shrink-0 @[40rem]:my-0" />
+        {/* A card's long words keep near their picture: two short lines. */}
+        <span className={cn(id === "value-effort" && "max-w-32 @[40rem]:max-w-none")}>{words}</span>
+      </div>
+    ) : (
+      <span>{words}</span>
     );
   };
 
@@ -92,7 +131,7 @@ export function ScoresTab({
       header: "Item",
       primary: true,
       cell: (r) => (
-        <span className="block min-w-40 [overflow-wrap:anywhere]">
+        <span className="block min-w-40 [overflow-wrap:anywhere] print:min-w-36">
           {itemName(r.item.name, NAME_MAX)}
         </span>
       ),
@@ -102,6 +141,7 @@ export function ScoresTab({
       (f): DataTableColumn<Row> => ({
         key: f.framework,
         header: f.label,
+        sortLabel: f.label,
         cell: (r) => cell(f, r),
         sortValue: (r) => {
           const ranking = rankings.get(f.framework);
@@ -123,7 +163,8 @@ export function ScoresTab({
       {items.length === 0 ? (
         <p className="text-sm text-sub">Add backlog items to compare every method side by side.</p>
       ) : (
-        <div ref={box}>
+        // Closer columns on paper: eight of them are wider than the sheet's panel.
+        <div ref={box} className="print:[&_:is(td,th)]:px-1.5">
           <DataTable columns={columns} rows={tableRows} rowKey={(r) => r.item.id} />
         </div>
       )}

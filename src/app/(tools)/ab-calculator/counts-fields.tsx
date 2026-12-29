@@ -7,8 +7,10 @@
  * shows with a note to decide the sample first next time.
  */
 
+import { InkArt } from "@/components/ink/ink-art";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { LEVEL } from "@/lib/ink/drawings/options/ab-calculator";
 import type { AbTestPlan } from "@/lib/stores/workspace-types";
 import {
   countsTyped,
@@ -78,11 +80,14 @@ export function CountsFields({
       {reading ? (
         <ResultView reading={reading} live />
       ) : (
-        <p className="text-sm text-sub" role="status">
-          {allTyped
-            ? "Fix the counts marked above to read the result."
-            : "Type both versions' visitors and conversions to read the result."}
-        </p>
+        <div className="flex items-center gap-3">
+          <InkArt drawing={LEVEL} still rich className="h-14 w-14 shrink-0" />
+          <p className="min-w-0 text-sm text-sub" role="status">
+            {allTyped
+              ? "Fix the counts marked above to read the result."
+              : "Type both versions' visitors and conversions to read the result."}
+          </p>
+        </div>
       )}
     </div>
   );

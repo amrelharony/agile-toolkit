@@ -27,17 +27,24 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Pencil, Trash2, Shield, AlertTriangle } from "lucide-react";
+import { Plus, Pencil, Trash2, Shield } from "lucide-react";
+import { ChoicePicture } from "@/components/ink/choice-picture";
+import { InkArt } from "@/components/ink/ink-art";
+import {
+  HARD_HIT,
+  SERVERS,
+  SHIELD_HOLDS,
+  SHIELD_OPEN,
+} from "@/lib/ink/drawings/options/threat-model";
+import { CoverageMatrix } from "./coverage-matrix";
+import { SeverityBolts, SeverityScale } from "./severity";
+import { ShieldRow } from "./shield-row";
+import { STATUS_ART, STATUS_OPTIONS, STRIDE_OPTIONS, strideOf } from "./stride";
+
 import { generateThreatModelPrompts } from "@/lib/ai-prompts/threat-model";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { THREAT_MODEL_ACTIONS } from "@/lib/history/event-actions";
-import {
-  STRIDE_LABEL,
-  STRIDE_OPTIONS,
-  safeStride,
-  severityOf,
-  threatSummary,
-} from "@/lib/threat-model/summary";
+import { safeStride, severityOf, threatSummary } from "@/lib/threat-model/summary";
 import { AMR_THREAT_MODEL } from "@/lib/mascot/pictures/threat-model";
 import { requiredErrors, type Validation } from "@/lib/utils/form";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -83,30 +90,6 @@ function useThreatModel(): [
   };
   return [state, setState];
 }
-
-const STRIDE_TAG: Record<Stride, string> = {
-  spoofing: "S",
-  tampering: "T",
-  repudiation: "R",
-  information_disclosure: "I",
-  denial_of_service: "D",
-  elevation_of_privilege: "E",
-};
-
-const SEVERITY_COLOR: Record<number, string> = {
-  1: "#34d399",
-  2: "#a3e635",
-  3: "#facc15",
-  4: "#f59e0b",
-  5: "#ef4444",
-};
-
-const STATUS_OPTIONS: { value: Status; label: string }[] = [
-  { value: "open", label: "Open" },
-  { value: "mitigating", label: "Mitigating" },
-  { value: "mitigated", label: "Mitigated" },
-  { value: "accepted", label: "Accepted" },
-];
 
 /* ── Local draft hook for editable text fields ──────────────────────────── */
 
@@ -216,7 +199,10 @@ function BasicsEditor({
                 <SelectContent>
                   {STRIDE_OPTIONS.map((o) => (
                     <SelectItem key={o.value} value={o.value}>
-                      {o.label}
+                      <span className="flex items-center gap-2">
+                        <InkArt drawing={o.art} still className="h-7 w-7 shrink-0" />
+                        {o.label}
+                      </span>
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -228,11 +214,7 @@ function BasicsEditor({
               Severity{" "}
               <span className="font-data">
                 {draft.severity}
-                <span
-                  className="ml-2 inline-block w-2 h-2 rounded-full align-middle"
-                  style={{ background: SEVERITY_COLOR[draft.severity] }}
-                  aria-hidden="true"
-                />
+                <SeverityScale level={draft.severity} />
               </span>
             </span>
             <Slider
@@ -283,96 +265,92 @@ function ThreatRow({
     update(t.id, Object.fromEntries(fields.map((k) => [k, next[k]])));
     logUpdate(t.id, fields);
   };
-
+  const stride = strideOf(t.category);
   return (
     <Card className="bg-surface border-border">
       <CardContent className="p-3 space-y-2">
         {edit.editing ? (
           <BasicsEditor t={t} onSave={saveBasics} onCancel={() => edit.stop({ refocus: true })} />
         ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            {(() => {
-              const cat = safeStride(t.category);
-              return (
-                <Badge
-                  variant="outline"
-                  className="font-data uppercase tracking-wider text-xs"
-                  title={STRIDE_LABEL[cat]}
-                >
-                  {STRIDE_TAG[cat]} · {STRIDE_LABEL[cat]}
-                </Badge>
-              );
-            })()}
-            <span
-              className="inline-flex items-center gap-1 text-xs"
-              title={`Severity ${t.severity}`}
-            >
-              <span
-                className="w-2.5 h-2.5 rounded-full inline-block"
-                // Clamp the persisted severity into [1,5] before lookup.
-                // A hand-edited localStorage payload (or stale schema)
-                // with severity outside that range used to render an
-                // invisible dot — defaulting to severity 3 keeps the
-                // badge readable and lets the user repair from the UI.
-                style={{
-                  background: SEVERITY_COLOR[severityOf(t.severity)],
-                }}
-                aria-hidden="true"
-              />
-              <span className="font-data text-sub">SEV {t.severity}</span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="ink-slot shrink-0" aria-hidden="true">
+              <InkArt drawing={stride.art} still rich className="h-12 w-12" />
             </span>
-            <span className="text-text font-medium text-sm flex-1 basis-40 min-w-0 [overflow-wrap:anywhere]">
-              {t.service}
-            </span>
-            <Select
-              value={t.status}
-              onValueChange={(v) => {
-                const status = v as Status;
-                const patch: Partial<Threat> = { status };
-                // Preserve mitigatedAt on transitions out of "mitigated" — the
-                // historical timestamp is meaningful even if we re-open the
-                // threat later. Only stamp on first transition in.
-                if (status === "mitigated" && !t.mitigatedAt) {
-                  patch.mitigatedAt = todayLocalISO();
-                }
-                update(t.id, patch);
-                logUpdate(t.id, Object.keys(patch));
-              }}
-            >
-              <SelectTrigger
-                className="h-8 w-36 bg-bg border-border text-xs capitalize"
-                aria-label={`Status for ${t.service}`}
+            <div className="flex min-w-0 flex-1 basis-48 flex-wrap items-center gap-x-3 gap-y-1">
+              <Badge
+                variant="outline"
+                className="font-data uppercase tracking-wider text-xs"
+                title={stride.label}
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {STATUS_OPTIONS.map((s) => (
-                  <SelectItem key={s.value} value={s.value}>
-                    {s.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button
-              ref={edit.triggerRef}
-              variant="ghost"
-              size="sm"
-              onClick={edit.start}
-              className="text-sub hover:text-text min-touch-coarse"
-              aria-label={`Edit ${t.service} threat`}
-            >
-              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              data-remove-threat
-              onClick={() => remove(t.id)}
-              className="text-sub hover:text-danger min-touch-coarse"
-              aria-label={`Remove ${t.service} threat`}
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </Button>
+                {stride.tag} · {stride.label}
+              </Badge>
+              <span
+                className="inline-flex items-center gap-1.5 text-xs"
+                title={`Severity ${t.severity}`}
+              >
+                <SeverityBolts severity={severityOf(t.severity)} />
+                <span className="font-data text-sub">SEV {t.severity}</span>
+              </span>
+              <span className="text-text font-medium text-sm flex-1 basis-40 min-w-0 [overflow-wrap:anywhere]">
+                {t.service}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <ChoicePicture
+                drawing={STATUS_ART[t.status] ?? STATUS_ART.open}
+                className="h-9 w-9"
+              />
+
+              <Select
+                value={t.status}
+                onValueChange={(v) => {
+                  const status = v as Status;
+                  const patch: Partial<Threat> = { status };
+                  // Preserve mitigatedAt on transitions out of "mitigated" — the
+                  // historical timestamp is meaningful even if we re-open the
+                  // threat later. Only stamp on first transition in.
+                  if (status === "mitigated" && !t.mitigatedAt) {
+                    patch.mitigatedAt = todayLocalISO();
+                  }
+                  update(t.id, patch);
+                  logUpdate(t.id, Object.keys(patch));
+                }}
+              >
+                <SelectTrigger
+                  className="h-8 w-36 bg-bg border-border text-xs capitalize"
+                  aria-label={`Status for ${t.service}`}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATUS_OPTIONS.map((s) => (
+                    <SelectItem key={s.value} value={s.value}>
+                      {s.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                ref={edit.triggerRef}
+                variant="ghost"
+                size="sm"
+                onClick={edit.start}
+                className="text-sub hover:text-text min-touch-coarse"
+                aria-label={`Edit ${t.service} threat`}
+              >
+                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                data-remove-threat
+                onClick={() => remove(t.id)}
+                className="text-sub hover:text-danger min-touch-coarse"
+                aria-label={`Remove ${t.service} threat`}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </Button>
+            </div>
           </div>
         )}
         <Textarea
@@ -473,7 +451,10 @@ export function ThreatModelClient() {
   );
 
   const summary = useMemo(() => threatSummary(state.threats), [state.threats]);
-
+  const counted = useMemo(() => {
+    const eligible = state.threats.filter((t) => t.status !== "accepted");
+    return { done: eligible.filter((t) => t.status === "mitigated").length, of: eligible.length };
+  }, [state.threats]);
   const matrix = useMemo(() => {
     // Per-service x STRIDE category counts.
     const map = new Map<string, Record<Stride, number>>();
@@ -578,13 +559,14 @@ export function ThreatModelClient() {
       <KpiGrid cols={4}>
         <StatCard
           variant="compact"
-          icon={AlertTriangle}
+          art={SHIELD_OPEN}
           label="Open threats"
           value={summary.open}
           valueClassName="text-accent"
         />
         <StatCard
           variant="compact"
+          art={HARD_HIT}
           label="Critical (4-5)"
           value={summary.severeOpen}
           hint={
@@ -594,11 +576,22 @@ export function ThreatModelClient() {
           }
           tone={summary.severeOpen > 0 ? "danger" : "default"}
         />
-        <StatCard variant="compact" label="Services with threats" value={services.length} />
+        <StatCard
+          art={SERVERS}
+          variant="compact"
+          label="Services with threats"
+          value={services.length}
+        />
         <StatCard
           variant="compact"
+          art={SHIELD_HOLDS}
           label="Mitigation rate"
-          value={summary.rate === null ? "—" : `${(summary.rate * 100).toFixed(0)}%`}
+          value={
+            <>
+              {summary.rate === null ? "—" : `${(summary.rate * 100).toFixed(0)}%`}
+              <ShieldRow {...counted} />
+            </>
+          }
           hint={summary.rateText ?? undefined}
           tone={summary.green ? "success" : "default"}
         />
@@ -642,7 +635,10 @@ export function ThreatModelClient() {
                 <SelectContent>
                   {STRIDE_OPTIONS.map((o) => (
                     <SelectItem key={o.value} value={o.value}>
-                      {o.label}
+                      <span className="flex items-center gap-2">
+                        <InkArt drawing={o.art} still className="h-7 w-7 shrink-0" />
+                        {o.label}
+                      </span>
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -650,16 +646,10 @@ export function ThreatModelClient() {
             </div>
             <div className="space-y-1">
               <span className="text-xs font-medium leading-none text-sub">
-                Severity{" "}
-                <span className="font-data text-text">
-                  {severity}
-                  <span
-                    className="ml-2 inline-block w-2 h-2 rounded-full align-middle"
-                    style={{ background: SEVERITY_COLOR[severity] }}
-                    aria-hidden="true"
-                  />
-                </span>
+                Severity <span className="font-data text-text">{severity}</span>
               </span>
+              <SeverityScale level={severity} />
+
               <Slider
                 value={[severity]}
                 onValueChange={(v) => setSeverity(v[0] ?? 3)}
@@ -713,63 +703,9 @@ export function ThreatModelClient() {
         <SectionCard
           title="STRIDE coverage matrix"
           icon={Shield}
-          className="mb-6 bg-surface border-border"
+          className="mb-6 bg-surface border-border print:break-inside-avoid"
         >
-          {/* relative: a word only read aloud (sr-only) scrolls with its cell. Outside it, it
-              made the page wider than a phone while presenting. */}
-          <div className="relative overflow-x-auto">
-            <table className="w-full text-xs font-data">
-              <thead>
-                <tr>
-                  <th className="text-left text-sub font-medium pb-2 pr-3">Service</th>
-                  {STRIDE_OPTIONS.map((o) => (
-                    <th
-                      key={o.value}
-                      className="text-center text-sub font-medium pb-2 px-2"
-                      title={o.label}
-                    >
-                      <span aria-hidden="true">{STRIDE_TAG[o.value]}</span>
-                      <span className="sr-only">{o.label}</span>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {services.map((svc) => {
-                  const row = matrix.get(svc)!;
-                  return (
-                    <tr key={svc}>
-                      <th
-                        scope="row"
-                        className="text-left font-normal text-text pr-3 py-1.5 truncate max-w-[180px]"
-                      >
-                        {svc}
-                      </th>
-                      {STRIDE_OPTIONS.map((o) => {
-                        const count = row[o.value];
-                        return (
-                          <td key={o.value} className="text-center px-2 py-1.5">
-                            <span
-                              className={count === 0 ? "text-sub" : "text-accent font-semibold"}
-                            >
-                              {count === 0 ? (
-                                <>
-                                  <span aria-hidden="true">—</span>
-                                  <span className="sr-only">0</span>
-                                </>
-                              ) : (
-                                count
-                              )}
-                            </span>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <CoverageMatrix services={services} matrix={matrix} />
           <p className="mt-2 text-xs text-sub">
             A dash means no threat is logged in that category yet, not that it was reviewed and
             found clean.

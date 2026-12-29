@@ -2,6 +2,7 @@
 
 import { Fragment } from "react";
 import { Check } from "lucide-react";
+import { Sticker } from "@/components/ink/sticker";
 import {
   DropdownMenuItem,
   DropdownMenuPortal,
@@ -82,7 +83,7 @@ function GlyphItem({ action }: { action: SelectionAction }) {
         action.pressed && "bg-accent/20"
       )}
     >
-      <span aria-hidden="true">{action.glyph}</span>
+      <Sticker emoji={action.glyph ?? ""} className="h-6 w-6" />
     </DropdownMenuItem>
   );
 }

@@ -1,7 +1,10 @@
 "use client";
 
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Check, Coffee, MonitorPlay, Pause, Play, SkipForward, Square, Timer } from "lucide-react";
+import { StepMark } from "@/components/ink/ink-circle";
+import { MiniDial, clockColor } from "@/components/ink/mini-dial";
+import { Stopwatch } from "@/components/ink/stopwatch";
 import { Button } from "@/components/ui/button";
 import { AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
@@ -15,6 +18,8 @@ import {
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import { formatClock, type DockedTimer } from "@/lib/timer/dock-timer";
 import { cn } from "@/lib/utils";
+import { BackClock, CoffeeMug } from "./break-pictures";
+import { RoundTomatoes, SketchSheet } from "./run-pictures";
 
 /** "+1:05" over a break's return time. */
 function overText(seconds: number): string {
@@ -27,6 +32,86 @@ function overText(seconds: number): string {
  * "1:00:00" stays inside a phone's width, and capped to it in any case.
  */
 export const BIG_CLOCK = "max-w-full break-words text-[clamp(2.5rem,15vw,4.5rem)] sm:text-8xl";
+
+/**
+ * The clock's picture round its digits: a stopwatch on the page, and on the big
+ * screen a dial over them, because there the digits need all the width.
+ */
+function Face({
+  left,
+  over,
+  big,
+  children,
+}: {
+  left: number;
+  over: boolean;
+  big: boolean;
+  children: ReactNode;
+}) {
+  if (big)
+    return (
+      <>
+        <MiniDial left={left} over={over} className="h-24 w-24 sm:h-28 sm:w-28" />
+        {children}
+      </>
+    );
+  return (
+    <div className="w-full max-w-[240px]">
+      <Stopwatch left={over ? 1 : left} color={clockColor(left, over)}>
+        {children}
+      </Stopwatch>
+    </div>
+  );
+}
+
+/** What the run is made of, filling up: a tomato a round, or a frame a sketch. */
+function RunPicture({ run, spent, big }: { run: TimerRun; spent: number; big: boolean }) {
+  const before = run.steps.slice(0, run.index);
+  const step = currentStep(run);
+  if (run.kind === "crazy-8s")
+    return (
+      <SketchSheet
+        count={run.steps.length}
+        done={before.length}
+        spent={spent}
+        className={cn(
+          "h-auto w-full",
+          big ? "max-w-[260px] sm:max-w-[340px]" : "max-w-[240px] sm:max-w-[300px]"
+        )}
+      />
+    );
+  const rounds = run.steps.filter((s) => s.kind === "focus").length;
+  if (run.kind !== "pomodoro" || rounds === 0) return null;
+  return (
+    <RoundTomatoes
+      rounds={rounds}
+      done={before.filter((s) => s.kind === "focus").length}
+      spent={step?.kind === "focus" ? spent : 0}
+    />
+  );
+}
+
+/** A step as long as it takes, beside its minutes: painted up to where it has got to. */
+function StepLength({ share, spent }: { share: number; spent: number }) {
+  return (
+    <span className="w-8 shrink-0 @md:w-28" aria-hidden="true">
+      <span
+        // Square ends: on a phone a short step rounded off read as a nought before its minutes.
+        className="ml-auto block h-2.5 min-w-1 overflow-hidden rounded-[1px] border-[1.5px] border-text/70 bg-card"
+        style={{ width: `${share * 100}%` }}
+        data-step-length={share.toFixed(3)}
+      >
+        <span
+          className="block h-full bg-accent/50 print:[print-color-adjust:exact]"
+          style={{ width: `${Math.max(0, Math.min(1, spent)) * 100}%` }}
+        />
+      </span>
+    </span>
+  );
+}
+
+/** The digits' size on the page's stopwatch: words are set smaller, to stand on one line. */
+const dialDigits = (words: boolean) => (words ? "text-2xl" : "text-4xl");
 
 /**
  * The timer that's on: the step's countdown in large type (a break shows
@@ -76,6 +161,8 @@ export function TimerPanel({
   const last = run.index >= run.steps.length - 1;
   const isBreak = run.kind === "break";
   const next = run.steps[run.index + 1];
+  const share = dock ? remaining / dock.totalSeconds : 0;
+  const longest = Math.max(1, ...run.steps.map((s) => s.seconds));
 
   const primary = run.finished
     ? { label: "Close", icon: <Square aria-hidden="true" />, onClick: onStop, solid: true }
@@ -131,7 +218,7 @@ export function TimerPanel({
   if (isBreak) {
     const over = backAt === undefined ? 0 : Math.max(0, (now - backAt) / 1000);
     return (
-      <SectionCard title="Break" icon={Coffee} titleSize="sm">
+      <SectionCard title="Break" icon={Coffee} titleSize="base">
         <div className="flex flex-col items-center gap-4 py-4 text-center">
           <p
             className={cn(
@@ -145,6 +232,17 @@ export function TimerPanel({
                 ? "Break"
                 : `Back at ${clockTime(backAt)}`}
           </p>
+          <div className="flex items-center justify-center gap-4 sm:gap-8">
+            <CoffeeMug
+              left={share}
+              className={big ? "h-36 w-36 sm:h-56 sm:w-56" : "h-32 w-32 sm:h-40 sm:w-40"}
+            />
+            <BackClock
+              backAt={paused ? undefined : backAt}
+              now={now}
+              className={big ? "h-36 w-36 sm:h-56 sm:w-56" : "h-32 w-32 sm:h-40 sm:w-40"}
+            />
+          </div>
           <span
             role="timer"
             aria-label={
@@ -175,7 +273,7 @@ export function TimerPanel({
   }
 
   return (
-    <SectionCard title={run.title} icon={Timer} titleSize="sm">
+    <SectionCard title={run.title} icon={Timer} titleSize="base">
       <div className="flex flex-col items-center gap-3 py-2 text-center">
         {run.finished || !step ? (
           // The page says it aloud as the run ends, so this isn't a live region too.
@@ -194,17 +292,28 @@ export function TimerPanel({
             <p className={cn("font-display text-text", big ? "text-4xl sm:text-6xl" : "text-2xl")}>
               {step.label}
             </p>
-            <span
-              role="timer"
-              aria-label={`${step.label}: ${done ? "time's up" : `${formatClock(remaining)} left`}`}
+            <div
               className={cn(
-                "font-data font-bold tabular-nums",
-                big ? BIG_CLOCK : "text-5xl",
-                done ? "text-warning" : "text-text"
+                "flex w-full items-center justify-center gap-3",
+                // A sheet stands beside the clock where there's room; tomatoes go under it.
+                !big && run.kind === "crazy-8s" ? "flex-wrap gap-x-8" : "flex-col"
               )}
             >
-              {done ? "Time's up" : formatClock(remaining)}
-            </span>
+              <Face left={share} over={done} big={big}>
+                <span
+                  role="timer"
+                  aria-label={`${step.label}: ${done ? "time's up" : `${formatClock(remaining)} left`}`}
+                  className={cn(
+                    "font-data font-bold tabular-nums",
+                    big ? BIG_CLOCK : dialDigits(done),
+                    done ? "text-warning" : "text-text"
+                  )}
+                >
+                  {done ? "Time's up" : formatClock(remaining)}
+                </span>
+              </Face>
+              <RunPicture run={run} spent={1 - share} big={big} />
+            </div>
             {next && (
               <p className="text-sm text-sub">
                 Next: {next.label}, {lengthText(next.seconds)}
@@ -215,25 +324,39 @@ export function TimerPanel({
         {controls}
       </div>
       {!big && (
-        <ol className="mt-4 space-y-1 border-t border-border pt-3" aria-label="Steps">
+        <ol className="@container mt-4 space-y-1 border-t border-border pt-3" aria-label="Steps">
           {run.steps.map((s, i) => {
+            const spent = i < run.index || run.finished ? 1 : i === run.index ? 1 - share : 0;
             const state = run.finished || i < run.index ? "done" : i === run.index ? "now" : "next";
             return (
               <li
                 key={s.id}
                 aria-current={state === "now" ? "step" : undefined}
                 className={cn(
-                  "flex items-baseline justify-between gap-3 rounded px-2 py-1 text-sm",
+                  "relative flex items-center gap-2.5 rounded px-2 py-1 text-sm",
                   state === "now" && "bg-accent/10 font-medium text-text",
                   state === "done" && "text-sub line-through",
                   state === "next" && "text-sub"
                 )}
               >
-                <span className="min-w-0">
+                {i < run.steps.length - 1 && (
+                  <span
+                    className="absolute -bottom-4 left-5 top-[calc(50%+0.75rem)] w-0.5 -translate-x-1/2 bg-text/60 print:[print-color-adjust:exact]"
+                    aria-hidden="true"
+                  />
+                )}
+                {/* The list counts its steps for a screen reader already. */}
+                <StepMark state={state} seed={i + 1} className="h-6 w-6" decorative>
+                  {i + 1}
+                </StepMark>
+                <span className="min-w-0 flex-1">
                   {state === "done" && <span className="sr-only">Done: </span>}
                   {s.label}
                 </span>
-                <span className="shrink-0 font-data text-xs">{lengthText(s.seconds)}</span>
+                <StepLength share={s.seconds / longest} spent={spent} />
+                <span className="min-w-11 shrink-0 text-right font-data text-xs">
+                  {lengthText(s.seconds)}
+                </span>
               </li>
             );
           })}

@@ -21,6 +21,7 @@ import { PointerSensor, useSensor, useSensors, type Announcements } from "@dnd-k
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { ArrowDown, ArrowUp, GripVertical, X } from "lucide-react";
+import { RankMark } from "@/components/ink/ink-circle";
 import { IconButton } from "@/components/ui/icon-button";
 import { SonifiedDndContext } from "@/lib/sonification/sonified-dnd-context";
 import { cn } from "@/lib/utils";
@@ -138,7 +139,7 @@ export function OrderList({
         }}
       >
         <SortableContext items={ids as string[]} strategy={verticalListSortingStrategy}>
-          <ol aria-label={label} className="divide-y divide-border">
+          <ol aria-label={label} className="space-y-2">
             {ids.map((id, index) => (
               <OrderRow
                 key={id}
@@ -198,8 +199,9 @@ function OrderRow({
       ref={setNodeRef}
       style={style}
       className={cn(
-        "flex flex-wrap items-center gap-x-2 gap-y-1 bg-card py-2",
-        isDragging && "relative z-10 opacity-60"
+        "ink-box flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5",
+        // The slip in the hand: over the others, with a thick rim. No opacity: it would show the ones under it.
+        isDragging && "relative z-10 border-accent ring-2 ring-accent"
       )}
     >
       <button
@@ -230,9 +232,7 @@ function OrderRow({
       >
         <GripVertical className="h-4 w-4" aria-hidden="true" />
       </button>
-      <span className="w-6 shrink-0 font-mono text-sm text-sub" aria-hidden="true">
-        {index + 1}
-      </span>
+      <RankMark rank={index + 1} decorative />
       <span className="min-w-0 flex-1 basis-40 text-sm text-text">
         <span className="break-words">{name}</span>
         {meta && <span className="block text-xs text-sub">{meta}</span>}

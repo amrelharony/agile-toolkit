@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, Search } from "lucide-react";
+import { getSectionForTool } from "@/lib/constants/sections";
 import { getToolById } from "@/lib/constants/tools";
 import { SITE_METADATA } from "@/lib/seo/site-metadata";
+import { HeadingIcon, paintedIn } from "@/components/ink/heading-icon";
 import { InkArt } from "@/components/ink/ink-art";
 import { InkHighlight } from "@/components/ink/ink-highlight";
 import { NOT_FOUND_SCENE } from "@/lib/ink/drawings/scenes/not-found";
+import { SECTION_TONE } from "@/lib/ink/drawings/section-tone";
 
 // Served for every unknown address, so it names none: the site's "./"
 // canonical and og:url would otherwise say /_not-found, its build path.
@@ -30,7 +33,9 @@ const POPULAR = [
  * available). Next's default page rendered its own black screen, which
  * clashed with the light and high-contrast themes and offered no way on.
  * A server component, so the inked map (a dotted path that wanders off into a
- * question mark) is in the HTML and costs no JavaScript.
+ * question mark) is in the HTML and costs no JavaScript. That HTML travels in
+ * every page of the site, so the map is in plain line and the links wear their
+ * tool's icon on a dab of paint, not its drawing.
  */
 export default function NotFound() {
   const tools = POPULAR.map((id) => getToolById(id)).filter((t): t is NonNullable<typeof t> =>
@@ -68,8 +73,10 @@ export default function NotFound() {
             <li key={tool.id}>
               <Link
                 href={tool.path}
-                className="group flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 transition-colors hover:border-accent/40 hover:bg-accent/5"
+                className="group flex h-full items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 transition-colors hover:border-accent/40 hover:bg-accent/5"
+                style={paintedIn(SECTION_TONE[getSectionForTool(tool.id)?.id ?? ""])}
               >
+                <HeadingIcon icon={tool.icon} seed={tool.id} className="h-5 w-5 text-text" />
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium text-text group-hover:text-accent">
                     {tool.name}

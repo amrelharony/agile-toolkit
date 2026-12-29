@@ -2,10 +2,13 @@
 
 import Link from "@/components/motion/transition-link";
 import { HeartHandshake, Send } from "lucide-react";
+import { InkCircle } from "@/components/ink/ink-circle";
+import { initialsOf, personPaint } from "@/components/ink/person-badge";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { SectionCard } from "@/components/shared/section-card";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
+import { seedFrom } from "@/lib/ink/rng";
 import { RECENT_DAYS, type RosterName } from "@/lib/kudos/recognition";
 import type { Sprint } from "@/lib/stores/workspace-types";
 
@@ -34,6 +37,34 @@ export interface NotThankedSectionProps {
   onSendTo?: (memberId: string) => void;
   /** Can the form pick this member (they're in its recipient list)? */
   canSendTo?: (memberId: string) => boolean;
+}
+
+/** The person's badge, its letters written by CSS: in the page they'd be found as part of the name. */
+function Badge({ name }: { name: string }) {
+  return (
+    <span aria-hidden="true" className="inline-flex shrink-0">
+      <InkCircle
+        seed={seedFrom(name.trim().toLowerCase())}
+        paint={personPaint(name)}
+        className="h-9 w-9"
+      >
+        <span data-initials={initialsOf(name)} className="before:content-[attr(data-initials)]" />
+      </InkCircle>
+    </span>
+  );
+}
+
+/** A card nobody has written yet: the same one for everyone, so it scores nobody. */
+function BlankCard() {
+  return (
+    <span
+      aria-hidden="true"
+      data-blank-card=""
+      className="block h-9 w-7 shrink-0 rounded border-[1.5px] border-dashed border-sub bg-card print:hidden"
+    >
+      <span className="block h-2.5 border-b-[1.5px] border-dashed border-sub" />
+    </span>
+  );
 }
 
 /**
@@ -104,7 +135,11 @@ export function NotThankedSection({
                   key={m.memberId}
                   className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-sm"
                 >
-                  <span className="min-w-0 break-words font-medium text-text">{m.name}</span>
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Badge name={m.name} />
+                    <BlankCard />
+                    <span className="min-w-0 break-words font-medium text-text">{m.name}</span>
+                  </span>
                   {sendable && (
                     <Button
                       type="button"

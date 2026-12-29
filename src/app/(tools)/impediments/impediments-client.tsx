@@ -4,6 +4,8 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ListChecks, Trash2, TrendingUp, X } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { turnOf } from "@/components/ink/heading-icon";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { AmrStill } from "@/components/shared/amr-still";
@@ -48,6 +50,9 @@ import {
   withImpedimentStatus,
   type ImpedimentStatus,
 } from "@/lib/impediments/model";
+import { CLEAR_ROAD, ESCALATED, OVERDUE } from "@/lib/ink/drawings/options/impediments";
+import { BARRIER } from "@/lib/ink/drawings/options/signs";
+import type { InkDrawing } from "@/lib/ink/types";
 import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
 import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { emit as sonify } from "@/lib/sonification/emit";
@@ -500,16 +505,23 @@ export function ImpedimentsClient() {
         ) : (
           <>
             <div className="@container">
-              <dl className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
-                <Stat term="Open" value={summary.open} tone="text-accent" />
-                <Stat term="Escalated" value={summary.escalated} tone="text-warning" />
+              <dl className="grid grid-cols-2 gap-3 @[48rem]:grid-cols-4">
+                <Stat term="Open" art={BARRIER} value={summary.open} tone="text-accent" />
+                <Stat
+                  term="Escalated"
+                  art={ESCALATED}
+                  value={summary.escalated}
+                  tone="text-warning"
+                />
                 <Stat
                   term="Overdue"
+                  art={OVERDUE}
                   value={summary.overdue}
                   tone={summary.overdue > 0 ? "text-danger" : "text-text"}
                 />
                 <Stat
                   term="Average time to resolve"
+                  art={CLEAR_ROAD}
                   value={
                     enoughData(took.length, "average")
                       ? avgDaysText(summary.avgResolutionDays)
@@ -579,7 +591,7 @@ export function ImpedimentsClient() {
                 )}
               </div>
 
-              <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+              <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
                 <div ref={showRef} className="flex min-w-0 flex-col gap-1.5">
                   <span className="text-sm text-text" aria-hidden="true">
                     Show
@@ -705,19 +717,34 @@ export function ImpedimentsClient() {
 
 function Stat({
   term,
+  art,
   value,
   note,
   tone,
 }: {
   term: string;
+  art: InkDrawing;
   value: number | string;
   note?: string;
   tone: string;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-card p-3 sm:p-4">
-      <dt className="text-xs text-sub">{term}</dt>
-      <dd className={`mt-1 font-data text-fluid-h2 font-bold ${tone}`}>{value}</dd>
+    <div
+      className="taped rounded-lg border border-border bg-card p-3 sm:p-4"
+      style={turnOf(term, 7)}
+    >
+      <dt className="flex min-h-10 items-start justify-between gap-2 text-xs text-sub print:min-h-0">
+        {term}
+        <InkArt
+          drawing={art}
+          still
+          rich
+          className="-mr-1 -mt-1 h-10 w-10 shrink-0 sm:h-11 sm:w-11"
+        />
+      </dt>
+      <dd className={`mt-1 break-words font-data text-xl font-bold @[48rem]:text-fluid-h2 ${tone}`}>
+        {value}
+      </dd>
       {note && <dd className="mt-0.5 text-xs text-sub">{note}</dd>}
     </div>
   );

@@ -14,6 +14,7 @@
 
 import { useRef, useState } from "react";
 import { undoNote } from "@/lib/utils/undo-note";
+import { InkArt } from "@/components/ink/ink-art";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -42,11 +43,15 @@ import {
   type ProductBetStatus,
   type ProductCanvas,
 } from "@/lib/stores/workspace-types";
+import { TRIPPED_SWITCH } from "@/lib/ink/drawings/options/product-canvas";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { putBack } from "@/lib/utils/put-back";
 import { undoable } from "@/lib/utils/undoable";
 import { shortText } from "../boxes";
 import { SELECT_CLASS } from "../select-class";
+
+/** A button whose words may take two lines in a narrow column. */
+const WRAPS = "h-auto min-h-9 max-w-full whitespace-normal md-fine:h-auto";
 
 /** How the betting table writes: one world's pitches (the team's, or the example's). */
 export interface BetWriter {
@@ -297,15 +302,19 @@ export function BetControls({
       </p>
       {breaker.due && (
         <div className="space-y-2 rounded-md border border-border p-2">
-          <p role="status" className="text-sm text-warning">
-            {pitch.bet?.cycle !== undefined ? cycleName(pitch.bet.cycle) : "Its cycle"} ended on{" "}
-            {breaker.end}. {CIRCUIT_BREAKER}
-          </p>
+          <div className="flex flex-wrap items-start gap-x-2.5 gap-y-1">
+            <InkArt drawing={TRIPPED_SWITCH} still className="h-10 w-10 shrink-0" />
+            <p role="status" className="min-w-0 flex-1 basis-40 text-sm text-warning">
+              {pitch.bet?.cycle !== undefined ? cycleName(pitch.bet.cycle) : "Its cycle"} ended on{" "}
+              {breaker.end}. {CIRCUIT_BREAKER}
+            </p>
+          </div>
           <div role="group" aria-label={`Out of time: ${name}`} className="flex flex-wrap gap-2">
             <Button
               type="button"
               size="sm"
               variant="toolkit"
+              className={WRAPS}
               onClick={() => move({ status: "shipped" }, `Shipped “${name}”`)}
             >
               Ship what’s done
@@ -353,6 +362,7 @@ export function BetControls({
             type="button"
             size="sm"
             variant="outline"
+            className={WRAPS}
             data-place=""
             onClick={() => showForm(true)}
           >

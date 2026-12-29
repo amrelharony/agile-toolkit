@@ -1,12 +1,15 @@
 "use client";
 
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { HeadingIcon, paintedIn } from "@/components/ink/heading-icon";
 import Link from "@/components/motion/transition-link";
 import { ArrowUpRight, Search, X } from "lucide-react";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { Input } from "@/components/ui/input";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { getSectionForTool } from "@/lib/constants/sections";
 import type { ToolDefinition } from "@/lib/constants/tools";
+import { SECTION_TONE } from "@/lib/ink/drawings/section-tone";
 import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
 import { isShelved } from "@/lib/tools/catalog";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
@@ -22,7 +25,6 @@ function ResultLink({
   onKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
   shelfNote?: boolean;
 }) {
-  const Icon = tool.icon;
   return (
     <Link
       href={tool.path}
@@ -30,7 +32,13 @@ function ResultLink({
       data-tool-result=""
       className="flex min-h-12 items-center gap-3 rounded-md px-3 py-2 hover:bg-accent/10 focus-visible:bg-accent/10 focus-visible:outline-none"
     >
-      <Icon className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+      {/* The icon on a dab of its section's colour, as in the Ctrl+K search. */}
+      <span
+        className="flex shrink-0 px-1"
+        style={paintedIn(SECTION_TONE[getSectionForTool(tool.id)?.id ?? ""])}
+      >
+        <HeadingIcon icon={tool.icon} seed={tool.id} />
+      </span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium text-text">
           {tool.name}

@@ -27,6 +27,7 @@ import {
   type RuleReview,
 } from "@/lib/ebm/model";
 import { SELECT_CLASS } from "@/app/(tools)/product-metrics/metric-form";
+import { ReviewRose } from "./rose";
 
 export function ReviewPanel({
   reviews,
@@ -123,16 +124,24 @@ export function ReviewPanel({
       {reviews.length > 0 ? (
         <ul className="space-y-2" aria-label="Past reviews">
           {reviews.map((r) => (
-            <li key={r.id} className="rounded-lg border border-border p-3 text-sm">
-              <p className="font-medium text-text">
-                {r.date}: focus on {AREA_LABEL[r.focus]}
-              </p>
-              <p className="text-xs text-sub">
-                {EBM_VALUE_AREAS.map((a) => `${AREA_LABEL[a]} ${scoreText(r.areas[a])}`).join(
-                  " · "
+            <li
+              key={r.id}
+              className="flex gap-3 rounded-lg border border-border p-3 text-sm sm:gap-4"
+            >
+              <ReviewRose scores={r.areas} focus={r.focus} />
+              <div className="min-w-0 self-center">
+                <p className="font-medium text-text">
+                  {r.date}: focus on {AREA_LABEL[r.focus]}
+                </p>
+                <p className="text-xs text-sub">
+                  {EBM_VALUE_AREAS.map((a) => `${AREA_LABEL[a]} ${scoreText(r.areas[a])}`).join(
+                    " · "
+                  )}
+                </p>
+                {r.note && (
+                  <p className="mt-1 whitespace-pre-line break-words text-text">{r.note}</p>
                 )}
-              </p>
-              {r.note && <p className="mt-1 whitespace-pre-line break-words text-text">{r.note}</p>}
+              </div>
             </li>
           ))}
         </ul>

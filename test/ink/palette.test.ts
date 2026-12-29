@@ -39,7 +39,7 @@ describe("PIGMENT_PALETTE", () => {
       );
       expect(css).toMatch(
         new RegExp(
-          `:is\\(\\.ink-fill, \\.ink-wash, \\.ink-glaze\\)\\.ink-fill-${tone} \\{\\s*fill: var\\(--pigment-${tone}\\)`
+          `:is\\(\\.ink-fill, \\.ink-wash, \\.ink-glaze, \\.ink-paint, \\.ink-tint\\)\\.ink-fill-${tone} \\{\\s*fill: var\\(--pigment-${tone}\\)`
         )
       );
     }

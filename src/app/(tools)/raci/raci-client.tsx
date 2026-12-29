@@ -74,13 +74,14 @@ import {
   type RoleCounts,
 } from "@/lib/raci/model";
 import { AddActivityForm, AddColumnForm } from "./add-forms";
-import { LETTER_CLASS } from "./cell-chips";
 import { buildExample, type RaciExample } from "./example";
 import type { NameValues } from "./form";
 import { raciMarkdown } from "./markdown";
 import { RaciMatrixView } from "./matrix";
+import { LetterMark, LetterRow, RoleFace, accountableLimit } from "./raci-art";
 import { useLegacyRaciMove } from "./migrate";
-import { cn } from "@/lib/utils";
+import { InkArt } from "@/components/ink/ink-art";
+import { CHECK_ART, LETTER_ART } from "@/lib/ink/drawings/options/raci";
 
 export const TOOL_ID = "raci";
 
@@ -176,6 +177,7 @@ export function RACIClient() {
   const flagged = new Set(issues.map((i) => i.activityId));
   const verdict = raciVerdict(doc);
   const counts = countsByRole(doc);
+  const mostLetters = Math.max(0, ...counts.flatMap((c) => RACI_LETTERS.map((l) => c[l])));
   const markdown = raciMarkdown(doc, roster, { verdict });
   const onTeam = (memberId: string) => roster.some((m) => m.id === memberId);
   const missingFromMatrix = roster.filter(
@@ -486,22 +488,24 @@ export function RACIClient() {
         <div ref={exportRef} className="space-y-4">
           <p className="text-sm font-medium text-text">{verdict}</p>
 
-          <ul className="flex flex-wrap gap-x-4 gap-y-2" aria-label="Legend">
-            {RACI_LETTERS.map((l) => (
-              <li key={l} className="flex items-center gap-2 text-sm text-sub">
-                <span
-                  className={cn(
-                    "inline-flex h-7 w-7 items-center justify-center rounded border font-data text-sm font-bold",
-                    LETTER_CLASS[l].on
-                  )}
-                  aria-hidden="true"
+          <div className="@container">
+            <ul className="grid grid-cols-2 gap-x-4 gap-y-3 @2xl:grid-cols-4" aria-label="Legend">
+              {RACI_LETTERS.map((l) => (
+                <li
+                  key={l}
+                  className="flex min-w-0 items-center gap-2 text-sm font-medium text-text"
                 >
-                  {l}
-                </span>
-                {RACI_LETTER_NAME[l]}
-              </li>
-            ))}
-          </ul>
+                  <InkArt drawing={LETTER_ART[l]} still rich className="h-14 w-14 shrink-0" />
+                  <span className="flex min-w-0 flex-col items-start gap-0.5">
+                    <span aria-hidden="true">
+                      <LetterMark letter={l} on />
+                    </span>
+                    {RACI_LETTER_NAME[l]}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
 
           {assigned && (
             <SectionCard
@@ -535,19 +539,32 @@ export function RACIClient() {
                   </p>
                 </div>
               ) : (
-                <ul className="space-y-1.5 text-sm" aria-label="Checks">
+                <ul className="space-y-2 text-sm" aria-label="Checks">
                   {issues.map((i) => (
-                    <li key={`${i.kind}:${i.activityId}`} className="flex gap-2 text-danger">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <li
+                      key={`${i.kind}:${i.activityId}`}
+                      className="flex items-center gap-3 text-danger"
+                    >
+                      <InkArt
+                        drawing={CHECK_ART[i.kind]}
+                        still
+                        prints
+                        className="h-10 w-10 shrink-0"
+                      />
                       <span className="min-w-0">{i.message}</span>
                     </li>
                   ))}
                   {warnings.map((w) => (
                     <li
                       key={`${w.kind}:${w.roleId ?? w.activityId}`}
-                      className="flex gap-2 text-warning"
+                      className="flex items-center gap-3 text-warning"
                     >
-                      <Scale className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <InkArt
+                        drawing={CHECK_ART[w.kind]}
+                        still
+                        prints
+                        className="h-10 w-10 shrink-0"
+                      />
                       <span className="min-w-0">{w.message}</span>
                     </li>
                   ))}
@@ -611,7 +628,14 @@ export function RACIClient() {
                     header: "Role",
                     // One long word would push the letters' columns off the table.
                     cell: (c) => (
-                      <span className="block min-w-24 [overflow-wrap:anywhere]">{c.name}</span>
+                      <span className="flex items-center gap-2">
+                        <RoleFace
+                          name={c.name}
+                          kind={!c.memberId ? "group" : onTeam(c.memberId) ? "person" : "left"}
+                          className="h-7 w-7"
+                        />
+                        <span className="block min-w-24 [overflow-wrap:anywhere]">{c.name}</span>
+                      </span>
                     ),
                     primary: true,
                   },
@@ -619,7 +643,17 @@ export function RACIClient() {
                     key: l,
                     header: RACI_LETTER_NAME[l],
                     align: "right" as const,
-                    cell: (c: RoleCounts) => c[l],
+                    cell: (c: RoleCounts) => (
+                      <span className="inline-flex items-center justify-end gap-2">
+                        <LetterRow
+                          letter={l}
+                          count={c[l]}
+                          most={mostLetters}
+                          limit={l === "A" ? accountableLimit(doc.activities.length) : null}
+                        />
+                        <span className="min-w-[2ch] tabular-nums">{c[l]}</span>
+                      </span>
+                    ),
                     sortValue: (c: RoleCounts) => c[l],
                   })),
                 ]}

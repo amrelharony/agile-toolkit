@@ -2,7 +2,8 @@
 
 import Link from "@/components/motion/transition-link";
 import { useMemo, type ReactNode } from "react";
-import { CheckCircle2, ListTodo, MoveRight, OctagonAlert, Target } from "lucide-react";
+import { ListTodo, MoveRight, Target } from "lucide-react";
+import { notePaper } from "@/components/boards/board-art";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -43,6 +44,9 @@ import { cn } from "@/lib/utils";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { KANBAN_ACTIONS } from "@/lib/history/event-actions";
+import { DONE_PILE, STILL_OPEN } from "@/lib/ink/drawings/options/kanban";
+import { BARRIER, TALLY_SLIP } from "@/lib/ink/drawings/options/signs";
+import { unpainted } from "@/lib/ink/unpainted";
 import { AMR_BOARD } from "@/lib/mascot/pictures/board";
 import { AMR_READ_ONLY } from "@/lib/mascot/pictures/read-only";
 import { AMR_WIP_OVER } from "@/lib/mascot/pictures/wip-over";
@@ -58,6 +62,7 @@ import {
 } from "./card-parts";
 import { BlockWhy } from "./block-note-dialog";
 import { BoardDnd, DragPreview, DraggableCard, DropColumn } from "./board-dnd";
+import { LANE, LANE_COUNT, LaneHead, WipPlaces } from "./lane-parts";
 import { WipLimitInput, clampWipLimit } from "./wip-limit-input";
 import { useNow } from "./use-now";
 import type { SprintBoardWriter } from "./sprint-writer";
@@ -91,6 +96,7 @@ function shortName(name: string, max = 40): string {
 }
 
 const NO_CRITERIA: readonly DodCriterion[] = [];
+const NOTHING_BLOCKED = unpainted(BARRIER);
 
 const pointsLabel = (p: number | undefined) =>
   typeof p === "number" && Number.isFinite(p) ? `${fmt(p)} ${p === 1 ? "pt" : "pts"}` : null;
@@ -339,7 +345,7 @@ export function SprintBoard({
       <KpiGrid cols={4} gap="lg">
         <StatCard
           variant="compact"
-          icon={CheckCircle2}
+          art={DONE_PILE}
           label="Done"
           value={
             progress.scope > 0
@@ -351,12 +357,14 @@ export function SprintBoard({
         />
         <StatCard
           variant="compact"
+          art={STILL_OPEN}
           label="Remaining"
           value={progress.scope > 0 ? fmt(progress.remaining) : progress.count - progress.doneCount}
           hint={progress.scope > 0 ? "points" : "stories"}
         />
         <StatCard
           variant="compact"
+          art={TALLY_SLIP}
           label="Stories done"
           value={`${progress.doneCount} / ${progress.count}`}
           hint={
@@ -365,7 +373,7 @@ export function SprintBoard({
         />
         <StatCard
           variant="compact"
-          icon={OctagonAlert}
+          art={progress.blocked > 0 ? BARRIER : NOTHING_BLOCKED}
           label="Blocked"
           value={progress.blocked}
           hint={progress.blocked === 1 ? "story" : "stories"}
@@ -398,102 +406,103 @@ export function SprintBoard({
           if (isSprintColumnId(col)) move(id, col, { refocus: false });
         }}
       >
-        <div
-          className={cn(
-            "scroll-x-snap sm:grid sm:gap-3 sm:grid-cols-2 lg:grid-cols-4",
-            "sm:overflow-visible sm:m-0 sm:p-0"
-          )}
-        >
-          {SPRINT_COLUMNS.map((col) => {
-            const list = byColumn[col.id];
-            const limited = col.id !== "done";
-            const limit = limited ? (wipLimits[col.wipKey] ?? 0) : 0;
-            const over = limit > 0 && list.length > limit;
-            // A long To do shows against its limit but isn't flagged (see `nudges`).
-            const flagged = over && nudges(col.id);
-            const points = list.reduce(
-              (sum, s) =>
-                sum + (typeof s.points === "number" && Number.isFinite(s.points) ? s.points : 0),
-              0
-            );
-            return (
-              <section
-                key={col.id}
-                aria-label={col.label}
-                className="space-y-2 min-w-0 w-[80vw] xs:w-[70vw] sm:w-auto"
-              >
-                <div
-                  className={cn(
-                    "rounded-lg border p-2",
-                    flagged ? "border-warning/40 bg-warning/5" : "border-border bg-surface"
-                  )}
-                >
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                    <h3 className="text-xs uppercase tracking-wider text-text font-semibold">
-                      {col.label}
-                    </h3>
-                    <div className="text-xs font-data text-sub">
-                      {list.length}
-                      {limit > 0 && ` / ${limit}`}
-                      {points > 0 && ` · ${fmt(points)} pts`}
-                      {over && <span className="sr-only"> (over the WIP limit)</span>}
+        {/* By the board's own width: with the site's menu open, four lanes don't fit a small laptop. */}
+        <div className="@container">
+          <div
+            className={cn(
+              "scroll-x-snap sm:grid sm:gap-3 @[26rem]:grid-cols-2 @[52rem]:grid-cols-4",
+              "sm:overflow-visible sm:m-0 sm:p-0"
+            )}
+          >
+            {SPRINT_COLUMNS.map((col, at) => {
+              const list = byColumn[col.id];
+              const limited = col.id !== "done";
+              const limit = limited ? (wipLimits[col.wipKey] ?? 0) : 0;
+              const over = limit > 0 && list.length > limit;
+              // A long To do shows against its limit but isn't flagged (see `nudges`).
+              const flagged = over && nudges(col.id);
+              const points = list.reduce(
+                (sum, s) =>
+                  sum + (typeof s.points === "number" && Number.isFinite(s.points) ? s.points : 0),
+                0
+              );
+              return (
+                <section key={col.id} aria-label={col.label} className={LANE}>
+                  <LaneHead tone={flagged ? "warning" : undefined} seed={at}>
+                    <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+                      <h3 className="min-w-0 break-words text-sm font-semibold text-text">
+                        {col.label}
+                      </h3>
+                      <div className={LANE_COUNT}>
+                        {list.length}
+                        {limit > 0 && ` / ${limit}`}
+                        {points > 0 && ` · ${fmt(points)} pts`}
+                        {over && <span className="sr-only"> (over the WIP limit)</span>}
+                      </div>
                     </div>
-                  </div>
-                  {limited && onWipChange && !closed && (
-                    <WipLimitInput
-                      colLabel={col.label}
-                      value={limit}
-                      onCommit={(n) => onWipChange(col.wipKey, clampWipLimit(n))}
+                    {/* A long To do is no fault: its cards past the gate keep the board's own paint. */}
+                    <WipPlaces
+                      count={list.length}
+                      limit={limit}
+                      over={flagged ? "warning" : "accent"}
+                      className="mb-1.5 mt-1"
                     />
-                  )}
-                  {workflow && col.id !== "done" && (
-                    <ColumnPolicy column={col.label} {...stagePolicy(workflow, col.id)} />
-                  )}
-                </div>
-                <DropColumn
-                  id={col.id}
-                  className="space-y-2 min-h-[100px] sm:min-h-[140px] md:min-h-[200px]"
-                >
-                  {list.map((story) => (
-                    <StoryCard
-                      key={story.id}
-                      story={story}
-                      readOnly={closed}
-                      example={example}
-                      days={daysInColumn(story, now)}
-                      late={
-                        mark && lateDays.has(story.id)
-                          ? lateNote(lateDays.get(story.id) as number, mark, "stories")
-                          : undefined
-                      }
-                      moveRef={refFor(`move:${story.id}`)}
-                      onMove={(to) => move(story.id, to)}
-                      onToggleBlocked={() => toggleBlocked(story)}
-                      blockWhy={
-                        example || closed ? null : (
-                          <BlockWhy
-                            item={story}
-                            idKey="storyId"
-                            fresh={() => writer.story(story.id)}
-                            writeNote={(note) => writer.setBlockNote(story.id, note)}
-                            restoreLog={(blockLog) => writer.setBlockLog(story.id, blockLog)}
-                            log={log}
-                            extra={{ board: "sprint" }}
-                          />
-                        )
-                      }
-                      onOwner={(name) => setOwner(story, name)}
-                      dod={cardCriteria(story, dod, sprint)}
-                      onDodCheck={(id, checked) => {
-                        const criterion = dod.find((c) => c.id === id);
-                        if (criterion) setDodCheck(story, criterion, checked);
-                      }}
-                    />
-                  ))}
-                </DropColumn>
-              </section>
-            );
-          })}
+                    {limited && onWipChange && !closed && (
+                      <WipLimitInput
+                        colLabel={col.label}
+                        value={limit}
+                        onCommit={(n) => onWipChange(col.wipKey, clampWipLimit(n))}
+                      />
+                    )}
+                    {workflow && col.id !== "done" && (
+                      <ColumnPolicy column={col.label} {...stagePolicy(workflow, col.id)} />
+                    )}
+                  </LaneHead>
+                  <DropColumn
+                    id={col.id}
+                    className="grow space-y-2 min-h-[100px] sm:min-h-[140px] md:min-h-[200px]"
+                  >
+                    {list.map((story) => (
+                      <StoryCard
+                        key={story.id}
+                        story={story}
+                        readOnly={closed}
+                        example={example}
+                        days={daysInColumn(story, now)}
+                        late={
+                          mark && lateDays.has(story.id)
+                            ? lateNote(lateDays.get(story.id) as number, mark, "stories")
+                            : undefined
+                        }
+                        moveRef={refFor(`move:${story.id}`)}
+                        onMove={(to) => move(story.id, to)}
+                        onToggleBlocked={() => toggleBlocked(story)}
+                        blockWhy={
+                          example || closed ? null : (
+                            <BlockWhy
+                              item={story}
+                              idKey="storyId"
+                              fresh={() => writer.story(story.id)}
+                              writeNote={(note) => writer.setBlockNote(story.id, note)}
+                              restoreLog={(blockLog) => writer.setBlockLog(story.id, blockLog)}
+                              log={log}
+                              extra={{ board: "sprint" }}
+                            />
+                          )
+                        }
+                        onOwner={(name) => setOwner(story, name)}
+                        dod={cardCriteria(story, dod, sprint)}
+                        onDodCheck={(id, checked) => {
+                          const criterion = dod.find((c) => c.id === id);
+                          if (criterion) setDodCheck(story, criterion, checked);
+                        }}
+                      />
+                    ))}
+                  </DropColumn>
+                </section>
+              );
+            })}
+          </div>
         </div>
       </BoardDnd>
     </>
@@ -538,20 +547,20 @@ function StoryCard({
     <DraggableCard
       id={story.id}
       disabled={readOnly}
-      className={cn(
-        "rounded-md border border-border bg-bg p-2 text-xs",
-        blocked && "border-l-[3px] border-l-danger"
-      )}
+      className={cn("ink-note p-2 text-xs", blocked && "border-l-[5px] border-l-danger")}
+      style={notePaper(column === "done" ? "success" : undefined)}
     >
       {(grip) => (
         <>
-          <div className="mb-1.5 flex items-start gap-1">
+          <div className="mb-1.5 flex flex-wrap items-start gap-1">
             {grip}
-            <p className="min-w-0 flex-1 break-words font-medium text-text">{story.title}</p>
+            <p className="min-w-0 flex-1 basis-20 break-words font-medium text-text">
+              {story.title}
+            </p>
             <span
               className={cn(
-                "shrink-0 rounded border px-1.5 py-0.5 font-data",
-                pts ? "border-border text-text" : "border-dashed border-border text-sub"
+                "-mt-0.5 ml-auto shrink-0 rounded-[4px_6px_5px_3px] border-[1.5px] bg-card px-1.5 py-0.5 font-data",
+                pts ? "border-text font-semibold text-text" : "border-dashed border-sub text-sub"
               )}
             >
               {pts ?? "No estimate"}
@@ -566,6 +575,7 @@ function StoryCard({
               warn={late !== undefined}
               note={late}
               showNote
+              strokes={column !== "done"}
             />
             <SourceLink sourceRef={story.sourceRef} />
           </div>

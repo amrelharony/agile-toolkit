@@ -18,8 +18,11 @@ import { useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { PenRing } from "@/components/stories/pen-ring";
 import { estimateCards } from "@/lib/estimation/consensus";
 import { threePointStart } from "@/lib/estimation/three-point";
+import { cn } from "@/lib/utils";
+import { CARD_CHIPS } from "./card-chips";
 import { ThreePointCheck } from "./three-point-check";
 
 export function AcceptEstimate({
@@ -70,10 +73,13 @@ export function AcceptEstimate({
           size="sm"
           // A mouse keeps the compact chips; on a touch screen each card is a
           // 44px target with the default size's padding and 14px text.
-          className="pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11 pointer-coarse:[&>button]:px-3 pointer-coarse:[&>button]:text-sm"
+          className={cn(
+            CARD_CHIPS,
+            "pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11 pointer-coarse:[&>button]:px-3 pointer-coarse:[&>button]:text-sm"
+          )}
           options={cards.map((c) => ({
             value: c,
-            label: c,
+            label: c === suggested ? <PenRing>{c}</PenRing> : c,
             description: c === suggested ? "Suggested: the middle of the votes" : undefined,
           }))}
           value={pick}

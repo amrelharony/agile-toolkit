@@ -27,6 +27,7 @@ import {
 import type { HitlReview } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { shortText } from "@/lib/utils/cut-text";
+import { AgreementAxis, AgreementRuler, BarFlag } from "./agreement-ruler";
 
 /** Rows shown before "Show all". */
 const ROWS = 10;
@@ -40,7 +41,7 @@ const VERDICT_COLOR: Record<AgreementVerdict, string> = {
 
 function Row({ row, bar }: { row: AgreementRow; bar?: number }) {
   return (
-    <li className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 rounded border border-border bg-surface-deep p-2 text-sm">
+    <li className="relative flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-t border-border py-2.5 text-sm sm:pr-[calc(50%+0.75rem)]">
       <span className="min-w-0 font-medium text-text [overflow-wrap:anywhere]">{row.name}</span>
       <span className="text-text">
         {countText(row)} ({Math.round(row.share * 100)}%)
@@ -50,7 +51,10 @@ function Row({ row, bar }: { row: AgreementRow; bar?: number }) {
           {verdictText(row.verdict, bar)}
         </span>
       )}
-      <span className="text-xs text-sub">{rangeText(row, bar)}</span>
+      <span className="basis-full text-xs text-sub">
+        {rangeText(row, bar)}
+        <AgreementRuler row={row} bar={bar} />
+      </span>
     </li>
   );
 }
@@ -145,11 +149,15 @@ export function AgreementCard({
           {reviews.length === 1 ? "one is" : "ones are"} under All time.
         </p>
       ) : (
-        <ul className="space-y-1.5" aria-label="Agreement by feature, lowest first">
-          {shown.map((row) => (
-            <Row key={row.name} row={row} bar={bar} />
-          ))}
-        </ul>
+        <>
+          <BarFlag bar={bar} />
+          <ul aria-label="Agreement by feature, lowest first">
+            {shown.map((row) => (
+              <Row key={row.name} row={row} bar={bar} />
+            ))}
+          </ul>
+          <AgreementAxis />
+        </>
       )}
       {features.length > ROWS && (
         <Button
@@ -170,11 +178,12 @@ export function AgreementCard({
             Reviewers may have seen different work, so a gap between two of them is something to
             talk through, not a score.
           </p>
-          <ul className="space-y-1.5" aria-label="Agreement by reviewer">
+          <ul aria-label="Agreement by reviewer">
             {reviewers.map((row) => (
               <Row key={row.name} row={row} />
             ))}
           </ul>
+          <AgreementAxis />
         </div>
       )}
     </SectionCard>

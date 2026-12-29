@@ -136,7 +136,7 @@ export function MatrixPicker({
             </label>
             <select
               id={selectId}
-              className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-text pointer-fine:md:h-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={selected?.id ?? ""}
               onChange={(e) => onSelect(e.target.value)}
             >
@@ -175,46 +175,50 @@ export function MatrixPicker({
       )}
 
       {selected && (
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-end">
-          <FieldInPlace
-            // A new matrix starts with its own field (and no error from the last one).
-            key={`name-${selected.id}`}
-            label="Name"
-            value={selected.name}
-            maxLength={MATRIX_NAME_MAX}
-            check={(name) =>
-              name ? null : `A matrix needs a name: it's still “${selected.name}”.`
-            }
-            onSave={(name) => onRename(selected, name)}
-          />
-          <FieldInPlace
-            key={`question-${selected.id}`}
-            label="What are you deciding?"
-            hint="Becomes the decision record's title."
-            value={selected.question ?? ""}
-            maxLength={MATRIX_QUESTION_MAX}
-            placeholder="e.g. Which vendor do we pick?"
-            onSave={(question) => onQuestion(selected, question)}
-          />
-          <IconButton
-            label={`Delete the matrix ${selected.name}`}
-            icon={<Trash2 className="h-4 w-4" />}
-            className="text-sub hover:text-danger"
-            onClick={() => setConfirming(true)}
-          />
-          <ConfirmDialog
-            open={confirming}
-            onOpenChange={setConfirming}
-            title={`Delete “${selected.name}”?`}
-            description="Its options, criteria and scores go with it. You can undo this for a few seconds."
-            confirmLabel="Delete matrix"
-            onConfirm={() => {
-              setConfirming(false);
-              onDelete(selected);
-            }}
-            // The last matrix takes its own delete button along.
-            fallbackFocus={() => (newRef.current ? [newRef.current] : [])}
-          />
+        // The bin stands level with the boxes, whatever hint or error is under them.
+        <div className="@container">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 @[36rem]:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
+            <FieldInPlace
+              // A new matrix starts with its own field (and no error from the last one).
+              key={`name-${selected.id}`}
+              label="Name"
+              value={selected.name}
+              maxLength={MATRIX_NAME_MAX}
+              check={(name) =>
+                name ? null : `A matrix needs a name: it's still “${selected.name}”.`
+              }
+              onSave={(name) => onRename(selected, name)}
+            />
+            <FieldInPlace
+              key={`question-${selected.id}`}
+              label="What are you deciding?"
+              hint="Becomes the decision record's title."
+              value={selected.question ?? ""}
+              maxLength={MATRIX_QUESTION_MAX}
+              placeholder="e.g. Which vendor do we pick?"
+              onSave={(question) => onQuestion(selected, question)}
+              className="col-span-2 @[36rem]:col-span-1"
+            />
+            <IconButton
+              label={`Delete the matrix ${selected.name}`}
+              icon={<Trash2 className="h-4 w-4" />}
+              className="col-start-2 row-start-1 mt-[1.625rem] text-sub hover:text-danger @[36rem]:col-start-3"
+              onClick={() => setConfirming(true)}
+            />
+            <ConfirmDialog
+              open={confirming}
+              onOpenChange={setConfirming}
+              title={`Delete “${selected.name}”?`}
+              description="Its options, criteria and scores go with it. You can undo this for a few seconds."
+              confirmLabel="Delete matrix"
+              onConfirm={() => {
+                setConfirming(false);
+                onDelete(selected);
+              }}
+              // The last matrix takes its own delete button along.
+              fallbackFocus={() => (newRef.current ? [newRef.current] : [])}
+            />
+          </div>
         </div>
       )}
     </div>

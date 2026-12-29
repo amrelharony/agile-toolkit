@@ -14,7 +14,16 @@
  */
 
 import { Chart } from "@/components/charts/lazy-chart";
-import { CHART_COLORS, chartTheme } from "@/components/charts/chart-theme";
+import {
+  asDrawn,
+  baseAxis,
+  CHART_COLORS,
+  chartLegend,
+  chartTheme,
+  valueAxis,
+} from "@/components/charts/chart-theme";
+import { dotMark } from "@/components/charts/mark-shapes";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
@@ -27,13 +36,30 @@ import type { AssessmentRound } from "@/lib/stores/workspace-types";
 
 /** Rounds before the trend draws at all. */
 export const TREND_MIN_ROUNDS = 2;
-/** The chart colours that are each their own: the seventh is a darker first, as lines too close to tell apart. */
-const LINE_COLORS = 6;
+/** The chart colours that are each their own: the sixth is close to the second, the seventh to the first. */
+const LINE_COLORS = 5;
 /** Line `i`'s look. Past the last colour a line takes one again, dashed: no two look the same. */
 export const lineLook = (i: number) => ({
   color: CHART_COLORS[i % LINE_COLORS],
   dash: i < LINE_COLORS ? undefined : "6 3",
 });
+/**
+ * How wide line `i` is: wider for each later line that runs over it from one round
+ * to the next, so that it still shows on both sides of them.
+ */
+export function lineWidth(points: readonly TrendPoint[], ids: readonly string[], i: number) {
+  const at = (k: number, id: string) => points[k].dims[id];
+  const covers = (id: string) =>
+    points.some(
+      (_, k) =>
+        k > 0 &&
+        typeof at(k, id) === "number" &&
+        typeof at(k - 1, id) === "number" &&
+        at(k, id) === at(k, ids[i]) &&
+        at(k - 1, id) === at(k - 1, ids[i])
+    );
+  return 2 + 4 * ids.slice(i + 1).filter(covers).length;
+}
 /** Rounds at either end compared for a direction. */
 const ENDS = 3;
 
@@ -141,6 +167,7 @@ export function AssessmentTrend({
   const { min, max } = scaleRange(instrument.scale);
   // "__round" can't be a dimension id (DIMENSION_ID_RE starts with a letter).
   const data = points.map((p) => ({ ...p.dims, __round: dayText(p.date) }));
+  const ids = instrument.dimensions.map((d) => d.id);
   return (
     <div className={className} data-testid="assessment-trend">
       <ChartFigure
@@ -167,26 +194,11 @@ export function AssessmentTrend({
                 margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
                 accessibilityLayer={false}
               >
-                <CartesianGrid
-                  stroke={chartTheme.gridColor}
-                  strokeDasharray="3 3"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="__round"
-                  tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  domain={[min, max]}
-                  allowDecimals={false}
-                  tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip contentStyle={chartTheme.tooltipStyle} />
-                <Legend wrapperStyle={chartTheme.legendStyle} />
+                <CartesianGrid {...ruledRows} />
+                <XAxis {...baseAxis} dataKey="__round" />
+                <YAxis {...valueAxis} domain={[min, max]} allowDecimals={false} />
+                <Tooltip contentStyle={chartTheme.tooltipStyle} itemSorter={asDrawn} />
+                <Legend {...chartLegend} />
                 {instrument.dimensions.map((d, i) => (
                   <Line
                     key={d.id}
@@ -194,10 +206,10 @@ export function AssessmentTrend({
                     dataKey={d.id}
                     name={d.label}
                     stroke={lineLook(i).color}
-                    strokeWidth={2}
+                    strokeWidth={lineWidth(points, ids, i)}
                     strokeDasharray={lineLook(i).dash}
-                    legendType={lineLook(i).dash ? "plainline" : "line"}
-                    dot={{ r: 3, fill: lineLook(i).color, strokeDasharray: "" }}
+                    legendType="plainline"
+                    dot={dotMark(lineLook(i).color)}
                     connectNulls={false}
                     isAnimationActive={false}
                   />

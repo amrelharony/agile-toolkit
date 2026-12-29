@@ -7,22 +7,80 @@
  * controls.
  */
 
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Trash2, Siren, Clock, CheckCircle2 } from "lucide-react";
+import { Plus, Trash2, Siren, CheckCircle2 } from "lucide-react";
 import { CopyButton } from "@/components/ui/copy-button";
+import { InkArt } from "@/components/ink/ink-art";
+import { PersonBadge } from "@/components/ink/person-badge";
 import type { Incident, IncidentStatus, Severity } from "../types";
 import { SEVERITY_BADGE_CLASS, SEVERITY_LABEL, STATUS_BADGE_CLASS } from "../constants";
-import { formatDuration, nextUpdateLine, toLocalInput } from "../helpers";
+import { formatDuration, nextUpdateLine, statusOfEntry, toLocalInput } from "../helpers";
 import { recoveredAt, startError } from "@/lib/incidents/recovery";
+import { cn } from "@/lib/utils";
+import { EnvelopeFront, PaperStop, RoleHead, STATUS_ART, StatusTrail } from "./incident-art";
+import { IncidentWatch } from "./incident-watch";
 import { SeveritySelect } from "./severity-select";
 import { focusPastDisabled } from "@/lib/utils/focus-soon";
 import { useRequiredBoxes } from "@/hooks/use-required-boxes";
+
+/** Nobody wrote for longer than this: the thread between two updates is dashed. */
+const LONG_GAP_MS = 30 * 60_000;
+
+/**
+ * The updates on one thread, a knot for each: who wrote it, or what it changed.
+ * On its own, so the card's running clock doesn't draw them all again each second.
+ */
+const UpdateThread = memo(function UpdateThread({ timeline }: { timeline: Incident["timeline"] }) {
+  return (
+    <ul className="mb-3 max-h-72 overflow-y-auto pr-2">
+      {timeline.map((e, i) => {
+        const next = timeline[i + 1];
+        const gap = next ? Date.parse(next.ts) - Date.parse(e.ts) : 0;
+        const status = statusOfEntry(e.text);
+        return (
+          <li
+            key={e.id}
+            className={cn("relative pl-10 text-xs", next && (gap > LONG_GAP_MS ? "pb-6" : "pb-2"))}
+          >
+            <span
+              className="absolute left-0 top-0 inline-flex h-7 w-7 items-center justify-center"
+              aria-hidden="true"
+            >
+              {status ? (
+                <>
+                  <InkArt drawing={STATUS_ART[status]} still className="h-7 w-7" />
+                  <PaperStop />
+                </>
+              ) : (
+                <PersonBadge name={e.author} className="h-7 w-7" />
+              )}
+            </span>
+            {next && (
+              <span
+                className={cn(
+                  "absolute bottom-0 left-[13px] top-7 border-l-2 border-sub",
+                  gap > LONG_GAP_MS && "border-dashed"
+                )}
+                aria-hidden="true"
+              />
+            )}
+            <div className="min-h-7 pt-1.5">
+              <span className="font-data text-sub mr-2">{new Date(e.ts).toLocaleTimeString()}</span>
+              <span className="text-accent mr-2">{e.author}:</span>
+              <span className="text-text whitespace-pre-wrap break-words">{e.text}</span>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+});
 
 export function ActiveIncidentCard({
   incident,
@@ -64,7 +122,8 @@ export function ActiveIncidentCard({
 
   // The clock stops when users are well again.
   const over = recoveredAt(incident);
-  const elapsedMs = (over ? Date.parse(over) : now) - Date.parse(incident.openedAt);
+  const openedMs = Date.parse(incident.openedAt);
+  const elapsedMs = (over ? Date.parse(over) : now) - openedMs;
 
   // Typed here, saved on leaving the field; null shows the saved start.
   const [startDraft, setStartDraft] = useState<string | null>(null);
@@ -122,23 +181,34 @@ export function ActiveIncidentCard({
           </Badge>
         </span>
       }
-      actions={
-        <div className="flex items-center gap-2">
-          <span className="font-data text-sm text-accent">
-            <Clock className="w-3.5 h-3.5 inline mr-1" aria-hidden="true" />
-            <span className="sr-only">{over ? "Recovered after: " : "Elapsed time: "}</span>
-            {formatDuration(elapsedMs)}
-          </span>
-        </div>
-      }
     >
-      <div className="space-y-4">
+      <div className="@container space-y-4">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="flex items-center gap-3">
+            <IncidentWatch
+              elapsedMs={elapsedMs}
+              updates={incident.timeline.map((e) => Date.parse(e.ts) - openedMs)}
+              over={over !== null}
+            />
+            <span
+              className={cn(
+                "whitespace-nowrap font-data text-[1.75rem] leading-none",
+                over ? "text-success" : "text-text"
+              )}
+            >
+              <span className="sr-only">{over ? "Recovered after: " : "Elapsed time: "}</span>
+              {formatDuration(elapsedMs)}
+            </span>
+          </div>
+          <StatusTrail incident={incident} now={now} className="min-w-0 max-w-xl flex-1 basis-64" />
+        </div>
         {incident.description && (
           <p className="text-xs text-sub whitespace-pre-wrap break-words">{incident.description}</p>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div>
+        {/* By the card's own width: the heads need room beside the names. */}
+        <div className="grid grid-cols-1 gap-3 @md:grid-cols-2 @3xl:grid-cols-4">
+          <div className="print:break-inside-avoid">
             <Label htmlFor={`ic-${incident.id}-severity`} className="text-xs text-sub">
               Severity
             </Label>
@@ -148,31 +218,37 @@ export function ActiveIncidentCard({
               onChange={(severity) => onSetSeverity(incident.id, severity)}
             />
           </div>
-          <div>
+          <div className="print:break-inside-avoid">
             <Label htmlFor={`ic-${incident.id}-commander`} className="text-xs text-sub">
               Commander
             </Label>
-            <Input
-              id={`ic-${incident.id}-commander`}
-              value={roleDraft.commander ?? incident.commander ?? ""}
-              onChange={(e) => setRoleDraft((d) => ({ ...d, commander: e.target.value }))}
-              onBlur={() => saveRole("commander")}
-              placeholder="Assign commander…"
-              className="bg-surface border-border"
-            />
+            <div className="flex items-center gap-2">
+              <RoleHead role="commander" name={incident.commander} />
+              <Input
+                id={`ic-${incident.id}-commander`}
+                value={roleDraft.commander ?? incident.commander ?? ""}
+                onChange={(e) => setRoleDraft((d) => ({ ...d, commander: e.target.value }))}
+                onBlur={() => saveRole("commander")}
+                placeholder="Assign commander…"
+                className="min-w-0 flex-1 bg-surface border-border"
+              />
+            </div>
           </div>
-          <div>
+          <div className="print:break-inside-avoid">
             <Label htmlFor={`ic-${incident.id}-scribe`} className="text-xs text-sub">
               Scribe
             </Label>
-            <Input
-              id={`ic-${incident.id}-scribe`}
-              value={roleDraft.scribe ?? incident.scribe ?? ""}
-              onChange={(e) => setRoleDraft((d) => ({ ...d, scribe: e.target.value }))}
-              onBlur={() => saveRole("scribe")}
-              placeholder="Assign scribe…"
-              className="bg-surface border-border"
-            />
+            <div className="flex items-center gap-2">
+              <RoleHead role="scribe" name={incident.scribe} />
+              <Input
+                id={`ic-${incident.id}-scribe`}
+                value={roleDraft.scribe ?? incident.scribe ?? ""}
+                onChange={(e) => setRoleDraft((d) => ({ ...d, scribe: e.target.value }))}
+                onBlur={() => saveRole("scribe")}
+                placeholder="Assign scribe…"
+                className="min-w-0 flex-1 bg-surface border-border"
+              />
+            </div>
           </div>
           <Field label="Started" error={badStart ?? undefined}>
             {(props) => (
@@ -189,8 +265,8 @@ export function ActiveIncidentCard({
           </Field>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div className="rounded-md border border-border bg-bg p-3">
+        <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2 @lg:items-start">
+          <div className="ink-balloon" data-tail="left">
             <div className="flex items-center justify-between mb-1">
               <span className="text-xs uppercase tracking-wider text-sub">Slack template</span>
               <CopyButton
@@ -207,7 +283,7 @@ export function ActiveIncidentCard({
               {slackTemplate}
             </pre>
           </div>
-          <div className="rounded-md border border-border bg-bg p-3">
+          <div className="ink-box relative overflow-hidden p-3 pb-10">
             <div className="flex items-center justify-between mb-1">
               <span className="text-xs uppercase tracking-wider text-sub">Email template</span>
               <CopyButton
@@ -223,6 +299,7 @@ export function ActiveIncidentCard({
             <pre className="text-xs text-text whitespace-pre-wrap break-words font-data">
               {emailTemplate}
             </pre>
+            <EnvelopeFront />
           </div>
         </div>
 
@@ -237,19 +314,7 @@ export function ActiveIncidentCard({
               No entries yet. Log status updates as the incident unfolds.
             </p>
           )}
-          {incident.timeline.length > 0 && (
-            <ul className="space-y-1.5 mb-3 max-h-48 overflow-y-auto pr-2">
-              {incident.timeline.map((e) => (
-                <li key={e.id} className="text-xs border-l-2 border-accent/40 pl-2">
-                  <span className="font-data text-sub mr-2">
-                    {new Date(e.ts).toLocaleTimeString()}
-                  </span>
-                  <span className="text-accent mr-2">{e.author}:</span>
-                  <span className="text-text whitespace-pre-wrap break-words">{e.text}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          {incident.timeline.length > 0 && <UpdateThread timeline={incident.timeline} />}
           <div ref={entryRef} className="flex flex-col sm:flex-row gap-2">
             <Input
               value={author}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useMemo, useRef, useState } from "react";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -18,15 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, focusFirstOption, type ToggleOption } from "@/components/ui/toggle-group";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { Badge } from "@/components/ui/badge";
-import {
-  Plus,
-  Trash2,
-  BookOpen,
-  AlertTriangle,
-  ArrowDownAZ,
-  ArrowUpDown,
-  ShieldCheck,
-} from "lucide-react";
+import { Plus, Trash2, BookOpen, ArrowDownAZ, ArrowUpDown } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Runbook, ScoreValue, RunbookScorer } from "@/lib/stores/workspace-types";
@@ -36,11 +29,13 @@ import { generateRunbookScorerPrompts } from "@/lib/ai-prompts/runbook-scorer";
 import { plural } from "@/lib/charts/chart-text";
 import { daysSince, freshnessAfter, withFreshness } from "@/lib/runbooks/freshness";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { BELL_IN_WEB, FRESH_ART, RUNBOOK } from "@/lib/ink/drawings/options/runbook-scorer";
 import { AMR_OPEN_BOOK } from "@/lib/mascot/pictures/open-book";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useToday } from "@/hooks/use-today";
 import { useTypedDraft } from "@/hooks/use-typed-draft";
+import { HygieneGauge, ScoreKey, ScoreTrack, completeArt, freshArt, testedArt } from "./score-art";
 
 interface RunbookState {
   runbooks: Runbook[];
@@ -349,10 +344,10 @@ export function RunbookScorerClient() {
         />
       </ActionRow>
 
-      <KpiGrid cols={4} gap="lg">
+      <KpiGrid cols={[2, 2, 2, 4]} gap="lg">
         <StatCard
           variant="compact"
-          icon={BookOpen}
+          art={RUNBOOK}
           label="Runbooks"
           value={totalRunbooks}
           hint={
@@ -363,15 +358,23 @@ export function RunbookScorerClient() {
         />
         <StatCard
           variant="compact"
-          icon={ShieldCheck}
           label="Avg hygiene"
-          value={avgHygiene === null ? "—" : avgHygiene.toFixed(2)}
+          value={
+            <span className="flex items-end justify-between gap-1">
+              {avgHygiene === null ? "—" : avgHygiene.toFixed(2)}
+              {/* Four tiles to a row from sm on: the dial grows with the tile. */}
+              <HygieneGauge
+                value={avgHygiene}
+                className="-mt-5 h-8 sm:h-6 md:h-8 xl:h-12 print:!h-8"
+              />
+            </span>
+          }
           hint={totalRunbooks === 0 ? "of 5" : `of 5 · ${scoredCount} of ${totalRunbooks} scored`}
           tone={avgHygiene === null ? "default" : hygieneTone(avgHygiene)}
         />
         <StatCard
           variant="compact"
-          icon={AlertTriangle}
+          art={FRESH_ART[2]}
           label="Stale (freshness <3)"
           value={staleCount}
           hint={staleHint || undefined}
@@ -379,7 +382,7 @@ export function RunbookScorerClient() {
         />
         <StatCard
           variant="compact"
-          icon={AlertTriangle}
+          art={BELL_IN_WEB}
           label="Untested"
           value={untestedCount}
           hint={testedUnanswered > 0 ? `${testedUnanswered} not answered` : undefined}
@@ -458,7 +461,8 @@ export function RunbookScorerClient() {
         <SectionCard title="Runbooks" icon={BookOpen} titleSize="lg" className="mb-6">
           {/* relative keeps the hidden Actions label in the scroll area, not widening a phone's page. */}
           <div className="relative overflow-x-auto -mx-4 px-4">
-            <table className="w-full text-xs min-w-full md:min-w-[760px]">
+            {/* On paper it opens out: closer, or it runs past its card. */}
+            <table className="w-full text-xs min-w-full md:min-w-[760px] print:!min-w-0 print:[&_:is(td,th)]:pr-1.5">
               <thead>
                 <tr className="text-left text-sub border-b border-border">
                   <th className="py-2 pr-3" aria-sort={ariaSort("name")}>
@@ -508,7 +512,7 @@ export function RunbookScorerClient() {
                       />
                     </button>
                   </th>
-                  <th className="py-2 pr-3 w-10">
+                  <th className="py-2 pr-3 w-10 print:hidden">
                     <span className="sr-only">Actions</span>
                   </th>
                 </tr>
@@ -531,6 +535,7 @@ export function RunbookScorerClient() {
 
       {state.runbooks.length > 0 && (
         <SectionCard title="Per-runbook detail" titleSize="lg">
+          <ScoreKey />
           <div className="space-y-3">
             {sorted.map(({ runbook: r, hygiene }) => (
               <RunbookEditor
@@ -572,13 +577,29 @@ function RunbookRow({
 
   return (
     <tr className="border-b border-border">
-      <td className="min-w-40 py-2 pr-3 text-text [overflow-wrap:anywhere]">{runbook.name}</td>
-      <td className="min-w-28 py-2 pr-3 text-sub [overflow-wrap:anywhere]">
+      <td className="min-w-40 py-2 pr-3 text-text [overflow-wrap:anywhere] print:min-w-24">
+        {runbook.name}
+      </td>
+      <td className="min-w-28 py-2 pr-3 text-sub [overflow-wrap:anywhere] print:min-w-16">
         {runbook.owner ?? "—"}
       </td>
-      <td className="py-2 pr-3 font-data">{runbook.freshness ?? "—"}</td>
-      <td className="py-2 pr-3 font-data">{runbook.completeness ?? "—"}</td>
-      <td className="py-2 pr-3">
+      <td className="py-2 pr-3 font-data">
+        <span className="flex items-center gap-2">
+          {runbook.freshness ?? "—"}
+          {/* Amber where the Stale tile counts it. */}
+          <ScoreTrack
+            value={runbook.freshness}
+            fill={(runbook.freshness ?? 5) < 3 ? "bg-warning" : "bg-accent"}
+          />
+        </span>
+      </td>
+      <td className="py-2 pr-3 font-data">
+        <span className="flex items-center gap-2">
+          {runbook.completeness ?? "—"}
+          <ScoreTrack value={runbook.completeness} fill="bg-accent" />
+        </span>
+      </td>
+      <td className="min-w-28 py-2 pr-3 print:min-w-24">
         {/* Yes / No, with neither picked until it's answered. */}
         <ToggleGroup
           label={`Tested recently for ${runbook.name}`}
@@ -588,7 +609,7 @@ function RunbookRow({
           onValueChange={(v) => onUpdate({ testedRecently: v === "yes" })}
         />
       </td>
-      <td className="py-2 pr-3 text-sub">
+      <td className="whitespace-nowrap py-2 pr-3 text-sub">
         {runbook.lastReviewedAt ? (
           <span className="font-data">{runbook.lastReviewedAt}</span>
         ) : (
@@ -596,11 +617,11 @@ function RunbookRow({
         )}
       </td>
       <td className="py-2 pr-3">
-        <Badge variant="outline" className={`${badgeClass} font-data`}>
+        <Badge variant="outline" className={`${badgeClass} whitespace-nowrap font-data`}>
           {hygiene === null ? "Not scored" : hygiene.toFixed(2)}
         </Badge>
       </td>
-      <td className="py-2 pr-3 text-right">
+      <td className="py-2 pr-3 text-right print:hidden">
         <Button
           variant="ghost"
           size="sm"
@@ -646,132 +667,145 @@ function RunbookEditor({
           <div className="text-sm font-semibold text-text">{runbook.name}</div>
           {runbook.owner && <div className="text-xs text-sub">{runbook.owner}</div>}
         </div>
-        <Badge
-          variant="outline"
-          className={`font-data ${
-            hygiene === null
-              ? "text-sub border-border"
-              : hygiene >= 4
-                ? "bg-success/10 text-success border-success/30"
-                : hygiene >= 3
-                  ? "bg-accent/10 text-accent border-accent/30"
-                  : hygiene >= 2
-                    ? "bg-warning/10 text-warning border-warning/30"
-                    : "bg-danger/15 text-danger border-danger/40"
-          }`}
-        >
-          {hygiene === null
-            ? `Hygiene not scored (${answered} of 3 answered)`
-            : `Hygiene ${hygiene.toFixed(2)}`}
-        </Badge>
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="space-y-3">
-          {/* Each answer is unpicked until given; nothing is pre-scored, and
-              Clear takes an answer back to not scored. */}
-          <ScalePicker
-            label="Freshness"
-            groupLabel={`Freshness for ${runbook.name}`}
-            steps={SCORE_STEPS}
-            value={runbook.freshness ?? null}
-            onValueChange={(v) => onUpdate({ freshness: clampScore(v), freshnessSetAt: today })}
-            onClear={() => onUpdate({ freshness: undefined, freshnessSetAt: undefined })}
-            clearLabel={`Clear Freshness for ${runbook.name}`}
-            size="sm"
-            hint={
-              setDaysAgo !== null
-                ? `Set by hand ${agoText(setDaysAgo)}, and it ages from that day. A new Last reviewed date replaces it.`
-                : reviewAgeDays === null
-                  ? "Set Last reviewed to get a suggested freshness."
-                  : `Suggested ${freshnessAfter(reviewAgeDays)} from Last reviewed ${agoText(
-                      reviewAgeDays
-                    )}. Pick another level to override.`
-            }
-          />
-          <ScalePicker
-            label="Completeness"
-            groupLabel={`Completeness for ${runbook.name}`}
-            steps={SCORE_STEPS}
-            value={runbook.completeness ?? null}
-            onValueChange={(v) => onUpdate({ completeness: clampScore(v) })}
-            onClear={() => onUpdate({ completeness: undefined })}
-            clearLabel={`Clear Completeness for ${runbook.name}`}
-            size="sm"
-          />
-          <div ref={testedRef} className="flex flex-wrap items-center gap-2">
-            {/* The radio group carries the same name; this is the visible label. */}
-            <span className="text-xs text-sub" aria-hidden="true">
-              Tested recently
-            </span>
-            <ToggleGroup
-              label={`Tested recently for ${runbook.name}`}
-              size="sm"
-              options={TESTED_OPTIONS}
-              value={testedValue(runbook)}
-              onValueChange={(v) => onUpdate({ testedRecently: v === "yes" })}
-            />
-            {runbook.testedRecently !== undefined && (
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdate({ testedRecently: undefined });
-                  focusFirstOption(testedRef.current);
-                }}
-                aria-label={`Clear Tested recently for ${runbook.name}`}
-                className={CLEAR_BUTTON_CLASS}
-              >
-                Clear
-              </button>
-            )}
-          </div>
+        <div className="flex items-center gap-2">
+          <HygieneGauge value={hygiene} className="h-9" />
+          <Badge
+            variant="outline"
+            className={`font-data ${
+              hygiene === null
+                ? "text-sub border-border"
+                : hygiene >= 4
+                  ? "bg-success/10 text-success border-success/30"
+                  : hygiene >= 3
+                    ? "bg-accent/10 text-accent border-accent/30"
+                    : hygiene >= 2
+                      ? "bg-warning/10 text-warning border-warning/30"
+                      : "bg-danger/15 text-danger border-danger/40"
+            }`}
+          >
+            {hygiene === null
+              ? `Hygiene not scored (${answered} of 3 answered)`
+              : `Hygiene ${hygiene.toFixed(2)}`}
+          </Badge>
         </div>
-        <div className="space-y-3">
-          <div>
-            {/* The box carries the same name; this is the visible label. */}
-            <span className="block text-xs text-sub" aria-hidden="true">
-              Last reviewed
-            </span>
-            <DayInput
-              label="Last reviewed"
-              value={runbook.lastReviewedAt ?? ""}
-              max={today}
-              validate={(day) => reviewDayError(day, today)}
-              onCommit={(day) => {
-                // A new review date takes over from a level set by hand;
-                // picking one still overrides afterwards. Without a date the
-                // freshness stays what it is today, not what it once was.
-                const days = daysSince(day, today);
-                onUpdate(
-                  days === null
-                    ? { lastReviewedAt: undefined, freshness: runbook.freshness }
-                    : {
-                        lastReviewedAt: day,
-                        freshness: freshnessAfter(days),
-                        freshnessSetAt: undefined,
-                      }
-                );
-              }}
-              inputClassName="bg-surface border-border font-data"
+      </div>
+      <div className="@container">
+        <div className="grid grid-cols-1 @xl:grid-cols-2 gap-4">
+          <div className="space-y-3">
+            {/* Each answer is unpicked until given; nothing is pre-scored, and
+              Clear takes an answer back to not scored. */}
+            <ScalePicker
+              label="Freshness"
+              art={freshArt(runbook.freshness)}
+              groupLabel={`Freshness for ${runbook.name}`}
+              steps={SCORE_STEPS}
+              value={runbook.freshness ?? null}
+              onValueChange={(v) => onUpdate({ freshness: clampScore(v), freshnessSetAt: today })}
+              onClear={() => onUpdate({ freshness: undefined, freshnessSetAt: undefined })}
+              clearLabel={`Clear Freshness for ${runbook.name}`}
+              size="sm"
+              hint={
+                setDaysAgo !== null
+                  ? `Set by hand ${agoText(setDaysAgo)}, and it ages from that day. A new Last reviewed date replaces it.`
+                  : reviewAgeDays === null
+                    ? "Set Last reviewed to get a suggested freshness."
+                    : `Suggested ${freshnessAfter(reviewAgeDays)} from Last reviewed ${agoText(
+                        reviewAgeDays
+                      )}. Pick another level to override.`
+              }
             />
+            <ScalePicker
+              label="Completeness"
+              art={completeArt(runbook.completeness)}
+              groupLabel={`Completeness for ${runbook.name}`}
+              steps={SCORE_STEPS}
+              value={runbook.completeness ?? null}
+              onValueChange={(v) => onUpdate({ completeness: clampScore(v) })}
+              onClear={() => onUpdate({ completeness: undefined })}
+              clearLabel={`Clear Completeness for ${runbook.name}`}
+              size="sm"
+            />
+            <div ref={testedRef} className="flex flex-wrap items-center gap-2">
+              {/* The radio group carries the same name; this is the visible label. */}
+              <span className="flex items-center gap-2 text-sm text-text" aria-hidden="true">
+                <InkArt
+                  drawing={testedArt(runbook.testedRecently)}
+                  still
+                  rich
+                  className="h-9 w-9"
+                />
+                Tested recently
+              </span>
+              <ToggleGroup
+                label={`Tested recently for ${runbook.name}`}
+                size="sm"
+                options={TESTED_OPTIONS}
+                value={testedValue(runbook)}
+                onValueChange={(v) => onUpdate({ testedRecently: v === "yes" })}
+              />
+              {runbook.testedRecently !== undefined && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdate({ testedRecently: undefined });
+                    focusFirstOption(testedRef.current);
+                  }}
+                  aria-label={`Clear Tested recently for ${runbook.name}`}
+                  className={CLEAR_BUTTON_CLASS}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
           </div>
-          <div>
-            <Label htmlFor={`${uid}-description`} className="text-xs text-sub">
-              Description (optional)
-            </Label>
-            <Textarea
-              id={`${uid}-description`}
-              value={descriptionDraft}
-              onChange={(e) => setDescriptionDraft(e.target.value)}
-              onBlur={() => {
-                const next = descriptionDraft.trim();
-                if (next !== (runbook.description ?? "")) {
-                  onUpdate({ description: next || undefined });
-                }
-              }}
-              placeholder="Notes about scope, owners, last drill…"
-              rows={3}
-              className="bg-surface border-border resize-none text-xs"
-            />
+          <div className="space-y-3">
+            <div>
+              {/* The box carries the same name; this is the visible label. */}
+              <span className="block text-xs text-sub" aria-hidden="true">
+                Last reviewed
+              </span>
+              <DayInput
+                label="Last reviewed"
+                value={runbook.lastReviewedAt ?? ""}
+                max={today}
+                validate={(day) => reviewDayError(day, today)}
+                onCommit={(day) => {
+                  // A new review date takes over from a level set by hand;
+                  // picking one still overrides afterwards. Without a date the
+                  // freshness stays what it is today, not what it once was.
+                  const days = daysSince(day, today);
+                  onUpdate(
+                    days === null
+                      ? { lastReviewedAt: undefined, freshness: runbook.freshness }
+                      : {
+                          lastReviewedAt: day,
+                          freshness: freshnessAfter(days),
+                          freshnessSetAt: undefined,
+                        }
+                  );
+                }}
+                inputClassName="bg-surface border-border font-data"
+              />
+            </div>
+            <div>
+              <Label htmlFor={`${uid}-description`} className="text-xs text-sub">
+                Description (optional)
+              </Label>
+              <Textarea
+                id={`${uid}-description`}
+                value={descriptionDraft}
+                onChange={(e) => setDescriptionDraft(e.target.value)}
+                onBlur={() => {
+                  const next = descriptionDraft.trim();
+                  if (next !== (runbook.description ?? "")) {
+                    onUpdate({ description: next || undefined });
+                  }
+                }}
+                placeholder="Notes about scope, owners, last drill…"
+                rows={3}
+                className="bg-surface border-border resize-none text-xs"
+              />
+            </div>
           </div>
         </div>
       </div>

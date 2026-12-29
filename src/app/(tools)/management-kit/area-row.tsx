@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * One decision area on a delegation board. On a phone it is a row that
- * wraps: its text, the level chip ("5 Advise") and a seven-dot meter (an
- * image named "Level 5 of 7"); from md the meter's dots line up under the
- * board's 1–7 header. Under it: the last round (how many answered, the
+ * One decision area on a delegation board: its text, the level chip ("5
+ * Advise") and the seven levels as a rail (an image named "Level 5 of 7",
+ * level-track.tsx), which lines up under the board's header. In a narrow
+ * list the rail lies under the text; in a wide one it stands beside it. Then: the last
+ * round (how many answered, the
  * spread, "Talk about this first" when the picks span three levels or
  * more and no level was agreed since), when it was agreed and the
  * check-again day (marked due once passed), and whether it went to the
@@ -26,6 +27,7 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { LEVEL_ART } from "@/lib/ink/drawings/options/management-kit";
 import { DELEGATION_LEVELS, levelDef, levelStepName } from "@/lib/management-kit/decks";
 import {
   areaEditOf,
@@ -53,8 +55,10 @@ import {
 import { cn } from "@/lib/utils";
 import { cutText } from "@/lib/utils/cut-text";
 import { RULE_TEXT_MAX } from "@/lib/working-agreement/model";
+import { LevelRail } from "./level-track";
 import { AGREEMENT_RULE_LABEL, liveSentTo } from "./send-links";
 
+export { LevelHeader } from "./level-track";
 export { AGREEMENT_RULE_LABEL, liveSentTo } from "./send-links";
 
 const KIT_TOOL = "management-kit";
@@ -63,45 +67,27 @@ const KIT_TOOL = "management-kit";
  * The seven levels as the level picker's steps: "5 Advise" ("5" when the
  * method's word isn't shown), with the meaning as each one's description.
  */
-export const LEVEL_STEPS: readonly ScaleStep[] = DELEGATION_LEVELS.map((l) => {
+export const LEVEL_STEPS: readonly ScaleStep[] = DELEGATION_LEVELS.map((l, i) => {
   const name = levelStepName(l);
-  return { value: l.value, ...(name ? { name } : {}), meaning: l.meaning };
+  return { value: l.value, ...(name ? { name } : {}), meaning: l.meaning, art: LEVEL_ART[i] };
 });
 
-/** The levels' numbers over the meters' dots, from md (where the dots line up in columns). */
-export function LevelHeader() {
-  return (
-    <div aria-hidden="true" className="hidden items-center gap-2 px-3 text-xs text-sub md:flex">
-      <span className="flex-1">Level</span>
-      <span className="grid w-[17.5rem] grid-cols-7 text-center">
-        {DELEGATION_LEVELS.map((l) => (
-          <span key={l.value} title={l.label}>
-            {l.value}
-          </span>
-        ))}
-      </span>
-    </div>
-  );
-}
-
-/** Seven dots, the agreed level's filled: an image named "Level 5 of 7". */
-export function LevelMeter({ level }: { level: DelegationLevel | undefined }) {
+/** The area's rail with its level and last picks: an image named "Level 5 of 7". */
+export function LevelMeter({
+  level,
+  counts,
+}: {
+  level: DelegationLevel | undefined;
+  /** How many picked each level in the last round. */
+  counts?: readonly number[];
+}) {
   return (
     <span
       role="img"
       aria-label={level ? `Level ${level} of 7` : "No level agreed yet"}
-      className="inline-flex shrink-0 items-center gap-1 md:grid md:w-[17.5rem] md:grid-cols-7 md:gap-0"
+      className="relative isolate block w-full shrink-0 @[40rem]:absolute @[40rem]:right-0 @[40rem]:top-0 @[40rem]:w-auto"
     >
-      {DELEGATION_LEVELS.map((l) => (
-        <span key={l.value} className="flex justify-center">
-          <span
-            className={cn(
-              "block h-2.5 w-2.5 rounded-full border",
-              l.value === level ? "border-accent bg-accent" : "border-border bg-transparent"
-            )}
-          />
-        </span>
-      ))}
+      <LevelRail level={level} counts={counts} />
     </span>
   );
 }
@@ -147,8 +133,8 @@ export function AreaRow({
   ].filter(Boolean);
   return (
     <li className="min-w-0 space-y-2 rounded-md border border-border bg-surface p-3">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <div className="flex min-w-0 flex-1 basis-48 flex-wrap items-center gap-x-2 gap-y-1">
+      <div className="relative min-w-0 space-y-2 @[40rem]:min-h-[4.75rem] @[40rem]:pr-[22rem]">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <p className="min-w-0 break-words text-sm font-medium text-text">{a.text}</p>
           <span
             className={cn(
@@ -162,57 +148,59 @@ export function AreaRow({
             <p className="w-full min-w-0 break-words text-xs text-sub">{a.situation}</p>
           )}
         </div>
-        <LevelMeter level={a.level} />
-      </div>
-      {round && (
-        <p className="text-xs text-sub">
-          Last round: {round.responses} answered
-          {spread ? `, picks from ${spread.low} to ${spread.high} (${roundPicksText(round)})` : ""}
-          {stillToTalk(a) && (
-            <span className="ml-1 font-semibold text-text">Talk about this first.</span>
-          )}
-        </p>
-      )}
-      {earlier && (
-        <p className="text-xs text-sub">
-          Round before, {dayLabel(earlier.at)}: {earlier.responses} answered
-          {earlierSpread
-            ? `, picks from ${earlierSpread.low} to ${earlierSpread.high} (${roundPicksText(earlier)})`
-            : ""}
-        </p>
-      )}
-      {meta.length > 0 && (
-        <p className={cn("text-xs", overdue ? "text-warning" : "text-sub")}>
-          {sent && <Check className="mr-1 inline h-3 w-3 text-success" aria-hidden="true" />}
-          {meta.join(" · ")}
-        </p>
-      )}
-      {a.note && <p className="break-words text-xs text-sub">{a.note}</p>}
-      <div className="flex flex-wrap items-center gap-1">
-        <Button
-          type="button"
-          size="sm"
-          variant={open ? "toolkit" : "outline"}
-          aria-expanded={open}
-          aria-controls={open ? panelId : undefined}
-          aria-label={`${a.level ? "Change the level" : "Agree a level"}: ${a.text}`}
-          data-area-level={a.id}
-          onClick={handlers.onToggleLevel}
-        >
-          {a.level ? "Change the level" : "Agree a level"}
-        </Button>
-        <IconButton
-          label={`Edit area: ${a.text}`}
-          icon={<Pencil className="h-4 w-4" />}
-          data-area-edit={a.id}
-          onClick={handlers.onEdit}
-        />
-        <IconButton
-          label={`Delete area: ${a.text}`}
-          icon={<Trash2 className="h-4 w-4" />}
-          variant="danger-ghost"
-          onClick={handlers.onDelete}
-        />
+        <LevelMeter level={a.level} counts={round?.counts} />
+        {round && (
+          <p className="text-xs text-sub">
+            Last round: {round.responses} answered
+            {spread
+              ? `, picks from ${spread.low} to ${spread.high} (${roundPicksText(round)})`
+              : ""}
+            {stillToTalk(a) && (
+              <span className="ml-1 font-semibold text-text">Talk about this first.</span>
+            )}
+          </p>
+        )}
+        {earlier && (
+          <p className="text-xs text-sub">
+            Round before, {dayLabel(earlier.at)}: {earlier.responses} answered
+            {earlierSpread
+              ? `, picks from ${earlierSpread.low} to ${earlierSpread.high} (${roundPicksText(earlier)})`
+              : ""}
+          </p>
+        )}
+        {meta.length > 0 && (
+          <p className={cn("text-xs", overdue ? "text-warning" : "text-sub")}>
+            {sent && <Check className="mr-1 inline h-3 w-3 text-success" aria-hidden="true" />}
+            {meta.join(" · ")}
+          </p>
+        )}
+        {a.note && <p className="break-words text-xs text-sub">{a.note}</p>}
+        <div className="flex flex-wrap items-center gap-1">
+          <Button
+            type="button"
+            size="sm"
+            variant={open ? "toolkit" : "outline"}
+            aria-expanded={open}
+            aria-controls={open ? panelId : undefined}
+            aria-label={`${a.level ? "Change the level" : "Agree a level"}: ${a.text}`}
+            data-area-level={a.id}
+            onClick={handlers.onToggleLevel}
+          >
+            {a.level ? "Change the level" : "Agree a level"}
+          </Button>
+          <IconButton
+            label={`Edit area: ${a.text}`}
+            icon={<Pencil className="h-4 w-4" />}
+            data-area-edit={a.id}
+            onClick={handlers.onEdit}
+          />
+          <IconButton
+            label={`Delete area: ${a.text}`}
+            icon={<Trash2 className="h-4 w-4" />}
+            variant="danger-ghost"
+            onClick={handlers.onDelete}
+          />
+        </div>
       </div>
       {open && <LevelPanel id={panelId} board={board} area={a} today={today} handlers={handlers} />}
     </li>
@@ -255,7 +243,7 @@ function LevelPanel({
           a.level ? levelDef(a.level).meaning : "Pick the level the team agreed after the talk."
         }
         size="sm"
-        optionsClassName="grid grid-cols-4 sm:inline-flex"
+        optionsClassName="grid grid-cols-4 @lg:grid-cols-7 [&>button]:min-w-0 [&>button]:px-1"
       />
       <div className="min-w-0 space-y-1.5">
         <p aria-hidden="true" className="text-sm text-text">

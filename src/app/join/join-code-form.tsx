@@ -16,14 +16,18 @@
  * Nothing connects here: the room's own page asks for a name and consent.
  */
 
-import { useRef, useState, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, LogIn } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import { AmrStill } from "@/components/shared/amr-still";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import pokerArt from "@/lib/ink/drawings/tools/planning-poker";
+import retroArt from "@/lib/ink/drawings/tools/retro";
+import type { InkDrawing } from "@/lib/ink/types";
 import { AMR_JOIN_ON_YOUR_PHONE } from "@/lib/mascot/pictures/join-on-your-phone";
 import { AMR_WRONG_FIT } from "@/lib/mascot/pictures/wrong-fit";
 import {
@@ -40,10 +44,31 @@ import {
 } from "@/lib/realtime/visitor-code";
 
 /** The rooms a typed code can open, with what the host's screen calls them. */
-export const TYPED_CODE_ROOMS: readonly { tool: VisitorTool; name: string }[] = [
-  { tool: "planning-poker", name: "Planning Poker" },
-  { tool: "retro", name: "Retro" },
+export const TYPED_CODE_ROOMS: readonly {
+  tool: VisitorTool;
+  name: string;
+  /** What the host's screen shows at the top. */
+  art: InkDrawing;
+}[] = [
+  { tool: "planning-poker", name: "Planning Poker", art: pokerArt },
+  { tool: "retro", name: "Retro", art: retroArt },
 ];
+
+/** A code as its groups on slips of paper, the way a host reads it out. It stays one string. */
+function CodeSlips({ code }: { code: string }) {
+  return (
+    <span className="whitespace-nowrap font-data tracking-wider">
+      {groupRoomCode(code)
+        .split("-")
+        .map((group, i) => (
+          <Fragment key={i}>
+            {i > 0 && "-"}
+            <span className="ink-note inline-block px-1.5 py-0.5">{group}</span>
+          </Fragment>
+        ))}
+    </span>
+  );
+}
 
 export interface JoinCodeFormProps {
   /** From `/join?code=…`: filled in, not submitted. */
@@ -110,19 +135,19 @@ export function JoinCodeForm({ initialCode = "", children }: JoinCodeFormProps) 
             tabIndex={-1}
             className="text-base font-semibold text-text outline-none"
           >
-            Which room is <span className="font-data tracking-wider">{groupRoomCode(which)}</span>?
+            Which room is <CodeSlips code={which} />?
           </h2>
           <p className="text-sm text-sub">The host&apos;s screen says which tool is running.</p>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-3">
             {TYPED_CODE_ROOMS.map((r) => (
               <Button
                 key={r.tool}
                 type="button"
-                variant="toolkit"
-                className="gap-1.5"
+                variant="outline"
+                className="ink-host h-auto flex-col gap-2 whitespace-normal bg-card px-3 py-4 text-base md-fine:h-auto"
                 onClick={() => go(r.tool, which, null)}
               >
-                <LogIn className="h-4 w-4" aria-hidden="true" />
+                <InkArt drawing={r.art} rich boil className="!h-20 !w-20" />
                 {r.name}
               </Button>
             ))}

@@ -19,9 +19,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { GitBranch, ListTree, Plus, RefreshCcwDot, Search, Trash2 } from "lucide-react";
+import { Plus, Search, Trash2 } from "lucide-react";
 import { nanoid } from "nanoid";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { ChoicePicture } from "@/components/ink/choice-picture";
+import { InkArt } from "@/components/ink/ink-art";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -87,9 +89,11 @@ import { buildExample } from "./example";
 import { FiveWhys } from "./five-whys";
 import { Fishbone } from "./fishbone";
 import { rootCauseToMarkdown } from "./markdown";
+import { METHOD_ART } from "./method-art";
 import { NewAnalysisForm, type NewAnalysisValues } from "./new-analysis-form";
 import { Outcome, type PostMortemOption } from "./outcome";
 import { Pareto } from "./pareto";
+import { ListBeside } from "@/components/shared/list-beside";
 
 // The loop view loads when it's opened, not with the page.
 const CausalLoop = dynamic(
@@ -99,13 +103,6 @@ const CausalLoop = dynamic(
     loading: () => <p className="text-xs text-sub">Loading the causal loop…</p>,
   }
 );
-
-/** The three views, each with its icon. */
-const METHOD_ICON: Record<RootCauseMethod, typeof ListTree> = {
-  "five-whys": ListTree,
-  fishbone: GitBranch,
-  "causal-loop": RefreshCcwDot,
-};
 
 /** What to do first in a new analysis, announced when it starts. */
 const METHOD_FIRST_STEP: Record<RootCauseMethod, string> = {
@@ -422,28 +419,33 @@ function AnalysisView({
         </p>
       </div>
 
-      <div role="group" aria-label="Method" className="flex flex-wrap gap-2">
-        {(["five-whys", "fishbone", "causal-loop"] as const).map((m) => {
-          const Icon = METHOD_ICON[m];
-          return (
-            <Button
+      {/* By its own width: with the menu open the card is narrow in a wide window. */}
+      <div className="@container">
+        <div role="group" aria-label="Method" className="grid grid-cols-3 gap-2">
+          {(["five-whys", "fishbone", "causal-loop"] as const).map((m) => (
+            <button
               key={m}
               type="button"
-              size="sm"
-              variant={view === m ? "default" : "outline"}
               aria-pressed={view === m}
               onClick={() => setView(m)}
-              className="gap-1.5"
+              className={cn(
+                "flex min-w-0 flex-col items-center gap-x-3 gap-y-1 rounded-md border px-1 py-2 text-center text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent @lg:flex-row @lg:px-3 @lg:text-left",
+                view === m
+                  ? "border-accent bg-accent/15 text-text"
+                  : "border-border bg-card text-sub hover:border-accent/40 hover:text-text"
+              )}
             >
-              <Icon className="h-4 w-4" aria-hidden="true" />
-              {ROOT_CAUSE_METHOD_LABEL[m]}
-              <span className="font-mono text-xs opacity-80">
-                {counts[m]}
-                {m === "causal-loop" && <span className="sr-only"> loops</span>}
+              <ChoicePicture drawing={METHOD_ART[m]} chosen={view === m} />
+              <span className="min-w-0">
+                {ROOT_CAUSE_METHOD_LABEL[m]}{" "}
+                <span className="font-data text-xs">
+                  {counts[m]}
+                  {m === "causal-loop" && <span className="sr-only"> loops</span>}
+                </span>
               </span>
-            </Button>
-          );
-        })}
+            </button>
+          ))}
+        </div>
       </div>
 
       {view === "causal-loop" ? (
@@ -683,7 +685,7 @@ export function RootCauseClient() {
           ) : (
             <>
               <p className="text-sm font-medium text-text">{verdict}</p>
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+              <ListBeside>
                 <nav aria-label="Analyses" className="space-y-2">
                   <ul className="space-y-1.5">
                     {analyses.map((a) => {
@@ -695,18 +697,25 @@ export function RootCauseClient() {
                             aria-current={current ? "true" : undefined}
                             onClick={() => select(a.id)}
                             className={cn(
-                              "w-full rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                              "flex w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                               current
                                 ? "border-accent bg-accent/10"
                                 : "border-border bg-card hover:border-accent/40"
                             )}
                           >
-                            <span className="block break-words text-sm font-medium text-text">
-                              {a.title}
-                            </span>
-                            <span className="block text-xs text-sub">
-                              {ROOT_CAUSE_METHOD_LABEL[a.method]} ·{" "}
-                              {STAGE_LABEL[analysisStage(a, isLive)]}
+                            <InkArt
+                              drawing={METHOD_ART[a.method]}
+                              still
+                              className="h-8 w-8 shrink-0"
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="block break-words text-sm font-medium text-text">
+                                {a.title}
+                              </span>
+                              <span className="block text-xs text-sub">
+                                {ROOT_CAUSE_METHOD_LABEL[a.method]} ·{" "}
+                                {STAGE_LABEL[analysisStage(a, isLive)]}
+                              </span>
                             </span>
                           </button>
                         </li>
@@ -764,7 +773,7 @@ export function RootCauseClient() {
                     />
                   </SectionCard>
                 )}
-              </div>
+              </ListBeside>
             </>
           )}
 

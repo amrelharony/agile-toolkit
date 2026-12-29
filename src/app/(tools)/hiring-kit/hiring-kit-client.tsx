@@ -455,7 +455,7 @@ export function HiringKitClient() {
 
           <div className="flex flex-wrap items-end gap-2">
             {plans.length > 0 && (
-              <Field label="Plan" className="min-w-0 flex-1 basis-56 sm:max-w-sm">
+              <Field label="Plan" className="min-w-0 flex-1 basis-80 sm:max-w-sm">
                 {(props) => (
                   <select
                     {...props}

@@ -32,6 +32,7 @@ import type { ProductGoal } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { cn } from "@/lib/utils";
 import { CanvasBox, type CanvasHandle } from "./boxes";
+import { CanvasPage } from "./canvas-page";
 import { CheckPanel } from "./check-panel";
 import { DraftPanel } from "./draft-panel";
 
@@ -101,6 +102,21 @@ function runsOf(defs: readonly ProductSectionDef[]) {
   return runs;
 }
 
+/** The boxes that would stand alone in a row of two: each takes the whole row, as a long one does. */
+function wideBoxes(defs: readonly ProductSectionDef[]): Set<string> {
+  const wide = new Set<string>();
+  let waiting: string | null = null;
+  for (const def of defs) {
+    if (def.kind === "long") {
+      wide.add(def.id);
+      if (waiting) wide.add(waiting);
+      waiting = null;
+    } else waiting = waiting ? null : def.id;
+  }
+  if (waiting) wide.add(waiting);
+  return wide;
+}
+
 function Run({
   handle,
   group,
@@ -118,6 +134,7 @@ function Run({
 }) {
   const id = `pc-group-${handle.canvas.id}-${group ?? "main"}`;
   const title = group ? GROUP_TITLE[group] : undefined;
+  const wide = wideBoxes(defs);
   return (
     <section aria-labelledby={title ? id : undefined} className="space-y-3">
       {title && (
@@ -126,15 +143,26 @@ function Run({
         </h3>
       )}
       {before}
-      <div className={cn("grid grid-cols-1 gap-4", !oneColumn && "md:grid-cols-2")}>
-        {defs.map((def) => (
-          <CanvasBox
-            key={`${handle.canvas.id}:${def.id}`}
-            handle={handle}
-            def={def}
-            className={def.kind === "long" && !oneColumn ? "md:col-span-2" : undefined}
-          />
-        ))}
+      {/* Two boxes side by side only where each has room for its buttons. */}
+      <div className="@container">
+        <div className={cn("grid grid-cols-1 gap-4", !oneColumn && "@lg:grid-cols-2")}>
+          {defs.map((def) => (
+            <div
+              key={`${handle.canvas.id}:${def.id}`}
+              className={cn(
+                "@container print:break-inside-avoid",
+                wide.has(def.id) && !oneColumn && "@lg:col-span-2"
+              )}
+            >
+              {/* In a narrow box the picture gives its room to the title. */}
+              <CanvasBox
+                handle={handle}
+                def={def}
+                className="h-full [&_.ink-art]:!h-7 [&_.ink-art]:!w-7 @[15rem]:[&_.ink-art]:!h-11 @[15rem]:[&_.ink-art]:!w-11"
+              />
+            </div>
+          ))}
+        </div>
       </div>
       {after}
     </section>
@@ -280,6 +308,8 @@ export const CanvasView = forwardRef<HTMLSpanElement, CanvasViewProps>(function 
           ) : null}
         </ProductGoalLine>
       </div>
+
+      <CanvasPage canvas={canvas} hypotheses={handle.hypotheses} />
 
       {before}
 

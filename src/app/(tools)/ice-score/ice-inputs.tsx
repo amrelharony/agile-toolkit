@@ -1,15 +1,35 @@
 "use client";
 
 import { ScaleValue } from "@/components/shared/scale-picker";
-import { MethodInputs } from "@/components/prioritization/method-inputs";
+import { MethodInputs, type MethodInputArt } from "@/components/prioritization/method-inputs";
 import {
   validateMethodDraft,
   type MethodInputsSlotProps,
 } from "@/components/prioritization/method-tool";
+import { COMPASS, FEATHER, SPLASH } from "@/lib/ink/drawings/options/ice-score";
 import { ICE, type Values } from "@/lib/prioritization/methods";
+import { toNumber } from "@/lib/prioritization/methods/fields";
 import { ICE_KEYS, ICE_STEPS, type IceKey } from "@/lib/prioritization/methods/ice";
 import type { RankedRow } from "@/lib/prioritization/rank";
+import { cn } from "@/lib/utils";
 import type { Validation } from "@/lib/utils/form";
+
+/**
+ * The ten steps fill up to the one that is picked, as a ruler would. An
+ * off-scale score stands after them and fills none.
+ */
+const FILLED = cn(
+  "[&>:has(~[aria-checked=true]:nth-child(-n+10))]:border-accent/60",
+  "[&>:has(~[aria-checked=true]:nth-child(-n+10))]:bg-accent/15",
+  "[&>:has(~[aria-checked=true]:nth-child(-n+10))]:text-text",
+  "[&>[aria-checked=true]]:border-text"
+);
+
+const ICE_ART: Readonly<Record<IceKey, MethodInputArt>> = {
+  impact: { label: SPLASH, optionsClassName: FILLED },
+  confidence: { label: COMPASS, optionsClassName: FILLED },
+  ease: { label: FEATHER, optionsClassName: FILLED },
+};
 
 /**
  * ICE's inputs in the method-tool shell: the registry's three 1–10 scales
@@ -28,6 +48,7 @@ export function IceInputs({ method, draft, update, errors, custom }: MethodInput
       // Compact options keep all ten on one row from 640 px; touch targets
       // grow on phones, where two rows of five read cleanly.
       size="sm"
+      art={ICE_ART}
       className="xl:grid-cols-3"
     />
   );
@@ -36,22 +57,39 @@ export function IceInputs({ method, draft, update, errors, custom }: MethodInput
 const SHORT: Record<IceKey, string> = { impact: "I", confidence: "C", ease: "E" };
 const NAME: Record<IceKey, string> = { impact: "Impact", confidence: "Confidence", ease: "Ease" };
 
-/** A row's three scores as "I 6 · C 8 · E 9", an off-scale one tagged "custom". */
+/** How much of its ten steps a score fills, in percent. */
+export function iceShare(value: unknown): number {
+  return Math.max(0, Math.min(10, toNumber(value) ?? 0)) * 10;
+}
+
+/**
+ * A row's three scores as "I 6 · C 8 · E 9" under each other, each a tube filled
+ * that far, so the weak one stands out. An off-scale one is tagged "custom".
+ */
 export function IceRowValues({ ranked }: { ranked: RankedRow }) {
   return (
-    <dl className="flex items-center gap-3 font-mono text-xs text-sub">
+    <dl className="grid shrink-0 gap-y-0.5 font-mono text-xs leading-none text-sub">
       {ICE_KEYS.map((key) => (
-        <div key={key} className="flex gap-1">
-          <dt title={NAME[key]}>
+        <div key={key} className="flex items-center gap-2">
+          <dt title={NAME[key]} className="w-2">
             <span aria-hidden="true">{SHORT[key]}</span>
             <span className="sr-only">{NAME[key]}</span>
           </dt>
-          <dd className="text-text">
-            {ranked.values[key] === undefined ? (
-              "—"
-            ) : (
-              <ScaleValue steps={ICE_STEPS[key]} value={ranked.values[key]} />
-            )}
+          <dd className="flex items-center gap-2 text-text">
+            <span className="meter meter-sm w-10 sm:w-24" aria-hidden="true">
+              {/* In pencil: the accent is the score's, beside it. */}
+              <span
+                className="meter-fill bg-sub"
+                style={{ width: `${iceShare(ranked.values[key])}%` }}
+              />
+            </span>
+            <span className="min-w-4">
+              {ranked.values[key] === undefined ? (
+                "—"
+              ) : (
+                <ScaleValue steps={ICE_STEPS[key]} value={ranked.values[key]} />
+              )}
+            </span>
           </dd>
         </div>
       ))}

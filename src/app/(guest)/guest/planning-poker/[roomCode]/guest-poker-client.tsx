@@ -21,6 +21,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, AlertTriangle } from "lucide-react";
+import { GuestIdentity } from "@/app/(guest)/guest/guest-identity";
 import { AmrStill } from "@/components/shared/amr-still";
 import { AMR_WAITING_FOR_HOST } from "@/lib/mascot/pictures/waiting-for-host";
 import { SessionScreen } from "@/app/(tools)/planning-poker/session-screen";
@@ -95,25 +96,7 @@ function GuestPokerInner({ roomCode, role, profile }: Props) {
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             Back
           </Link>
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: profile.color }}
-              aria-hidden="true"
-            />
-            <span className="min-w-0 text-text">{profile.displayName}</span>
-            <span
-              className={`text-xs uppercase font-bold ${
-                role === "editor"
-                  ? "text-warning"
-                  : role === "commenter"
-                    ? "text-success"
-                    : "text-accent"
-              }`}
-            >
-              {role}
-            </span>
-          </div>
+          <GuestIdentity name={profile.displayName} color={profile.color} role={role} />
         </header>
         {hostEnded && (
           <div

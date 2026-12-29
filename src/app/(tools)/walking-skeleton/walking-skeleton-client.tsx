@@ -16,6 +16,7 @@ import {
   Send,
   Trash2,
 } from "lucide-react";
+import { Meter } from "@/components/ink/meter";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -58,6 +59,7 @@ import {
   withSentLinks,
   type SentStep,
 } from "./skeleton";
+import { Lanes, LaneTrack, PATH_TOP, SkeletonFigure } from "./path-art";
 import { StepAddForm, StepRowEditor, type StepValues } from "./step-form";
 import { withExample, withoutExample } from "./example";
 import { toMarkdown } from "./markdown";
@@ -111,8 +113,8 @@ export function WalkingSkeletonClient() {
   let cleared: SkeletonData | null = null;
 
   const done = steps.filter((s) => s.done).length;
-  const pct = steps.length === 0 ? 0 : Math.round((done / steps.length) * 100);
   const coverage = useMemo(() => layerCoverage(steps), [steps]);
+  const walks = steps.length > 0 && done === steps.length && coverage.missing.length === 0;
   const toSend = stepsToSend(steps);
   const sentCount = steps.filter(inBacklog).length;
 
@@ -299,68 +301,99 @@ export function WalkingSkeletonClient() {
               </>
             }
           >
-            <div className="flex items-center gap-3">
-              {done === steps.length && coverage.missing.length === 0 && (
-                <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />
-              )}
-              <p className="min-w-0 text-sm font-medium text-text">{skeletonVerdict(steps)}</p>
-            </div>
-            <div
-              className="mt-3 h-2 w-full overflow-hidden rounded bg-surface-deep"
-              aria-hidden="true"
-            >
-              <div className="h-2 bg-success" style={{ width: `${pct}%` }} />
+            {/* The words take a row of their own when less than 13rem is left beside the figure. */}
+            <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
+              <div className="min-w-0 flex-1 basis-52">
+                <div className="flex items-center gap-3">
+                  {walks && <AmrStill picture={AMR_ALL_DONE} size="sm" decorative />}
+                  <p className="min-w-0 text-sm font-medium text-text">{skeletonVerdict(steps)}</p>
+                </div>
+                {/* A place for each step while they can be told apart. The flag stands
+                    at the end from the start, and gets its colour once it is reached. */}
+                <Meter
+                  value={done}
+                  max={steps.length}
+                  places={steps.length <= 24 ? steps.length : undefined}
+                  fill="bg-success"
+                  flag={steps.length}
+                  flagColor={walks ? "var(--success)" : "var(--card)"}
+                  className="mr-3 mt-2"
+                />
+              </div>
+              <div className="flex">
+                <SkeletonFigure counts={coverage.counts} />
+                {/* A row to a bone: four of 28 px beside its 112. */}
+                <ul className="min-w-0" aria-label="Layer coverage">
+                  {LAYERS.map((l) => {
+                    const n = coverage.counts[l.id];
+                    return (
+                      <li key={l.id} className="flex h-7 items-center">
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs",
+                            n > 0 ? l.tag : "border-dashed border-warning/60 text-warning"
+                          )}
+                        >
+                          {n > 0 ? (
+                            <Check className="h-3 w-3" aria-hidden="true" />
+                          ) : (
+                            <CircleDashed className="h-3 w-3" aria-hidden="true" />
+                          )}
+                          {l.label}: {n > 0 ? plural(n, "step") : "not touched yet"}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
             </div>
 
-            <ul className="mt-3 flex flex-wrap gap-2" aria-label="Layer coverage">
-              {LAYERS.map((l) => {
-                const n = coverage.counts[l.id];
-                return (
-                  <li
-                    key={l.id}
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs",
-                      n > 0 ? l.tag : "border-dashed border-warning/60 text-warning"
-                    )}
-                  >
-                    {n > 0 ? (
-                      <Check className="h-3 w-3" aria-hidden="true" />
-                    ) : (
-                      <CircleDashed className="h-3 w-3" aria-hidden="true" />
-                    )}
-                    {l.label}: {n > 0 ? plural(n, "step") : "not touched yet"}
+            <div className="relative mt-4">
+              <Lanes counts={coverage.counts} />
+              <ol className={PATH_TOP} aria-label="Skeleton path, in order">
+                {steps.map((s, i) => (
+                  <li key={s.id} className="flex gap-2 sm:gap-4">
+                    <LaneTrack
+                      index={i + 1}
+                      layer={s.layer}
+                      done={s.done}
+                      before={steps[i - 1]?.layer}
+                      beforeDone={steps[i - 1]?.done}
+                      after={steps[i + 1]?.layer}
+                      afterDone={steps[i + 1]?.done}
+                    />
+                    <div
+                      className={cn(
+                        "min-w-0 flex-1 pb-2 pt-4 @container",
+                        i > 0 && "border-t border-rule"
+                      )}
+                    >
+                      {editingId === s.id ? (
+                        <StepRowEditor
+                          step={s}
+                          position={i + 1}
+                          onSave={(values) => saveStep(s, values)}
+                          onCancel={() => closeEditor(s)}
+                        />
+                      ) : (
+                        <StepRow
+                          step={s}
+                          index={i}
+                          count={steps.length}
+                          onToggle={() => {
+                            toggle(s.id);
+                            log(WALKING_SKELETON_ACTIONS.STEP_TOGGLED, { id: s.id });
+                          }}
+                          onMove={(delta) => move(s, delta)}
+                          onEdit={() => setEditingId(s.id)}
+                          onRemove={() => remove(s)}
+                        />
+                      )}
+                    </div>
                   </li>
-                );
-              })}
-            </ul>
-
-            <ol className="mt-3 divide-y divide-border" aria-label="Skeleton path, in order">
-              {steps.map((s, i) => (
-                <li key={s.id} className="py-2">
-                  {editingId === s.id ? (
-                    <StepRowEditor
-                      step={s}
-                      position={i + 1}
-                      onSave={(values) => saveStep(s, values)}
-                      onCancel={() => closeEditor(s)}
-                    />
-                  ) : (
-                    <StepRow
-                      step={s}
-                      index={i}
-                      count={steps.length}
-                      onToggle={() => {
-                        toggle(s.id);
-                        log(WALKING_SKELETON_ACTIONS.STEP_TOGGLED, { id: s.id });
-                      }}
-                      onMove={(delta) => move(s, delta)}
-                      onEdit={() => setEditingId(s.id)}
-                      onRemove={() => remove(s)}
-                    />
-                  )}
-                </li>
-              ))}
-            </ol>
+                ))}
+              </ol>
+            </div>
 
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {toSend.length > 0 && (
@@ -386,7 +419,7 @@ export function WalkingSkeletonClient() {
   );
 }
 
-/** One step on the path: its place, done toggle, layer, and actions. */
+/** One step on the path, beside its place in the lanes: done toggle, layer, and actions. */
 function StepRow({
   step,
   index,
@@ -408,9 +441,6 @@ function StepRow({
   const name = step.text || "Untitled step";
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-      <span className="w-6 shrink-0 font-mono text-xs text-sub" aria-hidden="true">
-        {index + 1}
-      </span>
       <button
         type="button"
         onClick={onToggle}
@@ -427,21 +457,24 @@ function StepRow({
           <span className="sr-only">Done:</span> {name}
         </span>
       </button>
-      <span
-        className={cn("shrink-0 rounded border px-1.5 text-xs font-medium", layer.tag)}
-        title={layer.meaning}
-      >
-        <span className="sr-only">Layer:</span> {layer.label}
-      </span>
-      {inBacklog(step) && (
-        <Link
-          href="/sprint-planning"
-          className="inline-flex shrink-0 items-center gap-0.5 text-xs text-success underline-offset-2 hover:underline"
+      {/* On a phone the four buttons leave no room beside a long tag: every tag stands above them. */}
+      <span className="flex items-center gap-x-3 pointer-coarse:w-full pointer-coarse:@xs:w-auto">
+        <span
+          className={cn("shrink-0 rounded border px-1.5 text-xs font-medium", layer.tag)}
+          title={layer.meaning}
         >
-          <Check className="h-3 w-3" aria-hidden="true" />
-          In backlog
-        </Link>
-      )}
+          <span className="sr-only">Layer:</span> {layer.label}
+        </span>
+        {inBacklog(step) && (
+          <Link
+            href="/sprint-planning"
+            className="inline-flex shrink-0 items-center gap-0.5 text-xs text-success underline-offset-2 hover:underline"
+          >
+            <Check className="h-3 w-3" aria-hidden="true" />
+            In backlog
+          </Link>
+        )}
+      </span>
       <span className="flex shrink-0 items-center">
         <IconButton
           label={`Move ${name} up`}

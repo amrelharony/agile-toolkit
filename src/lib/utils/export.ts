@@ -4,6 +4,7 @@ import { csvCell } from "./csv";
 import { drawPicture } from "./draw-picture";
 import { BLANK_IMAGE, keepInExport } from "./export-skip";
 import { openForPicture } from "./open-for-picture";
+import { paintDrawings } from "./paint-drawings";
 
 /**
  * Strip path separators, control characters, and leading dots so a download
@@ -176,10 +177,14 @@ export async function exportToPNG(
       try {
         // A part that watches its own size draws itself again in the next frames.
         if (undo[0]) await new Promise((resolve) => setTimeout(resolve, 120));
-        undo.push(paintPlaceholders(element));
+        undo.push(paintDrawings(element), paintPlaceholders(element));
         const canvas = await drawPicture(element, library, {
           backgroundColor: exportBackground(),
           pixelRatio,
+          // A chart reaches 8 px past its card's words on both sides (-mx-2). The
+          // copy kept that margin, slid out of its frame by as much, and the name up
+          // the chart's side was cut in two.
+          style: { margin: "0" },
           // A picture that can't be fetched (a kudos card's panel offline, say)
           // is left blank instead of failing the whole export, and so is one
           // that came back as an error page (any status but 404), which fails

@@ -754,7 +754,7 @@ describe("verdict, tiles and minimum samples", () => {
     const spread = screen.getByText(
       "Standard deviation over 8 finished sprints, each put at the next one's 5 working days"
     );
-    expect(spread.parentElement).toHaveTextContent(/^Spread±0\.6pts/);
+    expect(spread.parentElement).toHaveTextContent(/^Spread±0\.6 pts/);
     expect(prompts.text).toContain(
       "Standard deviation: 0.6 pts (each sprint put at the next one's 5 working days)"
     );
@@ -764,7 +764,7 @@ describe("verdict, tiles and minimum samples", () => {
     useWorkspaceStore.setState({ sprints: finishedRun([30, 31, 29, 30, 33]) });
     renderVelocity();
     const spread = screen.getByText("Standard deviation over 5 finished sprints");
-    expect(spread.parentElement).toHaveTextContent(/^Spread±1\.5pts/);
+    expect(spread.parentElement).toHaveTextContent(/^Spread±1\.5 pts/);
     expect(prompts.text).toContain("Standard deviation: 1.5 pts\n");
   });
 

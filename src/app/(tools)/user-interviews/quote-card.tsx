@@ -14,6 +14,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import Link from "@/components/motion/transition-link";
 import { GitBranchPlus, Pencil, Plus, Trash2, Workflow } from "lucide-react";
+import { Balloon } from "@/components/ink/balloon";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -23,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import { QUOTE_TEXT_MAX } from "@/lib/interviews/model";
 import type { Interview, InterviewQuote, TreeNode } from "@/lib/stores/workspace-types";
+import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
 import {
   emptyQuoteDraft,
@@ -35,6 +37,7 @@ import {
   type QuoteField,
   type QuoteValues,
 } from "./form";
+import { LuggageTag, SpeakerBadge } from "./marks";
 import { parentGroups } from "./view";
 
 /** Matches <Input>: 44 px / 16 px on touch, 36 px / 14 px for a mouse at md+. */
@@ -165,6 +168,10 @@ export function QuoteCard({
     setMode("view");
   };
 
+  const tags = q.tags ?? [];
+  // Beside the badge when there are no tags to stand there.
+  const place = tags.length > 0 ? "col-span-2 col-start-2" : "col-start-2 row-start-2";
+
   if (mode === "edit") {
     return (
       <QuoteEditor
@@ -182,62 +189,69 @@ export function QuoteCard({
   }
 
   return (
-    <li className="space-y-2 rounded-md border border-border bg-surface-deep p-3">
-      <div className="flex items-start gap-2">
-        <blockquote className="min-w-0 flex-1 whitespace-pre-line break-words text-sm text-text">
+    // The quote over its speaker: under it their badge, the tags, and what can be done.
+    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2">
+      <Balloon className="col-span-3">
+        <blockquote className="whitespace-pre-line break-words text-sm text-text">
           {q.text?.trim() ? `“${q.text.trim()}”` : <span className="text-sub">(no text)</span>}
         </blockquote>
-        <div className="flex shrink-0 items-center">
-          <IconButton
-            ref={editRef}
-            label={`Edit ${name}`}
-            icon={<Pencil className="h-4 w-4" />}
-            className="text-sub hover:text-text"
-            onClick={() => setMode("edit")}
-          />
-          <IconButton
-            label={`Delete ${name}`}
-            icon={<Trash2 className="h-4 w-4" />}
-            className="text-sub hover:text-danger"
-            data-quote-delete={q.id}
-            onClick={() => onRemove(q)}
-          />
-        </div>
+      </Balloon>
+      <SpeakerBadge name={interviews.find((i) => i.id === interviewId)?.participant} />
+      <div className="col-start-3 row-start-2 flex shrink-0 items-center">
+        <IconButton
+          ref={editRef}
+          label={`Edit ${name}`}
+          icon={<Pencil className="h-4 w-4" />}
+          className="text-sub hover:text-text"
+          onClick={() => setMode("edit")}
+        />
+        <IconButton
+          label={`Delete ${name}`}
+          icon={<Trash2 className="h-4 w-4" />}
+          className="text-sub hover:text-danger"
+          data-quote-delete={q.id}
+          onClick={() => onRemove(q)}
+        />
       </div>
-      {(q.tags ?? []).length > 0 && (
-        <ul className="flex flex-wrap gap-1" aria-label={`Tags of ${name}`}>
-          {(q.tags ?? []).map((t) => (
-            <li
-              key={t}
-              className="rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-xs text-accent [overflow-wrap:anywhere]"
-            >
-              {t}
-            </li>
+      {tags.length > 0 && (
+        <ul
+          className="col-start-2 row-start-2 flex flex-wrap gap-x-2 gap-y-3 pt-1.5"
+          aria-label={`Tags of ${name}`}
+        >
+          {tags.map((t) => (
+            <LuggageTag key={t}>{t}</LuggageTag>
           ))}
         </ul>
       )}
 
       {live ? (
-        <Link
-          ref={linkRef}
-          href={getHandoffRoute("opportunity").targetHref(live.targetId)}
-          className="inline-flex items-center gap-1 text-xs text-success underline-offset-2 hover:underline"
-        >
-          <Workflow className="h-3.5 w-3.5" aria-hidden="true" />
-          On the Opportunity Tree · Open
-        </Link>
+        <div className={cn("flex flex-wrap items-center gap-x-2", place)}>
+          <span className="ink-stamp text-success" aria-hidden="true">
+            On the tree
+          </span>
+          <Link
+            ref={linkRef}
+            href={getHandoffRoute("opportunity").targetHref(live.targetId)}
+            className="inline-flex items-center gap-1 text-xs text-success underline-offset-2 hover:underline"
+          >
+            <Workflow className="h-3.5 w-3.5" aria-hidden="true" />
+            On the Opportunity Tree · Open
+          </Link>
+        </div>
       ) : mode === "send" ? (
-        <SendForm
-          nodes={nodes}
-          name={name}
-          onSend={(parentId) => {
-            onSend(q, parentId);
-            back("sent");
-          }}
-          onCancel={() => back("send")}
-        />
+        <div className="col-span-3">
+          <SendForm
+            nodes={nodes}
+            name={name}
+            onSend={(parentId) => {
+              onSend(q, parentId);
+              back("sent");
+            }}
+            onCancel={() => back("send")}
+          />
+        </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={cn("flex flex-wrap items-center gap-2", place)}>
           <Button
             ref={sendRef}
             type="button"

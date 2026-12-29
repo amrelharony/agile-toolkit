@@ -5,6 +5,7 @@ import { useShallow } from "zustand/react/shallow";
 import {
   Calendar,
   CheckCircle2,
+  Hourglass,
   Lightbulb,
   Pencil,
   Search,
@@ -428,6 +429,7 @@ function SprintView({
         />
         <StatCard
           variant="compact"
+          icon={Hourglass}
           label="Days left"
           value={daysLeft}
           hint={

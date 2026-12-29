@@ -72,6 +72,7 @@ const fits = () =>
 describe("the timer's face in full screen", () => {
   it.each([
     [1920, 1200, 2],
+    [3840, 2160, 2],
     [1366, 768, 1.3],
     [1440, 900, 1.5],
     [390, 780, 1],

@@ -24,6 +24,7 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { SourceLink } from "@/components/handoff/source-link";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { ToggleGroup, focusFirstOption } from "@/components/ui/toggle-group";
@@ -74,6 +75,7 @@ import {
   type LongestChain,
 } from "./graph";
 import { DependencyGraph } from "./graph-view";
+import { ChainLink } from "./map-art";
 import {
   currentDependencyMap,
   edgeSides,
@@ -149,6 +151,7 @@ export function DependencyMapClient() {
     [map.nodes, edges, today]
   );
   const onPath = useMemo(() => new Set(path.nodes), [path]);
+  const chain = useMemo(() => new Set(path.steps.map((s) => s.edge.id)), [path]);
   const label = (id: string) => map.nodes.find((n) => n.id === id)?.label ?? id;
   const open = edges.filter((e) => edgeStatus(e) !== "resolved");
   const overdue = open.filter((e) => isOverdue(e, today));
@@ -484,7 +487,13 @@ export function DependencyMapClient() {
                 {dependencyVerdict(map, today)}
               </p>
             </div>
-            <DependencyGraph nodes={map.nodes} edges={edges} today={today} critical={onPath} />
+            <DependencyGraph
+              nodes={map.nodes}
+              edges={edges}
+              today={today}
+              critical={onPath}
+              chain={chain}
+            />
           </SectionCard>
         )}
 
@@ -747,7 +756,7 @@ function EdgeRow({
           )}
         >
           <span className="min-w-0 break-words">{sides.from}</span>
-          <span className="text-xs font-medium uppercase text-accent">{edge.kind}</span>
+          <span className="font-medium text-accent">{edge.kind}</span>
           <span className="min-w-0 break-words">{sides.to}</span>
           <DependencyStatusChip status={status} overdue={late} />
         </p>
@@ -849,23 +858,60 @@ function LongestChainCard({
         The most open blocking links in a row, from what has to be delivered first to the work that
         waits at the end. Each link&rsquo;s due date should come after the one before it. {last}
       </p>
-      <ol className="space-y-2" aria-label="Longest chain">
-        {path.steps.map((s, i) => (
-          <li key={s.edge.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-            <span className="w-5 shrink-0 font-mono text-xs text-sub">{i + 1}.</span>
-            <span className="min-w-0 text-text">
-              {label(s.provider)} → {label(s.consumer)}
-            </span>
-            <span className={s.overdue ? "text-xs text-danger" : "text-xs text-sub"}>
-              {s.edge.due ? `due ${dayLabel(s.edge.due, true)}` : "no due date"}
-            </span>
-            {s.overdue && <Flag tone="danger">Overdue</Flag>}
-            {s.atRisk && <Flag tone="warning">At risk</Flag>}
-            {s.dueBeforeUpstream && <Flag tone="warning">Due before the link it waits on</Flag>}
-          </li>
-        ))}
-      </ol>
+      {/* A link of the chain over each step; down the side where the page is narrow. */}
+      <div className={n <= 3 ? "@container/chain" : undefined}>
+        <ol
+          className="@[45rem]/chain:grid @[45rem]/chain:grid-flow-col @[45rem]/chain:auto-cols-fr"
+          aria-label="Longest chain"
+        >
+          {path.steps.map((s, i) => (
+            <li
+              key={s.edge.id}
+              className="relative flex items-start gap-3 py-2.5 pl-10 text-sm @[45rem]/chain:px-3 @[45rem]/chain:pb-0 @[45rem]/chain:pt-10"
+            >
+              <ChainLink
+                state={s.overdue ? "overdue" : s.atRisk ? "at-risk" : "open"}
+                first={i === 0}
+                last={i === n - 1}
+              />
+              <ChainDate step={s} />
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <span className="shrink-0 font-mono text-xs text-sub">{i + 1}.</span>
+                  <span className="min-w-0 break-words text-text">
+                    {label(s.provider)} → {label(s.consumer)}
+                  </span>
+                </span>
+                <span className={s.overdue ? "text-xs text-danger" : "text-xs text-sub"}>
+                  {s.edge.due ? `due ${dayLabel(s.edge.due, true)}` : "no due date"}
+                </span>
+                {s.overdue && <Flag tone="danger">Overdue</Flag>}
+                {s.atRisk && <Flag tone="warning">At risk</Flag>}
+                {s.dueBeforeUpstream && <Flag tone="warning">Due before the link it waits on</Flag>}
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
     </SectionCard>
+  );
+}
+
+/** A link's due day as a leaf off the calendar: hung askew when its date is out of order. */
+function ChainDate({ step }: { step: LongestChain["steps"][number] }) {
+  if (!step.edge.due)
+    return (
+      <span
+        className="h-14 w-12 shrink-0 rounded-md border-2 border-dashed border-border"
+        aria-hidden="true"
+      />
+    );
+  return (
+    <CalendarLeaf
+      date={step.edge.due}
+      tone={step.overdue ? "danger" : step.dueBeforeUpstream ? "warning" : undefined}
+      className={step.dueBeforeUpstream ? "-rotate-6" : undefined}
+    />
   );
 }
 

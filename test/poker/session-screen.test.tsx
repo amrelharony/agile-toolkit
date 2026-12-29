@@ -351,9 +351,9 @@ describe("phone layout", () => {
       }
     }
     // The session's two-column grid is on the path, so the check ran, and the
-    // desktop side column keeps its 260px.
+    // side column keeps its 320px where the page has room for it.
     const session = Array.from(grids).find((g) =>
-      g.classList.contains("lg:grid-cols-[minmax(0,1fr)_260px]")
+      g.classList.contains("@[52rem]:grid-cols-[minmax(0,1fr)_320px]")
     );
     expect(session).toBeDefined();
   });

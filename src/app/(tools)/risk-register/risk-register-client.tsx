@@ -35,6 +35,15 @@ import { sendHandoff } from "@/lib/handoffs/send";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { RISK_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import {
+  ACTIVE,
+  EXPOSURE,
+  NO_OWNER,
+  OVERDUE,
+  SKY,
+  TIME_TO_MITIGATE,
+} from "@/lib/ink/drawings/options/risk-register";
+import { unpainted } from "@/lib/ink/unpainted";
 import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
 import { AMR_RISK_SIGN } from "@/lib/mascot/pictures/risk-sign";
 import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
@@ -43,8 +52,8 @@ import {
   RISK_STATUS_LABEL,
   compareRisks,
   impedimentLinkOf,
+  isActiveRisk,
   riskImpedimentSource,
-  riskLevel,
   riskSummary,
   riskTimeToClose,
   riskVerdict,
@@ -84,8 +93,8 @@ import { AppearedNotice, ConflictNotice, withBlobValue } from "./conflict-notice
 import { buildExample } from "./example";
 import { residualText, toMarkdown, type ImpedimentState } from "./markdown";
 import { RiskForm, newRisk, type NewRisk } from "./risk-form";
+import { RiskMap, pinsOf } from "./risk-map";
 import { RiskRow, type RaisedImpediment } from "./risk-row";
-import { LEVEL_TONE } from "./scales";
 import { useLegacyRisks } from "./use-legacy-risks";
 import { risksCsv, withPatch, withStatus, type RiskPatch } from "./view";
 
@@ -128,6 +137,16 @@ function withLinks(
   const links = update(r.sentTo);
   return links.length > 0 ? { ...r, sentTo: links } : withPatch(r, { sentTo: undefined });
 }
+
+/** The figures' pictures where there is nothing to count. */
+const NONE = {
+  active: unpainted(ACTIVE),
+  high: unpainted(SKY[4]),
+  overdue: unpainted(OVERDUE),
+  unowned: unpainted(NO_OWNER),
+  exposure: unpainted(EXPOSURE),
+  time: unpainted(TIME_TO_MITIGATE),
+};
 
 const MATRIX_VIEWS = [
   { value: "now" as const, label: "Now" },
@@ -190,6 +209,14 @@ export function RiskRegisterClient() {
   const { ordered, isStale, resort } = useStableOrder(records, keyOf, (a, b) =>
     compareRisks(a, b, today)
   );
+
+  // A pin's number is its row's place in the list, as the list lies.
+  const numbers = useMemo(() => new Map(ordered.map((r, k) => [r.id, k + 1])), [ordered]);
+  const pins = useMemo(
+    () => pinsOf(counted, view, (id) => numbers.get(id) ?? 0),
+    [counted, view, numbers]
+  );
+  const mapped = useMemo(() => new Set(counted.filter(isActiveRisk).map((r) => r.id)), [counted]);
 
   const impedimentOf = useCallback(
     (r: Risk): RaisedImpediment | null => {
@@ -489,23 +516,26 @@ export function RiskRegisterClient() {
                 <p className="min-w-0 text-sm font-medium text-text">{verdict}</p>
               </div>
 
-              <KpiGrid cols={[2, 3, 3]} marginBottom="none">
+              <KpiGrid cols={[2, 2, 3]} marginBottom="none">
                 <StatCard
                   variant="compact"
                   label="Active"
                   value={active}
+                  art={active > 0 ? ACTIVE : NONE.active}
                   hint={`${summary.byStatus.open} open, ${summary.byStatus.mitigating} mitigating`}
                 />
                 <StatCard
                   variant="compact"
                   label="High or critical"
                   value={summary.high}
+                  art={summary.high > 0 ? SKY[4] : NONE.high}
                   tone={summary.high > 0 ? "warning" : "default"}
                 />
                 <StatCard
                   variant="compact"
                   label="Overdue"
                   value={summary.overdue}
+                  art={summary.overdue > 0 ? OVERDUE : NONE.overdue}
                   tone={summary.overdue > 0 ? "danger" : "default"}
                   hint="Active, mitigation past due"
                 />
@@ -513,18 +543,21 @@ export function RiskRegisterClient() {
                   variant="compact"
                   label="No owner"
                   value={summary.unowned}
+                  art={summary.unowned > 0 ? NO_OWNER : NONE.unowned}
                   hint="Active risks"
                 />
                 <StatCard
                   variant="compact"
                   label="Exposure"
                   value={active > 0 ? summary.exposure : "—"}
+                  art={active > 0 ? EXPOSURE : NONE.exposure}
                   hint={active > 0 ? residualText(summary) : "No active risks"}
                 />
                 <StatCard
                   variant="compact"
                   label="Median time to mitigate"
                   value={daysText(ttc.medianDays)}
+                  art={ttc.medianDays !== null ? TIME_TO_MITIGATE : NONE.time}
                   hint={
                     ttc.closed < MIN_SAMPLE.average
                       ? `Shows once ${MIN_SAMPLE.average} are closed (${ttc.closed} so far)`
@@ -548,7 +581,7 @@ export function RiskRegisterClient() {
                   />
                 }
               >
-                <RiskMatrix grid={matrix.grid} />
+                <RiskMap grid={matrix.grid} pins={pins} />
                 <p className="mt-2 text-xs text-sub">
                   {view === "now"
                     ? `${matrix.placed} active ${matrix.placed === 1 ? "risk" : "risks"} by their current rating. Closed and accepted risks are left out.`
@@ -562,10 +595,11 @@ export function RiskRegisterClient() {
 
               <ResortChip isStale={isStale} onResort={resort} what="Ratings or statuses" />
               <ul className="space-y-2" aria-label="Risks, active first">
-                {ordered.map((r) => (
+                {ordered.map((r, k) => (
                   <RiskRow
                     key={r.id}
                     risk={r}
+                    pin={mapped.has(r.id) ? k + 1 : undefined}
                     today={today}
                     example={isExampleId(r.id)}
                     impediment={impedimentOf(r)}
@@ -664,57 +698,5 @@ export function RiskRegisterClient() {
         </div>
       )}
     </ToolPageWrapper>
-  );
-}
-
-const LIKELIHOODS = [5, 4, 3, 2, 1] as const;
-const IMPACTS = [1, 2, 3, 4, 5] as const;
-
-/**
- * The 5×5 matrix as a table: likelihood down (5 at the top), impact
- * across, each cell the number of active risks there, tinted by the
- * level its score falls in (theme tokens).
- */
-function RiskMatrix({ grid }: { grid: number[][] }) {
-  return (
-    <div className="relative max-w-sm">
-      <table className="w-full table-fixed border-separate border-spacing-1 text-xs">
-        <caption className="sr-only">
-          Active risks by likelihood (rows, 5 at the top) and impact (columns)
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col" className="w-8">
-              <span className="sr-only">Likelihood</span>
-            </th>
-            {IMPACTS.map((i) => (
-              <th key={i} scope="col" className="text-center font-data font-normal text-sub">
-                I{i}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {LIKELIHOODS.map((p) => (
-            <tr key={p}>
-              <th scope="row" className="pr-1 text-right font-data font-normal text-sub">
-                P{p}
-              </th>
-              {IMPACTS.map((i) => {
-                const count = grid[p - 1][i - 1];
-                return (
-                  <td
-                    key={i}
-                    className={`h-8 rounded border text-center font-data ${LEVEL_TONE[riskLevel(p * i)]}`}
-                  >
-                    {count > 0 ? count : <span className="sr-only">0</span>}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }

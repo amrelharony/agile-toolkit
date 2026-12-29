@@ -11,8 +11,10 @@
  */
 
 import { AlertTriangle } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { AmrStill } from "@/components/shared/amr-still";
 import {
+  EVEN_SHARE,
   analysisPText,
   liftDigits,
   liftText,
@@ -24,13 +26,48 @@ import {
   type ConversionAnalysis,
 } from "@/lib/experiments/ab";
 import { SPLIT_HELP, countText, type ResultReading } from "@/lib/experiments/model";
+import { A_WINS, B_WINS, LEVEL, TIED_DOWN } from "@/lib/ink/drawings/options/ab-calculator";
+import type { InkDrawing } from "@/lib/ink/types";
 import { AMR_NEED_MORE } from "@/lib/mascot/pictures/need-more";
 import { cn } from "@/lib/utils";
+import { ResultBells } from "./bells";
 
 /** A result's colour by how B did, in the plan's direction: better, worse, or no clear difference. */
 export function verdictTone(r: Pick<ConversionAnalysis, "outcome">): string {
   if (r.outcome === "unclear") return "text-text";
   return r.outcome === "better" ? "text-success" : "text-danger";
+}
+
+/** What the counts weigh: tipped to the version that did better, tied down until they can be read. */
+function balanceOf({ held, analysis }: ResultReading): InkDrawing {
+  if (held) return TIED_DOWN;
+  if (analysis.outcome === "unclear") return LEVEL;
+  return analysis.outcome === "better" ? B_WINS : A_WINS;
+}
+
+/** The visitors as one bar cut where they split, A before B; the marks over and under it are the planned cut. */
+function SplitBar({ share, planned, off }: { share: number; planned: number; off: boolean }) {
+  return (
+    <span
+      className="relative block h-3 w-36 shrink-0 [print-color-adjust:exact]"
+      aria-hidden="true"
+      data-split=""
+    >
+      <span className="flex h-full overflow-hidden rounded-full border-[1.5px] border-text">
+        <span className="bg-sub/35" style={{ width: `${share * 100}%` }} />
+        <span
+          className={cn(
+            "flex-1 border-l-2",
+            off ? "border-danger bg-danger/20" : "border-text bg-accent/40"
+          )}
+        />
+      </span>
+      <span
+        className="absolute -inset-y-1 w-0.5 -translate-x-1/2 border-y-4 border-text"
+        style={{ left: `${planned * 100}%` }}
+      />
+    </span>
+  );
 }
 
 export function ResultView({
@@ -60,7 +97,11 @@ export function ResultView({
     <div className={cn("space-y-3", className)}>
       <div className="flex items-center gap-3">
         {/* The calculator only: a saved test is a card in a list. */}
-        {live && tooEarly && <AmrStill picture={AMR_NEED_MORE} size="sm" decorative />}
+        {live && tooEarly ? (
+          <AmrStill picture={AMR_NEED_MORE} size="sm" decorative />
+        ) : (
+          <InkArt drawing={balanceOf(reading)} still rich className="h-14 w-14 shrink-0" />
+        )}
         <p
           className={cn(
             "min-w-0 break-words text-sm font-medium",
@@ -78,6 +119,8 @@ export function ResultView({
       {tooEarly && <p className="text-xs text-sub">So far: {reading.sentence}</p>}
       {reading.againstPlan && <p className="text-sm text-text">{reading.againstPlan}</p>}
       {reading.note && <p className="text-xs text-sub">{reading.note}</p>}
+
+      <ResultBells result={r} held={reading.held !== null} />
 
       {/* A phone reads each version as a card; a wider screen as a table. */}
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:hidden" aria-label="Versions">
@@ -172,14 +215,21 @@ export function ResultView({
           </dd>
         </div>
       </dl>
-      <p className="text-xs text-sub">
-        Split check: p {splitPText(r.split)}
-        {r.split.flagged
-          ? ", further from the planned split than chance would make it."
-          : reading.unevenPlan
-            ? `, as planned (${reading.unevenPlan}).`
-            : ", as even as planned."}
-      </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <SplitBar
+          share={r.a.visitors / (r.a.visitors + r.b.visitors)}
+          planned={reading.unevenPlan ? parseFloat(reading.unevenPlan) / 100 : EVEN_SHARE}
+          off={r.split.flagged}
+        />
+        <p className="min-w-0 text-xs text-sub">
+          Split check: p {splitPText(r.split)}
+          {r.split.flagged
+            ? ", further from the planned split than chance would make it."
+            : reading.unevenPlan
+              ? `, as planned (${reading.unevenPlan}).`
+              : ", as even as planned."}
+        </p>
+      </div>
     </div>
   );
 }

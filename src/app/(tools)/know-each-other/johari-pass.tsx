@@ -20,6 +20,7 @@
 import { useEffect, useId, useRef, type RefObject } from "react";
 import { Eye, RotateCcw, Square } from "lucide-react";
 import { ChoiceAnswerForm } from "@/components/collab/vote-room/choice-answer-form";
+import { Tally } from "@/components/ink/tally";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { AMR_PASS_IT_ON } from "@/lib/mascot/pictures/pass-it-on";
@@ -131,6 +132,13 @@ export function JohariPass({
         <p ref={statusRef} tabIndex={-1} className="text-sm font-medium text-text outline-none">
           {passStatus(people)}
         </p>
+        <Tally
+          shape="sheet"
+          count={people}
+          of={Math.max(people, KNOW_JOHARI_MIN)}
+          className="mt-2"
+          itemClassName="h-7 w-7"
+        />
       </AmrBeside>
       {!full && (
         <div className="min-w-0 space-y-2 rounded-lg border border-border bg-surface p-3">

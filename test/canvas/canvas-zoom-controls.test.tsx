@@ -76,8 +76,8 @@ describe("ZoomControls", () => {
     const buttons = within(bar).getAllByRole("button");
     expect(buttons[0]).toHaveTextContent("View");
     expect(buttons.at(-1)).toHaveTextContent("Help");
-    // A hairline between each part and the zoom.
-    expect(bar.querySelectorAll(".w-px")).toHaveLength(2);
+    // A tick of the pen between each part and the zoom.
+    expect(bar.querySelectorAll("[data-bar-divider]")).toHaveLength(2);
   });
 
   it("has Undo and Redo on touch only where the board has no bar with them", () => {

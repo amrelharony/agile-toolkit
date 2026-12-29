@@ -14,6 +14,7 @@ import { useId, useRef } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PeoplePicker } from "@/components/team/person-picker";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -42,6 +43,7 @@ import { isExampleId } from "@/lib/utils/example-id";
 import { followList, itself, rowId } from "@/lib/utils/follow-list";
 import { followUntouched } from "@/lib/utils/follow-untouched";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { typeArt } from "./type-art";
 
 /** Native selects sized as <Input>: 44px on touch, smaller only for a mouse at md+. */
 export const SELECT_CLASS =
@@ -135,6 +137,11 @@ export function TeamForm({ team, teams, onSave, onCancel }: TeamFormProps) {
                 checked={draft.type === t}
                 onChange={() => update({ type: t })}
               />
+              <ChoicePicture
+                drawing={typeArt(t).drawing}
+                chosen={draft.type === t}
+                className="mr-1"
+              />
               <span className="min-w-0">
                 <span className="block font-medium text-text">{TEAM_TYPE_INFO[t].label}</span>
                 <span className="block text-xs text-sub">{TEAM_TYPE_INFO[t].about}</span>
@@ -148,6 +155,11 @@ export function TeamForm({ team, teams, onSave, onCancel }: TeamFormProps) {
               className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]"
               checked={draft.type === ""}
               onChange={() => update({ type: "" })}
+            />
+            <ChoicePicture
+              drawing={typeArt(null).drawing}
+              chosen={draft.type === ""}
+              className="mr-1"
             />
             <span className="min-w-0">
               <span className="block font-medium text-text">{NO_TYPE_LABEL}</span>

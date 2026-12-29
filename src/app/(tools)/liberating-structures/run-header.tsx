@@ -10,6 +10,7 @@
 
 import { useId, useRef, useState } from "react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { Balloon } from "@/components/ink/balloon";
 import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
 import type { AiSource } from "@/lib/ai/task-types";
 import {
@@ -129,9 +130,9 @@ export function RunHeader({ handle }: { handle: RunHandle }) {
     return (
       <div className="space-y-1 text-sm text-text">
         {run.invite && (
-          <blockquote className="min-w-0 break-words border-l-2 border-accent/40 pl-3">
-            {run.invite}
-          </blockquote>
+          <Balloon tone="accent2">
+            <blockquote className="min-w-0 break-words font-medium">{run.invite}</blockquote>
+          </Balloon>
         )}
       </div>
     );

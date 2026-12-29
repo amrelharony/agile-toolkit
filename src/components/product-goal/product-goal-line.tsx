@@ -12,6 +12,7 @@
 import type { ReactNode } from "react";
 import Link from "@/components/motion/transition-link";
 import { Goal } from "lucide-react";
+import { HeadingIcon } from "@/components/ink/heading-icon";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { activeGoal, targetText } from "@/lib/product-goal/model";
 import type { ProductGoal } from "@/lib/stores/workspace-types";
@@ -56,8 +57,8 @@ export function ProductGoalLine({
       className={cn("rounded-lg border border-border bg-surface/40 px-3 py-2", className)}
       data-field="product-goal"
     >
-      <p className="flex items-start gap-1.5 text-sm">
-        <Goal className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+      <p className="flex items-start gap-2.5 text-sm">
+        <HeadingIcon icon={Goal} seed="product-goal" className="mt-0.5" />
         <span className="min-w-0 break-words">
           <span className="font-medium text-text">Product Goal: </span>
           <span className="text-text">{goal.statement}</span>

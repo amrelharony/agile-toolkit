@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { Meter } from "@/components/ink/meter";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import {
   compareRows,
@@ -24,6 +25,19 @@ export const COMPARE_HINT =
 /** Under the hint, only while some average rests on much less of the plan than another. */
 export const COMPARE_THIN_LINE =
   "When you sort by weighted evidence, candidates scored on much less of the plan than others come last: their average leaves more of it out.";
+
+/** A mean out of 4, in the one colour every candidate has; a dashed line when there is none. */
+function OutOfFour({ value }: { value: number | null }) {
+  return (
+    <span className="ml-auto mt-1 block w-20" aria-hidden="true">
+      {value === null ? (
+        <span className="block border-b-2 border-dashed border-border" />
+      ) : (
+        <Meter value={value} max={4} places={4} fill="bg-info" small />
+      )}
+    </span>
+  );
+}
 
 /**
  * Compare: the plan's candidates whose debrief has opened or who have a
@@ -57,7 +71,12 @@ export function CompareTable({
           align: "right",
           cell: (r) => {
             const v = r.panel[c.id];
-            return v === null || v === undefined ? NOT_SCORED : meanText(v);
+            return (
+              <>
+                {v === null || v === undefined ? NOT_SCORED : meanText(v)}
+                <OutOfFour value={v ?? null} />
+              </>
+            );
           },
           sortValue: (r) => r.panel[c.id] ?? null,
         })
@@ -69,6 +88,7 @@ export function CompareTable({
         cell: (r) => (
           <>
             {weightedText(r.weighted) || NOT_SCORED}
+            <OutOfFour value={r.weighted.value} />
             {r.low.map((c) => (
               <span key={c.id} className="block text-xs text-text">
                 Low on {c.name} (weight {c.weight}): {meanText(c.mean)}

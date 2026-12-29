@@ -62,6 +62,7 @@ import { EarlierChecks, type BacklogMatch } from "./earlier-checks";
 import { buildExample, buildExampleSession } from "./example";
 import { STATE_LABEL, toMarkdown } from "./markdown";
 import { queueAllForPoker, queueForPoker, queuedStoryIds } from "./poker";
+import { ReadinessCards } from "./readiness-cards";
 import {
   isBacklogUnsized,
   isReady,
@@ -819,7 +820,10 @@ export function RefinementClient() {
           }
         >
           {hydrated || session.total > 0 ? (
-            <p className="text-sm font-medium text-text">{refinementVerdict(session)}</p>
+            <>
+              <p className="text-sm font-medium text-text">{refinementVerdict(session)}</p>
+              <ReadinessCards session={session} criteria={criteria} className="mt-3" />
+            </>
           ) : (
             <p className="text-sm text-sub">Loading the backlog…</p>
           )}
@@ -862,218 +866,222 @@ export function RefinementClient() {
           )}
         </SectionCard>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-          <div className="min-w-0 space-y-6">
-            {session.total === 0 ? (
-              hydrated ? (
-                <EmptyState
-                  picture={AMR_STORY_CHECK}
-                  icon={ListChecks}
-                  action={<LoadExampleButton onLoad={loadExample} />}
-                >
-                  The session lists the backlog stories that aren&rsquo;t ready. Add stories in
-                  Sprint Planning or send them to the backlog from another tool, or load an example
-                  to see one.
-                </EmptyState>
-              ) : (
-                // Holds the column until the saved backlog loads, so the lg
-                // grid's left side isn't blank and the swap shifts little.
-                <WorkspaceLoading>Loading the backlog…</WorkspaceLoading>
-              )
-            ) : (
-              <SectionCard
-                title="Refinement session"
-                icon={ListChecks}
-                titleSuffix={`(${session.toRefine.length} to refine)`}
-                contentClassName="space-y-4"
-                actions={
-                  hydrated && !multi.open && !starting ? (
-                    <Button
-                      ref={startButtonRef}
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="gap-1.5"
-                      onClick={() => setStarting(true)}
-                    >
-                      <Users aria-hidden="true" />
-                      Refine with several teams
-                    </Button>
-                  ) : undefined
-                }
-              >
-                {starting && (
-                  <StartSessionForm
-                    onStart={startSession}
-                    onCancel={() => {
-                      backToStart.current = true;
-                      setStarting(false);
-                    }}
-                  />
-                )}
-                {session.unsized > 0 && (
-                  <div role="group" aria-label="Which stories" className="flex flex-wrap gap-2">
-                    {filters.map(([value, text]) => (
-                      <Button
-                        key={value}
-                        type="button"
-                        size="sm"
-                        variant={show === value ? "toolkit" : "outline"}
-                        aria-pressed={show === value}
-                        onClick={() => {
-                          setFilter(value);
-                          restart();
-                        }}
-                      >
-                        {text}
-                      </Button>
-                    ))}
-                  </div>
-                )}
-
-                {focused ? (
-                  <StoryCheckPanel
-                    key={focused.id}
-                    story={focused}
-                    criteria={criteria}
-                    position={index >= 0 ? { index, count: walk.length } : null}
-                    sprintName={focused.sprintId ? sprintNames.get(focused.sprintId) : undefined}
-                    queued={queued.has(focused.id)}
-                    example={isExampleId(focused.id)}
-                    autoFocus={focusTarget === focused.id}
-                    onAutoFocused={() => setFocusTarget(null)}
-                    onSaveChecks={(checked) => saveChecks(focused, checked)}
-                    onMarkReady={(checked) => markReady(focused, checked)}
-                    onQueue={() => queue(focused)}
-                    onPrevious={() => index > 0 && go(walk[index - 1].id)}
-                    onNext={() => index < walk.length - 1 && go(walk[index + 1].id)}
-                    onSaveDetails={(details) => saveDetails(focused, details)}
-                    onSaveGwt={(gwt, write) => saveGwt(focused, gwt, write)}
-                    removal={storyRemoval(focused, sprints)}
-                    keptNote={keptNote(focused)}
-                    onDelete={() => deleteStory(focused)}
-                    onRemoveFromSprint={() => removeFromSprint(focused)}
-                    storyCheck={{
-                      open: storyCheckOpen,
-                      onOpenChange: setStoryCheckOpen,
-                      yes: investYes[focused.id] ?? NO_ANSWERS,
-                      onChange: (yes) => setInvestYes((all) => ({ ...all, [focused.id]: yes })),
-                    }}
-                    similar={similarSource}
-                    teamRow={
-                      teamSession ? (
-                        <StoryTeamRow
-                          session={teamSession}
-                          storyId={focused.id}
-                          storyTitle={focused.title}
-                          onChange={(change) => multi.setPick(focused.id, change)}
-                        />
-                      ) : undefined
-                    }
-                  />
+        <div className="@container">
+          {/* The criteria stand beside the session only: the cards after it take the
+              whole width, or a third of the page stays empty next to them. */}
+          <div className="grid grid-cols-1 items-start gap-6 @[52rem]:grid-cols-[minmax(0,1fr)_380px]">
+            <div className="min-w-0 space-y-6 @[52rem]:contents @[52rem]:space-y-0 @[52rem]:[&>*:not(:first-child)]:col-span-2 @[52rem]:[&>*]:min-w-0">
+              {session.total === 0 ? (
+                hydrated ? (
+                  <EmptyState
+                    picture={AMR_STORY_CHECK}
+                    icon={ListChecks}
+                    action={<LoadExampleButton onLoad={loadExample} />}
+                  >
+                    The session lists the backlog stories that aren&rsquo;t ready. Add stories in
+                    Sprint Planning or send them to the backlog from another tool, or load an
+                    example to see one.
+                  </EmptyState>
                 ) : (
-                  <AmrBeside picture={AMR_READY_TO_GO}>
-                    <p className="text-sm text-sub">
-                      Every backlog story is ready. Re-check one below, or plan the sprint with
-                      them.
-                    </p>
-                  </AmrBeside>
-                )}
-
-                {walk.length > 0 && (
-                  <div>
-                    <h3 className="mb-2 text-sm font-medium text-text">
-                      {show === "unsized"
-                        ? "Stories that need points"
-                        : show === "backlog-unsized"
-                          ? "Backlog stories that need points"
-                          : "Stories to refine"}
-                    </h3>
-                    <StoryQueue
-                      stories={walk}
-                      criteria={criteria}
-                      focusId={focused?.id ?? null}
-                      queued={queued}
-                      sprintNames={sprintNames}
-                      teams={multi.teamOf}
-                      onSelect={go}
+                  // Holds the column until the saved backlog loads, so the lg
+                  // grid's left side isn't blank and the swap shifts little.
+                  <WorkspaceLoading>Loading the backlog…</WorkspaceLoading>
+                )
+              ) : (
+                <SectionCard
+                  title="Refinement session"
+                  icon={ListChecks}
+                  titleSuffix={`(${session.toRefine.length} to refine)`}
+                  contentClassName="space-y-4"
+                  actions={
+                    hydrated && !multi.open && !starting ? (
+                      <Button
+                        ref={startButtonRef}
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="gap-1.5"
+                        onClick={() => setStarting(true)}
+                      >
+                        <Users aria-hidden="true" />
+                        Refine with several teams
+                      </Button>
+                    ) : undefined
+                  }
+                >
+                  {starting && (
+                    <StartSessionForm
+                      onStart={startSession}
+                      onCancel={() => {
+                        backToStart.current = true;
+                        setStarting(false);
+                      }}
                     />
-                  </div>
-                )}
-              </SectionCard>
-            )}
+                  )}
+                  {session.unsized > 0 && (
+                    <div role="group" aria-label="Which stories" className="flex flex-wrap gap-2">
+                      {filters.map(([value, text]) => (
+                        <Button
+                          key={value}
+                          type="button"
+                          size="sm"
+                          variant={show === value ? "toolkit" : "outline"}
+                          aria-pressed={show === value}
+                          onClick={() => {
+                            setFilter(value);
+                            restart();
+                          }}
+                        >
+                          {text}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
 
-            {shownSessions.map((s) => (
-              <MultiTeamSummaryCard
-                key={s.id}
-                session={s}
-                example={isExampleId(s.id)}
-                stories={isExampleId(s.id) ? sessionStories.example : sessionStories.own}
-                focus={focusedSummary === s.id}
-                onFocused={sessionFocused}
-                onAccept={multi.acceptSuggestions}
-                getLinks={multi.getLinks}
-                onLinksChange={multi.setLinks}
-                canLink={multi.canLink}
-                onEnd={endSession}
-                onOpenStory={openStory}
-              />
-            ))}
+                  {focused ? (
+                    <StoryCheckPanel
+                      key={focused.id}
+                      story={focused}
+                      criteria={criteria}
+                      position={index >= 0 ? { index, count: walk.length } : null}
+                      sprintName={focused.sprintId ? sprintNames.get(focused.sprintId) : undefined}
+                      queued={queued.has(focused.id)}
+                      example={isExampleId(focused.id)}
+                      autoFocus={focusTarget === focused.id}
+                      onAutoFocused={() => setFocusTarget(null)}
+                      onSaveChecks={(checked) => saveChecks(focused, checked)}
+                      onMarkReady={(checked) => markReady(focused, checked)}
+                      onQueue={() => queue(focused)}
+                      onPrevious={() => index > 0 && go(walk[index - 1].id)}
+                      onNext={() => index < walk.length - 1 && go(walk[index + 1].id)}
+                      onSaveDetails={(details) => saveDetails(focused, details)}
+                      onSaveGwt={(gwt, write) => saveGwt(focused, gwt, write)}
+                      removal={storyRemoval(focused, sprints)}
+                      keptNote={keptNote(focused)}
+                      onDelete={() => deleteStory(focused)}
+                      onRemoveFromSprint={() => removeFromSprint(focused)}
+                      storyCheck={{
+                        open: storyCheckOpen,
+                        onOpenChange: setStoryCheckOpen,
+                        yes: investYes[focused.id] ?? NO_ANSWERS,
+                        onChange: (yes) => setInvestYes((all) => ({ ...all, [focused.id]: yes })),
+                      }}
+                      similar={similarSource}
+                      teamRow={
+                        teamSession ? (
+                          <StoryTeamRow
+                            session={teamSession}
+                            storyId={focused.id}
+                            storyTitle={focused.title}
+                            onChange={(change) => multi.setPick(focused.id, change)}
+                          />
+                        ) : undefined
+                      }
+                    />
+                  ) : (
+                    <AmrBeside picture={AMR_READY_TO_GO}>
+                      <p className="text-sm text-sub">
+                        Every backlog story is ready. Re-check one below, or plan the sprint with
+                        them.
+                      </p>
+                    </AmrBeside>
+                  )}
 
-            {session.ready.length > 0 && (
-              <SectionCard
-                title="Ready"
-                icon={CheckCircle2}
-                iconClassName="text-accent-green"
-                titleSuffix={`(${session.ready.length})`}
-              >
-                <ReadyList
-                  stories={session.ready}
+                  {walk.length > 0 && (
+                    <div>
+                      <h3 className="mb-2 text-sm font-medium text-text">
+                        {show === "unsized"
+                          ? "Stories that need points"
+                          : show === "backlog-unsized"
+                            ? "Backlog stories that need points"
+                            : "Stories to refine"}
+                      </h3>
+                      <StoryQueue
+                        stories={walk}
+                        criteria={criteria}
+                        focusId={focused?.id ?? null}
+                        queued={queued}
+                        sprintNames={sprintNames}
+                        teams={multi.teamOf}
+                        onSelect={go}
+                      />
+                    </div>
+                  )}
+                </SectionCard>
+              )}
+
+              {shownSessions.map((s) => (
+                <MultiTeamSummaryCard
+                  key={s.id}
+                  session={s}
+                  example={isExampleId(s.id)}
+                  stories={isExampleId(s.id) ? sessionStories.example : sessionStories.own}
+                  focus={focusedSummary === s.id}
+                  onFocused={sessionFocused}
+                  onAccept={multi.acceptSuggestions}
+                  getLinks={multi.getLinks}
+                  onLinksChange={multi.setLinks}
+                  canLink={multi.canLink}
+                  onEnd={endSession}
+                  onOpenStory={openStory}
+                />
+              ))}
+
+              {session.ready.length > 0 && (
+                <SectionCard
+                  title="Ready"
+                  icon={CheckCircle2}
+                  iconClassName="text-accent-green"
+                  titleSuffix={`(${session.ready.length})`}
+                >
+                  <ReadyList
+                    stories={session.ready}
+                    criteria={criteria}
+                    teams={multi.teamOf}
+                    onRecheck={go}
+                  />
+                </SectionCard>
+              )}
+
+              {multi.closed.length > 0 && (
+                <EarlierSessions
+                  sessions={multi.closed}
+                  stories={stories}
+                  focusId={focusedEarlier}
+                  onFocused={sessionFocused}
+                  onRemove={removeSession}
+                />
+              )}
+            </div>
+
+            <div className="min-w-0 space-y-6 @[52rem]:col-start-2 @[52rem]:row-start-1">
+              <SectionCard title="Definition of Ready" icon={ListChecks}>
+                <CriteriaList
                   criteria={criteria}
-                  teams={multi.teamOf}
-                  onRecheck={go}
+                  onAdd={addCriterion}
+                  onEdit={editCriterion}
+                  onRemove={removeCriterion}
                 />
               </SectionCard>
-            )}
-
-            {multi.closed.length > 0 && (
-              <EarlierSessions
-                sessions={multi.closed}
-                stories={stories}
-                focusId={focusedEarlier}
-                onFocused={sessionFocused}
-                onRemove={removeSession}
-              />
-            )}
-          </div>
-
-          <div className="min-w-0 space-y-6">
-            <SectionCard title="Definition of Ready" icon={ListChecks}>
-              <CriteriaList
-                criteria={criteria}
-                onAdd={addCriterion}
-                onEdit={editCriterion}
-                onRemove={removeCriterion}
-              />
-            </SectionCard>
-            <SectionCard
-              title="Earlier checks"
-              icon={History}
-              titleSuffix={history.length > 0 ? `(${history.length})` : undefined}
-            >
-              <EarlierChecks
-                history={history}
-                criteria={criteria}
-                onAdd={addCheck}
-                onEdit={editCheck}
-                onRemove={removeCheck}
-                onClear={clearChecks}
-                onAddToBacklog={addToBacklog}
-                backlogStoryOf={backlogStoryOf}
-                backlogStoryNamed={backlogStoryNamed}
-                onOpenStory={openStory}
-              />
-            </SectionCard>
+              <SectionCard
+                title="Earlier checks"
+                icon={History}
+                titleSuffix={history.length > 0 ? `(${history.length})` : undefined}
+              >
+                <EarlierChecks
+                  history={history}
+                  criteria={criteria}
+                  onAdd={addCheck}
+                  onEdit={editCheck}
+                  onRemove={removeCheck}
+                  onClear={clearChecks}
+                  onAddToBacklog={addToBacklog}
+                  backlogStoryOf={backlogStoryOf}
+                  backlogStoryNamed={backlogStoryNamed}
+                  onOpenStory={openStory}
+                />
+              </SectionCard>
+            </div>
           </div>
         </div>
 

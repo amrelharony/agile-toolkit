@@ -45,6 +45,7 @@ import {
   WritePanel,
   type CauseActions,
 } from "./components/phase-panels";
+import { Clipping } from "./components/premortem-art";
 import { PremortemForm, type PremortemValues } from "./components/premortem-form";
 import { SilentTimer } from "./components/silent-timer";
 import { EXAMPLE_PREMORTEM_ID, buildExample, withoutExample } from "./example";
@@ -639,14 +640,14 @@ export function PremortemClient() {
                 onCancel={closeDetails}
               />
             ) : (
-              <div className="space-y-1">
-                <p className="text-xs font-medium uppercase tracking-wide text-sub">
+              <Clipping told={selected.scenario.trim() !== ""}>
+                <p className="mb-2 flow-root border-b-[3px] border-double border-text pb-1 text-sm font-bold text-text">
                   Imagined failure
                 </p>
-                <p className="whitespace-pre-line break-words text-sm text-text">
+                <p className="whitespace-pre-line break-words text-base text-text">
                   {selected.scenario.trim() || "Not described yet. Edit the details to add it."}
                 </p>
-              </div>
+              </Clipping>
             )}
           </SectionCard>
 

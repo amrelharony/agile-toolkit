@@ -11,7 +11,9 @@ import {
   CartesianGrid,
   Tooltip,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { dotMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 export interface HitlTrendPoint {
@@ -25,10 +27,10 @@ export function HitlMeanRatingChart({ data }: { data: HitlTrendPoint[] }) {
   const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={data}>
-        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
-        <XAxis dataKey="date" stroke={chartTheme.axisColor} fontSize={11} />
-        <YAxis domain={[1, 5]} stroke={chartTheme.axisColor} fontSize={11} />
+      <LineChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="date" />
+        <YAxis {...valueAxis} domain={[1, 5]} />
         {/* A day of 4, 4 and 5 read "4.333333333333333". */}
         <Tooltip contentStyle={chartTheme.tooltipStyle} formatter={(v) => Number(v).toFixed(2)} />
         <Line
@@ -37,7 +39,7 @@ export function HitlMeanRatingChart({ data }: { data: HitlTrendPoint[] }) {
           name="Mean rating"
           stroke={chartTheme.colors.cyan}
           strokeWidth={2}
-          dot={{ r: 3 }}
+          dot={dotMark(chartTheme.colors.cyan)}
         />
       </LineChart>
     </ResponsiveContainer>

@@ -20,11 +20,15 @@ import {
 } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { InkArt } from "@/components/ink/ink-art";
 import { useItemForm } from "@/components/shared/item-form";
 import { useDraftDay } from "@/hooks/use-today";
+import { ROCKET_BACK, ROCKET_READY } from "@/lib/ink/drawings/options/release-readiness";
+import type { InkDrawing } from "@/lib/ink/types";
 import type { Release } from "@/lib/stores/workspace-types";
 import { rollbackDateError, shipDateError, type GateResult } from "@/lib/releases/auto-gates";
 import { plural } from "@/lib/charts/chart-text";
+import { GateArt } from "./release-art";
 import { FixesField, type FixableRelease } from "./release-fields";
 import { nameOf } from "./text";
 
@@ -32,6 +36,7 @@ interface DayDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  art: InkDrawing;
   description: ReactNode;
   fieldLabel: string;
   /** The day the field opens on. */
@@ -68,6 +73,7 @@ function DayDialog({ open, onOpenChange, ...props }: DayDialogProps) {
 
 function DayForm({
   title,
+  art,
   description,
   fieldLabel,
   initial,
@@ -100,10 +106,13 @@ function DayForm({
   useDraftDay(form, "day", initial);
   return (
     <form ref={formRef} onSubmit={submit} noValidate className="grid gap-4">
-      <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
-      </DialogHeader>
+      <div className="flex items-start gap-3">
+        <InkArt drawing={art} still rich className="h-16 w-16 shrink-0 sm:h-20 sm:w-20" />
+        <DialogHeader className="min-w-0 flex-1 text-left">
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+      </div>
       <Field label={fieldLabel} error={errors.day} required className="max-w-xs">
         {(p) => (
           <Input
@@ -168,6 +177,7 @@ export function ShipDialog({
         onOpenChange(o);
       }}
       title={`Ship ${name}?`}
+      art={ROCKET_READY}
       description={
         openGates.length === 0
           ? `Every gate passes${unfinished ? `, but ${unfinished}` : ""}. Pick the day it went out; it can be an earlier day.`
@@ -192,11 +202,14 @@ export function ShipDialog({
           {openGates.length > 0 && (
             <div className="space-y-1">
               <p className="text-sm font-medium text-text">Still open</p>
-              <ul className="list-disc space-y-0.5 pl-5 text-sm text-sub">
+              <ul className="space-y-1 text-sm text-sub">
                 {openGates.map((g) => (
-                  <li key={g.id}>
-                    <span className="text-text">{g.label}</span>
-                    {g.check?.passed === false && <span>: {g.check.detail}</span>}
+                  <li key={g.id} className="flex items-center gap-2">
+                    <GateArt passed={false} className="h-8 w-8" />
+                    <span className="min-w-0 break-words">
+                      <span className="text-text">{g.label}</span>
+                      {g.check?.passed === false && <span>: {g.check.detail}</span>}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -228,6 +241,7 @@ export function RollbackDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={`Mark ${nameOf(release)} rolled back?`}
+      art={ROCKET_BACK}
       description="It still went out, so it keeps counting in % on time and the skipped gates. Pick the day it was rolled back."
       fieldLabel="Rolled back on"
       initial={today}

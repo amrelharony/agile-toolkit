@@ -8,7 +8,8 @@
  */
 
 import { useRef, useState } from "react";
-import { CheckCircle2, CheckSquare, ListChecks, Plus, Trash2 } from "lucide-react";
+import { CheckSquare, ListChecks, Plus, Trash2 } from "lucide-react";
+import { TickBox } from "@/components/ink/tick-box";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { SectionCard } from "@/components/shared/section-card";
@@ -91,9 +92,7 @@ export function ShowcaseChecklistTab({ source }: { source: ReviewSource }) {
               <span className="font-data text-sm text-sub">
                 {checked}/{items.length}
               </span>
-              {progress === 100 && (
-                <CheckCircle2 className="h-4 w-4 text-accent-green" aria-label="All ready" />
-              )}
+              {progress === 100 && <span className="ink-stamp text-success">All ready</span>}
             </>
           ) : undefined
         }
@@ -117,7 +116,7 @@ export function ShowcaseChecklistTab({ source }: { source: ReviewSource }) {
                 <span>Ready</span>
                 <span className="font-data">{progress}%</span>
               </div>
-              <Progress value={progress} className="h-2 bg-card" aria-label="Checklist ready" />
+              <Progress value={progress} aria-label="Checklist ready" />
             </div>
             <ul className="space-y-2" aria-label="Showcase checklist">
               {items.map((item, i) => (
@@ -180,22 +179,9 @@ function ChecklistRow({
         aria-label={name}
         data-check-toggle={item.id}
         onClick={onToggle}
-        className={cn(
-          "h-5 w-5 flex-shrink-0 rounded border text-primary-foreground transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-          item.checked ? "border-accent bg-accent" : "border-border hover:border-accent/50"
-        )}
+        className="h-6 w-6 flex-shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
-        {item.checked && (
-          <svg viewBox="0 0 20 20" fill="none" className="h-full w-full" aria-hidden="true">
-            <path
-              d="M5 10l4 4 6-6"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        )}
+        <TickBox state={item.checked ? "done" : "open"} />
       </button>
       <BlurInput
         key={revision}

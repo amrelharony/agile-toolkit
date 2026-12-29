@@ -6,14 +6,19 @@ import { BOARD_Z } from "../lib/layers";
 import { laserSegments } from "../lib/laser-trail";
 import { laserNow, useLaserStore } from "../hooks/use-laser";
 
-/** The trail's width on screen, px, at any zoom. */
-const LASER_WIDTH = 4;
+/** The trail's width on screen where it was just drawn, and where it ends, px, at any zoom. */
+const LASER_WIDTH = 7;
+const LASER_TAIL = 2;
+/** The share of it that is the ink line down its middle. */
+const CORE = 0.36;
 
 /**
  * Every laser trail on the board (lib/laser-trail, hooks/use-laser): this
  * person's and their teammates', each in its pointer's presence colour,
  * over the board and the presentation's lightbox, under the board's chrome.
- * Drawn in screen space, so a trail is as thick at any zoom. It redraws
+ * A broad stroke with an ink line down its middle, thinner as it fades, so
+ * it shows on a note of any colour. Drawn in screen space, so a trail is as thick at
+ * any zoom. It redraws
  * on each animation frame only while a trail shows; with reduced motion
  * nothing fades, and a trail goes at once when its pointing stops.
  */
@@ -53,28 +58,38 @@ function LaserLayerImpl({ camera, reduced }: { camera: Camera; reduced: boolean 
         zIndex: BOARD_Z.laser,
       }}
     >
-      {Object.entries(trails).map(([id, trail]) => (
-        <g
-          key={id}
-          data-laser-trail={id}
-          stroke={trail.color}
-          strokeLinecap="round"
-          // A glow in its own colour (a peer's is the presence whitelist's).
-          style={{ filter: `drop-shadow(0 0 3px ${trail.color})` }}
-        >
-          {laserSegments(trail, at, reduced).map((s, i) => (
-            <line
-              key={i}
-              x1={(s.x1 - camera.x) * camera.zoom}
-              y1={(s.y1 - camera.y) * camera.zoom}
-              x2={(s.x2 - camera.x) * camera.zoom}
-              y2={(s.y2 - camera.y) * camera.zoom}
-              strokeWidth={LASER_WIDTH}
-              strokeOpacity={s.opacity}
+      {Object.entries(trails).map(([id, trail]) => {
+        const segments = laserSegments(trail, at, reduced);
+        const sx = (x: number) => (x - camera.x) * camera.zoom;
+        const sy = (y: number) => (y - camera.y) * camera.zoom;
+        const width = (s: { opacity: number }) =>
+          LASER_TAIL + (LASER_WIDTH - LASER_TAIL) * s.opacity;
+        return (
+          <g key={id} data-laser-trail={id} stroke={trail.color} strokeLinecap="round">
+            {segments.map((s, i) => (
+              <line
+                key={i}
+                x1={sx(s.x1)}
+                y1={sy(s.y1)}
+                x2={sx(s.x2)}
+                y2={sy(s.y2)}
+                strokeWidth={width(s)}
+                strokeOpacity={s.opacity}
+              />
+            ))}
+            <path
+              // Only while it is fresh: a faded stretch is all colour.
+              d={segments
+                .filter((s) => s.opacity > 0.5)
+                .map((s) => `M${sx(s.x1)} ${sy(s.y1)}L${sx(s.x2)} ${sy(s.y2)}`)
+                .join("")}
+              fill="none"
+              stroke="var(--text)"
+              strokeWidth={LASER_WIDTH * CORE}
             />
-          ))}
-        </g>
-      ))}
+          </g>
+        );
+      })}
     </svg>
   );
 }

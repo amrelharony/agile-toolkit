@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type ReactNode } from "react";
-import { Check } from "lucide-react";
+import { seedFrom } from "@/lib/ink/rng";
 import { cn } from "@/lib/utils";
 import type {
   WhiteboardObject,
@@ -23,6 +23,7 @@ import type {
 import { inkOnLight, type BoardPaper } from "@/lib/whiteboard/paper-ink";
 import { useBoardPaper } from "../../hooks/use-board-paper";
 import { isSprintBoard } from "../../lib/live-board-ids";
+import { NOTE_DOT, NO_COLOR_BG, SwatchTick, blotShape, inkEdge } from "../ink-swatches";
 import { TOUCH, useBarLayout, useInBarPopover } from "./primitives";
 
 export { TOUCH };
@@ -123,14 +124,6 @@ export function useFieldKey(objects: readonly { id: string }[]): number {
   return held.current.key;
 }
 
-/** A picked swatch's check mark: dark on a light colour, light on a dark one. */
-export function onColor(c: string): string {
-  const m = /^#([0-9a-f]{6})/i.exec(c);
-  if (!m) return "text-text";
-  const n = parseInt(m[1], 16);
-  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-  return lum > 0.55 ? "text-black" : "text-white";
-}
 /**
  * A sticky's text when it has no colour of its own: the renderer's default
  * (objects/sticky-object). The bar's "A" calls it Auto.
@@ -345,6 +338,10 @@ export function inksOn(paper: BoardPaper, colors: readonly string[]): PaletteInk
     }));
 }
 
+/** A pen's colour as it's drawn on this person's paper. */
+export const inkShown = (paper: BoardPaper, color: string): string =>
+  paper === "dark" ? color : inkOnLight(color);
+
 /**
  * A named row of swatches: one line in the bar's strip, wrapping in the
  * sheet and in a bar's popover. A popover is at most 20rem wide, and on a
@@ -370,12 +367,10 @@ export function SwatchGroup({ label, children }: { label: string; children: Reac
   );
 }
 
-/** The checkerboard that stands for "no colour". */
-const NO_COLOR_BG = "repeating-conic-gradient(#374151 0% 25%, transparent 0% 50%) 50% / 6px 6px";
-
 /**
- * One colour swatch. The visible dot is 14 px with a mouse (full
- * circles, a hover ring instead of scale so neighbours don't jitter);
+ * One colour swatch: a blot of ink, or a small note for a sticky's paper
+ * (`note`). It is 14 px with a mouse (a hover ring instead of scale, so
+ * neighbours don't jitter);
  * on touch the button grows to a 44 px target around a 20 px dot, so a
  * fingertip doesn't land on the next colour 2 px away. The bar scrolls
  * sideways, so it can take the extra width. In the phone's Style sheet
@@ -389,6 +384,7 @@ export function Swatch({
   title,
   color,
   pressed = false,
+  note = false,
   onClick,
 }: {
   label: string;
@@ -396,6 +392,7 @@ export function Swatch({
   /** A CSS colour, or "transparent" for none. */
   color: string;
   pressed?: boolean;
+  note?: boolean;
   onClick: () => void;
 }) {
   const sheet = useBarLayout() === "sheet";
@@ -417,20 +414,21 @@ export function Swatch({
         aria-hidden="true"
         data-swatch-dot=""
         className={cn(
-          "flex items-center justify-center rounded-full border border-black/20 transition-shadow group-hover/swatch:ring-2 group-hover/swatch:ring-accent/50",
+          "flex items-center justify-center border transition-shadow group-hover/swatch:ring-2 group-hover/swatch:ring-accent/50",
+          note ? NOTE_DOT : blotShape(seedFrom(color)),
           sheet ? "h-6 w-6" : "w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5",
           pressed && "ring-2 ring-accent group-hover/swatch:ring-accent"
         )}
-        style={{ background: color === "transparent" ? NO_COLOR_BG : color }}
+        style={
+          color === "transparent"
+            ? { background: NO_COLOR_BG, borderColor: "var(--sub)" }
+            : { background: color, borderColor: inkEdge(color) }
+        }
       >
         {pressed && (
-          <Check
-            data-swatch-check=""
-            className={cn(
-              sheet ? "h-4 w-4" : "h-2.5 w-2.5 pointer-coarse:h-3.5 pointer-coarse:w-3.5",
-              onColor(color)
-            )}
-            strokeWidth={3.5}
+          <SwatchTick
+            color={color}
+            className={sheet ? "h-4 w-4" : "h-2.5 w-2.5 pointer-coarse:h-3.5 pointer-coarse:w-3.5"}
           />
         )}
       </span>

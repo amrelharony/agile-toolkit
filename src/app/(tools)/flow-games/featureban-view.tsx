@@ -5,6 +5,7 @@ import { Coins, LayoutGrid, ListChecks, Play } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ChartDataTable } from "@/components/shared/chart-data-table";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { InkArt } from "@/components/ink/ink-art";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import {
@@ -54,10 +55,21 @@ import {
   type FbRound,
   type RunOf,
 } from "@/lib/flow-games/state";
+import {
+  FINISHED,
+  IN_PROGRESS,
+  LEAD_TIME,
+  MIDDLE_ONE,
+  UNFINISHED,
+} from "@/lib/ink/drawings/options/flow-games";
+import type { InkDrawing } from "@/lib/ink/types";
 import { cn } from "@/lib/utils";
 import type { Validation } from "@/lib/utils/form";
+import { BlockedClip, EmptyPlace, NewCards, TapedName } from "./board-art";
 import { ChoiceLabel } from "./choice-label";
+import { CoinSide } from "./coin";
 import { FlowAreaChart } from "./game-charts";
+import { cardCoat } from "./line-up";
 
 export type FbDayResult = { ok: true; lines: string[] } | { ok: false; reason: string };
 
@@ -69,18 +81,6 @@ export interface FbActions {
   /** Move, block or unblock a card by hand; the reason when it can't. */
   change: (cardId: string, change: FbChange) => string | null;
 }
-
-/** A player's tone on their cards (the letter says whose card it is too, never the colour alone). */
-const TONES = [
-  "border-accent bg-accent/10",
-  "border-accent-magenta bg-accent-magenta/10",
-  "border-accent-green bg-accent-green/10",
-  "border-accent-amber bg-accent-amber/10",
-  "border-info bg-info/10",
-  "border-warning bg-warning/10",
-  "border-success bg-success/10",
-  "border-danger bg-danger/10",
-] as const;
 
 const days = (n: number) => plural(Math.round(n * 10) / 10, "day");
 
@@ -117,9 +117,13 @@ export function FeaturebanView({
   const latest = latestFbRound(run);
   const inPlay = latest !== null && !roundComplete(latest);
   const full = rounds.length >= FLOW_GAMES_LIMITS.fbRounds;
-  const [lastDay, setLastDay] = useState<{ round: number; day: number; lines: string[] } | null>(
-    null
-  );
+  const [lastDay, setLastDay] = useState<{
+    round: number;
+    day: number;
+    lines: string[];
+    /** What each player flipped, in the lines' order. */
+    flips: Flip[];
+  } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // A refusal shows under the day's controls and is said once, wherever focus is.
   const refuse = (why: string) => {
@@ -136,7 +140,13 @@ export function FeaturebanView({
     }
     const day = latest.day + 1;
     setProblem(null);
-    setLastDay({ round: latest.n, day, lines: r.lines });
+    const first = firstPlayer(day, flips.length);
+    setLastDay({
+      round: latest.n,
+      day,
+      lines: r.lines,
+      flips: flips.map((_, k) => flips[(first + k) % flips.length]),
+    });
     // Said once, here; the list below shows the same lines without a live region.
     announce(`Day ${day}: ${r.lines.join(" ")}`);
     // The day's controls start afresh: the next day's Flip for everyone, else the next round.
@@ -193,9 +203,16 @@ export function FeaturebanView({
           <p className="text-sm font-medium text-text">
             Round {lastDay.round}, day {lastDay.day}
           </p>
-          <ul className="mt-1 space-y-0.5 text-sm text-sub" aria-label={`Day ${lastDay.day} moves`}>
+          <ul className="mt-2 space-y-1.5 text-sm text-sub" aria-label={`Day ${lastDay.day} moves`}>
             {lastDay.lines.map((line, i) => (
-              <li key={`${i}-${line}`} className="break-words">
+              <li key={`${i}-${line}`} className="relative min-h-6 break-words pl-8">
+                {lastDay.lines.length === lastDay.flips.length && (
+                  <CoinSide
+                    side={lastDay.flips[i]}
+                    up
+                    className="absolute -top-0.5 left-0 h-6 w-6"
+                  />
+                )}
                 {line}
               </li>
             ))}
@@ -435,8 +452,11 @@ function DayControls({
                     variant={picked[p] === flip ? "default" : "outline"}
                     aria-pressed={picked[p] === flip}
                     aria-label={`${flip === "heads" ? "Heads" : "Tails"} for ${name}`}
+                    // The coin over the word on a phone, so a name and its two buttons share a line.
+                    className="flex-col gap-0.5 py-1 md-fine:h-10 sm:flex-row sm:gap-2 [&_svg]:size-7"
                     onClick={() => choose(p, flip)}
                   >
+                    <CoinSide side={flip} up={picked[p] === flip} />
                     {flip === "heads" ? "Heads" : "Tails"}
                   </Button>
                 ))}
@@ -485,10 +505,15 @@ function Board({
         {/* Only "round" is lower-cased: a column's name keeps its capital ("Doing limit 3"). */}
         Board, round {round.n}: {limitsText(round.limits)}, day {round.day} of {round.days}
       </h3>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div data-fb-column="todo" className="min-w-0 rounded-lg border border-border bg-card p-3">
-          <h4 className="text-sm font-medium text-text">{FB_STAGES[0]}</h4>
-          <p className="mt-1 text-sm text-sub">{plural(left, "card")} left to start.</p>
+      <div className="ink-box grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+        <div data-fb-column="todo" className="min-w-0 p-3">
+          <h4 className="text-sm font-medium text-text">
+            <TapedName>{FB_STAGES[0]}</TapedName>
+          </h4>
+          <div className="mt-2 flex items-center gap-2">
+            <NewCards left={left} />
+            <p className="min-w-0 text-sm text-sub">{plural(left, "card")} left to start.</p>
+          </div>
         </div>
         {[DOING, CHECKING, DONE].map((stage) => {
           const here = cards.filter((c) => c.stage === stage).sort(byAge);
@@ -497,10 +522,10 @@ function Board({
             <div
               key={stage}
               data-fb-column={FB_STAGES[stage]}
-              className="min-w-0 rounded-lg border border-border bg-card p-3"
+              className={cn("min-w-0 border-sub p-3", COLUMN_RULES[stage])}
             >
               <h4 className="text-sm font-medium text-text">
-                {FB_STAGES[stage]}{" "}
+                <TapedName>{FB_STAGES[stage]}</TapedName>{" "}
                 <span className="font-normal text-sub">
                   {stage === DONE
                     ? here.length
@@ -511,7 +536,7 @@ function Board({
               </h4>
               {here.length > 0 ? (
                 <ul
-                  className="mt-2 flex min-w-0 flex-wrap gap-1.5"
+                  className="mt-3 flex min-w-0 flex-wrap gap-2"
                   aria-label={`${FB_STAGES[stage]} cards`}
                 >
                   {here.map((card) => (
@@ -525,9 +550,17 @@ function Board({
                       />
                     </li>
                   ))}
+                  <EmptyPlaces count={limit - here.length} />
                 </ul>
               ) : (
-                <p className="mt-1 text-xs text-sub">None.</p>
+                <>
+                  <p className="mt-1 text-xs text-sub">None.</p>
+                  {limit > 0 && (
+                    <ul className="mt-3 flex flex-wrap gap-2" aria-hidden="true">
+                      <EmptyPlaces count={limit} />
+                    </ul>
+                  )}
+                </>
               )}
             </div>
           );
@@ -537,6 +570,24 @@ function Board({
         Cards by player: {run.players.map((p, i) => `${playerLetter(i)} ${p}`).join(" · ")}.
       </p>
     </section>
+  );
+}
+
+/** The lines between the columns: across on a phone, a cross on a tablet, down on a desk. */
+const COLUMN_RULES: Readonly<Record<number, string>> = {
+  [DOING]: "border-t sm:border-l sm:border-t-0",
+  [CHECKING]: "border-t lg:border-l lg:border-t-0",
+  [DONE]: "border-t sm:border-l lg:border-t-0",
+};
+
+/** The places a column still has under its limit, so a full one looks full. */
+function EmptyPlaces({ count }: { count: number }) {
+  return (
+    <>
+      {Array.from({ length: Math.max(0, count) }, (_, i) => (
+        <EmptyPlace key={i} />
+      ))}
+    </>
   );
 }
 
@@ -555,7 +606,6 @@ function CardChip({
   /** Change the card; the reason when it can't be changed. */
   onChange: (change: FbChange) => string | null;
 }) {
-  const tone = TONES[card.owner % TONES.length];
   const uid = useId();
   // After a change the page moves focus to the card where it now is; a menu
   // closed without one, or on a change refused, hands focus back to its card.
@@ -567,15 +617,23 @@ function CardChip({
     <>
       <span className="font-data">{card.id}</span>
       {card.blocked && (
-        <span className="rounded-sm border border-danger px-1 text-xs text-danger">Blocked</span>
+        <>
+          <span className="rounded-sm border border-danger bg-card px-1 text-xs text-danger">
+            Blocked
+          </span>
+          <BlockedClip />
+        </>
       )}
     </>
   );
-  const chip = cn(
-    "inline-flex min-h-9 items-center gap-1.5 rounded-md border-2 px-2 text-sm text-text",
-    tone
-  );
-  if (readOnly) return <span className={chip}>{body}</span>;
+  const chip = "ink-note relative inline-flex min-h-9 items-center gap-1.5 px-2 text-sm text-text";
+  const coat = cardCoat(card.owner);
+  if (readOnly)
+    return (
+      <span className={chip} style={coat}>
+        {body}
+      </span>
+    );
   const moves = [DOING, CHECKING, DONE].filter((s) => s !== card.stage);
   const open = card.stage === DOING || card.stage === CHECKING;
   return (
@@ -585,6 +643,7 @@ function CardChip({
           type="button"
           data-fb-card={card.id}
           aria-label={`Change ${card.id}, ${name}'s card${card.blocked ? ", blocked" : ""}`}
+          style={coat}
           className={cn(
             chip,
             // 44 px each way on touch: a short id such as "A1" alone is narrower.
@@ -659,7 +718,7 @@ function Results({ run }: { run: RunOf<"featureban"> }) {
   const median = m.finishedCycle.median;
   return (
     <div data-fb-results="" tabIndex={-1} className="focus:outline-none">
-      <SectionCard title="Results" icon={ListChecks} contentClassName="space-y-4">
+      <SectionCard title="Results" icon={ListChecks} contentClassName="@container space-y-4">
         {played.length > 1 && (
           <ChoiceLabel label="Show round">
             <ToggleGroup<number>
@@ -671,18 +730,21 @@ function Results({ run }: { run: RunOf<"featureban"> }) {
             />
           </ChoiceLabel>
         )}
-        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <dl className="grid grid-cols-1 gap-3 @md:grid-cols-2 @3xl:grid-cols-3">
           <Figure
             label="Lead time (Little's Law)"
+            art={LEAD_TIME}
             value={m.lead === null ? "None yet" : days(m.lead)}
           />
-          <Figure label="Cards finished" value={fmt(m.throughput)} />
+          <Figure label="Cards finished" art={FINISHED} value={fmt(m.throughput)} />
           <Figure
             label="Average work in progress"
+            art={IN_PROGRESS}
             value={plural(Math.round(m.avgWip * 10) / 10, "card")}
           />
           <Figure
             label="Unfinished cards"
+            art={UNFINISHED}
             value={
               m.unfinished > 0
                 ? `${fmt(m.unfinished)}, ${days(m.unfinishedAge)} old on average`
@@ -691,6 +753,7 @@ function Results({ run }: { run: RunOf<"featureban"> }) {
           />
           <Figure
             label="Median cycle time"
+            art={MIDDLE_ONE}
             note="Finished cards only"
             value={median === null ? "None yet" : days(median)}
           />
@@ -706,14 +769,25 @@ function Results({ run }: { run: RunOf<"featureban"> }) {
   );
 }
 
-function Figure({ label, value, note }: { label: string; value: string; note?: string }) {
+function Figure({
+  label,
+  value,
+  note,
+  art,
+}: {
+  label: string;
+  value: string;
+  note?: string;
+  art: InkDrawing;
+}) {
   return (
-    <div className="min-w-0 rounded-md border border-border p-3">
+    <div className="taped min-w-0 rounded-md border border-border p-3 pr-16">
       <dt className="text-xs text-sub">
         {label}
         {note && <span className="block">{note}</span>}
+        <InkArt drawing={art} still rich className="absolute right-3 top-3 h-11 w-11" />
       </dt>
-      <dd className="font-data text-lg text-text">{value}</dd>
+      <dd className="mt-1 font-data text-lg text-text">{value}</dd>
     </div>
   );
 }

@@ -88,7 +88,7 @@ function ConnectorBendHandleImpl({
           width: dot,
           height: dot,
           background: "var(--accent)",
-          border: "1.5px solid #0b0f17",
+          border: "1.5px solid var(--card)",
           borderRadius: "50%",
           pointerEvents: "none",
         }}

@@ -2,16 +2,8 @@
 
 import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import {
-  AlertTriangle,
-  BarChart3,
-  Clock,
-  Gauge,
-  Plus,
-  Rocket,
-  Wrench,
-  type LucideIcon,
-} from "lucide-react";
+import { HeadingIcon } from "@/components/ink/heading-icon";
+import { BarChart3, Gauge, Plus, ChevronDown } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -46,6 +38,7 @@ import { DORA_ACTIONS } from "@/lib/history/event-actions";
 import { todayIso } from "@/lib/sprints/series";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
+import { cn } from "@/lib/utils";
 import { RELEASE_DOC_ID } from "@/lib/releases/gates";
 import { cardItems, storyItems } from "@/lib/flow";
 import { quarterIndex } from "@/lib/roadmap/quarters";
@@ -78,6 +71,7 @@ import { metricTrendText, type DoraTrendRow } from "./chart-text";
 import { CultureLine } from "./culture-line";
 import { analyseDora } from "./analysis";
 import { DoraAdvanced } from "./advanced";
+import { BandKey } from "./band-key";
 import { buildExample } from "./example";
 import {
   applyValues,
@@ -102,13 +96,6 @@ const MetricTrendChart = dynamic(
 );
 
 const NO_SAMPLES: DoraSample[] = [];
-
-const ICON: Record<DoraMetric, LucideIcon> = {
-  deployFreqPerWeek: Rocket,
-  leadTimeHours: Clock,
-  changeFailRate: AlertTriangle,
-  mttrHours: Wrench,
-};
 
 const TONE: Record<DoraBand, "success" | "default" | "warning" | "danger"> = {
   Elite: "success",
@@ -433,16 +420,20 @@ export function DoraScorecardClient() {
                 <StatCard
                   key={m}
                   variant="compact"
-                  icon={ICON[m]}
                   label={DORA_METRIC_LABEL[m]}
-                  value={formatMetric(m, measuredValue(latest, m))}
+                  value={
+                    <>
+                      {formatMetric(m, measuredValue(latest, m))}
+                      <BandKey band={band} metric={m} className="my-1.5 block h-12 w-[7.5rem]" />
+                    </>
+                  }
                   hint={[band, metricDetail(latest, m), latest.quarter].filter(Boolean).join(" · ")}
                   tone={band ? TONE[band] : "default"}
                 />
               );
             })}
           </KpiGrid>
-          <BandsNote />
+          <BandsNote quarter={latest.quarter} bands={latestBands} />
         </section>
       ) : (
         <EmptyState
@@ -455,7 +446,7 @@ export function DoraScorecardClient() {
         </EmptyState>
       )}
 
-      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         <SectionCard title="Log a quarter" icon={Plus} titleSize="lg">
           <LogForm
             samples={samples}
@@ -471,7 +462,7 @@ export function DoraScorecardClient() {
 
         <SectionCard title="Trend across quarters" icon={BarChart3} titleSize="lg">
           {rows.length >= CHART_MIN_QUARTERS ? (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-5">
               {DORA_METRICS.map((m) => {
                 const text = metricTrendText(m, rows);
                 return (
@@ -552,12 +543,44 @@ export function DoraScorecardClient() {
   );
 }
 
+/** Closed by hand, with square shoulders: an oval stretched over a line of words cuts its ends. */
+const OWN_CELL = "M13 5Q52 -3 90 3Q100 9 100 50Q99.4 91 90 97Q50 103 9 96Q0 90 0 50Q0.4 8 17 0";
+
+/** A pen ring round the range the latest quarter falls in: the tiles above say it in words. */
+function OwnRing({ className }: { className: string }) {
+  return (
+    <svg
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      className={cn("pointer-events-none overflow-visible", className)}
+      aria-hidden="true"
+      focusable="false"
+      data-own-band
+    >
+      <path
+        className="ink-rule ink-tone-ink"
+        d={OWN_CELL}
+        strokeWidth={1.75}
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
+
 /** Whose bands these are, and each band's range, behind a disclosure. */
-function BandsNote() {
+function BandsNote({
+  quarter,
+  bands,
+}: {
+  quarter: string;
+  bands: Record<DoraMetric, DoraBand | null> | null;
+}) {
   return (
     <details className="group rounded-lg border border-border bg-card px-3 py-2 text-xs text-sub">
-      <summary className="cursor-pointer select-none text-sub">
-        Bands: {bandsCitation()}. How they&apos;re set
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium text-text [&::-webkit-details-marker]:hidden">
+        <HeadingIcon icon={Gauge} seed="dora-band-scale" />
+        <span className="min-w-0 flex-1">Bands: {bandsCitation()}. How they&apos;re set</span>
+        <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 group-open:rotate-180" />
       </summary>
       <div className="scroll-x-snap relative mt-2">
         <table className="w-full min-w-[520px] text-left">
@@ -580,13 +603,21 @@ function BandsNote() {
             {DORA_BAND_ORDER.map((band, i) => (
               <tr key={band} className="border-b border-border last:border-0">
                 <th scope="row" className={`py-1 pr-3 font-medium ${BAND_TEXT[band]}`}>
-                  {band}
+                  <span className="inline-flex items-center gap-2">
+                    <BandKey band={band} className="h-6 w-12" />
+                    {band}
+                  </span>
                 </th>
                 {DORA_METRICS.map((m) => {
                   const r = bandRanges(m)[i];
                   return (
-                    <td key={m} className="py-1 pr-3 text-text">
-                      {r.range}
+                    <td key={m} className="py-1.5 pr-3 text-text">
+                      <span className="relative mb-1 inline-block">
+                        {r.range}
+                        {bands?.[m] === band && (
+                          <OwnRing className="absolute -inset-x-3 -inset-y-0.5 h-[calc(100%+0.25rem)] w-[calc(100%+1.5rem)]" />
+                        )}
+                      </span>
                       <span className="block text-sub">report: {r.cluster}</span>
                     </td>
                   );
@@ -596,6 +627,10 @@ function BandsNote() {
           </tbody>
         </table>
       </div>
+      <p className="mt-2 flex items-center gap-2" aria-hidden="true">
+        <OwnRing className="h-4 w-8 shrink-0" />
+        {quarter}
+      </p>
       <p className="mt-2">{DORA_BANDS.note}</p>
     </details>
   );

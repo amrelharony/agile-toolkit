@@ -48,6 +48,7 @@ import {
 } from "@/lib/site/org-disclosure";
 import { useClientToday } from "@/hooks/use-client-today";
 import { KudosCard } from "./kudos-card";
+import { Pinned } from "./pinned";
 
 /** One line of a message, for the picker's rows. */
 const short = (text: string, max = 90) => {
@@ -221,10 +222,13 @@ export function KudosScreen({
           const at = pageIndex(n, pages.length);
           return (
             <div className="flex h-full flex-col gap-4">
-              <ul className="grid flex-1 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {/* The cards hang on a rail, their tape over it. */}
+              <ul className="grid flex-1 grid-cols-1 gap-4 border-t-[3px] border-text pt-1.5 sm:grid-cols-2 lg:grid-cols-3">
                 {pages[at].map((k) => (
                   <li key={k.id} className="min-w-0">
-                    <KudosCard kudos={k} compact excludeInteractive hideFrom={!showFrom} />
+                    <Pinned id={k.id}>
+                      <KudosCard kudos={k} compact excludeInteractive hideFrom={!showFrom} />
+                    </Pinned>
                   </li>
                 ))}
               </ul>

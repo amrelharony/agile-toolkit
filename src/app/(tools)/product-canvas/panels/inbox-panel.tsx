@@ -17,9 +17,11 @@ import { useRef, type Ref } from "react";
 import Link from "@/components/motion/transition-link";
 import { Merge, Vote } from "lucide-react";
 import { undoNote } from "@/lib/utils/undo-note";
+import { InkArt } from "@/components/ink/ink-art";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
+import { LOOK_ALIKES } from "@/lib/ink/drawings/options/product-canvas";
 import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { AMR_STICKY_NOTE } from "@/lib/mascot/pictures/sticky-note";
 import { IDEA_STATUS_LABEL, possibleDuplicates } from "@/lib/product-canvas/fields";
@@ -34,13 +36,21 @@ import {
   type InboxFilter,
 } from "@/lib/product-canvas/intake";
 import { canvasPoll } from "@/lib/product-canvas/poll";
-import type { ProductCanvas } from "@/lib/stores/workspace-types";
+import type { ProductCanvas, ProductIdeaStatus } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { focusBeside } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { shortText } from "../boxes";
+import { Heads, PALE_NOTE } from "../canvas-art";
 import { NewCanvasForm, type NewCanvasValues } from "../new-canvas-form";
+
+/** The states an idea ends in, as a stamp; the rest stay plain words. */
+const STAMP: Partial<Record<ProductIdeaStatus, string>> = {
+  accepted: "ink-stamp -ml-px text-success",
+  declined: "ink-stamp -ml-px text-sub",
+  merged: "ink-stamp -ml-px text-sub",
+};
 
 export interface InboxWriter {
   /** Every canvas as the store holds it now. */
@@ -169,50 +179,59 @@ export function InboxPanel({
           </p>
         </AmrBeside>
       ) : (
-        <ul aria-label="Ideas" className="space-y-1.5">
-          {shown.map((c) => {
-            const current = selectedId === c.id;
-            const key = poll.keys.get(c.id);
-            const demand = c.intake?.demand ?? 1;
-            return (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  aria-current={current ? "true" : undefined}
-                  onClick={() => onSelect(c.id)}
-                  className={cn(
-                    "flex w-full items-start gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                    current
-                      ? "border-accent bg-accent/10"
-                      : "border-border bg-card hover:border-accent/40"
-                  )}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words text-sm font-medium text-text">
-                      {key && (
-                        <span className="mr-1.5 font-mono text-xs text-sub">
-                          {key}
-                          <span className="sr-only"> in the poll:</span>
-                        </span>
-                      )}
-                      {c.title}
-                    </span>
-                    <span className="block text-xs text-sub">
-                      {IDEA_STATUS_LABEL[c.intake?.status ?? "new"]}
-                      {isExampleId(c.id) && " · example"}
-                    </span>
-                  </span>
-                  <span
-                    className="shrink-0 font-mono text-xs text-sub"
-                    aria-label={`Asked for ${demand} ${demand === 1 ? "time" : "times"}`}
+        // The in-tray: its sides, the slips in it, and its front.
+        <div>
+          <ul aria-label="Ideas" className="space-y-2 border-x-[1.75px] border-text px-2.5 pb-3">
+            {shown.map((c) => {
+              const current = selectedId === c.id;
+              const key = poll.keys.get(c.id);
+              const demand = c.intake?.demand ?? 1;
+              const status = c.intake?.status ?? "new";
+              return (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    aria-current={current ? "true" : undefined}
+                    onClick={() => onSelect(c.id)}
+                    className={cn(
+                      "flex w-full items-start gap-2 px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                      current ? "ink-note" : "ink-box hover:border-accent"
+                    )}
+                    style={PALE_NOTE}
                   >
-                    ×{demand}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words text-sm font-medium text-text">
+                        {key && (
+                          <span className="mr-1.5 font-mono text-xs text-sub">
+                            {key}
+                            <span className="sr-only"> in the poll:</span>
+                          </span>
+                        )}
+                        {c.title}
+                      </span>
+                      <span className="block text-xs text-sub">
+                        <span className={STAMP[status]}>{IDEA_STATUS_LABEL[status]}</span>
+                        {isExampleId(c.id) && " · example"}
+                      </span>
+                      <Heads count={demand} limit={9} className="pt-1" />
+                    </span>
+                    <span
+                      className="shrink-0 font-mono text-xs text-sub"
+                      aria-label={`Asked for ${demand} ${demand === 1 ? "time" : "times"}`}
+                    >
+                      ×{demand}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div
+            aria-hidden="true"
+            className="h-5 rounded-b-lg border-[1.75px] border-text [.hc_&]:!bg-card"
+            style={{ backgroundColor: "color-mix(in srgb, var(--pigment-wood) 60%, var(--card))" }}
+          />
+        </div>
       )}
 
       {alike.length > 0 && (
@@ -227,9 +246,12 @@ export function InboxPanel({
                   key={`${g.keep.id}:${dup.id}`}
                   className="space-y-1.5 rounded-md border border-border p-2 text-sm"
                 >
-                  <p className="break-words text-text">
-                    “{shortText(dup.title, 60)}” and “{shortText(g.keep.title, 60)}”
-                  </p>
+                  <div className="flex items-center gap-2.5">
+                    <InkArt drawing={LOOK_ALIKES} still className="h-9 w-9 shrink-0" />
+                    <p className="min-w-0 flex-1 break-words text-text">
+                      “{shortText(dup.title, 60)}” and “{shortText(g.keep.title, 60)}”
+                    </p>
+                  </div>
                   <Button
                     type="button"
                     size="sm"

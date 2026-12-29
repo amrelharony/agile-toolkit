@@ -32,6 +32,7 @@ import {
 import { verdictLine } from "@/lib/team-assessments/verdict";
 import { isExampleId } from "@/lib/utils/example-id";
 import { cn } from "@/lib/utils";
+import { LevelStair } from "./level-stair";
 import { markdownFilename, teamAssessmentMarkdown } from "./markdown";
 import { dayText } from "./results-section";
 
@@ -137,6 +138,7 @@ export function JustYou({
               >
                 {v.name}
               </Button>
+              {instrument && <LevelStair level={levelOf(instrument, v)} />}
               <span className="min-w-0 text-xs text-sub">
                 {dayText(v.date)}
                 {instrument ? ` · ${levelText(levelOf(instrument, v))}` : ""}

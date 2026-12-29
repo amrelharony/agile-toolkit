@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { Meter } from "@/components/ink/meter";
+import { Tally } from "@/components/ink/tally";
 import { VisitorRoomChip } from "@/components/collab/visitor-room-chip";
 import { RoomBigScreen, useBigScreen } from "@/components/collab/room-big-screen";
 import { RoomCountdownCard, RoomTimerControls } from "@/components/collab/room-countdown";
@@ -11,6 +13,7 @@ import type { RoomExtras } from "@/lib/realtime/use-room-extras";
 import { IDLE_GRACE_MS } from "./use-poker-session";
 import { REDACTED_VOTE } from "./merge";
 import type { Session } from "./types";
+import { BigCard, EmptyCardPlace, PlayingCard } from "./voting-deck";
 
 const IDLE_MINUTES = Math.round(VISITOR_LIMITS.idleMs / 60_000);
 const GRACE_MINUTES = Math.round(IDLE_GRACE_MS / 60_000);
@@ -139,6 +142,24 @@ export function PokerRoomBar({
   );
 }
 
+/** People drawn one by one under a card; a bigger room gets bars. */
+const HEADS_MAX = 10;
+/** Cards laid out one by one before the reveal; a bigger room gets a bar. */
+const TABLE_MAX = 24;
+
+/** Before the reveal: a card face down for every vote in, an empty place for the rest. */
+function TableSoFar({ voted, total }: { voted: number; total: number }) {
+  if (total === 0) return null;
+  if (total > TABLE_MAX) return <Meter value={voted} max={total} className="max-w-xl" />;
+  return (
+    <div className="flex flex-wrap gap-3" aria-hidden="true" data-table="">
+      {Array.from({ length: total }, (_, i) =>
+        i < voted ? <PlayingCard key={i} value="" faceDown small /> : <EmptyCardPlace key={i} />
+      )}
+    </div>
+  );
+}
+
 /**
  * The story being estimated, large: how many have voted, and once the cards
  * are revealed, how many chose each card (no names on the big screen).
@@ -158,6 +179,7 @@ export function PokerBigScreenRound({ session }: { session: Session }) {
   const order = session.scale.filter((v) => counts.has(v));
   const extra = Array.from(counts.keys()).filter((v) => !session.scale.includes(v));
   const cards = [...order, ...extra];
+  const most = Math.max(0, ...Array.from(counts.values()));
   return (
     <div className="space-y-4">
       {story ? (
@@ -166,22 +188,32 @@ export function PokerBigScreenRound({ session }: { session: Session }) {
         <h2 className="text-3xl font-bold">No story yet</h2>
       )}
       {!session.revealed ? (
-        <p className="text-2xl text-sub" aria-live="polite">
-          {voted} of {total} voted
-        </p>
+        <>
+          <p className="text-2xl text-sub" aria-live="polite">
+            {voted} of {total} voted
+          </p>
+          <TableSoFar voted={voted} total={total} />
+        </>
       ) : cards.length === 0 ? (
         <p className="text-2xl text-sub">Revealed: nobody voted.</p>
       ) : (
         <ul aria-label="Votes by card" className="flex flex-wrap gap-4">
           {cards.map((v) => (
-            <li
-              key={v}
-              className="flex min-w-24 flex-col items-center gap-1 rounded-lg border border-border bg-card px-5 py-4"
-            >
-              <span className="font-data text-5xl font-bold">{v}</span>
+            <li key={v} className="flex w-32 flex-col items-center gap-2">
+              <BigCard value={v} />
               <span className="text-lg text-sub">
                 {counts.get(v)} {counts.get(v) === 1 ? "vote" : "votes"}
               </span>
+              {most > HEADS_MAX ? (
+                <Meter value={counts.get(v) ?? 0} max={voted} className="w-full" />
+              ) : (
+                <Tally
+                  shape="head"
+                  count={counts.get(v) ?? 0}
+                  itemClassName="h-6 w-6"
+                  className="justify-center"
+                />
+              )}
             </li>
           ))}
         </ul>

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Eye, EyeOff, Lightbulb, Plus, Trash2 } from "lucide-react";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { part } from "@/components/shared/page-part";
 import { PersonPicker } from "@/components/team/person-picker";
@@ -25,6 +26,7 @@ import { lineKey } from "@/lib/quiz/bank";
 import type { PracticeState } from "@/lib/quiz/practice";
 import { pick } from "@/lib/utils/random";
 import { undoable } from "@/lib/utils/undoable";
+import { StatementCard } from "../components/statement-card";
 import { PlayButtons, TabOnlyLine } from "./parts";
 import type { GameApi } from "./types";
 
@@ -36,6 +38,8 @@ const PracticeRunner = dynamic(
 
 /** In the setup and the guide: a teller's own question isn't theirs to answer. */
 export const TELLERS_SKIP_LINE = "Tellers skip their own question.";
+
+const CARD_NUMBERS = [1, 2, 3] as const;
 
 const EMPTY: TellerDraft = { teller: "", statements: ["", "", ""], lie: "" };
 
@@ -140,8 +144,9 @@ function TruthsSetup({ api }: { api: GameApi }) {
           {truths.map((t) => (
             <li
               key={lineKey(t.teller)}
-              className="inline-flex min-w-0 items-center gap-1 rounded-full border border-border bg-card py-0.5 pl-3 pr-0.5 text-sm text-text"
+              className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-border bg-card py-0.5 pl-1 pr-0.5 text-sm text-text"
             >
+              <PersonBadge name={t.teller} className="h-7 w-7" />
               <span className="min-w-0 break-words">{t.teller}</span>
               <IconButton
                 label={`Remove ${t.teller}`}
@@ -175,22 +180,32 @@ function TruthsSetup({ api }: { api: GameApi }) {
               hideExamples
             />
           </div>
-          {[0, 1, 2].map((i) => (
-            <Field key={i} label={statementLabel(i)} error={form.errors[`s${i}` as TellerField]}>
-              {(props) => (
-                <Input
-                  {...props}
-                  value={form.draft.statements[i]}
-                  maxLength={GAME_SESSION_CAPS.statement}
-                  autoComplete="off"
-                  onChange={(e) => {
-                    const statements = [...form.draft.statements] as TellerDraft["statements"];
-                    statements[i] = e.target.value;
-                    form.update({ statements });
-                  }}
-                />
-              )}
-            </Field>
+          {([0, 1, 2] as const).map((i) => (
+            <div key={i} className="flex min-w-0 items-start gap-3">
+              <StatementCard
+                number={CARD_NUMBERS[i]}
+                lie={showLie && form.draft.lie === String(i)}
+              />
+              <Field
+                label={statementLabel(i)}
+                error={form.errors[`s${i}` as TellerField]}
+                className="min-w-0 flex-1"
+              >
+                {(props) => (
+                  <Input
+                    {...props}
+                    value={form.draft.statements[i]}
+                    maxLength={GAME_SESSION_CAPS.statement}
+                    autoComplete="off"
+                    onChange={(e) => {
+                      const statements = [...form.draft.statements] as TellerDraft["statements"];
+                      statements[i] = e.target.value;
+                      form.update({ statements });
+                    }}
+                  />
+                )}
+              </Field>
+            </div>
           ))}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">

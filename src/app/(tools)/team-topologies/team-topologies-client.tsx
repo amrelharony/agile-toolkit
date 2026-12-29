@@ -80,6 +80,7 @@ import { isExampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
+import { BOARD_ART, Knots, TeamCardArt } from "./card-art";
 import { TeamForm } from "./fields";
 import { Interactions, linkRowId } from "./interactions";
 import { LoadSection, TOO_BIG } from "./load-section";
@@ -143,6 +144,9 @@ export const teamCardId = (id: string) => `tt-team-${id}`;
 /** A team card's Edit button, where focus goes back when its form is cancelled. */
 export const teamEditId = (id: string) => `tt-edit-${id}`;
 /** The team form's heading, and the Add a team button. */
+/** The four types two by two where one row of them would be cut off. */
+const TYPES_WRAP =
+  "@container md:[&_.scroll-x-snap]:!grid-cols-2 md:@[50rem]:[&_.scroll-x-snap]:!grid-cols-4";
 const FORM_HEADING_ID = "tt-form-heading";
 const ADD_TEAM_ID = "tt-add-team";
 
@@ -780,8 +784,10 @@ export function TeamTopologiesClient() {
                 layout={TEAM_TYPE_BOARD}
                 cards={cards}
                 label="Teams by type"
+                className={TYPES_WRAP}
                 onChange={(next, { moved }) => setType(next, moved)}
                 cardLabel={(c) => c.text}
+                art={BOARD_ART}
                 renderCard={(c) => {
                   const t = teamOf(c.id);
                   if (!t) return null;
@@ -797,6 +803,7 @@ export function TeamTopologiesClient() {
                       tabIndex={-1}
                       className="min-w-0 space-y-1 outline-none"
                     >
+                      <TeamCardArt size={size} band={band} inst={inst} />
                       <p className="text-xs text-sub">
                         {t.ours ? "Our team · " : ""}
                         {size !== null ? peopleText(size) : "Size not set"}
@@ -813,6 +820,7 @@ export function TeamTopologiesClient() {
                               key={a.id}
                               className="max-w-full break-words rounded-full border border-border px-2 py-0.5 text-xs text-sub"
                             >
+                              {a.complexity && <Knots complexity={a.complexity} />}
                               {a.name}
                               {a.complexity ? ` (${a.complexity})` : ""}
                             </li>
@@ -840,13 +848,14 @@ export function TeamTopologiesClient() {
                 renderActions={(c) => {
                   const t = teamOf(c.id);
                   if (!t) return null;
+                  // Narrow sides: "Plan a change" stays inside a lane on a small laptop.
                   return (
                     <>
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="min-touch-coarse gap-1"
+                        className="min-touch-coarse gap-1 px-1"
                         id={teamEditId(t.id)}
                         aria-label={`Edit ${t.name}`}
                         onClick={() => openForm(t, teamEditId(t.id))}
@@ -858,14 +867,19 @@ export function TeamTopologiesClient() {
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="min-touch-coarse gap-1"
+                        className="min-touch-coarse gap-1 px-1"
                         aria-label={`Check load: ${t.name}`}
                         onClick={() => checkLoad(t.id)}
                       >
                         <Gauge aria-hidden="true" />
                         Check load
                       </Button>
-                      <Button asChild variant="ghost" size="sm" className="min-touch-coarse gap-1">
+                      <Button
+                        asChild
+                        variant="ghost"
+                        size="sm"
+                        className="min-touch-coarse gap-1 px-1"
+                      >
                         <Link
                           href={`/reteaming?team=${encodeURIComponent(t.id)}`}
                           aria-label={`Plan a change: ${t.name}`}
@@ -878,7 +892,7 @@ export function TeamTopologiesClient() {
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="min-touch-coarse gap-1 text-sub"
+                        className="min-touch-coarse gap-1 px-1 text-sub"
                         aria-label={`Delete ${t.name}`}
                         onClick={() => removeTeam(t)}
                       >

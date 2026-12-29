@@ -2,16 +2,19 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Send, CheckCircle2 } from "lucide-react";
+import { Balloon } from "@/components/ink/balloon";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardCommentThread } from "@/lib/stores/workspace-types";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { wbId } from "@/lib/whiteboard/clipboard";
 import { shortcutLabel } from "@/lib/whiteboard/keyboard";
-import { firstChars } from "@/lib/utils/first-chars";
 import { setThreadResolved } from "../lib/comment-list";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { readCommentDraft, writeCommentDraft } from "../lib/comment-drafts";
 import { useCanvasAuthor } from "../lib/canvas-author";
+import { BAR_CORNERS, BOARD_PAPER } from "./bar-parts";
+import { BoardPersonBadge } from "./board-person-badge";
 import { CanvasSheet } from "./canvas-sheet";
 
 /**
@@ -256,11 +259,7 @@ export function CommentDrawer({ thread, onClose }: Props) {
         // They wrap: in a narrow sheet the badge ran under "All comments".
         <span className="flex flex-wrap items-center gap-x-2">
           Thread
-          {thread.resolved && (
-            <span className="text-xs uppercase font-bold text-success bg-success/10 px-1.5 py-0.5 rounded">
-              resolved
-            </span>
-          )}
+          {thread.resolved && <span className="ink-stamp my-0 text-success">resolved</span>}
         </span>
       }
       label={`Comment thread${thread.resolved ? " (resolved)" : ""}`}
@@ -431,9 +430,10 @@ export function CommentDrawer({ thread, onClose }: Props) {
         </p>
       )}
       {thread.comments.map((c) => (
-        <div key={c.id} className="text-sm">
-          <div className="flex items-baseline justify-between gap-2 mb-0.5">
-            <span className="min-w-0 font-semibold text-text text-xs">{c.author}</span>
+        <div key={c.id}>
+          <div className="flex items-center gap-2 pl-3">
+            <BoardPersonBadge name={c.author} id={c.authorId} />
+            <span className="min-w-0 flex-1 text-xs font-semibold text-text">{c.author}</span>
             <time
               dateTime={c.at}
               title={new Date(c.at).toLocaleString()}
@@ -442,7 +442,9 @@ export function CommentDrawer({ thread, onClose }: Props) {
               {commentTime(c.at)}
             </time>
           </div>
-          <p className="text-text whitespace-pre-wrap break-words text-xs">{c.text}</p>
+          <Balloon up className="!px-3 !py-2">
+            <p className="whitespace-pre-wrap break-words text-sm text-text">{c.text}</p>
+          </Balloon>
         </div>
       ))}
     </CanvasSheet>
@@ -475,7 +477,7 @@ function MentionAutocomplete({
       id={id}
       role="listbox"
       aria-label="Mention a teammate"
-      className="absolute left-3 right-3 bottom-[120px] bg-surface border border-border rounded-md shadow-lg z-10 overflow-hidden"
+      className={`absolute left-3 right-3 bottom-[120px] z-10 overflow-hidden ${BOARD_PAPER} ${BAR_CORNERS}`}
     >
       {filtered.map((m, i) => {
         const active = i === activeIndex;
@@ -491,9 +493,7 @@ function MentionAutocomplete({
               active ? "bg-surface-deep ring-1 ring-accent/40" : ""
             }`}
           >
-            <span className="w-5 h-5 shrink-0 rounded-full bg-accent/20 text-accent flex items-center justify-center text-xs font-bold">
-              {firstChars(m.name || "?").toUpperCase()}
-            </span>
+            <PersonBadge name={m.name || "?"} className="h-7 w-7" />
             <span className="flex-1 truncate">{m.name}</span>
             <span className="min-w-0 max-w-[45%] truncate text-xs text-sub font-mono">
               @{m.name.split(/\s+/)[0]?.toLowerCase()}

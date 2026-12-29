@@ -84,8 +84,9 @@ export function StartForm({
         form={form}
         submitLabel="Start meeting"
         submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+        className="@container"
       >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 @lg:grid-cols-3">
           <PersonPicker
             label="Manager"
             required

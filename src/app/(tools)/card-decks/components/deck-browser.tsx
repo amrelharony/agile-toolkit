@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { CheckCheck, EyeOff, Plus, RotateCcw, Star, Trash2 } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -17,6 +18,8 @@ import {
   type DeckCard,
   type Marks,
 } from "@/lib/card-decks/model";
+import { GOLD_STAR } from "@/lib/ink/drawings/options/card-decks";
+import { CardFold, deckArt } from "@/lib/realtime/show-room/renderers/card-decks-face";
 import { cn } from "@/lib/utils";
 import { neighbourKeys, useFocusAfter } from "../use-focus-after";
 
@@ -104,6 +107,7 @@ export function DeckBrowser({
   const rootRef = useRef<HTMLElement>(null);
   const focusAfter = useFocusAfter(rootRef);
   const own = deck.source === "custom";
+  const art = deckArt(deck.name);
   const has = (set: ReadonlySet<string>, c: DeckCard) => set.has(cardKey(deck.id, c.id));
   const count = (set: ReadonlySet<string>) => deck.cards.filter((c) => has(set, c)).length;
   const counts = {
@@ -180,7 +184,7 @@ export function DeckBrowser({
           {filter === "all" && own && " Add one below."}
         </p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {shown.map((card) => {
             const starred = has(marks.starred, card);
             const used = has(marks.used, card);
@@ -189,29 +193,38 @@ export function DeckBrowser({
               <li
                 key={card.id}
                 className={cn(
-                  // Centred once text and buttons share a line, so a one-line
-                  // card sits level with its buttons; a phone stacks them.
-                  "flex flex-wrap items-start justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 sm:items-center",
-                  hidden && "border-dashed bg-surface"
+                  "ink-box relative flex min-w-0 flex-col gap-2 px-3 pb-2 pt-3",
+                  hidden && "border-dashed"
                 )}
               >
-                <div className="min-w-0 flex-1 basis-48 break-words">
-                  {card.title && <p className="text-xs font-semibold text-accent">{card.title}</p>}
-                  <p className="text-sm text-text">{card.text}</p>
-                  {card.hint && <p className="mt-0.5 text-xs text-sub">{card.hint}</p>}
-                  {(used || hidden || dealtThisRound.has(card.id)) && (
-                    <p className="mt-0.5 text-xs text-sub">
-                      {[
-                        dealtThisRound.has(card.id) && "Dealt this round",
-                        used && "Used",
-                        hidden && "Hidden",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  )}
+                {used && <CardFold />}
+                <div className="flex min-w-0 flex-1 gap-2.5">
+                  <InkArt
+                    drawing={art}
+                    still
+                    className={cn("h-7 w-7 shrink-0", hidden && "opacity-50")}
+                  />
+                  <div className="min-w-0 flex-1 break-words">
+                    {card.title && (
+                      <p className="text-xs font-semibold text-accent">{card.title}</p>
+                    )}
+                    <p className="text-sm text-text">{card.text}</p>
+                    {card.hint && <p className="mt-0.5 text-xs text-sub">{card.hint}</p>}
+                    {(used || hidden || dealtThisRound.has(card.id)) && (
+                      <p className="mt-0.5 text-xs text-sub">
+                        {[
+                          dealtThisRound.has(card.id) && "Dealt this round",
+                          used && "Used",
+                          hidden && "Hidden",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    )}
+                  </div>
+                  {starred && <InkArt drawing={GOLD_STAR} still className="h-7 w-7 shrink-0" />}
                 </div>
-                <div className="flex shrink-0 flex-wrap gap-1">
+                <div className="flex shrink-0 flex-wrap justify-end gap-1">
                   <IconButton
                     label={`Star: ${short(card.text)}`}
                     aria-pressed={starred}

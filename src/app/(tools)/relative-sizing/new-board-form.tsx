@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { Columns3 } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
@@ -23,6 +24,7 @@ import {
 } from "@/lib/relative-sizing/state";
 import type { Validation } from "@/lib/utils/form";
 import { leftOutMessage, pastedLines } from "@/lib/utils/paste-lines";
+import { SizeBox } from "./size-box";
 
 export type BoardSource = "unsized" | "paste";
 
@@ -109,6 +111,28 @@ export function validateBoardDraft(
   if (problem) errors.custom = problem;
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return { ok: true, values: { title, bucketSet: d.bucketSet, buckets, items, dropped, repeated } };
+}
+
+/** The chosen set as the boxes the board will have. */
+function BucketRow({ draft }: { draft: BoardDraft }) {
+  const { bucketSet, custom } = draft;
+  const buckets = useMemo(() => {
+    if (bucketSet !== "custom") return bucketsFor(bucketSet);
+    const typed = bucketsFor("custom", splitLabels(custom));
+    return bucketsProblem(typed) ? [] : typed;
+  }, [bucketSet, custom]);
+  if (buckets.length === 0) return null;
+  return (
+    <div
+      className="flex flex-wrap items-end gap-x-2 gap-y-3 border-b-[1.5px] border-text/70 px-1 text-sm font-semibold text-text"
+      aria-hidden="true"
+      data-bucket-row=""
+    >
+      {buckets.map((b, i) => (
+        <SizeBox key={b.id} label={b.label} rank={i} of={buckets.length} />
+      ))}
+    </div>
+  );
 }
 
 export function NewBoardForm({
@@ -221,6 +245,7 @@ export function NewBoardForm({
           </Field>
         )}
       </div>
+      <BucketRow draft={draft} />
       {draft.bucketSet === "tshirt" && (
         <p className="text-xs text-sub">
           T-shirt sizes have no points yet. Give each bucket its points under Map sizes to points,

@@ -11,10 +11,9 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "@/components/motion/transition-link";
-import { CheckCircle2, Circle, Pencil, RotateCcw, Rocket, Trash2, Undo2 } from "lucide-react";
+import { Pencil, RotateCcw, Rocket, Trash2, Undo2 } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import type { FeatureFlag, HandoffLink, Release } from "@/lib/stores/workspace-types";
@@ -31,15 +30,10 @@ import {
   type ReleaseField,
   type ReleaseValues,
 } from "./form";
+import { DayLine, GateArt, StatusStamp, WayOut } from "./release-art";
 import { ReleaseFields, type FixableRelease } from "./release-fields";
 import { RollbackDialog, ShipDialog } from "./ship-dialog";
-import { STATUS_LABEL, dayLabel, movedText, nameOf, plannedWhen, shipTiming } from "./text";
-
-const STATUS_BADGE: Record<Release["status"], string> = {
-  planning: "bg-warning/10 text-warning border-warning/30",
-  shipped: "bg-success/10 text-success border-success/30",
-  rolled_back: "bg-danger/10 text-danger border-danger/30",
-};
+import { dayLabel, movedText, nameOf, plannedWhen, shipTiming } from "./text";
 
 const AUTO_SOURCE: Record<"flags" | "dod", string> = {
   flags: "Feature Flag Tracker",
@@ -156,9 +150,7 @@ export function ReleaseCard({
           >
             {name}
           </h3>
-          <Badge variant="outline" className={STATUS_BADGE[r.status]}>
-            {STATUS_LABEL[r.status]}
-          </Badge>
+          <StatusStamp status={r.status} />
           <span className="font-data text-xs text-sub">
             {results.length === 0 ? "No gates" : `${passed} / ${results.length} gates`}
           </span>
@@ -205,6 +197,7 @@ export function ReleaseCard({
           </Meta>
         )}
       </dl>
+      <DayLine release={r} today={today} />
       {(r.previousShips ?? []).length > 0 && (
         <p className="text-xs text-sub">
           Earlier:{" "}
@@ -221,21 +214,28 @@ export function ReleaseCard({
         <p className="whitespace-pre-wrap break-words text-xs text-sub">{r.description}</p>
       )}
 
-      <div
-        className="h-1.5 overflow-hidden rounded-full bg-bg"
-        role="progressbar"
-        aria-label={`${name}: gates passed`}
-        aria-valuenow={Math.round(pct)}
-        aria-valuemin={0}
-        aria-valuemax={100}
+      <WayOut
+        status={r.status}
+        gates={results.length}
+        ready={results.length > 0 && open.length === 0}
+        meter={
+          <div
+            className="meter meter-sm"
+            role="progressbar"
+            aria-label={`${name}: gates passed`}
+            aria-valuenow={Math.round(pct)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div
+              className={cn("meter-fill transition-[width]", open.length === 0 && "bg-success")}
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+        }
       >
-        <div
-          className={cn("h-full transition-all", open.length === 0 ? "bg-success" : "bg-accent")}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-
-      <p className="text-sm text-text">{verdict}</p>
+        <p className="text-sm text-text">{verdict}</p>
+      </WayOut>
 
       {results.length > 0 && (
         <fieldset>
@@ -426,6 +426,7 @@ function GateTick({ gate: g, onChange }: { gate: GateResult; onChange: (value: b
           <span className="block text-xs font-semibold text-text">{g.label}</span>
           {g.description && <span className="block text-xs text-sub">{g.description}</span>}
         </span>
+        <GateArt passed={g.passed} className="-my-0.5" />
       </label>
       {g.check && source && (
         <div id={checkId} className="mt-0.5 min-w-0 pl-6 text-xs">
@@ -456,11 +457,7 @@ function GateTick({ gate: g, onChange }: { gate: GateResult; onChange: (value: b
 function FrozenGate({ gate: g }: { gate: GateResult }) {
   return (
     <div className="flex h-full items-start gap-2 rounded-md border border-border bg-bg p-2">
-      {g.passed ? (
-        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-      ) : (
-        <Circle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-      )}
+      <GateArt passed={g.passed} prints className="-my-0.5" />
       <div className="min-w-0 flex-1">
         <div className="text-xs font-semibold text-text">{g.label}</div>
         <div className="text-xs text-sub">{g.passed ? "Passed" : "Open at ship"}</div>

@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { Play } from "lucide-react";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { part } from "@/components/shared/page-part";
 import { PeoplePicker } from "@/components/team/person-picker";
@@ -19,6 +20,7 @@ import {
 } from "@/lib/flow-games/games";
 import { DEBT_DEFAULT_TEAMS, TEAMS_FULL } from "@/lib/flow-games/model";
 import { DEFAULT_PLAYERS, FLOW_GAMES_LIMITS, playerRange } from "@/lib/flow-games/state";
+import { GAME_ART } from "./pictures";
 
 // A game's credit line loads only once the owner cleared one (none ships yet).
 const SectionCreditLine = dynamic(
@@ -52,18 +54,25 @@ export function GameCards({
               data-game-card={game}
               onClick={() => onChoose(game)}
               className={cn(
-                "flex h-full min-h-11 w-full min-w-0 flex-col gap-1 rounded-lg border bg-card p-3 text-left",
+                "ink-box flex h-full min-h-11 w-full min-w-0 items-start gap-3 p-3 text-left",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                on ? "border-2 border-accent" : "border-border hover:border-accent/60"
+                on ? "border-accent" : "hover:border-accent/60"
               )}
             >
-              <span className="font-display text-base text-text">
-                {FLOW_GAME_NAMES[game]}
-                {on && <span className="ml-2 text-xs font-normal text-accent">Chosen</span>}
-              </span>
-              <span className="text-sm text-text">{card.lesson}</span>
-              <span className="text-xs text-sub">
-                {card.needs} {card.time}.
+              <ChoicePicture
+                drawing={GAME_ART[game]}
+                chosen={on}
+                className="h-14 w-14 sm:h-[4.5rem] sm:w-[4.5rem]"
+              />
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="font-display text-base text-text">
+                  {FLOW_GAME_NAMES[game]}
+                  {on && <span className="ml-2 text-xs font-normal text-accent">Chosen</span>}
+                </span>
+                <span className="text-sm text-text">{card.lesson}</span>
+                <span className="text-xs text-sub">
+                  {card.needs} {card.time}.
+                </span>
               </span>
             </button>
             {GAME_CREDIT[game] && (

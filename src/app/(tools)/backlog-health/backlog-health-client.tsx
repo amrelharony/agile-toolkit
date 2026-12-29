@@ -19,7 +19,7 @@ import Link from "@/components/motion/transition-link";
 import { nanoid } from "nanoid";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
-import { ListChecks, Settings2, Stethoscope } from "lucide-react";
+import { ChevronDown, ListChecks, Settings2, Stethoscope } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -45,6 +45,7 @@ import {
   type StoryDetails,
 } from "@/lib/stories/fields";
 import { STORY_TITLE_MAX } from "@/lib/handoffs/targets/backlog-story";
+import { cn } from "@/lib/utils";
 import { undoable } from "@/lib/utils/undoable";
 import {
   createRefinedMarks,
@@ -67,6 +68,7 @@ import {
   type HealthVerdict,
 } from "@/lib/backlog/health";
 import { AMR_BACKLOG_HEALTH } from "@/lib/mascot/pictures/backlog-health";
+import { DeepLetters } from "./deep-letters";
 import { buildExample } from "./example";
 import { healthCsv, toMarkdown } from "./markdown";
 import { CheckCard, SettingsForm, StoryRow } from "./parts";
@@ -135,6 +137,13 @@ function exampleWriter(store: ExampleStore): StoryWriter {
 const short = (t: string, max = 40) => {
   const s = t.replace(/\s+/g, " ").trim();
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
+};
+
+const VERDICT_LOOK: Record<HealthVerdict, string> = {
+  healthy: "ink-stamp text-success",
+  "needs-work": "text-sm text-warning",
+  unhealthy: "text-sm text-danger",
+  empty: "text-sm text-sub",
 };
 
 const VERDICT_TEXT: Record<HealthVerdict, string> = {
@@ -630,15 +639,22 @@ export function HealthBoard({
       <p role="status" aria-live="polite" className="sr-only">
         {announce}
       </p>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+      <div className="ink-box flex flex-wrap items-center gap-x-6 gap-y-3 p-4">
+        <DeepLetters checks={health.checks} className="h-16 w-auto" />
+        <div className="min-w-0 flex-1 basis-64">
           <h2
             ref={headingRef}
             tabIndex={-1}
             className="font-display text-lg font-semibold text-text focus:outline-none"
           >
-            {health.score === null ? "DEEP score: can't tell yet" : `DEEP score ${health.score}%`}
-            <span className="ml-2 text-sm font-normal text-sub">
+            {health.score === null ? (
+              "DEEP score: can't tell yet"
+            ) : (
+              <>
+                DEEP score <span className="text-3xl">{health.score}%</span>
+              </>
+            )}
+            <span className={cn("ml-3", VERDICT_LOOK[health.verdict])}>
               {VERDICT_TEXT[health.verdict]}
             </span>
           </h2>
@@ -658,11 +674,14 @@ export function HealthBoard({
         </div>
       </div>
 
-      <ul className="grid gap-3 sm:grid-cols-2" aria-label="The four DEEP checks">
-        {health.checks.map((c) => (
-          <CheckCard key={c.id} check={c} />
-        ))}
-      </ul>
+      {/* Two across only where a title and its figure fit on one line. */}
+      <div className="@container">
+        <ul className="grid gap-3 @xl:grid-cols-2" aria-label="The four DEEP checks">
+          {health.checks.map((c) => (
+            <CheckCard key={c.id} check={c} />
+          ))}
+        </ul>
+      </div>
 
       <SectionCard
         title="Review the stories"
@@ -765,14 +784,12 @@ export function HealthBoard({
         {shown.length === 0 ? (
           <p className="text-sm text-sub">No story is flagged.</p>
         ) : (
-          <ul
-            className="divide-y divide-border rounded-lg border border-border"
-            aria-label="Backlog stories"
-          >
-            {shown.map((row) => (
+          <ul className="space-y-2.5" aria-label="Backlog stories">
+            {shown.map((row, i) => (
               <StoryRow
                 key={row.story.id}
                 row={row}
+                topEnds={i > 0 && shown[i - 1].top && !row.top ? health.topN : undefined}
                 onOpen={keep}
                 onPoints={setPoints}
                 onDetails={saveDetails}
@@ -785,10 +802,14 @@ export function HealthBoard({
         )}
       </SectionCard>
 
-      <details className="rounded-lg border border-border bg-card p-3">
+      <details className="group rounded-lg border border-border bg-card p-3">
         <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-text">
-          <Settings2 className="h-4 w-4 text-sub" aria-hidden="true" />
+          <Settings2 className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
           What counts as the top, too big and stale
+          <ChevronDown
+            className="ml-auto h-4 w-4 shrink-0 text-sub transition-transform group-open:rotate-180"
+            aria-hidden="true"
+          />
         </summary>
         <div className="mt-3">
           <SettingsForm settings={settings} onSave={onSettings} />

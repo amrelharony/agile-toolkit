@@ -6,7 +6,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  Check,
   Pencil,
   Plus,
   Save,
@@ -59,6 +58,9 @@ import {
 } from "@/lib/adkar/model";
 import { InitiativeForm } from "./initiative-form";
 import type { Lens } from "./components/lens";
+import { PlateMarks, StagePlates, type PlateState } from "./components/stage-plates";
+import { ScoreTowers } from "./components/score-towers";
+import { StageStrip } from "./components/stage-strip";
 import type { CurveAsk } from "./components/lens";
 
 /** A lens tab's placeholder while its code loads. */
@@ -137,7 +139,7 @@ function GroupRow({
 }) {
   const b = barrierPoint(group.scores);
   return (
-    <li className="space-y-2 rounded-lg border border-border bg-card p-3">
+    <li className="space-y-2 rounded-lg border border-border bg-card p-3 @container">
       <div className="flex flex-wrap items-center gap-2">
         <EditableName
           value={group.name}
@@ -164,15 +166,17 @@ function GroupRow({
       <p className={cn("text-xs", b.element ? "font-medium text-warning" : "text-sub")}>
         {barrierText(group)}
       </p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <ScoreTowers group={group} />
+      <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2 @[60rem]:grid-cols-5">
         {ADKAR_ELEMENTS.map((el) => {
           const isBarrier = b.element === el;
           return (
             <div
               key={el}
+              // At the foot of its cell: a label of two lines leaves the five rows of buttons level.
               className={cn(
-                "rounded-md p-1.5",
-                isBarrier && "border border-warning/50 bg-warning/10"
+                "flex flex-col justify-end rounded-md",
+                isBarrier ? "border border-warning/50 bg-warning/10 p-[5px]" : "p-1.5"
               )}
             >
               <ScalePicker
@@ -275,6 +279,9 @@ export function InitiativeCard({
   const past = pastBarrier(i);
   const durations = stageDurations(i, today);
   const groups = i.groups ?? [];
+  const states = ADKAR_ELEMENTS.map(
+    (el): PlateState => (done.has(el) ? "done" : el === i.currentStage ? "now" : "next")
+  );
 
   const move = (direction: "advance" | "back") => {
     const error = moveDateError(i, moveOn, today);
@@ -368,35 +375,44 @@ export function InitiativeCard({
                   · {daysWord(days)}, since {formatDate(since)}
                 </span>
               </p>
-              <ol className="grid grid-cols-5 gap-1" aria-label={`${i.name}: stages`}>
-                {ADKAR_ELEMENTS.map((el, idx) => {
-                  const isDone = done.has(el);
-                  const isCurrent = el === i.currentStage;
-                  return (
-                    <li
-                      key={el}
-                      aria-current={isCurrent ? "step" : undefined}
-                      title={ELEMENT_BLURB[el]}
-                      className={cn(
-                        "flex min-w-0 items-center justify-center gap-1 rounded-md border px-1 py-1 text-center text-xs",
-                        isDone
-                          ? "border-success/50 bg-success/10 text-success"
-                          : isCurrent
-                            ? "border-accent/60 bg-accent/10 font-semibold text-accent"
-                            : "border-border bg-bg text-sub"
-                      )}
-                    >
-                      {isDone && <Check className="h-3 w-3 shrink-0" aria-hidden="true" />}
-                      <span className="sm:hidden">{idx + 1}</span>
-                      <span className="hidden truncate sm:inline">{ELEMENT_LABEL[el]}</span>
-                      <span className="sr-only">
-                        {` ${ELEMENT_LABEL[el]}`}
-                        {isDone ? " (done)" : isCurrent ? " (current)" : ""}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ol>
+              <div className="@container">
+                <ol className="relative grid grid-cols-5 pr-2" aria-label={`${i.name}: stages`}>
+                  <StagePlates states={states} />
+                  {ADKAR_ELEMENTS.map((el, idx) => {
+                    const isDone = done.has(el);
+                    const isCurrent = el === i.currentStage;
+                    return (
+                      <li
+                        key={el}
+                        aria-current={isCurrent ? "step" : undefined}
+                        title={ELEMENT_BLURB[el]}
+                        className={cn(
+                          "flex min-w-0 flex-col items-center gap-1 text-center text-xs",
+                          isDone
+                            ? "text-text"
+                            : isCurrent
+                              ? "font-semibold text-accent"
+                              : "text-sub"
+                        )}
+                      >
+                        <PlateMarks
+                          element={el}
+                          state={states[idx]}
+                          barrier={barrier?.element === el}
+                        />
+                        <span className="@md:hidden">{idx + 1}</span>
+                        <span className="hidden max-w-full truncate @md:inline">
+                          {ELEMENT_LABEL[el]}
+                        </span>
+                        <span className="sr-only">
+                          {` ${ELEMENT_LABEL[el]}`}
+                          {isDone ? " (done)" : isCurrent ? " (current)" : ""}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
               <div className="flex flex-wrap items-end gap-2">
                 <div className="flex flex-col gap-1">
                   <label htmlFor={dateId} className="text-xs text-sub">
@@ -480,6 +496,7 @@ export function InitiativeCard({
               <summary className="min-h-9 cursor-pointer py-1 text-sm font-medium text-text pointer-coarse:min-h-11 pointer-coarse:py-3">
                 Stage history ({durations.length} {durations.length === 1 ? "stage" : "stages"})
               </summary>
+              <StageStrip durations={durations} />
               <ol className="mt-1 space-y-1 text-sm text-sub">
                 {durations.map((d, k) => (
                   <li key={`${d.stage}-${d.from}-${k}`}>

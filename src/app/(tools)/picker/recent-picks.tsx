@@ -6,24 +6,14 @@
  * moves to the heading, since the Clear button goes with them.
  */
 
-import { CaseUpper, Coins, Dices, Disc3, Eraser, Hash, HelpCircle, UserCheck } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { Eraser } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { isExampleId } from "@/components/tool-frame/example-data";
 import { timeAgo, type PickKind, type PickerRecent } from "@/lib/picker/model";
 import { byId, focusSoon } from "./focus";
+import { PickPicture } from "./pictures";
 
 const HEADING_ID = "picker-recent-heading";
-
-const ICON: Record<PickKind, LucideIcon> = {
-  wheel: Disc3,
-  dice: Dices,
-  coin: Coins,
-  "yes-no": HelpCircle,
-  number: Hash,
-  letter: CaseUpper,
-  role: UserCheck,
-};
 
 const KIND_LABEL: Record<PickKind, string> = {
   wheel: "Spin",
@@ -76,24 +66,21 @@ export function RecentPicks({
         </p>
       ) : (
         <ul className="divide-y divide-rule">
-          {recent.map((r) => {
-            const Icon = ICON[r.kind];
-            return (
-              <li key={r.id} className="flex items-center gap-3 py-1.5">
-                <Icon className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm text-text">
-                    <span className="sr-only">{KIND_LABEL[r.kind]}: </span>
-                    <span className="font-medium">{r.result}</span>
-                    {r.detail && <span className="text-sub"> · {r.detail}</span>}
-                  </p>
-                </div>
-                {/* The example's picks aren't the team's: they go with Clear example. */}
-                {isExampleId(r.id) && <span className="shrink-0 text-xs text-info">Example</span>}
-                <span className="shrink-0 text-xs text-sub">{timeAgo(r.at, now)}</span>
-              </li>
-            );
-          })}
+          {recent.map((r) => (
+            <li key={r.id} className="flex items-center gap-3 py-1.5">
+              <PickPicture pick={r} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm text-text">
+                  <span className="sr-only">{KIND_LABEL[r.kind]}: </span>
+                  <span className="font-medium">{r.result}</span>
+                  {r.detail && <span className="text-sub"> · {r.detail}</span>}
+                </p>
+              </div>
+              {/* The example's picks aren't the team's: they go with Clear example. */}
+              {isExampleId(r.id) && <span className="shrink-0 text-xs text-info">Example</span>}
+              <span className="shrink-0 text-xs text-sub">{timeAgo(r.at, now)}</span>
+            </li>
+          ))}
         </ul>
       )}
     </section>

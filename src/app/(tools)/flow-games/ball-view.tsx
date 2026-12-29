@@ -2,6 +2,8 @@
 
 import { Fragment, useRef, useState } from "react";
 import { CircleDot, ListChecks, Minus, Play, Plus, SkipForward } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { TrailStop, type StepState } from "@/components/ink/ink-circle";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -19,7 +21,9 @@ import { currentStep, nextStep, startSteps, type StepRun } from "@/lib/timer/ste
 import { cn } from "@/lib/utils";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { unreadableInputs } from "@/lib/utils/form";
+import { BallBasket } from "./basket";
 import { FlowClock } from "./flow-clock";
+import { STEP_ART } from "./pictures";
 import { RunChartView } from "./run-chart";
 import { FLOW_GAMES_HREF, holderLine, type DockClaim } from "./timer";
 
@@ -69,6 +73,39 @@ function resumed(run: RunOf<"ball-point">, readOnly: boolean): Live | null {
     estimate: round?.estimate === undefined ? "" : String(round.estimate),
     change: round?.change ?? "",
   };
+}
+
+/**
+ * A round's three steps on one trail: walked, being walked, still ahead. Hidden from
+ * assistive tech, as the sentence under it says which step it is.
+ */
+function StepTrail({ index }: { index: number }) {
+  const at = (i: number): StepState => (i < index ? "done" : i === index ? "now" : "next");
+  return (
+    <div className="flex max-w-md" aria-hidden="true">
+      {BALL_STEPS.map((step, i) => (
+        <span key={step.id} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+          <TrailStop
+            index={i}
+            count={BALL_STEPS.length}
+            state={at(i)}
+            nextState={at(i + 1)}
+            markClassName="h-14 w-14"
+          >
+            <InkArt
+              drawing={STEP_ART[i][i === index ? "now" : "next"]}
+              still
+              prints
+              className="h-8 w-8"
+            />
+          </TrailStop>
+          <span className={cn("text-xs", i === index ? "font-semibold text-text" : "text-sub")}>
+            {step.label}
+          </span>
+        </span>
+      ))}
+    </div>
+  );
 }
 
 /**
@@ -213,6 +250,7 @@ export function BallView({
           )}
           {live && step && (
             <>
+              <StepTrail index={live.steps.index} />
               <p className="text-sm font-medium text-text">
                 Step {live.steps.index + 1} of {live.steps.steps.length}: {step.label}
               </p>
@@ -236,7 +274,7 @@ export function BallView({
               )}
               {step.id === "play" && (
                 <div className="space-y-3">
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
                     <Button
                       type="button"
                       className="min-h-16 min-w-40 text-lg"
@@ -248,9 +286,10 @@ export function BallView({
                       <Plus aria-hidden="true" />
                       +1 ball
                     </Button>
-                    <p className="font-data text-3xl text-text">
+                    <p className="min-w-36 font-data text-3xl text-text">
                       {passed} <span className="text-base text-sub">passed</span>
                     </p>
+                    <BallBasket passed={passed} dropped={dropped} />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Button

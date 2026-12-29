@@ -14,6 +14,7 @@
 
 import { useId } from "react";
 import Link from "@/components/motion/transition-link";
+import { InkArt } from "@/components/ink/ink-art";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { TOUCH_LINK } from "@/components/ui/touch-target";
 import { listAnd, type ChartTable } from "@/lib/charts/chart-text";
@@ -33,6 +34,7 @@ import {
   type StanceInfo,
 } from "@/lib/coaching/stances";
 import { getToolById } from "@/lib/constants/tools";
+import { STANCE_ART, TEAM, YOU } from "@/lib/ink/drawings/options/coaching-studio-stances";
 import type { StanceId, StanceReading } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { unitAfter } from "@/lib/utils/unit-after";
@@ -80,14 +82,55 @@ export function sinceText(latest: StanceReading, previous: StanceReading): strin
   return `${head}: ${parts.join(", ")}.`;
 }
 
-function Bar({ who, percent, tone }: { who: string; percent: number; tone: string }) {
+/** Where the rules end: the next whole ten over the largest share. */
+export const ruleEnd = (shares: readonly number[]): number =>
+  Math.min(100, Math.max(10, Math.ceil(Math.max(0, ...shares) / 10) * 10));
+
+const pct = (share: number, end: number) => `${(share / end) * 100}%`;
+
+/**
+ * One stance on a rule: you stand over it, the team under it, so two equal
+ * shares never cover each other, and the piece between the two is painted (from
+ * nought where there is one reading).
+ */
+function Rule({ you, team, end }: { you?: number; team?: number; end: number }) {
+  const from = you === undefined || team === undefined ? 0 : Math.min(you, team);
+  const to = Math.max(you ?? 0, team ?? 0);
   return (
-    <span className="flex min-w-0 items-center gap-2">
-      <span className="w-10 shrink-0 text-xs text-sub">{who}</span>
-      <span className="h-2.5 min-w-0 flex-1 rounded bg-card-hover">
-        <span className={cn("block h-2.5 rounded", tone)} style={{ width: `${percent}%` }} />
-      </span>
-      <span className="w-10 shrink-0 text-right font-data text-xs text-text">{percent}%</span>
+    <span
+      className="relative mx-3 block h-12 min-w-0 flex-1"
+      data-rule={`${you ?? "-"} ${team ?? "-"}`}
+    >
+      <span className="absolute inset-x-0 top-1/2 -mt-px border-t-2 border-sub" />
+      <span className="absolute left-0 top-1/2 -mt-1.5 h-3 border-l-2 border-sub" />
+      {to > from && (
+        <span
+          className="absolute top-1/2 -mt-1 h-2 rounded-full border-[1.5px] border-text bg-[color-mix(in_srgb,var(--tool-pigment,var(--pigment-accent))_70%,var(--card))]"
+          style={{ left: pct(from, end), width: pct(to - from, end) }}
+        />
+      )}
+      {you !== undefined && (
+        <span
+          className="absolute bottom-1/2 mb-0.5 -translate-x-1/2"
+          style={{ left: pct(you, end) }}
+        >
+          <InkArt drawing={YOU} still prints className="h-[22px] w-[22px]" />
+        </span>
+      )}
+      {team !== undefined && (
+        <span className="absolute top-1/2 mt-0.5 -translate-x-1/2" style={{ left: pct(team, end) }}>
+          <InkArt drawing={TEAM} still prints className="h-[22px] w-[22px]" />
+        </span>
+      )}
+    </span>
+  );
+}
+
+function Share({ who, percent }: { who: string; percent: number }) {
+  return (
+    <span className="flex items-center justify-between gap-2">
+      <span className="text-xs text-sub">{who}</span>
+      <span className="font-data text-xs text-text">{percent}%</span>
     </span>
   );
 }
@@ -122,17 +165,24 @@ export function StanceCompare({ readings: all }: { readings: readonly StanceRead
     ]),
   };
 
+  const end = ruleEnd([you, them].flatMap((p) => (p ? Object.values(p) : [])));
   const rows = (list: readonly StanceInfo[]) => (
-    <ul className="space-y-2">
+    <ul className="space-y-1.5">
       {list.map((s) => (
         <li
           key={s.id}
-          className="grid min-w-0 grid-cols-1 items-center gap-x-3 gap-y-0.5 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)]"
+          className="grid min-w-0 grid-cols-1 items-center gap-x-3 @lg:grid-cols-[minmax(0,11rem)_minmax(0,1fr)]"
         >
-          <span className="min-w-0 text-xs font-medium text-text">{s.name}</span>
-          <span className="min-w-0 space-y-0.5">
-            {you && <Bar who="You" percent={you[s.id]} tone="bg-accent" />}
-            {them && <Bar who="Team" percent={them[s.id]} tone="bg-info" />}
+          <span className="flex min-w-0 items-center gap-2">
+            <InkArt drawing={STANCE_ART[s.id]} still prints className="h-7 w-7 shrink-0" />
+            <span className="min-w-0 text-xs font-medium text-text">{s.name}</span>
+          </span>
+          <span className="flex min-w-0 items-center gap-2">
+            <Rule you={you?.[s.id]} team={them?.[s.id]} end={end} />
+            <span className="w-[4.5rem] shrink-0 space-y-0.5">
+              {you && <Share who="You" percent={you[s.id]} />}
+              {them && <Share who="Team" percent={them[s.id]} />}
+            </span>
           </span>
         </li>
       ))}
@@ -157,24 +207,29 @@ export function StanceCompare({ readings: all }: { readings: readonly StanceRead
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-sub" aria-label="Readings shown">
         {self && (
           <li className="flex items-center gap-1.5">
-            <span className="h-2.5 w-4 rounded bg-accent" aria-hidden="true" />
+            <InkArt drawing={YOU} still prints className="h-5 w-5 shrink-0" />
             {youLabel}
           </li>
         )}
         {team && (
           <li className="flex items-center gap-1.5">
-            <span className="h-2.5 w-4 rounded bg-info" aria-hidden="true" />
+            <InkArt drawing={TEAM} still prints className="h-5 w-5 shrink-0" />
             {teamLabel}
           </li>
         )}
       </ul>
       <ChartFigure labelledBy={titleId} summary={compareSummary(self, team)} table={table}>
-        <div className="space-y-3">
+        <div className="space-y-3 @container">
           {rows(STANCES.filter((s) => !s.misread))}
-          <p className="text-xs font-semibold uppercase tracking-wider text-sub">
-            Easy to slip into
-          </p>
+          <p className="pt-1 text-xs font-semibold text-text">Easy to slip into</p>
           {rows(STANCES.filter((s) => s.misread))}
+          <p
+            className="ml-3 mr-[5.75rem] flex justify-between font-data text-xs text-sub @lg:ml-[12.5rem]"
+            aria-hidden="true"
+          >
+            <span>0%</span>
+            <span>{end}%</span>
+          </p>
         </div>
       </ChartFigure>
       {self && previous && <p className="text-sm text-text">{sinceText(self, previous)}</p>}

@@ -12,9 +12,12 @@ import {
   RotateCcw,
   Trash2,
 } from "lucide-react";
+import { StepMark } from "@/components/ink/ink-circle";
+import { Meter } from "@/components/ink/meter";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { StoryDetailsPanel } from "@/components/stories/story-details";
 import { SimilarStories, type SimilarSource } from "@/components/stories/similar-stories";
+import { ValueCard } from "@/components/stories/value-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -33,6 +36,7 @@ import {
   type ReadyDraft,
   type ReadyField,
 } from "./session";
+import { DrawnCheckbox } from "./drawn-checkbox";
 import type { Criterion } from "./store";
 import { StoryCheck } from "./story-check";
 
@@ -41,35 +45,43 @@ import { StoryCheck } from "./story-check";
 /* -------------------------------------------------------------------------- */
 
 const STATE: Record<ReadinessState, { label: string; className: string }> = {
-  ready: {
-    label: "Ready",
-    className: "border-accent-green/20 bg-accent-green/10 text-accent-green",
-  },
-  "needs-points": {
-    label: "Ready once sized",
-    className: "border-info/20 bg-info/10 text-info",
-  },
-  partial: { label: "Partial", className: "border-warning/20 bg-warning/10 text-warning" },
-  "not-ready": { label: "Not ready", className: "border-danger/20 bg-danger/10 text-danger" },
+  ready: { label: "Ready", className: "text-accent-green" },
+  "needs-points": { label: "Ready once sized", className: "text-info" },
+  partial: { label: "Partial", className: "text-warning" },
+  "not-ready": { label: "Not ready", className: "text-danger" },
   unchecked: { label: "Not checked", className: "border-border bg-card text-sub" },
 };
 
+/** Stamped on the story once it was checked. */
 export function ReadinessBadge({ state }: { state: ReadinessState }) {
   const s = STATE[state];
-  return <Badge className={cn("border text-xs", s.className)}>{s.label}</Badge>;
+  if (state === "unchecked") {
+    return <Badge className={cn("border text-xs", s.className)}>{s.label}</Badge>;
+  }
+  return <span className={cn("ink-stamp", s.className)}>{s.label}</span>;
 }
 
-/** "5 pts", or a flag when the story has no points. */
+/** "5 pts" with the number on its card, or a card still to be played when it has no points. */
 export function PointsBadge({ story }: { story: Story }) {
   if (isUnsized(story)) {
     return (
-      <Badge className="border border-warning/30 bg-warning/10 text-xs text-warning">Unsized</Badge>
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-warning">
+        <span
+          className="inline-flex h-7 w-5 items-center justify-center rounded-[0.3rem] border-[1.5px] border-dashed border-warning font-data font-bold"
+          aria-hidden="true"
+        >
+          ?
+        </span>
+        Unsized
+      </span>
     );
   }
+  const points = String(story.points);
   return (
-    <Badge variant="outline" className="font-mono text-xs">
-      {story.points} {story.points === 1 ? "pt" : "pts"}
-    </Badge>
+    <span className="inline-flex items-center gap-1 text-xs text-sub">
+      <ValueCard value={points} className={cn("h-7", points.length > 2 ? "w-7" : "w-5")} />{" "}
+      {story.points === 1 ? "pt" : "pts"}
+    </span>
   );
 }
 
@@ -84,11 +96,26 @@ function TeamChip({ team }: { team: string | undefined }) {
   );
 }
 
-/** "3/8" criteria met, or nothing when the story was never checked. */
-function metLabel(story: Story, criteria: readonly Criterion[]): string | null {
+/** How many criteria it met, or null when the story was never checked. */
+function metCount(story: Story, criteria: readonly Criterion[]): number | null {
   if (!story.readiness || criteria.length === 0) return null;
-  return `${metCriteria(story.readiness.checked, criteria).length}/${criteria.length}`;
+  return metCriteria(story.readiness.checked, criteria).length;
 }
+
+/** The criteria met so far, lying in a small tube. */
+function MetTube({ met, of }: { met: number; of: number }) {
+  return (
+    <span className="meter meter-sm w-10 shrink-0" aria-hidden="true">
+      <span
+        className={cn("meter-fill", met === of ? "bg-accent-green" : "bg-warning")}
+        style={{ width: `${(met / of) * 100}%` }}
+      />
+    </span>
+  );
+}
+
+/** More criteria than this would rule the meter into places too narrow to count. */
+const PLACES_MAX = 12;
 
 /* -------------------------------------------------------------------------- */
 /*  The story being refined                                                   */
@@ -244,7 +271,7 @@ export function StoryCheckPanel({
       className="space-y-4 rounded-lg border border-accent/30 bg-accent/5 p-4 @container"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-56">
           <p className="text-xs text-sub">
             {position
               ? `Story ${position.index + 1} of ${position.count} to refine`
@@ -381,10 +408,15 @@ export function StoryCheckPanel({
               <ul className="space-y-2">
                 {criteria.map((c) => (
                   <li key={c.id}>
-                    <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-3 hover:bg-card-hover">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                    <label
+                      className={cn(
+                        "flex cursor-pointer items-start gap-3 rounded-lg border p-3",
+                        ticked.has(c.id)
+                          ? "border-success/40 bg-success/10 hover:bg-success/20"
+                          : "border-border bg-card hover:bg-card-hover"
+                      )}
+                    >
+                      <DrawnCheckbox
                         checked={ticked.has(c.id)}
                         onChange={(e) => toggle(c.id, e.target.checked)}
                         // The first unticked box takes focus after a refused "Mark ready".
@@ -414,15 +446,15 @@ export function StoryCheckPanel({
                 </span>
                 <span className="font-data font-semibold text-text">{pct}%</span>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-card" aria-hidden="true">
-                <div
-                  className={cn(
-                    "h-full rounded-full transition-all duration-300",
-                    pct === 100 ? "bg-accent-green" : pct > 0 ? "bg-warning" : "bg-danger"
-                  )}
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
+              <Meter
+                value={met}
+                max={criteria.length}
+                places={criteria.length <= PLACES_MAX ? criteria.length : undefined}
+                fill={cn(
+                  "transition-[width] duration-300",
+                  pct === 100 ? "bg-accent-green" : "bg-warning"
+                )}
+              />
             </div>
           )}
 
@@ -535,9 +567,9 @@ export function StoryQueue({
 }) {
   return (
     <ol aria-label="Stories to refine" className="space-y-1.5">
-      {stories.map((s) => {
+      {stories.map((s, i) => {
         const current = s.id === focusId;
-        const metText = metLabel(s, criteria);
+        const metHere = metCount(s, criteria);
         const sprint = s.sprintId ? sprintNames.get(s.sprintId) : undefined;
         return (
           <li key={s.id}>
@@ -552,15 +584,21 @@ export function StoryQueue({
                   : "border-border bg-card hover:bg-card-hover"
               )}
             >
-              <span className="min-w-0 flex-1 basis-40 break-words text-sm text-text">
-                {s.title}
+              <span className="flex min-w-0 flex-1 basis-40 items-center gap-2.5 text-sm text-text">
+                <StepMark state={current ? "now" : "next"} seed={i + 1} decorative>
+                  {i + 1}
+                </StepMark>
+                <span className="min-w-0 break-words">{s.title}</span>
               </span>
-              <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                 <PointsBadge story={s} />
-                {metText && (
-                  <span className="font-mono text-xs text-sub">
-                    <span className="sr-only">Criteria met: </span>
-                    {metText}
+                {metHere !== null && (
+                  <span className="inline-flex items-center gap-1.5 font-mono text-xs text-sub">
+                    <MetTube met={metHere} of={criteria.length} />
+                    <span>
+                      <span className="sr-only">Criteria met: </span>
+                      {metHere}/{criteria.length}
+                    </span>
                   </span>
                 )}
                 {queued.has(s.id) && (
@@ -593,9 +631,9 @@ export function ReadyList({
   onRecheck: (id: string) => void;
 }) {
   return (
-    <ul aria-label="Ready stories" className="divide-y divide-border">
+    <ul aria-label="Ready stories" className="@container/ready divide-y divide-border">
       {stories.map((s) => {
-        const metText = metLabel(s, criteria);
+        const metHere = metCount(s, criteria);
         const at = s.readiness ? new Date(s.readiness.updatedAt) : null;
         const when =
           at && !Number.isNaN(at.getTime())
@@ -606,11 +644,18 @@ export function ReadyList({
               })
             : null;
         return (
-          <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-            <span className="min-w-0 flex-1 basis-40 break-words text-sm text-text">{s.title}</span>
-            <span className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-sub">
+          <li
+            key={s.id}
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 @[42rem]/ready:grid-cols-[minmax(0,1fr)_auto_auto]"
+          >
+            <span className="min-w-0 break-words text-sm text-text">{s.title}</span>
+            <span className="col-span-2 row-start-2 flex min-w-0 flex-wrap items-center gap-2 text-xs text-sub @[42rem]/ready:col-span-1 @[42rem]/ready:row-start-auto">
               <PointsBadge story={s} />
-              {metText && <span className="font-mono">{metText}</span>}
+              {metHere !== null && (
+                <span className="font-mono">
+                  {metHere}/{criteria.length}
+                </span>
+              )}
               <TeamChip team={teams?.get(s.id)} />
               {when && <span>Checked {when}</span>}
             </span>

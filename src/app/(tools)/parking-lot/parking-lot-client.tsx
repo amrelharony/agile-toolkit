@@ -27,6 +27,14 @@ import { findLink, getHandoffRoute } from "@/lib/handoffs/registry";
 import { sendHandoff, sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import { PARKING_LOT_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import {
+  BACKLOG_PILE,
+  BIN,
+  CAR,
+  DRIVING_OUT,
+  PARKED_ROW,
+  TALKED_OVER,
+} from "@/lib/ink/drawings/options/parking-lot";
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import { AMR_PARKING_LOT } from "@/lib/mascot/pictures/parking-lot";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -577,8 +585,8 @@ export function ParkingLotClient() {
                   value={view}
                   onValueChange={setView}
                   options={[
-                    { value: "list", label: "All points" },
-                    { value: "review", label: "End-of-meeting review" },
+                    { value: "list", label: "All points", art: PARKED_ROW },
+                    { value: "review", label: "End-of-meeting review", art: DRIVING_OUT },
                   ]}
                 />
                 {meetings.length > 1 && (
@@ -599,24 +607,33 @@ export function ParkingLotClient() {
               </div>
 
               <KpiGrid cols={4} marginBottom="none">
-                <StatCard variant="compact" label="Open" value={summary.open} hint="To decide" />
+                <StatCard
+                  variant="compact"
+                  label="Open"
+                  value={summary.open}
+                  hint="To decide"
+                  art={CAR}
+                />
                 <StatCard
                   variant="compact"
                   label="Discussed"
                   value={summary.discussed}
                   hint="Settled in the meeting"
+                  art={TALKED_OVER}
                 />
                 <StatCard
                   variant="compact"
                   label="Sent"
                   value={summary.sent}
                   hint="Backlog, impediments, actions"
+                  art={BACKLOG_PILE}
                 />
                 <StatCard
                   variant="compact"
                   label="Dropped"
                   value={summary.dropped}
                   hint="No longer needed"
+                  art={BIN}
                 />
               </KpiGrid>
 
@@ -644,7 +661,10 @@ export function ParkingLotClient() {
                         </p>
                       </AmrBeside>
                     ) : (
-                      <ul className="space-y-2" aria-label="Open points, in the order parked">
+                      <ul
+                        className="rounded-lg border border-border bg-card"
+                        aria-label="Open points, in the order parked"
+                      >
                         {open.map((item) => (
                           <ParkingRow
                             key={item.id}

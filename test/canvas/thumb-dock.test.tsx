@@ -304,12 +304,11 @@ describe("ThumbDock", () => {
     expect(useCanvasStore.getState().tool).toBe("laser");
   });
 
-  it("shows the sticky's colour as a dot, and a tap on the armed Sticky opens its six", () => {
+  it("draws the Sticky on its colour, and a tap on the armed Sticky opens its six", () => {
     render(<ThumbDock />);
-    const dot = () =>
-      slot(/^Sticky/).querySelector('[data-testid="dock-color-dot"]') as HTMLElement;
-    // The dot is the colour the next sticky gets, armed or not, after the name.
-    expect(dot()).toHaveStyle({ background: "#fde68a" });
+    const note = () => slot(/^Sticky/).querySelector('[data-mark="sticky"]') as SVGElement;
+    // The note is the colour the next sticky gets, armed or not.
+    expect(note()).toHaveStyle({ "--mark-paint": "#fde68a" });
     expect(slot("Sticky").querySelector("span")).toHaveTextContent("Sticky");
     fireEvent.click(slot("Sticky"));
     const sticky = slot("Sticky colour");
@@ -339,7 +338,7 @@ describe("ThumbDock", () => {
     fireEvent.click(within(peek).getByRole("button", { name: "Sticky colour Aqua" }));
     expect(useCanvasStore.getState().stickyColor).toBe("#a5f3fc");
     expect(useCanvasStore.getState().toolStyles.sticky.color).toBe("#a5f3fc");
-    expect(dot()).toHaveStyle({ background: "#a5f3fc" });
+    expect(note()).toHaveStyle({ "--mark-paint": "#a5f3fc" });
     // Keep tool selected, for a run of them: a lock on the slot says so.
     // The Tools sheet's own switch, by the same name: one setting, which
     // keeps whatever tool is picked next on as well.
@@ -380,7 +379,10 @@ describe("ThumbDock", () => {
     expect(rect).toHaveClass("min-h-11");
     // At a large text size the names wrap, never cut to "Rec…", and the
     // grid reflows to fewer, wider tiles.
-    for (const name of Array.from(sheet.querySelectorAll("button[aria-pressed] > span"))) {
+    // (A diagram shape's picture is a span of its own, hidden from a screen reader.)
+    const names = sheet.querySelectorAll("button[aria-pressed] > span:not([aria-hidden])");
+    expect(names).toHaveLength(sheet.querySelectorAll("button[aria-pressed]").length);
+    for (const name of Array.from(names)) {
       expect(name).not.toHaveClass("truncate");
       expect(name).toHaveClass("break-words");
     }
@@ -435,10 +437,8 @@ describe("ThumbDock", () => {
       name: "Sticky colour",
     });
     expect(way).toHaveAttribute("aria-haspopup", "dialog");
-    // Its dot is the next sticky's colour.
-    expect(way.querySelector('[data-testid="tools-sheet-sticky-dot"]')).toHaveStyle({
-      background: "#fde68a",
-    });
+    // The note on it is the next sticky's colour.
+    expect(way.querySelector('[data-mark="sticky"]')).toHaveStyle({ "--mark-paint": "#fde68a" });
     fireEvent.click(way);
     // The Sticky armed, and its peek in Tools' place.
     expect(useCanvasStore.getState().tool).toBe("sticky");

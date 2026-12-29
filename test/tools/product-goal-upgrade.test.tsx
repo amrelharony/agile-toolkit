@@ -506,7 +506,9 @@ describe("export", () => {
       const done = goal({ id: "goal_old", status: "achieved", closedAt: CAIRO_NEW_YEAR });
       seed([done]);
       renderPage();
-      expect(await screen.findByText("Achieved 2027-01-01")).toBeInTheDocument();
+      // The state is a stamp of its own, so the line is read whole.
+      const stamp = await screen.findByText("Achieved");
+      expect(stamp.closest("p")).toHaveTextContent(/^Achieved 2027-01-01$/);
       const md = toMarkdown({
         active: undefined,
         history: [done],

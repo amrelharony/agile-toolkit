@@ -13,6 +13,7 @@ import { FavoriteButton } from "@/components/tool-frame/favorite-button";
 import { InkPlay } from "@/components/ink/ink-play";
 import { useToolArt } from "@/components/ink/tool-art-context";
 import { part } from "@/components/shared/page-part";
+import { paintedIn } from "@/components/ink/heading-icon";
 import type { InkDrawing } from "@/lib/ink/types";
 import type { NextStepPage } from "@/components/tool-frame/next-step-page";
 import { growFrom } from "@/lib/motion/grow-from";
@@ -198,6 +199,10 @@ export function ToolPageWrapper({
     };
   }, []);
 
+  // The colour of the drawing's wash, which is its section's: the headings,
+  // figures and cards inside the tool are painted in it (globals.css, --mark).
+  const paint = paintedIn(drawing?.washes?.[0]?.tone);
+
   if (board) {
     return (
       <div
@@ -217,7 +222,10 @@ export function ToolPageWrapper({
   }
 
   return (
-    <div className={cn("container-tool isolate", !frameLanded && "motion-safe:animate-rise")}>
+    <div
+      className={cn("container-tool isolate", !frameLanded && "motion-safe:animate-rise")}
+      style={paint}
+    >
       {/* Header row — title + toolbar */}
       <header
         ref={headerRef}

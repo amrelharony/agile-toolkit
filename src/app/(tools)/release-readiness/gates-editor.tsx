@@ -17,6 +17,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Archive, ArrowDown, ArrowUp, ListChecks, Pencil, Plus, RotateCcw } from "lucide-react";
+import { InkCircle } from "@/components/ink/ink-circle";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -193,10 +194,22 @@ export function GatesEditor({ gates, setGates, onChanged }: GatesEditorProps) {
         aria-label="Gates, in order"
       >
         {active.map((g, i) => (
-          <li key={g.id} data-gate={g.id} className="flex flex-wrap items-start gap-2 px-3 py-2">
-            <span className="mt-1 w-5 shrink-0 text-right font-data text-xs text-sub">
-              {i + 1}.
-            </span>
+          <li
+            key={g.id}
+            data-gate={g.id}
+            className="relative flex flex-wrap items-start gap-2 px-3 py-2"
+          >
+            {i < active.length - 1 && (
+              // The way from this gate to the next, circle to circle.
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-2 left-[25px] top-9 border-l-2 border-sub"
+              />
+            )}
+            <InkCircle seed={i} paint="tool" className="font-data">
+              {i + 1}
+              <span className="sr-only">.</span>
+            </InkCircle>
             <div className="min-w-0 flex-1 basis-48">
               {editing === g.id ? (
                 <GateEditor
@@ -221,7 +234,7 @@ export function GatesEditor({ gates, setGates, onChanged }: GatesEditorProps) {
               )}
             </div>
             {editing !== g.id && (
-              <div className="flex shrink-0 items-center">
+              <div className="flex shrink-0 items-center max-sm:pl-9">
                 <IconButton
                   label={`Move ${g.label} up`}
                   icon={<ArrowUp className="h-4 w-4" />}

@@ -4,6 +4,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { WEEKDAY_LABEL, isTime, worksOn, type CeremonyCadence } from "@/lib/sprints/cadence";
 import type { CadenceChange } from "@/lib/sprints/use-ceremony-cadence";
+import { CadenceCalendar } from "./cadence-calendar";
 import {
   SELECT_CLASS,
   TeamCalendarFields,
@@ -106,6 +107,7 @@ export function CadenceForm({
         )}
       </Field>
       <TeamCalendarFields cadence={cadence} onChange={onChange} />
+      <CadenceCalendar cadence={cadence} className="sm:col-span-2 lg:col-span-4" />
     </div>
   );
 }

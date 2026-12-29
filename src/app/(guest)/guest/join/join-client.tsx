@@ -2,10 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { PresenceBadge } from "@/app/(tools)/canvas/components/presence-badge";
+import { ChosenTick } from "@/components/ink/choice-picture";
 import { Button } from "@/components/ui/button";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { AlertTriangle } from "lucide-react";
-import { SQUAD_COLORS } from "@/lib/squads/colors";
+import { SQUAD_COLORS, SQUAD_COLOR_NAMES } from "@/lib/squads/colors";
+import { cn } from "@/lib/utils";
 import { AmrStill } from "@/components/shared/amr-still";
 import { AMR_WELCOME_IN } from "@/lib/mascot/pictures/welcome-in";
 import { AMR_WRONG_FIT } from "@/lib/mascot/pictures/wrong-fit";
@@ -138,31 +141,44 @@ export function JoinClient({ initialCode, nextUrl }: Props) {
 
             <label className="block">
               <span className="text-xs text-sub mb-1 block">Display name</span>
-              <input
-                type="text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="How others will see you"
-                maxLength={60}
-                className="w-full h-11 pointer-fine:md:h-9 bg-surface border border-border rounded px-3 text-base pointer-fine:md:text-sm text-text focus:outline-none focus:border-accent"
-              />
+              <span className="flex items-center gap-3">
+                <PresenceBadge name={displayName} color={color} className="h-11 w-11 text-lg" />
+                <input
+                  type="text"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="How others will see you"
+                  maxLength={60}
+                  className="min-w-0 flex-1 h-11 pointer-fine:md:h-9 bg-surface border border-border rounded px-3 text-base pointer-fine:md:text-sm text-text focus:outline-none focus:border-accent"
+                />
+              </span>
             </label>
 
             <fieldset className="space-y-2">
               <legend className="text-xs text-sub">Your color</legend>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid w-fit grid-cols-4 gap-3 pt-1 sm:grid-cols-8">
                 {SQUAD_COLORS.map((c) => (
                   <button
                     key={c}
                     type="button"
                     onClick={() => setColor(c)}
-                    aria-label={`Color ${c}`}
+                    aria-label={SQUAD_COLOR_NAMES[c]}
                     aria-pressed={color === c}
-                    style={{ backgroundColor: c }}
-                    className={`min-touch-coarse w-8 h-8 rounded-full border-2 transition ${
-                      color === c ? "border-text scale-110" : "border-transparent hover:scale-105"
-                    }`}
-                  />
+                    className={cn(
+                      "min-touch-coarse relative h-10 w-10 rounded-full transition-transform",
+                      // The browser's own ring says where the keyboard is; this one is the choice.
+                      color === c
+                        ? "scale-110 ring-2 ring-text ring-offset-2 ring-offset-bg"
+                        : "hover:scale-105"
+                    )}
+                  >
+                    <PresenceBadge
+                      name={displayName}
+                      color={c}
+                      className="h-full w-full text-base"
+                    />
+                    {color === c && <ChosenTick className="absolute -right-2 -top-2" />}
+                  </button>
                 ))}
               </div>
             </fieldset>
@@ -170,7 +186,7 @@ export function JoinClient({ initialCode, nextUrl }: Props) {
             <Button
               type="submit"
               disabled={submitting}
-              className="w-full bg-accent text-bg hover:bg-accent/80"
+              className="w-full rounded-lg bg-accent text-bg hover:bg-accent/80"
             >
               {submitting ? "Joining…" : "Join squad"}
             </Button>

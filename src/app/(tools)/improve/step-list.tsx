@@ -13,6 +13,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Check, Plus, Trash2 } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { StepMark, type StepState } from "@/components/ink/ink-circle";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { DayInput } from "@/components/shared/day-input";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
@@ -42,6 +43,14 @@ import {
 import type { Validation } from "@/lib/utils/form";
 import { FieldLabel, PersonField, RequiredBlurInput, SELECT_CLASS, dayProblem } from "./fields";
 import { short, type ItemActions } from "./use-item-actions";
+
+/** Where a step is on its way, for the mark round its number. */
+const STEP_STATE: Record<ImprovementStepStatus, StepState> = {
+  planned: "next",
+  running: "now",
+  done: "done",
+  dropped: "next",
+};
 
 /** Focus goes to the add form's first field. */
 const ADD = "add";
@@ -125,9 +134,19 @@ function StepRow({
     <li className="space-y-3 rounded-lg border border-border bg-card p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 basis-full space-y-1 sm:basis-0 sm:flex-1">
-          <FieldLabel htmlFor={`${rowId}-text`}>
-            {label}: {kata ? "what we'll try" : "what we'll change"}
-          </FieldLabel>
+          <div className="flex items-center gap-2">
+            <StepMark
+              decorative
+              state={there ? "done" : STEP_STATE[step.status]}
+              seed={index + 1}
+              className={step.status === "dropped" ? "line-through" : undefined}
+            >
+              {index + 1}
+            </StepMark>
+            <FieldLabel htmlFor={`${rowId}-text`}>
+              {label}: {kata ? "what we'll try" : "what we'll change"}
+            </FieldLabel>
+          </div>
           <RequiredBlurInput
             id={`${rowId}-text`}
             value={step.text}
@@ -137,7 +156,7 @@ function StepRow({
             onCommit={(text) => patch({ text })}
           />
         </div>
-        <div className="flex flex-wrap items-center gap-1 sm:mt-5">
+        <div className="flex flex-wrap items-center gap-1 sm:mt-8">
           {!kata && !actions.example && step.status !== "dropped" && (
             <SendToMenu
               routes={sentOn ? [sentOn] : STEP_ROUTES}

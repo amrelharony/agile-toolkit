@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Lock, Pause, Pencil, Play, Users, Wallet } from "lucide-react";
+import { Tally } from "@/components/ink/tally";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -21,6 +22,7 @@ import {
 import type { CostTicker } from "@/lib/facilitator-timers/store";
 import { formatClock } from "@/lib/timer/dock-timer";
 import { cn } from "@/lib/utils";
+import { CoinJar } from "./coin-jar";
 import { validateCost, type CostDraft, type CostValues } from "./forms";
 
 /**
@@ -29,6 +31,9 @@ import { validateCost, type CostDraft, type CostValues } from "./forms";
  * width, and allowed to break as a last resort.
  */
 const BIG_AMOUNT = "max-w-full break-words text-[clamp(1.75rem,8.5vw,4.5rem)]";
+
+/** Heads drawn one by one before the rest is a number. */
+const HEADS = 12;
 
 /**
  * The meeting cost ticker: people × a rough hourly rate × the time so far,
@@ -90,7 +95,7 @@ export function CostCard({
     <SectionCard
       title="Meeting cost"
       icon={Wallet}
-      titleSize="sm"
+      titleSize="base"
       actions={
         clock &&
         !editing && (
@@ -132,49 +137,75 @@ export function CostCard({
             }
           />
         ) : (
-          <div className="flex flex-col items-center gap-3 py-2 text-center">
-            <span
-              role="timer"
-              aria-label={`Meeting cost so far: ${formatMoney(meetingCost(attendees!, hourlyRate!, seconds), currency)}`}
-              className={cn(
-                "font-data font-bold tabular-nums text-text",
-                big ? BIG_AMOUNT : "text-3xl sm:text-4xl"
-              )}
-            >
-              {formatMoney(meetingCost(attendees!, hourlyRate!, seconds), currency)}
-            </span>
-            <p className="text-sm text-sub">
-              {attendees} {attendees === 1 ? "person" : "people"} · {formatClock(seconds)} ·{" "}
-              {formatMoney(costPerMinute(attendees!, hourlyRate!), currency)} a minute
-            </p>
-            <p className="text-xs text-sub">
-              {personHoursText(personHours(attendees!, seconds))} so far.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <Button
-                ref={pauseRef}
-                type="button"
-                variant="outline"
-                className="gap-1.5"
-                onClick={running ? onPause : onResume}
+          <div
+            className={cn(
+              "flex flex-col items-center justify-center gap-x-8 gap-y-3 py-2 text-center",
+              !big && "sm:flex-row"
+            )}
+          >
+            <CoinJar
+              seconds={seconds}
+              running={running}
+              className={big ? "h-44 w-36" : "h-36 w-[7.5rem]"}
+            />
+            <div className="flex min-w-0 max-w-full flex-col items-center gap-3">
+              <span
+                role="timer"
+                aria-label={`Meeting cost so far: ${formatMoney(meetingCost(attendees!, hourlyRate!, seconds), currency)}`}
+                className={cn(
+                  "font-data font-bold tabular-nums text-text",
+                  big ? BIG_AMOUNT : "text-3xl sm:text-4xl"
+                )}
               >
-                {running ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-                {running ? "Pause" : "Resume"}
-              </Button>
-              <Button
-                ref={changeRef}
-                type="button"
-                variant="ghost"
-                className="gap-1.5"
-                onClick={() => {
-                  if (running) onPause();
-                  focusNext.current = "form";
-                  setEditing(true);
-                }}
+                {formatMoney(meetingCost(attendees!, hourlyRate!, seconds), currency)}
+              </span>
+              <span
+                className="flex items-center gap-1 text-xs font-medium text-sub"
+                aria-hidden="true"
               >
-                <Pencil aria-hidden="true" />
-                Change the numbers
-              </Button>
+                <Tally
+                  shape="head"
+                  count={attendees!}
+                  limit={HEADS}
+                  more={false}
+                  itemClassName="h-5 w-5 sm:h-6 sm:w-6"
+                  className="justify-center"
+                />
+                {attendees! > HEADS && `+${attendees! - HEADS}`}
+              </span>
+              <p className="text-sm text-sub">
+                {attendees} {attendees === 1 ? "person" : "people"} · {formatClock(seconds)} ·{" "}
+                {formatMoney(costPerMinute(attendees!, hourlyRate!), currency)} a minute
+              </p>
+              <p className="text-xs text-sub">
+                {personHoursText(personHours(attendees!, seconds))} so far.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button
+                  ref={pauseRef}
+                  type="button"
+                  variant="outline"
+                  className="gap-1.5"
+                  onClick={running ? onPause : onResume}
+                >
+                  {running ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+                  {running ? "Pause" : "Resume"}
+                </Button>
+                <Button
+                  ref={changeRef}
+                  type="button"
+                  variant="ghost"
+                  className="gap-1.5"
+                  onClick={() => {
+                    if (running) onPause();
+                    focusNext.current = "form";
+                    setEditing(true);
+                  }}
+                >
+                  <Pencil aria-hidden="true" />
+                  Change the numbers
+                </Button>
+              </div>
             </div>
           </div>
         )}

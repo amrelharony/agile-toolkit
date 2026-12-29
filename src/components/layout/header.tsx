@@ -15,18 +15,7 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import Link from "@/components/motion/transition-link";
-import {
-  Search,
-  Moon,
-  Sun,
-  Menu,
-  Contrast,
-  CloudOff,
-  X,
-  CircleHelp,
-  Crown,
-  Ellipsis,
-} from "lucide-react";
+import { Search, Moon, Sun, Menu, Contrast, CloudOff, X, CircleHelp, Ellipsis } from "lucide-react";
 import { useIsOwner } from "@/lib/auth/use-is-owner";
 import { useMounted } from "@/hooks/use-mounted";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -42,6 +31,7 @@ import { useVDnaStore } from "@/lib/stores/vdna-store";
 import { computeLevel } from "@/lib/gamification/xp-curve";
 import { activeAchievements } from "@/lib/gamification/achievements";
 import { useActivityUiStore } from "@/lib/stores/activity-ui-store";
+import { LevelSeal, PrestigeCrown } from "@/components/gamification/level-rosette";
 import { ActivityDot, useVisibleUnreadCount } from "@/components/notify/activity-dot";
 import { WeatherWidget } from "@/lib/weather/widget";
 import { UserMenu } from "@/components/auth/user-menu";
@@ -106,7 +96,6 @@ const PHONE_TITLES: Record<string, string> = {
   burnup: "Burnup",
   book: "Book",
   comics: "Comics",
-  "health-dashboard": "Team",
   "planning-poker": "Poker",
   retro: "Retro",
   sprint: "Sprint",
@@ -527,19 +516,14 @@ function XpLevelChip() {
       <ActivityDot className="-top-0.5 -right-0.5" />
       {prestige > 0 && (
         <span className="flex items-center gap-0.5 text-warning">
-          <Crown className="w-3 h-3" aria-hidden="true" />
+          <PrestigeCrown />
           <span className="font-data">{prestige}</span>
         </span>
       )}
-      <span className="text-accent font-data">L{info.level}</span>
-      <span
-        className="relative h-1.5 w-6 rounded-full bg-bg border border-border overflow-hidden"
-        aria-hidden="true"
-      >
-        <span
-          className="absolute left-0 top-0 bottom-0 bg-accent transition-[width]"
-          style={{ width: `${pct}%` }}
-        />
+      <LevelSeal level={info.level} />
+      {/* The seal caps the tube, as in the full bar: the chip stays as wide as it was. */}
+      <span className="meter meter-sm -ml-2.5 w-[22px]" aria-hidden="true">
+        <span className="meter-fill transition-[width]" style={{ width: `${pct}%` }} />
       </span>
     </button>
   );

@@ -70,6 +70,7 @@ import {
   type ClusterTarget,
   type ClusterWrite,
 } from "./blocker-writes";
+import { SideTube } from "./components/impediment-art";
 import { dayLabel, impedimentsText } from "./helpers";
 
 // Recharts loads with the chart, not the page.
@@ -499,6 +500,10 @@ export function BlockersSection({
               </ul>
             )}
 
+            <SideTube
+              inside={byDays ? read.split.internal.blockedDays : read.split.internal.impediments}
+              outside={byDays ? read.split.external.blockedDays : read.split.external.impediments}
+            />
             <p className="text-sm text-text">
               {read.split.externalPct === null
                 ? "Nothing clustered inside or outside the team yet."

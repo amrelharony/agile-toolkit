@@ -29,7 +29,9 @@ import {
 import type { Risk, RiskScale } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { closedDayError, dueDayError, raisedDayError } from "./risk-form";
-import { IMPACT_STEPS, LEVEL_TONE, LIKELIHOOD_STEPS } from "./scales";
+import { PinMark } from "./risk-map";
+import { IMPACT_STEPS, LIKELIHOOD_STEPS } from "./scales";
+import { ScoreRuler, ScoreTag } from "./score-art";
 import type { RiskPatch } from "./view";
 
 /** The impediment a risk was raised as, while it still exists. */
@@ -40,6 +42,8 @@ export interface RaisedImpediment {
 
 export interface RiskRowProps {
   risk: Risk;
+  /** Its number on the map; none once it is off it (accepted, closed, not counted). */
+  pin?: number;
   /** YYYY-MM-DD, local. */
   today: string;
   /** An example row: its people aren't offered to the roster and it isn't raised anywhere. */
@@ -155,12 +159,15 @@ function ResidualEditor({
       aria-label={`After mitigation: ${titleOf(risk)}`}
       className="space-y-2 rounded-md border border-border p-3"
     >
-      <p className="text-xs text-sub">
-        After mitigation:{" "}
-        <span className="text-text">
-          {after === null ? "Not assessed" : `${after} (${RISK_LEVEL_LABEL[riskLevel(after)]})`}
-        </span>
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p className="text-xs text-sub">
+          After mitigation:{" "}
+          <span className="text-text">
+            {after === null ? "Not assessed" : `${after} (${RISK_LEVEL_LABEL[riskLevel(after)]})`}
+          </span>
+        </p>
+        <ScoreRuler now={riskScore(risk)} after={after} className="w-full sm:w-72" />
+      </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ScalePicker
           label="Likelihood after"
@@ -211,6 +218,7 @@ function Caption({ children }: { children: string }) {
  */
 export function RiskRow({
   risk: r,
+  pin,
   today,
   example,
   impediment,
@@ -224,7 +232,6 @@ export function RiskRow({
   const statusRef = useRef<HTMLSelectElement>(null);
   const impedimentRef = useRef<HTMLAnchorElement>(null);
   const score = riskScore(r);
-  const level = riskLevel(score);
   const after = residualScore(r);
   const overdue = riskDaysOverdue(r, today);
   const active = isActiveRisk(r);
@@ -234,24 +241,27 @@ export function RiskRow({
   return (
     <li id={`risk-${r.id}`} className="space-y-3 rounded-lg border border-border bg-card p-3">
       <div className="flex flex-wrap items-start gap-2">
-        <div className="min-w-0 flex-1 basis-56">
-          <TitleInPlace
-            risk={r}
-            onSave={(next) =>
-              onEdit(r, { title: next.title, description: next.description }, "title")
-            }
-          />
+        <div className="flex min-w-0 flex-1 basis-56 items-start gap-2.5">
+          {pin !== undefined && <PinMark n={pin} className="mt-0.5" />}
+          <div className="min-w-0 flex-1">
+            <TitleInPlace
+              risk={r}
+              onSave={(next) =>
+                onEdit(r, { title: next.title, description: next.description }, "title")
+              }
+            />
+          </div>
         </div>
-        <span
-          className={cn(
-            "inline-flex h-8 shrink-0 items-center rounded-md border px-2 font-data text-sm",
-            LEVEL_TONE[level]
-          )}
-        >
-          <span className="sr-only">Score </span>
-          {score}
-          <span className="ml-1 font-sans text-xs">{RISK_LEVEL_LABEL[level]}</span>
-        </span>
+        {!active && (
+          // How it ended, where the eye runs down the list; the Status below says it.
+          <span
+            className={cn("ink-stamp", r.status === "closed" ? "text-success" : "text-sub")}
+            aria-hidden="true"
+          >
+            {RISK_STATUS_LABEL[r.status]}
+          </span>
+        )}
+        <ScoreTag score={score} />
         <IconButton
           label={`Delete ${name}`}
           icon={<Trash2 className="h-4 w-4" />}
@@ -310,7 +320,7 @@ export function RiskRow({
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3">
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={statusId} className="text-xs text-sub">
             Status

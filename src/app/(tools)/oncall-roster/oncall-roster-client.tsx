@@ -3,6 +3,11 @@
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
+import { InkArt } from "@/components/ink/ink-art";
+import { Meter } from "@/components/ink/meter";
+import { PersonBadge } from "@/components/ink/person-badge";
+import { TallyStrokes } from "@/components/ink/tally-strokes";
+import { TrendArrow } from "@/components/ink/trend-arrow";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -27,16 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Plus,
-  Trash2,
-  Phone,
-  Calendar,
-  AlertTriangle,
-  Flame,
-  User,
-  TrendingUp,
-} from "lucide-react";
+import { Plus, Trash2, Phone, Calendar, AlertTriangle, Flame, User } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { OncallRoster } from "@/lib/stores/workspace-types";
@@ -44,10 +40,13 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { ONCALL_ACTIONS } from "@/lib/history/event-actions";
 import { generateOncallRosterPrompts } from "@/lib/ai-prompts/oncall-roster";
 import { SmartInput } from "@/components/shared/smart-input";
+import { PAGER_RINGS, PAGE_BELLS } from "@/lib/ink/drawings/options/oncall-roster";
 import {
+  HEAVY_FROM,
   MIN_PAGES_TO_JUDGE,
   RATE_WEEKS,
   RECENT_WEEKS,
+  RISK_ABOVE,
   hasDates,
   rotaLoad,
   teamWeeksText,
@@ -76,6 +75,7 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { undoable } from "@/lib/utils/undoable";
 import { pText } from "@/lib/analytics/p-text";
+import { PagerWith, RATE_FULL, RateGauge, RotaLanes } from "./rota-art";
 
 // Recharts loads with the paging chart, not the page.
 const PagingFrequencyChart = dynamic(
@@ -177,6 +177,33 @@ function burnoutClasses(band: LoadBand | null): string {
   if (band === "heavy") return "border-warning/40 bg-warning/10 text-warning";
   if (band === "light") return "border-success/40 bg-success/10 text-success";
   return "border-border bg-surface text-text";
+}
+
+/** What the weekly pages are doing, on a slip of paper. */
+const CHIP =
+  "ink-note inline-flex min-w-0 items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-text";
+
+const BAND_FILL: Record<LoadBand, string> = {
+  light: "bg-success",
+  heavy: "bg-warning",
+  risk: "bg-danger",
+  unclear: "bg-sub",
+};
+
+/** A rate in a tube with the page's two limits ruled on it. */
+function RateMeter({ rate, band }: { rate: number; band: LoadBand }) {
+  return (
+    <span className="relative block w-24" aria-hidden="true">
+      <Meter value={rate} max={RATE_FULL} fill={BAND_FILL[band]} small />
+      {[HEAVY_FROM, RISK_ABOVE].map((limit) => (
+        <span
+          key={limit}
+          className="absolute -bottom-1 -top-1 border-l border-text"
+          style={{ left: `${(limit / RATE_FULL) * 100}%` }}
+        />
+      ))}
+    </span>
+  );
 }
 
 /**
@@ -463,11 +490,13 @@ export function OncallRosterClient() {
   );
 
   // Every rate on the page: over the days served, planned shifts left out.
+  const day = localDate(new Date(now));
   const load = useMemo(
-    () => rotaLoad(state.shifts, state.pages, localDate(new Date(now))),
-    [state.shifts, state.pages, now]
+    () => rotaLoad(state.shifts, state.pages, day),
+    [state.shifts, state.pages, day]
   );
   const { team } = load;
+  const teamRate = team.band === "unclear" ? null : team.per7Days;
 
   const pagesThisMonth = useMemo(() => {
     // Strict 30-day rolling window — avoids `setMonth(-1)` quirks around
@@ -668,7 +697,12 @@ export function OncallRosterClient() {
           variant="compact"
           icon={User}
           label="Active shift"
-          value={active?.person ?? "—"}
+          value={
+            <>
+              {active?.person ?? "—"}
+              <PagerWith shift={active} />
+            </>
+          }
           hint={active ? `${active.startDate} → ${active.endDate}` : "no coverage"}
           tone={active ? "success" : "warning"}
         />
@@ -676,20 +710,31 @@ export function OncallRosterClient() {
           variant="compact"
           icon={Phone}
           label="Pages (30d)"
-          value={pagesThisMonth}
+          value={
+            <>
+              {pagesThisMonth}
+              <TallyStrokes count={pagesThisMonth} className="mt-2" />
+            </>
+          }
           tone={pagesThisMonth > 10 ? "warning" : "default"}
         />
         <StatCard
           variant="compact"
           icon={AlertTriangle}
           label="Pages per 7 days on call"
-          value={team.per7Days === null || team.band === "unclear" ? "—" : team.per7Days.toFixed(1)}
+          value={
+            <>
+              {teamRate === null ? "—" : teamRate.toFixed(1)}
+              <RateGauge rate={teamRate} />
+            </>
+          }
           hint={teamHint(load, state.expectedPagesPerWeek)}
           tone={team.band === "risk" ? "danger" : team.band === "heavy" ? "warning" : "default"}
         />
         <StatCard
           variant="compact"
           icon={Flame}
+          art={topPagedPerson ? PAGER_RINGS : undefined}
           label="Top-paged person"
           value={topPagedPerson ?? "—"}
           hint={
@@ -701,7 +746,7 @@ export function OncallRosterClient() {
       </KpiGrid>
 
       <SectionCard title="Capacity expectation" icon={Phone} titleSize="lg" className="mb-6">
-        <div className="grid grid-cols-1 sm:grid-cols-[260px_1fr] gap-4 items-start">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] items-start gap-4">
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
             <div>
@@ -727,25 +772,25 @@ export function OncallRosterClient() {
         <div className="flex flex-wrap items-center gap-2 mb-4">
           {pageTrend.significant ? (
             <span
-              className={`inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-1 rounded-md border ${
+              className={`${CHIP} ${
                 pageTrend.trend === "up"
-                  ? "border-danger/40 text-danger bg-danger/10"
-                  : "border-success/40 text-success bg-success/10"
+                  ? "[--note:var(--pigment-danger)]"
+                  : "[--note:var(--pigment-success)]"
               }`}
             >
-              <TrendingUp className={`w-3 h-3 ${pageTrend.trend === "down" ? "rotate-180" : ""}`} />
+              <TrendArrow trend={pageTrend.trend === "up" ? "up" : "down"} className="mr-0" />
               Weekly paging volume trending {pageTrend.trend} significantly
-              <span className="opacity-60">· {pText(pageTrend.pValue, 3)}</span>
+              <span className="text-sub">· {pText(pageTrend.pValue, 3)}</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-1 rounded-md border border-border text-sub bg-surface">
-              <TrendingUp className="w-3 h-3" />
+            <span className={`${CHIP} [--note:var(--card)]`}>
+              <TrendArrow trend="none" className="mr-0" />
               Weekly paging trend: no significant change
             </span>
           )}
           {pageChangepoints.length > 0 && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-1 rounded-md border border-warning/40 text-warning bg-warning/10">
-              <AlertTriangle className="w-3 h-3" />
+            <span className={`${CHIP} [--note:var(--pigment-warning)]`}>
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
               {pageChangepoints.map((c) => c.detail.replace(/\.$/, "")).join("; ")}
             </span>
           )}
@@ -765,7 +810,7 @@ export function OncallRosterClient() {
         </SectionCard>
       )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
+      <div className="mb-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         <SectionCard title="Add shift" icon={Plus} titleSize="lg">
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
@@ -786,7 +831,7 @@ export function OncallRosterClient() {
                   />
                 )}
               </Field>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3">
                 <Field label="Start date" required error={shiftErrors.startDate}>
                   {(props) => (
                     <Input
@@ -928,17 +973,20 @@ export function OncallRosterClient() {
             fairly. Green &lt; 3 · amber 3-5 · red &gt; 5. Planned shifts have no color, and amber
             and red need at least {MIN_PAGES_TO_JUDGE} pages.
           </p>
-          <div className="space-y-2">
+          <RotaLanes shifts={sortedShifts} byShift={load.byShift} today={day} />
+          <div className="@container space-y-2">
             {sortedShifts.map((s) => {
               const own = load.byShift[s.id];
               return (
                 <div
                   key={s.id}
                   data-testid={`shift-${s.id}`}
-                  className={`p-3 rounded-md border ${burnoutClasses(own.band)} flex items-start gap-3`}
+                  className={`p-3 rounded-md border ${burnoutClasses(own.band)} flex flex-wrap items-start gap-3 @md:flex-nowrap`}
                 >
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                  <PersonBadge name={s.person} />
+                  <div className="min-w-0 flex-1">
+                    {/* As high as the badge, so that the name stands beside its middle. */}
+                    <div className="flex min-h-9 flex-wrap content-center items-center gap-x-2 gap-y-0.5">
                       {/* An email address has no space to wrap at. */}
                       <span className="min-w-0 text-sm font-semibold text-text [overflow-wrap:anywhere]">
                         {s.person}
@@ -961,11 +1009,12 @@ export function OncallRosterClient() {
                       </p>
                     )}
                   </div>
-                  <div className="text-right shrink-0">
+                  {/* On a phone a line of its own under the name, which needs the width. */}
+                  <div className="order-1 flex w-full flex-wrap items-baseline gap-x-2 @md:order-none @md:block @md:w-auto @md:shrink-0 @md:text-right">
                     {(own.started || own.pages > 0) && (
                       <>
                         <div className="font-data text-lg leading-tight">{own.pages}</div>
-                        <div className="text-xs uppercase tracking-wider opacity-70">
+                        <div className="text-xs opacity-70">
                           {own.pages === 1 ? "page" : "pages"}
                         </div>
                       </>
@@ -1022,7 +1071,12 @@ export function OncallRosterClient() {
               <tbody>
                 {personStats.map((p) => (
                   <tr key={p.person} className="border-b border-border">
-                    <td className="py-2 pr-3 text-text">{p.person}</td>
+                    <td className="py-2 pr-3 text-text">
+                      <span className="flex items-center gap-2">
+                        <PersonBadge name={p.person} className="h-7 w-7" />
+                        {p.person}
+                      </span>
+                    </td>
                     <td className="py-2 pr-3 font-data">{shiftsText(p)}</td>
                     <td className="py-2 pr-3 font-data">{p.days > 0 ? p.days : "—"}</td>
                     <td className="py-2 pr-3 font-data">{p.shifts > 0 ? p.totalPages : "—"}</td>
@@ -1039,9 +1093,12 @@ export function OncallRosterClient() {
                             : "Too few to judge"}
                         </span>
                       ) : (
-                        <Badge variant="outline" className={burnoutClasses(p.band)}>
-                          {p.per7Days.toFixed(2)}
-                        </Badge>
+                        <span className="flex items-center gap-3">
+                          <Badge variant="outline" className={burnoutClasses(p.band)}>
+                            {p.per7Days.toFixed(2)}
+                          </Badge>
+                          {p.band && <RateMeter rate={p.per7Days} band={p.band} />}
+                        </span>
                       )}
                     </td>
                   </tr>
@@ -1054,7 +1111,7 @@ export function OncallRosterClient() {
 
       {state.pages.length > 0 && (
         <SectionCard title="Recent pages" icon={Phone} titleSize="lg">
-          <ul className="space-y-2 max-h-72 overflow-y-auto pr-2">
+          <ul className="@container space-y-2 max-h-72 overflow-y-auto pr-2">
             {[...state.pages]
               .sort((a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime())
               .slice(0, 30)
@@ -1065,12 +1122,20 @@ export function OncallRosterClient() {
                     key={p.id}
                     className="flex items-start gap-2 text-xs p-2 rounded-md border border-border bg-bg"
                   >
-                    <Badge
-                      variant="outline"
-                      className={`${SEVERITY_BADGE[p.severity]} font-data shrink-0`}
-                    >
-                      {SEVERITY_LABEL[p.severity]}
-                    </Badge>
+                    <span className="flex shrink-0 flex-col items-center gap-x-2 @md:flex-row">
+                      <InkArt
+                        drawing={PAGE_BELLS[p.severity]}
+                        still
+                        rich
+                        className="-my-1 h-8 w-8 shrink-0"
+                      />
+                      <Badge
+                        variant="outline"
+                        className={`${SEVERITY_BADGE[p.severity]} font-data shrink-0`}
+                      >
+                        {SEVERITY_LABEL[p.severity]}
+                      </Badge>
+                    </span>
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-text font-data">

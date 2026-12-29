@@ -19,6 +19,7 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Minus, Plus, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { InkArt } from "@/components/ink/ink-art";
 import { cn } from "@/lib/utils";
 import {
   choiceDraftProblem,
@@ -26,6 +27,8 @@ import {
   type ChoiceSheet,
 } from "@/lib/realtime/vote-room/choice";
 import type { VoteSubmitResult } from "@/lib/realtime/vote-room/use-vote-room";
+import { choiceArt } from "./answer-art";
+import { Stickers } from "./marks";
 import { submitError } from "./vote-answer-form";
 
 export interface ChoiceAnswerFormProps {
@@ -86,6 +89,7 @@ export function ChoiceAnswerForm({
 
   const used = sheet.options.reduce((sum, x) => sum + (counts[x.id] ?? 0), 0);
   const full = used >= sheet.limit;
+  const art = choiceArt(sheet);
 
   const set = (id: string, n: number) => {
     setCounts((c) => (sheet.mode === "single" ? { ...blank(sheet), [id]: n } : { ...c, [id]: n }));
@@ -162,7 +166,7 @@ export function ChoiceAnswerForm({
           {choiceInstruction(sheet)}
         </p>
         <ul className="space-y-2">
-          {sheet.options.map((option) => {
+          {sheet.options.map((option, i) => {
             const n = counts[option.id] ?? 0;
             const hintId = option.hint ? `${groupId}-${option.id}-hint` : undefined;
             if (sheet.mode === "dots") {
@@ -178,6 +182,7 @@ export function ChoiceAnswerForm({
                         {option.hint}
                       </p>
                     )}
+                    <Stickers count={n} places={sheet.limit} />
                   </div>
                   <Button
                     type="button"
@@ -214,7 +219,8 @@ export function ChoiceAnswerForm({
               <li key={option.id}>
                 <label
                   className={cn(
-                    "flex min-h-11 min-w-0 cursor-pointer items-start gap-3 rounded-lg border border-border bg-card px-3 py-2.5",
+                    "flex min-h-11 min-w-0 cursor-pointer gap-3 rounded-lg border border-border bg-card px-3",
+                    art ? "items-center py-1.5" : "items-start py-2.5",
                     n > 0 && "border-accent",
                     off && "cursor-not-allowed opacity-60"
                   )}
@@ -222,12 +228,13 @@ export function ChoiceAnswerForm({
                   <input
                     type={single ? "radio" : "checkbox"}
                     name={single ? groupId : undefined}
-                    className="mt-1 h-4 w-4 shrink-0"
+                    className={cn("h-4 w-4 shrink-0", !art && "mt-1")}
                     checked={n > 0}
                     disabled={off}
                     aria-describedby={hintId}
                     onChange={(e) => set(option.id, e.target.checked ? 1 : 0)}
                   />
+                  {art && <InkArt drawing={art[i]} still className="h-9 w-9 shrink-0" />}
                   <span className="min-w-0">
                     <span className="block break-words text-sm text-text">{option.text}</span>
                     {option.hint && (
@@ -249,9 +256,15 @@ export function ChoiceAnswerForm({
       </fieldset>
       {sheet.mode === "dots" ? (
         <div className="sticky bottom-[var(--amr-band-bottom,0px)] z-10 space-y-2 border-t border-border bg-card pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <p id={leftId} className="text-sm font-medium text-text" aria-live="polite">
-            {dotsLeftText(used, sheet.limit)}
-          </p>
+          <div className="flex items-center justify-between gap-3">
+            <p id={leftId} className="shrink-0 text-sm font-medium text-text" aria-live="polite">
+              {dotsLeftText(used, sheet.limit)}
+            </p>
+            {/* The sheet the stickers come off: what is left to place. */}
+            <span className="ink-box min-w-0 px-1.5 py-1" aria-hidden="true">
+              <Stickers count={sheet.limit - used} places={sheet.limit} sheet />
+            </span>
+          </div>
           {footer}
         </div>
       ) : (

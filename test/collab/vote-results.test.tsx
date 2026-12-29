@@ -67,7 +67,7 @@ describe("VoteResults", () => {
     );
     // `bg-cardH` has no Tailwind rule, so the track would be invisible.
     expect(container.querySelector(".bg-cardH")).toBeNull();
-    expect(container.querySelectorAll(".bg-card-hover")).toHaveLength(6);
+    expect(container.querySelectorAll(".meter")).toHaveLength(6);
   });
 
   it("can take focus on its heading, for when Reveal replaced the focused button", () => {

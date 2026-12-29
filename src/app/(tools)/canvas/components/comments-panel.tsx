@@ -29,6 +29,7 @@ import {
 } from "../lib/comment-list";
 import { useCanvasStore } from "../use-canvas-store";
 import { commentTime } from "./comment-drawer";
+import { BoardPersonBadge } from "./board-person-badge";
 import { CanvasSheet } from "./canvas-sheet";
 
 /** The board kept round a pin a pick goes to, world px. */
@@ -153,19 +154,24 @@ export function CommentsPanel({
                     );
                     openCommentThread(t.id);
                   }}
-                  className="min-w-0 flex-1 rounded-lg p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="flex min-w-0 flex-1 items-start gap-2 rounded-lg p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
-                  <span className="flex items-baseline justify-between gap-2 text-xs">
-                    <span className="truncate font-semibold text-text">{first.author}</span>
-                    <span className="shrink-0 font-mono text-sub">{commentTime(lastSaid(t))}</span>
-                  </span>
-                  <span className="mt-0.5 line-clamp-2 break-words text-sm text-text">
-                    {first.text}
-                  </span>
-                  <span className="mt-0.5 block truncate text-xs text-sub">
-                    {replies > 0 && `${replies} ${replies === 1 ? "reply" : "replies"}`}
-                    {replies > 0 && (on || gone) && " · "}
-                    {on ? describeObject(on) : gone && "On something deleted"}
+                  <BoardPersonBadge name={first.author} id={first.authorId} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className="truncate font-semibold text-text">{first.author}</span>
+                      <span className="shrink-0 font-mono text-sub">
+                        {commentTime(lastSaid(t))}
+                      </span>
+                    </span>
+                    <span className="mt-0.5 line-clamp-2 break-words text-sm text-text">
+                      {first.text}
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-sub">
+                      {replies > 0 && `${replies} ${replies === 1 ? "reply" : "replies"}`}
+                      {replies > 0 && (on || gone) && " · "}
+                      {on ? describeObject(on) : gone && "On something deleted"}
+                    </span>
                   </span>
                 </button>
                 {canComment && (

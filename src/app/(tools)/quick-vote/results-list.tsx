@@ -14,7 +14,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { PairGridPictureProvider, SavedRoundResults } from "@/components/collab/vote-room";
+import { InkArt } from "@/components/ink/ink-art";
 import { listAnd } from "@/lib/charts/chart-text";
+import { FORMAT_ART } from "@/lib/ink/drawings/options/quick-vote";
 import { FIBONACCI_VALUES } from "@/lib/prioritization/methods/fibonacci";
 import type { HandoffLink } from "@/lib/stores/workspace-types";
 import {
@@ -28,6 +30,7 @@ import {
   type StoredNumberResult,
 } from "@/lib/quick-vote/results";
 import { asKitResult, resultHandoff } from "./model";
+import { ResultStrip, isBlocked } from "./result-strip";
 
 /** Each row's delete button: focus moves to the next one when a row goes. */
 export const DELETE_RESULT_SELECTOR = 'button[aria-label^="Delete the result"]';
@@ -86,16 +89,28 @@ function ResultRow({
 
   return (
     <li className="space-y-2 rounded-lg border border-border bg-card p-3">
-      {/* The text keeps a real width: on a phone Send to and Delete wrap
-          under it rather than squeeze it to a few words a line. */}
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1 basis-56">
-          <p className="text-xs font-medium uppercase tracking-wider text-sub">
-            {presetName(saved)} · {when(saved.savedAt)} · {people}, {how}
-          </p>
-          <h3 className="break-words text-sm font-semibold text-text">{r.title}</h3>
-          <p className="mt-0.5 text-sm text-sub">{resultSummary(saved)}</p>
+      {/* The text keeps a real width: on a phone the strip, Send to and Delete
+          wrap under it rather than squeeze it to a few words a line. */}
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-1 basis-72 gap-3 sm:basis-56">
+          <InkArt drawing={FORMAT_ART[saved.presetId]} still className="h-10 w-10 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium uppercase tracking-wider text-sub">
+              {presetName(saved)} · {when(saved.savedAt)} · {people}, {how}
+            </p>
+            <div className="flex flex-wrap items-center gap-x-2">
+              <h3 className="min-w-0 break-words text-sm font-semibold text-text">{r.title}</h3>
+              {/* The sentence under it says how many blocked. */}
+              {isBlocked(saved) && (
+                <span className="ink-stamp text-danger" aria-hidden="true">
+                  Blocked
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-sm text-sub">{resultSummary(saved)}</p>
+          </div>
         </div>
+        <ResultStrip saved={saved} />
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <SendToMenu
             routes={RESULT_ROUTES}
@@ -149,7 +164,7 @@ function ResultRow({
           // picture never keeps it, and says so rather than "look at the
           // shared screen".
           <PairGridPictureProvider url={null}>
-            <SavedRoundResults result={asKitResult(r)} />
+            <SavedRoundResults result={asKitResult(r)} realAnswer={saved.realAnswer} />
           </PairGridPictureProvider>
         )}
       </div>

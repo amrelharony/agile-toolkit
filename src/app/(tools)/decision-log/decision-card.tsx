@@ -14,7 +14,6 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -25,13 +24,13 @@ import { ExportButton } from "@/components/shared/export-button";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
 import { SourceLink } from "@/components/handoff/source-link";
 import { PeoplePicker } from "@/components/team/person-picker";
+import { InkArt } from "@/components/ink/ink-art";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import { useTypedDraft } from "@/hooks/use-typed-draft";
 import type {
   Decision,
   DecisionOption,
   DecisionRole,
-  DecisionStatus,
   TeamMember,
 } from "@/lib/stores/workspace-types";
 import {
@@ -39,7 +38,6 @@ import {
   decisionAdvice,
   decisionIssues,
   decisionLabel,
-  isDecided,
   optionsOf,
   refusedReplacement,
   reopen,
@@ -49,13 +47,23 @@ import {
   templateOf,
   type DecideInput,
 } from "@/lib/decisions/model";
-import { DECISION_STATUS_LABEL, TEMPLATES } from "@/lib/decisions/templates";
+import { TEMPLATES } from "@/lib/decisions/templates";
 import { isExampleId } from "@/lib/utils/example-id";
 import { cn } from "@/lib/utils";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { RoleMap } from "../rapid-decision/role-map";
 import { DecideForm } from "./decide-form";
 import { decisionToMarkdown } from "./markdown";
 import { PersonInPlace } from "./person-in-place";
+import {
+  DatesTrail,
+  FiledSheet,
+  FORM_ART,
+  OptionTicket,
+  RecordTabs,
+  RoleSlot,
+  StatusBadge,
+} from "./record-art";
 import {
   DECISION_TEXT_MAX,
   DECISION_TITLE_MAX,
@@ -76,22 +84,6 @@ export interface ChangeHow {
   undo?: boolean;
   /** The change accepted the record (history logs the milestone). */
   decided?: boolean;
-}
-
-const STATUS_TONE: Readonly<Record<DecisionStatus, string>> = {
-  proposed: "border-info/40 text-info",
-  accepted: "border-success/40 text-success",
-  rejected: "border-danger/40 text-danger",
-  deprecated: "border-border text-sub",
-  superseded: "border-border text-sub",
-};
-
-export function StatusBadge({ status }: { status: DecisionStatus }) {
-  return (
-    <Badge variant="outline" className={cn("font-normal", STATUS_TONE[status] ?? "text-sub")}>
-      {DECISION_STATUS_LABEL[status] ?? status}
-    </Badge>
-  );
 }
 
 /**
@@ -204,13 +196,14 @@ function OptionsInPlace({
 
   return (
     <section aria-label="Options considered" className="space-y-2">
-      <h4 className="text-xs font-medium uppercase tracking-wide text-sub">Options considered</h4>
+      <h4 className="text-sm font-semibold text-text">Options considered</h4>
       {options.length === 0 ? (
         <p className="text-sm text-sub">None listed yet.</p>
       ) : (
         <ul className="space-y-1.5">
           {options.map((o, i) => (
-            <li key={o.id} className="flex min-w-0 items-start gap-2">
+            <li key={o.id} className="flex min-w-0 items-start gap-3">
+              <OptionTicket index={i} chosen={o.id === d.chosenOptionId} />
               <OptionTextInPlace
                 label={`Option ${i + 1}`}
                 value={o.text}
@@ -408,13 +401,11 @@ export function DecisionCard({
   };
 
   return (
-    <li
-      id={`decision-${d.id}`}
-      className={cn(
-        "scroll-mt-10 rounded-lg border bg-card",
-        expanded ? "border-accent/40" : "border-border"
-      )}
-    >
+    <li id={`decision-${d.id}`} className="relative isolate scroll-mt-10 pt-6">
+      <FiledSheet
+        inForce={d.status !== "superseded" && d.status !== "deprecated"}
+        replaces={replaced.length > 0}
+      />
       <h3 className="m-0">
         <button
           ref={refFor("head")}
@@ -422,44 +413,45 @@ export function DecisionCard({
           aria-expanded={expanded}
           aria-controls={bodyId}
           onClick={onToggle}
-          className="flex w-full min-w-0 items-start gap-2 rounded-lg p-3 text-left transition-colors hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="group/head relative grid w-full min-w-0 grid-cols-[auto_auto_minmax(0,1fr)] items-start gap-x-3 rounded-lg p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:grid-cols-[auto_auto_minmax(0,1fr)_auto]"
         >
+          <span
+            className="absolute inset-0.5 right-5 rounded-md transition-colors group-hover/head:bg-accent/5"
+            aria-hidden="true"
+          />
           <ChevronRight
             className={cn(
-              "mt-0.5 h-4 w-4 shrink-0 text-sub transition-transform",
+              "row-span-2 -mr-1 mt-3 h-4 w-4 text-sub transition-transform",
               expanded && "rotate-90"
             )}
             aria-hidden="true"
           />
-          <span className="min-w-0 flex-1">
-            <span className="flex flex-wrap items-center gap-1.5 text-xs">
-              <span className="font-mono text-sub">{label}</span>
-              <Badge variant="outline" className="font-normal">
-                {spec.label}
-              </Badge>
-              <StatusBadge status={d.status} />
-              {issues.length > 0 && (
-                <span className="inline-flex items-center gap-1 text-warning">
-                  <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                  {issues.length === 1 ? "1 thing to fix" : `${issues.length} things to fix`}
-                </span>
-              )}
-            </span>
-            <span className="mt-0.5 block break-words text-sm font-medium text-text">
-              {d.title || "Untitled"}
-            </span>
-            <span className="block text-xs text-sub">
-              Raised {d.date || "on an unknown day"}
-              {d.decidedAt && isDecided(d.status) ? ` · decided ${d.decidedAt}` : ""}
-              {d.implementedAt ? ` · carried out ${d.implementedAt}` : ""}
-              {d.status === "proposed" && d.reopenedAt ? ` · reopened ${d.reopenedAt}` : ""}
-            </span>
+          <RecordTabs label={label} replaced={replaced.map((x) => decisionLabel(x))} />
+          <span className="row-span-2 flex flex-col items-center text-xs text-sub">
+            <InkArt drawing={FORM_ART[template]} still className="h-10 w-10" />
+            {spec.label}
+          </span>
+          {/* On a phone the stamp is over the title, and the days run the sheet's whole width. */}
+          <span className="-ml-1 flex flex-wrap items-center gap-x-2 text-xs sm:col-start-4 sm:row-span-2 sm:mr-3 sm:flex-col sm:items-end sm:self-center">
+            <StatusBadge status={d.status} />
+            {issues.length > 0 && (
+              <span className="inline-flex items-center gap-1 text-warning">
+                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                {issues.length === 1 ? "1 thing to fix" : `${issues.length} things to fix`}
+              </span>
+            )}
+          </span>
+          <span className="col-start-3 block break-words text-sm font-medium text-text sm:row-start-1 sm:mt-1.5">
+            {d.title || "Untitled"}
+          </span>
+          <span className="col-span-3 block sm:col-span-1 sm:col-start-3 sm:row-start-2">
+            <DatesTrail decision={d} />
           </span>
         </button>
       </h3>
 
       {expanded && (
-        <div id={bodyId} className="space-y-4 border-t border-border p-3">
+        <div id={bodyId} className="mx-0.5 space-y-4 border-t border-border p-3">
           <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
             <div className="min-w-0">
               <span className="text-xs text-sub">Title</span>
@@ -596,38 +588,46 @@ export function DecisionCard({
             />
           )}
 
-          <section aria-label="People" className="space-y-3">
-            <h4 className="text-xs font-medium uppercase tracking-wide text-sub">People</h4>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <PersonInPlace
-                label={spec.deciderLabel}
-                name={d.decider ?? ""}
-                offerAddToRoster={!example}
-                onSave={setDecider}
-              />
+          {/* On paper no role is cut in two. */}
+          <section aria-label="People" className="space-y-3 print:[&>*]:break-inside-avoid">
+            <h4 className="text-sm font-semibold text-text">People</h4>
+            <RoleMap decision={d} />
+            <div className="grid items-start gap-3 sm:grid-cols-2">
+              <RoleSlot template={template}>
+                <PersonInPlace
+                  label={spec.deciderLabel}
+                  name={d.decider ?? ""}
+                  offerAddToRoster={!example}
+                  onSave={setDecider}
+                />
+              </RoleSlot>
               {spec.roles
                 .filter((r) => r.single)
                 .map((r) => (
-                  <PersonInPlace
-                    key={r.role}
-                    label={r.label}
-                    name={roleHolders(d, r.role)[0] ?? ""}
-                    offerAddToRoster={!example}
-                    onSave={(name) => setRole(r.role, name ? [name] : [], `Changed the ${r.label}`)}
-                  />
+                  <RoleSlot key={r.role} role={r.role} template={template}>
+                    <PersonInPlace
+                      label={r.label}
+                      name={roleHolders(d, r.role)[0] ?? ""}
+                      offerAddToRoster={!example}
+                      onSave={(name) =>
+                        setRole(r.role, name ? [name] : [], `Changed the ${r.label}`)
+                      }
+                    />
+                  </RoleSlot>
                 ))}
             </div>
             {spec.roles
               .filter((r) => !r.single)
               .map((r) => (
-                <PeoplePicker
-                  key={r.role}
-                  label={r.label}
-                  values={roleHolders(d, r.role)}
-                  hint={r.hint}
-                  offerAddToRoster={!example}
-                  onChange={(names) => setRole(r.role, names, `Changed ${r.label}`)}
-                />
+                <RoleSlot key={r.role} role={r.role} template={template}>
+                  <PeoplePicker
+                    label={r.label}
+                    values={roleHolders(d, r.role)}
+                    hint={r.hint}
+                    offerAddToRoster={!example}
+                    onChange={(names) => setRole(r.role, names, `Changed ${r.label}`)}
+                  />
+                </RoleSlot>
               ))}
             {/* Advice, not a thing to fix: it blocks nothing. */}
             {advice.map((a) => (
@@ -638,7 +638,7 @@ export function DecisionCard({
           </section>
 
           <section aria-label="Outcome" className="space-y-3">
-            <h4 className="text-xs font-medium uppercase tracking-wide text-sub">Outcome</h4>
+            <h4 className="text-sm font-semibold text-text">Outcome</h4>
             {deciding ? (
               // Open whatever the status: what is typed here stays when another
               // tab decides or closes the record meanwhile, and a line says so.

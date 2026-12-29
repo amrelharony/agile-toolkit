@@ -1,6 +1,7 @@
 "use client";
 
 import { Pencil, Plus, Trash2 } from "lucide-react";
+import { InkCircle } from "@/components/ink/ink-circle";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
@@ -68,7 +69,10 @@ export function CriteriaList({
           No criteria yet. Add the checks a story must pass before the team takes it into a sprint.
         </p>
       ) : (
-        <ol aria-label="Definition of Ready criteria" className="space-y-2">
+        <ol
+          aria-label="Definition of Ready criteria"
+          className="taped mt-1.5 divide-y divide-rule rounded-[4px_7px_5px_8px] border-[1.5px] border-text/70 bg-card"
+        >
           {criteria.map((c, i) => (
             <CriterionRow
               key={c.id}
@@ -147,10 +151,10 @@ function CriterionRow({
 }) {
   const edit = useInlineEdit();
   return (
-    <li className="flex items-start gap-3 rounded-lg border border-border bg-surface-deep/40 p-3">
-      <span className="mt-0.5 w-5 shrink-0 font-mono text-xs text-sub" aria-hidden="true">
+    <li className="flex items-start gap-2 px-2 py-2 sm:gap-3 sm:px-3">
+      <InkCircle seed={index + 1} decorative className="mt-1 font-data font-medium text-sub">
         {index + 1}
-      </span>
+      </InkCircle>
       {edit.editing ? (
         <InlineItemEditor
           label={`Edit ${criterion.label}`}
@@ -167,7 +171,7 @@ function CriterionRow({
         />
       ) : (
         <>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 py-2">
             <p className="break-words text-sm text-text">{criterion.label}</p>
             {criterion.description && (
               <p className="mt-0.5 whitespace-pre-wrap break-words text-xs text-sub">

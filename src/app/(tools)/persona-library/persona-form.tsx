@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { AiButton } from "@/components/ai";
 import { ItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
@@ -16,6 +17,7 @@ import {
 } from "@/lib/ai/tasks/persona-library.lite";
 import type { AiSource } from "@/lib/ai/task-types";
 import { useToolAi } from "@/lib/ai/use-tool-ai";
+import { EVIDENCE_ART, TIER_ART } from "@/lib/ink/drawings/options/persona-library";
 import { interviewNotes } from "@/lib/personas/interviews";
 import {
   EVIDENCE_LABEL,
@@ -56,6 +58,9 @@ export const draftableNotes = (text: string) =>
 
 const n = (x: number) => x.toLocaleString("en-GB");
 const day = (iso: string) => (iso ?? "").slice(0, 10);
+
+/** The three picture tiles of a choice, side by side and equally wide. */
+const TILES = "grid w-full max-w-sm grid-cols-3";
 
 export interface PersonaFormProps {
   form: ItemFormState<PersonaFields, PersonaField>;
@@ -133,9 +138,13 @@ export function PersonaForm({
         </p>
       )}
 
-      <details className="rounded-md border border-border px-3 py-2">
-        <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-text">
+      <details className="group rounded-md border border-border px-3 py-1">
+        <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-text">
           Draft from notes
+          <ChevronDown
+            className="ml-auto h-4 w-4 shrink-0 text-sub transition-transform group-open:rotate-180"
+            aria-hidden="true"
+          />
         </summary>
         <div className="space-y-2 pb-2">
           <Field
@@ -219,30 +228,42 @@ export function PersonaForm({
           </Field>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="min-w-0 space-y-1.5">
-            <p className="text-sm text-text" aria-hidden="true">
-              Tier
-            </p>
-            <ToggleGroup<PersonaTier>
-              label="Tier"
-              size="sm"
-              value={draft.tier}
-              onValueChange={(tier) => update({ tier })}
-              options={PERSONA_TIERS.map((t) => ({ value: t, label: TIER_LABEL[t] }))}
-            />
-          </div>
-          <div className="min-w-0 space-y-1.5">
-            <p className="text-sm text-text" aria-hidden="true">
-              Evidence
-            </p>
-            <ToggleGroup<PersonaEvidence>
-              label="Evidence"
-              size="sm"
-              value={draft.evidence}
-              onValueChange={(evidence) => update({ evidence })}
-              options={PERSONA_EVIDENCE.map((x) => ({ value: x, label: EVIDENCE_LABEL[x] }))}
-            />
+        <div className="@container">
+          <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2">
+            <div className="min-w-0 space-y-1.5">
+              <p className="text-sm text-text" aria-hidden="true">
+                Tier
+              </p>
+              <ToggleGroup<PersonaTier>
+                label="Tier"
+                size="sm"
+                className={TILES}
+                value={draft.tier}
+                onValueChange={(tier) => update({ tier })}
+                options={PERSONA_TIERS.map((t) => ({
+                  value: t,
+                  label: TIER_LABEL[t],
+                  art: TIER_ART[t],
+                }))}
+              />
+            </div>
+            <div className="min-w-0 space-y-1.5">
+              <p className="text-sm text-text" aria-hidden="true">
+                Evidence
+              </p>
+              <ToggleGroup<PersonaEvidence>
+                label="Evidence"
+                size="sm"
+                className={TILES}
+                value={draft.evidence}
+                onValueChange={(evidence) => update({ evidence })}
+                options={PERSONA_EVIDENCE.map((x) => ({
+                  value: x,
+                  label: EVIDENCE_LABEL[x],
+                  art: EVIDENCE_ART[x],
+                }))}
+              />
+            </div>
           </div>
         </div>
 
@@ -258,19 +279,21 @@ export function PersonaForm({
           )}
         </Field>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {PERSONA_LISTS.map((list) => (
-            <PointsField
-              key={list}
-              list={list}
-              items={draft[list]}
-              text={draft.typed[list]}
-              onText={(text) => update({ typed: { ...draft.typed, [list]: text } })}
-              error={errors[list]}
-              onAdd={(point) => onAddPoint(list, point)}
-              onRemove={(i) => onRemovePoint(list, i)}
-            />
-          ))}
+        <div className="@container">
+          <div className="grid grid-cols-1 gap-4 @xl:grid-cols-3">
+            {PERSONA_LISTS.map((list) => (
+              <PointsField
+                key={list}
+                list={list}
+                items={draft[list]}
+                text={draft.typed[list]}
+                onText={(text) => update({ typed: { ...draft.typed, [list]: text } })}
+                error={errors[list]}
+                onAdd={(point) => onAddPoint(list, point)}
+                onRemove={(i) => onRemovePoint(list, i)}
+              />
+            ))}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

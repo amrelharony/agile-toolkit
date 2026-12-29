@@ -9,6 +9,8 @@
  * Nothing in it is a control. Pure view: no hooks, no AI, no realtime.
  */
 
+import { Meter } from "@/components/ink/meter";
+import { Tally } from "@/components/ink/tally";
 import { QuizQuestionView } from "@/components/quiz/quiz-question-view";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { AMR_QUIZ_LOBBY } from "@/lib/mascot/pictures/quiz-lobby";
@@ -24,6 +26,29 @@ export interface QuizBigScreenViewProps {
 /** "12 of 18 answered". */
 export function answeredLine(answered: number, here: number): string {
   return `${answered} of ${Math.max(answered, here)} answered`;
+}
+
+/** The most answers drawn as slips; a fuller room is a tube filling up. */
+const SLIPS_MAX = 24;
+
+/**
+ * An answer in for each slip, out of the people here. They are all alike and
+ * fill from the left, so they say how many and never who.
+ */
+function AnswersIn({ answered, here }: { answered: number; here: number }) {
+  const of = Math.max(answered, here);
+  if (of < 1) return null;
+  if (of > SLIPS_MAX) return <Meter value={answered} max={of} places={4} className="max-w-xl" />;
+  return (
+    <Tally
+      shape="slip"
+      count={answered}
+      of={of}
+      limit={SLIPS_MAX}
+      className="flex gap-1"
+      itemClassName="h-8 w-8"
+    />
+  );
 }
 
 export function QuizBigScreenView({ screen }: QuizBigScreenViewProps) {
@@ -70,11 +95,14 @@ export function QuizBigScreenView({ screen }: QuizBigScreenViewProps) {
   if (question) {
     return (
       <div className="space-y-4">
-        <QuizQuestionView question={question} size="lg" />
-        <p className="font-data text-xl text-sub">
-          {answeredLine(screen.answered, screen.here)}
-          {phase === "closed" ? ". Answers are closed." : ""}
-        </p>
+        <QuizQuestionView question={question} size="lg" trail />
+        <div className="space-y-2">
+          <AnswersIn answered={screen.answered} here={screen.here} />
+          <p className="font-data text-xl text-sub">
+            {answeredLine(screen.answered, screen.here)}
+            {phase === "closed" ? ". Answers are closed." : ""}
+          </p>
+        </div>
       </div>
     );
   }

@@ -36,6 +36,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { generateInterruptBufferPrompts } from "@/lib/ai-prompts/interrupt-buffer";
 import { SectionCard } from "@/components/shared/section-card";
+import { ChosenTick } from "@/components/ink/choice-picture";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { SourceLink } from "@/components/handoff/source-link";
@@ -78,6 +79,7 @@ import {
   type InterruptValues,
 } from "@/lib/sprints/interrupts";
 import { buildExample } from "./example";
+import { AlarmBell, Drops, KindMark } from "./interrupt-art";
 import { interruptsCsv, toMarkdown } from "./markdown";
 import { BufferForm, BufferGauge, EmergencyPanel, HistoryTable, InterruptForm } from "./parts";
 import { emergencyFor, useInterruptBufferPrefs, type EmergencyRun } from "./store";
@@ -609,77 +611,112 @@ export function BufferBoard({
               </p>
             </AmrBeside>
           ) : (
-            <ul
-              className="divide-y divide-border rounded-lg border border-border"
-              aria-label={`Interrupts in ${sprint.name}`}
-            >
+            <ul className="space-y-2" aria-label={`Interrupts in ${sprint.name}`}>
               {mine.map((item) => (
-                <li key={item.id} className="px-3 py-2" data-interrupt={item.id}>
+                <li
+                  key={item.id}
+                  className="flex rounded-md border border-border bg-card"
+                  data-interrupt={item.id}
+                >
                   {editing === item.id ? (
-                    <InterruptForm
-                      initial={draftFor(item)}
-                      submitLabel="Save"
-                      onSave={(v) => saveEdit(item.id, v)}
-                      onCancel={() => closeEdit(item.id)}
-                      focusOnMount
-                    />
-                  ) : (
-                    // The text keeps a real width: on a phone the three buttons
-                    // wrap under it rather than squeeze it to a few words a line.
-                    <div className="flex flex-wrap items-start gap-2">
-                      <div className="min-w-0 flex-1 basis-48">
-                        <p
-                          className={
-                            item.resolvedAt
-                              ? "break-words text-sm text-sub line-through"
-                              : "break-words text-sm text-text"
-                          }
-                        >
-                          {item.title}
-                        </p>
-                        <p className="text-xs text-sub">
-                          {INTERRUPT_KIND_LABEL[item.kind] ?? item.kind}
-                          {" · "}
-                          {interruptSize(item) > 0 || item.size === 0
-                            ? pointsText(interruptSize(item))
-                            : "no size"}
-                          {item.emergency && " · emergency"}
-                          {" · logged "}
-                          {savedDay(item.loggedAt)}
-                          {item.resolvedAt && ` · resolved ${savedDay(item.resolvedAt)}`}
-                        </p>
-                        {/* Sent from another tool (a bug fixed now): a link back to it. */}
-                        <SourceLink sourceRef={item.sourceRef} />
-                      </div>
-                      <div className="ml-auto flex shrink-0 gap-1">
-                        <IconButton
-                          label={
-                            item.resolvedAt
-                              ? `Reopen “${short(item.title)}”`
-                              : `Resolve “${short(item.title)}”`
-                          }
-                          icon={
-                            item.resolvedAt ? (
-                              <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                            ) : (
-                              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                            )
-                          }
-                          onClick={() => toggleResolved(item)}
-                        />
-                        <IconButton
-                          data-action="edit"
-                          label={`Edit “${short(item.title)}”`}
-                          icon={<Pencil className="h-4 w-4" aria-hidden="true" />}
-                          onClick={() => setEditing(item.id)}
-                        />
-                        <IconButton
-                          label={`Delete “${short(item.title)}”`}
-                          icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
-                          onClick={() => removeItem(item)}
-                        />
-                      </div>
+                    <div className="min-w-0 flex-1 px-3 py-2">
+                      <InterruptForm
+                        initial={draftFor(item)}
+                        submitLabel="Save"
+                        onSave={(v) => saveEdit(item.id, v)}
+                        onCancel={() => closeEdit(item.id)}
+                        focusOnMount
+                      />
                     </div>
+                  ) : (
+                    <>
+                      {/* The slip's stub: what kind it is, ticked off once it is done. */}
+                      <span
+                        className="ink-slot flex w-11 shrink-0 justify-center border-r-2 border-dashed border-border pt-2.5 sm:w-14 sm:items-center sm:pt-0"
+                        aria-hidden="true"
+                      >
+                        <span className="relative h-8 w-8 sm:h-9 sm:w-9">
+                          <KindMark
+                            kind={item.kind}
+                            faded={Boolean(item.resolvedAt)}
+                            className="h-full w-full"
+                          />
+                          {item.resolvedAt && (
+                            <ChosenTick className="absolute -bottom-1 -right-1" />
+                          )}
+                        </span>
+                      </span>
+                      {/* The text keeps a real width: on a phone the drops and the three
+                          buttons wrap under it rather than squeeze it to a few words a line. */}
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 py-2 pl-2.5 pr-1.5 @container/interrupt sm:gap-x-3 sm:pl-3 sm:pr-2">
+                        <div className="min-w-0 flex-1 basis-full @[38rem]/interrupt:basis-48">
+                          <p
+                            className={
+                              item.resolvedAt
+                                ? "break-words text-sm text-sub line-through"
+                                : "break-words text-sm text-text"
+                            }
+                          >
+                            {item.title}
+                          </p>
+                          <p className="text-xs text-sub">
+                            {INTERRUPT_KIND_LABEL[item.kind] ?? item.kind}
+                            {" · "}
+                            {interruptSize(item) > 0 || item.size === 0
+                              ? pointsText(interruptSize(item))
+                              : "no size"}
+                            {item.emergency && " · emergency"}
+                            {" · logged "}
+                            {savedDay(item.loggedAt)}
+                            {item.resolvedAt && ` · resolved ${savedDay(item.resolvedAt)}`}
+                          </p>
+                          {/* Sent from another tool (a bug fixed now): a link back to it. */}
+                          <SourceLink sourceRef={item.sourceRef} />
+                        </div>
+                        {/* One column down the list, so the drops can be compared. */}
+                        <span
+                          className="flex items-center gap-1 @[38rem]/interrupt:w-40"
+                          aria-hidden="true"
+                        >
+                          <span
+                            className={
+                              item.emergency ? "h-6 w-6" : "hidden w-6 @[38rem]/interrupt:block"
+                            }
+                          >
+                            {item.emergency && <AlarmBell className="h-6 w-6" />}
+                          </span>
+                          <Drops size={item.size} />
+                        </span>
+                        <div className="ml-auto flex shrink-0 gap-1">
+                          <IconButton
+                            label={
+                              item.resolvedAt
+                                ? `Reopen “${short(item.title)}”`
+                                : `Resolve “${short(item.title)}”`
+                            }
+                            icon={
+                              item.resolvedAt ? (
+                                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                              ) : (
+                                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                              )
+                            }
+                            onClick={() => toggleResolved(item)}
+                          />
+                          <IconButton
+                            data-action="edit"
+                            label={`Edit “${short(item.title)}”`}
+                            icon={<Pencil className="h-4 w-4" aria-hidden="true" />}
+                            onClick={() => setEditing(item.id)}
+                          />
+                          <IconButton
+                            label={`Delete “${short(item.title)}”`}
+                            icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
+                            onClick={() => removeItem(item)}
+                          />
+                        </div>
+                      </div>
+                    </>
                   )}
                 </li>
               ))}

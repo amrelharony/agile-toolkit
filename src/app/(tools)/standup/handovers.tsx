@@ -1,12 +1,16 @@
 "use client";
 
 import { Sun } from "lucide-react";
+import { DayClock, minuteOf } from "@/components/ink/day-clock";
 import { SectionCard } from "@/components/shared/section-card";
 import { shiftIndex, type StandupPlaces, type StandupShift } from "@/lib/standup/entries";
 import type { StandupEntry } from "@/lib/stores/workspace-types";
 import { nameKey } from "@/lib/team/names";
 import { localTimeText } from "@/lib/team-time/format";
 import { addDays } from "@/lib/impediments/model";
+import { cn } from "@/lib/utils";
+import { MemberBadge } from "./marks";
+import { RelayLeg } from "./relay-leg";
 
 export interface HandoverRow {
   /** The shift: the places on one clock. */
@@ -83,49 +87,106 @@ export function handoverRows({
   });
 }
 
+/** A shift's clock now, or the place for one where its time isn't known. */
+function ShiftClock({ time }: { time: string }) {
+  const minute = minuteOf(time.slice(-5));
+  if (minute === null)
+    return (
+      <span
+        className="mb-1 ml-1 mt-2.5 h-[2.125rem] w-[2.125rem] shrink-0 rounded-full border-2 border-dashed border-sub bg-card"
+        aria-hidden="true"
+      />
+    );
+  return <DayClock minute={minute} className="h-12 w-12" />;
+}
+
+/** As many shifts as stand side by side on a wide card; more go down the page. */
+const ACROSS = 4;
+/** The faces beside the names, three on a phone: a big office's names say the rest. */
+const FACES = 5;
+
 /**
- * Follow the sun, in async mode: the shift chain east to west and back,
- * each place's time now, the hand-overs left there today or yesterday, and
- * whether the next place has posted today.
+ * Follow the sun, in async mode: the shift chain east to west and back as
+ * a relay. Each place's clock now with its sun or moon, the hand-overs left
+ * there today or yesterday, and the way to the next place, whole once
+ * somebody there has posted today.
  */
 export function HandoversPanel({ rows, today }: { rows: HandoverRow[]; today: string }) {
   const chain = rows.map((r) => r.place.label);
+  const across = rows.length <= ACROSS;
   return (
     <SectionCard title="Hand-overs" icon={Sun} className="min-w-0">
-      <div data-handovers>
-        <p className="mb-3 break-words text-sm text-sub">
+      <div className="@container" data-handovers>
+        <p className="mb-4 break-words text-sm text-sub">
           {chain.join(" → ")} → back to {chain[0]}
         </p>
-        <ol className="space-y-3" aria-label="Shifts, east to west">
-          {rows.map((r) => (
+        <ol
+          className={cn("flex flex-col", across && "@3xl:flex-row")}
+          aria-label="Shifts, east to west"
+        >
+          {rows.map((r, i) => (
             <li
               key={`${r.place.label}|${r.place.zone}`}
-              className="space-y-1 rounded-md border border-border p-3"
+              className={cn(
+                "flex min-w-0 gap-3",
+                across && "@3xl:flex-1 @3xl:basis-0 @3xl:flex-col"
+              )}
             >
-              <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                <span className="min-w-0 font-medium text-text">{r.place.label}</span>
-                {r.localTime && (
-                  <span className="font-data text-xs text-sub">{r.localTime} there</span>
+              <span
+                className={cn("flex w-12 shrink-0 flex-col", across && "@3xl:w-full @3xl:flex-row")}
+              >
+                <ShiftClock time={r.localTime} />
+                <RelayLeg
+                  posted={r.nextPosted}
+                  carried={r.notes.length > 0}
+                  last={i === rows.length - 1}
+                  across={across}
+                />
+              </span>
+              <div
+                className={cn(
+                  "min-w-0 flex-1 space-y-1.5 pb-6 pt-1.5",
+                  across && "@3xl:pb-0 @3xl:pr-5 @3xl:pt-0"
                 )}
-              </p>
-              {r.people.length > 0 && (
-                <p className="break-words text-xs text-sub">{r.people.join(", ")}</p>
-              )}
-              {r.notes.length > 0 ? (
-                <ul className="space-y-1">
-                  {r.notes.map((n) => (
-                    <li key={`${n.member}-${n.date}`} className="break-words text-sm text-text">
-                      <span className="font-medium">{n.member}</span>
-                      {n.date !== today ? " (yesterday)" : ""} to {r.next.label}: {n.text}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-xs text-sub">No hand-over left here today or yesterday.</p>
-              )}
-              <p className={r.nextPosted ? "text-xs text-success" : "text-xs text-warning"}>
-                {r.next.label} {r.nextPosted ? "has posted today." : "hasn't posted today yet."}
-              </p>
+              >
+                <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                  <span className="min-w-0 font-medium text-text">{r.place.label}</span>
+                  {r.localTime && (
+                    <span className="font-data text-xs text-sub">{r.localTime} there</span>
+                  )}
+                </p>
+                {r.people.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="flex shrink-0 -space-x-1.5 max-sm:[&>:nth-child(n+4)]:hidden"
+                      aria-hidden="true"
+                    >
+                      {r.people.slice(0, FACES).map((name) => (
+                        <MemberBadge key={name} name={name} />
+                      ))}
+                    </span>
+                    <p className="min-w-0 break-words text-xs text-sub">{r.people.join(", ")}</p>
+                  </div>
+                )}
+                {r.notes.length > 0 ? (
+                  <ul className="space-y-2">
+                    {r.notes.map((n) => (
+                      <li
+                        key={`${n.member}-${n.date}`}
+                        className="ink-note break-words px-2.5 py-1.5 text-sm text-text"
+                      >
+                        <span className="font-medium">{n.member}</span>
+                        {n.date !== today ? " (yesterday)" : ""} to {r.next.label}: {n.text}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-sub">No hand-over left here today or yesterday.</p>
+                )}
+                <p className={r.nextPosted ? "text-xs text-success" : "text-xs text-warning"}>
+                  {r.next.label} {r.nextPosted ? "has posted today." : "hasn't posted today yet."}
+                </p>
+              </div>
             </li>
           ))}
         </ol>

@@ -28,7 +28,6 @@ import {
 } from "@/lib/prioritization/methods/rice";
 import type { RankedRow } from "@/lib/prioritization/rank";
 import { leadSentence, leaders, sameRank } from "@/lib/prioritization/ties";
-import { cutText } from "@/lib/utils/cut-text";
 import { OUTLIER_MIN, outliersOf, scoredRows } from "./analysis";
 import { buildExample } from "./example";
 import { toMarkdown } from "./markdown";
@@ -96,15 +95,11 @@ function RicePanels({ rows }: { rows: readonly RankedRow[] }) {
             plotClassName="h-72"
           >
             <RiceScoreChart
-              data={top.map((r) => {
-                // Rank-prefixed, so two initiatives with the same (or the
-                // same truncated) title stay two bars.
-                const t = r.row.title.length > 16 ? `${cutText(r.row.title, 16)}…` : r.row.title;
-                return {
-                  title: `#${r.rank} ${t}`,
-                  score: Number((r.result.score as number).toFixed(1 + r.extraPlaces)),
-                };
-              })}
+              data={top.map((r) => ({
+                // Rank-prefixed, so two initiatives with the same title stay two bars.
+                title: `#${r.rank} ${r.row.title}`,
+                score: Number((r.result.score as number).toFixed(1 + r.extraPlaces)),
+              }))}
             />
           </ChartFigure>
         ) : (
@@ -225,6 +220,7 @@ export const RICE_TOOL: MethodToolConfig = {
     ),
   Inputs: RiceInputs,
   RowValues: RiceRowValues,
+  wideValues: true,
   Panels: RicePanels,
 };
 

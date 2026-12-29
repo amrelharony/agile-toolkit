@@ -8,21 +8,17 @@
 export const RADAR_SIZE = 300;
 export const RADAR_CENTER = RADAR_SIZE / 2;
 export const RADAR_RADIUS = RADAR_CENTER - 6;
-export const DOT_RADIUS = 7;
+export const DOT_RADIUS = 8;
+/** The slips with the rings' names lie on the axis to the right of the middle. */
+export const NAME_HEIGHT = 14;
 
-/** Two dots side by side, with their outlines. */
-const APART = DOT_RADIUS * 2 + 1;
-/** Kept free inside each ring's two edges, so a dot doesn't sit on the divider. */
-const RING_ROOM = DOT_RADIUS + 1;
 /** Degrees kept free on each side of a quadrant. */
 const SIDE_ROOM = 6;
 const ROUNDS = 80;
 /** How far a push between two dots turns, in radians. */
 const TURN = 0.2;
-/** About how many dots one wedge of each ring holds side by side. A fuller one sets them closer. */
-const WEDGE_HOLDS = [5, 12, 20, 28];
-/** The rings' names run along the top right quadrant's lower edge: its dots stay above them. */
-const NAMES_ROOM = 19;
+/** About how many dots of 8 one wedge of each ring holds side by side. A fuller one sets them closer. */
+const WEDGE_HOLDS = [4, 9, 15, 21];
 
 export interface BlipPlace {
   id: string;
@@ -42,9 +38,10 @@ function djb2(s: string): number {
 }
 
 const between = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
-const ringEdges = (ring: number) => ({
-  inner: (ring / 4) * RADAR_RADIUS + RING_ROOM,
-  outer: ((ring + 1) / 4) * RADAR_RADIUS - RING_ROOM,
+/** How near its ring's two edges a dot may come: it doesn't sit on the divider. */
+const ringEdges = (ring: number, dot: number) => ({
+  inner: (ring / 4) * RADAR_RADIUS + dot + 1,
+  outer: ((ring + 1) / 4) * RADAR_RADIUS - dot - 1,
 });
 
 /** Offsets from the middle of the radar. */
@@ -57,10 +54,10 @@ interface Spot {
  * The spot a blip's id gives it. Two independent hashes (one for the angle,
  * one for the distance), so dots within a wedge spread across both axes.
  */
-function ownSpot({ id, ring, sector }: BlipPlace): Spot {
+function ownSpot({ id, ring, sector }: BlipPlace, dot: number): Spot {
   const r1 = (djb2(id) % 1000) / 1000;
   const r2 = (djb2(id + "_y") % 1000) / 1000;
-  const { inner, outer } = ringEdges(ring);
+  const { inner, outer } = ringEdges(ring, dot);
   const radius = inner + (outer - inner) * r2;
   const degrees = -90 + sector * 90 + SIDE_ROOM + r1 * (90 - 2 * SIDE_ROOM);
   const angle = (degrees * Math.PI) / 180;
@@ -68,8 +65,8 @@ function ownSpot({ id, ring, sector }: BlipPlace): Spot {
 }
 
 /** `spot`, or the nearest one inside the blip's own ring and quadrant. */
-function inWedge(spot: Spot, { ring, sector }: BlipPlace): Spot {
-  const { inner, outer } = ringEdges(ring);
+function inWedge(spot: Spot, { ring, sector }: BlipPlace, dot: number): Spot {
+  const { inner, outer } = ringEdges(ring, dot);
   const middle = -45 + sector * 90;
   // How far round it is from the middle of its quadrant, -180 to 180.
   const turn = ((Math.atan2(spot.y, spot.x) * 180) / Math.PI - middle + 540) % 360;
@@ -79,20 +76,31 @@ function inWedge(spot: Spot, { ring, sector }: BlipPlace): Spot {
   return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
 }
 
-/** The place of every blip's dot on the drawing, in the order given. */
-export function placeBlips(blips: readonly BlipPlace[]): { x: number; y: number }[] {
-  const spots = blips.map(ownSpot);
+/** The place of every blip's dot on the drawing, in the order given; `dot` is a dot's radius. */
+export function placeBlips(
+  blips: readonly BlipPlace[],
+  dot = DOT_RADIUS
+): { x: number; y: number }[] {
+  const spots = blips.map((b) => ownSpot(b, dot));
   const count = blips.map(
     (b) => blips.filter((x) => x.ring === b.ring && x.sector === b.sector).length
   );
-  const apart = blips.map((b, i) => APART * Math.min(1, Math.sqrt(WEDGE_HOLDS[b.ring] / count[i])));
-  // Adopt, in the middle, has room above its name for two.
-  const clearOfNames = blips.map((b, i) => b.sector === 0 && (b.ring > 0 || count[i] <= 2));
+  // Two dots side by side, with their outlines, while the wedge has the room.
+  const side = dot * 2 + 1;
+  const holds = WEDGE_HOLDS.map((n) => n * (DOT_RADIUS / dot) ** 2);
+  const apart = blips.map((b, i) => side * Math.min(1, Math.sqrt(holds[b.ring] / count[i])));
+  // Above the names in the top right quadrant, below them in the bottom right one.
+  const namesRoom = NAME_HEIGHT / 2 + dot + 4;
+  // Adopt, in the middle, has room beside its name for two.
+  const awayFromNames = blips.map((b, i) =>
+    b.sector < 2 && (b.ring > 0 || count[i] <= 2) ? (b.sector === 0 ? -1 : 1) : 0
+  );
   for (let round = 0; round < ROUNDS; round++) {
     let moved = false;
     for (let i = 0; i < spots.length; i++) {
-      if (!clearOfNames[i] || spots[i].y <= -NAMES_ROOM) continue;
-      spots[i] = inWedge({ x: spots[i].x, y: -NAMES_ROOM }, blips[i]);
+      const way = awayFromNames[i];
+      if (way === 0 || spots[i].y * way >= namesRoom) continue;
+      spots[i] = inWedge({ x: spots[i].x, y: namesRoom * way }, blips[i], dot);
     }
     for (let i = 0; i < spots.length; i++) {
       for (let j = i + 1; j < spots.length; j++) {
@@ -107,8 +115,8 @@ export function placeBlips(blips: readonly BlipPlace[]): { x: number; y: number 
         const push = (wanted - distance) / 2;
         const dx = Math.cos(angle) * push;
         const dy = Math.sin(angle) * push;
-        spots[i] = inWedge({ x: a.x - dx, y: a.y - dy }, blips[i]);
-        spots[j] = inWedge({ x: b.x + dx, y: b.y + dy }, blips[j]);
+        spots[i] = inWedge({ x: a.x - dx, y: a.y - dy }, blips[i], dot);
+        spots[j] = inWedge({ x: b.x + dx, y: b.y + dy }, blips[j], dot);
       }
     }
     if (!moved) break;

@@ -21,7 +21,7 @@ export function KudosHowTo({ isOwner }: { isOwner: boolean }) {
 
       <div className="space-y-2">
         <h3 className="font-semibold text-text">{give.heading}</h3>
-        <ol className="list-decimal space-y-1.5 pl-5 text-text">
+        <ol className="ink-steps space-y-3 text-text">
           {give.steps.map((step) => (
             <li key={step}>{step}</li>
           ))}
@@ -31,7 +31,7 @@ export function KudosHowTo({ isOwner }: { isOwner: boolean }) {
 
       <div className="space-y-2">
         <h3 className="font-semibold text-text">{scrumMasters.heading}</h3>
-        <ul className="list-disc space-y-1.5 pl-5 text-text">
+        <ul className="ink-points space-y-1.5 text-text">
           {scrumMasters.tips.map((tip) => (
             <li key={tip}>{tip}</li>
           ))}

@@ -47,7 +47,9 @@ import {
 import dynamic from "next/dynamic";
 import { MessagesSquare, Trash2 } from "lucide-react";
 import { listAnd } from "@/lib/charts/chart-text";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { NEW_FORMAT_ART, formatPicture } from "@/components/retro/retro-formats/format-art";
 import { EmptyState } from "@/components/shared/empty-state";
 import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
@@ -56,8 +58,10 @@ import { LoadExampleButton } from "@/components/tool-frame/example-data";
 import {
   OVERALL_RETRO_FORMAT,
   retroFormats,
+  type RetroColumn,
   type RetroFormat,
 } from "@/lib/constants/retro-formats";
+import type { InkDrawing } from "@/lib/ink/types";
 import { AMR_STICKY_NOTE } from "@/lib/mascot/pictures/sticky-note";
 import {
   SAVED_CUSTOM_MAX,
@@ -123,6 +127,69 @@ function OverallStartSlot(props: ComponentProps<typeof OverallStart>) {
   return <Form {...props} />;
 }
 
+/** What a format's card is made of: its picture beside its name and what it is for. */
+function CardFace({
+  picture,
+  hint,
+  title,
+  descriptionId,
+  children,
+}: {
+  picture: InkDrawing;
+  /** A chip above the name. */
+  hint?: ReactNode;
+  /** The name, as the button that covers the card. */
+  title: ReactNode;
+  descriptionId: string;
+  children: ReactNode;
+}) {
+  return (
+    // Beside the picture while there is room for a few words a line, else under it.
+    // On paper there is no picture, so the words have the card to themselves.
+    <CardHeader className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-1.5 space-y-0 pb-3 print:block print:space-y-1.5">
+      <InkArt
+        drawing={picture}
+        still
+        rich
+        className="h-20 w-20 @[18.5rem]:row-span-2 @[18.5rem]:self-start"
+      />
+      <div className="min-w-0 space-y-1.5 @[18.5rem]:self-end">
+        {hint}
+        <CardTitle className="text-sm font-bold text-text group-hover:text-accent transition-colors">
+          {title}
+        </CardTitle>
+      </div>
+      <CardDescription
+        id={descriptionId}
+        className="col-span-2 text-xs text-sub @[18.5rem]:col-span-1 @[18.5rem]:self-start"
+      >
+        {children}
+      </CardDescription>
+    </CardHeader>
+  );
+}
+
+/** A format's columns by name, each in its own colour. */
+function ColumnTags({ columns }: { columns: readonly RetroColumn[] }) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {columns.map((col) => (
+        <span
+          key={col.key}
+          className="min-w-0 text-xs px-2 py-0.5 rounded-full border font-medium"
+          style={{
+            color: themed(col.color),
+            borderColor: tint(col.color, 33),
+            backgroundColor: tint(col.color, 8),
+          }}
+        >
+          {col.label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** One format's card: its name is a real button stretched over the card. */
 function FormatCard({
   format,
@@ -145,18 +212,22 @@ function FormatCard({
     // visible label; the description is read as its description.
     <div className="group relative h-full">
       <Card
-        className={`h-full bg-card group-hover:border-accent-cyan/40 transition-all duration-200 ${suggested ? "border-accent" : "border-border"}`}
+        className={`@container h-full bg-card group-hover:border-accent-cyan/40 transition-all duration-200 ${suggested ? "border-accent" : "border-border"}`}
       >
-        <CardHeader className="pb-2">
-          {suggested && (
-            <span
-              id={suggestedId}
-              className="w-fit rounded-md border border-accent/40 bg-accent/10 px-1.5 py-0.5 text-xs font-semibold text-accent"
-            >
-              Suggested for this sprint
-            </span>
-          )}
-          <CardTitle className="text-sm font-bold text-text group-hover:text-accent transition-colors">
+        <CardFace
+          picture={formatPicture(format)}
+          descriptionId={descId}
+          hint={
+            suggested && (
+              <span
+                id={suggestedId}
+                className="inline-block rounded-md border border-accent/40 bg-accent/10 px-1.5 py-0.5 text-xs font-semibold text-accent"
+              >
+                Suggested for this sprint
+              </span>
+            )
+          }
+          title={
             <button
               type="button"
               onClick={() => onSelect(format)}
@@ -165,28 +236,12 @@ function FormatCard({
             >
               {format.name}
             </button>
-          </CardTitle>
-          <CardDescription id={descId} className="text-xs text-sub">
-            {format.description}
-          </CardDescription>
-        </CardHeader>
+          }
+        >
+          {format.description}
+        </CardFace>
         <CardContent className="pt-0 space-y-2">
-          <div className="flex flex-wrap gap-1">
-            {format.columns.map((col) => (
-              <span
-                key={col.key}
-                className="min-w-0 text-xs px-2 py-0.5 rounded-full border font-medium"
-                style={{
-                  color: themed(col.color),
-                  borderColor: tint(col.color, 33),
-                  backgroundColor: tint(col.color, 8),
-                }}
-              >
-                {col.icon ? `${col.icon} ` : ""}
-                {col.label}
-              </span>
-            ))}
-          </div>
+          <ColumnTags columns={format.columns} />
           {action && <div className="relative z-10 flex justify-end">{action}</div>}
         </CardContent>
       </Card>
@@ -409,9 +464,11 @@ export function FormatSelector({
           ))}
           {/* Custom: a form for the team's own columns, under the grid. */}
           <div className="group relative h-full">
-            <Card className="h-full bg-card border-dashed border-border group-hover:border-accent-cyan/40 transition-all duration-200">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-bold text-text group-hover:text-accent transition-colors">
+            <Card className="@container h-full bg-card border-dashed border-border group-hover:border-accent-cyan/40 transition-all duration-200">
+              <CardFace
+                picture={NEW_FORMAT_ART}
+                descriptionId="retro-format-custom-desc"
+                title={
                   <button
                     ref={customButton}
                     type="button"
@@ -423,25 +480,28 @@ export function FormatSelector({
                   >
                     Custom
                   </button>
-                </CardTitle>
-                <CardDescription id="retro-format-custom-desc" className="text-xs text-sub">
-                  Name your own columns, 2 to 6. Saved in this browser so you can use them again.
-                </CardDescription>
-              </CardHeader>
+                }
+              >
+                Name your own columns, 2 to 6. Saved in this browser so you can use them again.
+              </CardFace>
             </Card>
           </div>
           {/* Overall retro: a form for the teams taking part, under the grid. */}
           {onStartOverall && (
             <div className="group relative h-full">
-              <Card className="h-full bg-card border-dashed border-border group-hover:border-accent-cyan/40 transition-all duration-200">
-                <CardHeader className="pb-2">
-                  <span
-                    id="retro-format-overall-hint"
-                    className="w-fit rounded-md border border-border bg-cardH px-1.5 py-0.5 text-xs font-semibold text-sub"
-                  >
-                    For several teams
-                  </span>
-                  <CardTitle className="text-sm font-bold text-text group-hover:text-accent transition-colors">
+              <Card className="@container h-full bg-card border-dashed border-border group-hover:border-accent-cyan/40 transition-all duration-200">
+                <CardFace
+                  picture={formatPicture(OVERALL_RETRO_FORMAT)}
+                  descriptionId="retro-format-overall-desc"
+                  hint={
+                    <span
+                      id="retro-format-overall-hint"
+                      className="inline-block rounded-md border border-border bg-cardH px-1.5 py-0.5 text-xs font-semibold text-sub"
+                    >
+                      For several teams
+                    </span>
+                  }
+                  title={
                     <button
                       ref={overallButton}
                       type="button"
@@ -459,28 +519,12 @@ export function FormatSelector({
                     >
                       {OVERALL_RETRO_FORMAT.name}
                     </button>
-                  </CardTitle>
-                  <CardDescription id="retro-format-overall-desc" className="text-xs text-sub">
-                    {OVERALL_RETRO_FORMAT.description}
-                  </CardDescription>
-                </CardHeader>
+                  }
+                >
+                  {OVERALL_RETRO_FORMAT.description}
+                </CardFace>
                 <CardContent className="pt-0">
-                  <div className="flex flex-wrap gap-1">
-                    {OVERALL_RETRO_FORMAT.columns.map((col) => (
-                      <span
-                        key={col.key}
-                        className="text-xs px-2 py-0.5 rounded-full border font-medium"
-                        style={{
-                          color: themed(col.color),
-                          borderColor: tint(col.color, 33),
-                          backgroundColor: tint(col.color, 8),
-                        }}
-                      >
-                        {col.icon ? `${col.icon} ` : ""}
-                        {col.label}
-                      </span>
-                    ))}
-                  </div>
+                  <ColumnTags columns={OVERALL_RETRO_FORMAT.columns} />
                 </CardContent>
               </Card>
             </div>

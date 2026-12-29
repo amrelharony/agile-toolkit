@@ -46,6 +46,12 @@ export function statusEntryText(status: IncidentStatus): string {
   return `Status set to ${status}.`;
 }
 
+/** The status a timeline note says was set, or null for any other note. */
+export function statusOfEntry(text: string): IncidentStatus | null {
+  const all: IncidentStatus[] = ["active", "mitigated", "resolved"];
+  return all.find((status) => statusEntryText(status) === text) ?? null;
+}
+
 /** An ISO time as a datetime-local input holds it: local, to the minute. */
 export function toLocalInput(iso: string): string {
   const d = new Date(iso);

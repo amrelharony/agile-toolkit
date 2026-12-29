@@ -27,6 +27,7 @@ import { useShallow } from "zustand/react/shallow";
 import { Heart, Plus, Radio, ScatterChart } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { VoteRoundPanel } from "@/components/collab/vote-room";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -64,6 +65,7 @@ import { KANO_CATEGORY_LABEL, KANO_MIN_RESPONSES } from "@/lib/prioritization/me
 import type { PairRoundResult } from "@/lib/realtime/vote-room/pair";
 import { VOTE_LIMITS } from "@/lib/realtime/vote-room/protocol";
 import { KANO_CONFIG } from "./config";
+import { GROUP_CURVE } from "./kano-art";
 import { KanoInputs, KanoRowEditor, MODE_KEY, validateKanoDraft } from "./inputs";
 import { toMarkdown } from "./markdown";
 import {
@@ -323,14 +325,21 @@ export function KanoModelClient() {
               <ResortChip isStale={isStale} onResort={resort} />
               {groups.map((g) => (
                 // Named by its heading with the count ("Must-be (2)").
-                <section key={g.id} aria-labelledby={`kano-list-${g.id}`} className="mb-4">
-                  <h3
-                    id={`kano-list-${g.id}`}
-                    className="text-xs font-medium uppercase tracking-wider text-sub"
-                  >
-                    {g.label} ({g.features.length})
-                  </h3>
-                  <p className="text-xs text-sub">{g.meaning}</p>
+                <section key={g.id} aria-labelledby={`kano-list-${g.id}`} className="mb-6">
+                  <div className="flex items-center gap-3 border-b border-text pb-1">
+                    <InkArt
+                      drawing={GROUP_CURVE[g.id]}
+                      still
+                      rich
+                      className="ink-slot h-12 w-12 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <h3 id={`kano-list-${g.id}`} className="text-sm font-semibold text-text">
+                        {g.label} ({g.features.length})
+                      </h3>
+                      <p className="text-xs text-sub">{g.meaning}</p>
+                    </div>
+                  </div>
                   <ol className="divide-y divide-border">
                     {g.features.map((f) => (
                       <li

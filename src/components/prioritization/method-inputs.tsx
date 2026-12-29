@@ -19,10 +19,23 @@ import { Input } from "@/components/ui/input";
 import { ToggleGroup, focusFirstOption } from "@/components/ui/toggle-group";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { PersonPicker } from "@/components/team/person-picker";
+import type { InkDrawing } from "@/lib/ink/types";
 import { cn } from "@/lib/utils";
 import type { FormErrors } from "@/lib/utils/form";
 import { toNumber } from "@/lib/prioritization/methods/fields";
 import type { MethodInput, PrioritizationMethod, Values } from "@/lib/prioritization/methods";
+
+/** What a tool draws an input with. The input's words, roles and keys stay as they are. */
+export interface MethodInputArt {
+  /** What a scale measures, before its label. */
+  label?: InkDrawing;
+  /** A picture for every option, by its id or its step's value: they become tiles. */
+  options?: Readonly<Record<string, InkDrawing>>;
+  /** How the options are laid out, e.g. "grid grid-cols-2 sm:grid-cols-4". */
+  optionsClassName?: string;
+  /** Print what each option of a choice means under its word (tiles only). */
+  showMeanings?: boolean;
+}
 
 export interface MethodInputsProps {
   method: PrioritizationMethod;
@@ -43,6 +56,8 @@ export interface MethodInputsProps {
    * blank method saves as Not scored.
    */
   requiredCue?: boolean;
+  /** Drawings, by input key. */
+  art?: Readonly<Record<string, MethodInputArt>>;
   className?: string;
 }
 
@@ -72,6 +87,7 @@ export function MethodInputs({
   only,
   labels,
   requiredCue = true,
+  art,
   className,
 }: MethodInputsProps) {
   return (
@@ -86,6 +102,7 @@ export function MethodInputs({
           error={errors[input.key]}
           size={size}
           required={requiredCue && !input.optional}
+          art={art?.[input.key]}
           onChange={(v) => update({ [input.key]: v })}
         />
       ))}
@@ -102,6 +119,7 @@ export function MethodInputControl({
   error,
   size = "md",
   required = !input.optional,
+  art,
   onChange,
 }: {
   input: MethodInput;
@@ -112,14 +130,21 @@ export function MethodInputControl({
   size?: "sm" | "md";
   /** Marked required (default: unless the method's input is optional). */
   required?: boolean;
+  art?: MethodInputArt;
   onChange: (value: number | string | undefined) => void;
 }) {
   switch (input.kind) {
     case "scale":
       return (
         <ScalePicker
+          className="@container"
           label={label}
-          steps={input.steps}
+          art={art?.label}
+          steps={
+            art?.options
+              ? input.steps.map((s) => ({ ...s, art: art.options?.[String(s.value)] }))
+              : input.steps
+          }
           value={toNumber(value) ?? null}
           custom={toNumber(custom) ?? null}
           format={formatFor(input)}
@@ -128,8 +153,12 @@ export function MethodInputControl({
           hint={input.hint}
           error={error}
           size={size}
-          // Long scales wrap as even rows on a phone, one row from 640 px.
-          optionsClassName={input.steps.length > 7 ? "grid grid-cols-5 sm:inline-flex" : undefined}
+          // Where a long scale doesn't fit on one row it wraps as even ones, never 9 + 1.
+          optionsClassName={cn(
+            input.steps.length > 7 && "grid grid-cols-5 @[25rem]:inline-flex",
+            input.steps.length === 7 && "grid grid-cols-4 @[21rem]:inline-flex",
+            art?.optionsClassName
+          )}
         />
       );
     case "number":
@@ -163,6 +192,7 @@ export function MethodInputControl({
           size={size}
           required={required}
           options={input.options}
+          art={art}
           value={typeof value === "string" ? value : undefined}
           onChange={onChange}
         />
@@ -206,6 +236,7 @@ function ChoiceControl({
   size,
   required = false,
   options,
+  art,
   value,
   onChange,
 }: {
@@ -215,6 +246,7 @@ function ChoiceControl({
   size: "sm" | "md";
   required?: boolean;
   options: readonly { id: string; label: string; meaning?: string }[];
+  art?: MethodInputArt;
   value: string | undefined;
   onChange: (value: string | undefined) => void;
 }) {
@@ -259,8 +291,14 @@ function ChoiceControl({
       <ToggleGroup
         label={label}
         size={size}
-        className="flex-wrap"
-        options={options.map((o) => ({ value: o.id, label: o.label, description: o.meaning }))}
+        className={cn("flex-wrap", art?.optionsClassName)}
+        showDescriptions={art?.showMeanings}
+        options={options.map((o) => ({
+          value: o.id,
+          label: o.label,
+          description: o.meaning,
+          art: art?.options?.[o.id],
+        }))}
         value={value ?? null}
         onValueChange={(v) => onChange(v)}
         aria-describedby={[hintId, errorId].filter(Boolean).join(" ")}

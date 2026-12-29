@@ -10,8 +10,10 @@
 
 import { useId, useState, type ReactNode } from "react";
 import { BlurInput } from "@/components/shared/blur-fields";
+import { InkArt } from "@/components/ink/ink-art";
 import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";
 import { Button } from "@/components/ui/button";
+import { COLOUR_ART } from "@/lib/ink/drawings/options/liberating-structures-map";
 import { hasMark, type LsCaptureSectionDef } from "@/lib/liberating-structures/capture";
 import {
   COLOUR_LABEL,
@@ -25,6 +27,7 @@ import {
   type WorkshopColour,
   type WorkshopRunItem,
 } from "@/lib/stores/workspace-types";
+import { cn } from "@/lib/utils";
 
 const STRENGTH: readonly ScaleStep[] = [
   { value: 1, meaning: "Weak" },
@@ -67,6 +70,26 @@ export function readVotes(text: string): number | null | undefined {
 /** Said under a Votes (or Score) box when what was typed isn't a count it keeps. */
 export const votesRefused = (label: string, typed: string): string =>
   `${label}: a whole number from 0 to ${RUN_VOTES_MAX}. “${shortText(typed, 12)}” wasn't saved.`;
+
+/** Now, How and Wow, in the order the votes are kept, as the run's map colours them. */
+const VOTE_FILL = ["bg-info", "bg-warning", "bg-success"] as const;
+
+/** How the room's votes split, over the sentence that counts them. */
+function RoomVoteBar({ votes }: { votes: readonly number[] }) {
+  const total = votes.reduce((sum, n) => sum + n, 0);
+  if (total === 0) return null;
+  return (
+    <div className="meter meter-sm max-w-40" aria-hidden="true">
+      {votes.map((n, i) => (
+        <div
+          key={i}
+          className={cn("meter-fill", VOTE_FILL[i])}
+          style={{ width: `${(n / total) * 100}%` }}
+        />
+      ))}
+    </div>
+  );
+}
 
 export function RunMarks({
   def,
@@ -164,9 +187,10 @@ export function RunMarks({
               // The colour first, as it shows, then the line: every row's buttons read apart.
               aria-label={`${COLOUR_LABEL[c]} for “${words}”`}
               aria-describedby={`${colourId}-${c}`}
-              className="min-touch-coarse aria-pressed:border-accent aria-pressed:bg-accent/10 aria-pressed:font-semibold aria-pressed:text-accent"
+              className="min-touch-coarse gap-1.5 aria-pressed:border-accent aria-pressed:bg-accent/10 aria-pressed:font-semibold aria-pressed:text-accent"
               onClick={() => onMark({ colour: item.colour === c ? null : c })}
             >
+              <InkArt drawing={COLOUR_ART[c]} still className="h-5 w-5" />
               {COLOUR_LABEL[c]}
             </Button>
           ))}
@@ -178,10 +202,13 @@ export function RunMarks({
           </span>
         ))}
         {item.colourVotes && (
-          <p className="text-xs text-sub">
-            Room vote: Now {item.colourVotes[0]} · How {item.colourVotes[1]} · Wow{" "}
-            {item.colourVotes[2]}
-          </p>
+          <div className="space-y-1">
+            <RoomVoteBar votes={item.colourVotes} />
+            <p className="text-xs text-sub">
+              Room vote: Now {item.colourVotes[0]} · How {item.colourVotes[1]} · Wow{" "}
+              {item.colourVotes[2]}
+            </p>
+          </div>
         )}
       </fieldset>
     );

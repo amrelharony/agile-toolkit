@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { ToggleGroup } from "@/components/ui/toggle-group";
+import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
+import { KIND_ART } from "@/lib/ink/drawings/options/nps-csat";
 import type { NpsResponse } from "@/lib/stores/workspace-types";
 import { AMR_WRONG_FIT } from "@/lib/mascot/pictures/wrong-fit";
 import type { SurveyKind } from "@/lib/nps/score";
@@ -16,9 +17,9 @@ import { IMPORT_CAP, previewImport, type ImportRow } from "./import";
 /** The longest file read: a 1000-row export is far below it; this stops a wrong file freezing the tab. */
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
-const KINDS: { value: SurveyKind; label: string }[] = [
-  { value: "nps", label: "NPS (0–10)" },
-  { value: "csat", label: "CSAT (1–5)" },
+const KINDS: ToggleOption<SurveyKind>[] = [
+  { value: "nps", label: "NPS (0–10)", art: KIND_ART.nps },
+  { value: "csat", label: "CSAT (1–5)", art: KIND_ART.csat },
 ];
 
 const rowsText = (n: number) => (n === 1 ? "1 row" : `${n} rows`);

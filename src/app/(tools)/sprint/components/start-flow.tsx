@@ -19,7 +19,9 @@ import { undoable } from "@/lib/utils/undoable";
 import type { Validation } from "@/lib/utils/form";
 import { CadenceForm } from "@/components/sprints/cadence-form";
 import { TOUCH_LINK } from "@/components/ui/touch-target";
+import { InkCircle } from "@/components/ink/ink-circle";
 import { InkTick } from "@/components/ink/ink-tick";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { cn } from "@/lib/utils";
 import { AMR_START_HERE } from "@/lib/mascot/pictures/start-here";
 
@@ -36,17 +38,10 @@ function Step({
 }) {
   return (
     <li className="flex gap-3">
-      <span
-        aria-hidden="true"
-        className={
-          done
-            ? "mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-success/15 text-xs font-semibold text-success"
-            : "mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border text-xs font-semibold text-sub"
-        }
-      >
+      <InkCircle seed={n} paint={done ? "success" : "tool"} className="h-8 w-8 text-sm" decorative>
         {/* An ink moment: a done step's number becomes a tick, drawn once. */}
-        {done ? <InkTick className="h-4 w-4" /> : n}
-      </span>
+        {done ? <InkTick prints className="h-4 w-4" /> : n}
+      </InkCircle>
       <div className="min-w-0 flex-1 space-y-2">
         <h3 className="text-sm font-semibold text-text">
           {title}
@@ -159,8 +154,9 @@ function TeamQuickAdd() {
           {roster.map((m, i) => (
             <li
               key={m.id}
-              className="inline-flex items-center gap-0.5 rounded-md border border-border bg-surface py-0.5 pl-2.5 pr-0.5 text-xs text-text [overflow-wrap:anywhere]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface py-0.5 pl-1 pr-0.5 text-xs text-text [overflow-wrap:anywhere]"
             >
+              <PersonBadge name={m.name} className="h-7 w-7" />
               {m.name}
               <IconButton
                 label={`Remove ${m.name} from the team`}

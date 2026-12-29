@@ -4,8 +4,8 @@
  * Voting widget (Phase 27).
  *
  * Renders a question + one button per option, laid out for what the vote
- * is (lib/vote-kinds, from its options): a scale's chips, a yes and a no,
- * or a list's rows, which fill by their share once revealed. One just
+ * is (lib/vote-kinds, from its options): a scale's playing cards, a yes and
+ * a no, or a list's rows, which fill by their share once revealed. One just
  * placed here asks which it is first (KindChooser). Each click records the
  * voter's choice keyed by their user id; identical clicks toggle off.
  * Tallies stay hidden until "Reveal" is pressed (Planning Poker
@@ -34,7 +34,13 @@
  */
 
 import { memo, useMemo, useRef } from "react";
-import { CheckCircle2, Eye, RotateCcw, ThumbsDown, ThumbsUp, type LucideIcon } from "lucide-react";
+import { Eye, RotateCcw } from "lucide-react";
+import { ThumbSign, type Thumb } from "@/components/ink/hand-sign";
+import { InkArt } from "@/components/ink/ink-art";
+import { CardArt, cardPicture, drawnOnly } from "@/components/ink/play-card";
+import { cn } from "@/lib/utils";
+import { VOTE_CARDS, VOTE_LIST } from "@/lib/ink/drawings/options/canvas";
+import { ring } from "@/lib/ink/pen";
 import type { WhiteboardVoting } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { firstChars } from "@/lib/utils/first-chars";
@@ -50,6 +56,15 @@ import {
 } from "../../lib/vote-kinds";
 import { useBoardChromeStore } from "../../hooks/use-board-chrome-store";
 import { useNewRoundTooSoon } from "../../hooks/use-new-round-guard";
+import {
+  SHEET_CORNERS,
+  SLIP_CORNERS,
+  VALUE_CORNERS,
+  cardColumns,
+  cssCorners,
+  inkMix,
+} from "../../lib/object-ink";
+import { COUNT_FONT, HARD_SHADE, PAPER_TAG, PEN, PEN_PX, sheetShadow } from "./drawn-parts";
 import { InlineEditor } from "./object-render-primitives";
 
 interface VotingObjectProps {
@@ -158,12 +173,10 @@ function VotingObjectImpl({
         transform: `translate3d(${o.x}px, ${o.y}px, 0)`,
         width: o.w,
         height: o.h,
-        background: "var(--wb-ground, #0b0f17)",
-        border: `2px solid ${selected ? "var(--accent)" : "var(--wb-line, #475569)"}`,
-        borderRadius: 10,
-        boxShadow: selected
-          ? "0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
-          : "0 1px 3px rgba(0,0,0,0.3)",
+        background: "var(--card)",
+        border: `2px solid ${PEN}`,
+        borderRadius: cssCorners(SHEET_CORNERS),
+        boxShadow: sheetShadow(selected),
         cursor: o.locked ? "default" : "move",
         zIndex: o.z,
         opacity: o.locked ? 0.85 : 1,
@@ -173,7 +186,7 @@ function VotingObjectImpl({
         flexDirection: "column",
         padding: 10,
         boxSizing: "border-box",
-        color: "var(--wb-ink, #e5e7eb)",
+        color: "var(--text)",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
       }}
     >
@@ -204,7 +217,7 @@ function VotingObjectImpl({
               label="Vote question"
               maxLength={MAX_TITLE_LEN}
               background="transparent"
-              color="var(--wb-ink, #e5e7eb)"
+              color="var(--text)"
               fontSize={13}
               fontWeight={600}
               padding={0}
@@ -265,10 +278,13 @@ function VotingObjectImpl({
       ) : (
         // eslint-disable-next-line jsx-a11y/no-static-element-interactions
         <div
+          className={kind === "estimate" ? CARD_GRID_CLASS : undefined}
           style={
             kind === "choice"
               ? { ...optionsArea, flexDirection: "column", gap: 4 }
-              : { ...optionsArea, flexWrap: "wrap", alignContent: "flex-start", gap: 4 }
+              : kind === "yesNo"
+                ? { ...optionsArea, flexWrap: "wrap", alignContent: "flex-start", gap: 4 }
+                : { ...optionsArea, ...cardGrid }
           }
           data-vote-kind={kind}
           data-board-control
@@ -276,75 +292,91 @@ function VotingObjectImpl({
           onDoubleClick={stop}
         >
           {results.counts.map(({ option: opt, count }) => {
-            const isMine = myVote === opt;
+            const mine = myVote === opt;
             const isTop = opt === top && count > 0;
             const share = o.revealed && results.total > 0 ? count / results.total : 0;
-            const Icon = kind === "yesNo" ? YES_NO_ICONS[opt.trim().toLowerCase()] : undefined;
+            const press = {
+              type: "button",
+              "data-board-control": true,
+              "data-vote-top": isTop ? "" : undefined,
+              onClick: () => castVote(opt),
+              "aria-label": `Vote ${opt}${o.revealed ? ` (${count} vote${count === 1 ? "" : "s"})` : ""}`,
+              "aria-pressed": mine,
+            } as const;
+            if (kind === "estimate") {
+              return (
+                <button
+                  key={opt}
+                  {...press}
+                  // Its minimum in a class, so a coarse pointer's 44 px
+                  // (min-touch-coarse) can win over it, as an inline one can't.
+                  className="min-touch-coarse flex min-h-9 min-w-9 justify-center"
+                  style={{ gridColumn: `span ${cardColumns(opt, o.w)}` }}
+                >
+                  <EstimateCard
+                    value={opt}
+                    count={o.revealed ? count : 0}
+                    mine={mine}
+                    top={isTop}
+                  />
+                </button>
+              );
+            }
             const row = kind === "choice";
+            const thumb = row ? undefined : THUMBS[opt.trim().toLowerCase()];
+            // Three answers are too narrow for the hand and the word side by side.
+            const stacked = !row && (o.w - 24) / o.options.length < 96;
             return (
               <button
                 key={opt}
-                type="button"
-                data-board-control
-                // Its minimum in a class, so a coarse pointer's 44 px
-                // (min-touch-coarse) can win over it, as an inline one can't.
+                {...press}
                 className="min-touch-coarse min-w-9"
-                onClick={() => castVote(opt)}
-                aria-label={`Vote ${opt}${o.revealed ? ` (${count} vote${count === 1 ? "" : "s"})` : ""}`}
                 title={row ? opt : undefined}
-                aria-pressed={isMine}
                 style={{
+                  ...answer,
                   ...(row
                     ? { width: "100%", minHeight: 36, justifyContent: "space-between" }
-                    : kind === "yesNo"
-                      ? { flex: "1 1 0", height: 48, justifyContent: "center", gap: 8 }
-                      : { height: 36, justifyContent: "center" }),
-                  padding: row ? "0 10px" : "0 8px",
-                  borderRadius: 6,
-                  border: isMine ? "2px solid var(--accent)" : "1px solid var(--wb-line, #475569)",
-                  // A list's result is how far its row fills; the rest of
-                  // the kinds tint the top one.
-                  background:
-                    row && share > 0
-                      ? `linear-gradient(90deg, ${isTop ? TOP_TINT : "rgba(148, 163, 184, 0.28)"} ${share * 100}%, var(--wb-card, #1e293b) ${share * 100}%)`
-                      : isTop
-                        ? TOP_TINT
-                        : isMine
-                          ? "color-mix(in srgb, var(--accent) 12%, transparent)"
-                          : "var(--wb-card, #1e293b)",
-                  color: "var(--wb-ink, #e5e7eb)",
-                  fontFamily:
-                    kind === "estimate"
-                      ? "ui-monospace, SFMono-Regular, monospace"
-                      : "ui-sans-serif, system-ui, sans-serif",
-                  fontSize: isPicture(opt) ? 20 : 14,
-                  lineHeight: 1.2,
+                    : { flex: "1 1 0", height: 48, justifyContent: "center", gap: 8 }),
+                  ...(stacked ? { flexDirection: "column", gap: 0, fontSize: 12 } : undefined),
+                  padding: row ? "0 10px" : "0 4px",
                   fontWeight: row ? 500 : 700,
-                  textAlign: "start",
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 4,
+                  borderColor: mine ? "var(--accent)" : isTop ? "var(--text)" : PEN,
+                  boxShadow: mine
+                    ? "inset 0 0 0 1px var(--accent)"
+                    : isTop
+                      ? "inset 0 0 0 1px var(--text)"
+                      : undefined,
+                  background: !row && isTop ? TOP_PAINT : "var(--card)",
                 }}
               >
-                {Icon && <Icon style={{ width: 16, height: 16 }} aria-hidden="true" />}
+                {row && share > 0 && <RowShare share={share} top={isTop} />}
+                {thumb && <ThumbSign thumb={thumb} className={stacked ? "h-6 w-6" : "h-7 w-7"} />}
                 {/* A row holds two lines: more ran over the options around it. */}
                 <span
                   className={
-                    row ? "line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere]" : undefined
+                    row
+                      ? "relative line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere]"
+                      : undefined
                   }
                 >
                   {opt}
                 </span>
-                {o.revealed && count > 0 && (
-                  <span style={{ fontSize: 12, color: "var(--wb-soft, #cbd5e1)", fontWeight: 600 }}>
-                    {row ? `${count} · ${Math.round(share * 100)}%` : `·${count}`}
+                {row && share > 0 && (
+                  <span
+                    style={{
+                      position: "relative",
+                      fontSize: 12,
+                      fontWeight: 600,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {`${count} · ${Math.round(share * 100)}%`}
                   </span>
                 )}
-                {isMine && (
-                  <CheckCircle2
-                    style={{ width: 12, height: 12, flexShrink: 0, color: "var(--accent)" }}
-                  />
+                {row ? (
+                  mine && <Tick />
+                ) : (
+                  <CornerMarks count={o.revealed ? count : 0} mine={mine} />
                 )}
               </button>
             );
@@ -353,6 +385,8 @@ function VotingObjectImpl({
       )}
       <div
         data-vote-footer=""
+        // A finger's 44 px cards reach further down: it stands clear of them.
+        className="pointer-coarse:-mb-1.5"
         style={{
           display: "flex",
           flexWrap: "wrap",
@@ -360,7 +394,7 @@ function VotingObjectImpl({
           gap: "2px 6px",
           fontSize: 12,
           lineHeight: "16px",
-          color: "var(--wb-soft, #94a3b8)",
+          color: "var(--sub)",
           marginTop: 4,
         }}
       >
@@ -386,12 +420,201 @@ function VotingObjectImpl({
   );
 }
 
-const TOP_TINT = "rgba(52, 211, 153, 0.28)";
+/** The paint of the option most people picked, and of the others' shares. */
+const TOP_PAINT = inkMix("var(--pigment-success)", "var(--card)", 0.36);
+const SHARE_PAINT = inkMix("var(--pigment-accent2)", "var(--card)", 0.3);
 const optionsArea: React.CSSProperties = { display: "flex", flex: 1, minHeight: 0 };
-const YES_NO_ICONS: Record<string, LucideIcon | undefined> = { yes: ThumbsUp, no: ThumbsDown };
+/** An answer's hand: anything between yes and no is neither up nor down. */
+const THUMBS: Record<string, Thumb | undefined> = {
+  yes: "up",
+  no: "down",
+  abstain: "side",
+  "not sure": "side",
+  maybe: "side",
+};
 /** An option that's a picture ("☕"): drawn larger, or it's a grey speck. */
 const PICTURE = new RegExp("^\\p{Extended_Pictographic}\\uFE0F?$", "u");
 const isPicture = (opt: string) => PICTURE.test(opt.trim());
+
+/** A yes, a no, or a line of a list: a slip with a pen line round it. */
+const answer: React.CSSProperties = {
+  position: "relative",
+  borderWidth: PEN_PX,
+  borderStyle: "solid",
+  borderRadius: cssCorners(SLIP_CORNERS),
+  color: "var(--text)",
+  fontFamily: "ui-sans-serif, system-ui, sans-serif",
+  fontSize: 14,
+  lineHeight: 1.2,
+  textAlign: "start",
+  cursor: "pointer",
+  display: "flex",
+  alignItems: "center",
+  gap: 4,
+};
+const countTag: React.CSSProperties = {
+  ...PAPER_TAG,
+  minWidth: 15,
+  padding: "0 2px",
+  fontFamily: COUNT_FONT,
+  fontWeight: 700,
+  lineHeight: "13px",
+  textAlign: "center",
+};
+
+/** How far a list's line fills once revealed: its share of the votes. */
+function RowShare({ share, top }: { share: number; top: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-vote-share={share}
+      style={{
+        position: "absolute",
+        left: 2,
+        top: 2,
+        bottom: 2,
+        width: `calc((100% - 4px) * ${share})`,
+        borderRadius: "4px 2px 2px 3px",
+        background: top ? TOP_PAINT : SHARE_PAINT,
+      }}
+    />
+  );
+}
+
+/** Beside your own choice, as written by hand. */
+function Tick() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width={13}
+      height={13}
+      style={{ position: "relative", flexShrink: 0 }}
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d="M2.4 8.4Q4.6 10.2 6 12.8Q8.6 6.8 13.4 3"
+        fill="none"
+        stroke="var(--accent)"
+        strokeWidth={2.6}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** On the corners of a card or an answer: a tick if it's yours, and its votes once they show. */
+function CornerMarks({ count, mine }: { count: number; mine: boolean }) {
+  return (
+    <>
+      {mine && (
+        <span style={{ position: "absolute", right: -6, top: -6 }}>
+          <Tick />
+        </span>
+      )}
+      {count > 0 && (
+        <span style={{ ...countTag, position: "absolute", right: -6, bottom: -4, fontSize: 12 }}>
+          {count}
+        </span>
+      )}
+    </>
+  );
+}
+
+// ── An estimate's cards ─────────────────────────────────────────────────
+
+/** Columns of one card, wider to a finger; a long value takes more than one (cardColumns). */
+const CARD_GRID_CLASS =
+  "grid-cols-[repeat(auto-fill,minmax(36px,1fr))] pointer-coarse:grid-cols-[repeat(auto-fill,minmax(44px,1fr))]";
+/** Rows as tall as the vote has room for, up to a card's own shape: 36 px at the least (lib/vote-kinds). */
+const cardGrid: React.CSSProperties = {
+  display: "grid",
+  gridAutoRows: "minmax(auto, 52px)",
+  alignContent: "start",
+  gap: 4,
+};
+
+/** The size of a card's value; a shirt's letters fit on the shirt. */
+function valueSize(value: string): number {
+  if (isPicture(value)) return 20;
+  const length = Array.from(value).length;
+  if (cardPicture(value) === "shirt") return length > 1 ? 12 : 14;
+  return length > 2 ? 14 : 17;
+}
+
+const TOP_RING = ring(20, 20, 16.6, 16, -2.1, 0.5);
+
+/** One value of the scale on a small playing card: raised once it's yours, ringed if most people chose it. */
+function EstimateCard({
+  value,
+  count,
+  mine,
+  top,
+}: {
+  value: string;
+  /** Its votes, once revealed. */
+  count: number;
+  mine: boolean;
+  top: boolean;
+}) {
+  const wide = Array.from(value).length > 3;
+  const numbered = cardPicture(value) === "level";
+  return (
+    <span
+      className="relative flex h-full max-w-full items-center justify-center px-1"
+      style={{
+        // A longer value's card lies on its side, as wide as its columns.
+        ...(wide ? { width: "100%" } : { aspectRatio: "3 / 4" }),
+        minWidth: 30,
+        boxSizing: "border-box",
+        border: `${PEN_PX}px solid ${mine ? "var(--accent)" : PEN}`,
+        borderRadius: cssCorners(VALUE_CORNERS),
+        background: "var(--card)",
+        boxShadow: mine
+          ? `inset 0 0 0 1px var(--accent), 2px 4px 0 ${HARD_SHADE}`
+          : `1.5px 1.5px 0 ${HARD_SHADE}`,
+        transform: mine ? "translateY(-3px)" : undefined,
+        color: "var(--text)",
+        fontFamily: COUNT_FONT,
+        fontSize: valueSize(value),
+        fontWeight: 700,
+        lineHeight: 1.15,
+      }}
+    >
+      <CardArt value={value} selected={mine} />
+      {top && (
+        <svg
+          viewBox="0 0 40 40"
+          className="pointer-events-none absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 overflow-visible"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path
+            d={TOP_RING}
+            fill="none"
+            stroke="var(--success)"
+            strokeWidth={3}
+            strokeLinecap="round"
+          />
+        </svg>
+      )}
+      <span
+        className={
+          drawnOnly(value)
+            ? "sr-only"
+            : cn(
+                "relative line-clamp-2 text-center [overflow-wrap:anywhere]",
+                numbered && "[.hc_&]:bg-card"
+              )
+        }
+      >
+        {value}
+      </span>
+      <CornerMarks count={count} mine={mine} />
+    </span>
+  );
+}
 
 /** A vote just placed: what is it for? One press sets its question and options. */
 function KindChooser({ onPick }: { onPick: (kind: VoteKind) => void }) {
@@ -410,7 +633,7 @@ function KindChooser({ onPick }: { onPick: (kind: VoteKind) => void }) {
           key={k.id}
           type="button"
           data-board-control
-          className="min-touch-coarse border border-slate-600 bg-slate-800 hover:border-accent"
+          className="min-touch-coarse border-[1.5px] border-border bg-card hover:border-accent"
           onPointerDown={(e) => {
             stop(e);
             pressedRef.current = true;
@@ -423,22 +646,41 @@ function KindChooser({ onPick }: { onPick: (kind: VoteKind) => void }) {
             flex: 1,
             display: "flex",
             alignItems: "center",
-            justifyContent: "space-between",
-            gap: 8,
-            padding: "0 10px",
-            borderRadius: 6,
-            color: "var(--wb-ink, #e5e7eb)",
+            gap: 10,
+            padding: "0 10px 0 8px",
+            borderRadius: answer.borderRadius,
+            color: "var(--text)",
             fontSize: 13,
+            lineHeight: 1.2,
+            textAlign: "start",
             cursor: "pointer",
           }}
         >
-          <span style={{ fontWeight: 600, whiteSpace: "nowrap" }}>{k.label}</span>
-          <span style={{ fontSize: 12, color: "var(--wb-soft, #94a3b8)", textAlign: "right" }}>
-            {k.hint}
+          <KindPicture kind={k.id} />
+          <span className="min-w-0">
+            <span className="block truncate font-semibold">{k.label}</span>
+            <span className="block truncate text-xs leading-tight text-sub">{k.hint}</span>
           </span>
         </button>
       ))}
     </div>
+  );
+}
+
+/** What a kind of vote looks like: a hand of cards, a thumb up beside one down, a list with a tick. */
+function KindPicture({ kind }: { kind: VoteKind }) {
+  if (kind === "yesNo") {
+    return (
+      <span className="flex w-9 shrink-0 justify-center" aria-hidden="true">
+        <ThumbSign thumb="up" className="h-6 w-6" />
+        <ThumbSign thumb="down" className="-ms-1.5 mt-1 h-6 w-6" />
+      </span>
+    );
+  }
+  return (
+    <span className="flex w-9 shrink-0 justify-center">
+      <InkArt drawing={kind === "estimate" ? VOTE_CARDS : VOTE_LIST} still className="h-8 w-8" />
+    </span>
   );
 }
 
@@ -493,17 +735,20 @@ function Voters({ voters }: { voters: readonly string[] }) {
           key={f.id}
           data-voter="voted"
           style={{
-            width: 16,
-            height: 16,
-            borderRadius: 999,
+            width: 19,
+            height: 19,
+            borderRadius: "52% 48% 50% 50% / 49% 52% 48% 51%",
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
-            fontSize: 9,
+            fontSize: 12,
+            lineHeight: 1,
             fontWeight: 700,
             boxSizing: "border-box",
-            background: f.person?.color ?? "#94a3b8",
-            color: "#0b0f17",
+            // Their presence colour, as a dab of paint in a pen ring.
+            background: inkMix(f.person?.color ?? "var(--border)", "var(--card)", 0.5),
+            border: `1.25px solid ${PEN}`,
+            color: "var(--text)",
           }}
         >
           {firstChars(f.person?.name ?? "").toUpperCase() || "?"}
@@ -517,10 +762,10 @@ function Voters({ voters }: { voters: readonly string[] }) {
 const roundBtn: React.CSSProperties = {
   height: 22,
   padding: "0 6px",
-  borderRadius: 4,
-  border: "none",
-  background: "rgba(148,163,184,0.15)",
-  color: "var(--wb-soft, #cbd5e1)",
+  borderRadius: "6px 5px 7px 5px / 5px 7px 5px 6px",
+  border: `1.25px solid ${PEN}`,
+  background: "var(--card)",
+  color: "var(--text)",
   cursor: "pointer",
   display: "flex",
   alignItems: "center",
@@ -530,12 +775,18 @@ const roundBtn: React.CSSProperties = {
   whiteSpace: "nowrap",
 };
 
+/** A rubber stamp, small enough for the footer's line (globals.css, `.ink-stamp`). */
 const consensusBadge: React.CSSProperties = {
+  margin: "2px 5px 2px 3px",
   padding: "0 6px",
-  borderRadius: 999,
-  background: "rgba(52, 211, 153, 0.18)",
-  color: "var(--wb-green, #6ee7b7)",
+  border: "1.5px solid currentColor",
+  borderRadius: "6px 4px 7px 4px / 4px 7px 4px 6px",
+  outline: "1px solid currentColor",
+  outlineOffset: 1.5,
+  background: "var(--card)",
+  color: "var(--success)",
   fontWeight: 700,
+  rotate: "-2deg",
 };
 
 export const VotingObject = memo(VotingObjectImpl);

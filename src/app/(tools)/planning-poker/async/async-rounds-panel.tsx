@@ -45,6 +45,7 @@ import {
 } from "@/lib/estimation/async-pack";
 import { AMR_CARD_FAN } from "@/lib/mascot/pictures/card-fan";
 import { latinCommas } from "@/lib/utils/typed-list";
+import { DECK_ART } from "../deck-art";
 import { SCALE_LABELS, type ScaleType } from "../types";
 import { useCardReferences } from "../use-card-references";
 import { AsyncRoundCard, type AsyncLiveStart } from "./async-round-card";
@@ -275,6 +276,7 @@ function NewRoundForm({
           options={(["fibonacci", "tshirt", "custom"] as ScaleType[]).map((s) => ({
             value: s,
             label: SCALE_LABELS[s],
+            art: DECK_ART[s],
           }))}
           value={draft.scaleType}
           onValueChange={(s) => setDraft({ scaleType: s })}

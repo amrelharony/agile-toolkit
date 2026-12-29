@@ -19,7 +19,9 @@
 
 import { useEffect, useRef, useState, useMemo } from "react";
 import Link from "next/link";
-import { ArrowLeft, Loader2, AlertTriangle, Users, Wifi, WifiOff } from "lucide-react";
+import { ArrowLeft, AlertTriangle, Users, Wifi, WifiOff } from "lucide-react";
+import { GuestIdentity } from "@/app/(guest)/guest/guest-identity";
+import { InkSpinner } from "@/components/ink/ink-spinner";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { KUDOS_ACTIONS } from "@/lib/history/event-actions";
 import { emit } from "@/lib/sonification/emit";
@@ -219,25 +221,7 @@ export function GuestKudosClient({ role, profile, roomKey }: Props) {
             Back
           </Link>
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: profile.color }}
-                aria-hidden="true"
-              />
-              <span className="min-w-0 text-text">{profile.displayName}</span>
-              <span
-                className={`text-xs uppercase font-bold ${
-                  role === "editor"
-                    ? "text-warning"
-                    : role === "commenter"
-                      ? "text-success"
-                      : "text-accent"
-                }`}
-              >
-                {role}
-              </span>
-            </div>
+            <GuestIdentity name={profile.displayName} color={profile.color} role={role} />
             {room.isLocalOnly ? (
               <span className="inline-flex shrink-0 items-center gap-1 text-warning">
                 <WifiOff className="h-3 w-3" aria-hidden="true" /> Local-only
@@ -280,7 +264,7 @@ export function GuestKudosClient({ role, profile, roomKey }: Props) {
           </div>
         ) : loading ? (
           <div className="flex items-center justify-center gap-2 py-12 text-sub text-sm">
-            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            <InkSpinner />
             Loading squad…
           </div>
         ) : (

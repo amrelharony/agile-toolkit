@@ -32,8 +32,10 @@ import { dayDate } from "@/lib/sprints/series";
 import type { Sprint, SprintDay } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
 import { BurnAdvanced } from "./advanced";
+import { BurnHill } from "./burn-hill";
 import { BurnTiles, SourceBadge, SourceBar, offLabel } from "./burn-ui";
 import { burnChartText, type BurndownTextRow } from "./chart-text";
+import { LeftTube, OFF_KNOT } from "./day-tube";
 import { exampleBurndown } from "./example";
 import { burndownMarkdown, sourceLine } from "./markdown";
 import {
@@ -160,7 +162,7 @@ function DailyLog({
   };
 
   return (
-    <div>
+    <div className="@container">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="max-w-prose text-xs text-sub">
           {ignored
@@ -179,7 +181,7 @@ function DailyLog({
 
       {/* One compact row per day; the note is a single-line input to keep
           the rhythm of the tracker. */}
-      <div className="mb-2 hidden grid-cols-[96px_minmax(0,1fr)_minmax(0,1.2fr)_140px_auto] gap-3 border-b border-border px-1 pb-2 sm:grid">
+      <div className="mb-2 hidden grid-cols-[96px_minmax(0,1fr)_minmax(0,1.2fr)_140px_auto] gap-3 border-b border-border px-1 pb-2 @lg:grid">
         <span className="text-xs font-medium uppercase tracking-wider text-sub">Day</span>
         <span className="text-xs font-medium uppercase tracking-wider text-sub">
           Points remaining
@@ -208,9 +210,9 @@ function DailyLog({
           return (
             <div
               key={e.id}
-              className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-md border border-border p-2 sm:grid-cols-[96px_minmax(0,1fr)_minmax(0,1.2fr)_140px_auto] sm:items-start sm:gap-3 sm:border-0 sm:p-0"
+              className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-md border border-border p-2 @lg:grid-cols-[96px_minmax(0,1fr)_minmax(0,1.2fr)_140px_auto] @lg:items-start @lg:gap-3 @lg:border-0 @lg:p-0"
             >
-              <div className="flex flex-col sm:pt-1.5">
+              <div className="flex flex-col @lg:pt-1.5">
                 <span className="font-data text-sm font-semibold text-accent">Day {e.day}</span>
                 <span className="text-xs text-sub">
                   {e.afterEnd ? `${date}, after the end` : date}
@@ -224,10 +226,10 @@ function DailyLog({
                 variant="danger-ghost"
                 disabled={readOnly || !e.stored}
                 onClick={() => clearOneDay(e.day)}
-                className="min-touch-coarse h-9 w-9 justify-self-end disabled:opacity-30 sm:order-last"
+                className="min-touch-coarse h-9 w-9 justify-self-end disabled:opacity-30 @lg:order-last"
               />
 
-              <div className="col-span-2 sm:col-span-1">
+              <div className="col-span-2 @lg:col-span-1">
                 <DraftInput
                   id={inputId(e.day)}
                   type="number"
@@ -255,7 +257,7 @@ function DailyLog({
               {ignored ? (
                 // The note is the day's, shared: while the board is the
                 // source it is edited in the board's rows above.
-                <p className="col-span-2 text-xs text-sub sm:col-span-1 sm:pt-2.5">
+                <p className="col-span-2 text-xs text-sub @lg:col-span-1 @lg:pt-2.5">
                   {e.description ?? ""}
                 </p>
               ) : (
@@ -267,7 +269,7 @@ function DailyLog({
                   readOnly={readOnly}
                   maxLength={280}
                   onCommit={(v) => setNote(e.day, v)}
-                  wrapperClassName="col-span-2 sm:col-span-1"
+                  wrapperClassName="col-span-2 @lg:col-span-1"
                   className="text-xs"
                 />
               )}
@@ -277,7 +279,7 @@ function DailyLog({
                 disabled={readOnly}
                 aria-pressed={e.scopeChange}
                 onClick={() => flipScopeChange(e.day)}
-                className={`col-span-2 h-9 rounded-md border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed sm:col-span-1 ${
+                className={`col-span-2 h-9 rounded-md border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed @lg:col-span-1 ${
                   e.scopeChange
                     ? "border-accent-amber/40 bg-accent-amber/15 text-accent-amber"
                     : "border-border bg-card text-sub hover:border-accent-amber/30 hover:text-accent-amber"
@@ -339,11 +341,15 @@ function BoardDays({
       </p>
     );
   }
+  const doneOn = (i: number) =>
+    shown[i].day > 0
+      ? Math.max(0, (shown[i].done ?? 0) - (i > 0 ? (shown[i - 1].done ?? 0) : 0))
+      : 0;
+  const most = Math.max(...shown.map((d, i) => (d.remaining ?? 0) + doneOn(i) + d.removed));
   return (
-    <ul className="space-y-2" aria-label="Points left by day, from the board">
+    <ul className="ink-thread @container" aria-label="Points left by day, from the board">
       {shown.map((d, i) => {
-        const prevDone = i > 0 ? (shown[i - 1].done ?? 0) : 0;
-        const doneToday = d.day > 0 ? Math.max(0, (d.done ?? 0) - prevDone) : 0;
+        const doneToday = doneOn(i);
         const off = offLabel(d);
         const moves = [
           d.added > 0 ? `+${fmt(d.added)} added` : "",
@@ -352,7 +358,8 @@ function BoardDays({
         return (
           <li
             key={d.day}
-            className="grid grid-cols-1 gap-2 rounded-md border border-border p-2 sm:grid-cols-[120px_1fr_1.2fr] sm:items-center sm:gap-3"
+            className="grid grid-cols-1 gap-2 pb-4 pl-7 last:pb-0 @xs:grid-cols-[100px_minmax(0,1fr)] @xs:gap-x-4 @lg:grid-cols-[100px_minmax(0,1fr)_minmax(0,1.2fr)]"
+            style={d.off ? OFF_KNOT : undefined}
           >
             <div className="flex flex-col">
               <span className="font-data text-sm font-semibold text-accent">Day {d.day}</span>
@@ -361,11 +368,22 @@ function BoardDays({
                 {off ? ` · ${off}` : ""}
               </span>
             </div>
-            <p className="text-sm text-text">
-              <span className="font-data font-semibold">{fmt(d.remaining ?? 0)}</span> left
-              {doneToday > 0 && <span className="text-sub"> · {fmt(doneToday)} done that day</span>}
-              {moves.length > 0 && <span className="text-sub"> · {moves.join(", ")}</span>}
-            </p>
+            <div className="min-w-0">
+              <p className="text-sm text-text">
+                <span className="font-data font-semibold">{fmt(d.remaining ?? 0)}</span> left
+                {doneToday > 0 && (
+                  <span className="text-sub"> · {fmt(doneToday)} done that day</span>
+                )}
+                {moves.length > 0 && <span className="text-sub"> · {moves.join(", ")}</span>}
+              </p>
+              <LeftTube
+                max={most}
+                left={d.remaining ?? 0}
+                done={doneToday}
+                added={d.added}
+                removed={d.removed}
+              />
+            </div>
             <DraftInput
               type="text"
               placeholder="Optional note"
@@ -376,6 +394,7 @@ function BoardDays({
               onCommit={(v) => {
                 if (!readOnly) writeBurndownDay(sprint.id, d.day, { note: v });
               }}
+              wrapperClassName="@xs:col-start-2 @lg:col-start-auto"
               className="text-xs"
             />
           </li>
@@ -517,9 +536,12 @@ function BurndownSprint({
   const forecast = forecastNote(burn, status, "finish");
   return (
     <div className="space-y-6">
-      <p data-burn-verdict aria-live="polite" className="text-sm font-medium text-text">
-        {status.verdict}
-      </p>
+      <div className="flex items-center gap-4">
+        <BurnHill burn={burn} status={status} way="down" />
+        <p data-burn-verdict aria-live="polite" className="min-w-0 text-sm font-medium text-text">
+          {status.verdict}
+        </p>
+      </div>
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>

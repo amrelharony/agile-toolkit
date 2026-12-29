@@ -12,7 +12,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, onPlot, valueAxis } from "@/components/charts/chart-theme";
+import { dotMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { LIMIT_LABEL_MARGIN, PctLimitLines } from "@/components/charts/pct-limit-lines";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { ControlLines } from "./analysis";
@@ -49,22 +51,9 @@ export function PassRateTrendChart({
         margin={{ top: 10, right: control ? LIMIT_LABEL_MARGIN : 16, left: -14, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
-        <XAxis
-          dataKey="name"
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          tickFormatter={short}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
-          interval="preserveStartEnd"
-        />
-        <YAxis
-          domain={[0, 100]}
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={false}
-          tickLine={false}
-          tickFormatter={(v) => `${v}%`}
-        />
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="name" tickFormatter={short} interval="preserveStartEnd" />
+        <YAxis {...valueAxis} domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           // BUG-RD3-refinement-1: Recharts may call the formatter on a
@@ -83,7 +72,7 @@ export function PassRateTrendChart({
           label={{
             value: "80% target",
             fill: colors.green,
-            fontSize: 12,
+            ...onPlot,
             position: "insideTopRight",
           }}
         />
@@ -95,7 +84,7 @@ export function PassRateTrendChart({
           name="Pass rate"
           stroke={colors.cyan}
           strokeWidth={2}
-          dot={{ fill: colors.cyan, r: 3 }}
+          dot={dotMark(colors.cyan)}
           activeDot={{ r: 5 }}
         />
       </LineChart>

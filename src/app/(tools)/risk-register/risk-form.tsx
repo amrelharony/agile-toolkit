@@ -22,7 +22,17 @@ import { isIsoDate } from "@/lib/sprints/calendar";
 import { findRosterMember } from "@/lib/team/names";
 import type { Risk, RiskScale, TeamMember } from "@/lib/stores/workspace-types";
 import type { FormErrors, Validation } from "@/lib/utils/form";
-import { IMPACT_HINT, IMPACT_STEPS, LIKELIHOOD_HINT, LIKELIHOOD_STEPS } from "./scales";
+import {
+  IMPACT_HINT,
+  IMPACT_PICTURED,
+  IMPACT_STEPS,
+  LIKELIHOOD_HINT,
+  LIKELIHOOD_PICTURED,
+  LIKELIHOOD_STEPS,
+} from "./scales";
+
+/** Five pictures in a row, however narrow: one scale, read from left to right. */
+const PICTURED_ROW = "grid grid-cols-5";
 
 /** What the "New risk" form holds while it is filled in. Ratings start unset. */
 export interface RiskDraft {
@@ -244,7 +254,8 @@ export function RiskForm({
         <ScalePicker
           label="Likelihood"
           size="sm"
-          steps={LIKELIHOOD_STEPS}
+          steps={LIKELIHOOD_PICTURED}
+          optionsClassName={PICTURED_ROW}
           value={draft.probability}
           onValueChange={(probability) => update({ probability })}
           onClear={() => update({ probability: null })}
@@ -254,7 +265,8 @@ export function RiskForm({
         <ScalePicker
           label="Impact"
           size="sm"
-          steps={IMPACT_STEPS}
+          steps={IMPACT_PICTURED}
+          optionsClassName={PICTURED_ROW}
           value={draft.impact}
           onValueChange={(impact) => update({ impact })}
           onClear={() => update({ impact: null })}

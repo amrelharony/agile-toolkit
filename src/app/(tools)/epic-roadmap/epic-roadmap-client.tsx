@@ -15,7 +15,7 @@ import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-p
 import { SourceLink } from "@/components/handoff/source-link";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { ToggleGroup } from "@/components/ui/toggle-group";
+import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -41,6 +41,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { EPIC_ROADMAP_ACTIONS } from "@/lib/history/event-actions";
 import { selectEvents } from "@/lib/history/selectors";
 import { useHistoryStore } from "@/lib/history/history-store";
+import { VIEW_HORIZONS, VIEW_TIMELINE } from "@/lib/ink/drawings/options/epic-roadmap";
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import { AMR_ROAD_MAP } from "@/lib/mascot/pictures/road-map";
 import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
@@ -57,10 +58,11 @@ import {
   type EpicValues,
 } from "./epic-form";
 import { useNow } from "../kanban/use-now";
+import { EpicMark } from "./epic-mark";
 import { EpicStories } from "./epic-stories";
 import { buildExample } from "./example";
 import { toMarkdown } from "./markdown";
-import { colorVar, nextColor } from "@/lib/roadmap/palette";
+import { nextColor } from "@/lib/roadmap/palette";
 import { QuarterPicker } from "./pickers";
 import {
   MAX_QUARTERS_SPAN,
@@ -92,9 +94,9 @@ const ER_ID = "epicRoadmap:current"; // MUST match ER_ID in lib/actions/tools/ep
 const EMPTY_EPICS: Epic[] = [];
 const NO_MAPS: StrategyMap[] = [];
 
-const VIEW_OPTIONS: { value: RoadmapView; label: string }[] = [
-  { value: "timeline", label: "Timeline" },
-  { value: "horizons", label: "Now, Next, Later" },
+const VIEW_OPTIONS: ToggleOption<RoadmapView>[] = [
+  { value: "timeline", label: "Timeline", art: VIEW_TIMELINE },
+  { value: "horizons", label: "Now, Next, Later", art: VIEW_HORIZONS },
 ];
 
 /** Focus `el` once it is on screen, scrolling to it. */
@@ -709,20 +711,16 @@ function EpicRow({
   onEdit: () => void;
   onRemove: () => void;
 }) {
-  const { epic, rollup, schedule, color, linked } = view;
+  const { epic, rollup, schedule, linked } = view;
   const name = epicName(epic);
   const start = normalizeQuarter(epic.startQuarter);
   const end = normalizeQuarter(epic.endQuarter);
   const quarters =
     !start || !end ? "No valid quarters" : start === end ? start : `${start} → ${end}`;
   return (
-    <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-      <span
-        aria-hidden="true"
-        className="mt-1.5 h-3 w-3 shrink-0 rounded-full"
-        style={{ background: colorVar(color) }}
-      />
-      <div className="min-w-0 flex-1 basis-56 space-y-1">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 @container/epic">
+      <EpicMark view={view} />
+      <div className="min-w-0 flex-1 basis-40 space-y-1 sm:basis-56">
         <p className="break-words text-sm font-medium text-text">{name}</p>
         <p className="text-xs text-sub">
           <span className="font-data">{quarters}</span>
@@ -736,13 +734,13 @@ function EpicRow({
         )}
         {epic.sourceRef && <SourceLink sourceRef={epic.sourceRef} />}
       </div>
-      <div className="shrink-0 text-right">
+      <div className="col-span-2 flex flex-wrap items-baseline gap-2 @[36rem]/epic:col-span-1 @[36rem]/epic:col-start-2">
         <p className="font-data text-lg leading-tight text-text">{rollup.pct}%</p>
         <p className={cn("text-xs", rollup.source === "typed" ? "text-warning" : "text-sub")}>
           {rollup.source === "typed" ? "Typed: no stories linked" : rollupLabel(rollup)}
         </p>
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="col-span-2 flex flex-wrap items-center justify-end gap-1">
         <Button
           type="button"
           variant="ghost"

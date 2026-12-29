@@ -53,7 +53,7 @@ export function PeopleField({
       <div className="space-y-2" role="group" aria-labelledby="icebreaker-filter-people">
         <span
           id="icebreaker-filter-people"
-          className="text-xs font-semibold text-sub uppercase tracking-wider flex items-center gap-1.5"
+          className="flex items-center gap-1.5 text-sm font-medium text-text"
         >
           <Users className="w-3.5 h-3.5" aria-hidden="true" /> People
         </span>

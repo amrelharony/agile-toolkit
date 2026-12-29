@@ -11,7 +11,8 @@ import {
   YAxis,
   Tooltip,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { ruledRows } from "@/components/charts/ruled-grid";
 
 export interface SurvivalPoint {
   t: number;
@@ -24,31 +25,25 @@ export function SurvivalCurveChart({ data }: { data: SurvivalPoint[] }) {
       <LineChart
         accessibilityLayer={false}
         data={data}
-        margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
+        margin={{ top: 8, right: 16, left: 0, bottom: 16 }}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" />
+        <CartesianGrid {...ruledRows} />
         <XAxis
+          {...baseAxis}
           dataKey="t"
           // To scale: as categories, 2 to 3 days took the same width as 5 to 30.
           type="number"
           domain={[0, (last: number) => Math.max(1, last)]}
           allowDecimals={false}
-          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
           label={{
             value: "days",
             fill: chartTheme.axisColor,
-            fontSize: 10,
+            fontSize: 12,
             position: "insideBottom",
-            offset: -2,
+            offset: -10,
           }}
         />
-        <YAxis
-          domain={[0, 1]}
-          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickFormatter={(v) => `${Math.round(v * 100)}%`}
-        />
+        <YAxis {...valueAxis} domain={[0, 1]} tickFormatter={(v) => `${Math.round(v * 100)}%`} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           formatter={(v) => [`${(Number(v) * 100).toFixed(1)}%`, "still open"]}

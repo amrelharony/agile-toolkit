@@ -13,7 +13,7 @@
 
 import { useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
-import { Package, Pencil, Plus, Trash2, Vote } from "lucide-react";
+import { Pencil, Plus, Trash2, Vote } from "lucide-react";
 import { SectionItemsCard } from "@/components/sectioned/section-items-card";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { useAnnounce } from "@/components/a11y/live-announcer";
@@ -49,6 +49,7 @@ import {
 import { dockOwnedBy, useDockTimer } from "@/lib/timer/dock-timer";
 import { DockTimebox } from "../../example-mapping/timebox";
 import { PITCH_HREF, PITCH_MINUTES, focusPitchClockOnShow } from "./pitch-clock";
+import { BoxMark, BoxPicture, boxPaints } from "./box-art";
 import { TextForm } from "./text-form";
 import { short, writeWithUndo, type GameHandle } from "./handle";
 
@@ -84,6 +85,8 @@ export function DesignBox({ handle }: { handle: GameHandle }) {
         )
       : null;
   const common = commonPoints(boxes);
+  const placeOf = new Map(boxes.map((b, i) => [b.id, i]));
+  const paints = boxPaints(boxes.map((b) => b.team));
 
   const add = (team: string) => {
     let id: string | undefined;
@@ -220,14 +223,14 @@ export function DesignBox({ handle }: { handle: GameHandle }) {
             <section
               key={box.id}
               aria-labelledby={`${box.id}-heading`}
-              className="min-w-0 space-y-3 rounded-lg border border-border p-3"
+              className="@container min-w-0 space-y-3 rounded-lg border border-border p-3"
             >
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <h3
                   id={`${box.id}-heading`}
                   className="flex min-w-0 flex-1 basis-48 items-center gap-1.5 text-base font-semibold text-text"
                 >
-                  <Package className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                  <BoxMark tone={paints[i]} />
                   <span className="min-w-0 break-words">
                     Box {i + 1}: {box.team}
                   </span>
@@ -263,43 +266,51 @@ export function DesignBox({ handle }: { handle: GameHandle }) {
                   onCancel={() => closeRename(box.id)}
                 />
               )}
-              {PRODUCT_BOX_FORMAT.sections.map((def) => (
-                <SectionItemsCard
-                  key={`${game.id}:${box.id}:${def.id}`}
-                  def={def}
-                  items={box.sections[def.id]}
-                  itemMax={BOX_SECTION_MAX[def.id]}
-                  disabled={readOnly}
-                  makeItem={(text): SectionItem => ({ id: newPointId(), text })}
-                  onChange={(next) => writeSection(box.id, def.id, next) ?? undefined}
-                  update={(fn) => {
-                    const cur = (handle.read()?.boxes ?? []).find((b) => b.id === box.id);
-                    if (!cur) return "That box isn't in the game any more.";
-                    return (
-                      writeSection(box.id, def.id, fn(cur.sections[def.id] ?? [])) ?? undefined
-                    );
-                  }}
-                  renderActions={
-                    isSide(def.id)
-                      ? (item) => (
-                          <SendToMenu
-                            routes={POINT_ROUTES}
-                            item={{
-                              title: item.text,
-                              description: `People value this: it was on the box ${box.team} designed for ${game.title}.`,
-                              sourceRef: { tool: BAF_TOOL, id: item.id, doc: game.id },
-                            }}
-                            sentTo={item.sentTo}
-                            getLinks={() => pointOf(box.id, def.id, item.id)?.sentTo}
-                            onLinksChange={linksChange(box.id, def.id, item.id)}
-                            disabled={exampleReason !== null}
-                            disabledReason={item.id === firstPoint ? exampleReason : null}
-                          />
-                        )
-                      : undefined
-                  }
-                />
-              ))}
+              <div className="flex flex-col gap-4 @2xl:flex-row @2xl:items-start">
+                {/* Beside the cards it stays in sight, so each word shows on it as it's written. */}
+                <div className="shrink-0 self-center @2xl:sticky @2xl:top-20 @2xl:self-start">
+                  <BoxPicture box={box} tone={paints[i]} />
+                </div>
+                <div className="min-w-0 flex-1 space-y-3">
+                  {PRODUCT_BOX_FORMAT.sections.map((def) => (
+                    <SectionItemsCard
+                      key={`${game.id}:${box.id}:${def.id}`}
+                      def={def}
+                      items={box.sections[def.id]}
+                      itemMax={BOX_SECTION_MAX[def.id]}
+                      disabled={readOnly}
+                      makeItem={(text): SectionItem => ({ id: newPointId(), text })}
+                      onChange={(next) => writeSection(box.id, def.id, next) ?? undefined}
+                      update={(fn) => {
+                        const cur = (handle.read()?.boxes ?? []).find((b) => b.id === box.id);
+                        if (!cur) return "That box isn't in the game any more.";
+                        return (
+                          writeSection(box.id, def.id, fn(cur.sections[def.id] ?? [])) ?? undefined
+                        );
+                      }}
+                      renderActions={
+                        isSide(def.id)
+                          ? (item) => (
+                              <SendToMenu
+                                routes={POINT_ROUTES}
+                                item={{
+                                  title: item.text,
+                                  description: `People value this: it was on the box ${box.team} designed for ${game.title}.`,
+                                  sourceRef: { tool: BAF_TOOL, id: item.id, doc: game.id },
+                                }}
+                                sentTo={item.sentTo}
+                                getLinks={() => pointOf(box.id, def.id, item.id)?.sentTo}
+                                onLinksChange={linksChange(box.id, def.id, item.id)}
+                                disabled={exampleReason !== null}
+                                disabledReason={item.id === firstPoint ? exampleReason : null}
+                              />
+                            )
+                          : undefined
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
             </section>
           ))}
         </div>
@@ -342,13 +353,20 @@ export function DesignBox({ handle }: { handle: GameHandle }) {
             None yet. A point two teams both put on their box, in the same words, shows here.
           </p>
         ) : (
-          <ul className="space-y-1 text-sm">
+          <ul className="space-y-2 text-sm">
             {common.map((p) => (
-              <li key={p.text} className="break-words text-text">
-                {p.text}{" "}
-                <span className="text-xs text-sub">
-                  (on {plural(p.boxes.length, "box", "boxes")}:{" "}
-                  {p.boxes.map((b) => b.team).join(", ")})
+              <li key={p.text} className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span className="flex shrink-0 gap-0.5" aria-hidden="true">
+                  {p.boxes.map((b) => (
+                    <BoxMark key={b.boxId} tone={paints[placeOf.get(b.boxId) ?? 0]} />
+                  ))}
+                </span>
+                <span className="min-w-0 flex-1 basis-48 break-words text-text">
+                  {p.text}{" "}
+                  <span className="text-xs text-sub">
+                    (on {plural(p.boxes.length, "box", "boxes")}:{" "}
+                    {p.boxes.map((b) => b.team).join(", ")})
+                  </span>
                 </span>
               </li>
             ))}

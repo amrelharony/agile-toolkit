@@ -15,7 +15,7 @@ export default function KudosPage() {
     <>
       <VisitRecorder path="/kudos" />
       <KudosClient />
-      <div className="mx-auto mt-6 max-w-5xl px-4 pb-6">
+      <div className="container-tool mt-6 pb-6 pt-0">
         <CountDisclosure />
       </div>
     </>

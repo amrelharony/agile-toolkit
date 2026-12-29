@@ -19,7 +19,7 @@ function numericColumns(table: ChartTable): boolean[] {
 }
 
 /** Cell padding: tighter on a phone, so a five-column table nearly fits a card. */
-const CELL_PAD = "px-2 py-2 sm:px-3";
+const CELL_PAD = "px-2 py-2 sm:px-3 print:!px-1.5";
 /**
  * The first column stays put while the rest scroll under it, so each row keeps
  * its name ("Day 3") in view. The card's colour hides what slides beneath.
@@ -32,7 +32,8 @@ const STICKY_COL = "sticky left-0 z-[1] bg-card";
  */
 const ROW_NAME = "block w-max max-w-[8.5rem] [overflow-wrap:anywhere] sm:max-w-[18rem]";
 /** A column's name, the same way: a sprint's name as a heading made its column wider than a phone. */
-const COLUMN_NAME = "block w-max max-w-[12rem] [overflow-wrap:anywhere]";
+const COLUMN_NAME =
+  "block w-max max-w-[12rem] [overflow-wrap:anywhere] print:!w-auto print:!whitespace-normal";
 /**
  * Row dividers live on the cells, not the rows: in the collapsed border model
  * the table paints a row's border, and the pinned cells' card-coloured

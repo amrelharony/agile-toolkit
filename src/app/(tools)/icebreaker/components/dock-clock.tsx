@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Pause, Play, Square } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { MiniDial } from "@/components/ink/mini-dial";
 import { Button } from "@/components/ui/button";
 import { DockOvertime } from "@/components/timer/dock-overtime";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
@@ -49,6 +50,12 @@ export function DockClock({
 
   return (
     <div className="flex flex-wrap items-center gap-3">
+      <MiniDial
+        left={remaining / timer.totalSeconds}
+        over={done}
+        paused={!running && !done}
+        className={size === "lg" ? "h-12 w-12" : "h-7 w-7"}
+      />
       <span
         role="timer"
         aria-label={`${timer.label}: ${done ? "time's up" : `${formatClock(remaining)} left`}`}

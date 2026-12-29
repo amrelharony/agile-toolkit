@@ -6,6 +6,7 @@ import { Flag, Trash2 } from "lucide-react";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -209,6 +210,31 @@ const STATUS_WORDS: Record<TeamPredictability["status"], string> = {
   above: "above the aim",
 };
 
+/** The words have a set width, so every bar has the same length and scale. */
+const BAR_ROW =
+  "grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] items-center gap-x-2 gap-y-0.5 text-xs sm:grid-cols-[minmax(0,8rem)_minmax(0,1fr)_15rem]";
+
+/** Over the bars: the ends of the aim, on the scale they share. */
+function AimBracket({ band, at }: { band: PiBand; at: (pct: number) => string }) {
+  return (
+    <span className="relative block h-7" data-aim={bandText(band)}>
+      <span
+        className="absolute top-0 -translate-x-1/2 whitespace-nowrap font-mono text-xs leading-4 text-text"
+        // Kept off the ends, where half of it would hang over the next column.
+        style={{
+          left: `clamp(1.75rem, calc((${at(band.low)} + ${at(band.high)}) / 2), calc(100% - 1.75rem))`,
+        }}
+      >
+        {bandText(band)}
+      </span>
+      <span
+        className="absolute bottom-0 h-2 rounded-t-[3px] border-[1.5px] border-b-0 border-text"
+        style={{ left: at(band.low), width: `calc(${at(band.high)} - ${at(band.low)})` }}
+      />
+    </span>
+  );
+}
+
 function PredictabilityBars({ state }: { state: PiState }) {
   const p = piPredictability(state);
   const pcts = p.teams.flatMap((t) => (t.pct === null ? [] : [t.pct]));
@@ -246,19 +272,20 @@ function PredictabilityBars({ state }: { state: PiState }) {
       }}
     >
       <ul className="space-y-2">
+        <li aria-hidden="true" className={BAR_ROW}>
+          <span className="col-start-2">
+            <AimBracket band={p.band} at={at} />
+          </span>
+        </li>
         {rows.map(({ key, name, row }) => (
           <li
             key={key}
-            className={cn(
-              // The words have a set width, so every bar has the same length and scale.
-              "grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] items-center gap-x-2 gap-y-0.5 text-xs sm:grid-cols-[minmax(0,8rem)_minmax(0,1fr)_15rem]",
-              key === "train" && "border-t border-border pt-2 font-medium"
-            )}
+            className={cn(BAR_ROW, key === "train" && "border-t border-border pt-2 font-medium")}
           >
             <span className="line-clamp-2 min-w-0 text-text [overflow-wrap:anywhere]" title={name}>
               {name}
             </span>
-            <span className="relative h-3 overflow-hidden rounded-full bg-sub/15">
+            <span className={cn("meter", key === "train" ? "h-5" : "h-3.5")}>
               <span
                 aria-hidden="true"
                 className="absolute inset-y-0 bg-success/20"
@@ -269,7 +296,7 @@ function PredictabilityBars({ state }: { state: PiState }) {
               />
               {row.pct !== null && (
                 <span
-                  className={cn("absolute inset-y-0 left-0 rounded-full", STATUS_BAR[row.status])}
+                  className={cn("meter-fill relative", STATUS_BAR[row.status])}
                   style={{ width: at(row.pct) }}
                 />
               )}
@@ -295,13 +322,78 @@ function PredictabilityBars({ state }: { state: PiState }) {
 
 /* ── Closed PIs ─────────────────────────────────────────────────────── */
 
+/** More closed PIs than this side by side and their names no longer fit under them. */
+const NAMES_MAX = 6;
+
+/**
+ * The closed PIs from the oldest to the newest, each a dot at its percentage over
+ * the aim. The dots aren't joined: no trend is read from so few. The list under it
+ * has the same numbers in words.
+ */
+function ClosedRun({ history, band }: { history: readonly PiRecord[]; band: PiBand }) {
+  const run = history.flatMap((r) => {
+    const pct = recordPct(r);
+    return pct === null ? [] : [{ id: r.id, name: r.name, pct }];
+  });
+  if (run.length < 2) return null;
+  // Room over the highest dot for its number.
+  const top = Math.max(120, band.high, ...run.map((r) => r.pct + 20));
+  const up = (pct: number) => `${(pct / top) * 100}%`;
+  return (
+    <div aria-hidden="true" className="pb-2" data-run={run.length}>
+      <div className="relative h-32 border-b-[1.5px] border-text">
+        <span
+          className="absolute inset-x-0 flex items-center rounded-sm bg-success/20 font-mono text-xs leading-none text-text"
+          style={{ bottom: up(band.low), height: `calc(${up(band.high)} - ${up(band.low)})` }}
+        >
+          {bandText(band)}
+        </span>
+        <div className="absolute inset-y-0 left-16 right-0 flex">
+          {run.map((r) => (
+            <span key={r.id} className="relative flex-1">
+              <span
+                className="absolute left-1/2 h-3 w-3 -translate-x-1/2 translate-y-1/2 rounded-full border-[1.5px] border-text bg-accent"
+                style={{ bottom: up(r.pct) }}
+              />
+              <span
+                className="absolute left-1/2 -translate-x-1/2 pb-2 font-mono text-xs leading-4 text-text"
+                style={{ bottom: up(r.pct) }}
+              >
+                {r.pct}%
+              </span>
+            </span>
+          ))}
+        </div>
+      </div>
+      {run.length <= NAMES_MAX && (
+        <div className="ml-16 flex pt-1 text-center text-xs text-sub">
+          {run.map((r) => (
+            <span key={r.id} className="min-w-0 flex-1 truncate px-1">
+              {r.name}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * The closed PIs, newest first, each deleted with Undo, and their average
  * from three. The section shows them under its bars, and the page shows
  * them on their own when the board has no teams left (removing a team
  * keeps its closed PIs).
  */
-export function ClosedPis({ history, update }: { history: PiRecord[]; update: Update }) {
+export function ClosedPis({
+  history,
+  band = DEFAULT_BAND,
+  update,
+}: {
+  history: PiRecord[];
+  /** The aim their run is drawn over. */
+  band?: PiBand;
+  update: Update;
+}) {
   const average = historyAverage(history);
   const { refFor, returnTo } = useReturnFocus();
 
@@ -339,6 +431,7 @@ export function ClosedPis({ history, update }: { history: PiRecord[]; update: Up
         </p>
       ) : (
         <>
+          <ClosedRun history={history} band={band} />
           <ul className="divide-y divide-border" aria-label="Closed PIs">
             {[...history].reverse().map((r) => {
               const pct = recordPct(r);
@@ -346,7 +439,8 @@ export function ClosedPis({ history, update }: { history: PiRecord[]; update: Up
               const actual = r.teams.reduce((a, t) => a + t.actualBv, 0);
               return (
                 <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                  <span className="min-w-0 flex-1 basis-48">
+                  <CalendarLeaf small date={localDayOf(r.closedAt)} />
+                  <span className="min-w-0 flex-1 basis-40">
                     <span className="block break-words text-sm text-text">
                       {r.name || "A closed PI"}
                     </span>
@@ -577,7 +671,7 @@ export function PredictabilitySection({
       </div>
 
       <div className="space-y-2 border-t border-border pt-4">
-        <ClosedPis history={state.history ?? []} update={update} />
+        <ClosedPis history={state.history ?? []} band={p.band} update={update} />
       </div>
 
       <ConfirmDialog

@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Textarea } from "@/components/ui/textarea";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
+import { InkArt } from "@/components/ink/ink-art";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
+import { FLASK_TESTED, FLASK_TESTING } from "@/lib/ink/drawings/options/cynefin";
 import type { CynefinDomain, CynefinItem } from "@/lib/stores/workspace-types";
 import {
   ANSWER_LABEL,
@@ -24,6 +26,7 @@ import {
 } from "@/lib/cynefin/model";
 import { isExampleId } from "@/lib/utils/example-id";
 import { cn } from "@/lib/utils";
+import { noteStyle } from "./domain-map";
 import { DOMAIN_TONE } from "./sense-form";
 
 /**
@@ -144,9 +147,9 @@ export function ItemCard({
     : "/hypothesis-tracker";
 
   return (
-    <li className="space-y-2 rounded-md border border-border bg-surface-deep p-3 text-sm">
+    <li className="ink-note space-y-2 p-3 text-sm" style={noteStyle(domain)}>
       <div className="flex flex-wrap items-start gap-2">
-        <div className="min-w-0 flex-1 basis-48">
+        <div className="min-w-0 flex-1 basis-40">
           {edit.editing ? (
             <InlineItemEditor
               label="Edit problem"
@@ -170,31 +173,34 @@ export function ItemCard({
             </button>
           )}
         </div>
-        <label className="sr-only" htmlFor={itemControlId("domain", item.id)}>
-          Domain of {item.title}
-        </label>
-        <select
-          id={itemControlId("domain", item.id)}
-          className={cn(
-            "flex h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            DOMAIN_TONE[domain]
-          )}
-          value={domain}
-          onChange={(e) => onDomain(e.target.value as CynefinDomain)}
-        >
-          {DOMAIN_IDS.map((d) => (
-            <option key={d} value={d}>
-              {DOMAINS[d].label}
-            </option>
-          ))}
-        </select>
-        <IconButton
-          id={itemControlId("delete", item.id)}
-          label={`Delete ${item.title}`}
-          icon={<Trash2 className="h-4 w-4" />}
-          className="h-8 w-8 text-sub hover:text-danger"
-          onClick={onDelete}
-        />
+        {/* Together, so the bin never drops to a line of its own. */}
+        <div className="flex shrink-0 items-center gap-1">
+          <label className="sr-only" htmlFor={itemControlId("domain", item.id)}>
+            Domain of {item.title}
+          </label>
+          <select
+            id={itemControlId("domain", item.id)}
+            className={cn(
+              "flex h-8 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              DOMAIN_TONE[domain]
+            )}
+            value={domain}
+            onChange={(e) => onDomain(e.target.value as CynefinDomain)}
+          >
+            {DOMAIN_IDS.map((d) => (
+              <option key={d} value={d}>
+                {DOMAINS[d].label}
+              </option>
+            ))}
+          </select>
+          <IconButton
+            id={itemControlId("delete", item.id)}
+            label={`Delete ${item.title}`}
+            icon={<Trash2 className="h-4 w-4" />}
+            className="h-8 w-8 text-sub hover:text-danger"
+            onClick={onDelete}
+          />
+        </div>
       </div>
 
       <RationaleInPlace
@@ -240,11 +246,15 @@ export function ItemCard({
               id={itemControlId("hypothesis", item.id)}
               href={href}
               className={cn(
-                "inline-flex items-center gap-1 text-xs underline-offset-2 hover:underline",
+                "inline-flex items-center gap-2 text-xs underline-offset-2 hover:underline",
                 hypothesis === "tested" ? "text-success" : "text-accent"
               )}
             >
-              <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+              <InkArt
+                drawing={hypothesis === "tested" ? FLASK_TESTED : FLASK_TESTING}
+                still
+                className="h-9 w-9 shrink-0"
+              />
               {hypothesis === "tested"
                 ? "Tested in the Hypothesis Tracker · Open"
                 : "Testing in the Hypothesis Tracker · Open"}

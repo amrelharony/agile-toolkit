@@ -1,10 +1,13 @@
 "use client";
 
 import { useMemo } from "react";
-import { Check, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
+import { ChosenTick } from "@/components/ink/choice-picture";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { cn } from "@/lib/utils";
 import { useBoardManagement } from "../hooks/use-board-management";
+import { SWIPE } from "./bar-parts";
 import { CanvasSheet } from "./canvas-sheet";
 import { TemplateThumbnail } from "./template-thumbnail";
 
@@ -78,18 +81,19 @@ export function BoardsSheet({ open, onClose }: { open: boolean; onClose: () => v
                   if (!current) switchBoard(b.id);
                   onClose();
                 }}
-                className={`flex w-full items-center gap-3 rounded-lg p-2 text-left text-sm ${
+                className={cn(
+                  "flex w-full items-center gap-3 p-2 text-left text-sm",
                   current
-                    ? "bg-accent/10 text-text"
-                    : "text-sub hover:bg-surface-deep hover:text-text"
-                }`}
+                    ? [SWIPE, "text-text"]
+                    : "rounded-lg text-sub hover:bg-surface-deep hover:text-text"
+                )}
               >
                 <TemplateThumbnail objects={on} className="h-[3.75rem] w-24 shrink-0" />
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 break-words font-medium">{b.name}</span>
                   <span className="mt-0.5 block text-xs text-sub">{howMuch(on.length)}</span>
                 </span>
-                {current && <Check className="w-4 h-4 shrink-0 text-accent" aria-hidden="true" />}
+                {current && <ChosenTick className="h-6 w-6" />}
               </button>
             </li>
           );

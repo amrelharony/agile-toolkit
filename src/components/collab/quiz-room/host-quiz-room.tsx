@@ -34,8 +34,6 @@ import {
 import {
   ArrowRight,
   Check,
-  CheckCircle2,
-  Circle,
   Eye,
   Flag,
   Lock,
@@ -49,6 +47,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { TickBox } from "@/components/ink/tick-box";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { VisitorRoomChip } from "@/components/collab/visitor-room-chip";
@@ -609,11 +608,7 @@ export function HostQuizRoom({
                   done ? "border-success" : "border-border"
                 )}
               >
-                {done ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
-                ) : (
-                  <Circle className="h-3.5 w-3.5 shrink-0 text-sub" aria-hidden="true" />
-                )}
+                <TickBox state={done ? "done" : "open"} className="h-[1.125rem] w-[1.125rem]" />
                 <span className="min-w-0 truncate">{m.name}</span>
                 <span className="sr-only">{done ? ", answered" : ", not yet"}</span>
               </li>
@@ -664,7 +659,7 @@ export function HostQuizRoom({
           </p>
           {phase === "question" && <QuizTimer key={question.id} timer={screen.timer} />}
         </div>
-        <QuizQuestionView question={question} headingRef={stepRef} />
+        <QuizQuestionView question={question} headingRef={stepRef} trail />
         {answeredList}
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="toolkit" className="gap-1.5" onClick={() => room.reveal()}>

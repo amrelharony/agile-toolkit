@@ -1,11 +1,10 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import type { Camera } from "@/lib/geometry/bbox";
 import type { ClusterResult } from "@/lib/whiteboard/cluster-bridge";
+import { clusterInk, clusterLoop } from "../lib/cluster-ink";
 import { BOARD_Z } from "../lib/layers";
-
-const CLUSTER_COLORS = ["#00f0ff", "#a78bfa", "#34d399", "#f59e0b", "#f87171", "#60a5fa"];
 
 interface ClusterOverlayProps {
   clusters: readonly ClusterResult[];
@@ -14,16 +13,18 @@ interface ClusterOverlayProps {
   viewW: number;
 }
 
-/** A label's text: 11 px monospace, about this wide a character. */
-const CHAR_W = 6.8;
+/** A label's text: 12 px, about this wide a character, and its tab's room on both sides. */
+const CHAR_W = 6;
+const TAB_PAD = 9;
 
 /**
- * Dashed cluster outlines + label drawn over the canvas while the AI
- * insights panel is open. Each cluster's color comes from a stable
- * 6-color palette indexed by cluster id so labels stay legible against
- * the cyberpunk background.
+ * A loop of the pen round each cluster and its name on a paper tab, drawn over
+ * the canvas while the AI insights panel is open. Each cluster's ink is its
+ * id's (lib/cluster-ink), the same as beside its name in the panel's list.
  */
 function ClusterOverlayImpl({ clusters, camera, viewW }: ClusterOverlayProps) {
+  // Drawn once in the board's own units: the camera only moves and scales them.
+  const loops = useMemo(() => clusters.map((c) => clusterLoop(c.bbox, c.id)), [clusters]);
   if (clusters.length === 0) return null;
   return (
     <svg
@@ -37,48 +38,52 @@ function ClusterOverlayImpl({ clusters, camera, viewW }: ClusterOverlayProps) {
         zIndex: BOARD_Z.clusters,
       }}
     >
+      <g
+        fill="none"
+        strokeLinecap="round"
+        transform={`translate(${-camera.x * camera.zoom} ${-camera.y * camera.zoom}) scale(${camera.zoom})`}
+      >
+        {clusters.map((c, i) => (
+          <g key={c.id} data-cluster-loop={c.id}>
+            {/* An edge of the board's paper, so the line reads across a note of any colour. */}
+            <path
+              d={loops[i]}
+              stroke="var(--bg)"
+              strokeWidth={5.5}
+              vectorEffect="non-scaling-stroke"
+            />
+            <path
+              d={loops[i]}
+              stroke={clusterInk(c.id)}
+              strokeWidth={2.5}
+              vectorEffect="non-scaling-stroke"
+            />
+          </g>
+        ))}
+      </g>
       {clusters.map((c) => {
-        const color = CLUSTER_COLORS[c.id % CLUSTER_COLORS.length];
         const x = (c.bbox.x - camera.x) * camera.zoom;
         const y = (c.bbox.y - camera.y) * camera.zoom;
         const w = c.bbox.w * camera.zoom;
-        const h = c.bbox.h * camera.zoom;
         const label = `Cluster ${c.id + 1} · ${c.objectIds.length}`;
-        const labelW = label.length * CHAR_W + 8;
+        const labelW = label.length * CHAR_W + TAB_PAD * 2;
         // Over its box's corner, kept on screen while any of the box is.
         const onScreen = Math.max(x + 8, Math.min(8, x + w - labelW));
         const labelX = Math.min(onScreen, Math.max(x + 8 - w, viewW - labelW));
-        const labelY = y - 6;
+        const labelY = y - 8;
         return (
           <g key={c.id}>
             <rect
-              x={x}
-              y={y}
-              width={w}
-              height={h}
-              fill="none"
-              stroke={color}
-              strokeWidth={1.5}
-              strokeDasharray="6 4"
-              opacity={0.7}
-              rx={8}
-            />
-            <rect
-              x={labelX - 4}
-              y={labelY - 12}
+              x={labelX - TAB_PAD}
+              y={labelY - 15}
               width={labelW}
-              height={16}
-              fill="#0b0f17"
-              opacity={0.9}
-              rx={2}
+              height={21}
+              fill="var(--card)"
+              stroke={clusterInk(c.id)}
+              strokeWidth={2}
+              rx={5}
             />
-            <text
-              x={labelX}
-              y={labelY}
-              fontSize={11}
-              fill={color}
-              fontFamily="ui-monospace, monospace"
-            >
+            <text x={labelX} y={labelY} fontSize={12} fontWeight={600} fill="var(--text)">
               {label}
             </text>
           </g>

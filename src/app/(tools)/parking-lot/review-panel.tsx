@@ -1,8 +1,10 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { Check, CircleSlash, ListChecks } from "lucide-react";
+import { ListChecks } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { ChoicePicture } from "@/components/ink/choice-picture";
+import { StepMark } from "@/components/ink/ink-circle";
 import { AmrStill } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import type { AiSource } from "@/lib/ai/task-types";
@@ -13,6 +15,9 @@ import {
   parkingRouteTask,
   type ParkingRouteInput,
 } from "@/lib/ai/tasks/parking-lot.lite";
+import { BACKLOG_PILE, BIN, SPANNER, TALKED_OVER } from "@/lib/ink/drawings/options/parking-lot";
+import { BARRIER } from "@/lib/ink/drawings/options/signs";
+import type { InkDrawing } from "@/lib/ink/types";
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import type { ParkingLotItem } from "@/lib/stores/workspace-types";
 import {
@@ -37,6 +42,17 @@ const SEND_LABEL: Readonly<Record<(typeof SEND_DESTINATIONS)[number], string>> =
   impediment: "To impediments",
   action: "To retro actions",
 };
+
+/** What waits at the other end of each. */
+const SEND_ART: Readonly<Record<(typeof SEND_DESTINATIONS)[number], InkDrawing>> = {
+  backlog: BACKLOG_PILE,
+  impediment: BARRIER,
+  action: SPANNER,
+};
+
+/** A decision's button: its picture beside its word on a phone, over it with more room. */
+const DECISION =
+  "h-auto min-h-12 min-w-0 justify-start gap-1.5 whitespace-normal px-2 py-1.5 text-left sm:h-auto sm:min-w-28 sm:flex-col sm:justify-center sm:gap-1 sm:px-3 sm:text-center";
 
 /**
  * What Amr is asked about: the open points, first 30, each cut to what the
@@ -213,7 +229,7 @@ export function ReviewPanel({
         </p>
       ) : (
         <ol className="space-y-2" aria-label="Open points to decide">
-          {open.map((item) => {
+          {open.map((item, i) => {
             const name = shortText(item.text);
             const blocked = sendBlocked(item);
             const meta = [
@@ -223,21 +239,33 @@ export function ReviewPanel({
             ].filter(Boolean);
             return (
               <li key={item.id} className="rounded-lg border border-border bg-card p-3">
-                <p className="break-words text-sm font-medium text-text">{item.text}</p>
-                {meta.length > 0 && (
-                  <p className="mt-0.5 break-words text-xs text-sub">{meta.join(" · ")}</p>
-                )}
-                <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                <div className="flex items-start gap-3">
+                  <StepMark
+                    state={i === 0 ? "now" : "next"}
+                    seed={i}
+                    decorative
+                    className="h-8 w-8 shrink-0 text-xs"
+                  >
+                    {i + 1}
+                  </StepMark>
+                  <div className="min-w-0 pt-0.5">
+                    <p className="break-words text-sm font-medium text-text">{item.text}</p>
+                    {meta.length > 0 && (
+                      <p className="mt-0.5 break-words text-xs text-sub">{meta.join(" · ")}</p>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="gap-1.5"
+                    className={DECISION}
                     data-review-first={item.id}
                     aria-label={`Discussed: ${name}`}
                     onClick={() => decide(item, () => onDiscussed(item))}
                   >
-                    <Check aria-hidden="true" />
+                    <ChoicePicture drawing={TALKED_OVER} className="h-9 w-9" />
                     Discussed
                   </Button>
                   {SEND_DESTINATIONS.map((d) => (
@@ -248,9 +276,11 @@ export function ReviewPanel({
                       size="sm"
                       // Disabled buttons show no tooltip: the note above says why.
                       disabled={Boolean(blocked)}
+                      className={DECISION}
                       aria-label={`Send ${SEND_LABEL[d].toLowerCase()}: ${name}`}
                       onClick={() => decide(item, () => onDecide(item.id, d))}
                     >
+                      <ChoicePicture drawing={SEND_ART[d]} className="h-9 w-9" />
                       {SEND_LABEL[d]}
                     </Button>
                   ))}
@@ -258,11 +288,11 @@ export function ReviewPanel({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="gap-1.5"
+                    className={DECISION}
                     aria-label={`Drop: ${name}`}
                     onClick={() => decide(item, () => onDecide(item.id, "drop"))}
                   >
-                    <CircleSlash aria-hidden="true" />
+                    <ChoicePicture drawing={BIN} className="h-9 w-9" />
                     Drop
                   </Button>
                 </div>

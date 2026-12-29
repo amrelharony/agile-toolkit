@@ -1,27 +1,64 @@
 "use client";
 
 import { memo, useEffect, useMemo, useState } from "react";
-import { MousePointer2 } from "lucide-react";
+import { Balloon } from "@/components/ink/balloon";
+import { Sticker } from "@/components/ink/sticker";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import { rectUnion } from "@/lib/geometry/bbox";
 import type { SimplePresence } from "@/lib/realtime/use-presence";
+import { IDENTITY_INK } from "@/lib/squads/colors";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { shortName } from "../lib/board-typing";
 import { BOARD_Z } from "../lib/layers";
 
-/** A name on an outline: above its top left corner, one line. */
+/** A name on a flag in its person's colour, inked on any of them. */
+const FLAG: React.CSSProperties = {
+  color: IDENTITY_INK,
+  fontSize: 12,
+  lineHeight: "16px",
+  fontWeight: 700,
+  padding: "1px 7px 1px 6px",
+  border: "1.5px solid var(--text)",
+  borderRadius: "2px 9px 7px 8px / 2px 7px 9px 6px",
+  whiteSpace: "nowrap",
+  width: "fit-content",
+};
+
+/** Beside a pointer: the flag's square corner under the pointer's tail. */
+const BY_POINTER: React.CSSProperties = { marginLeft: 13, marginTop: 17, position: "relative" };
+
+/** The flag on an outline: above its top left corner. */
 const TAG_STYLE: React.CSSProperties = {
+  ...FLAG,
   position: "absolute",
   left: -2,
-  bottom: "calc(100% + 4px)",
-  color: "#0b0f17",
-  fontSize: 11,
-  lineHeight: "16px",
-  fontWeight: 600,
-  padding: "1px 6px",
-  borderRadius: 4,
-  whiteSpace: "nowrap",
+  bottom: "calc(100% + 5px)",
+  borderRadius: "7px 8px 9px 2px / 8px 6px 7px 2px",
 };
+
+/** A pointer with its tip on 0,0, which is where its person points. */
+const POINTER = "M0 0Q8.8 5.4 17.6 13.2Q12.4 13 8.6 13.8Q6.4 16.6 4 20.6Q1.4 10.2 0 0Z";
+/** The drawing's box, px, and how far in from its corner the tip is. */
+const POINTER_BOX = 27;
+const POINTER_IN = 4;
+
+/** Someone's pointer: their colour inside a pen line, a paper edge round it on anything it crosses. */
+function Pointer({ color }: { color: string }) {
+  return (
+    <svg
+      viewBox={`${-POINTER_IN} ${-POINTER_IN} ${POINTER_BOX} ${POINTER_BOX}`}
+      width={POINTER_BOX}
+      height={POINTER_BOX}
+      strokeLinejoin="round"
+      focusable="false"
+      data-remote-pointer=""
+      style={{ position: "absolute", left: -POINTER_IN, top: -POINTER_IN, maxWidth: "none" }}
+    >
+      <path d={POINTER} fill="var(--card)" stroke="var(--card)" strokeWidth={5.5} />
+      <path d={POINTER} fill={color} stroke="var(--text)" strokeWidth={1.75} />
+    </svg>
+  );
+}
 
 interface CursorOverlayProps {
   members: readonly SimplePresence[];
@@ -115,14 +152,12 @@ function CursorOverlayImpl({ members, selfId, camera, objectsById }: CursorOverl
                 left: rx,
                 top: ry + float,
                 transform: "translate(-50%, -50%)",
-                fontSize: 28,
                 pointerEvents: "none",
                 zIndex: BOARD_Z.reactions,
                 opacity,
-                textShadow: "0 1px 2px rgba(0,0,0,0.6)",
               }}
             >
-              {r.emoji}
+              <Sticker emoji={r.emoji} className="block h-9 w-9 text-3xl leading-9" />
             </div>
           );
         }
@@ -154,6 +189,8 @@ function CursorOverlayImpl({ members, selfId, camera, objectsById }: CursorOverl
                   width: w + 2,
                   height: h + 2,
                   outline: `2px solid ${m.color}`,
+                  // A pen line outside their colour, which alone is faint on light paper.
+                  boxShadow: "0 0 0 3px var(--text)",
                   pointerEvents: "none",
                   zIndex: BOARD_Z.remoteSelection,
                   borderRadius: 6,
@@ -185,59 +222,24 @@ function CursorOverlayImpl({ members, selfId, camera, objectsById }: CursorOverl
                 top: cy,
                 pointerEvents: "none",
                 zIndex: BOARD_Z.remoteCursor,
-                transform: "translate(-2px, -2px)",
                 transition: "left 60ms linear, top 60ms linear",
               }}
             >
-              <MousePointer2
-                style={{
-                  color: m.color,
-                  width: 18,
-                  height: 18,
-                  filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.6))",
-                }}
-              />
-              <div
-                style={{
-                  background: m.color,
-                  color: "#0b0f17",
-                  fontSize: 10,
-                  fontFamily: "ui-monospace, monospace",
-                  padding: "2px 5px",
-                  borderRadius: 3,
-                  marginTop: 2,
-                  marginLeft: 14,
-                  fontWeight: 700,
-                  whiteSpace: "nowrap",
-                  width: "fit-content",
-                }}
-              >
+              <Pointer color={m.color} />
+              <div data-remote-name="" style={{ ...FLAG, ...BY_POINTER, background: m.color }}>
                 {m.name}
               </div>
               {showBubble && m.chatBubble && (
-                <div
-                  // Speech-bubble next to the cursor. Rendered after the
-                  // nameplate so the user's name + chat sit naturally
-                  // stacked. Word-break + max-width caps abusive payloads
-                  // visually (the sanitizer already caps at 200 chars).
-                  style={{
-                    background: "#0b0f17",
-                    color: "#e5e7eb",
-                    fontSize: 12,
-                    fontFamily: "ui-sans-serif, system-ui, sans-serif",
-                    padding: "4px 8px",
-                    borderRadius: 8,
-                    marginTop: 4,
-                    marginLeft: 14,
-                    maxWidth: 240,
-                    border: `1.5px solid ${m.color}`,
-                    boxShadow: "0 2px 6px rgba(0,0,0,0.4)",
-                    wordBreak: "break-word",
-                    whiteSpace: "pre-wrap",
-                    width: "fit-content",
-                  }}
-                >
-                  {m.chatBubble.text}
+                // Under their name, its tail up to it, so the two read as one.
+                // The words break and the box stops at 15rem whatever is sent
+                // (the sanitizer already caps at 200 chars).
+                <div style={{ "--note": m.color } as React.CSSProperties} className="ml-1.5">
+                  <Balloon
+                    up
+                    className="w-fit max-w-[15rem] whitespace-pre-wrap break-words !px-2.5 !py-1.5 text-sm leading-snug text-text"
+                  >
+                    {m.chatBubble.text}
+                  </Balloon>
                 </div>
               )}
             </div>

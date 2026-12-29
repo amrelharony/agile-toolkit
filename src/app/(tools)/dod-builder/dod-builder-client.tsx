@@ -4,8 +4,10 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "@/components/motion/transition-link";
 import dynamic from "next/dynamic";
 import { nanoid } from "nanoid";
-import { ArrowRight, BarChart3, ListChecks, Plus, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, BarChart3, Plus, ShieldCheck, Sparkles } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { InkArt } from "@/components/ink/ink-art";
+import { TickBox } from "@/components/ink/tick-box";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
@@ -52,6 +54,14 @@ import {
   withRequired,
 } from "@/lib/dod/model";
 import { useDefinitionOfDone } from "@/lib/dod/use-definition-of-done";
+import {
+  CATEGORY_ART,
+  CLIPBOARD,
+  SEAL_BLANK,
+  SEAL_STAMPED,
+  SPRINT_LEAVES,
+  STAMPED_STORY,
+} from "@/lib/ink/drawings/options/dod-builder";
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import { AMR_CLIPBOARD } from "@/lib/mascot/pictures/clipboard";
 import { savedDay } from "@/lib/utils/formatters";
@@ -66,6 +76,7 @@ import {
 } from "./adherence";
 import { AddCriterionForm } from "./criterion-form";
 import { CriterionRow } from "./criterion-row";
+import { Clipboard, StampPlace, StampedStories } from "./dod-art";
 import { buildExample, type DodExample } from "./example";
 import { labelKey, type CriterionValues } from "./form";
 import { dodMarkdown } from "./markdown";
@@ -394,7 +405,7 @@ export function DodBuilderClient() {
           <KpiGrid cols={4} gap="lg">
             <StatCard
               variant="compact"
-              icon={ListChecks}
+              art={CLIPBOARD}
               label="Criteria"
               value={doc.items.length}
               hint={`${required.length} required`}
@@ -402,17 +413,27 @@ export function DodBuilderClient() {
             />
             <StatCard
               variant="compact"
-              icon={ShieldCheck}
+              art={STAMPED_STORY}
               label="Meeting the DoD"
               value={
-                adherence.done > 0 && required.length > 0
-                  ? `${adherence.meeting} of ${adherence.done}`
-                  : "—"
+                adherence.done > 0 && required.length > 0 ? (
+                  // Beside the drawing a narrow tile would break "2 of 3" in two.
+                  <span className={adherence.done < 100 ? "whitespace-nowrap" : undefined}>
+                    {`${adherence.meeting} of ${adherence.done}`}
+                  </span>
+                ) : (
+                  "—"
+                )
               }
               hint={sprint ? `done stories in ${sprint.name}` : "done stories"}
             />
             <StatCard
               variant="compact"
+              art={
+                quotableAdherence(adherence) && adherence.missing.length === 0
+                  ? SEAL_STAMPED
+                  : SEAL_BLANK
+              }
               label="Adherence"
               value={quotableAdherence(adherence) ? `${adherence.pct}%` : "—"}
               hint={
@@ -427,7 +448,7 @@ export function DodBuilderClient() {
             />
             <StatCard
               variant="compact"
-              icon={BarChart3}
+              art={SPRINT_LEAVES}
               label="Sprints tracked"
               value={bySprint.length}
               hint="with done stories"
@@ -449,14 +470,25 @@ export function DodBuilderClient() {
             </div>
           )}
           {groups.length > 0 && (
-            <div className="mt-5 space-y-4">
+            <Clipboard>
               {groups.map((g) => (
-                <section key={g.cat} aria-label={DOD_CATEGORY_LABEL[g.cat]} className="space-y-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-sub">
+                <section
+                  key={g.cat}
+                  aria-label={DOD_CATEGORY_LABEL[g.cat]}
+                  // On paper the picture is left out, and its column with it.
+                  className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 pb-4 xl:grid-cols-[3rem_minmax(0,1fr)] xl:gap-x-5 print:block"
+                >
+                  <InkArt
+                    drawing={CATEGORY_ART[g.cat]}
+                    still
+                    rich
+                    className="h-10 w-10 xl:row-span-2 xl:h-12 xl:w-12"
+                  />
+                  <h3 className="self-center text-sm font-semibold text-text">
                     {DOD_CATEGORY_LABEL[g.cat]}{" "}
-                    <span className="font-data font-normal">{g.items.length}</span>
+                    <span className="font-data text-xs font-normal text-sub">{g.items.length}</span>
                   </h3>
-                  <ul className="space-y-2">
+                  <ul className="col-span-2 xl:col-span-1 xl:col-start-2">
                     {g.items.map((c) => (
                       <CriterionRow
                         key={c.id}
@@ -471,7 +503,7 @@ export function DodBuilderClient() {
                   </ul>
                 </section>
               ))}
-            </div>
+            </Clipboard>
           )}
           {!preview && !locked && hasCriteria && (
             <div className="mt-4 flex justify-end">
@@ -505,17 +537,44 @@ export function DodBuilderClient() {
             {adherence.done === 0 ? (
               <p className="text-sm text-sub">No story is done yet.</p>
             ) : adherence.missing.length === 0 ? (
-              <AmrBeside picture={AMR_ALL_DONE}>
-                <p className="text-sm text-success">Every done story meets the DoD.</p>
-              </AmrBeside>
+              <>
+                <AmrBeside picture={AMR_ALL_DONE}>
+                  <p className="text-sm text-success">Every done story meets the DoD.</p>
+                </AmrBeside>
+                <StampedStories count={adherence.meeting} />
+              </>
             ) : (
-              <ul className="divide-y divide-border" aria-label="Done stories missing the DoD">
+              <ul
+                className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] items-start gap-3"
+                aria-label="Done stories missing the DoD"
+              >
                 {adherence.missing.map((m) => (
-                  <li key={m.id} className="py-2 text-sm">
-                    <span className="font-medium text-text">{m.title}</span>
-                    <span className="text-sub"> still needs {m.open.join(", ")}</span>
+                  <li key={m.id} className="ink-box flex items-start gap-3 p-3 text-sm">
+                    <span className="min-w-0 flex-1 break-words">
+                      <span className="font-medium text-text">{m.title}</span>
+                      <span className="text-sub">
+                        {" "}
+                        still needs{" "}
+                        {m.open.map((label, i) => (
+                          <span key={label} className="mt-1 flex gap-2">
+                            <TickBox state="open" className="mt-0.5 h-4 w-4" />
+                            <span className="min-w-0">
+                              {label}
+                              {/* On the card each stands on a line of its own; read out, they are a list. */}
+                              {i < m.open.length - 1 && <span className="sr-only">, </span>}
+                            </span>
+                          </span>
+                        ))}
+                      </span>
+                    </span>
+                    <StampPlace />
                   </li>
                 ))}
+                {adherence.meeting > 0 && (
+                  <li className="self-center" aria-hidden="true">
+                    <StampedStories count={adherence.meeting} />
+                  </li>
+                )}
               </ul>
             )}
             <p className="mt-3 text-sm text-sub">

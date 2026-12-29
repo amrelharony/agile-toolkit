@@ -84,7 +84,11 @@ export function FoundOnField({
 }) {
   // No day yet in the first HTML: nothing to correct.
   return (
-    <Field label="Found on" error={(today && foundError(value, today)) || undefined}>
+    <Field
+      className="gap-1 pt-1 [&>label]:text-xs [&>label]:text-sub"
+      label="Found on"
+      error={(today && foundError(value, today)) || undefined}
+    >
       {(props) => (
         <Input
           {...props}

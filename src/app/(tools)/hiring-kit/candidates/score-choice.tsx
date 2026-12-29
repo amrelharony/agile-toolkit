@@ -4,6 +4,7 @@ import { useId } from "react";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import { NOT_ASKED, type ScoreChoice } from "@/lib/hiring/candidates/model";
 import { HIRING_SCORE_LABELS } from "@/lib/hiring/model";
+import { SCORE_ART } from "../hiring-art";
 
 const OPTIONS: ToggleOption<ScoreChoice>[] = [
   ...HIRING_SCORE_LABELS.map((s) => ({
@@ -11,8 +12,9 @@ const OPTIONS: ToggleOption<ScoreChoice>[] = [
     label: String(s.value),
     ariaLabel: `${s.value}, ${s.label}`,
     description: s.label,
+    art: SCORE_ART[String(s.value) as ScoreChoice],
   })),
-  { value: "na", label: NOT_ASKED },
+  { value: "na", label: NOT_ASKED, art: SCORE_ART.na },
 ];
 
 /**
@@ -46,6 +48,8 @@ export function ScoreChoicePicker({
         options={OPTIONS}
         value={value ?? null}
         onValueChange={onChange}
+        // Five in a row on a phone too.
+        className="flex max-w-md flex-nowrap [&>button]:min-w-0 [&>button]:flex-1 [&>button]:px-0.5"
         aria-describedby={[hintId, errorId].filter(Boolean).join(" ")}
       />
       <p id={hintId} className="text-xs text-sub">

@@ -60,7 +60,9 @@ import { ReleasePlannerClient } from "@/app/(tools)/release-planner/release-plan
 /** The stat card holding `label`: [label, value, hint]. */
 function card(label: string) {
   const content = screen.getByText(label).parentElement!.parentElement!;
-  const [, value, sub] = Array.from(content.children).map((el) => el.textContent ?? "");
+  // The tile's picture stands before its words.
+  const words = Array.from(content.children).filter((el) => !el.matches("svg"));
+  const [, value, sub] = words.map((el) => el.textContent ?? "");
   return { value, sub };
 }
 
@@ -86,7 +88,7 @@ describe("Release Planner stat cards", () => {
     const grid = screen.getByText("Commit (P85)").closest(".grid")!;
     expect(grid).toHaveClass("grid-cols-2");
     const shown = Array.from(grid.children).map(
-      (c) => c.querySelector(".line-clamp-2")?.textContent
+      (c) => c.querySelector(".line-clamp-3")?.textContent
     );
     expect(shown).toEqual(["Coin flip (P50)", "Commit (P85)", "Total scope", "Velocity"]);
   });

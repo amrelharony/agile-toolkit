@@ -1,12 +1,13 @@
 "use client";
 
 /**
- * Shape object view (rect / ellipse / diamond / triangle). Extracted verbatim
- * from object-renderer's shape case — renders the SVG primitive plus optional
- * centered inner text (static or InlineEditor while editing).
+ * Shape object view (rect / ellipse / diamond / triangle and the rectangle's
+ * variants): its outline gone over with a pen (lib/object-ink) in the person's
+ * own colour, width and dash, plus optional centered inner text (static or
+ * InlineEditor while editing).
  */
 
-import React from "react";
+import React, { useMemo } from "react";
 import type { WhiteboardShape } from "@/lib/stores/workspace-types";
 import { InlineEditor, LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
@@ -15,10 +16,11 @@ import {
   opacityOf,
   shapeFontSize,
   shapeKindOf,
-  shapePath,
   shapeTextInset,
 } from "@/lib/whiteboard/shape-kinds";
 import { SHAPE_STROKE_DEFAULT, SHAPE_TEXT_DEFAULT } from "@/lib/whiteboard/paper-ink";
+import { penDashes, shapeInk } from "../../lib/object-ink";
+import { SELECTED_RING } from "./drawn-parts";
 
 export function ShapeObject({
   object: o,
@@ -36,81 +38,23 @@ export function ShapeObject({
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const dblClick = () => onDoubleClick?.(o.id);
   const commitEdit = (text: string) => onCommitEdit?.(o.id, text);
-  const selectionStyle = selected
-    ? {
-        boxShadow:
-          "0 0 0 2px var(--accent), 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)",
-      }
-    : undefined;
 
   const fill = o.fill ?? "transparent";
   const stroke = o.stroke ?? SHAPE_STROKE_DEFAULT;
   const ink = o.contentColor || SHAPE_TEXT_DEFAULT;
   const strokeWidth = o.strokeWidth ?? 1.5;
-  const strokeDasharray = o.dashed ? "6 4" : undefined;
   const kind = shapeKindOf(o);
   // Where its words go: the whole box, but inside a star's or a bubble's outline.
   const inset = shapeTextInset(kind, o.w, o.h);
-  let shape: React.ReactNode = null;
-  if (isShapeVariant(kind)) {
-    shape = (
-      <path
-        d={shapePath(kind, strokeWidth / 2, strokeWidth / 2, o.w - strokeWidth, o.h - strokeWidth)}
-        fill={fill}
-        stroke={stroke}
-        strokeWidth={strokeWidth}
-        strokeDasharray={strokeDasharray}
-        strokeLinejoin="round"
-      />
-    );
-  } else if (o.type === "rect") {
-    shape = (
-      <rect
-        x={strokeWidth / 2}
-        y={strokeWidth / 2}
-        width={Math.max(0, o.w - strokeWidth)}
-        height={Math.max(0, o.h - strokeWidth)}
-        fill={fill}
-        stroke={stroke}
-        strokeWidth={strokeWidth}
-        strokeDasharray={strokeDasharray}
-        rx={4}
-      />
-    );
-  } else if (o.type === "ellipse") {
-    shape = (
-      <ellipse
-        cx={o.w / 2}
-        cy={o.h / 2}
-        rx={Math.max(0, o.w / 2 - strokeWidth / 2)}
-        ry={Math.max(0, o.h / 2 - strokeWidth / 2)}
-        fill={fill}
-        stroke={stroke}
-        strokeWidth={strokeWidth}
-        strokeDasharray={strokeDasharray}
-      />
-    );
-  } else if (o.type === "diamond") {
-    shape = (
-      <polygon
-        points={`${o.w / 2},0 ${o.w},${o.h / 2} ${o.w / 2},${o.h} 0,${o.h / 2}`}
-        fill={fill}
-        stroke={stroke}
-        strokeWidth={strokeWidth}
-        strokeDasharray={strokeDasharray}
-      />
-    );
-  } else {
-    shape = (
-      <polygon
-        points={`${o.w / 2},0 ${o.w},${o.h} 0,${o.h}`}
-        fill={fill}
-        stroke={stroke}
-        strokeWidth={strokeWidth}
-        strokeDasharray={strokeDasharray}
-      />
-    );
-  }
+  const drawn = useMemo(
+    () =>
+      shapeInk(
+        kind,
+        { x: 0, y: 0, w: o.w, h: o.h },
+        { width: strokeWidth, dashed: o.dashed, id: o.id }
+      ),
+    [kind, o.w, o.h, strokeWidth, o.dashed, o.id]
+  );
   return (
     // Pointer surface only: keyboard users select objects with Tab and
     // edit with Enter on the board (role="application"), which announces
@@ -132,12 +76,21 @@ export function ShapeObject({
         cursor: editing ? "text" : o.locked ? "default" : "move",
         // Full while its words are typed, so they can be read.
         opacity: (editing ? 1 : opacityOf(o)) * (o.locked ? 0.85 : 1),
-        ...selectionStyle,
+        boxShadow: selected ? SELECTED_RING : undefined,
         zIndex: o.z,
       }}
     >
-      <svg width={o.w} height={o.h} style={{ display: "block" }}>
-        {shape}
+      <svg width={o.w} height={o.h} style={{ display: "block", overflow: "visible" }}>
+        <path d={drawn.area} fill={fill} />
+        <path
+          d={drawn.line}
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeDasharray={o.dashed ? penDashes(strokeWidth) : undefined}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       </svg>
       {(() => {
         const fontSize = shapeFontSize(o.w, o.h);

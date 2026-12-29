@@ -4,6 +4,8 @@ import dynamic from "next/dynamic";
 import { useMemo, useRef, useState } from "react";
 import { AlertTriangle, Clock, TrendingUp, UserPlus } from "lucide-react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
+import { Ruler, type RulerMark } from "@/components/ink/ruler";
+import { Tally } from "@/components/ink/tally";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -59,6 +61,7 @@ import {
   withRosterNames,
   type MarkStat,
   type Milestone,
+  type MilestoneMark,
   type MilestoneTemplate,
   type Onboardee,
 } from "./model";
@@ -85,6 +88,35 @@ function plural(n: number, one: string, many: string): string {
 
 /** An average KPI's value: the mean once MIN_SAMPLE.average people reached it. */
 const avgValue = (s: MarkStat) => (s.avg !== null ? `${s.avg.toFixed(1)}d` : "—");
+/** An average with its place on the days to its target, which the template sets. */
+function AvgDays({
+  stat,
+  mark,
+  templates,
+}: {
+  stat: MarkStat;
+  mark: MilestoneMark;
+  templates: readonly MilestoneTemplate[];
+}) {
+  const target = templates.find((t) => t.marks === mark)?.targetDays;
+  const marks: RulerMark[] = [];
+  if (target) marks.push({ kind: "flag", at: target, color: "var(--success)" });
+  if (stat.avg !== null) marks.push({ kind: "now", at: stat.avg });
+  return (
+    <>
+      {avgValue(stat)}
+      {stat.avg !== null && (
+        <Ruler
+          max={Math.max(target ?? 0, stat.avg) * 1.15}
+          ticks={0}
+          marks={marks}
+          className="px-1"
+        />
+      )}
+    </>
+  );
+}
+
 /** How many it is from, and who is still waiting: they aren't in the mean. */
 const avgHint = (s: MarkStat) => {
   const from =
@@ -366,7 +398,14 @@ export function OnboardingTrackerClient() {
           variant="compact"
           icon={UserPlus}
           label="Active onboardees"
-          value={stats.active}
+          value={
+            <>
+              {stats.active}
+              {stats.active > 0 && (
+                <Tally shape="head" count={stats.active} limit={12} className="mt-1 flex" />
+              )}
+            </>
+          }
           hint={activeAside(stats) || undefined}
           valueClassName="text-accent"
         />
@@ -374,21 +413,35 @@ export function OnboardingTrackerClient() {
           variant="compact"
           icon={Clock}
           label="Avg time-to-first-PR"
-          value={avgValue(stats.firstPr)}
+          value={<AvgDays stat={stats.firstPr} mark="first-pr" templates={templates} />}
           hint={avgHint(stats.firstPr)}
         />
         <StatCard
           variant="compact"
           icon={TrendingUp}
           label="Avg time-to-productivity"
-          value={avgValue(stats.productive)}
+          value={<AvgDays stat={stats.productive} mark="productive" templates={templates} />}
           hint={avgHint(stats.productive)}
         />
         <StatCard
           variant="compact"
           icon={AlertTriangle}
           label="Overdue / due-soon milestones"
-          value={`${stats.overdue} / ${stats.dueSoon}`}
+          value={
+            <>
+              {`${stats.overdue} / ${stats.dueSoon}`}
+              {stats.overdue + stats.dueSoon > 0 && (
+                <span className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5" aria-hidden="true">
+                  {stats.overdue > 0 && (
+                    <Tally shape="sheet" count={stats.overdue} tone="danger" limit={10} />
+                  )}
+                  {stats.dueSoon > 0 && (
+                    <Tally shape="sheet" count={stats.dueSoon} tone="warning" limit={10} />
+                  )}
+                </span>
+              )}
+            </>
+          }
           hint="past its target day / in the last fifth of its time"
           tone={stats.overdue > 0 ? "danger" : "default"}
         />

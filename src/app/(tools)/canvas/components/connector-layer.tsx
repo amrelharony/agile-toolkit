@@ -2,12 +2,13 @@
 
 import { memo, useMemo, useRef } from "react";
 import type { WhiteboardObject, WhiteboardConnector } from "@/lib/stores/workspace-types";
-import { routeConnector, arrowheadPoints, type RoutedPath } from "@/lib/geometry/path-routing";
+import { routeConnector, type RoutedPath } from "@/lib/geometry/path-routing";
 import { anchorMidpoint } from "@/lib/geometry/anchors";
 import { aabbIntersect, rectCenter, type Rect } from "@/lib/geometry/bbox";
 import type { Side } from "../lib/next-shape";
 import { inkOnLight } from "@/lib/whiteboard/paper-ink";
 import { useBoardPaper } from "../hooks/use-board-paper";
+import { connectorInk, penDashes } from "../lib/object-ink";
 import { LineLabel } from "./line-label";
 import { THIN_HIT_WIDTH_CLASS, thinHitStyle } from "../lib/thin-stroke-hit";
 
@@ -53,7 +54,8 @@ interface ConnectorLayerProps {
  * tick. We cache the routed path keyed by the (fromRect, toRect, routing,
  * anchors) so unchanged connectors return the SAME RoutedPath object
  * across renders, and we viewport-cull connectors whose AABB doesn't
- * intersect the visible world rect.
+ * intersect the visible world rect. What the pen draws along the route
+ * (lib/object-ink) is kept with it.
  */
 function ConnectorLayerImpl({
   objects,
@@ -90,7 +92,9 @@ function ConnectorLayerImpl({
   // Why not useMemo per-connector? useMemo's dep list is fixed-length —
   // it can't memo across an unknown number of children. A ref-based
   // cache scoped to the layer is the cheapest stable-identity scheme.
-  const pathCacheRef = useRef<Map<string, { key: string; path: RoutedPath }>>(new Map());
+  const pathCacheRef = useRef<
+    Map<string, { key: string; path: RoutedPath; ink: ReturnType<typeof connectorInk> }>
+  >(new Map());
 
   // Prune cache entries for connectors that no longer exist. Without
   // this, deleted connectors leak slots in the cache (small but
@@ -168,17 +172,16 @@ function ConnectorLayerImpl({
         // Cache key — captures every input to routeConnector. A
         // version-bump of from/to (mid-drag move) changes (x, y) and
         // invalidates the cache for that connector; sibling unchanged
-        // connectors keep their cached path. The 11-field string costs
+        // connectors keep their cached path. The 13-field string costs
         // ~80 bytes per connector per render but trades for a typically
         // 200-byte path-d allocation and a 30-loop SVG-path-routing
         // function call.
-        const cacheKey = `${from.x}:${from.y}:${from.w}:${from.h}|${to.x}:${to.y}:${to.w}:${to.h}|${c.routing}|${c.fromAnchor ?? ""}|${c.toAnchor ?? ""}|${c.bend ?? 0}`;
-        const cached = pathCacheRef.current.get(c.id);
-        let path: RoutedPath;
-        if (cached && cached.key === cacheKey) {
-          path = cached.path;
-        } else {
-          path = routeConnector(
+        const selected = selectedSet.has(c.id);
+        const strokeWidth = selected ? c.strokeWidth + 1 : c.strokeWidth;
+        const cacheKey = `${from.x}:${from.y}:${from.w}:${from.h}|${to.x}:${to.y}:${to.w}:${to.h}|${c.routing}|${c.fromAnchor ?? ""}|${c.toAnchor ?? ""}|${c.bend ?? 0}|${strokeWidth}|${c.arrowStart ? 1 : 0}${c.arrowEnd ? 1 : 0}`;
+        let drawn = pathCacheRef.current.get(c.id);
+        if (drawn?.key !== cacheKey) {
+          const path = routeConnector(
             { x: from.x, y: from.y, w: from.w, h: from.h },
             { x: to.x, y: to.y, w: to.w, h: to.h },
             c.routing,
@@ -186,13 +189,17 @@ function ConnectorLayerImpl({
             c.toAnchor,
             c.bend
           );
-          pathCacheRef.current.set(c.id, { key: cacheKey, path });
+          const ink = connectorInk(path, {
+            width: strokeWidth,
+            headStart: !!c.arrowStart,
+            headEnd: !!c.arrowEnd,
+          });
+          drawn = { key: cacheKey, path, ink };
+          pathCacheRef.current.set(c.id, drawn);
         }
-
-        const selected = selectedSet.has(c.id);
-        const ink = paper === "light" ? inkOnLight(c.stroke) : c.stroke;
-        const stroke = selected ? "var(--accent)" : ink;
-        const strokeWidth = selected ? c.strokeWidth + 1 : c.strokeWidth;
+        const { path, ink } = drawn;
+        const own = paper === "light" ? inkOnLight(c.stroke) : c.stroke;
+        const stroke = selected ? "var(--accent)" : own;
         const interactive = !!onConnectorPointerDown;
         return (
           <g key={c.id}>
@@ -222,28 +229,27 @@ function ConnectorLayerImpl({
               />
             )}
             <path
-              d={path.d}
+              d={ink.shaft}
               fill="none"
               stroke={stroke}
               strokeWidth={strokeWidth}
-              strokeDasharray={c.dashed ? "6 4" : undefined}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeDasharray={c.dashed ? penDashes(strokeWidth) : undefined}
             />
-            {c.arrowEnd && (
+            {ink.heads.map((points, i) => (
               <polygon
-                points={arrowheadPoints(path.end, path.endTangent, Math.max(8, strokeWidth * 3))}
+                key={i}
+                points={points}
                 fill={stroke}
+                stroke={stroke}
+                strokeWidth={1}
+                strokeLinejoin="round"
               />
-            )}
-            {c.arrowStart && (
-              <polygon
-                points={arrowheadPoints(
-                  path.start,
-                  path.startTangent,
-                  Math.max(8, strokeWidth * 3)
-                )}
-                fill={stroke}
-              />
-            )}
+            ))}
+            {ink.dots.map((p, i) => (
+              <circle key={i} cx={p.x} cy={p.y} r={ink.dot} fill={stroke} />
+            ))}
             <LineLabel
               id={c.id}
               name="Connector"

@@ -92,6 +92,20 @@ export function applyStoredTheme(): void {
   applyTheme(resolveTheme(readPreference(), systemTheme()));
 }
 
+/**
+ * A printed page is drawn in the light colours whatever the screen shows: the
+ * other themes' pale words and lines are lost on white paper (globals.css, ON PAPER).
+ */
+export function printInLight(): () => void {
+  const light = () => applyTheme("light");
+  window.addEventListener("beforeprint", light);
+  window.addEventListener("afterprint", applyStoredTheme);
+  return () => {
+    window.removeEventListener("beforeprint", light);
+    window.removeEventListener("afterprint", applyStoredTheme);
+  };
+}
+
 export function getThemePreference(): ThemePreference {
   if (typeof window === "undefined") return DEFAULT_PREFERENCE;
   return readPreference();

@@ -12,7 +12,15 @@
  *     leaves it empty
  */
 
-import { useCallback, useEffect, useRef, useState, type ClipboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "@/components/motion/transition-link";
 import {
@@ -36,9 +44,14 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { IconButton } from "@/components/ui/icon-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { InkHighlight } from "@/components/ink/ink-highlight";
+import { InkMoment } from "@/components/ink/ink-moment";
+import { Meter } from "@/components/ink/meter";
+import { SpanLine, VoteLine } from "@/components/stories/vote-line";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { emit as sonify } from "@/lib/sonification/emit";
+import { nib } from "@/lib/ink/draft";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
 import { PASTE_LINE_CAP, leftOutMessage, splitPastedLines } from "@/lib/utils/paste-lines";
@@ -65,7 +78,7 @@ import { AddStoryForm } from "./add-story-form";
 import { CardReferencePanel } from "./card-reference";
 import type { CardReferenceLookup } from "./use-card-references";
 import { SimilarStories, type SimilarSource } from "@/components/stories/similar-stories";
-import { PlayingCard, VotingDeck } from "./voting-deck";
+import { EmptyCardPlace, MiniCardBack, PlayingCard, VotingDeck } from "./voting-deck";
 import {
   addPlayers,
   allVotesIn,
@@ -182,24 +195,6 @@ function getInitials(name: string): string {
     .toUpperCase();
 }
 
-// Theme tokens, so an avatar reads in the light and high-contrast themes
-// too (the fixed hex set was tuned for the dark one only).
-const AVATAR_TONES = [
-  "border-accent/40 bg-accent/20 text-accent",
-  "border-accent-3/40 bg-accent-3/20 text-accent-3",
-  "border-success/40 bg-success/20 text-success",
-  "border-warning/40 bg-warning/20 text-warning",
-  "border-danger/40 bg-danger/20 text-danger",
-  "border-info/40 bg-info/20 text-info",
-  "border-accent-amber/40 bg-accent-amber/20 text-accent-amber",
-  "border-accent-magenta/40 bg-accent-magenta/20 text-accent-magenta",
-];
-function avatarTone(name: string): string {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + hash * 31;
-  return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length];
-}
-
 /** Average, median and mode of the numeric votes; how far apart they are
  *  is counted in cards (./consensus), which works for every deck. */
 function calcStats(votes: string[]): {
@@ -222,11 +217,54 @@ function calcStats(votes: string[]): {
   return { average, median, mode: top.length === 1 ? top[0] : null };
 }
 
-const CONSENSUS_TONES: Record<ConsensusLevel, { box: string; dot: string; text: string }> = {
-  agree: { box: "border-success/30 bg-success/10", dot: "bg-success", text: "text-success" },
-  close: { box: "border-warning/30 bg-warning/10", dot: "bg-warning", text: "text-warning" },
-  spread: { box: "border-danger/30 bg-danger/10", dot: "bg-danger", text: "text-danger" },
+const CONSENSUS_TONES: Record<ConsensusLevel, { box: string; text: string }> = {
+  agree: { box: "border-success/30 bg-success/10", text: "text-success" },
+  close: { box: "border-warning/30 bg-warning/10", text: "text-warning" },
+  spread: { box: "border-danger/30 bg-danger/10", text: "text-danger" },
 };
+
+/** The cloth the votes lie on: a pale coat of the tool's own colour. */
+const CLOTH = {
+  "--note": "color-mix(in srgb, var(--tool-pigment, var(--pigment-accent2)) 55%, var(--card))",
+} as CSSProperties;
+
+/** One figure of the round, on its own bit of paper. */
+function RoundFigure({
+  label,
+  turn,
+  children,
+}: {
+  label: string;
+  turn: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="taped flex min-w-0 flex-col items-center gap-1 rounded-lg border border-border bg-card px-3 pb-2.5 pt-3"
+      style={{ "--turn": turn } as CSSProperties}
+    >
+      <span className="text-xs text-sub">{label}</span>
+      <span className="max-w-full font-data text-xl font-bold text-text">{children}</span>
+    </div>
+  );
+}
+
+const RULE = nib("M2 3Q60 1.4 140 2.8T298 2.4", 1.6, 5);
+
+/** The line under a story card's title, as on an index card. */
+function CardRule() {
+  return (
+    <svg
+      viewBox="0 0 300 5"
+      preserveAspectRatio="none"
+      className="h-1.5 w-full px-1"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path className="ink-fill-accent" d={RULE} />
+    </svg>
+  );
+}
 
 /**
  * The verdict under the consensus label. When the table agrees, the card
@@ -253,19 +291,6 @@ function ConsensusVerdict({ consensus, agreed }: { consensus: Consensus; agreed:
       )}
       {after}
     </span>
-  );
-}
-
-function Avatar({ name, size = 36 }: { name: string; size?: number }) {
-  return (
-    <div
-      style={{ width: size, height: size }}
-      className={`rounded-full border-2 flex items-center justify-center shrink-0 ${avatarTone(name)}`}
-    >
-      <span style={{ fontSize: size * 0.36 }} className="font-bold leading-none">
-        {getInitials(name)}
-      </span>
-    </div>
   );
 }
 
@@ -337,15 +362,22 @@ export function SessionScreen({
   // Accepting an estimate takes the Accept block away with the round; focus
   // goes to the story the session moved on to rather than the page.
   const storyHeadingRef = useRef<HTMLHeadingElement>(null);
-  // The story queue scrolls: the story being estimated is kept in view in it.
+  // The story queue scrolls: the story being estimated is kept in view in it, with a
+  // whole story at the top and never the lower half of one.
   const queueRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const box = queueRef.current;
     const current = box?.querySelector<HTMLElement>('[aria-current="true"]');
     if (!box || !current) return;
-    const top = current.offsetTop - box.offsetTop;
-    if (top < box.scrollTop || top + current.offsetHeight > box.scrollTop + box.clientHeight)
-      box.scrollTop = Math.max(0, top - 8);
+    const topOf = (row: HTMLElement) => row.offsetTop - box.offsetTop;
+    const row = Array.from(box.children).find((el) => el.contains(current)) as HTMLElement;
+    const top = topOf(row);
+    const end = top + row.offsetHeight;
+    if (top >= box.scrollTop && end <= box.scrollTop + box.clientHeight) return;
+    const first = Array.from(box.children).find(
+      (el) => topOf(el as HTMLElement) + box.clientHeight >= end
+    ) as HTMLElement | undefined;
+    box.scrollTop = Math.min(top, first ? topOf(first) : top);
   }, [session.currentStoryIdx, session.stories.length]);
   const focusStoryNext = useRef(false);
   useEffect(() => {
@@ -762,525 +794,545 @@ export function SessionScreen({
       {/* minmax(0,…) on the phone column too: an implicit auto track grows to
           the widest nowrap text (a long participant name), pushing every
           session card past the screen edge instead of letting it truncate.
-          From xl the side column is 320px: names and stories read in it. */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_260px] xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex flex-col gap-5">
-          {currentStory ? (
-            <Card className="border-border bg-surface">
-              <CardContent className="pt-5 pb-5">
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="min-touch-coarse h-7 w-7 shrink-0 text-sub hover:text-text"
-                        onClick={prevStory}
-                        disabled={!isHost || session.currentStoryIdx === 0}
-                        aria-label="Previous story"
-                      >
-                        <ChevronLeft className="h-4 w-4" />
-                      </Button>
-                      <span className="text-xs text-sub shrink-0 font-data">
-                        {session.currentStoryIdx + 1}/{session.stories.length}
-                      </span>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="min-touch-coarse h-7 w-7 shrink-0 text-sub hover:text-text"
-                        onClick={nextStory}
-                        disabled={!isHost || session.currentStoryIdx >= session.stories.length - 1}
-                        aria-label="Next story"
-                      >
-                        <ChevronRight className="h-4 w-4" />
-                      </Button>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {!session.revealed ? (
+          Side by side by the page's own width, not the window's: names and stories
+          read in 320px, and the vote keeps the wider part. */}
+      <div className="@container">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @[52rem]:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="flex flex-col gap-5">
+            {currentStory ? (
+              <Card className="taped border-border bg-surface">
+                <CardContent className="pt-5 pb-5">
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         <Button
-                          size="sm"
-                          onClick={revealVotes}
-                          disabled={!isHost || votedCount === 0}
-                          className="font-semibold h-8 px-4 text-xs"
+                          variant="ghost"
+                          size="icon"
+                          className="min-touch-coarse h-7 w-7 shrink-0 text-sub hover:text-text"
+                          onClick={prevStory}
+                          disabled={!isHost || session.currentStoryIdx === 0}
+                          aria-label="Previous story"
                         >
-                          <Eye className="h-3.5 w-3.5 mr-1.5" />
-                          Reveal ({votedCount}/{session.participants.length})
+                          <ChevronLeft className="h-4 w-4" />
                         </Button>
-                      ) : (
+                        <span className="text-xs text-sub shrink-0 font-data">
+                          {session.currentStoryIdx + 1}/{session.stories.length}
+                        </span>
                         <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={resetVotes}
-                          disabled={!isHost}
-                          className="border-border text-sub hover:text-text h-8 px-4 text-xs"
+                          variant="ghost"
+                          size="icon"
+                          className="min-touch-coarse h-7 w-7 shrink-0 text-sub hover:text-text"
+                          onClick={nextStory}
+                          disabled={
+                            !isHost || session.currentStoryIdx >= session.stories.length - 1
+                          }
+                          aria-label="Next story"
                         >
-                          <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
-                          Vote Again
+                          <ChevronRight className="h-4 w-4" />
                         </Button>
-                      )}
-                    </div>
-                  </div>
-
-                  <h2
-                    ref={storyHeadingRef}
-                    tabIndex={-1}
-                    className="text-xl sm:text-2xl font-display font-bold text-text text-glow-cyan px-1 break-words outline-none"
-                  >
-                    {currentStory.title}
-                  </h2>
-
-                  {currentStory.description && (
-                    <div className="text-sub text-sm mt-0.5 mb-1.5 px-1 whitespace-pre-wrap break-words">
-                      {currentStory.description}
-                    </div>
-                  )}
-
-                  {currentStory.finalEstimate && (
-                    <div className="flex items-center gap-2 text-sm text-accent-green">
-                      <Check className="h-4 w-4 shrink-0" />
-                      Final estimate:{" "}
-                      <span className="min-w-0 font-data font-bold">
-                        {currentStory.finalEstimate}
-                      </span>
-                    </div>
-                  )}
-
-                  {currentStory.rounds && currentStory.rounds.length > 0 && (
-                    <ol aria-label="Voting rounds" className="flex flex-col gap-0.5 px-1 text-xs">
-                      {currentStory.rounds.map((round, i) => (
-                        <li key={i} className="text-sub">
-                          Round {i + 1}:{" "}
-                          <span className="font-data text-text">{round.join(" · ")}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ) : (
-            <EmptyState
-              picture={isHost ? AMR_CARD_FAN : AMR_WAITING_FOR_HOST}
-              icon={ListPlus}
-              padding="md"
-              className="border-border"
-            >
-              {isHost
-                ? "Add a story to begin estimating: type it in the queue, or paste a list."
-                : "Waiting for the host to add a story."}
-            </EmptyState>
-          )}
-
-          {session.stories.length > 0 && (
-            <SectionCard
-              title="Votes"
-              icon={Users}
-              iconClassName="text-sub"
-              titleSize="sm"
-              titleSuffix={
-                session.revealed
-                  ? undefined
-                  : allIn
-                    ? "— all votes in, face down until revealed"
-                    : "— face down until revealed"
-              }
-              className="border-border bg-surface"
-              contentClassName="pb-5"
-            >
-              <div className="flex flex-wrap gap-4">
-                {session.participants.map((p) => (
-                  <div key={p.id} className="flex flex-col items-center gap-2">
-                    <PlayingCard
-                      // A face-down card never carries its value.
-                      value={session.revealed ? (p.vote ?? "") : ""}
-                      faceDown={!session.revealed || p.vote === null}
-                      small
-                    />
-                    <div className="flex items-center gap-1.5">
-                      <Avatar name={p.name} size={20} />
-                      <span dir="auto" className="text-xs text-sub max-w-[80px] truncate">
-                        {p.name}
-                      </span>
-                      {p.vote !== null && !session.revealed && !facilitating && (
-                        <Check className="h-3 w-3 text-accent-green" />
-                      )}
-                    </div>
-                    {facilitating && !session.revealed && (
-                      <>
-                        {/* A fixed-height row, so the Vote buttons line up. */}
-                        <div className="flex h-4 items-center">
-                          {p.vote !== null && <VotedMark />}
-                        </div>
-                        {p.id !== session.hostId && (
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {!session.revealed ? (
                           <Button
-                            ref={(el) => {
-                              if (el) voteForRefs.current.set(p.id, el);
-                              else voteForRefs.current.delete(p.id);
-                            }}
-                            type="button"
-                            variant="outline"
                             size="sm"
-                            onClick={() => openDeckFor(p.id)}
-                            aria-label={`Vote for ${p.name}`}
-                            className="h-7 px-2.5 text-xs"
+                            onClick={revealVotes}
+                            disabled={!isHost || votedCount === 0}
+                            className="font-semibold h-8 px-4 text-xs"
                           >
-                            Vote
+                            <Eye className="h-3.5 w-3.5 mr-1.5" />
+                            Reveal ({votedCount}/{session.participants.length})
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={resetVotes}
+                            disabled={!isHost}
+                            className="border-border text-sub hover:text-text h-8 px-4 text-xs"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+                            Vote Again
                           </Button>
                         )}
-                      </>
-                    )}
-                  </div>
-                ))}
-              </div>
+                      </div>
+                    </div>
 
-              <AnimatePresence>
-                {session.revealed && votes.length > 0 && stats && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0 }}
-                    className="mt-6 flex flex-col gap-4"
-                  >
-                    {consensus && (
-                      <div
-                        className={`flex items-start gap-3 rounded-lg border px-4 py-3 ${
-                          tone ? CONSENSUS_TONES[tone].box : "border-border bg-surface-deep"
-                        }`}
-                      >
-                        {tone === "spread" ? (
-                          <AmrStill picture={AMR_FAR_APART} size="sm" decorative />
-                        ) : (
-                          <span
-                            aria-hidden="true"
-                            className={`mt-1.5 h-3 w-3 rounded-full shrink-0 ${
-                              tone ? CONSENSUS_TONES[tone].dot : "bg-sub"
-                            }`}
-                          />
-                        )}
-                        <div className="flex min-w-0 flex-col gap-0.5">
-                          {consensusTag && (
-                            <span
-                              className={`text-sm font-medium ${tone ? CONSENSUS_TONES[tone].text : "text-text"}`}
-                            >
-                              {consensusTag.label}
-                            </span>
-                          )}
-                          <ConsensusVerdict consensus={consensus} agreed={tone === "agree"} />
-                        </div>
+                    <h2
+                      ref={storyHeadingRef}
+                      tabIndex={-1}
+                      className="text-xl sm:text-2xl font-display font-bold text-text px-1 break-words outline-none"
+                    >
+                      {currentStory.title}
+                    </h2>
+                    <CardRule />
+
+                    {currentStory.description && (
+                      <div className="text-sub text-sm mt-0.5 mb-1.5 px-1 whitespace-pre-wrap break-words">
+                        {currentStory.description}
                       </div>
                     )}
 
-                    <div className="flex flex-wrap gap-4">
-                      {stats.average !== null && (
-                        <div className="flex flex-col items-center gap-1">
-                          <span className="text-xs text-sub">Average</span>
-                          <span className="font-data text-xl font-bold text-text">
-                            {stats.average % 1 === 0 ? stats.average : stats.average.toFixed(1)}
-                          </span>
-                        </div>
-                      )}
-                      {stats.median !== null && (
-                        <div className="flex flex-col items-center gap-1">
-                          <span className="text-xs text-sub">Median</span>
-                          <span className="font-data text-xl font-bold text-text">
-                            {stats.median}
-                          </span>
-                        </div>
-                      )}
-                      {stats.mode !== null && (
-                        <div className="flex min-w-0 flex-col items-center gap-1">
-                          <span className="text-xs text-sub">Mode</span>
-                          <span className="max-w-full font-data text-xl font-bold text-text">
-                            {stats.mode}
-                          </span>
-                        </div>
-                      )}
-                      {consensus?.apart !== null && consensus?.apart !== undefined && (
-                        <div className="flex flex-col items-center gap-1">
-                          <span className="text-xs text-sub">Cards apart</span>
-                          <span className="font-data text-xl font-bold text-text">
-                            {consensus.apart}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* An estimated story keeps its estimate (saveEstimate
-                        skips it), so it gets no Accept that would do nothing. */}
-                    {isHost && estimatedAt !== null && (
-                      <p className="text-sm text-sub">
-                        Already estimated at{" "}
-                        <span className="font-data font-bold text-text">{estimatedAt}</span>: this
-                        round is for comparison only.
-                      </p>
+                    {currentStory.finalEstimate && (
+                      <div className="flex flex-wrap items-center gap-2 px-1 text-sm text-accent-green">
+                        Final estimate:{" "}
+                        <span className="ink-stamp min-w-0 max-w-[calc(100%-0.5rem)] shrink text-base [overflow-wrap:anywhere]">
+                          {currentStory.finalEstimate}
+                        </span>
+                      </div>
                     )}
-                    {isHost && estimatedAt === null && (
-                      <AcceptEstimate
-                        key={acceptKey}
-                        deck={session.scale}
-                        suggested={consensus?.suggested ?? null}
-                        onAccept={saveEstimate}
-                        votes={castVotes(session.participants)}
-                        onThreePointUsed={(card, expected) =>
-                          log(PLANNING_POKER_ACTIONS.THREE_POINT_USED, {
-                            card,
-                            expected: Math.round(expected * 10) / 10,
-                          })
-                        }
-                      >
-                        {(pick) => (
-                          <>
-                            {references && (
-                              <CardReferencePanel
-                                card={pick}
-                                reference={pick === null ? null : references(pick)}
-                                prompt="Pick a card to see what it means in your Estimation Guide."
-                              />
-                            )}
-                            {similar && currentStory && (
-                              <SimilarStories
-                                target={{
-                                  title: currentStory.title,
-                                  notes: currentStory.description,
-                                }}
-                                source={similar}
-                              />
-                            )}
-                          </>
-                        )}
-                      </AcceptEstimate>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </SectionCard>
-          )}
 
-          {deckFor ? (
-            <PlayerDeck
-              key={deckFor.id}
-              player={deckFor}
-              scale={session.scale}
-              passing={passingNow}
-              onPick={(value) => recordVoteFor(deckFor, value)}
-              onSkip={() => skipVoter(deckFor)}
-              onClose={closeDecks}
-            />
-          ) : passingNow ? (
-            <PassScreen
-              last={
-                passing.lastId === null ? null : { name: passing.lastName, voted: passing.voted }
-              }
-              next={passNext}
-              onNext={startPassing}
-              onDone={closeDecks}
-            />
-          ) : (
-            currentStory &&
-            !session.revealed &&
-            localParticipant && (
+                    {currentStory.rounds && currentStory.rounds.length > 0 && (
+                      <ol aria-label="Voting rounds" className="flex flex-col gap-0.5 px-1 text-xs">
+                        {currentStory.rounds.map((round, i) => (
+                          <li key={i} className="flex items-start gap-2 text-sub">
+                            <SpanLine deck={session.scale} votes={round} className="mt-0.5" />
+                            <span className="min-w-0">
+                              Round {i + 1}:{" "}
+                              <span className="font-data text-text">{round.join(" · ")}</span>
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ) : (
+              <EmptyState
+                picture={isHost ? AMR_CARD_FAN : AMR_WAITING_FOR_HOST}
+                icon={ListPlus}
+                padding="md"
+                className="border-border"
+              >
+                {isHost
+                  ? "Add a story to begin estimating: type it in the queue, or paste a list."
+                  : "Waiting for the host to add a story."}
+              </EmptyState>
+            )}
+
+            {session.stories.length > 0 && (
               <SectionCard
-                title="Your vote"
+                title="Votes"
+                icon={Users}
+                iconClassName="text-sub"
                 titleSize="sm"
-                actions={
-                  hasPlayers && votedCount < session.participants.length ? (
-                    <Button
-                      type="button"
-                      variant="toolkit"
-                      size="sm"
-                      onClick={startPassing}
-                      title="Hand the screen round: each person who hasn't voted picks a card in turn"
-                      className="h-8 text-xs"
-                    >
-                      Next voter
-                    </Button>
-                  ) : undefined
+                titleSuffix={
+                  session.revealed
+                    ? undefined
+                    : allIn
+                      ? "— all votes in, face down until revealed"
+                      : "— face down until revealed"
                 }
                 className="border-border bg-surface"
-                contentClassName="pb-6"
+                contentClassName="pb-5"
               >
-                <VotingDeck
-                  label="Your vote"
-                  scale={session.scale}
-                  selected={myVote}
-                  onPick={castVote}
-                />
-                {myVote !== null && (
-                  <p className="text-center text-sm text-accent mt-2">
-                    You voted <span className="font-data font-bold">{myVote}</span>
-                  </p>
-                )}
-                {references && (
-                  <CardReferencePanel
-                    card={myVote}
-                    reference={myVote === null ? null : references(myVote)}
-                    prompt="Pick a card to compare it with your Estimation Guide's reference stories."
-                  />
-                )}
-              </SectionCard>
-            )
-          )}
-        </div>
-
-        <div className="flex flex-col gap-5">
-          <SectionCard
-            title="Story Queue"
-            icon={Clock}
-            iconClassName="text-sub"
-            titleSize="sm"
-            className="border-border bg-surface"
-            contentClassName="flex flex-col gap-3"
-          >
-            {isHost && (
-              <AddStoryForm
-                storyCount={session.stories.length}
-                onAdd={addStory}
-                onPaste={pasteStories}
-                footer={
-                  onAddQueued &&
-                  queuedCount > 0 && (
-                    <Button
-                      type="button"
-                      variant="toolkit"
-                      size="sm"
-                      onClick={onAddQueued}
-                      className="gap-1.5 text-xs"
-                    >
-                      <ListPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                      Add queued stories ({queuedCount})
-                    </Button>
-                  )
-                }
-              />
-            )}
-
-            {session.stories.length === 0 ? (
-              <p className="text-xs text-sub text-center py-2">
-                {isHost ? "No stories yet. Add one above." : "Host hasn't added any stories yet."}
-              </p>
-            ) : (
-              <div ref={queueRef} className="flex flex-col gap-1 max-h-96 overflow-y-auto pr-1">
-                {session.stories.map((story, idx) => (
-                  <StoryQueueItem
-                    key={story.id}
-                    story={story}
-                    current={idx === session.currentStoryIdx}
-                    isHost={isHost}
-                    onSelect={() => goToStory(idx)}
-                    onEdit={(next) => editStoryText(story.id, next)}
-                    onDelete={() => deleteStory(story.id)}
-                  />
-                ))}
-              </div>
-            )}
-
-            {/* Hidden while nothing here can go to the backlog: the example's
-                stories, and the queue's (their estimate goes to their source). */}
-            {isHost && backlog && (backlog.toSave > 0 || backlog.saved > 0) && (
-              <div className="flex flex-col gap-2 border-t border-border pt-3">
-                {/* aria-disabled, not disabled: the button keeps focus after
-                    the save that empties it (onSave does nothing then). */}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={backlog.onSave}
-                  aria-disabled={backlog.toSave === 0}
-                  className="justify-start gap-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                <div
+                  className="ink-note flex flex-wrap justify-center gap-x-3 gap-y-5 rounded-[1.4rem_1.1rem_1.5rem_1.2rem/1.2rem_1.5rem_1.1rem_1.4rem] px-4 py-5 outline-dashed outline-1 -outline-offset-[7px] outline-text/25"
+                  style={CLOTH}
                 >
-                  <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                  {backlog.toSave > 0
-                    ? `Save to backlog (${backlog.toSave})`
-                    : "All saved to the backlog"}
-                </Button>
-                {backlog.saved > 0 ? (
-                  <Link
-                    href="/sprint-planning"
-                    className="inline-flex items-center gap-1 text-xs text-accent underline-offset-4 hover:underline"
-                  >
-                    {backlog.saved} in the backlog: plan the sprint
-                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                  </Link>
-                ) : (
-                  <p className="text-xs text-sub">
-                    {sizesArePoints
-                      ? "Stories you typed here become backlog stories, with their points."
-                      : "Stories you typed here become backlog stories. Sizes on this deck aren't story points, so they go in without points."}
-                  </p>
-                )}
-              </div>
-            )}
-          </SectionCard>
+                  {session.participants.map((p) => (
+                    <div key={p.id} className="flex min-w-[6.5rem] flex-col items-center gap-2">
+                      {p.vote === null ? (
+                        <EmptyCardPlace />
+                      ) : (
+                        <PlayingCard
+                          // A face-down card never carries its value.
+                          value={session.revealed ? p.vote : ""}
+                          faceDown={!session.revealed}
+                          small
+                        />
+                      )}
+                      <div className="flex items-center gap-1.5">
+                        <PersonBadge
+                          name={p.name}
+                          initials={getInitials(p.name)}
+                          className="h-7 w-7 text-xs"
+                        />
+                        <span dir="auto" className="text-xs text-text max-w-[80px] truncate">
+                          {p.name}
+                        </span>
+                        {p.vote !== null && !session.revealed && !facilitating && (
+                          <Check className="h-3 w-3 text-accent-green" />
+                        )}
+                      </div>
+                      {facilitating && !session.revealed && (
+                        <>
+                          {/* A fixed-height row, so the Vote buttons line up. */}
+                          <div className="flex h-4 items-center">
+                            {p.vote !== null && <VotedMark />}
+                          </div>
+                          {p.id !== session.hostId && (
+                            <Button
+                              ref={(el) => {
+                                if (el) voteForRefs.current.set(p.id, el);
+                                else voteForRefs.current.delete(p.id);
+                              }}
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openDeckFor(p.id)}
+                              aria-label={`Vote for ${p.name}`}
+                              className="h-7 px-2.5 text-xs"
+                            >
+                              Vote
+                            </Button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
 
-          <SectionCard
-            title="Participants"
-            icon={Users}
-            iconClassName="text-sub"
-            titleSize="sm"
-            actions={
-              <span className="font-data text-xs text-sub">
-                {votedCount}/{session.participants.length} voted
-              </span>
-            }
-            className="border-border bg-surface"
-            contentClassName="flex flex-col gap-2 pb-4"
-          >
-            {session.participants.map((p) => (
-              <div key={p.id} className="flex items-center gap-3 rounded-lg px-2 py-1.5">
-                <Avatar name={p.name} size={28} />
-                {/* The name is cut, never its (host) or (you): they sit outside the cut. */}
-                <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-sm text-text">
-                  <span dir="auto" className="truncate">
-                    {p.name}
-                  </span>
-                  {p.id === session.hostId && (
-                    <span className="shrink-0 text-xs text-sub">(host)</span>
+                <AnimatePresence>
+                  {session.revealed && votes.length > 0 && stats && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0 }}
+                      className="mt-6 flex flex-col gap-4"
+                    >
+                      {consensus && (
+                        <div
+                          className={`flex items-start gap-3 rounded-lg border px-4 py-3 ${
+                            tone ? CONSENSUS_TONES[tone].box : "border-border bg-surface-deep"
+                          }`}
+                        >
+                          {tone === "spread" && (
+                            <AmrStill picture={AMR_FAR_APART} size="sm" decorative />
+                          )}
+                          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            {consensusTag && (
+                              <span
+                                className={`text-sm font-medium ${tone ? CONSENSUS_TONES[tone].text : "text-text"}`}
+                              >
+                                {consensusTag.label}
+                              </span>
+                            )}
+                            <ConsensusVerdict consensus={consensus} agreed={tone === "agree"} />
+                            <VoteLine
+                              deck={session.scale}
+                              votes={votes}
+                              spread={tone === "spread"}
+                              className="mt-3"
+                            />
+                          </div>
+                          {tone === "agree" && (
+                            <InkMoment mark="star" className="h-8 w-8" delay={900} />
+                          )}
+                        </div>
+                      )}
+
+                      {/* All on one row, or two by two: none alone on a row of its own. */}
+                      <div className="@container">
+                        <div className="grid grid-cols-2 gap-3 pt-1 @[26rem]:auto-cols-fr @[26rem]:grid-flow-col @[26rem]:grid-cols-none [&>:last-child:nth-child(odd)]:col-span-2 @[26rem]:[&>:last-child:nth-child(odd)]:col-span-1">
+                          {stats.average !== null && (
+                            <RoundFigure label="Average" turn="-3deg">
+                              {stats.average % 1 === 0 ? stats.average : stats.average.toFixed(1)}
+                            </RoundFigure>
+                          )}
+                          {stats.median !== null && (
+                            <RoundFigure label="Median" turn="2deg">
+                              {stats.median}
+                            </RoundFigure>
+                          )}
+                          {stats.mode !== null && (
+                            <RoundFigure label="Mode" turn="-1.5deg">
+                              {stats.mode}
+                            </RoundFigure>
+                          )}
+                          {consensus?.apart !== null && consensus?.apart !== undefined && (
+                            <RoundFigure label="Cards apart" turn="3deg">
+                              {consensus.apart}
+                            </RoundFigure>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* An estimated story keeps its estimate (saveEstimate
+                        skips it), so it gets no Accept that would do nothing. */}
+                      {isHost && estimatedAt !== null && (
+                        <p className="text-sm text-sub">
+                          Already estimated at{" "}
+                          <span className="font-data font-bold text-text">{estimatedAt}</span>: this
+                          round is for comparison only.
+                        </p>
+                      )}
+                      {isHost && estimatedAt === null && (
+                        <AcceptEstimate
+                          key={acceptKey}
+                          deck={session.scale}
+                          suggested={consensus?.suggested ?? null}
+                          onAccept={saveEstimate}
+                          votes={castVotes(session.participants)}
+                          onThreePointUsed={(card, expected) =>
+                            log(PLANNING_POKER_ACTIONS.THREE_POINT_USED, {
+                              card,
+                              expected: Math.round(expected * 10) / 10,
+                            })
+                          }
+                        >
+                          {(pick) => (
+                            <>
+                              {references && (
+                                <CardReferencePanel
+                                  card={pick}
+                                  reference={pick === null ? null : references(pick)}
+                                  prompt="Pick a card to see what it means in your Estimation Guide."
+                                />
+                              )}
+                              {similar && currentStory && (
+                                <SimilarStories
+                                  target={{
+                                    title: currentStory.title,
+                                    notes: currentStory.description,
+                                  }}
+                                  source={similar}
+                                />
+                              )}
+                            </>
+                          )}
+                        </AcceptEstimate>
+                      )}
+                    </motion.div>
                   )}
-                  {p.id === localParticipantId && p.id !== session.hostId && (
-                    <span className="shrink-0 text-xs text-sub">(you)</span>
-                  )}
-                </span>
-                {p.vote !== null ? (
-                  session.revealed ? (
-                    <span className="max-w-[50%] text-right font-data text-sm font-bold text-accent">
-                      {p.vote}
-                    </span>
-                  ) : (
-                    <Check className="h-4 w-4 text-accent-green shrink-0" />
-                  )
-                ) : (
-                  <span className="h-4 w-4 rounded-full border-2 border-border shrink-0" />
-                )}
-                {facilitating && p.id !== session.hostId && (
-                  <IconButton
-                    label={`Remove ${p.name}`}
-                    icon={<X aria-hidden="true" />}
-                    tooltip={false}
-                    variant="danger-ghost"
-                    onClick={() => removeTeamPlayer(p)}
-                    className={`-my-1 h-7 w-7 shrink-0 ${ICON_TOUCH_TARGET}`}
+                </AnimatePresence>
+              </SectionCard>
+            )}
+
+            {deckFor ? (
+              <PlayerDeck
+                key={deckFor.id}
+                player={deckFor}
+                scale={session.scale}
+                passing={passingNow}
+                onPick={(value) => recordVoteFor(deckFor, value)}
+                onSkip={() => skipVoter(deckFor)}
+                onClose={closeDecks}
+              />
+            ) : passingNow ? (
+              <PassScreen
+                last={
+                  passing.lastId === null ? null : { name: passing.lastName, voted: passing.voted }
+                }
+                next={passNext}
+                onNext={startPassing}
+                onDone={closeDecks}
+              />
+            ) : (
+              currentStory &&
+              !session.revealed &&
+              localParticipant && (
+                <SectionCard
+                  title="Your vote"
+                  titleSize="sm"
+                  actions={
+                    hasPlayers && votedCount < session.participants.length ? (
+                      <Button
+                        type="button"
+                        variant="toolkit"
+                        size="sm"
+                        onClick={startPassing}
+                        title="Hand the screen round: each person who hasn't voted picks a card in turn"
+                        className="h-8 text-xs"
+                      >
+                        Next voter
+                      </Button>
+                    ) : undefined
+                  }
+                  className="border-border bg-surface"
+                  contentClassName="pb-6"
+                >
+                  <VotingDeck
+                    label="Your vote"
+                    scale={session.scale}
+                    selected={myVote}
+                    onPick={castVote}
                   />
-                )}
-                {!facilitating &&
-                  isHost &&
-                  onRemoveParticipant &&
-                  p.id !== session.hostId &&
-                  p.id !== localParticipantId && (
+                  {myVote !== null && (
+                    <p className="text-center text-sm text-accent mt-2">
+                      You voted <span className="font-data font-bold">{myVote}</span>
+                    </p>
+                  )}
+                  {references && (
+                    <CardReferencePanel
+                      card={myVote}
+                      reference={myVote === null ? null : references(myVote)}
+                      prompt="Pick a card to compare it with your Estimation Guide's reference stories."
+                    />
+                  )}
+                </SectionCard>
+              )
+            )}
+          </div>
+
+          <div className="flex flex-col gap-5">
+            <SectionCard
+              title="Story Queue"
+              icon={Clock}
+              iconClassName="text-sub"
+              titleSize="sm"
+              className="border-border bg-surface"
+              contentClassName="flex flex-col gap-3"
+            >
+              {isHost && (
+                <AddStoryForm
+                  storyCount={session.stories.length}
+                  onAdd={addStory}
+                  onPaste={pasteStories}
+                  footer={
+                    onAddQueued &&
+                    queuedCount > 0 && (
+                      <Button
+                        type="button"
+                        variant="toolkit"
+                        size="sm"
+                        onClick={onAddQueued}
+                        className="gap-1.5 text-xs"
+                      >
+                        <ListPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                        Add queued stories ({queuedCount})
+                      </Button>
+                    )
+                  }
+                />
+              )}
+
+              {session.stories.length === 0 ? (
+                <p className="text-xs text-sub text-center py-2">
+                  {isHost ? "No stories yet. Add one above." : "Host hasn't added any stories yet."}
+                </p>
+              ) : (
+                <div
+                  ref={queueRef}
+                  className="flex max-h-96 flex-col gap-1.5 overflow-y-auto pb-1 pr-1"
+                >
+                  {session.stories.map((story, idx) => (
+                    <StoryQueueItem
+                      key={story.id}
+                      story={story}
+                      current={idx === session.currentStoryIdx}
+                      isHost={isHost}
+                      onSelect={() => goToStory(idx)}
+                      onEdit={(next) => editStoryText(story.id, next)}
+                      onDelete={() => deleteStory(story.id)}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {/* Hidden while nothing here can go to the backlog: the example's
+                stories, and the queue's (their estimate goes to their source). */}
+              {isHost && backlog && (backlog.toSave > 0 || backlog.saved > 0) && (
+                <div className="flex flex-col gap-2 border-t border-border pt-3">
+                  {/* aria-disabled, not disabled: the button keeps focus after
+                    the save that empties it (onSave does nothing then). */}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={backlog.onSave}
+                    aria-disabled={backlog.toSave === 0}
+                    className="justify-start gap-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                  >
+                    <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    {backlog.toSave > 0
+                      ? `Save to backlog (${backlog.toSave})`
+                      : "All saved to the backlog"}
+                  </Button>
+                  {backlog.saved > 0 ? (
+                    <Link
+                      href="/sprint-planning"
+                      className="inline-flex items-center gap-1 text-xs text-accent underline-offset-4 hover:underline"
+                    >
+                      {backlog.saved} in the backlog: plan the sprint
+                      <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                    </Link>
+                  ) : (
+                    <p className="text-xs text-sub">
+                      {sizesArePoints
+                        ? "Stories you typed here become backlog stories, with their points."
+                        : "Stories you typed here become backlog stories. Sizes on this deck aren't story points, so they go in without points."}
+                    </p>
+                  )}
+                </div>
+              )}
+            </SectionCard>
+
+            <SectionCard
+              title="Participants"
+              icon={Users}
+              iconClassName="text-sub"
+              titleSize="sm"
+              actions={
+                <span className="font-data text-xs text-sub">
+                  {votedCount}/{session.participants.length} voted
+                </span>
+              }
+              className="border-border bg-surface"
+              contentClassName="flex flex-col gap-2 pb-4"
+            >
+              <Meter value={votedCount} max={session.participants.length} small className="mb-1" />
+              {session.participants.map((p) => (
+                <div key={p.id} className="flex items-center gap-3 rounded-lg px-2 py-1.5">
+                  <PersonBadge
+                    name={p.name}
+                    initials={getInitials(p.name)}
+                    className="h-8 w-8 text-xs"
+                  />
+                  {/* The name is cut, never its (host) or (you): they sit outside the cut. */}
+                  <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-sm text-text">
+                    <span dir="auto" className="truncate">
+                      {p.name}
+                    </span>
+                    {p.id === session.hostId && (
+                      <span className="shrink-0 text-xs text-sub">(host)</span>
+                    )}
+                    {p.id === localParticipantId && p.id !== session.hostId && (
+                      <span className="shrink-0 text-xs text-sub">(you)</span>
+                    )}
+                  </span>
+                  {p.vote !== null ? (
+                    session.revealed ? (
+                      <span className="max-w-[50%] text-right font-data text-sm font-bold text-accent">
+                        {p.vote}
+                      </span>
+                    ) : (
+                      <MiniCardBack />
+                    )
+                  ) : (
+                    <EmptyCardPlace className="h-6 w-[1.05rem] rounded-[3px] border-[1.5px]" />
+                  )}
+                  {facilitating && p.id !== session.hostId && (
                     <IconButton
-                      label={`Remove ${p.name} from the room`}
+                      label={`Remove ${p.name}`}
                       icon={<X aria-hidden="true" />}
                       tooltip={false}
                       variant="danger-ghost"
-                      onClick={() => setRemoveTarget(p)}
+                      onClick={() => removeTeamPlayer(p)}
                       className={`-my-1 h-7 w-7 shrink-0 ${ICON_TOUCH_TARGET}`}
                     />
                   )}
-              </div>
-            ))}
-            {facilitating && (
-              <AddPlayers participants={session.participants} onAdd={addTeamPlayers} />
-            )}
-          </SectionCard>
+                  {!facilitating &&
+                    isHost &&
+                    onRemoveParticipant &&
+                    p.id !== session.hostId &&
+                    p.id !== localParticipantId && (
+                      <IconButton
+                        label={`Remove ${p.name} from the room`}
+                        icon={<X aria-hidden="true" />}
+                        tooltip={false}
+                        variant="danger-ghost"
+                        onClick={() => setRemoveTarget(p)}
+                        className={`-my-1 h-7 w-7 shrink-0 ${ICON_TOUCH_TARGET}`}
+                      />
+                    )}
+                </div>
+              ))}
+              {facilitating && (
+                <AddPlayers participants={session.participants} onAdd={addTeamPlayers} />
+              )}
+            </SectionCard>
+          </div>
         </div>
       </div>
     </div>

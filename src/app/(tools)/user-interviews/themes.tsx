@@ -11,11 +11,14 @@
 
 import { useState } from "react";
 import { Hash, X } from "lucide-react";
+import { Balloon } from "@/components/ink/balloon";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { quotesTagged, type ThemeCount } from "@/lib/interviews/model";
 import type { Interview } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { RaisedBy, SpeakerBadge } from "./marks";
 import { themeBadge } from "./view";
 
 /** Themes shown before "Show all". */
@@ -48,7 +51,10 @@ export function ThemePanel({
       icon={Hash}
       titleSuffix={<span className="text-xs text-sub">by participants who raised them</span>}
     >
-      <ul className="flex flex-wrap gap-2" aria-label="Themes, most participants first">
+      <ul
+        className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-2"
+        aria-label="Themes, most participants first"
+      >
         {shown.map((t) => {
           const on = active === t.tag;
           return (
@@ -60,14 +66,26 @@ export function ThemePanel({
                 aria-label={`${label(t.tag)} · ${themeBadge(t, people)} (${plural(t.quotes, "quote")})`}
                 onClick={() => onToggle(t.tag)}
                 className={cn(
-                  "min-touch-coarse inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                  "min-touch-coarse flex h-full w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-left text-xs text-text transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   on
-                    ? "border-accent bg-accent/20 text-text"
-                    : "border-accent/30 bg-accent/5 text-accent hover:bg-accent/10"
+                    ? "border-text bg-accent/20 outline outline-1 outline-text"
+                    : "border-border bg-card hover:bg-accent/10"
                 )}
               >
-                <span className="min-w-0 font-medium">{label(t.tag)}</span>
-                <span className="shrink-0">· {themeBadge(t, people)}</span>
+                <span
+                  className={cn(
+                    "min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]",
+                    // A theme typed as a sentence takes the line, not five beside the heads.
+                    label(t.tag).length > 24 ? "basis-full" : "basis-24"
+                  )}
+                >
+                  {label(t.tag)}
+                </span>
+                <RaisedBy count={t.participants} people={people} />
+                <span className="shrink-0 text-sub">
+                  <span className="sr-only">· </span>
+                  {themeBadge(t, people)}
+                </span>
               </button>
             </li>
           );
@@ -122,29 +140,35 @@ export function TaggedQuotes({
           Clear filter
         </Button>
       </div>
-      <ul className="space-y-2">
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-x-4 gap-y-5">
         {found.map(({ interview, quote }) => {
           const view = shownAs(interview);
           const text = view.quotes.find((q) => q.id === quote.id)?.text ?? "";
           return (
-            <li key={quote.id} className="rounded-md border border-border bg-surface-deep p-2.5">
-              <blockquote className="whitespace-pre-line break-words text-sm text-text">
-                “{text.trim()}”
-              </blockquote>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-sub">
-                <span className="min-w-0">
-                  {view.participant || "Unnamed"} · {(interview.date ?? "").slice(0, 10)}
-                </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 px-1 text-xs text-accent hover:bg-accent/10"
-                  aria-label={`Open the interview with ${view.participant || "an unnamed participant"}, ${(interview.date ?? "").slice(0, 10)}`}
-                  onClick={() => onOpen(interview.id)}
-                >
-                  Open the interview
-                </Button>
+            <li key={quote.id} className="flex flex-col">
+              <Balloon>
+                <blockquote className="whitespace-pre-line break-words text-sm text-text">
+                  “{text.trim()}”
+                </blockquote>
+              </Balloon>
+              <div className="mt-2 flex items-center gap-2 text-xs text-sub">
+                <SpeakerBadge name={view.participant} />
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    {view.participant || "Unnamed"} · {(interview.date ?? "").slice(0, 10)}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="-ml-1 h-7 px-1 text-xs text-accent hover:bg-accent/10"
+                    aria-label={`Open the interview with ${view.participant || "an unnamed participant"}, ${(interview.date ?? "").slice(0, 10)}`}
+                    onClick={() => onOpen(interview.id)}
+                  >
+                    Open the interview
+                  </Button>
+                </div>
+                <CalendarLeaf date={(interview.date ?? "").slice(0, 10)} small />
               </div>
             </li>
           );

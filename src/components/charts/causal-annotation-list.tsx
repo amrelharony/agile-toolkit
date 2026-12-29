@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import Link from "@/components/motion/transition-link";
+import { Tally } from "@/components/ink/tally";
+import type { InkTone } from "@/lib/ink/types";
 
 /*
  * Cross-tool annotation data and the list renderer. No Recharts here, so
@@ -31,6 +33,13 @@ export const CONFIDENCE_COLOR: Record<CausalConfidence, string> = {
   strong: "var(--destructive)",
 };
 
+/** How sure it is, as drops of the colour its line has on a chart. */
+const CONFIDENCE_DROPS: Record<CausalConfidence, { count: number; tone: InkTone; word: string }> = {
+  weak: { count: 1, tone: "sub", word: "Weak" },
+  moderate: { count: 2, tone: "warning", word: "Moderate" },
+  strong: { count: 3, tone: "danger", word: "Strong" },
+};
+
 /**
  * Side-panel renderer to surface the annotations as a list. Useful for
  * tools whose chart is too dense to overlay markers on. Renders nothing
@@ -46,26 +55,29 @@ export function CausalAnnotationList({ annotations }: { annotations: CausalAnnot
   const keyOf = (a: CausalAnnotationData) => `${a.x}|${a.label}`;
   return (
     <div className="mt-3 flex flex-col gap-2">
-      <div className="text-xs font-mono uppercase tracking-wider text-sub">Cross-tool signals</div>
+      <div className="text-sm font-semibold text-text">Cross-tool signals</div>
       {annotations.map((a) => {
-        const color = CONFIDENCE_COLOR[a.confidence];
+        const drops = CONFIDENCE_DROPS[a.confidence];
         const k = keyOf(a);
         const open = expandedKey === k;
         return (
-          <div
-            key={k}
-            className="border border-border bg-surface rounded-lg p-3 text-xs"
-            style={{ borderLeftColor: color, borderLeftWidth: 3 }}
-          >
+          <div key={k} className="rounded-lg border border-border bg-surface p-3 text-xs">
             <button
               type="button"
               onClick={() => setExpandedKey(open ? null : k)}
               className="flex items-start justify-between gap-3 w-full text-left"
               aria-expanded={open}
             >
-              <span className="text-text font-medium">{a.label}</span>
-              <span className="text-xs uppercase tracking-wider text-sub shrink-0">
-                {a.confidence}
+              <span className="font-medium text-text">{a.label}</span>
+              <span className="flex shrink-0 items-center gap-1.5 text-xs text-sub">
+                <Tally
+                  shape="drop"
+                  count={drops.count}
+                  of={3}
+                  tone={drops.tone}
+                  itemClassName="h-4 w-4"
+                />
+                {drops.word}
               </span>
             </button>
             {open && (

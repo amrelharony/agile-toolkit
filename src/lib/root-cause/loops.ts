@@ -638,12 +638,27 @@ const BOX_EDGE = 4;
 /** Under the last row when it has two boxes: the arrow between them dips below their middle. */
 const PAIR_DIP = 14;
 
+/** The narrowest drawing: two boxes in a row, and the room between them. */
+export const LOOP_NARROWEST = 2 * (LOOP_NODE_BOX.width + BOX_EDGE) + PAIR_GAP;
+
+/** Whether `count` things go round a circle, not down the tall oval. */
+export const onCircle = (count: number) => count <= CIRCLE_MAX;
+
+/** How wide to draw in `room` px, so a word is never smaller than it's set; 0 is "not known yet". */
+export function loopWidth(room: number): number {
+  if (!(room > 0)) return LOOP_VIEWBOX.width;
+  return Math.min(LOOP_VIEWBOX.width, Math.max(LOOP_NARROWEST, Math.floor(room)));
+}
+
 /** The drawing box for `count` things: it grows down once a circle can't hold them. */
-export function loopViewBox(count: number): { width: number; height: number } {
-  if (count <= CIRCLE_MAX) return LOOP_VIEWBOX;
+export function loopViewBox(
+  count: number,
+  width: number = LOOP_VIEWBOX.width
+): { width: number; height: number } {
+  if (onCircle(count)) return { width, height: LOOP_VIEWBOX.height };
   const rows = Math.floor(count / 2);
   return {
-    width: LOOP_VIEWBOX.width,
+    width,
     height:
       LOOP_NODE_BOX.height + 2 * BOX_EDGE + rows * ROW_STEP + (count % 2 === 1 ? PAIR_DIP : 0),
   };
@@ -659,15 +674,21 @@ export interface LoopPoint {
 /**
  * The things on a circle in list order, the first at the top, going
  * clockwise. Past CIRCLE_MAX of them the circle is drawn out into a tall
- * oval, two boxes a row, so none covers another. Every box stays inside
- * `loopViewBox`.
+ * oval, two boxes a row, so none covers another. On a narrower drawing the
+ * circle gives in at the sides and grows as much up and down, and two boxes
+ * side by side keep the room for an arrow and its sign between them. Every
+ * box stays inside `loopViewBox`.
  */
-export function loopLayout(nodes: readonly Pick<RootCauseLoopNode, "id">[]): LoopPoint[] {
-  const { width, height } = LOOP_VIEWBOX;
+export function loopLayout(
+  nodes: readonly Pick<RootCauseLoopNode, "id">[],
+  width: number = LOOP_VIEWBOX.width
+): LoopPoint[] {
   const cx = width / 2;
-  const cy = height / 2;
-  const r = Math.min(cx - LOOP_NODE_BOX.width / 2, cy - LOOP_NODE_BOX.height / 2) - BOX_EDGE;
-  if (nodes.length > CIRCLE_MAX) {
+  const cy = LOOP_VIEWBOX.height / 2;
+  const roomUp = cy - LOOP_NODE_BOX.height / 2 - BOX_EDGE;
+  const r = Math.min(cx - LOOP_NODE_BOX.width / 2 - BOX_EDGE, roomUp);
+  const least = (LOOP_NODE_BOX.width + PAIR_GAP) / 2;
+  if (!onCircle(nodes.length)) {
     const n = nodes.length;
     return nodes.map(({ id }, i) => {
       // Down the right side, then up the left; the first (and the last of an
@@ -675,7 +696,7 @@ export function loopLayout(nodes: readonly Pick<RootCauseLoopNode, "id">[]): Loo
       const row = Math.min(i, n - i);
       const side = row === 0 || row * 2 === n ? 0 : i < n / 2 ? 1 : -1;
       const down = (4 * row) / n - 1;
-      const out = Math.max((LOOP_NODE_BOX.width + PAIR_GAP) / 2, r * Math.sqrt(1 - down * down));
+      const out = Math.max(least, r * Math.sqrt(1 - down * down));
       return {
         id,
         x: Math.round((cx + side * out) * 10) / 10,
@@ -684,12 +705,17 @@ export function loopLayout(nodes: readonly Pick<RootCauseLoopNode, "id">[]): Loo
     });
   }
   if (nodes.length === 1) return [{ id: nodes[0].id, x: cx, y: cy }];
+  const full = LOOP_VIEWBOX.width / 2 - LOOP_NODE_BOX.width / 2 - BOX_EDGE;
+  const tall = Math.min(roomUp, full + (full - r));
   return nodes.map((n, i) => {
     const angle = -Math.PI / 2 + (2 * Math.PI * i) / nodes.length;
+    const across = r * Math.cos(angle);
+    // At the top and the bottom of the circle a box is alone, in the middle.
+    const out = Math.abs(across) < 1 ? 0 : Math.sign(across) * Math.max(least, Math.abs(across));
     return {
       id: n.id,
-      x: Math.round((cx + r * Math.cos(angle)) * 10) / 10,
-      y: Math.round((cy + r * Math.sin(angle)) * 10) / 10,
+      x: Math.round((cx + out) * 10) / 10,
+      y: Math.round((cy + tall * Math.sin(angle)) * 10) / 10,
     };
   });
 }

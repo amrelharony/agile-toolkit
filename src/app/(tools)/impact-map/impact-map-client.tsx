@@ -18,6 +18,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { PoleFlag } from "@/components/ink/ruler";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ProductGoalLine, useActiveProductGoal } from "@/components/product-goal/product-goal-line";
 import { ActionRow } from "@/components/shared/action-row";
@@ -115,7 +116,8 @@ import { MapDetailsForm } from "./map-details";
 import { impactMapMarkdown, sentText } from "./markdown";
 import { NewMapForm } from "./new-map-form";
 import { PersonaSelect, personaLabel } from "./persona-select";
-import { focusFirst, goalClosedLine, impactPaths, pathLine } from "./view";
+import { PathsView } from "./paths-view";
+import { focusFirst, goalClosedLine, impactPaths } from "./view";
 
 // Stable empty lists: zustand re-renders forever on a selector that returns a fresh array.
 const NO_ROWS: StrategyMap[] = [];
@@ -601,8 +603,8 @@ export function ImpactMapClient() {
         badges={
           <>
             {node.focus && (
-              <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 align-middle text-xs font-normal text-accent">
-                <Crosshair className="h-3 w-3" aria-hidden="true" />
+              <span className="mt-0.5 flex w-fit items-end gap-1 text-xs text-accent">
+                <PoleFlag color="var(--pigment-accent)" className="shrink-0" />
                 Work on this first
               </span>
             )}
@@ -687,7 +689,8 @@ export function ImpactMapClient() {
                 aria-pressed={Boolean(node.focus)}
                 aria-label={`Work on this first: ${nodeTitle(node, FORMAT)}`}
                 className={cn(
-                  "min-touch-coarse gap-1 text-xs",
+                  // On paper the flag by the title says it, and on the others it would read as said too.
+                  "min-touch-coarse gap-1 text-xs print:hidden",
                   // Pressed reads by more than colour: a tick and a filled box.
                   node.focus
                     ? "border border-accent/40 bg-accent/15 text-accent hover:bg-accent/20"
@@ -1030,35 +1033,5 @@ export function ImpactMapClient() {
         }}
       />
     </ToolPageWrapper>
-  );
-}
-
-/** Every path from the goal, the focus path first, with where each deliverable went. */
-function PathsView({ map }: { map: StrategyMap }) {
-  const paths = impactPaths(map).filter((p) => p.actor);
-  if (paths.length === 0) {
-    return <p className="text-sm text-sub">No paths yet: add an actor under the goal.</p>;
-  }
-  return (
-    <ul className="space-y-2" aria-label="Paths">
-      {paths.map((p) => {
-        const went = p.deliverable ? sentText(p.deliverable) : "";
-        return (
-          <li
-            key={p.key}
-            className={cn(
-              "rounded-lg border border-border bg-card px-3 py-2 text-sm text-text",
-              p.focus && "border-accent/40"
-            )}
-          >
-            <span className="break-words">{pathLine(map, p)}</span>
-            {p.focus && <span className="ml-2 text-xs text-accent">Work on this first</span>}
-            <span className="block text-xs text-sub">
-              {p.deliverable ? (went ? `Went to: ${went}` : "Not sent yet") : "No deliverable yet"}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
   );
 }

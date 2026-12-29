@@ -16,10 +16,12 @@
 
 import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
-import { Radio, Users } from "lucide-react";
+import { Radio } from "lucide-react";
+import { AimedPhone, CodePlates, QrSheet } from "@/components/collab/join-poster";
 import { QrCode } from "@/components/collab/qr-code";
 import { RoomCountdown } from "@/components/collab/room-countdown";
 import { ReactionLayer } from "@/components/collab/room-reactions";
+import { Tally } from "@/components/ink/tally";
 import {
   startPresenting,
   stopPresenting,
@@ -31,7 +33,6 @@ import {
   joinUrl,
   roomNeedsHostKey,
 } from "@/lib/realtime/visitor-rooms";
-import { groupRoomCode } from "@/lib/realtime/visitor-code";
 import { usePresentingLayer } from "@/components/presentation/presenting-layer";
 import { cn } from "@/lib/utils";
 import type { RoomBigScreenProps } from "./room-big-screen";
@@ -95,42 +96,45 @@ export function RoomBigScreenView({
             <Radio className="h-7 w-7 shrink-0 text-accent sm:h-9 sm:w-9" aria-hidden="true" />
             Live {toolName}
           </h1>
-          <p className="flex items-center gap-2 text-xl text-sub sm:text-2xl" aria-live="polite">
-            <Users className="h-6 w-6 shrink-0" aria-hidden="true" />
-            {memberCount} of {max} in the room
-          </p>
+          <div className="space-y-1.5">
+            <p className="text-xl text-sub sm:text-2xl" aria-live="polite">
+              {memberCount} of {max} in the room
+            </p>
+            {/* A place for everyone the room holds, so the row never moves. */}
+            <Tally
+              count={memberCount}
+              of={max}
+              shape="head"
+              tone="accent2"
+              limit={max}
+              className="max-w-[17rem] sm:max-w-[18.75rem]"
+              itemClassName="h-6 w-6 sm:h-7 sm:w-7"
+            />
+          </div>
         </header>
 
         <div className="grid flex-1 gap-8 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:gap-12">
           <section aria-label="How to join" className="flex min-w-0 flex-col gap-4">
             {link && (
-              <QrCode
-                text={link}
-                label="QR code for the join link"
-                className="w-full max-w-[24rem] rounded-sm border border-border"
-                fallback={<p className="text-lg text-sub">Use Copy link to share this room.</p>}
-              />
+              <QrSheet className="max-w-[24rem]">
+                <QrCode
+                  text={link}
+                  label="QR code for the join link"
+                  className="w-full"
+                  fallback={<p className="text-lg text-sub">Use Copy link to share this room.</p>}
+                />
+              </QrSheet>
             )}
-            <p className="text-lg text-sub sm:text-xl">
-              {typeable
-                ? `Scan to join, or open ${host}/join and type the code:`
-                : "Scan the QR code with a phone camera to join."}
-            </p>
-            {/* Sized to the 24rem column beside the room on a wide screen.
-                Each group is a block of its own, so where the column is too
-                narrow for the code, "ABCD-EFGH-JKMN" breaks between groups:
-                never mid-group, and never cut off. */}
-            <p className="break-words font-data text-4xl font-bold tracking-wider sm:text-6xl lg:text-4xl">
-              <span className="sr-only">Room code </span>
-              {groupRoomCode(code)
-                .split("-")
-                .map((group, i, all) => (
-                  <span key={i} className="inline-block">
-                    {group}
-                    {i < all.length - 1 ? "-" : ""}
-                  </span>
-                ))}
-            </p>
+            <div className="flex items-center gap-4">
+              <AimedPhone className="h-20 w-20" />
+              <p className="min-w-0 text-lg text-sub sm:text-xl">
+                {typeable
+                  ? `Scan to join, or open ${host}/join and type the code:`
+                  : "Scan the QR code with a phone camera to join."}
+              </p>
+            </div>
+            {/* Sized to the 24rem column beside the room on a wide screen. */}
+            <CodePlates code={code} className="text-4xl sm:text-6xl lg:text-4xl" />
           </section>
 
           <section aria-label="In the room now" className="min-w-0 space-y-6">

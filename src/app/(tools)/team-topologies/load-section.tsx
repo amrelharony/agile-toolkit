@@ -51,6 +51,7 @@ import { isExampleId } from "@/lib/utils/example-id";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import { SELECT_CLASS } from "./fields";
+import { LoadDial, LoadMark } from "./load-mark";
 
 /** The run panel (and the vote kit behind it) loads when a team is first picked. */
 const AssessmentRunPanel = dynamic(
@@ -326,13 +327,16 @@ export function LoadSection({
 
           {shown && read ? (
             <div className="min-w-0 space-y-4" data-testid="tt-load-results">
-              <p
-                id={SHOWN_HEADING_ID}
-                tabIndex={-1}
-                className="text-sm font-semibold text-text outline-none"
-              >
-                {shown.name} · {dayText(shown.date)}
-              </p>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+                {read.score.shown && <LoadDial inst={inst} reading={read} />}
+                <p
+                  id={SHOWN_HEADING_ID}
+                  tabIndex={-1}
+                  className="min-w-0 text-sm font-semibold text-text outline-none"
+                >
+                  {shown.name} · {dayText(shown.date)}
+                </p>
+              </div>
               <AssessmentResults
                 instrument={inst}
                 score={read.score}
@@ -416,6 +420,7 @@ export function LoadSection({
                       tabIndex={-1}
                       className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     >
+                      <LoadMark band={band} inst={inst} />
                       <span className="min-w-0 flex-1 basis-48 break-words text-text">
                         {dayText(r.date)} · {peopleText(r.responses)}
                         {band ? ` · ${band}` : ""}

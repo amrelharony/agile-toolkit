@@ -14,7 +14,10 @@ import {
   Line,
   ReferenceLine,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, nameTooltipStyle, valueAxis } from "@/components/charts/chart-theme";
+import { BarValues, barMark, dotMark } from "@/components/charts/marks";
+import { useNameAxis } from "@/components/charts/name-axis";
+import { ruledColumns, ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { PassControl, PassPoint, SkippedRow } from "./analysis";
 
@@ -38,21 +41,9 @@ export function GatePassControlChart({
         data={[...data]}
         margin={{ top: 8, right: 28, left: -12, bottom: 0 }}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
-        <XAxis
-          dataKey="label"
-          tick={false}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
-          height={8}
-        />
-        <YAxis
-          domain={[0, 100]}
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={false}
-          tickLine={false}
-          tickFormatter={(v) => `${v}%`}
-        />
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="label" tick={false} height={8} />
+        <YAxis {...valueAxis} domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           formatter={(v) => [`${Number(v).toFixed(0)}%`, "Pass rate"]}
@@ -84,7 +75,7 @@ export function GatePassControlChart({
           name="Pass rate"
           stroke={colors.cyan}
           strokeWidth={2}
-          dot={{ fill: colors.cyan, r: 3 }}
+          dot={dotMark(colors.cyan)}
           isAnimationActive={false}
         />
       </LineChart>
@@ -98,41 +89,28 @@ export function GatePassControlChart({
  */
 export function SkippedGatesChart({ data }: { data: readonly SkippedRow[] }) {
   const chartMotion = useChartMotion();
+  const nameAxis = useNameAxis(data.map((d) => d.label));
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart
         accessibilityLayer={false}
         data={[...data]}
         layout="vertical"
-        margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
+        margin={{ top: 4, right: 36, left: 8, bottom: 4 }}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" horizontal={false} />
-        <XAxis
-          type="number"
-          allowDecimals={false}
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-        />
-        <YAxis
-          type="category"
-          dataKey="label"
-          width={120}
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
-          interval={0}
-        />
-        <Tooltip
-          contentStyle={chartTheme.tooltipStyle}
-          formatter={(v) => [String(v), "Open at ship"]}
-        />
+        <CartesianGrid {...ruledColumns} />
+        <XAxis {...valueAxis} type="number" allowDecimals={false} />
+        <YAxis dataKey="label" {...nameAxis} />
+        <Tooltip contentStyle={nameTooltipStyle} formatter={(v) => [String(v), "Open at ship"]} />
         <Bar
           {...chartMotion}
+          {...barMark}
           dataKey="skipped"
           name="Open at ship"
           fill={colors.amber}
-          radius={[0, 4, 4, 0]}
-        />
+        >
+          <BarValues lying />
+        </Bar>
       </BarChart>
     </ResponsiveContainer>
   );

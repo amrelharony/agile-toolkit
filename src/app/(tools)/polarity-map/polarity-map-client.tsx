@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { CircuitBoard, Plus, Trash2 } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -21,7 +21,7 @@ import { POLARITY_ACTIONS } from "@/lib/history/event-actions";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { focusFirstInvalid } from "@/lib/utils/form";
 import { onEnter } from "@/lib/utils/on-enter";
-import { themed } from "@/lib/utils/theme-color";
+import { cn } from "@/lib/utils";
 import {
   missingPoleSides,
   missingPolarityFields,
@@ -30,6 +30,7 @@ import {
   samePoleLabels,
   type PoleSide,
 } from "@/lib/polarity/model";
+import { BlankMap, GROUND, OverBoth, PolarityLoop, PoleSign } from "./polarity-art";
 
 /**
  * Per-pole textarea that holds a local draft of newline-separated bullet
@@ -76,9 +77,51 @@ function PoleListTextarea({
   );
 }
 
-/** A polarity's title in full: the card's own title line cuts a long one short. */
+/** One of the map's four panes: a pole's good side over the line, or its bad one under it. */
+function PolePane({
+  good,
+  side,
+  id,
+  label,
+  children,
+}: {
+  good: boolean;
+  side: PoleSide;
+  /** The list's own id, for its label. */
+  id: string;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "min-w-0 p-3",
+        "@xl:relative",
+        good ? "@xl:row-start-1" : "@xl:row-start-3",
+        side === "left"
+          ? "@xl:col-start-1 @xl:border-r-[1.75px] @xl:border-text"
+          : "@xl:col-start-2"
+      )}
+      style={{ backgroundColor: good ? GROUND.good : GROUND.bad }}
+    >
+      <label
+        htmlFor={id}
+        className={cn(
+          "mb-1.5 flex items-center gap-1.5 text-xs font-medium",
+          good ? "text-success" : "text-danger"
+        )}
+      >
+        <PoleSign good={good} className="h-5 w-5" />
+        {label}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+/** A polarity's title in full: the card cuts a plain one after two lines. */
 function PolarityTitle({ children }: { children: string }) {
-  return <span className="block whitespace-normal [overflow-wrap:anywhere]">{children}</span>;
+  return <span className="block [overflow-wrap:anywhere]">{children}</span>;
 }
 
 /** The labels a pole-less polarity still needs before the map can be drawn. */
@@ -116,8 +159,8 @@ function NamePolesForm({
             placeholder={side === "left" ? "Left pole label" : "Right pole label"}
             aria-label={`${side === "left" ? "Left" : "Right"} pole label for ${title}`}
             value={labels[side] ?? ""}
-            onChange={(e) => setLabels((l) => ({ ...l, [side]: e.target.value }))}
             onKeyDown={onEnter(save)}
+            onChange={(e) => setLabels((l) => ({ ...l, [side]: e.target.value }))}
             {...(attempted && blank.includes(side)
               ? { "aria-invalid": true as const, "aria-describedby": errorId }
               : {})}
@@ -295,67 +338,82 @@ export function PolarityMapClient() {
     >
       <div ref={exportRef} className="space-y-4">
         <SectionCard title="New polarity" icon={Plus}>
-          {/* Disabled until hydration: text typed earlier would be lost. */}
-          <ReadyFieldset>
-            <Input
-              placeholder="Polarity title (e.g. Autonomy ↔ Standardisation)"
-              aria-label="Polarity title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onKeyDown={onEnter(add)}
-              {...flag(!title.trim())}
-            />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
-              <Input
-                placeholder="Left pole label"
-                aria-label="Left pole label"
-                value={leftLabel}
-                onChange={(e) => setLeftLabel(e.target.value)}
-                onKeyDown={onEnter(add)}
-                {...flag(!leftLabel.trim())}
-              />
-              <Input
-                placeholder="Right pole label"
-                aria-label="Right pole label"
-                value={rightLabel}
-                onChange={(e) => setRightLabel(e.target.value)}
-                onKeyDown={onEnter(add)}
-                {...flag(
-                  !rightLabel.trim() ||
-                    samePoleLabels({ leftPole: leftLabel, rightPole: rightLabel })
+          <div className="@container">
+            <div className="flex flex-col gap-x-8 gap-y-5 @2xl:flex-row @2xl:items-center">
+              <div className="min-w-0 flex-1">
+                {/* Disabled until hydration: text typed earlier would be lost. */}
+                <ReadyFieldset>
+                  <Input
+                    placeholder="Polarity title (e.g. Autonomy ↔ Standardisation)"
+                    aria-label="Polarity title"
+                    value={title}
+                    onKeyDown={onEnter(add)}
+                    onChange={(e) => setTitle(e.target.value)}
+                    {...flag(!title.trim())}
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+                    <Input
+                      placeholder="Left pole label"
+                      aria-label="Left pole label"
+                      value={leftLabel}
+                      onKeyDown={onEnter(add)}
+                      onChange={(e) => setLeftLabel(e.target.value)}
+                      {...flag(!leftLabel.trim())}
+                    />
+                    <Input
+                      placeholder="Right pole label"
+                      aria-label="Right pole label"
+                      value={rightLabel}
+                      onKeyDown={onEnter(add)}
+                      onChange={(e) => setRightLabel(e.target.value)}
+                      {...flag(
+                        !rightLabel.trim() ||
+                          samePoleLabels({ leftPole: leftLabel, rightPole: rightLabel })
+                      )}
+                    />
+                  </div>
+                  <Input
+                    placeholder="Greater purpose (above both poles)"
+                    aria-label="Greater purpose (above both poles)"
+                    value={greater}
+                    onKeyDown={onEnter(add)}
+                    onChange={(e) => setGreater(e.target.value)}
+                    className="mt-2"
+                  />
+                  <Input
+                    placeholder="Deeper fear (below both poles)"
+                    aria-label="Deeper fear (below both poles)"
+                    value={deeper}
+                    onKeyDown={onEnter(add)}
+                    onChange={(e) => setDeeper(e.target.value)}
+                    className="mt-2"
+                  />
+                  {showError && (
+                    <p id={errorId} role="alert" className="mt-2 text-xs text-danger">
+                      Enter{" "}
+                      {missing.length === 1
+                        ? missing[0]
+                        : `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}`}{" "}
+                      to create the polarity.
+                    </p>
+                  )}
+                  <Button onClick={add} className="mt-3 gap-1">
+                    <Plus className="w-4 h-4" />
+                    Create polarity
+                  </Button>
+                </ReadyFieldset>
+              </div>
+              {/* On a narrow page only until there is a map of their own to look at. */}
+              <BlankMap
+                left={leftLabel}
+                right={rightLabel}
+                className={cn(
+                  "@2xl:block @2xl:w-80 @2xl:shrink-0 print:hidden",
+                  polarities.length > 0 && "hidden"
                 )}
               />
             </div>
-            <Input
-              placeholder="Greater purpose (above both poles)"
-              aria-label="Greater purpose (above both poles)"
-              value={greater}
-              onChange={(e) => setGreater(e.target.value)}
-              onKeyDown={onEnter(add)}
-              className="mt-2"
-            />
-            <Input
-              placeholder="Deeper fear (below both poles)"
-              aria-label="Deeper fear (below both poles)"
-              value={deeper}
-              onChange={(e) => setDeeper(e.target.value)}
-              onKeyDown={onEnter(add)}
-              className="mt-2"
-            />
-            {showError && (
-              <p id={errorId} role="alert" className="mt-2 text-xs text-danger">
-                Enter{" "}
-                {missing.length === 1
-                  ? missing[0]
-                  : `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}`}{" "}
-                to create the polarity.
-              </p>
-            )}
-            <Button onClick={add} className="mt-3 gap-1">
-              <Plus className="w-4 h-4" />
-              Create polarity
-            </Button>
-          </ReadyFieldset>
+          </div>
         </SectionCard>
 
         {polarities.map((pol) => {
@@ -404,53 +462,63 @@ export function PolarityMapClient() {
                 </button>
               }
             >
-              {pol.greaterPurpose && (
-                <div className="text-center text-xs text-success mb-2">↑ {pol.greaterPurpose}</div>
-              )}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {[left, right].map((p) => (
-                  <div
-                    key={p.id}
-                    className="border border-border rounded p-3 bg-surface-deep min-w-0"
-                  >
+              <div className="@container space-y-2.5">
+                {pol.greaterPurpose && <OverBoth kind="purpose">↑ {pol.greaterPurpose}</OverBoth>}
+                {/* Where there is room, one map: a pole a column, good over bad, its name in the
+                    loop between them. Narrower, a card a pole. Each goes by the map's own width. */}
+                <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2 @xl:gap-0 @xl:overflow-hidden @xl:rounded-md @xl:border-[1.75px] @xl:border-text @xl:bg-card">
+                  <PolarityLoop className="relative hidden @xl:col-span-2 @xl:col-start-1 @xl:row-start-2 @xl:block" />
+                  {[left, right].map((p) => (
                     <div
-                      className="font-bold text-sm mb-2"
-                      style={{ color: themed(p.side === "left" ? "#00f0ff" : "#ff00aa") }}
+                      key={p.id}
+                      className="min-w-0 overflow-hidden rounded-md border-[1.75px] border-text bg-card @xl:contents"
                     >
-                      {p.label}
+                      <div
+                        className={cn(
+                          "relative flex min-w-0 items-center px-3 py-2 text-sm font-bold text-text @xl:row-start-2 @xl:min-h-32 @xl:justify-center @xl:py-10",
+                          // Inside its half of the loop, which is closed on its outer side.
+                          p.side === "left"
+                            ? "@xl:col-start-1 @xl:pl-[31%] @xl:pr-[23%]"
+                            : "@xl:col-start-2 @xl:pl-[23%] @xl:pr-[31%]"
+                        )}
+                      >
+                        <span className="min-w-0 [overflow-wrap:anywhere] @xl:bg-card @xl:px-2 @xl:py-0.5 @xl:text-center">
+                          {p.label}
+                        </span>
+                      </div>
+                      <PolePane
+                        good
+                        side={p.side}
+                        id={`${uid}-${p.id}-up`}
+                        label="Upsides (one per line)"
+                      >
+                        <PoleListTextarea
+                          key={`up-${p.id}`}
+                          id={`${uid}-${p.id}-up`}
+                          initial={p.upsides ?? []}
+                          onCommit={(lines) => updatePoleLines(p, "upsides", lines)}
+                          placeholder="What goes well at this pole?"
+                        />
+                      </PolePane>
+                      <PolePane
+                        good={false}
+                        side={p.side}
+                        id={`${uid}-${p.id}-dn`}
+                        label="Downsides (one per line)"
+                      >
+                        <PoleListTextarea
+                          key={`dn-${p.id}`}
+                          id={`${uid}-${p.id}-dn`}
+                          initial={p.downsides ?? []}
+                          onCommit={(lines) => updatePoleLines(p, "downsides", lines)}
+                          placeholder="What goes wrong when over-focused on this pole?"
+                        />
+                      </PolePane>
                     </div>
-                    <label
-                      htmlFor={`${uid}-${p.id}-up`}
-                      className="block text-xs uppercase text-success mb-1"
-                    >
-                      Upsides (one per line)
-                    </label>
-                    <PoleListTextarea
-                      key={`up-${p.id}`}
-                      id={`${uid}-${p.id}-up`}
-                      initial={p.upsides ?? []}
-                      onCommit={(lines) => updatePoleLines(p, "upsides", lines)}
-                      placeholder="What goes well at this pole?"
-                    />
-                    <label
-                      htmlFor={`${uid}-${p.id}-dn`}
-                      className="block text-xs uppercase text-danger mt-2 mb-1"
-                    >
-                      Downsides (one per line)
-                    </label>
-                    <PoleListTextarea
-                      key={`dn-${p.id}`}
-                      id={`${uid}-${p.id}-dn`}
-                      initial={p.downsides ?? []}
-                      onCommit={(lines) => updatePoleLines(p, "downsides", lines)}
-                      placeholder="What goes wrong when over-focused on this pole?"
-                    />
-                  </div>
-                ))}
+                  ))}
+                </div>
+                {pol.deeperFear && <OverBoth kind="fear">↓ {pol.deeperFear}</OverBoth>}
               </div>
-              {pol.deeperFear && (
-                <div className="text-center text-xs text-danger mt-2">↓ {pol.deeperFear}</div>
-              )}
             </SectionCard>
           );
         })}

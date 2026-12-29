@@ -54,6 +54,7 @@ import type { DelegationBoard, DelegationRound } from "@/lib/stores/workspace-ty
 import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
 import { LIVE_PICKER_REASON } from "./fields";
+import { IN_A_ROUND, LevelPictures, Picks, SpreadBrace, stackHeights } from "./level-track";
 
 /** The practices with a live round: one room at a time across them. */
 export type MkPractice = "delegation" | "motivators" | "values";
@@ -374,7 +375,7 @@ export function DelegationResults({ result }: { result: VoteRoundResult }) {
       {talk.length > 0 && (
         <div className="space-y-1">
           <p className="text-sm font-semibold text-text">Talk about this first</p>
-          <ol className="list-decimal space-y-0.5 pl-5 text-sm text-text">
+          <ol className="ink-steps space-y-2 pt-1 text-sm text-text">
             {talk.map((q) => (
               <li key={q.id} className="break-words">
                 {q.text}
@@ -383,7 +384,8 @@ export function DelegationResults({ result }: { result: VoteRoundResult }) {
           </ol>
         </div>
       )}
-      <ul className="space-y-3" aria-label="How the room picked each area">
+      <LevelPictures className="max-w-md pt-2" />
+      <ul className="space-y-5" aria-label="How the room picked each area">
         {result.questions.map((q) => {
           const s = q.distribution ? spreadOf(q.distribution) : null;
           return (
@@ -395,32 +397,15 @@ export function DelegationResults({ result }: { result: VoteRoundResult }) {
                 </p>
               ) : (
                 <>
-                  <ol className="flex flex-wrap gap-1" aria-label={`Picks for “${q.text}”`}>
-                    {DELEGATION_LEVELS.map((l, i) => {
-                      const n = q.distribution?.[i] ?? 0;
-                      return (
-                        <li
-                          key={l.value}
-                          className={cn(
-                            "min-w-10 rounded border px-1.5 py-0.5 text-center text-xs",
-                            n > 0
-                              ? "border-accent/40 bg-accent/10 text-text"
-                              : "border-border text-sub"
-                          )}
-                          aria-label={`${l.short}: ${n}`}
-                        >
-                          <span className="block font-semibold">{l.value}</span>
-                          {n}
-                        </li>
-                      );
-                    })}
-                  </ol>
+                  <RoundPicks text={q.text} counts={q.distribution} />
                   {s && (
                     <p className="text-xs text-sub">
                       {s.low === s.high
                         ? `Everyone picked ${s.low}.`
                         : `Picks from ${s.low} to ${s.high}.`}
-                      {talkAbout(q.distribution) ? " Talk about this first." : ""}
+                      {talkAbout(q.distribution) && (
+                        <span className="font-semibold text-text"> Talk about this first.</span>
+                      )}
                     </p>
                   )}
                 </>
@@ -429,6 +414,40 @@ export function DelegationResults({ result }: { result: VoteRoundResult }) {
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+/** One area's picks: a stack of counters on each level, with the spread bracketed over them. */
+function RoundPicks({ text, counts }: { text: string; counts: readonly number[] }) {
+  const spread = spreadOf(counts);
+  const { step, heights } = stackHeights(counts, IN_A_ROUND);
+  return (
+    <div className="max-w-md pt-1">
+      {spread && spread.high > spread.low && (
+        <SpreadBrace low={spread.low} high={spread.high} far={talkAbout(counts)} />
+      )}
+      <ol className="grid grid-cols-7" aria-label={`Picks for “${text}”`}>
+        {DELEGATION_LEVELS.map((l, i) => {
+          const n = counts[i] ?? 0;
+          return (
+            <li
+              key={l.value}
+              className={cn(
+                "flex min-w-0 flex-col items-center justify-end pt-1 text-center text-xs",
+                n > 0 ? "text-text" : "text-sub"
+              )}
+              aria-label={`${l.short}: ${n}`}
+            >
+              {n > 0 && <Picks count={n} step={step} height={heights[i]} size={IN_A_ROUND} />}
+              <span className="block w-full border-t-2 border-text pt-0.5 font-semibold">
+                {l.value}
+              </span>
+              {n}
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }

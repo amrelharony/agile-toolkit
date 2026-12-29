@@ -27,6 +27,7 @@ import { AiButton, AiSuggestions } from "@/components/ai";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { ExportButton } from "@/components/shared/export-button";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,7 @@ import { useToolAi } from "@/lib/ai/use-tool-ai";
 import { generateScrumGuidePrompts } from "@/lib/ai-prompts/scrum-guide";
 import { cheer } from "@/lib/celebrate/cheer";
 import { SCRUM_GUIDE_ACTIONS } from "@/lib/history/event-actions";
+import { TROUBLE_ART } from "@/lib/ink/drawings/options/scrum-guide";
 import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
 import { AMR_PATTERNS } from "@/lib/mascot/pictures/patterns";
@@ -130,16 +132,18 @@ const STATUS_FILTER_LABEL: Record<StatusFilter, string> = {
 };
 type LanguageFilter = "all" | ScrumPatternLanguage;
 
-/** A chip in a filter or the trouble list: 44 px on touch, the pressed one outlined. */
+/** A chip in a filter: 44 px on touch, the pressed one outlined. */
 const CHIP =
   "min-h-9 rounded-full border px-3 text-xs pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
-const chipClass = (on: boolean) =>
-  cn(
-    CHIP,
-    on
-      ? "border-accent bg-accent/10 font-semibold text-text"
-      : "border-border bg-card text-sub hover:border-accent hover:text-text"
-  );
+const chipPaint = (on: boolean) =>
+  on
+    ? "border-accent bg-accent/10 font-semibold text-text"
+    : "border-border bg-card text-sub hover:border-accent hover:text-text";
+const chipClass = (on: boolean) => cn(CHIP, chipPaint(on));
+
+/** A trouble as a tile: its picture over the words. */
+const TROUBLE_TILE =
+  "flex min-w-0 flex-col items-center gap-1.5 rounded-lg border px-2 py-2.5 text-center text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 const ws = () => useWorkspaceStore.getState();
 const ENTRY = new Map(SCRUM_PATTERNS_INDEX.map((p) => [p.id, p]));
@@ -557,18 +561,21 @@ export function PatternsPanel({
           <legend id={`${describeId}-trouble`} className="mb-2 text-base font-semibold text-text">
             What&apos;s the trouble?
           </legend>
-          <div className="flex min-w-0 flex-wrap gap-1.5">
-            {PATTERN_TROUBLES.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                aria-pressed={trouble === t.id}
-                onClick={() => pickTrouble(t.id)}
-                className={chipClass(trouble === t.id)}
-              >
-                {t.label}
-              </button>
-            ))}
+          <div className="min-w-0 @container">
+            <div className="grid grid-cols-2 gap-2 @md:grid-cols-3 @xl:grid-cols-4 @3xl:grid-cols-6">
+              {PATTERN_TROUBLES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={trouble === t.id}
+                  onClick={() => pickTrouble(t.id)}
+                  className={cn(TROUBLE_TILE, chipPaint(trouble === t.id))}
+                >
+                  <ChoicePicture drawing={TROUBLE_ART[t.id]} chosen={trouble === t.id} />
+                  <span className="min-w-0 max-w-full break-words">{t.label}</span>
+                </button>
+              ))}
+            </div>
           </div>
         </fieldset>
         {troublePicked && (

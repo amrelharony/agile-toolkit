@@ -95,6 +95,7 @@ import { InitiativeCard } from "./initiative-card";
 import { InitiativeForm } from "./initiative-form";
 import { adkarToMarkdown, stageChartText } from "./markdown";
 import { useLegacyAdkarMove } from "./use-legacy-adkar";
+import { FiveLetters } from "./components/five-letters";
 import type { CurveAsk, Lens } from "./components/lens";
 import type { CurveSubject } from "./components/curve-round";
 
@@ -811,6 +812,7 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
         <em>Knowledge</em> of how, <em>Ability</em> in real work, <em>Reinforcement</em> so it
         sticks. Score each affected group 1-5 per element; the first element at 3 or lower is its
         barrier point.
+        <FiveLetters />
       </CalloutAlert>
 
       <SectionCard title="Add an initiative" icon={Plus}>

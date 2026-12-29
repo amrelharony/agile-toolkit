@@ -289,7 +289,14 @@ export function LiveRoundResults({
 }
 
 /** A closed round's results from its saved result alone (the room may be gone). */
-export function SavedRoundResults({ result }: { result: RoundResult }) {
+export function SavedRoundResults({
+  result,
+  realAnswer,
+}: {
+  result: RoundResult;
+  /** A number round's real answer, once it is known: a flag among the guesses. */
+  realAnswer?: number | null;
+}) {
   if (isAllocationResult(result)) {
     return (
       <AllocationResults
@@ -363,6 +370,7 @@ export function SavedRoundResults({ result }: { result: RoundResult }) {
         sheet={numberSheetOf(result)}
         revealed={{ count: result.ballots, median: result.median, spread: result.spread }}
         minN={result.minN}
+        realAnswer={realAnswer}
       />
     );
   }

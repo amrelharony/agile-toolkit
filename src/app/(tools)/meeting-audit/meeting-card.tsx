@@ -2,11 +2,12 @@
 
 import { useRef, useState } from "react";
 import { Pencil, Save, Star, Trash2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { cn } from "@/lib/utils";
+import { QUESTION_ART, VERDICT_ART } from "@/lib/ink/drawings/options/meeting-audit";
 import {
   MEETING_VERDICTS,
   type MeetingAudit,
@@ -29,12 +30,23 @@ import {
   type MeetingValues,
 } from "@/lib/meeting-audit/model";
 import { MeetingForm } from "./meeting-form";
+import { CostPicture, RatingSteps } from "./pictures";
 
 const VERDICT_TONE: Record<MeetingVerdict, string> = {
-  keep: "border-success/40 text-success",
-  change: "border-warning/40 text-warning",
-  drop: "border-danger/40 text-danger",
+  keep: "text-success",
+  change: "text-warning",
+  drop: "text-danger",
 };
+
+const VERDICT_OPTIONS = MEETING_VERDICTS.map((v) => ({
+  value: v,
+  label: (
+    <span className="inline-flex items-center gap-1 sm:gap-1.5">
+      <InkArt drawing={VERDICT_ART[v]} still className="ink-slot h-4 w-4 shrink-0 sm:h-5 sm:w-5" />
+      {VERDICT_LABEL[v]}
+    </span>
+  ),
+}));
 
 /** A meeting's name, short enough for a button's name. */
 export function shortName(name: string, max = 40): string {
@@ -52,6 +64,8 @@ export function ratingText(a: Pick<MeetingAudit, "ratings">): string {
 
 export interface MeetingCardProps {
   audit: MeetingAudit;
+  /** Person-hours a week of the costliest meeting: what a full tube holds. */
+  costliest: number;
   rating: boolean;
   editing: boolean;
   onRate: (a: MeetingAudit, questionId: string, value: number | null) => void;
@@ -95,6 +109,7 @@ function EditForm({
  */
 export function MeetingCard({
   audit: a,
+  costliest,
   rating,
   editing,
   onRate,
@@ -118,30 +133,40 @@ export function MeetingCard({
     );
   }
   return (
-    <li id={`meeting-${a.id}`} className="space-y-2 rounded-lg border border-border bg-card p-3">
+    <li
+      id={`meeting-${a.id}`}
+      className="space-y-2 rounded-lg border border-border bg-card p-3 @container"
+    >
       <div className="flex min-w-0 items-start justify-between gap-2">
         <h3
           data-meeting-name={a.id}
           tabIndex={-1}
-          className="min-w-0 break-words rounded-sm text-sm font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            "min-w-0 break-words rounded-sm text-sm font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            a.verdict === "drop" && "line-through decoration-2"
+          )}
         >
           {a.meeting}
         </h3>
         {a.verdict && (
-          <Badge variant="outline" className={cn("shrink-0", VERDICT_TONE[a.verdict])}>
+          <span className={cn("ink-stamp -my-0.5", VERDICT_TONE[a.verdict])}>
             {VERDICT_LABEL[a.verdict]}
-          </Badge>
+          </span>
         )}
       </div>
+      <CostPicture audit={a} costliest={costliest} />
       <p className="text-xs text-sub">
         {CADENCE_LABEL[a.cadence]} · {costWorking(a)} ·{" "}
         <span className="font-medium text-text">{weeklyText(weeklyHours(a))}</span>
       </p>
       {a.purpose.trim() && <p className="break-words text-sm text-text">{a.purpose}</p>}
-      <p className="text-xs text-sub">
-        {ratingText(a)}
-        {lows.length > 0 && <> · low on {lows.map((q) => q.label.toLowerCase()).join(", ")}</>}
-      </p>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-1">
+        <RatingSteps audit={a} />
+        <p className="text-xs text-sub">
+          {ratingText(a)}
+          {lows.length > 0 && <> · low on {lows.map((q) => q.label.toLowerCase()).join(", ")}</>}
+        </p>
+      </div>
 
       <div ref={verdictRef} className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-sub" aria-hidden="true">
@@ -152,7 +177,7 @@ export function MeetingCard({
           size="sm"
           value={a.verdict ?? null}
           onValueChange={(v) => onVerdict(a, v)}
-          options={MEETING_VERDICTS.map((v) => ({ value: v, label: VERDICT_LABEL[v] }))}
+          options={VERDICT_OPTIONS}
         />
         {a.verdict && (
           <Button
@@ -230,6 +255,7 @@ export function MeetingCard({
             <ScalePicker
               key={q.id}
               label={q.label}
+              art={QUESTION_ART[q.id]}
               hint={q.question}
               size="sm"
               steps={RATING_SCALE}

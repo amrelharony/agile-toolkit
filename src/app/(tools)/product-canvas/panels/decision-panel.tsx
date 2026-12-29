@@ -15,6 +15,8 @@
  */
 
 import { useState } from "react";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { SectionCard } from "@/components/shared/section-card";
@@ -24,11 +26,21 @@ import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { NOTE_MAX, VERDICT_LABEL, verdictOf } from "@/lib/product-canvas/fields";
 import { withCanvasSentTo, withDecision } from "@/lib/product-canvas/model";
 import { caseDecisionSource } from "@/lib/product-canvas/sends";
+import { VERDICT_ART } from "@/lib/ink/drawings/options/product-canvas";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { PRODUCT_CASE_VERDICTS, type ProductCaseVerdict } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { savedDay } from "@/lib/utils/formatters";
+import { cn } from "@/lib/utils";
 import type { CanvasHandle } from "../boxes";
+import { Echo, pictureButton } from "../canvas-art";
+
+/** A verdict's stamp: a go and a no go in their own colour. */
+const STAMP: Partial<Record<ProductCaseVerdict, string>> = {
+  go: "text-success",
+  "no-go": "text-danger",
+  change: "text-text",
+};
 
 export function DecisionPanel({ handle }: { handle: CanvasHandle }) {
   const { canvas, write, log } = handle;
@@ -83,18 +95,30 @@ export function DecisionPanel({ handle }: { handle: CanvasHandle }) {
               key={v}
               type="button"
               size="sm"
-              variant={verdict === v ? "toolkit" : "outline"}
+              variant="outline"
               aria-pressed={verdict === v}
               onClick={() => decide(v)}
+              className={cn(pictureButton(verdict === v), "min-w-[6.5rem] max-w-[9rem] flex-1")}
             >
+              <ChoicePicture drawing={VERDICT_ART[v]} chosen={verdict === v} />
               {VERDICT_LABEL[v]}
             </Button>
           ))}
         </div>
         {verdict !== "pending" && day && (
-          <p className="text-xs text-sub" data-field="decided-on">
-            Decided on {day}.
-          </p>
+          <div className="flex items-center gap-3 pt-2">
+            <CalendarLeaf date={day} />
+            <div>
+              <Echo
+                text={VERDICT_LABEL[verdict]}
+                className={cn("ink-stamp", STAMP[verdict])}
+                aria-hidden
+              />
+              <p className="text-xs text-sub" data-field="decided-on">
+                Decided on {day}.
+              </p>
+            </div>
+          </div>
         )}
       </div>
       <div className="space-y-1">

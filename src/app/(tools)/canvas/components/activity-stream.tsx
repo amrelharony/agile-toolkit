@@ -20,6 +20,7 @@ const ACTIVITY_INITIAL_RENDER = 50;
 const ACTIVITY_RENDER_CHUNK = 50;
 import { Activity } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { BoardPersonBadge } from "./board-person-badge";
 import { CanvasSheet } from "./canvas-sheet";
 
 interface Props {
@@ -76,19 +77,23 @@ function ActivityStreamImpl({ boardId, onClose }: Props) {
         </div>
       ) : (
         <>
-          <ul className="divide-y divide-border" aria-label="Activity events">
+          <ul className="ink-thread px-3 py-1" aria-label="Activity events">
             {/* R10-deferred: chunk-render. The activity log can reach
                   ~200 events per board; mounting them all on every
                   open burns CPU for items the user won't scroll to.
                   Default to the most recent N + Load More. */}
             {events.slice(0, renderLimit).map((e) => (
-              <li key={e.id} className="p-3 text-xs">
-                <div className="flex items-baseline justify-between mb-0.5">
+              <li key={e.id} className="py-2.5 pl-9 text-xs [--knot:1.2rem]">
+                {/* In place of the knot, which hides behind it: who it was strings these together. */}
+                <span className="absolute -left-[3px] top-2 flex rounded-full bg-surface">
+                  <BoardPersonBadge name={e.author} id={e.by} />
+                </span>
+                <div className="mb-1 flex items-baseline justify-between gap-2">
                   <span className="min-w-0 font-semibold text-text">{e.author}</span>
-                  <span className="text-xs text-sub font-mono">{relativeTime(e.at)}</span>
+                  <span className="shrink-0 font-mono text-xs text-sub">{relativeTime(e.at)}</span>
                 </div>
-                <div className="text-sub flex items-center gap-1.5">
-                  <span className="text-xs uppercase font-bold text-accent bg-accent/10 px-1.5 py-0.5 rounded">
+                <div className="flex items-center gap-1.5 text-sub">
+                  <span className="shrink-0 rounded-[6px_4px_7px_4px/4px_7px_4px_6px] border border-sub bg-card px-1.5 font-semibold text-text first-letter:uppercase">
                     {e.kind}
                   </span>
                   <span className="min-w-0 text-text">{e.summary}</span>

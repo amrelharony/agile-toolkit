@@ -6,7 +6,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Legend,
   Line,
   LineChart,
   ReferenceLine,
@@ -17,7 +16,16 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { Legend } from "@/components/charts/chart-legend";
+import {
+  asDrawn,
+  baseAxis,
+  chartLegend,
+  chartTheme,
+  valueAxis,
+} from "@/components/charts/chart-theme";
+import { BarGroup, columnMark, dotMark, GROUP_GAP, PointMark } from "@/components/charts/marks";
+import { ruledNet, ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { ControlLimits } from "@/lib/analytics/control-chart";
 
@@ -26,8 +34,6 @@ interface SizeProps {
   width?: number;
   height?: number;
 }
-
-const axisTick = { fill: chartTheme.axisColor, fontSize: 11 };
 
 /** Median working hours per PR size band: first review and merge side by side. */
 export function BandChart({
@@ -42,26 +48,29 @@ export function BandChart({
         accessibilityLayer={false}
         data={data}
         margin={{ top: 8, right: 12, left: -8, bottom: 0 }}
+        barGap={GROUP_GAP}
       >
-        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
-        <XAxis dataKey="band" tick={axisTick} axisLine={false} tickLine={false} />
-        <YAxis tick={axisTick} axisLine={false} tickLine={false} unit="h" />
-        <Tooltip contentStyle={chartTheme.tooltipStyle} />
-        <Legend wrapperStyle={chartTheme.legendStyle} />
-        <Bar
-          {...chartMotion}
-          dataKey="firstReview"
-          name="Median first review (working h)"
-          fill={chartTheme.colors.cyan}
-          radius={[4, 4, 0, 0]}
-        />
-        <Bar
-          {...chartMotion}
-          dataKey="cycle"
-          name="Median cycle (working h)"
-          fill={chartTheme.colors.purple}
-          radius={[4, 4, 0, 0]}
-        />
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="band" />
+        <YAxis {...valueAxis} unit="h" />
+        <Tooltip contentStyle={chartTheme.tooltipStyle} itemSorter={asDrawn} />
+        <Legend {...chartLegend} />
+        <BarGroup places={data.length} bars={2}>
+          <Bar
+            {...chartMotion}
+            {...columnMark}
+            dataKey="firstReview"
+            name="Median first review (working h)"
+            fill={chartTheme.colors.cyan}
+          />
+          <Bar
+            {...chartMotion}
+            {...columnMark}
+            dataKey="cycle"
+            name="Median cycle (working h)"
+            fill={chartTheme.colors.purple}
+          />
+        </BarGroup>
       </BarChart>
     </ResponsiveContainer>
   );
@@ -87,9 +96,9 @@ export function WeeklyMedianChart({
         data={data}
         margin={{ top: 8, right: 32, left: -8, bottom: 0 }}
       >
-        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
-        <XAxis dataKey="week" tick={axisTick} axisLine={false} tickLine={false} />
-        <YAxis tick={axisTick} axisLine={false} tickLine={false} unit="h" />
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="week" />
+        <YAxis {...valueAxis} unit="h" />
         <Tooltip contentStyle={chartTheme.tooltipStyle} />
         {control && (
           <>
@@ -98,7 +107,7 @@ export function WeeklyMedianChart({
               stroke={chartTheme.colors.cyan}
               strokeDasharray="2 4"
               strokeOpacity={0.55}
-              label={{ value: "X̄", fill: chartTheme.colors.cyan, fontSize: 11, position: "right" }}
+              label={{ value: "X̄", fill: chartTheme.colors.cyan, fontSize: 12, position: "right" }}
               ifOverflow="extendDomain"
             />
             <ReferenceLine
@@ -106,7 +115,7 @@ export function WeeklyMedianChart({
               stroke={chartTheme.colors.red}
               strokeDasharray="2 4"
               strokeOpacity={0.55}
-              label={{ value: "UCL", fill: chartTheme.colors.red, fontSize: 11, position: "right" }}
+              label={{ value: "UCL", fill: chartTheme.colors.red, fontSize: 12, position: "right" }}
               ifOverflow="extendDomain"
             />
           </>
@@ -118,7 +127,7 @@ export function WeeklyMedianChart({
           name="Median cycle (working h)"
           stroke={chartTheme.colors.cyan}
           strokeWidth={2}
-          dot={{ r: 3, fill: chartTheme.colors.cyan }}
+          dot={dotMark(chartTheme.colors.cyan)}
           connectNulls={false}
         />
       </LineChart>
@@ -141,26 +150,17 @@ export function PrSizeScatterChart({
       height={height}
       margin={{ top: 10, right: 16, left: 0, bottom: 10 }}
     >
-      <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
-      <XAxis
-        type="number"
-        dataKey="linesChanged"
-        name="Lines changed"
-        tick={axisTick}
-        axisLine={{ stroke: chartTheme.gridColor }}
-        tickLine={false}
-      />
+      <CartesianGrid {...ruledNet} />
+      <XAxis {...baseAxis} type="number" dataKey="linesChanged" name="Lines changed" />
       <YAxis
+        {...valueAxis}
         type="number"
         dataKey="cycleWorkingH"
         name="Working hours to merge"
         unit="h"
-        tick={axisTick}
-        axisLine={false}
-        tickLine={false}
       />
       <Tooltip cursor={{ strokeDasharray: "3 3" }} contentStyle={chartTheme.tooltipStyle} />
-      <Scatter {...chartMotion} data={data} fill={chartTheme.colors.cyan} />
+      <Scatter {...chartMotion} data={data} fill={chartTheme.colors.cyan} shape={PointMark} />
     </ScatterChart>
   );
 }

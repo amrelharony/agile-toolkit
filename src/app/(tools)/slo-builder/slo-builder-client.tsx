@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
+import { Gauge, type GaugeBand } from "@/components/ink/gauge";
+import { Meter } from "@/components/ink/meter";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -57,6 +60,7 @@ import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { typedNumber, typedUpTo } from "@/lib/utils/typed-number";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { focusAfterRemoval } from "../sprint-goal/focus";
+import { BudgetCandle } from "./budget-candle";
 import { budgetChartText } from "./chart-text";
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
@@ -270,6 +274,14 @@ const PRESET_LABEL = `Use ${SLO_PRESET.targetPct}% over ${SLO_PRESET.windowDays}
   })
 )} min)`;
 
+/** The share used from which an SLO is at risk: less than half of its budget is left. */
+const AT_RISK_USED = 50;
+/** A burn rate's dial goes to 3×, and turns amber at 1×, where the budget no longer lasts its window. */
+const RATE_BANDS: readonly GaugeBand[] = [
+  { to: 1, color: "var(--success)" },
+  { to: 3, color: "var(--warning)" },
+];
+
 /** Burn events the log shows before "Show all". */
 const BURN_LOG_ROWS = 10;
 
@@ -467,6 +479,8 @@ export function SloBuilderClient() {
       .sort((a, b) => b.burn.date.localeCompare(a.burn.date));
   }, [state.slos, state.burns]);
   const burnRows = allBurns ? burnLog : burnLog.slice(0, BURN_LOG_ROWS);
+  /** The longest burn in the whole log: every row's bar is drawn on its scale. */
+  const longestBurn = burnLog.reduce((max, { burn }) => Math.max(max, burn.errorMinutes || 0), 0);
 
   const budgetPreview = draftBudgetWords({ ...sloDraft, ...typing });
 
@@ -558,7 +572,7 @@ export function SloBuilderClient() {
         </CalloutAlert>
       )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         <SectionCard title="Define an SLO" icon={Plus} titleSize="lg" gateUntilHydrated>
           <div className="space-y-3">
             <div>
@@ -748,9 +762,22 @@ export function SloBuilderClient() {
                   />
                 );
               }
+              const { burned, noBudget } = row.state;
+              const over = burned && (budget === 0 || consumed - budget >= 0.05);
               return (
-                <div key={slo.id} className={`rounded-lg border p-3 ${look.card}`}>
-                  <div className="flex items-start justify-between gap-3">
+                <div
+                  key={slo.id}
+                  data-slo
+                  className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg border p-3 sm:gap-x-4 ${look.card}`}
+                >
+                  <BudgetCandle
+                    left={remainingPct}
+                    rate={recent.rate}
+                    burned={burned}
+                    none={noBudget}
+                    className="h-14 sm:row-span-2 sm:h-24"
+                  />
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium text-text break-words">{slo.name}</div>
                       <div className="text-xs text-sub mt-0.5 break-words">
@@ -790,58 +817,82 @@ export function SloBuilderClient() {
                       </Button>
                     </div>
                   </div>
-                  <div className="mt-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-                    <div>
-                      <div className="text-sub uppercase tracking-wider">Target</div>
-                      <div className="font-data text-text">{targetPercent(slo.target)}%</div>
-                      <div className="text-sub">{windowOf(slo)}-day window</div>
-                    </div>
-                    <div>
-                      <div className="text-sub uppercase tracking-wider">Budget</div>
-                      <div className="font-data text-text">{minutesWords(budget)} min</div>
-                      <div className="text-sub">{minutesWords(consumed)} consumed</div>
-                    </div>
-                    <div>
-                      <div className="text-sub uppercase tracking-wider">Remaining</div>
-                      <div className={`font-data ${look.value}`}>{remainingPct.toFixed(1)}%</div>
-                      <div className="text-sub">{status.label}</div>
-                    </div>
-                    <div>
-                      <div className="text-sub uppercase tracking-wider">Burn rate</div>
-                      <div className={`font-data ${fast ? "text-warning" : "text-text"}`}>
-                        {rateText(recent.rate)}
+                  <div className="col-span-2 @container sm:col-span-1">
+                    {/* The last one is wider: its dial stands beside the figure. */}
+                    <div className="mt-3 grid grid-cols-2 gap-3 text-xs @lg:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.3fr)]">
+                      <div>
+                        <div className="text-sub">Target</div>
+                        <div className="font-data text-lg leading-6 text-text">
+                          {targetPercent(slo.target)}%
+                        </div>
+                        <div className="text-sub">{windowOf(slo)}-day window</div>
                       </div>
-                      <div className="text-sub">
-                        {recent.rate === null
-                          ? "Needs a budget"
-                          : `last ${recent.days === 1 ? "day" : `${recent.days} days`}${
-                              average.days > recent.days
-                                ? `; ${rateText(average.rate)} over ${average.days}`
-                                : ""
-                            }`}
+                      <div>
+                        <div className="text-sub">Budget</div>
+                        <div className="font-data text-lg leading-6 text-text">
+                          {minutesWords(budget)} min
+                        </div>
+                        <div className="text-sub">{minutesWords(consumed)} consumed</div>
+                      </div>
+                      <div>
+                        <div className="text-sub">Remaining</div>
+                        <div className={`font-data text-lg leading-6 ${look.value}`}>
+                          {remainingPct.toFixed(1)}%
+                        </div>
+                        <div className="text-sub">{status.label}</div>
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-end gap-x-1 sm:gap-x-1.5">
+                          <div>
+                            <div className="whitespace-nowrap text-sub">Burn rate</div>
+                            <div
+                              className={`font-data text-lg leading-6 ${fast ? "text-warning" : "text-text"}`}
+                            >
+                              {rateText(recent.rate)}
+                            </div>
+                          </div>
+                          <Gauge value={recent.rate} max={3} bands={RATE_BANDS} className="h-8" />
+                        </div>
+                        <div className="text-balance text-sub">
+                          {recent.rate === null
+                            ? "Needs a budget"
+                            : `last ${recent.days === 1 ? "day" : `${recent.days} days`}${
+                                average.days > recent.days
+                                  ? `; ${rateText(average.rate)} over ${average.days}`
+                                  : ""
+                              }`}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  {(row.outlook || row.trend || row.incident) && (
-                    <p className="mt-3 text-xs text-text">
-                      {[
-                        row.outlook,
-                        row.trend
-                          ? `Error minutes a week are ${row.trend === "up" ? "rising" : "falling"}.`
-                          : null,
-                        row.incident,
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                    </p>
-                  )}
-                  {/* Progress bar for visual scan. */}
-                  <div className="mt-3 h-1.5 rounded-full bg-bg overflow-hidden">
-                    <div
-                      className={`h-full ${look.bar}`}
-                      style={{ width: `${Math.max(0, Math.min(100, 100 - remainingPct))}%` }}
-                      aria-hidden="true"
-                    />
+                    {(row.outlook || row.trend || row.incident) && (
+                      <p className="mt-3 text-xs text-text">
+                        {[
+                          row.outlook,
+                          row.trend
+                            ? `Error minutes a week are ${row.trend === "up" ? "rising" : "falling"}.`
+                            : null,
+                          row.incident,
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                      </p>
+                    )}
+                    {/* What is used, for a quick look: a flag where At risk starts, a spill once it is over. */}
+                    {noBudget ? (
+                      <div
+                        className="mt-3 h-2.5 rounded-full border border-dashed border-border"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Meter
+                        value={over ? 101 : burned ? 100 : (consumed / budget) * 100}
+                        fill={look.bar}
+                        flag={AT_RISK_USED}
+                        flagColor="var(--warning)"
+                        small
+                        className={over ? "mb-2 mt-2" : "mt-2"}
+                      />
+                    )}
                   </div>
                 </div>
               );
@@ -875,11 +926,24 @@ export function SloBuilderClient() {
           <ul className="divide-y divide-border">
             {burnRows.map(({ burn, sloName }) => (
               <li key={burn.id} className="flex items-center gap-3 py-2 text-sm">
+                {/* A phone keeps the width for the name; the date is written under it. */}
+                <CalendarLeaf date={burn.date} small className="hidden sm:inline-block" />
                 <span className="min-w-0 flex-1">
                   <span className="block break-words text-text">{sloName}</span>
                   <span className="block text-xs text-sub">{formatDate(burn.date)}</span>
                 </span>
-                <span className="font-data text-text">{minutesText(burn.errorMinutes)}</span>
+                <span className="flex shrink-0 flex-col items-end gap-1">
+                  <span className="whitespace-nowrap font-data text-text">
+                    {minutesText(burn.errorMinutes)}
+                  </span>
+                  {/* All one length, whatever the words over it. */}
+                  <Meter
+                    value={burn.errorMinutes}
+                    max={longestBurn}
+                    small
+                    className="w-20 sm:w-32"
+                  />
+                </span>
                 <Button
                   variant="ghost"
                   size="sm"

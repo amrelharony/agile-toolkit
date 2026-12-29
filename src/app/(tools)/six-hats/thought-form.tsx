@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, type KeyboardEvent } from "react";
 import { Plus } from "lucide-react";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import type { SixHatsHat } from "@/lib/stores/workspace-types";
-import { cn } from "@/lib/utils";
+import { HatPicture } from "./hat-picture";
 import { HATS, hatInfo } from "./hats";
 import { THOUGHT_MAX, validateThought, type ThoughtDraft, type ThoughtField } from "./session";
 
@@ -92,18 +92,20 @@ export function ThoughtForm({
   );
 }
 
-const HAT_OPTIONS: ToggleOption<SixHatsHat>[] = HATS.map((h) => ({
-  value: h.id,
-  label: (
-    <span className="inline-flex items-center gap-1.5">
-      <span className={cn("h-2.5 w-2.5 rounded-full", h.swatch)} aria-hidden="true" />
-      <span className={h.text}>{h.name}</span>
-      <span className="text-xs font-normal text-sub">{h.focus}</span>
-    </span>
-  ),
-  ariaLabel: `${h.name} hat: ${h.focus}`,
-  description: h.hint,
-}));
+/** A tile a hat: its picture, its name and what it looks at. */
+const hatOptions = (picked: SixHatsHat | null): ToggleOption<SixHatsHat>[] =>
+  HATS.map((h) => ({
+    value: h.id,
+    label: (
+      <span className="flex min-w-0 flex-col items-center gap-0.5 py-2 text-center">
+        <HatPicture hat={h.id} chosen={h.id === picked} />
+        <span className={h.text}>{h.name}</span>
+        <span className="text-xs font-normal text-sub">{h.focus}</span>
+      </span>
+    ),
+    ariaLabel: `${h.name} hat: ${h.focus}`,
+    description: h.hint,
+  }));
 
 /**
  * The six hats as one radio group: one is required, none is preselected
@@ -118,8 +120,12 @@ function HatChoice({
   error?: string;
   onChange: (hat: SixHatsHat) => void;
 }) {
+  const options = useMemo(() => hatOptions(value), [value]);
   return (
-    <div className="flex flex-col gap-1.5" data-scale-invalid={error ? "true" : undefined}>
+    <div
+      className="flex flex-col gap-1.5 @container"
+      data-scale-invalid={error ? "true" : undefined}
+    >
       <span className="text-sm text-text" aria-hidden="true">
         Hat
         <span className="ml-0.5 text-danger">*</span>
@@ -127,7 +133,8 @@ function HatChoice({
       <ToggleGroup
         label="Hat"
         size="sm"
-        options={HAT_OPTIONS}
+        className="grid grid-cols-3 gap-2 @2xl:grid-cols-6"
+        options={options}
         value={value}
         onValueChange={onChange}
       />

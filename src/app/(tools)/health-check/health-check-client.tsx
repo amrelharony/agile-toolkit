@@ -6,6 +6,7 @@ import { nanoid } from "nanoid";
 import { HeartPulse, History, Layers, Radio, RotateCcw, X } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { ChartSketch } from "@/components/charts/chart-sketch";
+import { Gauge, type GaugeBand } from "@/components/ink/gauge";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -21,6 +22,7 @@ import { VoteRoundPanel } from "@/components/collab/vote-room";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -123,6 +125,13 @@ function healthTone(pct: number | null): string {
   if (pct === null) return "text-sub";
   return pct >= 75 ? "text-success" : pct >= 50 ? "text-warning" : "text-danger";
 }
+
+/** healthTone's own limits, as the dial's bands. */
+const HEALTH_BANDS: readonly GaugeBand[] = [
+  { to: 50, color: "var(--danger)" },
+  { to: 75, color: "var(--warning)" },
+  { to: 100, color: "var(--success)" },
+];
 
 /**
  * Squad Health Check: rate each dimension green, yellow or red, by hand or
@@ -531,28 +540,37 @@ export function HealthCheckClient() {
           titleSize="lg"
           headerClassName="pb-4"
           actions={
-            <>
-              <div className="text-sm text-sub" data-testid="health-check-score">
-                Health:{" "}
-                <span className={`font-data font-bold ${healthTone(health)}`}>
-                  {health === null ? "—" : `${health}%`}
-                </span>
-              </div>
-              <span data-focus-key="save-check">
-                <Button size="sm" variant="toolkit" onClick={save} disabled={preview}>
-                  Save check
-                </Button>
-              </span>
-            </>
+            <span data-focus-key="save-check">
+              <Button size="sm" variant="toolkit" onClick={save} disabled={preview}>
+                Save check
+              </Button>
+            </span>
           }
           contentClassName="space-y-4"
         >
           <fieldset disabled={preview} className="min-w-0 space-y-4">
             <legend className="sr-only">The check in progress</legend>
-            <p className="text-xs text-sub" id="health-check-progress">
-              {ratedCount} of {dims.length} dimensions rated. Health counts green 1, yellow ½ and
-              red 0, over the rated ones.
-            </p>
+            <div className="flex items-center gap-3 sm:gap-4">
+              <Gauge value={health} bands={HEALTH_BANDS} className="h-[4.5rem]" />
+              <div className="min-w-0">
+                {/* One tall line whatever it says, so the first light moves nothing. */}
+                <p
+                  className="whitespace-nowrap text-base leading-10 text-sub"
+                  data-testid="health-check-score"
+                >
+                  Health:{" "}
+                  <span
+                    className={`font-data font-bold leading-none ${health === null ? "" : "text-3xl"} ${healthTone(health)}`}
+                  >
+                    {health === null ? "—" : `${health}%`}
+                  </span>
+                </p>
+                <p className="text-xs text-sub" id="health-check-progress">
+                  {ratedCount} of {dims.length} dimensions rated. Health counts green 1, yellow ½
+                  and red 0, over the rated ones.
+                </p>
+              </div>
+            </div>
             {saveError && (
               <p role="alert" className="text-sm text-danger">
                 {saveError}
@@ -598,10 +616,10 @@ export function HealthCheckClient() {
               )}
               {/* A check for no sprint can still be named, and its name is always on screen. */}
               {!current.sprintId && (
-                <div className="flex min-w-0 flex-col gap-1">
-                  <label htmlFor="health-check-name" className="text-xs font-medium text-sub">
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <Label htmlFor="health-check-name" className="text-sm text-text">
                     Check name
-                  </label>
+                  </Label>
                   <BlurInput
                     id="health-check-name"
                     value={current.sprintName}
@@ -646,6 +664,7 @@ export function HealthCheckClient() {
                     scoreOf(current, dim.key)?.votes
                   )}
                   prevLabel={prevLabel}
+                  before={scoreOf(prev ?? undefined, dim.key)}
                   invalid={attempted && draftLight(current, dim.key) === null}
                   onRate={(l) => rate(dim.key, dim.name, l)}
                   onNote={(note) => write((d) => withNote(d, dim.key, note))}
@@ -754,6 +773,7 @@ export function HealthCheckClient() {
           <SectionCard
             title="Saved checks"
             icon={History}
+            className="print:break-inside-avoid"
             titleSize="lg"
             headerClassName="pb-4"
             actions={

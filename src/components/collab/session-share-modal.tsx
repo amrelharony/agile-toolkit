@@ -14,6 +14,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Users, Plus, Trash2, AlertTriangle, X, Copy, Check } from "lucide-react";
+import { GuestIdentity, RoleTag } from "@/app/(guest)/guest/guest-identity";
+import { Tally } from "@/components/ink/tally";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/utils/toast";
 import { useFlash } from "@/hooks/use-flash";
@@ -362,32 +364,27 @@ export function SessionShareContent({ toolId, entityId }: ContentProps) {
                       className="flex flex-col gap-1 text-xs bg-surface-deep border border-border rounded px-2 py-1.5"
                     >
                       <div className="flex items-center gap-2">
-                        {i.profile ? (
-                          <span className="inline-flex min-w-0 items-center gap-1.5">
-                            <span
-                              className="w-2 h-2 rounded-full shrink-0"
-                              style={{ backgroundColor: i.profile.color }}
-                              aria-hidden="true"
+                        {/* The role goes under a long name on a phone, never beside a sliver of it. */}
+                        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                          {i.profile ? (
+                            <GuestIdentity
+                              name={i.profile.displayName}
+                              color={i.profile.color}
+                              className="font-medium"
                             />
-                            <span className="min-w-0 text-text font-medium">
-                              {i.profile.displayName}
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 font-medium text-text">
+                              <Tally
+                                shape="head"
+                                count={3}
+                                className="shrink-0 flex-nowrap gap-0"
+                                itemClassName="h-4 w-4 -ml-1 first:ml-0"
+                              />
+                              Anyone in squad
                             </span>
-                          </span>
-                        ) : (
-                          <span className="text-text font-medium">Anyone in squad</span>
-                        )}
-                        <span
-                          className={`text-xs uppercase font-bold ${
-                            i.role === "editor"
-                              ? "text-warning"
-                              : i.role === "commenter"
-                                ? "text-success"
-                                : "text-accent"
-                          }`}
-                        >
-                          {i.role}
+                          )}
+                          <RoleTag role={i.role} />
                         </span>
-                        <span className="text-sub flex-1" />
                         <button
                           type="button"
                           onClick={() => void onCopyLink(i)}
@@ -470,7 +467,7 @@ export function SessionShareModal({ toolId, entityId, onClose }: ModalProps) {
     // only. The dialog role sits on the panel, not on the backdrop.
     <div
       role="presentation"
-      className="fixed inset-0 z-modal flex items-center justify-center bg-bg/80 backdrop-blur-sm"
+      className="fixed inset-0 z-modal flex items-center justify-center bg-bg/80"
       {...backdrop}
     >
       <div
