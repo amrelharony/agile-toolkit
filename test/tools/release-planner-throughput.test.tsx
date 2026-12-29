@@ -925,3 +925,75 @@ describe("thresholds and actual completion share", () => {
     }
   );
 });
+
+describe("choosing units and comparing frozen releases", () => {
+  const base = {
+    ...EMPTY_CONFIG,
+    scopeSource: "typed" as const,
+    backlogSize: 35,
+    velocitySource: "manual" as const,
+    velocityInput: "5, 8",
+    itemsSource: "typed" as const,
+    itemsCount: 10,
+    throughputSource: "typed" as const,
+    throughputInput: "2,3,3,8,0,0,3,4,0,1,2,0",
+    startDate: "2026-12-29",
+    targetDate: "2027-02-15",
+  };
+  const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+  it("offers a way out without changing the mode, count or velocity until chosen", () => {
+    useReleasePlannerStore.setState({ config: base });
+    renderPlanner();
+    expect(screen.getByRole("complementary", { name: "Alternative forecast" })).toHaveTextContent(
+      "12 typed weeks available. Scope in this mode — 10 items."
+    );
+    expect(config()).toEqual(base);
+    click("Start with item count");
+    expect(screen.getByTestId("items-verdict")).toHaveTextContent("8,341 of 10,000 runs");
+    fireEvent.click(screen.getByRole("radio", { name: "Story points" }));
+    expect(config()).toMatchObject({ velocityInput: "5, 8", itemsCount: 10, backlogSize: 35 });
+  });
+  it("saves two independent snapshots, restores both and keeps local labels out of the brief", () => {
+    useReleasePlannerStore.setState({ config: { ...base, mode: "items" } });
+    renderPlanner();
+    click(/Compare release scenarios/);
+    fireEvent.change(screen.getByLabelText("Private scenario name"), {
+      target: { value: "Hidden acquisition" },
+    });
+    fireEvent.change(screen.getByLabelText(/Private assumption/), {
+      target: { value: "Confidential initiative" },
+    });
+    fireEvent.change(screen.getByLabelText(/Decision date/), { target: { value: "2027-01-15" } });
+    click("Save scenario A");
+    act(() => useReleasePlannerStore.getState().updateConfig({ itemsCount: 9 }));
+    // Hold the assumption fixed to isolate the scope change.
+    fireEvent.change(screen.getByLabelText(/Private assumption/), {
+      target: { value: "Confidential initiative" },
+    });
+    click("Save scenario B");
+    const restored = normalizeConfig(JSON.parse(JSON.stringify(config())));
+    const [first, second] = restored.scenarios!;
+    expect(first).toMatchObject({
+      before: 10,
+      targetDone: 8341,
+      p85: "2027-02-22",
+      decision: "2027-01-15",
+    });
+    expect(second).toMatchObject({ before: 9, targetDone: 8798, p85: "2027-02-15" });
+    expect(screen.getByText(/Target completion goes from 83% to 87%/)).toBeInTheDocument();
+    click("Preview decision note");
+    const text = (screen.getByLabelText(/Edit the decision note/) as HTMLTextAreaElement).value;
+    expect(text).toContain("Which scope and date");
+    expect(text).not.toMatch(/Hidden acquisition|Confidential initiative/);
+    expect(screen.getByTestId("export-markdown")).not.toHaveTextContent(
+      /Hidden acquisition|Confidential initiative/
+    );
+    click("Remove A");
+    expect(config().scenarios).toHaveLength(2);
+    click("Confirm removal of A");
+    expect(config().scenarios).toEqual([second]);
+    expect(
+      normalizeConfig({ ...restored, scenarios: [{ ...first, total: 0 }, second] }).scenarios
+    ).toEqual([second]);
+  });
+});

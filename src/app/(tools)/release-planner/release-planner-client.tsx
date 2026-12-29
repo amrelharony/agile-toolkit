@@ -12,6 +12,9 @@ import {
   type Story,
 } from "@/lib/stores/workspace-types";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { Button } from "@/components/ui/button";
+import { methodFit, usableHistory } from "./method-fit";
+import { ScenarioPanel } from "./scenario-panel";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -366,6 +369,31 @@ export function ReleasePlannerClient() {
       }),
     [throughputSource, finished, config.throughputInput, config.throughputWeeks, today, calendar]
   );
+  // Consider a second board only for the automatic source. A manual choice is sticky.
+  const otherSamples = useMemo(() => {
+    if (config.throughputSource || usableHistory(liveSample.values)) return [];
+    return (["stories", "cards"] as const)
+      .filter((k) => k !== liveSample.source && finished[k].length)
+      .map((k) =>
+        throughputSample(k, {
+          finished,
+          typed: "",
+          window: config.throughputWeeks,
+          today,
+          calendar,
+        })
+      );
+  }, [liveSample, config.throughputSource, config.throughputWeeks, finished, today, calendar]);
+  const fit = methodFit(mode, {
+    points: scope.points,
+    pointHistory: sample.points,
+    pointSource: velocitySource,
+    items: itemsLeft(itemsSource, backlog, config.itemsCount, features),
+    weekly: liveSample,
+    others: otherSamples,
+    partial: scope.unestimated > 0,
+    slice: scope.source === "slice",
+  });
   const forecastInput = forecastTyped.throughputInput;
   const forecastSample = useMemo(
     () =>
@@ -537,7 +565,7 @@ export function ReleasePlannerClient() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <ResetButton
             title="Reset the Release Planner?"
-            description="This clears the typed scope and velocities, the expected scope change, the sprint length and the dates. Your backlog, sprints and story map stay as they are."
+            description="This clears the typed scope and velocities, the expected scope change, the sprint length the dates and any saved forecasts. Your backlog, sprints and story map stay as they are."
             confirmLabel="Reset planner"
             doneLabel="Reset the Release Planner"
             onReset={reset}
@@ -569,6 +597,31 @@ export function ReleasePlannerClient() {
           mode={mode}
           onMode={(m) => updateConfig({ mode: m === "items" ? "items" : undefined })}
         />
+
+        {fit && !held && (
+          <aside
+            className="space-y-2 rounded-xl border border-border bg-surface-deep p-4 text-sm"
+            aria-label="Alternative forecast"
+          >
+            <p className="font-medium text-text">{fit.why}</p>
+            <p className="text-sub">{fit.description} You can switch back above.</p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                updateConfig({
+                  mode: fit.mode === "items" ? "items" : undefined,
+                  ...(fit.source && fit.source !== throughputSource
+                    ? { throughputSource: fit.source }
+                    : {}),
+                });
+                restart();
+              }}
+            >
+              {fit.mode === "items" ? "Start with item count" : "Start with story points"}
+            </Button>
+          </aside>
+        )}
 
         <Fragment key={round}>
           {mode === "items" ? (
@@ -722,6 +775,18 @@ export function ReleasePlannerClient() {
         ) : (
           <ForecastView plan={plan} plotRef={chartRef} />
         )}
+        <ScenarioPanel
+          captured={today}
+          items={itemsPlan}
+          plan={plan}
+          pointWindow={config.velocityWindow ?? DEFAULT_SPRINT_WINDOW}
+          pending={!!held}
+          calendar={calendar}
+          saved={config.scenarios}
+          onSave={(scenarios) =>
+            updateConfig({ scenarios: scenarios.length ? scenarios : undefined })
+          }
+        />
       </div>
     </ToolPageWrapper>
   );

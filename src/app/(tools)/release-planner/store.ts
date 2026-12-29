@@ -18,6 +18,7 @@
  *     any other length is kept.
  */
 
+import { readScenarios, type Scenario } from "./scenarios";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { otherTabsFollower } from "@/lib/stores/follow-other-tabs";
@@ -95,6 +96,8 @@ export interface ReleasePlannerConfig {
   itemsCount?: number;
   /** The features in order, for the cut line. */
   features?: ReleaseFeature[];
+  /** Read-only, local forecasts, retained through full backup and restore. */
+  scenarios?: Scenario[];
 }
 
 /** The fields the example fills in (see example.ts). */
@@ -153,6 +156,7 @@ export function isEmptyConfig(c: ReleasePlannerConfig): boolean {
     c.throughputWeeks === undefined &&
     c.itemsSource === undefined &&
     c.itemsCount === undefined &&
+    !c.scenarios?.length &&
     !c.features?.length
   );
 }
@@ -252,6 +256,8 @@ export function normalizeConfig(raw: unknown): ReleasePlannerConfig {
   const target = text(r.sprintsToReleaseTarget).trim();
   if (target) config.sprintsToReleaseTarget = target;
   Object.assign(config, normalizeItemsFields(r));
+  const scenarios = readScenarios(r.scenarios);
+  if (scenarios.length) config.scenarios = scenarios;
   if (typeof r.example === "string" && isExampleId(r.example)) {
     config.example = r.example;
     if (r.beforeExample && typeof r.beforeExample === "object") {
