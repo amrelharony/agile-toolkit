@@ -1861,6 +1861,16 @@ body:has(dialog[open]) [data-sonner-toaster] {
   touch-action: none;
 }
 
+/* A tap anywhere ends an intro on a touch screen (lib/comics/intro.ts). An
+   iPhone sends no click for a tap on plain content unless its cursor says it
+   can be pressed; and the whole screen shouldn't flash as it is. */
+@media (pointer: coarse) {
+  .intro-overlay {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
 .intro-skip {
   position: absolute;
   z-index: 10;

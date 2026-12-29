@@ -13,7 +13,11 @@ import {
   IntroPanel,
 } from "@/app/(tools)/comics/components/intro/intro-parts";
 import { ReplayIntro } from "@/app/(tools)/comics/components/intro/replay-intro";
-import { MASCOT_SPRITE_URL } from "@/components/agent/mascot/mascot-asset";
+import {
+  MASCOT_SPRITE_URL,
+  MASCOT_WAVE,
+  MASCOT_WAVE_URL,
+} from "@/components/agent/mascot/mascot-asset";
 import { POSES, SHEET } from "@/components/agent/mascot/engine/sprite-poses";
 import { panelImageUrl } from "@/lib/comics/images";
 import {
@@ -102,16 +106,38 @@ describe("IntroOverlay", () => {
   });
 });
 
+/** A computed length without the calc() around it, which jsdom keeps. */
+const plain = (value: string) => value.replace(/calc\((-?[\d.]+px)\)/g, "$1");
+
 describe("IntroAmr", () => {
   it("steps through one row of the committed sheet", () => {
-    const { container } = render(<IntroAmr pose="waving" width={96} />);
+    const { container } = render(<IntroAmr pose="jumping" width={96} />);
     const amr = container.querySelector<HTMLElement>("[data-amr-pose]")!;
     expect(amr).toHaveAttribute("aria-hidden", "true");
     expect(amr.style.backgroundImage).toContain(MASCOT_SPRITE_URL);
     const height = Math.round((96 * SHEET.cellH) / SHEET.cellW);
-    expect(amr.style.backgroundPosition).toBe(`0px ${-POSES.waving.row * height}px`);
-    expect(amr.style.getPropertyValue("--frames")).toBe(String(POSES.waving.frames));
+    expect(plain(amr.style.backgroundPosition)).toBe(`0px ${-POSES.jumping.row * height}px`);
+    expect(amr.style.getPropertyValue("--frames")).toBe(String(POSES.jumping.frames));
     expect(amr.style.getPropertyValue("--cell-w")).toBe("96px");
+  });
+
+  it("waves from the small file of its own, never from the whole sheet", () => {
+    const { container } = render(<IntroAmr pose="waving" width={96} />);
+    const amr = container.querySelector<HTMLElement>("[data-amr-pose]")!;
+    expect(amr.style.backgroundImage).toContain(MASCOT_WAVE_URL);
+    const height = Math.round((96 * SHEET.cellH) / SHEET.cellW);
+    expect(plain(amr.style.backgroundSize)).toBe(`${96 * MASCOT_WAVE.frames}px ${height}px`);
+    expect(plain(amr.style.backgroundPosition)).toBe("0px 0px");
+    expect(amr.style.getPropertyValue("--frames")).toBe(String(MASCOT_WAVE.frames));
+    expect(amr.style.height).toBe(`${height}px`);
+  });
+
+  it("takes a CSS length too, so a scene can size him from the screen without scaling him", () => {
+    const { container } = render(<IntroAmr pose="waving" width="var(--amr-w)" />);
+    const amr = container.querySelector<HTMLElement>("[data-amr-pose]")!;
+    expect(amr.style.width).toBe("var(--amr-w)");
+    expect(amr.style.height).toBe(`calc(var(--amr-w) * ${SHEET.cellH / SHEET.cellW})`);
+    expect(amr.style.getPropertyValue("--cell-w")).toBe("var(--amr-w)");
   });
 });
 
@@ -153,6 +179,12 @@ describe("the intro rules in globals.css", () => {
 
   it("keeps the scroll bar's gutter on intro pages whether or not one plays", () => {
     expect(section).toMatch(/html:has\(\[data-intro-overlay\]\) \{\s*scrollbar-gutter: stable;/);
+  });
+
+  it("marks the overlay as pressable on touch screens, or an iPhone sends no click for a tap", () => {
+    expect(section).toMatch(
+      /@media \(pointer: coarse\) \{\s*\.intro-overlay \{\s*cursor: pointer;/
+    );
   });
 
   it("holds toasts back while an intro plays, since they'd cover Skip", () => {

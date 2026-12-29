@@ -3,8 +3,9 @@
  *
  *   0    – 0.8 s   the closed book rises toward the reader out of a tilt
  *   1.0  – 2.3 s   the cover swings open on its left edge, and settles
- *   1.1  – 2.4 s   the book glides right, so the open spread sits centred
- *   2.0  – 2.5 s   Amr pops up at the foot of the fold and waves
+ *   1.1  – 2.4 s   the book glides right, so the open spread sits centred (on
+ *                  an upright phone, up, to make room for Amr)
+ *   2.0  – 2.5 s   Amr pops up at the foot of the book and waves
  *   4.25 – 5.0 s   the page pushes toward the reader as the overlay fades
  *
  * Every time is a literal in one `animation:` shorthand, filled both ways, and
@@ -12,8 +13,12 @@
  * Only transform, opacity and visibility move.
  *
  * Sizes come from the book's width, which comes from the viewport, so nothing
- * here can scroll or spill. The overlay clips the open cover where a phone is
- * too narrow for the spread: a deliberate crop of plain paper.
+ * here can scroll or spill.
+ *
+ * A phone held upright has no room for the open spread, so there the book is
+ * nearly the screen's width and stays in the middle: the cover swings off the
+ * left edge, the page lifts a little, and Amr comes up under its right-hand
+ * corner instead of at the fold. Same beats, same times.
  *
  * The book is square, as printed, and its front is the cover's own art. The
  * cover is also lettered underneath, which is what shows until the art loads.
@@ -41,6 +46,8 @@
     calc(var(--book-w) / 2),
     calc(50vw - var(--book-w) / 2 - max(1rem, env(safe-area-inset-right)))
   );
+  /* How far up it moves: not at all, but on an upright phone. */
+  --rise: 0px;
   position: absolute;
   inset: 0;
   display: grid;
@@ -54,6 +61,30 @@
   .scene {
     --book-w: min(72vw, 52dvh);
   }
+}
+
+/* A phone held upright. The height counts too: the lifted book, with Amr below
+   it, is never more than 52% of it, nor so big that its page (whose top ends up
+   0.72 of the book above the middle) reaches Skip, which grows with the reader's
+   text size. The nudge left is half of what the leaves add on the right. */
+@media (orientation: portrait) and (max-width: 640px) {
+  .scene {
+    --below-skip: calc(max(1rem, env(safe-area-inset-top)) + 2.75rem);
+    --book-w: min(86vw, 52vh, calc((50vh - var(--below-skip)) / 0.72));
+    --shift: calc(var(--book-w) * -0.016);
+    --rise: calc(var(--book-w) * -0.22);
+  }
+  @supports (height: 1dvh) {
+    .scene {
+      --book-w: min(86vw, 52dvh, calc((50dvh - var(--below-skip)) / 0.72));
+    }
+  }
+}
+
+/* Nothing released yet: Amr stands on the page, not under it, so it stays in
+   the middle. */
+.sceneAlone {
+  --rise: 0px;
 }
 
 /* A phone on its side: the book takes more of the height, and stays narrow
@@ -135,6 +166,18 @@
   aspect-ratio: 1200 / 630;
 }
 
+/* An upright phone's page is wide enough for the art's own shape, so a panel
+   keeps the balloons at its edges. No taller than 3:2, or a title of two lines
+   would run off the page; and when the reader's text is large, it's the window
+   that gives way, not the title. */
+@media (orientation: portrait) and (max-width: 640px) {
+  .window {
+    flex: 0 1 auto;
+    min-height: 0;
+    aspect-ratio: max(1.5, var(--art));
+  }
+}
+
 /* On a phone on its side the square page is short: at the lettering's smallest
    sizes, a wider window is what leaves the title its two lines. After the rule
    above, which it has to outrank: a media query adds no specificity. */
@@ -144,9 +187,10 @@
   }
 }
 
-/* Under the panel, two lines at most: on the smallest phone the page ends a
-   few pixels below them. */
+/* Under the panel, two lines at most: on a phone the page ends a few pixels
+   below them. */
 .caption {
+  flex: none;
   margin-top: calc(var(--book-w) * 0.04);
 }
 
@@ -164,6 +208,14 @@
   margin-top: calc(var(--book-w) * 0.008);
   font-size: max(0.875rem, calc(var(--book-w) * 0.07));
   line-height: 1.15;
+}
+
+/* A little smaller on an upright phone, whose page is wide enough at this size
+   for two lines to hold about 50 letters. */
+@media (orientation: portrait) and (max-width: 640px) {
+  .storyTitle {
+    font-size: max(1.0625rem, calc(var(--book-w) * 0.062));
+  }
 }
 
 .storyTitleAlone {
@@ -258,48 +310,49 @@
   line-height: 1.25;
 }
 
-/* Amr in his sheet's own cell, scaled about his feet from the book's width.
-   The cell, his feet and his figure's height come from sprite-poses.ts by way
-   of the --amr-* properties the TSX sets, so a new sheet moves him too. In
-   front of the turned cover, so its edge never cuts across him. */
+/* Amr, sized by --amr-h, how tall his figure stands: a part of the book's
+   width, up to 1.4 times his sheet's own size. His cell around it, and the gap
+   under his feet, are the --amr-* parts of that height that the TSX takes from
+   sprite-poses.ts, so a new sheet moves him too. Sized, not scaled: the scale
+   would be a ratio of two lengths, tan(atan2()), and Safari's engine (WebKit
+   2.52) gets that wrong once one of them is in vw. It drew him several times
+   his size, or upside down, depending on the phone's width. In front of the
+   turned cover, so its edge never cuts across him. */
 .amr {
+  --amr-h: min(248px, calc(var(--book-w) * var(--amr-part)));
+  --amr-w: calc(var(--amr-h) * var(--amr-cell-w));
   position: absolute;
-  width: var(--amr-cell-w);
-  height: var(--amr-cell-h);
-  transform-origin: calc(var(--amr-cell-w) / 2) var(--amr-feet);
+  width: var(--amr-w);
+  height: calc(var(--amr-h) * var(--amr-cell-h));
+  transform: translateZ(calc(var(--book-w) * 0.1));
 }
 
 /* At the foot of the fold, standing a little in front of the book, on the
    cover's side of it: his shoulder ends short of the page's margin, so the
-   title beside him is never under him. About 0.46 of the book's width tall. */
+   title beside him is never under him. */
 .amrAtFold {
-  left: calc(var(--book-w) * -0.06 - var(--amr-cell-w) / 2);
-  bottom: calc(var(--book-w) * -0.1 - (var(--amr-cell-h) - var(--amr-feet)));
-  transform: translateZ(calc(var(--book-w) * 0.1)) scale(0.7);
+  --amr-part: 0.46;
+  left: calc(var(--book-w) * -0.06 - var(--amr-w) / 2);
+  bottom: calc(var(--book-w) * -0.1 - var(--amr-h) * var(--amr-gap));
+}
+
+/* Under the page's right-hand corner on an upright phone, where the fold is at
+   the screen's edge: only his hair and his hand reach over the page's foot, so
+   the title above him stays clear. */
+@media (orientation: portrait) and (max-width: 640px) {
+  .amrAtFold {
+    --amr-part: 0.52;
+    left: calc(var(--book-w) * 0.76 - var(--amr-w) / 2);
+    bottom: calc(var(--book-w) * -0.48 - var(--amr-h) * var(--amr-gap));
+  }
 }
 
 /* Nothing released yet: the page is his, so he stands in the middle, bigger,
-   about 0.72 of the book's width tall, his head clear of the page's top. */
+   his head clear of the page's top. */
 .amrAlone {
-  left: calc(50% - var(--amr-cell-w) / 2);
-  bottom: calc(var(--book-w) * 0.14 - (var(--amr-cell-h) - var(--amr-feet)));
-  transform: translateZ(calc(var(--book-w) * 0.1)) scale(1.1);
-}
-
-/* His exact size: tan(atan2()) turns the ratio of two lengths into a number.
-   Behind @supports, not after a fallback declaration: a value with var() in it
-   that the browser can't compute unsets the whole transform, depth and all,
-   instead of falling back. Without it he keeps a phone's size, at the same depth. */
-@supports (transform: scale(min(1.4, tan(atan2(1px, 2px))))) {
-  .amrAtFold {
-    transform: translateZ(calc(var(--book-w) * 0.1))
-      scale(min(1.4, tan(atan2(var(--book-w), calc(var(--amr-figure-h) / 0.46)))));
-  }
-
-  .amrAlone {
-    transform: translateZ(calc(var(--book-w) * 0.1))
-      scale(min(1.4, tan(atan2(var(--book-w), calc(var(--amr-figure-h) / 0.72)))));
-  }
+  --amr-part: 0.72;
+  left: calc(50% - var(--amr-w) / 2);
+  bottom: calc(var(--book-w) * 0.14 - var(--amr-h) * var(--amr-gap));
 }
 
 .amrPop {
@@ -350,7 +403,7 @@
     transform: none;
   }
   to {
-    transform: translateX(var(--shift));
+    transform: translate(var(--shift), var(--rise));
   }
 }
 

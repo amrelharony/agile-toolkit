@@ -1,5 +1,9 @@
 import type { CSSProperties, ReactNode } from "react";
-import { MASCOT_SPRITE_URL } from "@/components/agent/mascot/mascot-asset";
+import {
+  MASCOT_SPRITE_URL,
+  MASCOT_WAVE,
+  MASCOT_WAVE_URL,
+} from "@/components/agent/mascot/mascot-asset";
 import { POSES, SHEET, type SpritePose } from "@/components/agent/mascot/engine/sprite-poses";
 import { panelImageUrl } from "@/lib/comics/images";
 import type { IntroKind } from "@/lib/comics/intro";
@@ -62,8 +66,21 @@ export function IntroOverlay({
 }
 
 /**
- * Amr playing one of his poses, at `width` px wide. The frames step by CSS. To
- * move him, animate a wrapper: this element's own animation is his frames.
+ * Where a pose's frames are. The wave, which /comics opens with, is a small file
+ * of its own that a phone has in time (MASCOT_WAVE_URL); the rest are rows of
+ * the live sheet.
+ */
+function framesOf(pose: SpritePose) {
+  if (pose === "waving")
+    return { url: MASCOT_WAVE_URL, columns: 2, rows: 1, row: 0, ...MASCOT_WAVE };
+  const { row, frames, fps } = POSES[pose];
+  return { url: MASCOT_SPRITE_URL, columns: SHEET.columns, rows: SHEET.rows, row, frames, fps };
+}
+
+/**
+ * Amr playing one of his poses, `width` wide: px, or any CSS length, such as one
+ * worked out from the screen's size. The frames step by CSS. To move him,
+ * animate a wrapper: this element's own animation is his frames.
  */
 export function IntroAmr({
   pose,
@@ -72,12 +89,16 @@ export function IntroAmr({
   style,
 }: {
   pose: SpritePose;
-  width: number;
+  width: number | string;
   className?: string;
   style?: CSSProperties;
 }) {
-  const { row, frames, fps } = POSES[pose];
-  const height = Math.round((width * SHEET.cellH) / SHEET.cellW);
+  const { url, columns, rows, row, frames, fps } = framesOf(pose);
+  const across = typeof width === "number" ? `${width}px` : width;
+  const down =
+    typeof width === "number"
+      ? `${Math.round((width * SHEET.cellH) / SHEET.cellW)}px`
+      : `calc(${width} * ${SHEET.cellH / SHEET.cellW})`;
   return (
     <span
       aria-hidden="true"
@@ -85,12 +106,12 @@ export function IntroAmr({
       className={cn("intro-amr", className)}
       style={
         {
-          width,
-          height,
-          backgroundImage: `url(${MASCOT_SPRITE_URL})`,
-          backgroundSize: `${width * SHEET.columns}px ${height * SHEET.rows}px`,
-          backgroundPosition: `0 ${-row * height}px`,
-          "--cell-w": `${width}px`,
+          width: across,
+          height: down,
+          backgroundImage: `url(${url})`,
+          backgroundSize: `calc(${across} * ${columns}) calc(${down} * ${rows})`,
+          backgroundPosition: `0 calc(${down} * ${-row})`,
+          "--cell-w": across,
           "--frames": frames,
           "--loop": `${frames / fps}s`,
           ...style,

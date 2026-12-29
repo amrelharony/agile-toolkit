@@ -39,7 +39,7 @@ import { PosterIntro } from "@/app/(tools)/comics/components/intro/poster-intro"
 import styles from "@/app/(tools)/comics/components/intro/poster-intro.module.css";
 import ComicStoryPage from "@/app/(tools)/comics/ep/[n]/page";
 import { POSTER_ART } from "@/lib/comics/poster-panels.generated";
-import { MASCOT_SPRITE_URL } from "@/components/agent/mascot/mascot-asset";
+import { MASCOT_WAVE_URL } from "@/components/agent/mascot/mascot-asset";
 import { bookEpisode } from "@/lib/comics/book-episodes";
 import { panelImageUrl } from "@/lib/comics/images";
 import { INTRO_ATTR, INTRO_RUN_ATTR, INTRO_SECONDS, OVERLAY_ATTR } from "@/lib/comics/intro";
@@ -161,7 +161,7 @@ function easingsOf(css: string, selector: string, name: string): string[] {
   return found;
 }
 
-/** Inline background images in the overlay: only Amr's sheet should have one. */
+/** Inline background images in the overlay: only Amr's wave should have one. */
 function backgrounds(el: Element): string[] {
   return Array.from(el.querySelectorAll<HTMLElement>("*"))
     .map((node) => node.style.backgroundImage)
@@ -178,7 +178,7 @@ describe("the poster intro", () => {
     expect(dialog()).toHaveClass(styles.overlay);
   });
 
-  it("with art: the first four panels' own files and Amr's sheet, nothing else drawn", () => {
+  it("with art: the first four panels' own files and Amr's wave, nothing else drawn", () => {
     render(<PosterIntro ep={12} title={TITLE} panels={FIVE_PANELS} />);
     const srcs = Array.from(dialog().querySelectorAll("img")).map((img) => img.getAttribute("src"));
     expect(srcs).toEqual(FIVE_PANELS.slice(0, 4).map((p) => panelImageUrl(p.pathSmall)));
@@ -191,7 +191,7 @@ describe("the poster intro", () => {
     }
     const sheets = backgrounds(dialog());
     expect(sheets).toHaveLength(1);
-    expect(sheets[0]).toContain(MASCOT_SPRITE_URL);
+    expect(sheets[0]).toContain(MASCOT_WAVE_URL);
     expect(dialog().querySelector("svg, canvas, video, picture, iframe, object")).toBeNull();
   });
 
@@ -215,7 +215,7 @@ describe("the poster intro", () => {
     expect(dialog().querySelector("img, svg, canvas, video, picture")).toBeNull();
     const sheets = backgrounds(dialog());
     expect(sheets).toHaveLength(1);
-    expect(sheets[0]).toContain(MASCOT_SPRITE_URL);
+    expect(sheets[0]).toContain(MASCOT_WAVE_URL);
     expect(within(dialog()).getByText(TITLE)).toBeInTheDocument();
   });
 

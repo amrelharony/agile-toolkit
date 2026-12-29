@@ -25,6 +25,8 @@ OUT = os.path.join(os.path.dirname(__file__), "..", "public", "media")
 # hair on each side so the spine's ink doesn't leave a line down the left edge.
 FRONT = pymupdf.Rect(648.5, 9.25, 1259.75, 620.5)
 COVER_SIZES = (1080, 720, 540)
+# The book intro's, on show for a second: lighter, so a slow phone has it in time.
+COVER_QUALITY = {720: 62}
 
 # The comic theme's paper, ink and accent (globals.css, the light block).
 PAPER = "#f7f1e6"
@@ -152,7 +154,7 @@ def main(pdf_path: str, hand: str, sans: str) -> None:
     front = render_front(pdf_path)
     for size in COVER_SIZES:
         image = front.resize((size, size), Image.LANCZOS)
-        print(f"cover {size}:", save(encode(image, "WEBP", quality=82, method=6), f"cover-{size}", "webp"))
+        print(f"cover {size}:", save(encode(image, "WEBP", quality=COVER_QUALITY.get(size, 82), method=6), f"cover-{size}", "webp"))
     print("share book:", save(encode(share_book(front, hand, sans), "JPEG", quality=86, optimize=True), "share-book", "jpg"))
     sprite = os.path.join(OUT, "..", "mascot")
     sheet = next(f for f in os.listdir(sprite) if f.startswith("amr.") and f.endswith(".webp"))

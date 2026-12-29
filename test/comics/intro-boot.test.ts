@@ -23,6 +23,7 @@ import {
   introSafetyMs,
   type IntroKind,
 } from "@/lib/comics/intro";
+import { MASCOT_WAVE_URL } from "@/components/agent/mascot/mascot-asset";
 import { COVER_INTRO_URL } from "@/lib/book/art";
 import { VIP_HINT_COOKIE, VIP_HINT_VALUE } from "@/lib/vip/constants";
 
@@ -46,10 +47,22 @@ function setConnection(value: object | undefined) {
   Object.defineProperty(navigator, "connection", { value, configurable: true });
 }
 
+/** What the head scripts of this test listen for: a page load starts with none. */
+let listening: Parameters<typeof document.addEventListener>[] = [];
+
 /** Load `address` and run the head script, as a fresh page load would. */
 function boot(address: string): string | null {
   window.history.replaceState(null, "", address);
-  new Function(INTRO_BOOT_SCRIPT)();
+  const add = document.addEventListener;
+  document.addEventListener = (...args: Parameters<typeof add>) => {
+    listening.push(args);
+    add.apply(document, args);
+  };
+  try {
+    new Function(INTRO_BOOT_SCRIPT)();
+  } finally {
+    document.addEventListener = add;
+  }
   return root.getAttribute(INTRO_ATTR);
 }
 
@@ -71,7 +84,10 @@ function mountOverlay(kind: IntroKind) {
 /** The images the head script asked the browser to fetch early. */
 function preloads(): string[] {
   return Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="preload"]')).map(
-    (link) => `${link.getAttribute("as")} ${link.getAttribute("href")}`
+    (link) =>
+      [link.getAttribute("as"), link.getAttribute("fetchpriority"), link.getAttribute("href")].join(
+        " "
+      )
   );
 }
 
@@ -85,6 +101,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  for (const args of listening) document.removeEventListener(...args);
+  listening = [];
   root.removeAttribute(INTRO_ATTR);
   root.removeAttribute(INTRO_RUN_ATTR);
   vi.unstubAllGlobals();
@@ -245,10 +263,13 @@ describe("who gets no intro", () => {
 });
 
 describe("what it fetches early", () => {
-  it("preloads the book's cover when the book intro plays", () => {
-    expect(INTRO_PRELOAD).toEqual({ book: COVER_INTRO_URL });
+  it("preloads the book's cover, then Amr, ahead of the page's scripts when the book intro plays", () => {
+    expect(INTRO_PRELOAD).toEqual({
+      poster: [MASCOT_WAVE_URL],
+      book: [COVER_INTRO_URL, MASCOT_WAVE_URL],
+    });
     expect(boot("/comics")).toBe("book");
-    expect(preloads()).toEqual([`image ${COVER_INTRO_URL}`]);
+    expect(preloads()).toEqual([`image high ${COVER_INTRO_URL}`, `image high ${MASCOT_WAVE_URL}`]);
   });
 
   it("preloads nothing once the book intro has been seen", () => {
@@ -263,8 +284,14 @@ describe("what it fetches early", () => {
     expect(preloads()).toEqual([]);
   });
 
-  it("preloads nothing for a poster's intro, whose panels load from the page", () => {
+  it("preloads only Amr for a poster's intro, whose panels load from the page", () => {
     expect(boot("/comics?ep=01&b=01")).toBe("poster");
+    expect(preloads()).toEqual([`image high ${MASCOT_WAVE_URL}`]);
+  });
+
+  it("preloads nothing for an intro with no pictures to wait for", () => {
+    setCookie(HINT);
+    expect(boot("/vip")).toBe("vip");
     expect(preloads()).toEqual([]);
   });
 });
@@ -367,6 +394,176 @@ describe("ending an intro", () => {
     root.setAttribute(INTRO_RUN_ATTR, "1");
     vi.advanceTimersByTime(introSafetyMs("book"));
     expect(root.getAttribute(INTRO_ATTR)).toBe("book");
+  });
+});
+
+describe("ending an intro by touch", () => {
+  /** A phone's or a mouse's screen, by its main pointer. */
+  function setPointer(coarse: boolean) {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: coarse && query === "(pointer: coarse)",
+      media: query,
+    }));
+  }
+
+  function pointer(target: Element, type: string, y: number, pointerType = "touch", pointerId = 1) {
+    target.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, clientX: 100, clientY: y, pointerType, pointerId })
+    );
+  }
+
+  /** The click a browser makes of a tap. element.click(), as a key's, has no detail. */
+  function tapClick(target: Element) {
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 });
+    target.dispatchEvent(event);
+    return event;
+  }
+
+  /** The page's own button under the overlay, and what reaches it. */
+  function pageButton() {
+    const button = document.querySelector<HTMLElement>('[data-testid="page-button"]')!;
+    const clicked = vi.fn();
+    button.addEventListener("click", clicked);
+    return { button, clicked };
+  }
+
+  it("ends on a tap anywhere, by its click", () => {
+    setPointer(true);
+    const { child } = mountOverlay("book");
+    boot("/comics");
+    // Not as the finger lifts: the click after it would land on the page below.
+    pointer(child, "pointerdown", 400);
+    pointer(child, "pointerup", 404);
+    expect(root.getAttribute(INTRO_ATTR)).toBe("book");
+    child.click();
+    expect(root.hasAttribute(INTRO_ATTR)).toBe(false);
+  });
+
+  it("plays on under a mouse's click: Skip is right there", () => {
+    setPointer(false);
+    const { child } = mountOverlay("book");
+    boot("/comics");
+    child.click();
+    expect(root.getAttribute(INTRO_ATTR)).toBe("book");
+  });
+
+  it("goes by the finger, not the device: a laptop with a touch screen", () => {
+    setPointer(false);
+    const { child } = mountOverlay("book");
+    boot("/comics");
+    pointer(child, "pointerdown", 400, "mouse");
+    pointer(child, "pointerup", 400, "mouse");
+    tapClick(child);
+    expect(root.getAttribute(INTRO_ATTR)).toBe("book");
+    pointer(child, "pointerdown", 400);
+    pointer(child, "pointerup", 400);
+    tapClick(child);
+    expect(root.hasAttribute(INTRO_ATTR)).toBe(false);
+  });
+
+  it("ends on a thumb that rolls too far to be a tap", () => {
+    setPointer(true);
+    const { child } = mountOverlay("book");
+    boot("/comics");
+    // Chrome sends no click after some 15 px, so the finger lifting has to do.
+    pointer(child, "pointerdown", 400);
+    pointer(child, "pointerup", 416);
+    expect(root.hasAttribute(INTRO_ATTR)).toBe(false);
+  });
+
+  it("keeps the second tap of a double tap off the page it uncovers", () => {
+    setPointer(true);
+    vi.useFakeTimers();
+    const { child } = mountOverlay("poster");
+    boot("/comics?ep=12&src=poster");
+    const { button, clicked } = pageButton();
+    pointer(child, "pointerdown", 400);
+    tapClick(child);
+    expect(root.hasAttribute(INTRO_ATTR)).toBe(false);
+    vi.advanceTimersByTime(250);
+    pointer(button, "pointerdown", 400);
+    expect(tapClick(button).defaultPrevented).toBe(true);
+    expect(clicked).not.toHaveBeenCalled();
+    // A tap a moment later is the reader's own.
+    vi.advanceTimersByTime(250);
+    pointer(button, "pointerdown", 400);
+    expect(tapClick(button).defaultPrevented).toBe(false);
+    expect(clicked).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a tap that began on the intro off the page when it ends under the finger", () => {
+    setPointer(true);
+    const { overlay, child } = mountOverlay("book");
+    boot("/comics");
+    const { button, clicked } = pageButton();
+    pointer(child, "pointerdown", 400);
+    overlay.dispatchEvent(new Event("animationend", { bubbles: true }));
+    expect(root.hasAttribute(INTRO_ATTR)).toBe(false);
+    pointer(button, "pointerup", 400);
+    tapClick(button);
+    expect(clicked).not.toHaveBeenCalled();
+    // Only that one: the click after it goes through.
+    tapClick(button);
+    expect(clicked).toHaveBeenCalledTimes(1);
+  });
+
+  it("never holds back a key's click, or a mouse's", () => {
+    setPointer(true);
+    const { child } = mountOverlay("book");
+    boot("/comics");
+    const { button, clicked } = pageButton();
+    pointer(child, "pointerdown", 500);
+    pointer(child, "pointerup", 380);
+    expect(root.hasAttribute(INTRO_ATTR)).toBe(false);
+    button.click();
+    expect(clicked).toHaveBeenCalledTimes(1);
+    pointer(button, "pointerdown", 400, "mouse");
+    tapClick(button);
+    expect(clicked).toHaveBeenCalledTimes(2);
+  });
+
+  it("ends on a swipe, which is how a reader tries to scroll past it", () => {
+    setPointer(true);
+    const { child } = mountOverlay("poster");
+    boot("/comics?ep=12&src=poster");
+    pointer(child, "pointerdown", 500);
+    pointer(child, "pointerup", 380);
+    expect(root.hasAttribute(INTRO_ATTR)).toBe(false);
+  });
+
+  it("isn't ended by a mouse's drag, or by another finger lifting", () => {
+    setPointer(true);
+    const { child } = mountOverlay("book");
+    boot("/comics");
+    pointer(child, "pointerdown", 500, "mouse");
+    pointer(child, "pointerup", 300, "mouse");
+    pointer(child, "pointerdown", 500, "touch", 1);
+    pointer(child, "pointerup", 300, "touch", 2);
+    expect(root.getAttribute(INTRO_ATTR)).toBe("book");
+  });
+
+  it("isn't ended by a finger on something that isn't the intro", () => {
+    setPointer(true);
+    mountOverlay("book");
+    boot("/comics");
+    const { button, clicked } = pageButton();
+    pointer(button, "pointerdown", 500);
+    pointer(button, "pointerup", 300);
+    tapClick(button);
+    expect(root.getAttribute(INTRO_ATTR)).toBe("book");
+    expect(clicked).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves taps on the page alone when nothing plays", () => {
+    setPointer(true);
+    mountOverlay("book");
+    localStorage.setItem(introMarkKey("book"), "1");
+    boot("/comics");
+    const { button, clicked } = pageButton();
+    pointer(button, "pointerdown", 500);
+    pointer(button, "pointerup", 300);
+    tapClick(button);
+    expect(clicked).toHaveBeenCalledTimes(1);
   });
 });
 

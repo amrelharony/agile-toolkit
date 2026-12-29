@@ -88,7 +88,7 @@ describe("the book's art", () => {
 
   it("stays small enough for a phone on a slow connection", () => {
     expect(read(COVER_SMALL_URL).length).toBeLessThan(120 * 1024);
-    expect(read(COVER_INTRO_URL).length).toBeLessThan(160 * 1024);
+    expect(read(COVER_INTRO_URL).length).toBeLessThan(96 * 1024);
     for (const url of FILES) expect(read(url).length).toBeLessThan(300 * 1024);
   });
 
