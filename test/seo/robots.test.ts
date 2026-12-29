@@ -5,7 +5,7 @@ import robots from "@/app/robots";
 /**
  * /robots.txt: the public tools are crawlable; the owner-only API and
  * settings, the auth flow, the squad-guest tree and the not-authorized
- * page are not. Known AI crawlers are also told to stay out of the comics.
+ * page are not. Named crawlers have separate rules for public artwork.
  * The sitemap entries point at the canonical domain.
  */
 
@@ -21,20 +21,13 @@ function rule() {
   return group;
 }
 
-const AI_CRAWLERS = [
-  "GPTBot",
-  "CCBot",
-  "Google-Extended",
-  "ClaudeBot",
-  "anthropic-ai",
-  "PerplexityBot",
-  "Bytespider",
-];
+const AI_CRAWLERS = ["GPTBot", "CCBot", "ClaudeBot", "anthropic-ai", "PerplexityBot", "Bytespider"];
 
-function aiRule() {
-  const group = groups().find((g) => g.userAgent !== "*");
-  if (!group) throw new Error("expected a rule block for AI crawlers");
-  return group;
+function namedRule(agent: string) {
+  const matches = groups().filter((g) => [g.userAgent].flat().includes(agent));
+  // Multiple named groups would combine their restrictions.
+  expect(matches, agent).toHaveLength(1);
+  return matches[0];
 }
 
 describe("robots", () => {
@@ -88,17 +81,27 @@ describe("robots", () => {
     }
   });
 
-  it("tells the known AI crawlers to stay out of the comics, the book and its cover", () => {
-    expect(aiRule().userAgent).toEqual(AI_CRAWLERS);
-    expect(aiRule().disallow).toEqual(expect.arrayContaining(["/comics", "/book", "/media/"]));
-    for (const path of ["/comics", "/book", "/media/"]) {
-      expect(rule().disallow).not.toContain(path);
+  it("gives Google-Extended the public comics, book and media with all private exclusions", () => {
+    const google = namedRule("Google-Extended");
+    expect(google.allow).toBe("/");
+    expect(google.disallow).toEqual(rule().disallow);
+    const blocked = [google.disallow ?? []].flat();
+    for (const path of ["/comics", "/comics?ep=27", "/book", "/media", "/media/cover.webp"]) {
+      expect(
+        blocked.some((prefix) => path.startsWith(prefix)),
+        path
+      ).toBe(false);
     }
   });
 
-  it("keeps the private paths closed to AI crawlers too", () => {
-    // A crawler obeys only the group that names it, not the "*" group as well.
-    expect(aiRule().disallow).toEqual(expect.arrayContaining([rule().disallow].flat()));
+  it.each(AI_CRAWLERS)("keeps %s out of the comics, book, media and private paths", (agent) => {
+    const group = namedRule(agent);
+    expect(group.allow).toBe("/");
+    expect(group.disallow).toEqual([...[rule().disallow].flat(), "/comics", "/book", "/media/"]);
+  });
+
+  it("keeps early comics closed in every group", () => {
+    for (const group of groups()) expect(group.disallow).toContain("/comics/early");
   });
 
   it("points at both sitemaps on the canonical domain", () => {

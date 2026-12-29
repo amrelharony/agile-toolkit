@@ -16,10 +16,9 @@ const SITE_URL = "https://agile.amrelharony.com";
  * escape clues (/icebreaker/play). These also carry `noindex` metadata where
  * they render HTML; robots.txt just saves crawlers the requests.
  *
- * Known AI crawlers are also told to stay out of the comics, the book's page
- * and /media, where its cover is. A crawler obeys only the group that names it,
- * so their group repeats the private paths too. Only crawlers that follow the
- * rules will take any notice.
+ * Each named group must repeat the private paths because it replaces "*".
+ * Google-Extended may use public comics, the book and its media for Gemini
+ * grounding and training. The other listed crawlers still exclude all three.
  */
 const PRIVATE_PATHS = [
   "/api/",
@@ -38,20 +37,13 @@ const PRIVATE_PATHS = [
 /** The comic's art and the book's cover. */
 const ART_PATHS = ["/comics", "/book", "/media/"];
 
-const AI_CRAWLERS = [
-  "GPTBot",
-  "CCBot",
-  "Google-Extended",
-  "ClaudeBot",
-  "anthropic-ai",
-  "PerplexityBot",
-  "Bytespider",
-];
+const AI_CRAWLERS = ["GPTBot", "CCBot", "ClaudeBot", "anthropic-ai", "PerplexityBot", "Bytespider"];
 
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       { userAgent: "*", allow: "/", disallow: PRIVATE_PATHS },
+      { userAgent: "Google-Extended", allow: "/", disallow: PRIVATE_PATHS },
       { userAgent: AI_CRAWLERS, allow: "/", disallow: [...PRIVATE_PATHS, ...ART_PATHS] },
     ],
     sitemap: [`${SITE_URL}/sitemap.xml`, `${SITE_URL}/comics/sitemap.xml`],
