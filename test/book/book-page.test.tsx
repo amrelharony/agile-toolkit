@@ -29,9 +29,11 @@ import BookPage, { metadata } from "@/app/(tools)/book/page";
 import sitemap from "@/app/sitemap";
 import {
   BOOK_SHARE_URL,
+  COVER_INTRO_URL,
   COVER_SMALL_URL,
   COVER_URL,
   VOLUME_TWO_COVER_URL,
+  VOLUME_TWO_POSTER_URL,
   VOLUME_TWO_SMALL_URL,
 } from "@/lib/book/art";
 import { BOOK } from "@/lib/book/book";
@@ -60,8 +62,10 @@ describe("/book", () => {
     const volumeTwo = screen.getByRole("region", { name: "Who Invited AI to the Standup?" });
     expect(volumeTwo.id).toBe("next-volume");
     const poster = within(volumeTwo).getByRole("img", { name: /^Volume 2 cover/ });
-    expect(poster).toHaveAttribute("src", VOLUME_TWO_COVER_URL);
+    expect(poster).toHaveAttribute("src", VOLUME_TWO_POSTER_URL);
     expect(poster.getAttribute("srcset")).toContain(`${VOLUME_TWO_SMALL_URL} 540w`);
+    expect(poster.getAttribute("srcset")).toContain(`${VOLUME_TWO_POSTER_URL} 720w`);
+    expect(poster.getAttribute("srcset")).not.toContain(VOLUME_TWO_COVER_URL);
     expect(poster).toHaveAttribute("fetchpriority", "high");
     expect(poster).not.toHaveAttribute("loading", "lazy");
     expect(screen.getByRole("link", { name: "View full cover of Volume 2" })).toHaveAttribute(
@@ -70,9 +74,11 @@ describe("/book", () => {
     );
     const cover = screen.getByRole("img", { name: /^The front cover/ });
     expect(poster.compareDocumentPosition(cover) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(cover).toHaveAttribute("src", COVER_URL);
+    expect(cover).toHaveAttribute("src", COVER_INTRO_URL);
     expect(cover.getAttribute("srcset")).toContain(`${COVER_SMALL_URL} 540w`);
-    expect(cover).not.toHaveAttribute("loading", "lazy");
+    expect(cover.getAttribute("srcset")).toContain(`${COVER_INTRO_URL} 720w`);
+    expect(cover).toHaveAttribute("loading", "lazy");
+    expect(cover).toHaveAttribute("fetchpriority", "low");
     expect(screen.getByRole("link", { name: "View full cover of Volume 1" })).toHaveAttribute(
       "href",
       COVER_URL

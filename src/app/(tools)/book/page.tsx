@@ -8,11 +8,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import {
   BOOK_SHARE_URL,
-  COVER_SIZE,
+  COVER_INTRO_SIZE,
+  COVER_INTRO_URL,
   COVER_SMALL_SIZE,
   COVER_SMALL_URL,
-  COVER_URL,
-  VOLUME_TWO_COVER_URL,
+  VOLUME_TWO_POSTER_URL,
   VOLUME_TWO_SMALL_URL,
 } from "@/lib/book/art";
 import {
@@ -50,24 +50,25 @@ export const metadata: Metadata = comicMetadata({
 });
 
 function BookCover({ volume }: { volume: 1 | 2 }) {
-  const cover = volume === 2 ? VOLUME_TWO_COVER_URL : COVER_URL;
+  const poster = volume === 2 ? VOLUME_TWO_POSTER_URL : COVER_INTRO_URL;
   const small = volume === 2 ? VOLUME_TWO_SMALL_URL : COVER_SMALL_URL;
   return (
     <div className={volume === 2 ? "min-w-0 xl:row-span-2" : "min-w-0"}>
       {/* Both posters are already sized for the web. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={cover}
-        srcSet={`${small} ${COVER_SMALL_SIZE}w, ${cover} ${COVER_SIZE}w`}
-        sizes="(min-width: 768px) 22rem, 100vw"
-        width={COVER_SIZE}
-        height={COVER_SIZE}
+        src={poster}
+        srcSet={`${small} ${COVER_SMALL_SIZE}w, ${poster} ${COVER_INTRO_SIZE}w`}
+        sizes="(min-width: 768px) 22rem, calc(100vw - 2rem)"
+        width={COVER_INTRO_SIZE}
+        height={COVER_INTRO_SIZE}
         alt={
           volume === 2
             ? "Volume 2 cover, Amr and his colleagues gathered around an AI assistant on a laptop"
             : "The front cover of Volume 1, Amr at work in a Cairo office with three of his colleagues"
         }
-        fetchPriority={volume === 2 ? "high" : "auto"}
+        fetchPriority={volume === 2 ? "high" : "low"}
+        loading={volume === 2 ? "eager" : "lazy"}
         decoding="async"
         className="h-auto w-full bg-surface"
       />

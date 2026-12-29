@@ -19,7 +19,7 @@
 export const COVER_SIZE = 1080;
 export const COVER_URL = "/media/cover-1080.5f45323b.webp";
 /**
- * For the book intro: over twice the book's width on a phone. Packed tighter than
+ * For the book intro and the high-density /book poster. Packed tighter than
  * the others, since it's on show for a second, in motion, and a phone on a slow
  * line has about a second to fetch it before the cover opens. This one was cut
  * from the 1080 cover above, at the script's size and quality, without the proof
@@ -36,8 +36,9 @@ export const PREVIEW_FRONT_URL = "/media/agile-v1-front.548b9854.webp";
 export const PREVIEW_BACK_URL = "/media/agile-v1-back.b4abd9a0.webp";
 export const PREVIEW_SPINE_URL = "/media/agile-v1-spine.f604f881.webp";
 
-/** The full-size poster doubles as the front of the second book's model. */
+/** Save the 1080 px cover for full-size links and the second book's 3D model. */
 export const VOLUME_TWO_COVER_URL = "/media/agile-v2-front.42920325.webp";
+export const VOLUME_TWO_POSTER_URL = "/media/agile-v2-front-720.2068c6ae.webp";
 export const VOLUME_TWO_SMALL_URL = "/media/agile-v2-front-small.6e319ea1.webp";
 export const VOLUME_TWO_BACK_URL = "/media/agile-v2-back.e6daa60c.webp";
 
