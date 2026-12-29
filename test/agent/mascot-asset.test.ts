@@ -23,6 +23,7 @@ import { PAGE_THUMBS } from "@/components/agent/mascot/engine/outing/thumbs";
 import { SCENE_THUMBS, THUMB_INDEX } from "@/components/agent/mascot/engine/scene-thumbs";
 import { ALBUM_THUMBS } from "@/components/agent/mascot/engine/album-thumbs";
 import { SHARP_SHEETS } from "@/components/agent/mascot/engine/company/sharp-sheets";
+import { FILM_SHEETS } from "@/components/home/opening/film-sheets";
 import { STAGE_SHEETS } from "@/components/agent/mascot/engine/company/stage-sheets";
 import { SCENES } from "@/components/agent/mascot/engine/scenes";
 
@@ -226,6 +227,8 @@ describe("public/mascot", () => {
       ...Object.values(STAGE_SHEETS).map((s) => s.src),
       // The same sheets a size larger, for home's opening on a sharp screen.
       ...Object.values(SHARP_SHEETS).map((s) => s.src),
+      // And the films drawn for it.
+      ...Object.values(FILM_SHEETS).map((s) => s.src),
       ALBUM_THUMBS.src,
       // The sheets on the page's own buttons and cards, and theirs.
       ...Object.values(PAGE_SHEETS).map((s) => s.src),

@@ -19,7 +19,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ArrowRight, Pause, Play as PlayIcon, RefreshCw } from "lucide-react";
 import Link from "@/components/motion/transition-link";
-import type { StagePicture } from "@/components/agent/mascot/engine/company/actor";
 import { visitKey } from "@/components/agent/mascot/engine/company/choose";
 import {
   companyWelcome,
@@ -28,7 +27,6 @@ import {
 } from "@/components/agent/mascot/engine/company/gate";
 import { drawnReady } from "@/components/agent/mascot/engine/drawn-ready";
 import { friendOf, type FriendId } from "@/components/agent/mascot/engine/company/scripts";
-import { standsOf } from "@/components/agent/mascot/engine/company/visit";
 import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { did, meet } from "@/lib/agent/mascot/mind";
 import {
@@ -46,23 +44,25 @@ import { useAgentStore } from "@/lib/agent/store";
 import { getToolById } from "@/lib/constants/tools";
 import type { InkScene } from "@/lib/ink/types";
 import { isQuietNow } from "@/lib/notify/quiet-now";
-import { createArt, fetchForCorner, type Art } from "./art";
-import { actOf, castNames, openingOf, type Opening } from "./openings";
+import { createArt, fetchForCorner, paintPuff, type Art } from "./art";
+import { castNames, openingOf, type Opening } from "./openings";
 import { pickOpening, type Keep } from "./pick";
 import { loadPlace } from "./places";
 import {
-  STAGE,
+  amrIn,
   createPlay,
   entrancesFor,
+  ofScene,
   packsOf,
-  placeOn,
   sheetsOf,
   type AmrPicture,
   type Entrance,
   type Play,
   type PlayFrame,
+  type PlayPicture,
   type PlayPlan,
 } from "./play";
+import { STAGE, castOf, sceneOf } from "./scenes";
 import { __forgetPlayedForTests, notePlayed, playedLately } from "./this-visit";
 import styles from "./opening.module.css";
 
@@ -179,7 +179,7 @@ export function OpeningShow({
     let nearby = false;
     let drawn = "";
     /** Each figure as it was last drawn, for one whose next picture isn't in yet. */
-    const shown = new Map<string, StagePicture>();
+    const shown = new Map<string, PlayPicture>();
     let amrShown: AmrPicture | null = null;
     /** Where he is on the stage this very frame. */
     let amrNow: AmrPicture | null = null;
@@ -205,10 +205,11 @@ export function OpeningShow({
     };
     /** The stage's floor, from the panel's top, px. */
     const floorPx = () => size.h - (STAGE.h - STAGE.floor) * size.unit;
-    /** A place on the stage as viewport px. */
-    const onScreen = (x: number, y: number): StageSpot => {
+    /** A place on the stage as viewport px, and how big he is there. */
+    const onScreen = (x: number, y: number, k = 1): StageSpot => {
       const r = box.getBoundingClientRect();
-      return { x: r.left + x * size.unit, y: r.top + floorPx() - y * size.unit, unit: size.unit };
+      const [left, top] = [r.left + x * size.unit, r.top + floorPx() - y * size.unit];
+      return { x: left, y: top, unit: size.unit * k };
     };
     const onStage = (x: number, y: number): [number, number] => {
       const r = box.getBoundingClientRect();
@@ -223,7 +224,7 @@ export function OpeningShow({
       return Math.max(0, seen / r.height);
     };
 
-    const paint = ({ pictures, amr }: PlayFrame, art: Art) => {
+    const paint = ({ pictures, amr, puffs }: PlayFrame, art: Art) => {
       const key = JSON.stringify([
         amr && [amr.f, Math.round(amr.x * 4), Math.round(amr.y * 4), amr.k, amr.opacity],
         ...pictures.map((p) => [
@@ -233,7 +234,9 @@ export function OpeningShow({
           Math.round(p.y * 4),
           p.flip,
           p.opacity,
+          p.crop,
         ]),
+        ...puffs.map((p) => [p.at, Math.round(p.grown * 200)]),
       ]);
       if (key === drawn) return;
       drawn = key;
@@ -243,33 +246,39 @@ export function OpeningShow({
       ctx.clearRect(0, 0, STAGE.w, canvas.height / px);
       ctx.imageSmoothingQuality = "high";
       const floor = top + STAGE.floor;
-      const act = pictures.find((p) => p.key === "act");
-      const inHand = (p: StagePicture) => p.front;
+      const inHand = (p: PlayPicture) => p.front;
+      // What comes down from above comes into the picture from behind its frame.
+      const framed = (from: { y: number }, then: () => void) => {
+        ctx.save();
+        if (from.y > 0) {
+          ctx.beginPath();
+          ctx.rect(0, top, STAGE.w, STAGE.h);
+          ctx.clip();
+        }
+        then();
+        ctx.restore();
+      };
       // One whose picture isn't in yet stays as it was, and is tried again next frame.
-      const draw = (p: StagePicture) => {
+      const draw = (p: PlayPicture) => {
         if (art.drawFigure(ctx, p, floor)) return void shown.set(p.key, p);
         const was = shown.get(p.key);
         if (was) art.drawFigure(ctx, { ...was, x: p.x, y: p.y }, floor);
         drawn = "";
       };
-      pictures.filter((p) => p.key !== "act" && !inHand(p)).forEach(draw);
-      if (amr) {
-        ctx.save();
-        // Coming down from above he comes into the picture from behind its frame.
-        if (amr.y > 0) {
-          ctx.beginPath();
-          ctx.rect(0, top, STAGE.w, STAGE.h);
-          ctx.clip();
-        }
-        if (art.drawAmr(ctx, amr, floor)) amrShown = amr;
-        else {
-          if (amrShown) art.drawAmr(ctx, { ...amr, f: amrShown.f }, floor);
-          drawn = "";
-        }
-        ctx.restore();
-      }
-      if (act) draw(act);
+      pictures
+        .filter((p) => !ofScene(p) && !inHand(p))
+        .forEach((p) => (p.key === "set" ? framed(p, () => draw(p)) : draw(p)));
+      if (amr)
+        framed(amr, () => {
+          if (art.drawAmr(ctx, amr, floor)) amrShown = amr;
+          else {
+            if (amrShown) art.drawAmr(ctx, { ...amr, f: amrShown.f }, floor);
+            drawn = "";
+          }
+        });
+      pictures.filter(ofScene).forEach((p) => framed(p, () => draw(p)));
       pictures.filter(inHand).forEach(draw);
+      puffs.forEach((p) => paintPuff(ctx, p, floor));
     };
     /** One picture of how it stands, whether or not its clock is going. */
     const once = () => {
@@ -285,7 +294,7 @@ export function OpeningShow({
     const boxOf = (id: FriendId, play: Play) => {
       const actor = play.actor(id);
       if (!actor) return null;
-      const tall = friendOf(id).tall * 177;
+      const tall = friendOf(id).tall * 177 * actor.size;
       return { left: actor.x() - tall * 0.34, width: tall * 0.68, tall };
     };
     const placeHits = (play: Play, frame: PlayFrame) => {
@@ -460,7 +469,7 @@ export function OpeningShow({
       // Still on his way up: his button has him, and turns round with him.
       if (!play.amrAt()) return;
       letAmrGo({
-        spot: () => (disposed || !amrNow ? null : onScreen(amrNow.x, amrNow.y)),
+        spot: () => (disposed || !amrNow ? null : onScreen(amrNow.x, amrNow.y, amrNow.k)),
         gone: () => {
           play.gone(clock());
           drawn = "";
@@ -536,7 +545,8 @@ export function OpeningShow({
       let plan = planned;
       if (!plan.over && !plan.still && !amrOnStage()) {
         // There's only the one of him: up he comes from his corner, while his friends walk in.
-        flight = callAmrUp(onScreen(placeOn(plan.act).amr[0], 0), (there) => {
+        const spot = onScreen(amrIn(plan.scene).from, 0, plan.scene.amr?.[2]);
+        flight = callAmrUp(spot, (there) => {
           flight = null;
           if (disposed || run?.play !== play) return;
           if (there && play.phase() === "enter") {
@@ -556,11 +566,11 @@ export function OpeningShow({
       ended = !!plan.over;
       quietSince = now;
       awake = AWAKE_MS;
-      const cast = standsOf(plan.act).cast.map(([id]) => id);
+      const cast = castOf(plan.scene);
       cast.forEach((id) => meet(id));
       noteFriendsOnStage(cast);
       if (!plan.over) {
-        did(visitKey(plan.act));
+        did(visitKey(plan.scene));
         noteVisit();
       }
       notePlayed(next);
@@ -571,8 +581,8 @@ export function OpeningShow({
     };
 
     const show = (next: Opening, how: { over?: boolean; still?: boolean }) => {
-      const act = actOf(next);
-      const ways = entrancesFor(act, next.place);
+      const scene = sceneOf(next);
+      const ways = entrancesFor(scene, next.place);
       const entrance: Entrance = ways[Math.floor(Math.random() * ways.length)];
       run = null;
       held = null;
@@ -596,7 +606,7 @@ export function OpeningShow({
 
       const mine: Coming = {
         opening: next,
-        plan: { act, entrance, ...how },
+        plan: { scene, entrance, ...how },
         art: createArt(size.density),
         drawing: 0,
         since: null,
@@ -609,9 +619,9 @@ export function OpeningShow({
         else if (looked) takeAmr();
       }
       wantFirst(mine);
-      void loadPlace(next.place, room).then((scene) => {
+      void loadPlace(next.place, room).then((place) => {
         if (disposed || coming !== mine) return;
-        setPlace(scene);
+        setPlace(place);
         mine.drawing = performance.now();
         ask();
       });
@@ -702,7 +712,7 @@ export function OpeningShow({
   }, [mode]);
 
   const tool = opening && getToolById(opening.tool);
-  const act = opening && actOf(opening);
+  const scene = opening && sceneOf(opening);
   const label =
     mode === "over"
       ? "Show another opening"
@@ -720,7 +730,7 @@ export function OpeningShow({
         style={{ height: `${(1 + OVER) * 100}%` }}
       />
       <div ref={hitsRef} aria-hidden="true" className={styles.hits} />
-      {opening && act && tool && (
+      {opening && scene && tool && (
         <Link
           key={opening.code}
           href={tool.path}
@@ -728,10 +738,8 @@ export function OpeningShow({
           data-opening-code={opening.code}
         >
           <span className={styles.what}>
-            <span className={styles.title}>{act.title}</span>{" "}
-            <span className={styles.who}>
-              with {castNames(standsOf(act).cast.map(([id]) => id))}
-            </span>
+            <span className={styles.title}>{scene.title}</span>{" "}
+            <span className={styles.who}>with {castNames(castOf(scene))}</span>
           </span>{" "}
           <span className={styles.tool}>
             {tool.name}
