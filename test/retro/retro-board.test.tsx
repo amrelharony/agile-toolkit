@@ -264,7 +264,8 @@ describe("ink moment", () => {
     const mark = flourish(container)!;
     expect(mark).not.toBeNull();
     expect(mark).toHaveAttribute("aria-hidden", "true");
-    expect(mark.parentElement).toHaveTextContent("1 action item");
+    expect(mark.parentElement).toHaveClass("top-full");
+    expect(mark.parentElement!.previousElementSibling).toHaveTextContent("1 action item");
   });
 
   it("draws nothing before the Actions phase, or with no action items yet", () => {

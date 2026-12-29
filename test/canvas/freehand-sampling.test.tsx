@@ -298,7 +298,7 @@ describe("a click or a tap with the Pen", () => {
     exportSvg({ id: BOARD, name: "Dots" } as never, [dot]);
     click.mockRestore();
     expect(decodeURIComponent(href)).toMatch(
-      /<polyline points="([\d.]+,[\d.]+) \1" [^>]*stroke-width="3" stroke-linecap="round"/
+      /<path [^>]*stroke-width="3" stroke-linecap="round" [^>]*d="M([\d.]+ [\d.]+)L\1"/
     );
   });
 

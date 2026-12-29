@@ -49,7 +49,7 @@ export function PlayButtons({
           <InkArt drawing={off ? THIS_SCREEN_OFF : THIS_SCREEN} still rich className={PLACE} />
           <Button
             type="button"
-            className="min-w-0 whitespace-normal"
+            className="h-auto min-h-11 min-w-0 whitespace-normal py-2 md-fine:h-auto md-fine:min-h-9"
             disabled={off}
             onClick={onHere}
           >
@@ -62,7 +62,7 @@ export function PlayButtons({
             <Button
               type="button"
               variant="outline"
-              className="min-w-0 whitespace-normal"
+              className="h-auto min-h-11 min-w-0 whitespace-normal py-2 md-fine:h-auto md-fine:min-h-9"
               disabled={off}
               onClick={onLive}
             >

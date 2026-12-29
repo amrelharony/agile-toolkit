@@ -77,6 +77,7 @@ describe("the five leaves on the string", () => {
       }
     );
     let room = 700;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => room);
     const at = (left: number, right: number) => ({ left, right, width: right - left }) as DOMRect;
     // The open day lies at 280 to 400 of the row, less what the row has slid.
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (

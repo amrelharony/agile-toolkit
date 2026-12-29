@@ -165,7 +165,7 @@ export function NoteForm({
                 type="button"
                 size="sm"
                 variant="outline"
-                className="min-touch-coarse h-full min-h-14 justify-start gap-1.5 whitespace-normal px-1.5 py-1.5 text-left"
+                className="min-touch-coarse h-full min-h-14 md-fine:h-full justify-start gap-1.5 whitespace-normal px-1.5 py-1.5 text-left"
                 onClick={() => update(draftWithTemplate(draft, t))}
               >
                 {TEMPLATE_ART[t.id] && (

@@ -46,7 +46,7 @@ const LAYOUTS: [name: string, file: string, columns: string, byScreen: RegExp][]
   [
     "Flow Insights' figures",
     "app/(tools)/flow-insights/flow-insights-client.tsx",
-    "@[40rem]:grid-cols-5",
+    "@[54rem]:grid-cols-5",
     /md:grid-cols-5/,
   ],
   [
@@ -58,13 +58,13 @@ const LAYOUTS: [name: string, file: string, columns: string, byScreen: RegExp][]
   [
     "a teammate's row in the Capacity Planner",
     "app/(tools)/capacity-planner/member-row.tsx",
-    "@xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.6fr)_minmax(0,0.6fr)_minmax(0,0.5fr)_auto]",
+    "@[52rem]:grid-cols-[minmax(11rem,1.2fr)_minmax(12rem,1fr)_minmax(7.5rem,0.6fr)_minmax(6rem,0.6fr)_minmax(5rem,0.5fr)_auto]",
     /[" ]md:/,
   ],
   [
     "the row that adds a teammate",
     "app/(tools)/capacity-planner/member-row.tsx",
-    "@xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.6fr)_minmax(0,0.6fr)]",
+    "@[52rem]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.6fr)_minmax(0,0.6fr)]",
     /[" ]md:/,
   ],
   [
@@ -76,19 +76,19 @@ const LAYOUTS: [name: string, file: string, columns: string, byScreen: RegExp][]
   [
     "the Cumulative Flow figures",
     "app/(tools)/cumulative-flow/cfd-client.tsx",
-    "@xl:grid-cols-4",
+    "@[52rem]:grid-cols-4",
     /[" ]sm:grid-cols-4/,
   ],
   [
     "the Impediments figures",
     "app/(tools)/impediments/impediments-client.tsx",
-    "@xl:grid-cols-4",
+    "@[48rem]:grid-cols-4",
     /[" ]sm:grid-cols-4/,
   ],
   [
     "the LLM Eval figures",
     "app/(tools)/llm-eval-tracker/llm-eval-tracker-client.tsx",
-    "@xl:grid-cols-4",
+    "@[48rem]:grid-cols-4",
     /[" ]sm:grid-cols-4/,
   ],
   [
@@ -100,7 +100,7 @@ const LAYOUTS: [name: string, file: string, columns: string, byScreen: RegExp][]
   [
     "the Prompt Registry figures",
     "app/(tools)/prompt-registry/prompt-registry-client.tsx",
-    "@xl:grid-cols-4",
+    "@[48rem]:grid-cols-4",
     /[" ]sm:grid-cols-4/,
   ],
 ];

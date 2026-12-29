@@ -33,7 +33,10 @@ vi.mock("@/components/shared/export-button", () => ({
     return null;
   },
 }));
-vi.mock("@/app/(tools)/psych-safety/radar", () => ({ PsychSafetyRadar: () => null }));
+vi.mock("@/app/(tools)/psych-safety/radar", () => ({
+  PsychSafetyRadar: () => null,
+  RoundsKey: () => null,
+}));
 vi.stubGlobal(
   "ResizeObserver",
   class {

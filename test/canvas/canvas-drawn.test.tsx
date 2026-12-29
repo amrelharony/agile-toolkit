@@ -478,7 +478,10 @@ describe("a picture of the board (PNG, JPG, PDF)", () => {
 
   it("has a frame's tape whole, or not at all where the picture is cut at the frame's edge", async () => {
     let takes: ((n: Element) => boolean) | undefined;
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Chrome");
     vi.doMock("html-to-image", () => ({
+      getFontEmbedCSS: async () => "",
+      toSvg: vi.fn(),
       toCanvas: async (_node: HTMLElement, options: { filter: typeof takes }) => {
         takes = options.filter;
         throw new Error("Seen enough");

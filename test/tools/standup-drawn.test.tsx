@@ -2,7 +2,8 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { HandoversPanel, type HandoverRow } from "@/app/(tools)/standup/handovers";
 import { AGE_LEVEL, Letters, MemberBadge } from "@/app/(tools)/standup/marks";
-import { ageTone, blockerAgeDays } from "@/app/(tools)/standup/model";
+import { blockerAge } from "@/lib/standup/blockers";
+import { ageTone } from "@/app/(tools)/standup/model";
 import { ParticipationChart, postedShare } from "@/app/(tools)/standup/participation-chart";
 import { startWalk, turnShare } from "@/app/(tools)/standup/walk";
 import type { StandupEntry } from "@/lib/stores/workspace-types";
@@ -139,7 +140,7 @@ describe("the small pictures", () => {
   });
 
   it("paints a barrier further with each age the words are coloured by", () => {
-    const level = (date: string) => AGE_LEVEL[ageTone(blockerAgeDays({ date }, TODAY))];
+    const level = (date: string) => AGE_LEVEL[ageTone(blockerAge(date, TODAY))];
     expect([level(TODAY), level("2026-12-26"), level("2026-12-20")]).toEqual([1, 2, 4]);
   });
 
