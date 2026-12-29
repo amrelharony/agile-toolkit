@@ -396,7 +396,9 @@ export function CycleTimeClient() {
     flowSle !== null && targetPct === flowSle.pct && sleTargetDays === flowSle.days;
   const attained = sleTargetDays !== null ? withinTarget(rows, sleTargetDays) : null;
   const pastTarget =
-    sleTargetDays !== null ? ageing.filter((a) => a.ageDays > sleTargetDays).length : 0;
+    sleTargetDays !== null
+      ? ageing.filter((a) => a.ageDays !== null && a.ageDays > sleTargetDays).length
+      : 0;
 
   const promptConfig = useMemo(
     () => ({
@@ -852,6 +854,13 @@ export function CycleTimeClient() {
                         period === "all" ? "" : ` in ${lastDaysText(period)}`
                       }.`}
                 </p>
+                {ageing.some((a) => a.ageDays === null) && (
+                  <p className="mb-3 text-sm text-sub">
+                    {ageing.filter((a) => a.ageDays !== null).length} of {ageing.length} active
+                    items have a verified start. Arrival and first observation are shown separately.
+                    Only verified ages count toward warnings.
+                  </p>
+                )}
                 <AgeingTable
                   items={ageing}
                   sleDays={p85}

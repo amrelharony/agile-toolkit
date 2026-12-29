@@ -1,0 +1,9 @@
+Issue key,Summary,Issue Type,Status,Resolution,Created,Actual Start,Resolved,Story Points
+DEMO-1,Show a receipt,Story,Done,Done,2026-12-01,2026-12-02,2026-12-04,3
+DEMO-2,Change a label,Story,Done,Done,2026-12-02,2026-12-03,2026-12-07,2
+DEMO-3,Export a receipt,Story,Done,Done,2026-12-02,2026-12-05,2026-12-11,5
+DEMO-4,Filter the list,Story,Done,Done,2026-12-07,2026-12-08,2026-12-14,3
+DEMO-5,Add a date picker,Story,Done,Done,2026-12-12,2026-12-13,2026-12-16,3
+DEMO-6,Handle missing file,Bug,Done,Fixed,2026-12-14,2026-12-14,2026-12-21,2
+DEMO-7,Duplicate receipt,Bug,Done,Duplicate,2026-12-14,2026-12-16,2026-12-17,1
+DEMO-8,Export a statement,Story,In Progress,,2026-12-20,,,3

@@ -1339,9 +1339,9 @@ describe("flow board cards", () => {
     expect(
       daysInWork(card("a", "A", { column: "review", columnSince: ago(1), startedAt: ago(9) }), NOW)
     ).toBe(10);
-    // No start: from when it entered its column, else when it was created.
+    // A column transition can establish age. Creation alone cannot.
     expect(daysInWork(card("a", "A", { column: "review", columnSince: ago(3) }), NOW)).toBe(4);
-    expect(daysInWork(card("a", "A", { column: "review", createdAt: ago(4) }), NOW)).toBe(5);
+    expect(daysInWork(card("a", "A", { column: "review", createdAt: ago(4) }), NOW)).toBeNull();
     expect(daysInWork(card("a", "A", { createdAt: "never" }), NOW)).toBeNull();
     // Started today; started "tomorrow" by another device's clock: just started.
     expect(daysInWork(card("a", "A", { column: "in_progress", startedAt: ago(0) }), NOW)).toBe(1);

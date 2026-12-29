@@ -78,7 +78,7 @@ export function lateClause(
   things: string
 ): string | null {
   const [first] = late;
-  if (!first || !mark) return null;
+  if (!first || first.ageDays === null || !mark) return null;
   const more = late.length - 1;
   const others = more > 0 ? `, and ${fmt(more)} more ${more === 1 ? "is" : "are"} late too` : "";
   return `“${first.title.trim() || "Untitled"}” has been in work for ${plural(first.ageDays, "day")}, ${markText(mark, things)}${others}`;

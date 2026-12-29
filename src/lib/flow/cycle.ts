@@ -16,7 +16,7 @@
 import { percentile } from "@/lib/sprints/metrics";
 import { localDay } from "@/lib/sprints/series";
 import { addDays, dayNumber } from "./days";
-import { stageKind } from "./workflows";
+import { stageKind, stageOf, workflowOf } from "./workflows";
 import type { FlowItem } from "./types";
 
 /**
@@ -152,32 +152,73 @@ export interface AgeingItem {
   title: string;
   kind: "story" | "card";
   stage: string;
-  /** Local "YYYY-MM-DD" work started (else the day it entered its stage). */
-  startedOn: string;
-  /** Days in work, counted like a cycle time: the start day is 1. */
-  ageDays: number;
+  /** Only a known start can be compared to a cycle-time percentile. */
+  startedOn: string | null;
+  ageDays: number | null;
+  /** Supporting evidence when the actual start is unavailable. Never a measured age. */
+  evidence?: {
+    basis: "observed" | "arrival" | "missing";
+    date: string | null;
+    days: number | null;
+  };
   /** Older than the finished items' P85; null without a P85 to compare with. */
   overP85: boolean | null;
   blocked: boolean;
   owner?: string;
 }
 
-/** The day the item entered its current stage, from its last move there, else its arrival. */
-function enteredOn(item: FlowItem): string | null {
-  const last = item.moves[item.moves.length - 1];
-  if (last && last.to === item.stage && localDay(last.at)) return localDay(last.at);
-  return localDay(item.arrivedOn);
+/** A first observation establishes a lower bound while work stays active.
+ * A queue or completed interval breaks that chain, including reopened work.
+ */
+function workDates(
+  item: FlowItem,
+  today: string
+): Pick<AgeingItem, "startedOn" | "ageDays" | "evidence"> {
+  const stamp = localDay(item.startedOn);
+  if (stamp) return { startedOn: stamp, ageDays: cycleDays(stamp, today) ?? 1 };
+  const workflow = workflowOf(item);
+  let observed: string | null = null;
+  let transition: string | null = null;
+  for (const m of item.moves) {
+    const date = localDay(m.at);
+    if (stageOf(workflow, m.to)?.kind !== "active") {
+      observed = transition = null;
+      continue;
+    }
+    if (!date || date > today) continue;
+    const from = m.from && stageOf(workflow, m.from)?.kind;
+    if (from === "queue" || from === "done") {
+      observed = null;
+      transition = m.seen ? null : date;
+    }
+    observed ??= date;
+  }
+  const startedOn = transition;
+  if (startedOn) return { startedOn, ageDays: cycleDays(startedOn, today) ?? 1 };
+  const arrival = localDay(item.arrivedOn);
+  const date = observed ?? (arrival && arrival <= today ? arrival : null);
+  return {
+    startedOn: null,
+    ageDays: null,
+    evidence: {
+      basis: observed ? "observed" : date ? "arrival" : "missing",
+      date,
+      days: date ? cycleDays(date, today) : null,
+    },
+  };
+}
+export function ageText(a: Pick<AgeingItem, "ageDays" | "evidence">): string {
+  const days = (n: number) => (n === 1 ? "1 day" : String(n) + " days");
+  if (a.ageDays !== null) return days(a.ageDays);
+  const proof = a.evidence;
+  if (proof?.days && proof.basis === "observed")
+    return "At least " + days(proof.days) + " observed. Start unknown";
+  if (proof?.days && proof.basis === "arrival")
+    return "Age unknown. Arrived " + proof.date + " (" + days(proof.days) + " including today)";
+  return "Age unknown. No verified start";
 }
 
-/**
- * The items in an active stage (In progress, Review) on `today`, oldest
- * first, each with its age counted like a cycle time, so an item still in
- * progress after more days than the P85 reads as at risk of missing it.
- * Pass a P85 only once it may be quoted (MIN_SAMPLE.distribution finished
- * items), else null, and `overP85` stays null. An item with no start falls
- * back to the day it entered its stage. A story that has left the sprint it
- * was read for (`leftOn`) isn't that sprint's work in progress any more.
- */
+/** Oldest verified work first, then active items with unknown starts. */
 export function ageingWip(
   items: readonly FlowItem[],
   today: string,
@@ -188,21 +229,17 @@ export function ageingWip(
   const out: AgeingItem[] = [];
   for (const item of items) {
     if (stageKind(item) !== "active" || item.leftOn) continue;
-    const startedOn = localDay(item.startedOn) ?? enteredOn(item);
-    if (!startedOn) continue;
-    // A start dated after today (another device's clock) has just started.
-    const ageDays = cycleDays(startedOn, today) ?? 1;
+    const dates = workDates(item, today);
     out.push({
       id: item.id,
       title: item.title,
       kind: item.kind,
       stage: item.stage,
-      startedOn,
-      ageDays,
-      overP85: limit === null ? null : ageDays > limit,
+      ...dates,
+      overP85: limit === null || dates.ageDays === null ? null : dates.ageDays > limit,
       blocked: item.blocked,
       ...(item.owner ? { owner: item.owner } : {}),
     });
   }
-  return out.sort((a, b) => b.ageDays - a.ageDays);
+  return out.sort((a, b) => (b.ageDays ?? 0) - (a.ageDays ?? 0));
 }

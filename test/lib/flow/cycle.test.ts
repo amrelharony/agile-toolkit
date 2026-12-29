@@ -14,6 +14,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CYCLE_WINDOW_DAYS,
+  ageText,
   ageingWip,
   cardItems,
   cycleDays,
@@ -193,6 +194,55 @@ describe("cycleSummary", () => {
 });
 
 describe("ageingWip", () => {
+  it("retains unknown WIP, distinguishes a lower bound, and compares only verified ages", () => {
+    const day = "2026-12-29";
+    const arrival = "2026-12-20";
+    const a = item("unknown", { arrivedOn: arrival });
+    const b = item("seen", {
+      arrivedOn: arrival,
+      moves: [{ from: "ready", to: "in_progress", seen: true, at: local(arrival) }],
+    });
+    const c = item("known", { arrivedOn: arrival, startedOn: "2026-12-23" });
+    const rows = ageingWip([a, b, c], day, 8);
+    expect(rows.map((i) => [i.id, i.ageDays, i.overP85])).toEqual([
+      ["known", 7, false],
+      ["unknown", null, null],
+      ["seen", null, null],
+    ]);
+    expect(ageText(rows[1])).toContain("Age unknown");
+    expect(ageText(rows[2])).toContain("At least 10 days");
+    expect(ageingWip([a, b], day, 1).filter((i) => i.overP85)).toEqual([]);
+    expect(
+      ageingWip(
+        [
+          item("reopened", {
+            moves: [
+              ...b.moves,
+              { from: "in_progress", to: "ready", at: local("2026-12-21") },
+              { from: "ready", to: "in_progress", at: local("2026-12-27") },
+            ],
+          }),
+        ],
+        day,
+        2
+      )[0]
+    ).toMatchObject({ ageDays: 3, overP85: true });
+  });
+  it("does not promote a partial active-to-active history to a start", () => {
+    const [partial] = storyItems([
+      story("partial", {
+        status: "review",
+        statusHistory: [{ from: "in_progress", status: "review", at: local("2026-10-03") }],
+      }),
+    ]);
+    const [age] = ageingWip([partial], "2026-10-20", 7);
+    expect(age).toMatchObject({
+      ageDays: null,
+      overP85: null,
+      evidence: { basis: "observed", days: 18 },
+    });
+  });
+
   const items = [
     item("young", { startedOn: "2026-10-20", owner: "Ben" }),
     item("old", { stage: "review", startedOn: "2026-10-10", blocked: true }),

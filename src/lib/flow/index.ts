@@ -29,6 +29,7 @@ export { dailyCounts, doneOf, wipOf, type DailyCounts, type FlowDay } from "./co
 export {
   CYCLE_WINDOW_DAYS,
   ageingWip,
+  ageText,
   cycleDays,
   cycleSummary,
   cycleWindow,

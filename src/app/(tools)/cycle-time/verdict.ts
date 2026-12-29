@@ -46,7 +46,23 @@ export function cycleTimeVerdict(
       : `${expectation}.`;
   }
   const head = `${sle.pct}% of items finish within ${plural(sle.days, "day")} (${n} finished${within})`;
-  const late = ageing.filter((a) => a.ageDays > (sle.days as number)).length;
+  const unknown = ageing.filter((a) => a.ageDays === null).length;
+  const late = ageing.filter((a) => a.ageDays !== null && a.ageDays > (sle.days as number)).length;
+  if (unknown)
+    return (
+      head +
+      ". " +
+      (inProgress - unknown) +
+      " of " +
+      inProgress +
+      " active items have a verified start. " +
+      (late
+        ? plural(late, "item") + (late === 1 ? " exceeds" : " exceed") + " the threshold. "
+        : "") +
+      "Age unknown for " +
+      plural(unknown, "item") +
+      "."
+    );
   if (late > 0) {
     return `${head}; ${plural(late, "item")} in progress ${late === 1 ? "is" : "are"} already older than that.`;
   }

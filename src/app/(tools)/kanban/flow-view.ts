@@ -7,7 +7,8 @@
 
 import type { KanbanCard, KanbanColumnId } from "@/lib/stores/workspace-types";
 import { DAY_MS, finishedCards, type CycleStats } from "@/lib/kanban/flow";
-import { cycleDays, lastDaysText } from "@/lib/flow/cycle";
+import { cardItems } from "@/lib/flow/items";
+import { ageingWip, lastDaysText } from "@/lib/flow/cycle";
 import {
   throughputLastWeek as flowThroughputLastWeek,
   weekOf,
@@ -115,19 +116,12 @@ export function cardColumnSince(card: KanbanCard): string | null {
   return older.find((iso) => parse(iso) !== null) ?? null;
 }
 
-/**
- * Days the card has been worked on: from its start, which moving between
- * In progress and Review keeps (the age badge restarts there), else from
- * when it entered its column. What the ageing tint compares with the P85
- * cycle time, so it is counted like one (lib/flow cycleDays: whole local
- * days, the start day is 1), as lib/flow ageingWip ages the same card: a
- * card one day past the P85 is flagged. A start dated after today (another
- * device's clock) has just started.
- */
+/** Only a measured work interval can trigger the late badge. */
 export function daysInWork(card: KanbanCard, now: Date): number | null {
-  const start = parse(card.startedAt) !== null ? card.startedAt : cardColumnSince(card);
-  if (parse(start ?? undefined) === null) return null;
-  return cycleDays(start, todayIso(now)) ?? 1;
+  if (card.column !== "in_progress" && card.column !== "review") return null;
+  return (
+    ageingWip(cardItems([card], { includeExamples: true }), todayIso(now), null)[0]?.ageDays ?? null
+  );
 }
 
 /** Whole days from `iso` to `now` (0 on the day itself), or null when unknown. */

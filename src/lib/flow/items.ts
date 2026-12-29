@@ -181,6 +181,8 @@ function startOf(item: Omit<FlowItem, "startedOn" | "doneOn">, startedAt?: strin
     if (kind(m.to) === "queue") first = null;
     else if (first === null && kind(m.to) === "active") first = m;
   }
+  // A partial history beginning part-way through work can prove a lower bound only.
+  if (first?.from && kind(first.from) === "active") return null;
   return first && !first.seen ? localDay(first.at) : null;
 }
 

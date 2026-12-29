@@ -10,13 +10,14 @@
  * impediment in one step.
  */
 
+import { VerifyStart } from "./verify-start";
 import { AlertTriangle, Ban } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Impediment } from "@/lib/stores/workspace-types";
-import { paceText, type AgeingItem, type ItemPace } from "@/lib/flow";
+import { ageText, paceText, type AgeingItem, type ItemPace } from "@/lib/flow";
 import { chanceText } from "../pace-text";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { cn } from "@/lib/utils";
@@ -26,8 +27,11 @@ const STAGE_LABEL: Record<string, string> = { in_progress: "In progress", review
 const STAGE_PHRASE: Record<string, string> = { in_progress: "in progress", review: "in review" };
 
 /** The impediment raised from a blocked item: its title, stage and age. */
-export function blockedTitle(a: Pick<AgeingItem, "title" | "stage" | "ageDays">): string {
-  const age = a.ageDays === 1 ? "1 day" : `${a.ageDays} days`;
+export function blockedTitle(
+  a: Pick<AgeingItem, "title" | "stage" | "ageDays" | "evidence">
+): string {
+  if (a.ageDays === null) return a.title + " is blocked (" + ageText(a) + ")";
+  const age = ageText(a);
   return `${a.title} is blocked (${STAGE_PHRASE[a.stage] ?? "in progress"} for ${age})`;
 }
 const KIND_LABEL = { story: "Sprint board", card: "Flow board" } as const;
@@ -107,16 +111,22 @@ export function AgeingTable({
       key: "age",
       header: "Age",
       align: "right",
-      sortValue: (a) => a.ageDays,
-      cell: (a) => (
-        <span className={cn("font-data", a.overP85 ? "font-semibold text-warning" : "text-text")}>
-          {a.overP85 && <AlertTriangle className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />}
-          {a.ageDays === 1 ? "1 day" : `${a.ageDays} days`}
-          {a.overP85 && sleDays !== null && (
-            <span className="sr-only">, older than the {sleDays}-day SLE</span>
-          )}
-        </span>
-      ),
+      sortValue: (a) => a.ageDays ?? -1,
+      cell: (a) =>
+        a.ageDays === null ? (
+          <div className="text-left text-sm text-sub">
+            {ageText(a)}
+            {!preview && <VerifyStart item={a} />}
+          </div>
+        ) : (
+          <span className={cn("font-data", a.overP85 ? "font-semibold text-warning" : "text-text")}>
+            {a.overP85 && <AlertTriangle className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />}
+            {ageText(a)}
+            {a.overP85 && sleDays !== null && (
+              <span className="sr-only">, older than the {sleDays}-day SLE</span>
+            )}
+          </span>
+        ),
     },
     ...(anyStage
       ? [

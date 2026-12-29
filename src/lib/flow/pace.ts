@@ -100,9 +100,11 @@ export function itemPaces(
 ): Map<string, ItemPace> {
   const out = new Map<string, ItemPace>();
   for (const a of ageing) {
-    const missed = sleDays !== null && a.ageDays > sleDays;
+    if (a.ageDays === null) continue;
+    const age = a.ageDays;
+    const missed = sleDays !== null && age > sleDays;
     // An item that finishes today takes exactly its age: ones that did count too.
-    const asOld = finishedDays.filter((d) => d >= a.ageDays);
+    const asOld = finishedDays.filter((d) => d >= age);
     const exit = isStageId(a.stage) ? exits.get(a.stage) : undefined;
     out.set(`${a.kind}:${a.id}`, {
       chance:

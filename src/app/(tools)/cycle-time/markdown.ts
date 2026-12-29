@@ -1,5 +1,6 @@
 import { NO_VALUE, plural } from "@/lib/charts/chart-text";
 import {
+  ageText,
   lastDaysText,
   paceText,
   type AgeingItem,
@@ -105,7 +106,7 @@ export function cycleTimeToMarkdown(input: {
         (a) =>
           `| ${md(a.title)}${a.blocked ? " (blocked)" : ""} | ${STAGE_LABEL[a.stage] ?? a.stage} | ${
             md(a.owner) || NO_VALUE
-          } | ${plural(a.ageDays, "day")} | ${a.overP85 === null ? NO_VALUE : a.overP85 ? "Yes" : "No"} |${
+          } | ${ageText(a)} | ${a.overP85 === null ? NO_VALUE : a.overP85 ? "Yes" : "No"} |${
             paces
               ? ` ${paceText(paces.get(`${a.kind}:${a.id}`)?.stage ?? null) ?? NO_VALUE} | ${
                   goalDays ? chanceText(paces.get(`${a.kind}:${a.id}`)) : NO_VALUE
