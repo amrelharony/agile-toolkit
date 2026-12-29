@@ -1,0 +1,603 @@
+[
+  {
+    "job": "run-retro",
+    "query": "We shipped yesterday and I want the group to reflect before we move on",
+    "accept": [
+      "retro"
+    ]
+  },
+  {
+    "job": "run-retro",
+    "query": "Did we do what we promised at the last retro",
+    "accept": [
+      "retro-actions"
+    ]
+  },
+  {
+    "job": "run-retro",
+    "query": "Find out whether last month's improvement actually stuck",
+    "accept": [
+      "improve",
+      "retro-actions"
+    ]
+  },
+  {
+    "job": "run-retro",
+    "query": "How can everyone say what they would repeat and what to stop",
+    "accept": [
+      "retro"
+    ]
+  },
+  {
+    "job": "run-retro",
+    "query": "The same build problem keeps coming back and we don't know why",
+    "accept": [
+      "root-cause"
+    ]
+  },
+  {
+    "job": "run-retro",
+    "query": "Imagine this launch bombed so we can head off the problems",
+    "accept": [
+      "premortem"
+    ]
+  },
+  {
+    "job": "run-retro",
+    "query": "I need a format to look back on a difficult iteration",
+    "accept": [
+      "retro"
+    ]
+  },
+  {
+    "job": "run-retro",
+    "query": "Bring our unfinished follow ups into the next retrospective",
+    "accept": [
+      "retro-actions",
+      "improve"
+    ]
+  },
+  {
+    "job": "estimate",
+    "query": "Have the engineers pick points without seeing one another's picks",
+    "accept": [
+      "planning-poker"
+    ]
+  },
+  {
+    "job": "estimate",
+    "query": "Check if these tickets are clear enough to size",
+    "accept": [
+      "refinement"
+    ]
+  },
+  {
+    "job": "estimate",
+    "query": "Get everybody to size the same batch of work",
+    "accept": [
+      "planning-poker",
+      "relative-sizing"
+    ]
+  },
+  {
+    "job": "estimate",
+    "query": "Remind us what we agreed a five point story looks like",
+    "accept": [
+      "estimation-guide"
+    ]
+  },
+  {
+    "job": "estimate",
+    "query": "How do we settle very different effort estimates",
+    "accept": [
+      "planning-poker"
+    ]
+  },
+  {
+    "job": "estimate",
+    "query": "Sort the tickets from smallest to largest before assigning numbers",
+    "accept": [
+      "relative-sizing"
+    ]
+  },
+  {
+    "job": "estimate",
+    "query": "An unclear requirement needs concrete examples and open questions",
+    "accept": [
+      "example-mapping",
+      "refinement"
+    ]
+  },
+  {
+    "job": "estimate",
+    "query": "Estimate privately and turn all the cards over together",
+    "accept": [
+      "planning-poker"
+    ]
+  },
+  {
+    "job": "prioritize",
+    "query": "There are twenty requests and money for three which come first",
+    "accept": [
+      "prioritizer"
+    ]
+  },
+  {
+    "job": "prioritize",
+    "query": "Separate things we absolutely need from nice extras",
+    "accept": [
+      "moscow"
+    ]
+  },
+  {
+    "job": "prioritize",
+    "query": "Put a price on waiting one more week",
+    "accept": [
+      "cost-of-delay"
+    ]
+  },
+  {
+    "job": "prioritize",
+    "query": "Find a few quick wins with high benefit and little effort",
+    "accept": [
+      "value-effort-matrix"
+    ]
+  },
+  {
+    "job": "prioritize",
+    "query": "Which idea helps the most people for our effort",
+    "accept": [
+      "prioritizer",
+      "rice-scoring"
+    ]
+  },
+  {
+    "job": "prioritize",
+    "query": "Order the queue by urgency relative to job size",
+    "accept": [
+      "wsjf"
+    ]
+  },
+  {
+    "job": "prioritize",
+    "query": "Let customers spend an imaginary budget on features",
+    "accept": [
+      "buy-a-feature",
+      "hundred-dollar-test"
+    ]
+  },
+  {
+    "job": "prioritize",
+    "query": "How should we rank competing product requests",
+    "accept": [
+      "prioritizer"
+    ]
+  },
+  {
+    "job": "plan-sprint",
+    "query": "Two people are away and Monday is a holiday how many hours remain",
+    "accept": [
+      "capacity-planner"
+    ]
+  },
+  {
+    "job": "plan-sprint",
+    "query": "Decide what work fits into the upcoming fortnight",
+    "accept": [
+      "sprint-planning"
+    ]
+  },
+  {
+    "job": "plan-sprint",
+    "query": "Agree on one outcome for the next iteration",
+    "accept": [
+      "sprint-goal"
+    ]
+  },
+  {
+    "job": "plan-sprint",
+    "query": "Calculate available team time after leave and ceremonies",
+    "accept": [
+      "capacity-planner"
+    ]
+  },
+  {
+    "job": "plan-sprint",
+    "query": "We may be taking too many stories into this sprint",
+    "accept": [
+      "sprint-planning"
+    ]
+  },
+  {
+    "job": "plan-sprint",
+    "query": "Find which other squad must finish before we start",
+    "accept": [
+      "dependency-map"
+    ]
+  },
+  {
+    "job": "plan-sprint",
+    "query": "Build a sprint around one goal and cut optional scope",
+    "accept": [
+      "sprint-planning",
+      "sprint-goal"
+    ]
+  },
+  {
+    "job": "plan-sprint",
+    "query": "Will a shorter working week leave enough room to deliver",
+    "accept": [
+      "capacity-planner"
+    ]
+  },
+  {
+    "job": "track-delivery",
+    "query": "What is the likelihood of hitting the November launch",
+    "accept": [
+      "release-planner"
+    ]
+  },
+  {
+    "job": "track-delivery",
+    "query": "How long do tickets take once somebody starts them",
+    "accept": [
+      "cycle-time"
+    ]
+  },
+  {
+    "job": "track-delivery",
+    "query": "Reviews are piling up and very little gets finished",
+    "accept": [
+      "kanban",
+      "cumulative-flow"
+    ]
+  },
+  {
+    "job": "track-delivery",
+    "query": "See how much work is left each day of this sprint",
+    "accept": [
+      "burndown",
+      "sprint"
+    ]
+  },
+  {
+    "job": "track-delivery",
+    "query": "Give sales a realistic finish date based on past throughput",
+    "accept": [
+      "release-planner"
+    ]
+  },
+  {
+    "job": "track-delivery",
+    "query": "Which items are taking much longer than usual",
+    "accept": [
+      "flow-insights",
+      "cycle-time"
+    ]
+  },
+  {
+    "job": "track-delivery",
+    "query": "Show how much we delivered while the requested scope kept growing",
+    "accept": [
+      "burnup"
+    ]
+  },
+  {
+    "job": "track-delivery",
+    "query": "Can we meet the deadline if we take out two features",
+    "accept": [
+      "release-planner"
+    ]
+  },
+  {
+    "job": "team-health",
+    "query": "People are scared of admitting mistakes here",
+    "accept": [
+      "psych-safety"
+    ]
+  },
+  {
+    "job": "team-health",
+    "query": "Check how the squad is doing across several areas",
+    "accept": [
+      "health-check"
+    ]
+  },
+  {
+    "job": "team-health",
+    "query": "Too much of the week disappears into recurring calls",
+    "accept": [
+      "meeting-audit"
+    ]
+  },
+  {
+    "job": "team-health",
+    "query": "Watch morale change week by week",
+    "accept": [
+      "mood-tracker"
+    ]
+  },
+  {
+    "job": "team-health",
+    "query": "The loudest two people dominate and others stay quiet",
+    "accept": [
+      "psych-safety",
+      "liberating-structures"
+    ]
+  },
+  {
+    "job": "team-health",
+    "query": "Write down how we expect each other to work",
+    "accept": [
+      "working-agreement"
+    ]
+  },
+  {
+    "job": "team-health",
+    "query": "Only one person knows each system where are the gaps",
+    "accept": [
+      "skills-matrix"
+    ]
+  },
+  {
+    "job": "team-health",
+    "query": "Which standing meetings cost the team the most time",
+    "accept": [
+      "meeting-audit"
+    ]
+  },
+  {
+    "job": "daily",
+    "query": "Give everyone a turn to share progress and blockers this morning",
+    "accept": [
+      "standup"
+    ]
+  },
+  {
+    "job": "daily",
+    "query": "People in other time zones need to post updates in writing",
+    "accept": [
+      "async-standup"
+    ]
+  },
+  {
+    "job": "daily",
+    "query": "Track who will remove the blocker and by when",
+    "accept": [
+      "impediments"
+    ]
+  },
+  {
+    "job": "daily",
+    "query": "Keep the daily sync to fifteen minutes",
+    "accept": [
+      "standup"
+    ]
+  },
+  {
+    "job": "daily",
+    "query": "We are stuck waiting for access and need someone to chase it",
+    "accept": [
+      "impediments"
+    ]
+  },
+  {
+    "job": "daily",
+    "query": "Collect yesterday today and anything in the way",
+    "accept": [
+      "standup",
+      "async-standup"
+    ]
+  },
+  {
+    "job": "daily",
+    "query": "We keep starting more tasks instead of finishing the open ones",
+    "accept": [
+      "kanban"
+    ]
+  },
+  {
+    "job": "daily",
+    "query": "Sync dependencies between several squads each day",
+    "accept": [
+      "scrum-of-scrums"
+    ]
+  },
+  {
+    "job": "decide",
+    "query": "Remember why we chose this approach and who agreed",
+    "accept": [
+      "decision-log"
+    ]
+  },
+  {
+    "job": "decide",
+    "query": "Score each vendor against criteria with different importance",
+    "accept": [
+      "weighted-decision"
+    ]
+  },
+  {
+    "job": "decide",
+    "query": "Can everybody pick an option anonymously now",
+    "accept": [
+      "quick-vote"
+    ]
+  },
+  {
+    "job": "decide",
+    "query": "Who drives this choice and who has final say",
+    "accept": [
+      "daci",
+      "rapid-decision"
+    ]
+  },
+  {
+    "job": "decide",
+    "query": "Keep a record of a choice we should revisit in a month",
+    "accept": [
+      "decision-log"
+    ]
+  },
+  {
+    "job": "decide",
+    "query": "Explore one proposal from very different perspectives",
+    "accept": [
+      "six-hats"
+    ]
+  },
+  {
+    "job": "decide",
+    "query": "Clarify who does the work and who signs it off",
+    "accept": [
+      "raci"
+    ]
+  },
+  {
+    "job": "decide",
+    "query": "Take a fast poll in the room to break a tie",
+    "accept": [
+      "quick-vote"
+    ]
+  },
+  {
+    "job": "ar-retro",
+    "query": "نراجع اللي حصل في السبرنت اللي فات",
+    "accept": [
+      "retro"
+    ]
+  },
+  {
+    "job": "ar-retro",
+    "query": "فين قرارات آخر ريترو وإيه اللي اتنفذ",
+    "accept": [
+      "retro-actions"
+    ]
+  },
+  {
+    "job": "ar-retro",
+    "query": "عايزين جلسة نتكلم فيها عن اللي نجح واللي محتاج يتحسن",
+    "accept": [
+      "retro"
+    ]
+  },
+  {
+    "job": "ar-retro",
+    "query": "مراجعة الفريق بعد نهاية الـ sprint",
+    "accept": [
+      "retro"
+    ]
+  },
+  {
+    "job": "ar-estimate",
+    "query": "نقدر نقاط القصص مع بعض من غير ما نشوف اختيارات الباقي",
+    "accept": [
+      "planning-poker"
+    ]
+  },
+  {
+    "job": "ar-estimate",
+    "query": "تصويت على حجم المهمة من ١ إلى ١٣",
+    "accept": [
+      "planning-poker"
+    ]
+  },
+  {
+    "job": "ar-estimate",
+    "query": "محتاج ألعب planning poker مع الفريق",
+    "accept": [
+      "planning-poker"
+    ]
+  },
+  {
+    "job": "ar-estimate",
+    "query": "نوضح قصص المستخدم قبل التقدير",
+    "accept": [
+      "refinement"
+    ]
+  },
+  {
+    "job": "ar-plan",
+    "query": "احسب الوقت المتاح بعد ٣ أيام إجازة",
+    "accept": [
+      "capacity-planner"
+    ]
+  },
+  {
+    "job": "ar-plan",
+    "query": "نختار شغل السبرنت الجاي",
+    "accept": [
+      "sprint-planning"
+    ]
+  },
+  {
+    "job": "ar-plan",
+    "query": "كتابة هدف واحد للدورة القادمة",
+    "accept": [
+      "sprint-goal"
+    ]
+  },
+  {
+    "job": "ar-plan",
+    "query": "كام ساعة عندنا بعد العطلات",
+    "accept": [
+      "capacity-planner"
+    ]
+  },
+  {
+    "job": "ar-daily",
+    "query": "نبدأ الاجتماع اليومي دلوقتي",
+    "accept": [
+      "standup"
+    ]
+  },
+  {
+    "job": "ar-daily",
+    "query": "مين هيتابع العوائق وامتى",
+    "accept": [
+      "impediments"
+    ]
+  },
+  {
+    "job": "ar-daily",
+    "query": "تحديث يومي بالكتابة من غير اجتماع",
+    "accept": [
+      "async-standup"
+    ]
+  },
+  {
+    "job": "ar-daily",
+    "query": "اجتماع standup لمدة ١٥ دقيقة",
+    "accept": [
+      "standup"
+    ]
+  },
+  {
+    "job": "ar-decide",
+    "query": "عايز تصويت سريع بين ٣ اختيارات",
+    "accept": [
+      "quick-vote"
+    ]
+  },
+  {
+    "job": "ar-decide",
+    "query": "نسجل ليه اخترنا الحل ده",
+    "accept": [
+      "decision-log"
+    ]
+  },
+  {
+    "job": "ar-decide",
+    "query": "نقارن البدائل حسب معايير بأوزان",
+    "accept": [
+      "weighted-decision"
+    ]
+  },
+  {
+    "job": "ar-decide",
+    "query": "نعمل استطلاع رأي سريع للفريق",
+    "accept": [
+      "quick-vote"
+    ]
+  }
+]
