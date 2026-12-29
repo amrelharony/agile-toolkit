@@ -331,3 +331,41 @@ html[data-amr-theme="dark"] [data-amr-network] {
     display: none !important;
   }
 }
+
+/* The E sits behind the gold A. Keep each path's original SVG translation. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @keyframes ae-monogram-a {
+    0%, 100% { translate: 0 0; rotate: 0deg; }
+    31% { translate: -10px -3px; rotate: -11deg; }
+    60% { translate: 2px 0; rotate: 2deg; }
+    77% { translate: -1px -2px; rotate: -1deg; }
+  }
+  @keyframes ae-monogram-e {
+    0%, 9%, 100% { translate: 0 0; rotate: 0deg; }
+    41% { translate: 10px 3px; rotate: 12deg; }
+    67% { translate: -2px 1px; rotate: -2deg; }
+    82% { translate: 1px -1px; rotate: 1deg; }
+  }
+  [data-amr-network] .ae-sign > path:first-of-type {
+    --ae-glyph: ae-monogram-e;
+    transform-origin: 93px 121px;
+  }
+  [data-amr-network] .ae-sign > path:last-of-type {
+    --ae-glyph: ae-monogram-a;
+    transform-origin: 62px 136px;
+  }
+  /* Skip the temporary header that the navigation script replaces. */
+  [data-amr-network] .ae-bar:not(.ae-start) > .ae-brand .ae-sign > path {
+    animation: var(--ae-glyph) 920ms cubic-bezier(.36, 0, .22, 1);
+  }
+  /* CSS matches animations from the end. Prepend a replay so leaving the
+     link keeps the original, finished animation instead of restarting it. */
+  [data-amr-network] .ae-bar:not(.ae-start) > .ae-brand:focus-visible .ae-sign > path {
+    animation-name: var(--ae-glyph), var(--ae-glyph);
+  }
+  @media (hover: hover) {
+    [data-amr-network] .ae-bar:not(.ae-start) > .ae-brand:hover .ae-sign > path {
+      animation-name: var(--ae-glyph), var(--ae-glyph);
+    }
+  }
+}
