@@ -306,6 +306,8 @@ def main() -> None:
                 raise SystemExit(f"{sheet}: {found[0].name} isn't the sheet on record; take a new one in with --record")
             paths.append(found[0])
         jobs.append((film, paths))
+    if not jobs:
+        raise SystemExit("no film was built: --only takes films (i03), not sheets")
     built = {}
     with ProcessPoolExecutor() as pool:
         for film, data, line in pool.map(one, jobs):

@@ -53,8 +53,18 @@ export interface Film {
   cast: Readonly<Partial<Record<FriendId, Stand>>>;
   /** `here`: it's already going on. `comes`: he always comes in to it. Otherwise either. */
   way?: "here" | "comes" | "below";
-  /** What is there before he is, a friend with it: part of a picture, come down from so high. */
-  set?: Part & { slot: number; drops?: number };
+  /**
+   * What is there before he is, a friend with it (drawn at `at`): parts of a picture, come
+   * down from so high. Called off before it began, it goes behind the clouds it ends with,
+   * or one of its own.
+   */
+  set?: {
+    slot: number;
+    parts: readonly Part[];
+    at?: number;
+    drops?: number;
+    puff?: readonly Cloud[];
+  };
   moves?: readonly Move[];
   /** Over what comes out of nowhere as it begins, and over what goes there as it ends. */
   puff?: { in?: readonly Cloud[]; out?: readonly Cloud[] };
@@ -75,6 +85,8 @@ const FILMS: readonly Film[] = [
     amr: [150, 185],
     cast: { ahwa: [270, 262, 1.14] },
     way: "comes",
+    // The tray.
+    puff: { in: [[140, 242, 62]], out: [[178, 222, 112]] },
   },
   {
     code: "i02",
@@ -108,7 +120,7 @@ const FILMS: readonly Film[] = [
     cast: { duck: [276, 280, 1.4] },
     way: "here",
     // Untied at last, and off they go.
-    moves: [{ beats: [12, 12], part: { from: 80 }, x: [0, 62] }],
+    moves: [{ beats: [12, 12], part: { from: 68 }, x: [0, 62] }],
     puff: {
       in: [[30, 320, 110]],
       out: [
@@ -126,7 +138,7 @@ const FILMS: readonly Film[] = [
     still: 5,
     amr: [332, 347],
     cast: { octopus: [null, 203, 1.28] },
-    set: { slot: 1, to: 297 },
+    set: { slot: 1, parts: [{ to: 295.5 }], at: 90 },
     puff: { out: [[95, 305, 150]] },
   },
   {
@@ -147,6 +159,8 @@ const FILMS: readonly Film[] = [
     amr: [348, 140],
     cast: { rabbit: [null, 241, 1.45] },
     way: "comes",
+    // The post and the ribbon.
+    puff: { in: [[186, 330, 80]] },
     moves: [
       { beats: [0, 5], part: { to: 186 }, x: [-200, 0] },
       // Out at the right, him in tow, and in again at the left.
@@ -173,7 +187,7 @@ const FILMS: readonly Film[] = [
     still: 7,
     amr: [302, 295],
     cast: { owl: [null, 102, 1.48] },
-    set: { slot: 1, to: 255.5 },
+    set: { slot: 1, parts: [{ to: 255.5 }], at: 125 },
     puff: { out: [[152, 262, 72]] },
     up: "floor",
   },
@@ -200,7 +214,7 @@ const FILMS: readonly Film[] = [
     still: 7,
     amr: [164, 137],
     cast: { zombie: [null, 270, 1.33] },
-    set: { slot: 1, from: 219, under: 84 },
+    set: { slot: 1, parts: [{ from: 219, under: 84 }] },
     puff: { out: [[203, 337, 84]] },
     falls: { zombie: 42 },
   },
@@ -211,7 +225,7 @@ const FILMS: readonly Film[] = [
     still: 7,
     amr: [149, 141],
     cast: { mouse: [null, 208, 1.3] },
-    set: { slot: 1, from: 197 },
+    set: { slot: 1, parts: [{ from: 197 }], at: 265 },
     puff: { out: [[215, 318, 66]] },
     falls: { mouse: 58 },
   },
@@ -222,7 +236,7 @@ const FILMS: readonly Film[] = [
     still: 5,
     amr: [77, 138],
     cast: { hippo: [null, 238, 1.18] },
-    set: { slot: 1, from: 140.5 },
+    set: { slot: 1, parts: [{ from: 140.5 }], at: 322, puff: [[138, 268, 205]] },
     puff: {
       out: [
         [28, 110, 36],
@@ -237,7 +251,7 @@ const FILMS: readonly Film[] = [
     still: 6,
     amr: [273, 276],
     cast: { wolf: [null, 118, 1.2] },
-    set: { slot: 1, to: 234 },
+    set: { slot: 1, parts: [{ to: 234 }], at: 115 },
     puff: { out: [[158, 242, 140]] },
   },
   {
@@ -248,8 +262,8 @@ const FILMS: readonly Film[] = [
     amr: [216, 252],
     cast: { ghost: [144, 138, 1.25] },
     way: "comes",
-    // The curtain; the feet that show under it are theirs already.
-    moves: [{ beats: [0, 0], part: { above: 15 }, y: [235, 0], hides: true }],
+    // Only the curtain: the feet that show under it are their own.
+    moves: [{ beats: [0, 0], part: { above: 8 }, y: [235, 0], hides: true }],
     puff: {
       out: [
         [50, 118, 190],
@@ -265,7 +279,7 @@ const FILMS: readonly Film[] = [
     still: 7,
     amr: [102, 136],
     cast: { camel: [null, 262, 1.3] },
-    set: { slot: 1, from: 147 },
+    set: { slot: 1, parts: [{ from: 147 }], at: 232 },
     puff: { out: [[85, 352, 140]] },
     hop: 14,
   },
@@ -276,7 +290,16 @@ const FILMS: readonly Film[] = [
     still: 8,
     amr: [83, 101],
     cast: { monkey: [null, 172, 1.25] },
-    set: { slot: 1, from: 112.3 },
+    // The first chair and his sleeve share a few units: round the one, and past the other.
+    set: {
+      slot: 1,
+      parts: [
+        { from: 112.3, under: 61 },
+        { from: 114.5, above: 60, under: 79 },
+        { from: 117, above: 78 },
+      ],
+      at: 236,
+    },
     puff: {
       out: [
         [74, 236, 84],
@@ -293,7 +316,7 @@ const FILMS: readonly Film[] = [
     still: 8,
     amr: [171, 168],
     cast: { parrot: [null, 242, 1.15] },
-    set: { slot: 5, from: 213 },
+    set: { slot: 5, parts: [{ from: 213 }], at: 258 },
     puff: { out: [[216, 308, 84]] },
     up: "bent",
     falls: { parrot: 74 },
@@ -323,7 +346,7 @@ const FILMS: readonly Film[] = [
     still: 6,
     amr: [315, 375],
     cast: { falcon: [null, 298, 1.31] },
-    set: { slot: 1, to: 269.5 },
+    set: { slot: 1, parts: [{ to: 269.5 }], at: 110 },
     puff: { out: [[142, 256, 150]] },
   },
   {
@@ -358,7 +381,8 @@ const FILMS: readonly Film[] = [
       { beats: [0, 0], y: [-232, 0] },
       { beats: [13, 13], y: [0, -232] },
     ],
-    falls: { sticky: 150 },
+    // It went down with him, and is back before he is.
+    puff: { out: [[238, 306, 96]] },
   },
   {
     code: "i24",
@@ -388,7 +412,7 @@ const FILMS: readonly Film[] = [
     still: 8,
     amr: [300, 291],
     cast: { hamster: [null, 214, 1.2] },
-    set: { slot: 1, to: 219 },
+    set: { slot: 1, parts: [{ to: 219 }], at: 115 },
     puff: {
       out: [
         [42, 190, 118],
@@ -424,7 +448,7 @@ const FILMS: readonly Film[] = [
     still: 8,
     amr: [302, 289],
     cast: { raccoon: [null, 198] },
-    set: { slot: 1, to: 269.5 },
+    set: { slot: 1, parts: [{ to: 269.5 }], at: 142 },
     puff: {
       out: [
         [56, 100, 60],
@@ -441,7 +465,14 @@ const FILMS: readonly Film[] = [
     still: 4,
     amr: [320, 307],
     cast: { spider: [null, 168, 1.25] },
-    set: { slot: 1, to: 272, drops: 240 },
+    set: { slot: 1, parts: [{ to: 272 }], at: 165, drops: 240 },
+    // The hat, the thread, and all it's holding.
+    puff: {
+      out: [
+        [85, 255, 220],
+        [268, 345, 202],
+      ],
+    },
     falls: { spider: 86 },
   },
   {
@@ -452,7 +483,7 @@ const FILMS: readonly Film[] = [
     amr: [258, 228],
     cast: { hedgehog: [null, 156, 1.65] },
     // It looks out of its box until he comes, and is quickly gone.
-    set: { slot: 4, to: 204 },
+    set: { slot: 4, parts: [{ to: 204 }], at: 125 },
     puff: { out: [[68, 318, 104]] },
   },
   {

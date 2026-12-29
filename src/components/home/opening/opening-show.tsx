@@ -53,6 +53,7 @@ import {
   createPlay,
   entrancesFor,
   ofScene,
+  ofSet,
   packsOf,
   sheetsOf,
   type AmrPicture,
@@ -267,7 +268,7 @@ export function OpeningShow({
       };
       pictures
         .filter((p) => !ofScene(p) && !inHand(p))
-        .forEach((p) => (p.key === "set" ? framed(p, () => draw(p)) : draw(p)));
+        .forEach((p) => (ofSet(p) ? framed(p, () => draw(p)) : draw(p)));
       if (amr)
         framed(amr, () => {
           if (art.drawAmr(ctx, amr, floor)) amrShown = amr;

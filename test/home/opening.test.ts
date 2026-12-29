@@ -19,6 +19,7 @@ import {
   createPlay,
   entrancesFor,
   ofScene,
+  ofSet,
   packsOf,
   sheetsOf,
   type Entrance,
@@ -28,6 +29,7 @@ import {
   type PlayPlan,
 } from "@/components/home/opening/play";
 import { STAGE, castOf, sceneOf } from "@/components/home/opening/scenes";
+import { friendOf, type FriendId } from "@/components/agent/mascot/engine/company/scripts";
 import { SHARP_SHEETS } from "@/components/agent/mascot/engine/company/sharp-sheets";
 import { STAGE_SHEETS } from "@/components/agent/mascot/engine/company/stage-sheets";
 import { PACKS } from "@/components/agent/mascot/mascot-packs";
@@ -108,22 +110,25 @@ describe("which one a visit gets", () => {
     expect(new Set(seen).size).toBe(OPENINGS.length);
   });
 
-  it("shows somebody who was here before the new ones first", () => {
-    // As the first release kept it: no word of how many there were.
-    const old = ["a101", "a179", "a064", "a037"];
-    const kept = memory({
-      [OPENING_KEY]: JSON.stringify({ next: FIRST, place: "roof", left: old }),
-    });
-    const random = dice(6);
-    expect(pickOpening(kept, NOON, random).code).toBe(FIRST);
-    // Two with the same friend or place don't follow each other, so an old one may slip in.
-    const seen = FILMS.concat(FILMS.slice(0, 4)).map(() => pickOpening(kept, NOON, random).code);
-    expect(new Set(seen).size).toBe(seen.length);
-    expect(FILMS.filter((code) => !seen.includes(code))).toEqual([]);
-    // They come on top of the pack once, not on every visit.
-    expect(OPENINGS.map((o) => o.code)).toContain(pickOpening(kept, NOON, random).code);
-    expect(JSON.parse(kept.getItem(OPENING_KEY)!)).toMatchObject({ of: OPENINGS.length });
-  });
+  it.each([6, 14, 23])(
+    "shows somebody who was here before the new ones first (dice %i)",
+    (seed) => {
+      // As the first release kept it: no word of how many there were.
+      const old = OPENINGS.map((o) => o.code).filter((c) => !(c in FILM_SHEETS) && c !== FIRST);
+      const pack = { next: FIRST, place: "roof", left: old.slice(0, 60) };
+      const kept = memory({ [OPENING_KEY]: JSON.stringify(pack) });
+      const random = dice(seed);
+      expect(pickOpening(kept, NOON, random).code).toBe(FIRST);
+      const seen = FILMS.map(() => pickOpening(kept, NOON, random).code);
+      // Two with the same friend or place don't follow each other, so an old one may slip in.
+      expect(seen.filter((code) => code in FILM_SHEETS).length).toBeGreaterThanOrEqual(26);
+      expect(new Set(seen).size).toBe(seen.length);
+      // They come on top of the pack once, not on every visit.
+      expect(JSON.parse(kept.getItem(OPENING_KEY)!)).toMatchObject({ of: OPENINGS.length });
+      const then = FILMS.map(() => pickOpening(kept, NOON, random).code);
+      expect(then.filter((code) => seen.includes(code))).toEqual([]);
+    }
+  );
 
   it("goes somewhere else with somebody else, visit after visit", () => {
     const kept = memory();
@@ -267,6 +272,26 @@ describe("how one is staged", () => {
     }
   });
 
+  it("leaves everybody where they are when he's asked for as they say goodbye", () => {
+    for (const o of OPENINGS) {
+      const scene = sceneOf(o);
+      for (const entrance of ["there", "walk"] as const) {
+        const play = createPlay({ scene, entrance }, 0, dice(4));
+        let now = 0;
+        while (play.phase() !== "after") play.frame((now += 33));
+        for (let i = 0; i < 5; i++) play.frame((now += 33));
+        const where = () => [play.amrAt()?.x, ...play.cast.map((id) => play.actor(id)!.x())];
+        const before = where();
+        play.cut(now);
+        expect(play.phase()).toBe("leaving");
+        expect(where(), `${o.code}, ${entrance}`).toEqual(before);
+        expect(play.frame(now + 16).puffs.length, o.code).toBeLessThanOrEqual(
+          scene.film?.puff?.out?.length ?? 0
+        );
+      }
+    }
+  });
+
   it("walks him off when nobody comes for him", () => {
     const play = createPlay(plan("there"), 0, dice(4));
     let now = 0;
@@ -369,8 +394,20 @@ describe("the films drawn for it", () => {
       expect(to).toBeLessThanOrEqual(STAGE.w);
       expect(high).toBeLessThan(STAGE.h);
     }
-    if (set) expect(beats.map(([slot]) => slot)).toContain(set.slot);
+    if (set) {
+      expect(beats.map(([slot]) => slot)).toContain(set.slot);
+      expect(set.parts.length).toBeGreaterThan(0);
+    }
     for (const id of Object.keys(falls)) expect(cast.map(([who]) => who)).toContain(id);
+  });
+
+  it("cover what comes out of nowhere and goes there, but for what he has in his hands", () => {
+    const films = FILMS.map((code) => filmOf(code)!);
+    // The wool, the turtle's shell and the paper are no more than that; the four bring nothing.
+    const begin = films.filter((f) => !f.puff?.in && !f.set && !f.moves && f.way !== "here");
+    expect(begin.map((f) => f.code)).toEqual(["i02", "i10", "i21", "i30"]);
+    // The ribbon's end round the rabbit, and a tail that was only spread.
+    expect(films.filter((f) => !f.puff?.out).map((f) => f.code)).toEqual(["i07", "i21"]);
   });
 
   it("change what is on the stage behind a puff of cloud, and it clears", () => {
@@ -378,7 +415,8 @@ describe("the films drawn for it", () => {
       const { puff } = filmOf(code)!;
       const up: Record<string, number[]> = {};
       let left = 0;
-      run(code, "fetched", ({ puffs }, phase) => {
+      run(code, "fetched", ({ pictures, puffs }, phase) => {
+        if (phase === "after") expect(pictures.filter(ofScene), code).toEqual([]);
         (up[phase] ??= []).push(puffs[0]?.grown ?? 0);
         left = puffs.length;
       });
@@ -390,6 +428,43 @@ describe("the films drawn for it", () => {
         expect(up.after[0], `${code} out`).toBeLessThan(1.2);
       } else expect(up.after[0], code).toBe(0);
       expect(left, code).toBe(0);
+    }
+  });
+
+  it("have in what a friend drops to the floor on before they begin", () => {
+    for (const code of FILMS)
+      for (const id of Object.keys(filmOf(code)!.falls ?? {}) as FriendId[]) {
+        const { first } = sheetsOf({ scene: sceneOf({ code }), entrance: "there" });
+        expect(first, `${code} ${id}`).toContain(friendOf(id).you[0]);
+      }
+  });
+
+  it("take what was set up for them away behind a cloud when it's called off before it began", () => {
+    const sets = FILMS.filter((code) => filmOf(code)!.set);
+    expect(sets.length).toBeGreaterThan(10);
+    for (const code of sets) {
+      const scene = sceneOf({ code });
+      const play = createPlay({ scene, entrance: "walk" }, 0, dice(4));
+      for (let now = 0; now <= 1200; now += 20) play.frame(now);
+      expect(play.phase()).toBe("enter");
+      play.cut(1200);
+      play.gone(1200);
+      let went = 0;
+      for (let now = 1200; now < 3000; now += 10) {
+        const { pictures, puffs } = play.frame(now);
+        const set = pictures.some(ofSet);
+        // Either what was set up, with the friend in it, or the friend: never both, never none.
+        expect(pictures.filter((p) => !ofSet(p)).length, `${code} at ${now}`).toBe(
+          set ? 0 : scene.cast.length
+        );
+        if (!set && !went) {
+          went = now;
+          expect(puffs[0]?.grown, code).toBeCloseTo(1, 1);
+        }
+      }
+      expect(went, code).toBeGreaterThan(1200);
+      const [[id]] = scene.cast;
+      expect(play.actor(id)!.x(), code).toBe(filmOf(code)!.set!.at ?? scene.cast[0][1][1]);
     }
   });
 
